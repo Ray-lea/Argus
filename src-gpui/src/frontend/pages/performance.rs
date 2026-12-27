@@ -132,7 +132,7 @@ fn split(value: String) -> (String, Option<String>) {
         None => (value, None),
     }
 }
-fn duration(seconds: f64) -> String {
+pub(in crate::frontend) fn duration(seconds: f64) -> String {
     let seconds = if seconds.is_finite() {
         seconds.max(0.)
     } else {

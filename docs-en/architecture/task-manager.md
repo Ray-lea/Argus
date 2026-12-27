@@ -90,7 +90,7 @@ When the recovery record is still `Active` yet the actual registry state has ret
 
 ### Self-Test Temporary Files
 
-Before running the self-test, the test binary's name is recorded in a separate file `taskmgr-probe.txt`; recovery, the next self-test, or service startup cleans up leftover temporary files from interrupted runs (including test binaries left by v0.5.0 and earlier). The self-test creates only a file—never temporary IFEO entries—and never touches `taskmgr.exe`'s value during testing.
+Before the self-test, Argus records the test binary's name in `taskmgr-probe.txt`. Recovery, the next self-test, or service startup removes temporary files left by interrupted runs. The self-test creates only a file and leaves IFEO entries and the replacement value for `taskmgr.exe` unchanged.
 
 ### Registry Access Permissions
 
@@ -175,8 +175,7 @@ Replacement updates to the new version in this order:
 
 1. Write the initiating `argus.exe` to `argus-taskmgr-ui.exe` (during an installer upgrade, this is the newly installed binary).
 2. Replace the launcher and recovery tool in place.
-3. If the recovery record still points to a 0.5 or earlier copy (`argus-taskmgr-ui-<GUID>.exe`), update it to `argus-taskmgr-ui.exe`.
-4. Update the emergency guide and delete unused copies.
+3. Update the emergency guide and delete unused copies.
 
 Because the IFEO value points only to the launcher, it stays unchanged—neither touching the system entry point nor re-running the self-test. The UI readiness check is not re-run either: if the new UI fails to become ready, the launcher falls back to Windows Task Manager as usual and logs the reason in `taskmgr.log`.
 

@@ -235,6 +235,9 @@
   cursor: pointer;
   list-style: none;
 }
+.package-file > a { color: var(--accent-text); }
+.package-file > a:hover { text-decoration: underline; }
+.package-file > .figures { overflow-wrap: anywhere; }
 .package-file details summary::-webkit-details-marker {
   display: none;
 }

@@ -4,11 +4,6 @@
 //! replacement live at its top, administrator startup in `runtime`, and the
 //! sensor driver's setup in `setup`.
 //!
-//! Argus 0.5 and earlier gave every copy a name of its own and kept the other
-//! two in folders of their own beside it (`LEGACY_RUNTIME`, `LEGACY_SETUP`).
-//! Those names and folders are still read, and cleaned up once nothing needs
-//! them.
-//!
 //! A running program cannot be overwritten or deleted, but another name can
 //! be linked to it, and the name it ran under then replaced: `swap_in` links
 //! the file in place aside, then renames the new one over it. The fixed name
@@ -37,9 +32,6 @@ pub(crate) const SETUP: &str = "setup";
 /// The record of the hardware probes the machine may not outlive
 /// (`sensors::guard`), and the copy written before it replaces the record.
 pub(crate) const SENSOR_PROBE_FILES: [&str; 2] = ["sensor-probes.json", "sensor-probes.new"];
-pub(crate) use crate::util::LEGACY_RUNTIME;
-/// Where Argus 0.5 and earlier kept the sensor driver's setup.
-pub(crate) const LEGACY_SETUP: &str = "Argus Sensor Setup";
 /// How many replaced programs of one name may still be running.
 const ASIDE_LIMIT: u32 = 9;
 
@@ -94,18 +86,6 @@ pub(crate) fn runtime() -> Result<PathBuf> {
 
 pub(crate) fn setup() -> Result<PathBuf> {
     Ok(root()?.join(SETUP))
-}
-
-fn program_files() -> Result<PathBuf> {
-    Ok(root()?.parent().ok_or(87u32)?.to_path_buf())
-}
-
-pub(crate) fn legacy_runtime() -> Result<PathBuf> {
-    Ok(program_files()?.join(LEGACY_RUNTIME))
-}
-
-pub(crate) fn legacy_setup() -> Result<PathBuf> {
-    Ok(program_files()?.join(LEGACY_SETUP))
 }
 
 /// Makes `path` a folder only administrators and SYSTEM can change, unless

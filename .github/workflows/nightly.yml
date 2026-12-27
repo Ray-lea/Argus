@@ -91,6 +91,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: vars.ARGUS_EDGE_ENABLED == 'true'
+        with:
+          node-version-file: .node-version
+      - name: Probe the production website from outside Cloudflare
+        if: vars.ARGUS_EDGE_ENABLED == 'true'
+        run: node website/scripts/monitor.mjs --nightly
       - name: Check external links
         uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
         with:
@@ -292,8 +299,9 @@ jobs:
           node-version-file: .node-version
       - name: Install Rust
         run: |
-          rustup toolchain install stable-aarch64-pc-windows-msvc --profile minimal --no-self-update
-          rustup default stable-aarch64-pc-windows-msvc
+          toolchain="$(cat .rust-version)-aarch64-pc-windows-msvc"
+          rustup toolchain install "$toolchain" --profile minimal --no-self-update
+          rustup default "$toolchain"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: nightly-arm64
@@ -352,8 +360,9 @@ jobs:
           node-version-file: .node-version
       - name: Install Rust
         run: |
-          rustup toolchain install stable-x86_64-pc-windows-msvc --profile minimal --no-self-update
-          rustup default stable-x86_64-pc-windows-msvc
+          toolchain="$(cat .rust-version)-x86_64-pc-windows-msvc"
+          rustup toolchain install "$toolchain" --profile minimal --no-self-update
+          rustup default "$toolchain"
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: nightly-x64
@@ -365,7 +374,7 @@ jobs:
       - name: Build the development program and the window probe
         run: |
           cargo build --locked -p argus --bin argus
-          cargo build --locked --release -p argus-window-probe --features capture
+          node scripts/build.mjs --probe
       - run: echo "CACHE_ON_FAILURE=true" >> "$GITHUB_ENV"
       # Below target/, as the scripts look for them there.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

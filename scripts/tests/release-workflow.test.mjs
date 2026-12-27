@@ -138,7 +138,7 @@ test("only the pinned evsign client can omit an Authenticode timestamp", () => {
 test("release consumes the verified signed build from the same run before signing updates", () => {
   assert.deepEqual(triggersOf(workflow), ["push"]);
   assert.match(workflow, /push:\s+tags: \["v\*"\]/);
-  assert.match(workflow, /\n  build:\s+name: [^\n]+\s+needs: signed\s/);
+  assert.match(workflow, /\n  build:\s+name: [^\n]+\s+needs: \[check, signed\]\s/, "nothing is signed for updates or published before the checks passed");
   const build = stepsOf(workflow, "build");
   const at = build.findIndex((s) => s.action && s.text.includes("actions/download-artifact@"));
   assert(at >= 0);
@@ -170,7 +170,7 @@ test("evsign signing secrets stay isolated to dedicated evsign.mjs sign steps an
       .filter((line) => !line.trim().startsWith("#"))
       .join("\n");
     // Allow only the explicit, same-commit handoff to the shared signing workflow.
-    const caller = /\n  signed:\s+needs: check\s+uses: \.\/\.github\/workflows\/signing\.yml\s+secrets:\s+EVSIGN_KEY: \$\{\{ secrets\.EVSIGN_KEY \}\}\s+EVSIGN_PASSWORD: \$\{\{ secrets\.EVSIGN_PASSWORD \}\}(?=\s*\n  build:)/;
+    const caller = /\n  signed:\s+needs: verify\s+uses: \.\/\.github\/workflows\/signing\.yml\s+secrets:\s+EVSIGN_KEY: \$\{\{ secrets\.EVSIGN_KEY \}\}\s+EVSIGN_PASSWORD: \$\{\{ secrets\.EVSIGN_PASSWORD \}\}(?=\s*\n  build:)/;
     if (file === "release.yml") assert.match(stripped, caller);
     const remaining = file === "release.yml" ? stripped.replace(caller, "") : stripped;
     const fileEvsignRefs = secretRefs(remaining).filter((name) => EVSIGN_SECRETS.includes(name));

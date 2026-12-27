@@ -1,6 +1,9 @@
 //! Per-executable metadata (version strings, icon) and packaged app names,
 //! resolved off the sampling thread and cached by path or app.
 
+#[cfg(windows)]
+pub(crate) mod icons;
+
 use std::collections::{HashMap, HashSet};
 #[cfg(windows)]
 use std::sync::Weak;
@@ -21,7 +24,7 @@ use windows::Win32::Storage::FileSystem::{
     VerQueryValueW,
 };
 #[cfg(windows)]
-use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
+use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoUninitialize};
 #[cfg(windows)]
 use windows::Win32::System::SystemInformation::GetWindowsDirectoryW;
 #[cfg(windows)]
@@ -29,7 +32,7 @@ use windows::Win32::UI::Shell::{
     SHDefExtractIconW, SHFILEINFOW, SHGFI_ICON, SHGFI_LARGEICON, SHGetFileInfoW,
 };
 #[cfg(windows)]
-use windows::Win32::UI::WindowsAndMessaging::{DestroyIcon, GetIconInfo, HICON, ICONINFO};
+use windows::Win32::UI::WindowsAndMessaging::{GetIconInfo, HICON, ICONINFO};
 #[cfg(windows)]
 use windows::core::PCWSTR;
 
@@ -47,6 +50,16 @@ pub struct FileMeta {
     pub windows_component: bool,
     /// Stable icon ID, served to the UI as a PNG.
     pub icon: Option<u32>,
+    pub artwork: Option<Arc<crate::artwork::Artwork>>,
+    #[cfg(windows)]
+    retries: u8,
+    retry_at: Option<Instant>,
+}
+
+impl FileMeta {
+    pub(crate) fn needs_refresh(&self, now: Instant) -> bool {
+        self.retry_at.is_some_and(|deadline| now >= deadline)
+    }
 }
 
 /// How often paths no process runs any more are looked for, and how long one
@@ -176,9 +189,12 @@ impl MetaStore {
     /// Cached metadata for `path`; schedules resolution on a miss.
     pub fn get_or_request(&self, path: &str) -> Option<Arc<FileMeta>> {
         let key = path.to_lowercase();
+        let now = Instant::now();
         {
             let inner = self.inner.read().unwrap();
-            if let Some(cached) = inner.by_path.get(&key) {
+            if let Some(cached) = inner.by_path.get(&key)
+                && !cached.meta.needs_refresh(now)
+            {
                 return Some(cached.meta.clone());
             }
             if inner.pending.contains_key(&key) {
@@ -198,7 +214,9 @@ impl MetaStore {
             None
         };
         let mut inner = self.inner.write().unwrap();
-        if let Some(cached) = inner.by_path.get(&key) {
+        if let Some(cached) = inner.by_path.get(&key)
+            && !cached.meta.needs_refresh(now)
+        {
             return Some(cached.meta.clone());
         }
         let bytes = key.capacity().saturating_add(path.len());
@@ -266,9 +284,12 @@ impl MetaStore {
     #[cfg(windows)]
     pub(crate) fn app_or_request(&self, identity: &Identity) -> Option<Arc<AppMeta>> {
         let key = (identity.full_name.clone(), identity.aumid.clone());
+        let now = Instant::now();
         {
             let inner = self.inner.read().unwrap();
-            if let Some(app) = inner.apps.get(&key) {
+            if let Some(app) = inner.apps.get(&key)
+                && app.meta.retry_at.is_none_or(|t| t > now)
+            {
                 return Some(app.meta.clone());
             }
             if inner.apps_pending.contains(&key) {
@@ -276,7 +297,9 @@ impl MetaStore {
             }
         }
         let mut inner = self.inner.write().unwrap();
-        if let Some(cached) = inner.apps.get(&key) {
+        if let Some(cached) = inner.apps.get(&key)
+            && cached.meta.retry_at.is_none_or(|t| t > now)
+        {
             return Some(cached.meta.clone());
         }
         if !inner.apps_pending.contains(&key)
@@ -397,7 +420,7 @@ impl MetaStore {
         }
     }
 
-    #[cfg(windows)]
+    #[cfg(all(windows, test))]
     fn insert(
         &self,
         path: &str,
@@ -405,25 +428,57 @@ impl MetaStore {
         icon_png: Option<Vec<u8>>,
         system_root: &str,
     ) {
-        let key = path.to_lowercase();
+        self.insert_file(path, version, icon_png, system_root, None, false);
+    }
+
+    #[cfg(windows)]
+    fn intern(&self, png: Vec<u8>) -> Option<crate::artwork::Image> {
         let mut inner = self.inner.write().unwrap();
-        let icon = icon_png.and_then(|png| {
-            let png: Arc<[u8]> = png.into();
-            if let Some(&id) = inner.icon_ids.get(&png) {
-                return Some(id);
-            }
-            let id = inner.next_icon;
-            inner.next_icon = id.checked_add(1)?;
-            inner.icons.insert(id, png.clone());
-            inner.icon_ids.insert(png, id);
-            Some(id)
-        });
+        if let Some((bytes, &id)) = inner.icon_ids.get_key_value(png.as_slice()) {
+            return Some(crate::artwork::Image {
+                id,
+                _png: bytes.clone(),
+            });
+        }
+        let id = inner.next_icon;
+        inner.next_icon = id.checked_add(1)?;
+        let bytes: Arc<[u8]> = png.into();
+        inner.icons.insert(id, bytes.clone());
+        inner.icon_ids.insert(bytes.clone(), id);
+        Some(crate::artwork::Image { id, _png: bytes })
+    }
+
+    #[cfg(windows)]
+    fn insert_file(
+        &self,
+        path: &str,
+        version: VersionInfo,
+        png: Option<Vec<u8>>,
+        system_root: &str,
+        artwork: Option<Arc<crate::artwork::Artwork>>,
+        transient: bool,
+    ) {
+        let key = path.to_lowercase();
+        let image = png.and_then(|bytes| self.intern(bytes));
+        let mut inner = self.inner.write().unwrap();
+        let retries = inner
+            .by_path
+            .get(&key)
+            .map_or(0, |c| c.meta.retries.saturating_add(1));
+        let retry_at = if transient {
+            retry_deadline(retries)
+        } else {
+            None
+        };
         let meta = FileMeta {
             windows_component: windows_component(path, &version, system_root),
             description: version.description.map(Into::into),
             company: version.company.map(Into::into),
             version: version.file_version.map(Into::into),
-            icon,
+            icon: image.as_ref().map(|i| i.id),
+            artwork,
+            retry_at,
+            retries,
         };
         if let Some(bytes) = inner.pending.remove(&key) {
             inner.pending_bytes -= bytes;
@@ -438,11 +493,21 @@ impl MetaStore {
     }
 
     #[cfg(windows)]
-    fn insert_app(&self, identity: Identity, app: AppMeta) {
+    fn insert_app(&self, identity: Identity, mut app: AppMeta) {
         let full_name = identity.full_name.clone();
         let key = (identity.full_name, identity.aumid);
         let mut inner = self.inner.write().unwrap();
         inner.apps_pending.remove(&key);
+        if let Some(previous) = inner.apps.get(&key) {
+            // A failed refresh must not remove an established identity.
+            if previous.meta.name.is_some() && (app.name.is_none() || !app.has_executable()) {
+                app = (*previous.meta).clone();
+            }
+            app.retries = previous.meta.retries.saturating_add(1);
+        }
+        if app.name.is_some() && app.artwork.is_none() && app.has_executable() {
+            app.retry_at = retry_deadline(app.retries);
+        }
         if let Some(count) = app.package_apps {
             inner.package_apps.insert(full_name, count);
         }
@@ -454,6 +519,13 @@ impl MetaStore {
             },
         );
     }
+}
+
+#[cfg(windows)]
+fn retry_deadline(attempt: u8) -> Option<Instant> {
+    [3, 30, 180]
+        .get(attempt as usize)
+        .map(|&s| Instant::now() + Duration::from_secs(s))
 }
 
 #[cfg(windows)]
@@ -484,27 +556,56 @@ pub(crate) fn is_remote_path(path: &str) -> bool {
 }
 
 #[cfg(windows)]
+struct ShellApartment;
+
+#[cfg(windows)]
+impl ShellApartment {
+    fn enter() -> Option<Self> {
+        if unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.is_err() {
+            return None;
+        }
+        Some(Self)
+    }
+}
+
+#[cfg(windows)]
+impl Drop for ShellApartment {
+    fn drop(&mut self) {
+        unsafe { CoUninitialize() };
+    }
+}
+
+#[cfg(windows)]
 fn worker(store: Weak<MetaStore>, rx: Receiver<String>, local: bool) {
     crate::privilege::lower_current_thread_priority();
-    // SHGetFileInfo and AppsFolder lookups require COM on the calling thread.
-    unsafe {
-        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
-    }
+    let _apartment = ShellApartment::enter();
     let system_root = windows_directory();
     let desktop_roots = package::DesktopRoots::current(&system_root);
+    let generic = std::cell::OnceCell::new();
     while let Ok(path) = rx.recv() {
         let mut version = version_info(&path);
         version.description = version
             .description
             .map(|desc| clean_file_description(&path, desc));
-        if local && let Some(app_name) = package::desktop_display_name(&path, &desktop_roots) {
-            version.description = Some(app_name);
+        let desktop = local
+            .then(|| package::desktop_item(&path, &desktop_roots))
+            .flatten();
+        if let Some((name, _)) = &desktop {
+            version.description = Some(name.clone());
         }
         let icon = extract_icon_png(&path);
-        match store.upgrade() {
-            Some(store) => store.insert(&path, version, icon, &system_root),
-            None => return,
-        }
+        let transient = local && icon.is_none() && icons::retryable(&path);
+        let Some(store) = store.upgrade() else { return };
+        let artwork = if local && icons::service_host(&path, &system_root) {
+            Some(icons::service(&store, &system_root))
+        } else {
+            // Only a desktop item registered for this local executable can
+            // supply a shortcut override. Leave unrelated paths untouched.
+            desktop.as_ref().and_then(|(_, item)| {
+                icons::application(&store, item, generic.get_or_init(icons::generic).as_deref())
+            })
+        };
+        store.insert_file(&path, version, icon, &system_root, artwork, transient);
     }
 }
 
@@ -537,12 +638,16 @@ fn clean_file_description(path: &str, description: String) -> String {
 #[cfg(windows)]
 fn app_worker(store: Weak<MetaStore>, rx: Receiver<Identity>) {
     crate::privilege::lower_current_thread_priority();
-    // The shell's Applications folder requires COM on the calling thread.
-    unsafe {
-        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
-    }
+    let _apartment = ShellApartment::enter();
+    let generic = std::cell::OnceCell::new();
     while let Ok(identity) = rx.recv() {
-        let app = package::resolve(&identity);
+        let app = package::resolve_with(&identity, |item| {
+            icons::application(
+                store.upgrade()?.as_ref(),
+                item,
+                generic.get_or_init(icons::generic).as_deref(),
+            )
+        });
         match store.upgrade() {
             Some(store) => store.insert_app(identity, app),
             None => return,
@@ -688,13 +793,8 @@ fn version_string(value: &[u16]) -> Option<String> {
 #[cfg(windows)]
 fn extract_icon_png(path: &str) -> Option<Vec<u8>> {
     let wpath = wide(path);
-    let mut icon = HICON::default();
-    let ok = if path.starts_with(r"\\?\") {
-        // Shell item lookup rejects GLOBALROOT paths. Read the PE resource
-        // for extended paths while keeping ordinary Shell icons unchanged.
-        unsafe { SHDefExtractIconW(PCWSTR(wpath.as_ptr()), 0, 0, Some(&mut icon), None, 32) }
-            .is_ok()
-    } else {
+    let extended = path.starts_with(r"\\?\");
+    if !extended {
         let mut info = SHFILEINFOW::default();
         let result = unsafe {
             SHGetFileInfoW(
@@ -705,17 +805,31 @@ fn extract_icon_png(path: &str) -> Option<Vec<u8>> {
                 SHGFI_ICON | SHGFI_LARGEICON,
             )
         };
-        icon = info.hIcon;
-        result != 0
-    };
-    if icon.is_invalid() {
+        let rgba = icons::take_icon(info.hIcon);
+        if result != 0
+            && let Some((w, h, px)) = rgba
+            && px.as_chunks::<4>().0.iter().any(|p| p[3] != 0)
+        {
+            return encode_png(w, h, &px);
+        }
+        // Shell startup can race other file lookups. Only use the PE
+        // fallback on absolute drive paths, never on raw NT device names.
+        if !matches!(path.as_bytes(), [letter, b':', b'\\'|b'/', ..] if letter.is_ascii_alphabetic())
+            || !path
+                .as_bytes()
+                .last_chunk::<4>()
+                .is_some_and(|s| s.eq_ignore_ascii_case(b".exe"))
+        {
+            return None;
+        }
+    }
+    let mut icon = HICON::default();
+    let result =
+        unsafe { SHDefExtractIconW(PCWSTR(wpath.as_ptr()), 0, 0, Some(&mut icon), None, 32) };
+    let (w, h, px) = icons::take_icon(icon)?;
+    if result.is_err() || px.as_chunks::<4>().0.iter().all(|p| p[3] == 0) {
         return None;
     }
-    let rgba = ok.then(|| unsafe { hicon_to_rgba(icon) }).flatten();
-    unsafe {
-        let _ = DestroyIcon(icon);
-    }
-    let (w, h, px) = rgba?;
     encode_png(w, h, &px)
 }
 
@@ -724,7 +838,7 @@ fn extract_icon_png(path: &str) -> Option<Vec<u8>> {
 unsafe fn hicon_to_rgba(icon: HICON) -> Option<(u32, u32, Vec<u8>)> {
     let mut ii = ICONINFO::default();
     unsafe { GetIconInfo(icon, &mut ii) }.ok()?;
-    let result = unsafe { read_icon_bitmaps(ii.hbmColor, ii.hbmMask) };
+    let result = unsafe { read_icon_bitmaps(ii.hbmColor, Some(ii.hbmMask)) };
     unsafe {
         if !ii.hbmColor.is_invalid() {
             let _ = DeleteObject(ii.hbmColor.into());
@@ -737,7 +851,7 @@ unsafe fn hicon_to_rgba(icon: HICON) -> Option<(u32, u32, Vec<u8>)> {
 }
 
 #[cfg(windows)]
-unsafe fn read_icon_bitmaps(color: HBITMAP, mask: HBITMAP) -> Option<(u32, u32, Vec<u8>)> {
+unsafe fn read_icon_bitmaps(color: HBITMAP, mask: Option<HBITMAP>) -> Option<(u32, u32, Vec<u8>)> {
     if color.is_invalid() {
         return None; // Monochrome icons are not worth supporting.
     }
@@ -785,6 +899,7 @@ unsafe fn read_icon_bitmaps(color: HBITMAP, mask: HBITMAP) -> Option<(u32, u32, 
     };
     let mut px = read(color);
     if let Some(px) = px.as_mut()
+        && let Some(mask) = mask
         && !px.as_chunks::<4>().0.iter().any(|p| p[3] != 0)
     {
         // Legacy icon without an alpha channel: derive alpha from the AND mask.
@@ -953,19 +1068,9 @@ mod category_tests {
     #[test]
     fn device_paths_need_a_win32_namespace_for_file_metadata() {
         use windows::Win32::Storage::FileSystem::QueryDosDeviceW;
-        use windows::Win32::System::Com::CoUninitialize;
 
         // Mirror the resolver worker's COM apartment for the Shell calls below.
-        unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }
-            .ok()
-            .unwrap();
-        struct Apartment;
-        impl Drop for Apartment {
-            fn drop(&mut self) {
-                unsafe { CoUninitialize() };
-            }
-        }
-        let _apartment = Apartment;
+        let _apartment = ShellApartment::enter().unwrap();
 
         let root = windows_directory();
         let drive = wide(&root[..2]);
@@ -1042,6 +1147,39 @@ mod category_tests {
             &VersionInfo::default(),
             r"C:\Windows"
         ));
+    }
+
+    #[test]
+    fn icon_retry_expires_and_is_bounded_until_a_successful_refresh() {
+        let store = MetaStore::inactive();
+        let path = r"C:\Apps\Contoso\Retry.exe";
+        for attempt in 0..4 {
+            store.insert_file(path, VersionInfo::default(), None, "", None, true);
+            let cached = store.get_or_request(path).unwrap();
+            assert_eq!(
+                cached.needs_refresh(Instant::now() + Duration::from_secs(240)),
+                attempt < 3
+            );
+        }
+        store.insert(path, VersionInfo::default(), Some(vec![4, 5, 6]), "");
+        let cached = store.get_or_request(path).unwrap();
+        assert!(cached.icon.is_some());
+        assert!(!cached.needs_refresh(Instant::now() + KEEP_IDLE));
+    }
+
+    #[test]
+    fn snapshot_owned_artwork_survives_collection_and_releases_its_variants() {
+        let store = MetaStore::inactive();
+        let start = Instant::now();
+        let family = icons::window(&store, 2, 1, &[255, 255, 255, 255, 0, 0, 0, 0]).unwrap();
+        let main = family.normal.id;
+        let light = family.light.as_ref().unwrap().id;
+        assert_ne!(main, light);
+        store.sweep_at(start);
+        assert!(store.icon_png(main).is_some() && store.icon_png(light).is_some());
+        drop(family);
+        store.sweep_at(start + SWEEP_EVERY);
+        assert!(store.icon_png(main).is_none() && store.icon_png(light).is_none());
     }
 
     #[test]

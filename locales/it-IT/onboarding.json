@@ -27,7 +27,7 @@
   "components": {
     "title": "Area di notifica e monitor",
     "body": "Controllare lo stato del sistema senza aprire la finestra: l'area di notifica, la barra delle applicazioni e il desktop possono tutti mostrare letture in tempo reale.",
-    "trayHint": "Ogni stile tranne l'icona dell'app mostra l'utilizzo della CPU in tempo reale.",
+    "trayHint": "Scegli uno stile dinamico per vedere la metrica qui sotto.",
     "taskbarHint": "Mantiene CPU, memoria e altre letture sulla barra delle applicazioni.",
     "desktopHint": "Mostra le letture in una piccola finestra sul desktop.",
     "more": "Scegliere letture, stili e soglie nella pagina Componenti."
@@ -48,11 +48,11 @@
     "features": {
       "end": "Terminare, sospendere o riprendere i processi di altri utenti (eccetto i processi critici di sistema)",
       "tune": "Impostare priorità e modalità efficienza (anche tramite regole) e priorità di I/O e memoria",
-      "inspect": "Vedere i blocchi sui file, il traffico di rete e disco per processo e i dati SMART dei dischi",
+      "inspect": "Visualizzare nome utente, file bloccati e attività di rete e disco per processo e dati SMART dei dischi",
       "control": "Controllare ed eliminare i servizi di Windows e chiudere le connessioni di rete",
       "sensors": "Fornire l'accesso ai sensori del kernel (il driver viene attivato separatamente)"
     },
-    "risk": "L'autorizzazione appartiene all'account Windows corrente: qualsiasi programma in esecuzione con tale account può usare queste funzioni, il che equivale a diritti parziali di amministratore. Installarlo solo su un account utilizzato personalmente.",
+    "risk": "Solo le copie verificate di Argus in questo account Windows possono usare il servizio. Queste operazioni non richiedono altre conferme e possono interferire con l'antivirus o i backup. Scaricare Argus da fonti affidabili.",
     "replace": "I passaggi successivi propongono i sensori del kernel e la sostituzione di Gestione attività.",
     "manage": "Vedere i dettagli, aggiornare o reinstallare in Impostazioni → Autorizzazioni."
   },

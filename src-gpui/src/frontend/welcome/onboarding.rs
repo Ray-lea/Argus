@@ -3,8 +3,7 @@ use super::super::*;
 use super::configuration;
 use crate::hotkey::HotkeyError;
 use crate::settings::{
-    DesktopMonitorPatch, TaskbarMonitorPatch, Theme, TrayIcon, TrayPatch, UpdateChannel,
-    UpdateRoute,
+    DesktopMonitorPatch, TaskbarMonitorPatch, Theme, UpdateChannel, UpdateRoute,
 };
 use crate::updater::UpdatePhase;
 use argus_service::ServiceState;
@@ -179,7 +178,7 @@ impl Desktop {
 
     fn onboarding_row(
         &self,
-        title: String,
+        title: impl IntoElement,
         hint: Option<String>,
         control: impl IntoElement,
     ) -> AnyElement {
@@ -495,7 +494,11 @@ impl Desktop {
                     .child(self.onboarding_sources(cx))
                     .child(
                         self.onboarding_row(
-                            label("settings.language.title"),
+                            self.title_with_plugin_links(
+                                "onboarding-plugin",
+                                label("settings.language.title"),
+                                cx,
+                            ),
                             None,
                             div()
                                 .flex()
@@ -629,38 +632,7 @@ impl Desktop {
                     });
             }
             "components" => {
-                let looks = [
-                    ("logo", TrayIcon::Logo),
-                    ("load", TrayIcon::Load),
-                    ("share", TrayIcon::Share),
-                    ("number", TrayIcon::Number),
-                    ("runner", TrayIcon::Runner),
-                ];
-                let tray = self.select(
-                    "onboarding-trayIcon",
-                    label("components.tray.icon.title"),
-                    looks
-                        .iter()
-                        .map(|(name, _)| label(&format!("components.tray.icon.{name}")))
-                        .collect(),
-                    looks
-                        .iter()
-                        .position(|(_, look)| *look == settings.tray_icon),
-                    false,
-                    move |this, index, window, cx| {
-                        this.request(
-                            crate::app_command::AppCommand::SetTray(TrayPatch {
-                                icon: Some(looks[index].1),
-                                ..TrayPatch::default()
-                            }),
-                            Some(Answer::Settings),
-                            crate::app_command::RequestMeta::default(),
-                            window,
-                            cx,
-                        )
-                    },
-                    cx,
-                );
+                let (tray, metric) = self.tray_selects("onboarding", cx);
                 body = body
                     .child(self.onboarding_heading("ComponentsIcon", "components"))
                     .child(self.onboarding_row(
@@ -668,6 +640,7 @@ impl Desktop {
                         Some(label("onboarding.components.trayHint")),
                         tray,
                     ))
+                    .child(self.onboarding_row(label("components.tray.metric.title"), None, metric))
                     .child(self.onboarding_row(
                         label("components.taskbar.title"),
                         Some(label("onboarding.components.taskbarHint")),

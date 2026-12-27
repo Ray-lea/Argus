@@ -1255,8 +1255,6 @@ export const exact: Record<string, string> = {
   "添加在 GitHub 地址之前的前缀，须使用 https，例如 https://example.com/。": "A prefix added before GitHub URLs. It must use https, e.g. https://example.com/.",
   "自定义代理地址": "Custom proxy URL",
   "保存": "Save",
-  "Star 提醒": "Star reminder",
-  "每天在窗口右下角提醒一次，邀请在 GitHub 上为 Argus 点亮 Star。": "Shows a card in the bottom-right corner of the window once a day, asking for a star on GitHub.",
   "隐藏系统进程": "Hide system processes",
   "显示系统进程": "Show system processes",
   "隐藏 Windows 系统组件及额外隐藏名单中的进程，保留始终显示名单。仅影响列表显示。": "Hide Windows components and processes on the additional hide list, keeping the always-show list. Only changes the displayed list.",

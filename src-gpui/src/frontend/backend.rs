@@ -609,7 +609,7 @@ impl Desktop {
                     let start = Instant::now();
                     let rows = options.map(|options| {
                         let users = model::UserGroups::grouping(&snapshot.sessions, options.9);
-                        model::process_rows(
+                        model::process_listing(
                             &snapshot,
                             model::ProcessOptions {
                                 mode: options.0,
@@ -708,8 +708,9 @@ impl Desktop {
     ) {
         let leaks = super::leaks::LeakAnnotations::compute(&snapshot, &self.leak_filter());
         self.accept_snapshot_prepared(snapshot, leaks, None, None, window, cx);
-        // Fixture samples feed the monitors as live ones do.
+        // Fixture samples feed the monitors and open flyout in the same order as live ones.
         self.refresh_monitors(cx);
+        self.refresh_tray(cx);
     }
 
     /// List data arrives through its own command/row notifications. A sample
@@ -769,7 +770,7 @@ impl Desktop {
         &mut self,
         snapshot: Arc<argus_core::Snapshot>,
         leaks: super::leaks::LeakAnnotations,
-        rows: Option<Vec<Row>>,
+        rows: Option<model::ProcessListing>,
         open: Option<tables::WidthRows>,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -799,6 +800,7 @@ impl Desktop {
                 ]
                 .into_iter()
                 .flatten()
+                .chain(process.artwork.iter().flat_map(|a| a.ids()))
             })
             .collect();
         self.process
@@ -1249,8 +1251,11 @@ impl Desktop {
     /// Never trim the working set of a visible window.
     fn schedule_page_reclaim(&mut self, cx: &mut Context<Self>) {
         self.charts.page_reclaim = None;
-        let left_history = (self.nav.page == Page::History).then(Instant::now);
-        if left_history.is_none() && self.nav.page != Page::Performance {
+        // Settings reads the same day indexes to estimate storage. A query
+        // on the destination page keeps any index it uses after this cutoff.
+        let index_cutoff =
+            matches!(self.nav.page, Page::History | Page::Settings).then(Instant::now);
+        if index_cutoff.is_none() && self.nav.page != Page::Performance {
             return;
         }
         self.charts.page_reclaim = Some(cx.spawn(async move |this, cx| {
@@ -1267,7 +1272,7 @@ impl Desktop {
             }
             cx.background_executor()
                 .spawn(async move {
-                    if let Some(cutoff) = left_history {
+                    if let Some(cutoff) = index_cutoff {
                         argus_core::history::release_indexes_before(cutoff);
                     }
                     crate::memory_pressure::decommit_unused_heaps();
@@ -1309,6 +1314,7 @@ impl Desktop {
                 self.process.details_hold = None;
                 self.process.treemap_hovered.take();
                 if self.nav.page != page {
+                    self.nav.located = None;
                     // The history page's list is another element than the
                     // other pages': the one left never says the pointer left it.
                     if page == Page::History || self.nav.page == Page::History {
@@ -1367,6 +1373,7 @@ impl Desktop {
                 self.process.search.update(cx, |s, cx| {
                     s.set_value(self.process.query.clone(), window, cx)
                 });
+                self.process.search_suggest.reset();
                 self.table_chrome.horizontal = 0.;
                 self.drop_menu(cx);
                 // The network page shows its last rows when they were built for
@@ -1434,7 +1441,7 @@ impl Desktop {
                     let Some(app) = key.strip_prefix(lists::APP_PREFIX) else {
                         return;
                     };
-                    if self.process.searching() {
+                    if self.process.searching_in(self.nav.page) {
                         return;
                     }
                     if !self.net_lists.connection_folds.remove(app) {
@@ -1594,6 +1601,14 @@ impl Desktop {
             FrontendAction::ProcessColumnsReset => {
                 self.set_process_columns(columns::Preferences::default(), cx);
             }
+            FrontendAction::ResourcePercentage(column, percent) => {
+                let mut prefs = columns::Preferences::load(&self.prefs);
+                let previous = prefs.resources;
+                prefs.resources.set_percentage(column, percent);
+                if prefs.resources != previous {
+                    self.set_process_columns(prefs, cx);
+                }
+            }
             FrontendAction::ProcessSort { column, desc } => self.sort_processes(column, desc, cx),
             FrontendAction::ToggleProcessColumn(key) => self.toggle_process_column(&key, cx),
             FrontendAction::HideProcessColumn(key) => self.show_process_column(&key, false, cx),
@@ -1621,6 +1636,9 @@ impl Desktop {
             FrontendAction::Pin(id) => self.toggle_pin(id.as_deref().unwrap_or_default(), cx),
             FrontendAction::SettingsSection(section) => {
                 self.set_settings_section(&section, window, cx);
+            }
+            FrontendAction::LocateSetting(section, item) => {
+                self.locate_setting(section, item, window, cx);
             }
             FrontendAction::SetDeviceHidden(value) => self.set_device_hidden(&value),
             FrontendAction::SetDeviceNameHidden(value) => self.set_device_name_hidden(&value),
@@ -1857,7 +1875,10 @@ impl Desktop {
         {
             if let Some(index) = selected {
                 let row = self.process.rows[index].clone();
-                if row.expandable && row.expanded == (key == "left") && !self.process.searching() {
+                if row.expandable
+                    && row.expanded == (key == "left")
+                    && !self.process.searching_in(self.nav.page)
+                {
                     self.act(FrontendAction::Fold(row.key), window, cx);
                 } else {
                     let next = if key == "right" && row.expanded {

@@ -62,7 +62,7 @@ const SECTIONS: &[(&str, HardwareSection)] = &[
 const TOOLS: &[Tool] = &[
     Tool {
         name: "get_overview",
-        description: "Current state of this Windows computer as Argus measures it: CPU, memory, disks, network adapters, GPUs, batteries, process counts, suspected handle or process leaks, and the time range of recorded history. Call it first: it also gives the computer's current local time, which the history tools take times in.",
+        description: "Current state of this Windows computer as Argus measures it: CPU, memory, disks, network adapters, GPUs, NPUs, batteries, process counts, suspected handle or process leaks, and the time range of recorded history. Call it first: it also gives the computer's current local time, which the history tools take times in.",
         arguments: Vec::new,
         required: &[],
     },
@@ -88,7 +88,7 @@ const TOOLS: &[Tool] = &[
             vec![
                 (
                     "sortBy",
-                    json!({"type": "string", "enum": ["cpu", "memory", "disk", "network", "gpu"], "description": "The resource to sort by; cpu when left out."}),
+                    json!({"type": "string", "enum": ["cpu", "memory", "disk", "network", "gpu", "npu"], "description": "The resource to sort by; cpu when left out."}),
                 ),
                 ("limit", limit_argument(15, 100)),
                 (
@@ -105,7 +105,7 @@ const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "get_process",
-        description: "Details of one running process by its PID: path, publisher, version and digital signature, parent and children, titles of its taskbar windows, CPU, memory, disk, network and GPU use, threads, handles, and whether it is elevated, suspended or in efficiency mode. null means not known or not measured, as for a process that has just started.",
+        description: "Details of one running process by its PID: path, publisher, version and digital signature, parent and children, titles of its taskbar windows, CPU, memory, disk, network GPU and NPU use, threads, handles, and whether it is elevated, suspended or in efficiency mode. null means not known or not measured, as for a process that has just started.",
         arguments: || {
             vec![(
                 "pid",
@@ -145,7 +145,7 @@ const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "find_history_events",
-        description: "Periods in the recorded history of high CPU, memory, GPU, disk or network use or high CPU temperature, newest first, each with its peak and the program that used the most; also the periods with nothing recorded.",
+        description: "Periods in the recorded history of high CPU, memory, GPU, NPU, disk or network use or high CPU temperature, newest first, each with its peak and the program that used the most; also the periods with nothing recorded.",
         arguments: || {
             let mut arguments = range_arguments();
             arguments.push(("limit", limit_argument(20, 50)));
@@ -155,12 +155,12 @@ const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "get_history_processes",
-        description: "Processes over a recorded time range, ranked by average or peak CPU, peak memory, disk or network totals, or average GPU.",
+        description: "Processes over a recorded time range, ranked by average or peak CPU, peak memory, disk or network totals, or average GPU or NPU use.",
         arguments: || {
             let mut arguments = range_arguments();
             arguments.push((
                 "sortBy",
-                json!({"type": "string", "enum": ["cpu", "cpuPeak", "memory", "disk", "network", "gpu"], "description": "The ranking; cpu (average) when left out."}),
+                json!({"type": "string", "enum": ["cpu", "cpuPeak", "memory", "disk", "network", "gpu", "npu"], "description": "The ranking; cpu (average) when left out."}),
             ));
             arguments.push(("limit", limit_argument(15, 100)));
             arguments
@@ -169,7 +169,7 @@ const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "get_process_history",
-        description: "How one process's CPU, memory, disk, network or GPU use changed over a recorded time range, for example whether its memory keeps growing. Takes the PID from list_processes or get_history_processes, also of a process that has ended. A PID that Windows used again gives one entry for each process.",
+        description: "How one process's CPU, memory, disk, network GPU or NPU use changed over a recorded time range, for example whether its memory keeps growing. Takes the PID from list_processes or get_history_processes, also of a process that has ended. A PID that Windows used again gives one entry for each process.",
         arguments: || {
             let mut arguments = vec![
                 (
@@ -178,7 +178,7 @@ const TOOLS: &[Tool] = &[
                 ),
                 (
                     "metrics",
-                    json!({"type": "array", "items": {"type": "string", "enum": ["cpu", "memory", "disk", "network", "gpu"]}, "minItems": 1, "maxItems": 5, "description": "What to follow; cpu and memory when left out."}),
+                    json!({"type": "array", "items": {"type": "string", "enum": ["cpu", "memory", "disk", "network", "gpu", "npu"]}, "minItems": 1, "maxItems": 6, "description": "What to follow; cpu and memory when left out."}),
                 ),
                 (
                     "points",
@@ -275,6 +275,7 @@ const RESOURCES: &[(&str, ProcessSort)] = &[
     ("disk", ProcessSort::Disk),
     ("network", ProcessSort::Network),
     ("gpu", ProcessSort::Gpu),
+    ("npu", ProcessSort::Npu),
 ];
 
 /// The query a tool call asks. `now` is Unix milliseconds; `offset_at`
@@ -375,6 +376,7 @@ pub fn query(
                         ("disk", HistorySort::Disk),
                         ("network", HistorySort::Network),
                         ("gpu", HistorySort::Gpu),
+                        ("npu", HistorySort::Npu),
                     ],
                 )?,
                 limit: args.limit(15, 100)?,

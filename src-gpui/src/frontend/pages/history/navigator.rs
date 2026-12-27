@@ -344,9 +344,9 @@ impl Desktop {
         (start, stop): (f64, f64),
         drawn: (f64, Option<f64>),
     ) -> charts::TimePlot {
-        let key = navigator_key(reading, points);
+        let key = reading.main_key();
         let end = self.history_curve_end(points);
-        let top = points.highest(&key, Part::Mean, a, b, end).unwrap_or(0.);
+        let top = points.highest(key, Part::Mean, a, b, end).unwrap_or(0.);
         let (low, high) = match reading.axis {
             readings::Axis::Percent => (0., series::nice_top(top, true).max(10.)),
             _ => {
@@ -359,7 +359,7 @@ impl Desktop {
             series: Arc::new(vec![
                 charts::Series::new(
                     String::new(),
-                    points.line(&key, Part::Mean, end, |v| v),
+                    points.line(key, Part::Mean, end, |v| v),
                     reading.color.opacity(0.75),
                     charts::MetricFormat::Percent,
                 )
@@ -474,16 +474,6 @@ impl Desktop {
                     .set_window(from, from + span, std::time::Duration::ZERO);
             }
         }
-    }
-}
-
-/// The channel the navigator draws for a reading: a pair's first part, or
-/// the combined channel of older records.
-fn navigator_key(reading: &readings::Reading, points: &Points) -> String {
-    let first = &reading.keys[0];
-    match &reading.fallback {
-        Some(fallback) if !points.has(first) && points.has(fallback) => fallback.clone(),
-        _ => first.clone(),
     }
 }
 

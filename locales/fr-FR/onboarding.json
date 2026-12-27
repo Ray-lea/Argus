@@ -27,7 +27,7 @@
   "components": {
     "title": "Zone de notification et moniteurs",
     "body": "Suivez l’état du système sans ouvrir la fenêtre : la zone de notification, la barre des tâches et le bureau peuvent afficher les mesures en direct.",
-    "trayHint": "Tous les styles, sauf l’icône de l’application, affichent l’utilisation du CPU en direct.",
+    "trayHint": "Choisissez un style dynamique pour voir l’indicateur ci-dessous.",
     "taskbarHint": "Affiche en permanence le CPU, la mémoire et d’autres mesures dans la barre des tâches.",
     "desktopHint": "Affiche des mesures dans une petite fenêtre sur le bureau.",
     "more": "Les mesures, les styles et les seuils se règlent sur la page Composants."
@@ -48,11 +48,11 @@
     "features": {
       "end": "Terminer, suspendre ou reprendre les processus d’autres utilisateurs, sauf les processus système critiques",
       "tune": "Régler la priorité et le mode d’efficacité (y compris par des règles), ainsi que les priorités d’I/O et mémoire",
-      "inspect": "Afficher les fichiers utilisés, le trafic réseau et les lectures et écritures disque de chaque processus, ainsi que les données SMART des disques",
+      "inspect": "Afficher le nom d’utilisateur, les fichiers ouverts et l’activité réseau et disque par processus, ainsi que les données SMART des disques",
       "control": "Contrôler et supprimer les services Windows, et fermer les connexions réseau",
       "sensors": "Accéder aux capteurs du noyau ; le pilote est activé séparément"
     },
-    "risk": "L’autorisation est accordée au compte Windows actuel. Tout programme exécuté sous ce compte peut utiliser ces fonctions, qui donnent une partie des droits d’administrateur. Installez ce service uniquement sur un compte que vous utilisez personnellement.",
+    "risk": "Seules les copies vérifiées d’Argus de ce compte Windows peuvent utiliser le service. Ces actions sans nouvelle confirmation peuvent perturber l’antivirus ou les sauvegardes. Téléchargez Argus depuis une source fiable.",
     "replace": "Les étapes suivantes proposent les capteurs du noyau et le remplacement du Gestionnaire des tâches.",
     "manage": "Consultez les détails, mettez à jour ou réinstallez le service dans Paramètres → Autorisations."
   },

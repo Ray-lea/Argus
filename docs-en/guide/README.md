@@ -219,7 +219,7 @@ The About page sits after **Settings** in the navigation bar. It shows the versi
 
 ### Version and Links
 
-Release builds show the release version number. Test builds built from unreleased commits append the commit count and short commit hash, such as `0.3.4+583.g4c638d7`, to identify the exact build.
+Release builds show the release version number. Test builds append the commit count and short commit hash, such as `0.9.2+2265.g48271ea`, to identify the exact build.
 
 Two cards below the version info link to the [Argus website](https://argustask.com/) and the [GitHub repository](https://github.com/Ray-lea/Argus). Clicking a card opens its homepage, and the buttons at the bottom jump directly to common pages:
 
@@ -230,7 +230,7 @@ Under **Project and support**, three community cards open the invite or channel 
 
 | Community | Number or link | Purpose |
 | --- | --- | --- |
-| QQ group (Chinese) | `453803497` | Share tips and report feedback (in Chinese) |
+| QQ group (Chinese) | [1102367945](https://qm.qq.com/q/vDZcqepGZU) | Share tips and report feedback (in Chinese) |
 | Official Discord server | [discord.gg/DUJzvrTNDq](https://discord.gg/DUJzvrTNDq) | Click **Join server** to open the invite page and confirm in Discord |
 | Telegram channel | [t.me/argustask](https://t.me/argustask) | Release updates and project news |
 
@@ -249,7 +249,7 @@ Once `argus.log` exceeds 1 MiB, it rotates before writing the next entry, keepin
 
 ### Diagnostic Info
 
-Click **Copy diagnostic info** to copy a summary formatted for pasting into GitHub issues. The summary includes:
+Click **Copy diagnostic information** to copy a summary for GitHub issues. It includes the following items.
 
 - Full Argus version, Windows version, build, and installation type
 - Current permission level, detected privileged service and Task Manager replacement status, kernel sensor setting and snapshot status, and snapshot timestamp (UTC)
@@ -258,4 +258,4 @@ Click **Copy diagnostic info** to copy a summary formatted for pasting into GitH
 
 The summary reuses the existing snapshot and settings, showing unknown for missing fields and preserving the original snapshot timestamp while updates are paused. It omits process lists, command lines, account names, device serial numbers, file paths, and network addresses.
 
-Paste this summary into the **Diagnostic info** section of a bug report or inaccurate-reading report, alongside the diagnostic log covering the time of the issue.
+Paste this summary into the **Diagnostic information** section of a bug report or inaccurate-reading report, alongside the diagnostic log covering the time of the issue.

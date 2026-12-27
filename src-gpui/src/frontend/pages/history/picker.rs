@@ -40,15 +40,18 @@ const PRESETS: [(&str, Preset); 10] = [
 ];
 
 /// What the 30-day map can show, and the readings each needs.
-const HEATS: [(&str, &[&str]); 5] = [
+const HEATS: [(&str, &[&str]); 6] = [
     ("cpu", &["cpu"]),
     ("gpu", &["gpu"]),
+    ("npu", &["npu"]),
     ("mem", &["memUsed", "memTotal"]),
     ("temp", &["cpuTemp"]),
     ("net", &["netReceive"]),
 ];
 /// The event kinds to list, "all" first.
-const FILTERS: [&str; 8] = ["all", "cpu", "temp", "mem", "gpu", "net", "disk", "gap"];
+const FILTERS: [&str; 9] = [
+    "all", "cpu", "temp", "mem", "gpu", "npu", "net", "disk", "gap",
+];
 /// Days the map and the events cover, today included.
 const OVERVIEW_DAYS: usize = 30;
 /// The map's height, the room for the hours beside it and the days under it.
@@ -517,7 +520,7 @@ impl Desktop {
         HEATS
             .iter()
             .map(|(key, _)| *key)
-            .find(|key| *key == saved)
+            .find(|key| *key == saved && (*key != "npu" || self.history_has_npu()))
             .unwrap_or("cpu")
     }
 
@@ -701,6 +704,7 @@ impl Desktop {
                     .filter(|(_, total)| *total > 0.)
                     .map(|(used, total)| used / total * 100.),
                 "gpu" => points.value("gpu", Part::Mean, i),
+                "npu" => points.value("npu", Part::Mean, i),
                 "temp" => points.value("cpuTemp", Part::Mean, i),
                 "net" => points.value("netReceive", Part::Mean, i),
                 _ => points.value("cpu", Part::Mean, i),
@@ -1285,17 +1289,21 @@ impl Desktop {
     fn history_overview(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let p = self.nav.palette;
         let heat = self.history_heat();
+        let heats = HEATS
+            .into_iter()
+            .filter(|(key, _)| *key != "npu" || self.history_has_npu())
+            .collect::<Vec<_>>();
         let select = self.select(
             "history-heat",
             label("history.picker.heatTitle"),
-            HEATS
+            heats
                 .iter()
                 .map(|(key, _)| label(&format!("history.picker.heat.{key}")))
                 .collect(),
-            HEATS.iter().position(|(key, _)| *key == heat),
+            heats.iter().position(|(key, _)| *key == heat),
             false,
-            |this, index, window, cx| {
-                this.prefs.set("history.heat", HEATS[index].0);
+            move |this, index, window, cx| {
+                this.prefs.set("history.heat", heats[index].0);
                 this.history_picker_load(window, cx);
                 cx.notify();
             },
@@ -1374,6 +1382,7 @@ impl Desktop {
             .unwrap_or((picker.from, picker.to));
         let color = match heat {
             "gpu" => p.gpu,
+            "npu" => p.npu,
             "mem" => p.memory,
             "temp" => p.temperature,
             "net" => p.network,
@@ -1394,7 +1403,7 @@ impl Desktop {
             .fold((f64::MAX, f64::MIN), |(lo, hi), v| {
                 (lo.min(scale(v)), hi.max(scale(v)))
             });
-        let low = if matches!(heat, "cpu" | "gpu" | "mem" | "net") {
+        let low = if matches!(heat, "cpu" | "gpu" | "npu" | "mem" | "net") {
             0.
         } else {
             low
@@ -1620,39 +1629,40 @@ impl Desktop {
             })
             .take(EVENTS_SHOWN)
             .collect::<Vec<_>>();
-        let chips = div()
-            .flex()
-            .flex_wrap()
-            .gap(px(4.))
-            .children(FILTERS.iter().map(|key| {
-                let on = filter == *key;
-                div()
-                    .id(SharedString::from(format!("history-filter-{key}")))
-                    .h(px(22.))
-                    .px(px(8.))
-                    .flex()
-                    .items_center()
-                    .rounded_full()
-                    .border_1()
-                    .border_color(if on {
-                        gpui_kit::gpui::transparent_black()
-                    } else {
-                        p.stroke
-                    })
-                    .when(on, |d| d.bg(p.accent).text_color(p.on_accent))
-                    .when(!on, |d| {
-                        d.text_color(p.muted).hover(move |s| s.bg(p.hover_strong))
-                    })
-                    .text_size(theme::font(12.))
-                    .cursor_pointer()
-                    .child(label(&format!("history.picker.filter.{key}")))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        if let Some(picker) = &mut this.perf.history.picker {
-                            picker.filter = key;
-                        }
-                        cx.notify();
-                    }))
-            }));
+        let chips = div().flex().flex_wrap().gap(px(4.)).children(
+            FILTERS
+                .iter()
+                .filter(|&&key| key != "npu" || self.history_has_npu() || filter == "npu")
+                .map(|key| {
+                    let on = filter == *key;
+                    div()
+                        .id(SharedString::from(format!("history-filter-{key}")))
+                        .h(px(22.))
+                        .px(px(8.))
+                        .flex()
+                        .items_center()
+                        .rounded_full()
+                        .border_1()
+                        .border_color(if on {
+                            gpui_kit::gpui::transparent_black()
+                        } else {
+                            p.stroke
+                        })
+                        .when(on, |d| d.bg(p.accent).text_color(p.on_accent))
+                        .when(!on, |d| {
+                            d.text_color(p.muted).hover(move |s| s.bg(p.hover_strong))
+                        })
+                        .text_size(theme::font(12.))
+                        .cursor_pointer()
+                        .child(label(&format!("history.picker.filter.{key}")))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            if let Some(picker) = &mut this.perf.history.picker {
+                                picker.filter = key;
+                            }
+                            cx.notify();
+                        }))
+                }),
+        );
         let rows = shown.iter().enumerate().map(|(index, event)| {
             let kind = event_kind(event);
             let (from, to) = event_span(event);
@@ -1672,6 +1682,7 @@ impl Desktop {
                         ResourceKind::Temp => ("ThermometerIcon", p.temperature),
                         ResourceKind::Mem => ("MemoryIcon", p.memory),
                         ResourceKind::Gpu => ("GpuIcon", p.gpu),
+                        ResourceKind::Npu => ("CpuIcon", p.npu),
                         ResourceKind::Net => ("DownloadIcon", p.network),
                         ResourceKind::Disk => ("DiskIcon", p.io),
                         ResourceKind::Cpu => ("CpuIcon", p.cpu),
@@ -1839,6 +1850,7 @@ fn event_kind(event: &HistoryEvent) -> &'static str {
             ResourceKind::Temp => "temp",
             ResourceKind::Mem => "mem",
             ResourceKind::Gpu => "gpu",
+            ResourceKind::Npu => "npu",
             ResourceKind::Net => "net",
             ResourceKind::Disk => "disk",
         },
@@ -1860,6 +1872,7 @@ fn event_heat(kind: &str) -> &'static str {
         "temp" => "temp",
         "mem" => "mem",
         "gpu" => "gpu",
+        "npu" => "npu",
         "net" | "disk" => "net",
         _ => "cpu",
     }

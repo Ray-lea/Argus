@@ -18,7 +18,7 @@ pub struct ReleaseEntry {
     /// The entry's Markdown.
     pub notes: String,
     /// The entry in other languages, by locale (`de-DE`: changelog/de-DE.md).
-    /// Notes signed before 0.3 have none, those up to 0.4.0 English only.
+    /// Entries without any leave this out.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub translations: BTreeMap<String, String>,
 }

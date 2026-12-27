@@ -319,6 +319,8 @@ pub(super) struct Overlay {
 #[derive(Default)]
 pub(super) struct GroupView {
     pub(super) groups: Rc<Vec<Group>>,
+    /// All app categories switch between full and compact counts together.
+    pub(super) app_widths: Option<widths::AppHeadingWidths>,
     overlay: Overlay,
     last_scroll: Option<f32>,
     /// When the list last moved: the name beside the scrollbar shows until

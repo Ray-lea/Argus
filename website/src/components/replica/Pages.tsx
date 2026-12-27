@@ -13,6 +13,7 @@ import {
   type RefObject,
 } from "react";
 import { Icon, Logo, ProcessIcon, type UiIcon } from "./icons";
+import qq from "../../../content/qq.json";
 import SectionPage from "./SectionPage";
 import Hundred from "./Hundred";
 // Dialogs the window opens over any page, loaded with these pages.
@@ -1057,7 +1058,7 @@ export interface Ask {
   run: () => void;
 }
 // The accelerating proxies the updater knows (argus-app config.rs, PROXY_PRESETS).
-const proxies = ["gh-proxy.com", "gh-proxy.org", "ghfast.top"];
+const proxies = ["gh-proxy.com", "gh-proxy.org"];
 // The sampling choices while minimized or in the tray (argus-app settings.rs).
 const backgroundIntervals = [500, 1000, 2000, 5000, 10000, 30000];
 // The pages a start can open on, with their navigation icons: the card wears the chosen one's.
@@ -1424,7 +1425,6 @@ export function Settings({
     autoUpdate: true,
     updateNotify: true,
     whatsNew: true,
-    star: true,
     bits: false,
     byteUnit: "traditional",
     startPage: "processes",
@@ -1984,9 +1984,6 @@ export function Settings({
               <Button disabled={!customProxy.trim()}>保存</Button>
             </Setting>
           )}
-          <Setting icon="star" title="Star 提醒" desc="每天在窗口右下角提醒一次，邀请在 GitHub 上为 Argus 点亮 Star。">
-            <Switch state label="Star 提醒" checked={values.star} onChange={(v) => set("star", v)} />
-          </Setting>
         </section>
     </SectionPage>
   );
@@ -2172,7 +2169,7 @@ export function About({
         <div className="a-community">
           {(
             [
-              ["chat", "QQ 群", "453803497", "453803497", "复制群号", "群号", "加入 QQ 群", "https://qm.qq.com/q/97YqJAQRNK"],
+              ["chat", "QQ 群", qq.group, qq.group, "复制群号", "群号", "加入 QQ 群", qq.url],
               ["discussion", "官方 Discord 服务器", "discord.gg/DUJzvrTNDq", "https://discord.gg/DUJzvrTNDq", "复制链接", "Discord 邀请链接", "加入服务器", "https://discord.gg/DUJzvrTNDq"],
               ["channel", "Telegram 频道", "t.me/argustask", "https://t.me/argustask", "复制链接", "频道链接", "加入频道", "https://t.me/argustask"],
             ] as [UiIcon, string, string, string, string, string, string, string][]

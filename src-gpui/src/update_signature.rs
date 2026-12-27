@@ -121,8 +121,7 @@ fn verify_pq(
 }
 
 /// Checks a minisign signature and the version it was signed for (the
-/// trusted comment's `version:`), as releases up to 0.3.4 do. The error is
-/// for the log only.
+/// trusted comment's `version:`). The error is for the log only.
 pub(crate) fn verify_signed(
     data: &[u8],
     signature: &str,
@@ -255,12 +254,23 @@ pub(crate) mod tests {
         assert!(check(&keys(None, false).strict(), None).is_ok());
     }
 
+    /// The normal updater must reject a missing signature even without
+    /// the release check's explicit strict mode.
+    #[test]
+    fn embedded_policy_requires_post_quantum_signatures() {
+        assert_eq!(
+            super::verify_pq(DATA, None, &TrustedKeys::embedded(), INSTALLER, "1.2.3"),
+            Err(SIGNATURE)
+        );
+    }
+
     /// The keys this build trusts must all be readable.
     #[test]
     fn embedded_keys_decode() {
         let updater = &argus_app::config::manifest()["updater"];
         assert!(updater["pubkey"].as_str().is_some_and(|k| !k.is_empty()));
         let listed = updater["pqPubkeys"].as_array().cloned().unwrap_or_default();
+        assert!(!listed.is_empty(), "missing post-quantum public keys");
         for key in &listed {
             assert!(
                 key.as_str()
@@ -269,10 +279,6 @@ pub(crate) mod tests {
                 "unreadable post-quantum key in resources/app.json"
             );
         }
-        assert!(
-            !updater["pqRequired"].as_bool().unwrap_or(false) || !listed.is_empty(),
-            "pqRequired without pqPubkeys"
-        );
     }
 }
 

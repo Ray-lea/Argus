@@ -8,8 +8,8 @@
 //! completed days into v6 (`ARGH\x06`, see `minute_v6`). Legacy `0.8` raw v3
 //! (`ARGH\x03`, see `encoding` and `checkpoints`) and merged v4 (`ARGH\x04`,
 //! see `minute`) days remain readable in place; an active UTC day opened in v3
-//! before upgrade continues in v3 until UTC midnight, while pre-0.6 v1/v2 files
-//! are ignored and restarted in v5 when encountered for today.
+//! before upgrade continues in v3 until UTC midnight. Files of any other
+//! version are neither read, merged nor written to.
 //!
 //! Wire layouts, tags, and quantization bounds live with their implementation
 //! constants in `v5`, `minute_v6`, `quant`, `encoding`, and `minute`;
@@ -111,6 +111,8 @@ use summaries::*;
 use table::*;
 use usage::*;
 use writer::*;
+
+pub use catalog::npu_index;
 
 /// The live adapter index for a recorded `gpu.<id>.<metric>` device id.
 /// Only a unique match in the current hardware snapshot has a number.

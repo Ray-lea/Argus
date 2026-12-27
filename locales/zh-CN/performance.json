@@ -55,6 +55,7 @@
     "total": "总计",
     "kernel": "内核",
     "kernelTime": "内核时间",
+    "showCoreMetrics": "显示每核指标",
     "showKernelTime": "显示内核时间",
     "coreTip": "逻辑处理器 {index}，物理核心 {core}",
     "coreTipP": "逻辑处理器 {index}，物理核心 {core}（性能核）",

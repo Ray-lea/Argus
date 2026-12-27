@@ -27,6 +27,7 @@ const git = (args) =>
   execFileSync("git", args, { cwd: root, maxBuffer: 32 * 1024 * 1024 });
 const fileAt = (ref, file) => git(["show", ref + ":" + file]);
 const markdown = new MarkdownIt({ html: false });
+const { group, url } = JSON.parse(readFileSync(join(root, "resources/app.json"), "utf8")).community;
 export const bases = { stable: "/docs/", dev: "/docs/dev/" };
 export const basesEn = { stable: "/en/docs/", dev: "/en/docs/dev/" };
 // Folders in parentheses add nothing to the URL: the stable edition lives at /docs/ (or /en/docs/).
@@ -99,6 +100,7 @@ const pageIcons = {
   "docs/guide/connections.md": "Network",
   "docs/guide/history.md": "History",
   "docs/guide/resident-mode.md": "Keyboard",
+  "docs/guide/community-language-plugins.md": "Languages",
   "docs/guide/settings.md": "Settings",
   "docs/guide/metrics.md": "Calculator",
   "docs/guide/hardware-data.md": "Cpu",
@@ -150,13 +152,12 @@ export function documentPage(file, text, id, { updated = "", label = "", opensFo
   const heading = /^# (.+)$/m.exec(body);
   if (!heading) throw Error("Missing document title in " + file);
   const title = heading[1].trim();
-  let content = body
-    .slice(heading.index + heading[0].length)
-    .trimStart()
-    // Older indexes open with an ASCII folder tree; the sidebar shows the same structure.
-    .replace(/^`{3}[^\n]*\ndocs\/\n[\s\S]*?\n`{3}\s*/, "");
+  let content = body.slice(heading.index + heading[0].length).trimStart();
   // The documentation index becomes cards for each chapter group; keep its introduction.
   if (file === docsDir + "/README.md") content = content.split(/^## /m)[0].trim() + "\n";
+  // Keep the release guide intact apart from the current QQ invitation.
+  if (id === "stable" && file === docsDir + "/guide/README.md")
+    content = content.replace(/^(\| QQ [^|\n]+ \| )[^|\n]+(?= \|)/m, `$1[${group}](${url})`);
   const lead = markdown
     .parse(content, {})
     .find((t) => t.type === "inline" && t.content.length > 25);
@@ -508,21 +509,19 @@ export function releaseNotes(text, tag) {
 }
 
 // Every language's release notes by site language: its changelog at the stable
-// tag (tags before the changelog/ folder have the Chinese and English ones at
-// the repository root). A language the tag has no edition of takes its entries
+// tag. A language the tag has no edition of takes its entries
 // for the released versions from the development commit, so a translation
 // shows before the next release; one without any is left out, and the site
 // shows the source language instead. Withdrawn releases are those of the
 // Chinese changelog.
 async function changelogs(release, at) {
-  const legacy = { "zh-CN": "CHANGELOG.md", "en-US": "CHANGELOG.en.md" };
   const files = (ref) =>
-    new Set(git(["ls-tree", "-r", "--name-only", ref, "--", "changelog", ...Object.values(legacy)]).toString().split("\n"));
+    new Set(git(["ls-tree", "-r", "--name-only", ref, "--", "changelog"]).toString().split("\n"));
   const stable = files(release.tag);
   const development = at.worktree ? null : files(at.ref);
   const atStable = (locale) => {
-    const file = [`changelog/${locale}.md`, legacy[locale]].find((name) => name && stable.has(name));
-    return file ? fileAt(release.tag, file).toString() : null;
+    const file = `changelog/${locale}.md`;
+    return stable.has(file) ? fileAt(release.tag, file).toString() : null;
   };
   const atDevelopment = async (locale) => {
     const file = `changelog/${locale}.md`;
@@ -631,6 +630,7 @@ const fromReadme = (readmeFile, href) =>
 
 export async function prepareContent(release, { worktree = !process.env.ARGUS_DOCS_DEV_REF } = {}) {
   await prepareReplicaCatalogs();
+  await putIfChanged(contentDir, "qq.json", JSON.stringify({ group, url }));
   const written = new Set();
   const writtenEn = new Set();
   const assetsWritten = new Set();

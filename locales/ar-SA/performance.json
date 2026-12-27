@@ -69,6 +69,7 @@
     "total": "الإجمالي",
     "kernel": "النواة",
     "kernelTime": "وقت النواة",
+    "showCoreMetrics": "إظهار مؤشرات كل نواة",
     "showKernelTime": "إظهار وقت النواة",
     "coreTip": "المعالج المنطقي {index}، النواة الفعلية {core}",
     "coreTipP": "المعالج المنطقي {index}، النواة الفعلية {core} (نواة P)",

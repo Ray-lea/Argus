@@ -63,6 +63,7 @@
     "total": "Totale",
     "kernel": "Kernel",
     "kernelTime": "Tempo kernel",
+    "showCoreMetrics": "Mostra metriche per core",
     "showKernelTime": "Mostra tempo kernel",
     "coreTip": "Processore logico {index}, core fisico {core}",
     "coreTipP": "Processore logico {index}, core fisico {core} (P-core)",

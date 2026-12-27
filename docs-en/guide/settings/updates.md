@@ -95,7 +95,7 @@ To read the notes again anytime, click **See this version's changes**, **What's 
 
 ## Upgrading from older versions and data
 
-When upgrading from v0.5.0 and later, app settings, interface preferences, and logs are preserved, and history files written by v0.6.0 and later remain viewable. History files written by v0.5.0 cannot be viewed; to keep them, exit Argus and back up the history folder before upgrading.
+Direct upgrades from v0.8.0 and later preserve app settings, interface preferences, logs, and history files. For earlier versions, upgrade to v0.9.2 first, then install the latest version.
 
 > [!WARNING]
 > Before downgrading to an older version of Argus, back up `%APPDATA%\dev.argus.taskmanager\settings.json` and the history folder: older versions cannot read newer history and process observation files, and saving settings in an older version drops configuration keys added in newer releases (such as newly added monitor thresholds).

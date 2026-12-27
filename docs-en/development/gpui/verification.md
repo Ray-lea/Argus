@@ -159,7 +159,7 @@ Idle detection cannot observe the following changes, so wait long enough with `w
 
 With live data, ongoing sampling and scrolling charts keep the window continuously busy, so steps do not wait to settle by default and wait only when `"settle": true` is specified.
 
-Older builds that do not recognize `settle` (passed via `--executable`) do not reply; after the first missed reply, the script falls back to a fixed 600 ms pause per step.
+When comparing against v0.8.0 via `--executable`, add `--legacy-controls`. This build lacks `inspectText`, so the script skips [text auditing](#text-audit-and-general-guards) after the first timeout. Without the flag, a timeout fails the run.
 
 ### Automated checks
 
@@ -169,7 +169,7 @@ Every run automatically executes a text audit and four general guards without re
 
 After any settled capture step (`capture`, `captureFlyout`, `captureWindow`), as well as any settled non-capture step with `"audit": true`, the script sends the `inspectText` [test control](test-controls.md#inspection-and-diagnostics) to inspect text layout across all windows. Steps with `"settle": false` (unless `"audit": true` is also set under a mock fixture) or live-data steps without `"settle": true` skip the text audit. Screens that animate continuously by design (such as held requests) never become idle; mark those steps `"settle": false` so they are not flagged as unsettled.
 
-Set `"audit": false` on a step to skip that step, `run.audit: false` in the step file to disable text auditing for the whole file, or `--no-audit` on the command line to disable all text auditing. Older builds that do not recognize `inspectText` stop auditing after the first 5-second timeout and record status `unsupported` without failing.
+Set `"audit": false` on a step to skip that step, `run.audit: false` in the step file to disable text auditing for the whole file, or `--no-audit` on the command line to disable all text auditing. With `--legacy-controls`, the script records `unsupported` if the first `inspectText` request times out after 5 seconds.
 
 Severity rules for the text audit and four general guards:
 

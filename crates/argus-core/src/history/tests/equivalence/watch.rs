@@ -56,6 +56,7 @@ fn legacy_watch_files_answer_like_current_ones_and_upgrade_on_open() {
                 } else {
                     ((r >> 8) % 85_000) as f32 / 1_000.0
                 }),
+                npu: None,
                 gpu: Some(if r.is_multiple_of(5) {
                     0.0
                 } else {

@@ -9,6 +9,9 @@ use serde_json::Value;
 use std::borrow::Cow;
 use std::collections::{BTreeMap, HashSet};
 
+mod resources;
+pub use resources::{ResourceScale, ResourceValues};
+
 pub const PREFERENCE: &str = "processColumns";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -51,6 +54,7 @@ pub enum ProcessColumn {
     Version,
     Signature,
     Architecture,
+    UserName,
     Elevated,
     CommandLine,
     SessionId,
@@ -89,6 +93,7 @@ pub enum ProcessColumn {
     HardFaults,
     HardFaultRate,
     MemoryPriority,
+    Disk,
     DiskRead,
     DiskWrite,
     DiskReadOps,
@@ -119,6 +124,8 @@ pub enum ProcessColumn {
     GpuEngine,
     GpuDedicated,
     GpuShared,
+    Npu,
+    NpuEngine,
 }
 
 impl ProcessColumn {
@@ -155,6 +162,7 @@ impl ProcessColumn {
             "version" => Some(Self::Version),
             "signature" => Some(Self::Signature),
             "architecture" => Some(Self::Architecture),
+            "userName" => Some(Self::UserName),
             "elevated" => Some(Self::Elevated),
             "commandLine" => Some(Self::CommandLine),
             "sessionId" => Some(Self::SessionId),
@@ -193,6 +201,7 @@ impl ProcessColumn {
             "hardFaults" => Some(Self::HardFaults),
             "hardFaultRate" => Some(Self::HardFaultRate),
             "memoryPriority" => Some(Self::MemoryPriority),
+            "disk" => Some(Self::Disk),
             "diskRead" => Some(Self::DiskRead),
             "diskWrite" => Some(Self::DiskWrite),
             "diskReadOps" => Some(Self::DiskReadOps),
@@ -223,6 +232,8 @@ impl ProcessColumn {
             "gpuEngine" => Some(Self::GpuEngine),
             "gpuDedicated" => Some(Self::GpuDedicated),
             "gpuShared" => Some(Self::GpuShared),
+            "npu" => Some(Self::Npu),
+            "npuEngine" => Some(Self::NpuEngine),
             _ => None,
         }
     }
@@ -276,7 +287,8 @@ impl ProcessColumn {
     pub const fn is_disk(self) -> bool {
         matches!(
             self,
-            Self::DiskRead
+            Self::Disk
+                | Self::DiskRead
                 | Self::DiskWrite
                 | Self::DiskReadOps
                 | Self::DiskWriteOps
@@ -340,11 +352,13 @@ impl ProcessColumn {
                 | Self::Version
                 | Self::Signature
                 | Self::Architecture
+                | Self::UserName
                 | Self::CommandLine
                 | Self::Cores
                 | Self::MemoryPriority
                 | Self::IoPriority
                 | Self::GpuEngine
+                | Self::NpuEngine
         ) {
             return None;
         }
@@ -355,6 +369,14 @@ impl ProcessColumn {
                 return (p.create_time.0 > 0).then_some(p.create_time.0 as f64);
             }
             Self::Gpu => return Some(f64::from(p.gpu)).filter(|v| v.is_finite()),
+            Self::Npu => {
+                return p
+                    .npu
+                    .as_ref()
+                    .filter(|_| !p.counters_pending)
+                    .map(|n| f64::from(n.util))
+                    .filter(|v| v.is_finite());
+            }
             Self::GpuDedicated => return p.gpu_dedicated.map(|v| v as f64),
             Self::GpuShared => return p.gpu_shared.map(|v| v as f64),
             Self::NetSent => return (p.create_time.0 >= 0).then_some(p.net_sent as f64),
@@ -394,6 +416,10 @@ impl ProcessColumn {
             Self::Commit => Some(p.commit as f64),
             Self::VirtualSize => Some(p.counters.virtual_size as f64),
             Self::PageFaults => Some(f64::from(p.counters.page_faults)),
+            Self::Disk => match (p.disk_read, p.disk_write) {
+                (None, None) => None,
+                (read, write) => Some(read.unwrap_or(0) as f64 + write.unwrap_or(0) as f64),
+            },
             Self::DiskRead => p.disk_read.map(|v| v as f64),
             Self::DiskWrite => p.disk_write.map(|v| v as f64),
             Self::Io => Some((p.io_read + p.io_write + p.io_other) as f64),
@@ -465,11 +491,14 @@ impl ProcessColumn {
             | Self::Version
             | Self::Signature
             | Self::Architecture
+            | Self::UserName
             | Self::CommandLine
             | Self::Cores
             | Self::MemoryPriority
             | Self::IoPriority
             | Self::GpuEngine
+            | Self::NpuEngine
+            | Self::Npu
             | Self::Pid
             | Self::Ppid
             | Self::CreateTime
@@ -493,8 +522,14 @@ impl ProcessColumn {
             Self::Version => p.version.as_deref(),
             Self::Signature => p.signature.as_deref().and_then(signatures::column_value),
             Self::Architecture => p.facts.architecture,
+            Self::UserName => p.user_name.as_deref(),
             Self::CommandLine => p.facts.command_line.as_deref(),
             Self::GpuEngine => p.gpu_engine.as_deref(),
+            Self::NpuEngine => p
+                .npu
+                .as_ref()
+                .filter(|_| !p.counters_pending)
+                .and_then(|n| n.engine.as_deref()),
             Self::IoPriority => p.io_priority.map(argus_core::actions::IoPriority::as_str),
             Self::MemoryPriority => p
                 .memory_priority
@@ -533,7 +568,7 @@ const fn column(
     }
 }
 
-pub const CATEGORIES: [&str; 6] = ["general", "cpu", "memory", "io", "network", "gpu"];
+pub const CATEGORIES: [&str; 7] = ["general", "cpu", "memory", "io", "network", "gpu", "npu"];
 
 use Format::*;
 pub const DEFINITIONS: &[Definition] = &[
@@ -595,6 +630,14 @@ pub const DEFINITIONS: &[Definition] = &[
         "general",
         Text,
         110.,
+        false,
+    ),
+    column(
+        ProcessColumn::UserName,
+        "userName",
+        "general",
+        Text,
+        160.,
         false,
     ),
     column(
@@ -866,6 +909,7 @@ pub const DEFINITIONS: &[Definition] = &[
         120.,
         false,
     ),
+    column(ProcessColumn::Disk, "disk", "io", Rate, 92., true),
     column(ProcessColumn::DiskRead, "diskRead", "io", Rate, 104., true),
     column(
         ProcessColumn::DiskWrite,
@@ -1057,6 +1101,15 @@ pub const DEFINITIONS: &[Definition] = &[
         130.,
         true,
     ),
+    column(ProcessColumn::Npu, "npu", "npu", Percent, 70., true),
+    column(
+        ProcessColumn::NpuEngine,
+        "npuEngine",
+        "npu",
+        Text,
+        150.,
+        false,
+    ),
 ];
 
 pub const DEFAULTS: [&str; 11] = [
@@ -1085,6 +1138,7 @@ pub struct Sources {
     /// A GPU the performance page lists; without one, the software renderer
     /// of a machine without a GPU is not reported as GPU usage.
     pub gpu: bool,
+    pub npu: bool,
 }
 
 impl Sources {
@@ -1092,6 +1146,7 @@ impl Sources {
         network: true,
         network_slots_full: false,
         gpu: true,
+        npu: true,
     };
 
     pub fn of(snapshot: &Snapshot) -> Self {
@@ -1105,6 +1160,7 @@ impl Sources {
                     | LocalNetworkState::ProviderLimit
             ),
             gpu: !snapshot.hardware.gpus.is_empty(),
+            npu: !snapshot.hardware.npus.is_empty(),
         }
     }
 
@@ -1122,6 +1178,7 @@ impl Sources {
         match category {
             "network" => self.network,
             "gpu" => self.gpu,
+            "npu" => self.npu,
             _ => true,
         }
     }
@@ -1219,6 +1276,7 @@ pub struct Preferences {
     /// The name column stretches over the room the others leave, so the
     /// columns span the table with nothing empty on the right.
     pub full_width: bool,
+    pub resources: ResourceValues,
 }
 
 impl Default for Preferences {
@@ -1230,6 +1288,7 @@ impl Default for Preferences {
             widths: BTreeMap::new(),
             overrides: BTreeMap::new(),
             full_width: false,
+            resources: ResourceValues::default(),
         }
     }
 }
@@ -1274,11 +1333,8 @@ impl Preferences {
             .any(ProcessColumn::is_extra)
     }
 
-    /// Whether the signatures of all the programs are shown in a column.
-    pub fn shows_signatures(&self) -> bool {
-        self.selected
-            .iter()
-            .any(|key| ProcessColumn::from_key(key) == Some(ProcessColumn::Signature))
+    pub fn shows(&self, column: ProcessColumn) -> bool {
+        self.selected.iter().any(|key| key == column.key())
     }
 
     pub fn visible(&self, sources: Sources) -> Vec<&'static Definition> {
@@ -1380,6 +1436,7 @@ mod tests {
         network: false,
         network_slots_full: false,
         gpu: true,
+        npu: false,
     };
 
     #[test]
@@ -1472,6 +1529,7 @@ mod tests {
             Sources {
                 network: true,
                 network_slots_full: false,
+                npu: false,
                 gpu: false
             }
         );
@@ -1572,9 +1630,13 @@ mod tests {
         assert!(prefs.needs_extra_counters());
         prefs.set_selected("diskReadOps", false);
         assert!(!prefs.needs_extra_counters());
-        assert!(!prefs.shows_signatures());
+        assert!(!prefs.shows(ProcessColumn::Signature));
         prefs.set_selected("signature", true);
-        assert!(prefs.shows_signatures());
+        assert!(prefs.shows(ProcessColumn::Signature));
+        assert!(!prefs.shows(ProcessColumn::UserName));
+        prefs.set_selected("userName", true);
+        assert!(prefs.shows(ProcessColumn::UserName));
+        assert!(!prefs.needs_extra_counters());
     }
 
     #[test]

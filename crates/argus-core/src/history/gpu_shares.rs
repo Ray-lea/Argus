@@ -8,8 +8,8 @@
 //! a file's), and by a query's own list where days of different catalogs
 //! meet (`TableQuery`).
 //!
-//! What was recorded without the adapters (on one adapter, or by releases
-//! that did not tell them apart) is `untold`: a row, summary or table row
+//! What was recorded without the adapters (on one adapter, or past
+//! `SHARE_ADAPTERS` of them) is `untold`: a row, summary or table row
 //! carries how much of its use no adapter is known for, and readers show
 //! the use over all adapters there instead.
 use super::*;
@@ -19,9 +19,7 @@ use super::*;
 pub(super) const SHARE_ADAPTERS: usize = 4;
 
 /// Added, times `MAX_INSTANCES`, to the identity number of a process row
-/// (`.proc`, `.roll` and v4 minutes) that tells its GPU use by adapter. A
-/// reader of 0.7.0 rejects such a row (an identity out of range) rather than
-/// misread the bytes after it.
+/// (`.proc`, `.roll` and v4 minutes) that tells its GPU use by adapter.
 pub(super) const SHARES_FLAG: usize = 4;
 
 #[derive(Clone, Copy, Default, Debug, PartialEq)]
@@ -49,8 +47,18 @@ impl GpuShares {
         self.len == 0
     }
 
-    /// Adds `value` to the adapter's use; an adapter past `SHARE_ADAPTERS`
-    /// adds it to the untold use.
+    /// Extra accelerator readings must never overflow into unattributed GPU time.
+    pub(super) fn add_if_room(&mut self, slot: u16, value: f64) {
+        if usize::from(self.len) < SHARE_ADAPTERS || self.iter().any(|(s, _)| s == slot) {
+            self.add(slot, value);
+        }
+    }
+
+    pub(super) fn value(&self, index: Option<u16>) -> Option<f64> {
+        let slot = index?;
+        self.iter().find_map(|(i, v)| (i == slot).then_some(v))
+    }
+
     pub(super) fn add(&mut self, adapter: u16, value: f64) {
         let len = usize::from(self.len);
         if let Some(item) = self.items[..len].iter_mut().find(|i| i.0 == adapter) {
@@ -193,6 +201,19 @@ pub(super) fn adapter_ids(catalog: &Catalog) -> Vec<Option<&str>> {
         .rows
         .iter()
         .map(|c| {
+            if c.key == "gpu" && catalog.by_key.contains_key("npu") {
+                return Some("gpu");
+            }
+            if c.key == "npu" {
+                return Some("npu");
+            }
+            if let Some(device) = c
+                .key
+                .strip_suffix(".util")
+                .filter(|id| id.starts_with("npu."))
+            {
+                return Some(device);
+            }
             c.key
                 .strip_prefix("gpu.")
                 .and_then(|rest| rest.strip_suffix(".util"))
@@ -207,11 +228,19 @@ pub(super) fn by_id(
     shares: &GpuShares,
     ids: &[Option<&str>],
     scale: f64,
-) -> (Vec<GpuAdapterUse>, f64) {
+) -> (Vec<GpuAdapterUse>, f64, Option<f64>, Vec<GpuAdapterUse>) {
     let mut untold = shares.untold;
     let mut out = Vec::new();
+    let mut npu = None;
+    let mut neural = Vec::new();
     for (adapter, value) in shares.iter() {
         match ids.get(usize::from(adapter)).copied().flatten() {
+            Some("gpu") => untold += value,
+            Some("npu") => npu = Some(value * scale),
+            Some(id) if id.starts_with("npu.") => neural.push(GpuAdapterUse {
+                adapter: id[4..].to_owned(),
+                gpu: value * scale,
+            }),
             Some(id) => out.push(GpuAdapterUse {
                 adapter: id.to_owned(),
                 gpu: value * scale,
@@ -219,7 +248,7 @@ pub(super) fn by_id(
             None => untold += value,
         }
     }
-    (out, untold * scale)
+    (out, untold * scale, npu, neural)
 }
 
 #[cfg(test)]

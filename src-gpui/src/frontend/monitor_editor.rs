@@ -592,6 +592,13 @@ impl Desktop {
         } else {
             column(first.into_iter().chain(second).collect())
         };
+        // Match the top inset on the taskbar appearance page. A larger
+        // trailing inset alone could make the last row scroll at 20 px.
+        let bottom = if monitor == Monitor::Taskbar && self.editor.tab == Tab::Look {
+            18.
+        } else {
+            24.
+        };
         let scroll = self.editor.scroll.clone();
         div()
             .id("editor-settings-frame")
@@ -603,7 +610,7 @@ impl Desktop {
                     .size_full()
                     .overflow_y_scroll()
                     .track_scroll(&scroll)
-                    .child(cards.px(px(AROUND)).pt(px(18.)).pb(px(24.))),
+                    .child(cards.px(px(AROUND)).pt(px(18.)).pb(px(bottom))),
             )
             .child(scrollbar::scrollbar(
                 "editor-settings-scrollbar",
@@ -700,6 +707,8 @@ impl Desktop {
             "tab": editor.tab.key(),
             "device": editor.device,
             "fonts": editor.fonts.open,
+            "settingsScrolls": editor.open.is_some() && !editor.fonts.open
+                && editor.scroll.max_offset().y >= px(0.5),
             "names": editor.names.test_state(cx),
             "devices": self.device_test_state(monitor),
             // Where the stage and the monitor on it are: neither moves while

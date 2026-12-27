@@ -299,7 +299,7 @@ App groups sum valid readings across their members and stay unknown if any membe
 
 Parsing bounds-checks every extended thread array and disk record without reading strings or account data. The regular trailer must pass system-version, returned-length, and image-name boundary checks. On Windows 10, the full-record trailer is UTF-16-aligned and numeric fields are decoded byte-by-byte to handle subsequent records that are not 8-byte aligned.
 
-Read and write request counts are read alongside bytes; flush counts are not read. Snapshots from the privileged service attach request counts in an optional `operations` field; when an older service omits it, request counts remain unknown, byte readings are unaffected, and the IPC protocol version stays unchanged.
+Argus reads byte and request counts together and skips flush counts. In a snapshot from the privileged service, `operations` contains one pair of read and write request counts per process, in the same order as `counters`. The host rejects the entire snapshot if the arrays differ in length.
 
 Counter attribution was verified with controlled reads and writes on Windows 11 (26300):
 

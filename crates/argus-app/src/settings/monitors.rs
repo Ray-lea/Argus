@@ -275,6 +275,7 @@ pub struct TaskbarMonitorPatch {
     pub style: Option<TaskbarStyle>,
     pub size: Option<TaskbarSize>,
     pub rows: Option<u8>,
+    pub compact_layout: Option<bool>,
     pub label_color_mode: Option<ColorMode>,
     pub label_color: Option<Box<str>>,
     pub value_color_mode: Option<ColorMode>,
@@ -353,6 +354,9 @@ impl TaskbarMonitorPatch {
         if newer.rows.is_some() {
             self.rows = newer.rows;
         }
+        if newer.compact_layout.is_some() {
+            self.compact_layout = newer.compact_layout;
+        }
         if newer.label_color_mode.is_some() {
             self.label_color_mode = newer.label_color_mode;
         }
@@ -427,6 +431,9 @@ impl TaskbarMonitorPatch {
         }
         if let Some(rows) = self.rows {
             monitor.rows = rows.clamp(1, 2);
+        }
+        if let Some(compact) = self.compact_layout {
+            monitor.compact_layout = compact;
         }
         if let Some(mode) = self.label_color_mode {
             monitor.label_color_mode = mode;

@@ -3,8 +3,9 @@
 
 use super::*;
 pub(super) use argus_view_logic::columns::{
-    CATEGORIES, DEFINITIONS, Definition, Format, PREFERENCE, Preferences, ProcessColumn, Sources,
-    byte_count, definition, disk, disk_requests, matching, power_label, power_level, shown,
+    CATEGORIES, DEFINITIONS, Definition, Format, PREFERENCE, Preferences, ProcessColumn,
+    ResourceScale, ResourceValues, Sources, byte_count, definition, disk, disk_requests, matching,
+    power_label, power_level, shown,
 };
 
 mod dialog;

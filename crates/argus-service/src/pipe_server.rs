@@ -2,6 +2,8 @@
 //! connects, and the handling of each request. The client's end and the
 //! framing both ends share are in `pipe`.
 
+mod client;
+
 use std::sync::{
     Arc, Condvar, Mutex,
     atomic::{AtomicUsize, Ordering},
@@ -90,20 +92,24 @@ fn serve_with_descriptor(
     context: Arc<Context>,
     ready: impl FnOnce(),
 ) -> Result<()> {
+    let clients = client::Clients::new()?;
     let mut listener = create(name, descriptor, true)?;
     let active = Arc::new(AtomicUsize::new(0));
     let (tx, rx) = mpsc::sync_channel::<ActiveClient>(CLIENTS);
     let worker_stop = stop.clone();
     let remaining = Arc::new((Mutex::new(CLIENTS), Condvar::new()));
     let shutdown_context = context.clone();
+    let worker_owner = owner.clone();
     let workers = spawn_workers(
         CLIENTS,
         rx,
         remaining.clone(),
         move |client: ActiveClient| {
             let _ = handle_client(
-                client.pipe.as_ref().unwrap().0,
-                &owner,
+                client.pipe.0,
+                &worker_owner,
+                client.peer,
+                &clients,
                 worker_stop.0,
                 &context,
             );
@@ -144,21 +150,24 @@ fn serve_with_descriptor(
                 Ok(_) => {}
             }
         }
-        // Past the limit none is taken, and the client is not asked about;
-        // nor is one from a sandboxed or low-integrity process
-        // (`security::may_connect`).
-        if active.load(Ordering::Acquire) >= CLIENTS || !security::may_connect(listener.0) {
+        // Keep unverifiable or confined clients out of the worker pool.
+        if active.load(Ordering::Acquire) >= CLIENTS {
             disconnect(listener.0)?;
             continue;
         }
+        let Ok(peer) = security::client_process(listener.0, &owner) else {
+            disconnect(listener.0)?;
+            continue;
+        };
         // Create the next listener before handing off the connected instance;
         // there is never a gap in which another process can claim the pipe name.
         let next = create(name, descriptor, false)?;
         let client = std::mem::replace(&mut listener, next);
         active.fetch_add(1, Ordering::AcqRel);
         tx.try_send(ActiveClient {
-            pipe: Some(client),
-            active: active.clone(),
+            pipe: client,
+            peer,
+            _slot: Slot(active.clone()),
         })
         .map_err(|_| 31u32)?;
     })();
@@ -205,15 +214,17 @@ fn serve_with_descriptor(
 }
 
 struct ActiveClient {
-    pipe: Option<Handle>,
-    active: Arc<AtomicUsize>,
+    // Drop in declaration order: close the instance before returning its slot.
+    pipe: Handle,
+    peer: (u32, Handle),
+    _slot: Slot,
 }
 
-impl Drop for ActiveClient {
+struct Slot(Arc<AtomicUsize>);
+
+impl Drop for Slot {
     fn drop(&mut self) {
-        // Close the server endpoint before making its instance slot available.
-        drop(self.pipe.take());
-        self.active.fetch_sub(1, Ordering::Release);
+        self.0.fetch_sub(1, Ordering::Release);
     }
 }
 
@@ -258,25 +269,33 @@ fn spawn_workers<T: Send + 'static>(
         .collect()
 }
 
-fn handle_client(pipe: HANDLE, owner: &str, stop: HANDLE, context: &Context) -> Result<()> {
+fn handle_client(
+    pipe: HANDLE,
+    owner: &str,
+    peer: (u32, Handle),
+    clients: &client::Clients,
+    stop: HANDLE,
+    context: &Context,
+) -> Result<()> {
     let request: Request = receive(pipe, Some(stop), Instant::now() + READ_TIMEOUT)?;
     let pid = security::authenticate(pipe, owner)?;
-    // Never run a request of another protocol. A v13+ client understands an
-    // explicit ProtocolMismatch reply in a single RTT (including periodic
-    // reads and rule calls); older (< 13) clients expect the pipe to close
-    // without a reply so they fall back to Ping(v1) instead of hitting JSON
-    // deserialization error 87 on an unknown Reply variant.
-    if request.protocol != crate::PROTOCOL && !matches!(request.operation, Operation::Ping) {
-        if request.protocol >= 13 {
-            let _ = send(
-                pipe,
-                &Reply::ProtocolMismatch {
-                    protocol: crate::PROTOCOL,
-                },
-                Some(stop),
-                Instant::now() + READ_TIMEOUT,
-            );
-        }
+    if pid != peer.0 {
+        return Err(5);
+    }
+    // The existing incompatibility reply promises nothing ran and keeps
+    // Update Service available after a portable or partial upgrade. Even
+    // Ping must pass the image check before it can read diagnostics.
+    if (request.protocol != crate::PROTOCOL && !matches!(request.operation, Operation::Ping))
+        || !clients.accepts(pid, peer.1)?
+    {
+        let _ = send(
+            pipe,
+            &Reply::ProtocolMismatch {
+                protocol: crate::PROTOCOL,
+            },
+            Some(stop),
+            Instant::now() + READ_TIMEOUT,
+        );
         return Err(INCOMPATIBLE);
     }
     if unsafe { WaitForSingleObject(stop, 0) } == WAIT_OBJECT_0 {
@@ -429,6 +448,28 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn process_users_returns_only_the_requested_pid_and_session() {
+        use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
+        let pid = std::process::id();
+        let mut session = 0;
+        unsafe { ProcessIdToSessionId(pid, &mut session) }.unwrap();
+        let server = TestServer::new(security::current_sid().unwrap());
+        let op = Operation::ProcessUsers {
+            keys: vec![(pid, session), (pid, session + 1)],
+        };
+        let Reply::ProcessUsers(entries) = server.call(op).unwrap() else {
+            panic!("expected the process accounts");
+        };
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].0, (pid, session));
+        assert!(!entries[0].1.name.is_empty());
+        assert!(matches!(
+            server.call(Operation::ProcessUsers { keys: vec![] }),
+            Ok(Reply::Error(argus_core::actions::ActionError::Refused))
+        ));
+    }
+
+    #[test]
     fn client_closed_before_accept_keeps_the_service_available() {
         let name = name();
         let stop = Arc::new(event().unwrap());
@@ -497,9 +538,93 @@ pub(crate) mod tests {
             .unwrap();
         }
         let stop = event().unwrap();
-        handle_client(server.0, &owner, stop.0, &Context::testing()).unwrap();
+        let peer = security::client_process(server.0, &owner).unwrap();
+        handle_client(
+            server.0,
+            &owner,
+            peer,
+            &client::Clients::new().unwrap(),
+            stop.0,
+            &Context::testing(),
+        )
+        .unwrap();
         assert!(matches!(
             client.join().unwrap().unwrap(),
+            Reply::Pong { .. }
+        ));
+    }
+
+    #[test]
+    #[ignore = "child fixture for an independent client image"]
+    fn image_client() {
+        let pipe = std::env::var("ARGUS_TEST_IMAGE_PIPE").unwrap();
+        let pid = std::env::var("ARGUS_TEST_IMAGE_SERVER")
+            .unwrap()
+            .parse()
+            .unwrap();
+        for op in [
+            Operation::Ping,
+            Operation::DiskSnapshot {},
+            Operation::Terminate {
+                pid: 0,
+                create_time: ProcessBirthMs::KERNEL_BOOT,
+            },
+        ] {
+            let reply = request(&pipe, pid, op);
+            if std::env::var_os("ARGUS_TEST_IMAGE_DENIED").is_some() {
+                assert_eq!(reply.unwrap_err(), crate::util::CLIENT_MISMATCH);
+            } else {
+                assert!(
+                    matches!(
+                        reply,
+                        Ok(Reply::Pong { .. } | Reply::Disk(_) | Reply::Error(_))
+                    ),
+                    "{reply:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn only_identical_copies_may_request_diagnostics_and_snapshots() {
+        use std::fs;
+        use std::io::Write;
+        let server = TestServer::new(security::current_sid().unwrap());
+        let folder =
+            std::env::temp_dir().join(format!("argus-image-{}", crate::taskmgr::id().unwrap()));
+        fs::create_dir(&folder).unwrap();
+        let copy = folder.join("argus-taskmgr-ui.exe");
+        fs::copy(std::env::current_exe().unwrap(), &copy).unwrap();
+        let run = |deny: bool| {
+            let mut command = std::process::Command::new(&copy);
+            command
+                .creation_flags(0x08000000)
+                .args(["--ignored", "--exact", "pipe_server::tests::image_client"])
+                .env("ARGUS_TEST_IMAGE_PIPE", &server.name)
+                .env("ARGUS_TEST_IMAGE_SERVER", std::process::id().to_string())
+                .env_remove("ARGUS_TEST_IMAGE_DENIED");
+            if deny {
+                command.env("ARGUS_TEST_IMAGE_DENIED", "1");
+            }
+            command.output().unwrap()
+        };
+        let identical = run(false);
+        // Change only the copy's length. The original test executable stays intact.
+        fs::OpenOptions::new()
+            .append(true)
+            .open(&copy)
+            .unwrap()
+            .write_all(&[0])
+            .unwrap();
+        let changed = run(true);
+        fs::remove_file(copy).unwrap();
+        fs::remove_dir(folder).unwrap();
+        for output in [identical, changed] {
+            assert!(output.status.success(), "{output:?}");
+            assert!(String::from_utf8_lossy(&output.stdout).contains("image_client"));
+        }
+        assert!(matches!(
+            server.call(Operation::Ping).unwrap(),
             Reply::Pong { .. }
         ));
     }
@@ -527,18 +652,6 @@ pub(crate) mod tests {
             raw.0,
             &mut (MAX_FRAME as u32 + 1).to_le_bytes(),
             true,
-            None,
-            deadline,
-        )
-        .unwrap();
-        assert!(receive::<Reply>(raw.0, None, deadline).is_err());
-        let raw = server.connect();
-        send(
-            raw.0,
-            &Request {
-                protocol: 12,
-                operation: Operation::NetworkSnapshot,
-            },
             None,
             deadline,
         )
@@ -584,24 +697,14 @@ pub(crate) mod tests {
     }
 
     /// Serves `clients` connections as a service of `protocol` that runs
-    /// nothing: Ping gets its Pong, any other request is dropped unanswered,
-    /// as handle_client drops one of another protocol (or one whose
-    /// execution failed). Returns the operations received, in order.
-    pub(crate) fn dropping_server(
+    /// nothing: Ping gets its Pong. As handle_client does, a service of
+    /// another protocol refuses any other request; one of this protocol drops
+    /// it unanswered, as after a failure. Returns the operations received, in
+    /// order.
+    pub(crate) fn idle_server(
         name: &str,
         protocol: u32,
         clients: usize,
-    ) -> std::thread::JoinHandle<Vec<String>> {
-        losing_server(name, protocol, clients, 0)
-    }
-
-    /// Like `dropping_server`, but the first `lost` Pings go unanswered too,
-    /// as one whose answer is lost to a broken pipe or a timeout.
-    pub(crate) fn losing_server(
-        name: &str,
-        protocol: u32,
-        clients: usize,
-        mut lost: usize,
     ) -> std::thread::JoinHandle<Vec<String>> {
         let name = name.to_string();
         let (ready, listening) = std::sync::mpsc::channel();
@@ -620,19 +723,19 @@ pub(crate) mod tests {
                     receive(client.0, None, Instant::now() + READ_TIMEOUT).unwrap();
                 let op = format!("{:?}", request.operation);
                 seen.push(op.split([' ', '{']).next().unwrap().to_string());
-                if matches!(request.operation, Operation::Ping) {
-                    if lost > 0 {
-                        lost -= 1;
-                        continue;
-                    }
-                    let pong = Reply::Pong {
+                let reply = if matches!(request.operation, Operation::Ping) {
+                    Reply::Pong {
                         version: "0.0.0".into(),
                         protocol,
                         diagnostics: None,
                         sensor_driver_version: None,
-                    };
-                    send(client.0, &pong, None, Instant::now() + READ_TIMEOUT).unwrap();
-                }
+                    }
+                } else if protocol != crate::PROTOCOL {
+                    Reply::ProtocolMismatch { protocol }
+                } else {
+                    continue;
+                };
+                send(client.0, &reply, None, Instant::now() + READ_TIMEOUT).unwrap();
             }
             seen
         });
@@ -640,213 +743,44 @@ pub(crate) mod tests {
         server
     }
 
+    /// The client learns from one refusal that nothing ran. A dropped request
+    /// may have run, so its error stays.
     #[test]
-    fn an_old_service_that_drops_a_request_is_told_from_a_failure() {
-        let terminate = || Operation::Terminate {
-            pid: 5,
-            create_time: ProcessBirthMs::from_raw(1),
-        };
-        // An old service: the Ping after the dropped request reports its
-        // protocol, so the request is known not to have run.
-        for (operation, expected) in [
-            (terminate(), "Terminate"),
-            (
-                Operation::IoPriority {
-                    pid: 5,
-                    create_time: ProcessBirthMs::from_raw(1),
-                    priority: argus_core::actions::IoPriority::Low,
-                },
-                "IoPriority",
-            ),
-            (
-                Operation::MemoryPriority {
-                    pid: 5,
-                    create_time: ProcessBirthMs::from_raw(1),
-                    priority: argus_core::actions::MemoryPriority::Low,
-                },
-                "MemoryPriority",
-            ),
-            (
-                Operation::Cores {
-                    pid: 5,
-                    create_time: ProcessBirthMs::from_raw(1),
-                    change: argus_core::actions::CoreChange {
-                        sets: Some(Default::default()),
-                        affinity: None,
-                    },
-                },
-                "Cores",
-            ),
-        ] {
-            let name = name();
-            let server = dropping_server(&name, crate::PROTOCOL - 1, 2);
-            assert_eq!(
-                request(&name, std::process::id(), operation).unwrap_err(),
-                INCOMPATIBLE
-            );
-            assert_eq!(server.join().unwrap(), [expected, "Ping"]);
-        }
-        // A current service that dropped it may have run it: the error stays.
-        let name = self::name();
-        let server = dropping_server(&name, crate::PROTOCOL, 2);
-        assert_eq!(
-            request(&name, std::process::id(), terminate()).unwrap_err(),
-            109
-        );
-        assert_eq!(server.join().unwrap(), ["Terminate", "Ping"]);
-        // Periodic reads are not probed.
-        let name = self::name();
-        let server = dropping_server(&name, crate::PROTOCOL - 1, 1);
-        assert_eq!(
-            request(&name, std::process::id(), Operation::NetworkSnapshot).unwrap_err(),
-            109
-        );
-        assert_eq!(server.join().unwrap(), ["NetworkSnapshot"]);
-    }
-
-    #[test]
-    fn protocol_mismatch_handshake_handles_v12_and_v14_peers() {
-        // 1. v13 client -> simulated v12 server (Ping(v1) returns protocol 12,
-        //    non-Ping disconnects without a reply) -> INCOMPATIBLE.
-        let name = self::name();
-        let server = dropping_server(&name, 12, 2);
-        assert_eq!(
-            request(
-                &name,
-                std::process::id(),
+    fn a_refused_request_is_told_from_a_failure() {
+        let operations = || {
+            [
                 Operation::Terminate {
                     pid: 5,
                     create_time: ProcessBirthMs::from_raw(1),
                 },
-            )
-            .unwrap_err(),
-            INCOMPATIBLE
-        );
-        assert_eq!(server.join().unwrap(), ["Terminate", "Ping"]);
-
-        // 2. Simulated v12 client (protocol 12) -> v13 server: server closes
-        //    without Reply::ProtocolMismatch so client gets pipe disconnect
-        //    (109/232/233), then Ping(v1) reports protocol 13 -> INCOMPATIBLE.
-        let v13 = TestServer::new(security::current_sid().unwrap());
-        let raw = v13.connect();
-        let deadline = Instant::now() + READ_TIMEOUT;
-        send(
-            raw.0,
-            &Request {
-                protocol: 12,
-                operation: Operation::Terminate {
+                Operation::NetworkSnapshot,
+                Operation::ApplyRule {
                     pid: 5,
                     create_time: ProcessBirthMs::from_raw(1),
+                    priority: None,
+                    efficiency: None,
+                    io_priority: None,
+                    memory_priority: None,
+                    cores: None,
                 },
-            },
-            None,
-            deadline,
-        )
-        .unwrap();
-        assert!(matches!(
-            receive::<Reply>(raw.0, None, deadline),
-            Err(109 | 232 | 233)
-        ));
-        assert!(matches!(
-            v13.call(Operation::Ping).unwrap(),
-            Reply::Pong {
-                protocol: crate::PROTOCOL,
-                ..
-            }
-        ));
-
-        // 3. A newer client -> this server returns Reply::ProtocolMismatch with
-        //    its own protocol directly without Ping(v1), and a v13+ client maps
-        //    ProtocolMismatch directly to INCOMPATIBLE in a single RTT (even for
-        //    periodic snapshots & ApplyRule).
-        for op in [
-            Operation::NetworkSnapshot,
-            Operation::DiskSnapshot {},
-            Operation::SensorSnapshot {},
-            Operation::ApplyRule {
-                pid: 5,
-                create_time: ProcessBirthMs::from_raw(1),
-                priority: None,
-                efficiency: None,
-                io_priority: None,
-                memory_priority: None,
-                cores: None,
-            },
-        ] {
-            let raw = v13.connect();
-            send(
-                raw.0,
-                &Request {
-                    protocol: crate::PROTOCOL + 1,
-                    operation: op,
-                },
-                None,
-                deadline,
-            )
-            .unwrap();
-            assert!(matches!(
-                receive::<Reply>(raw.0, None, deadline).unwrap(),
-                Reply::ProtocolMismatch {
-                    protocol: crate::PROTOCOL
-                }
-            ));
-        }
-
-        // Verify v13 client handles Reply::ProtocolMismatch from a peer in 1 RTT
-        // without issuing a follow-up Ping(v1).
-        let mismatch_name = self::name();
-        let (ready, listening) = std::sync::mpsc::channel();
-        let mismatch_server = {
-            let mismatch_name = mismatch_name.clone();
-            std::thread::spawn(move || {
-                let owner = security::current_sid().unwrap();
-                let sd = security::Descriptor::new(&format!("D:P(A;;GA;;;{owner})")).unwrap();
-                let mut listener = create(&mismatch_name, &sd, true).unwrap();
-                ready.send(()).unwrap();
-                let mut seen = Vec::new();
-                for _ in 0..4 {
-                    accept(&listener);
-                    let next = create(&mismatch_name, &sd, false).unwrap();
-                    let client = std::mem::replace(&mut listener, next);
-                    let req: Request =
-                        receive(client.0, None, Instant::now() + READ_TIMEOUT).unwrap();
-                    seen.push(format!("{:?}", req.operation));
-                    send(
-                        client.0,
-                        &Reply::ProtocolMismatch {
-                            protocol: crate::PROTOCOL + 1,
-                        },
-                        None,
-                        Instant::now() + READ_TIMEOUT,
-                    )
-                    .unwrap();
-                }
-                seen
-            })
+            ]
         };
-        listening.recv_timeout(PATIENCE).unwrap();
-        for op in [
-            Operation::NetworkSnapshot,
-            Operation::DiskSnapshot {},
-            Operation::SensorSnapshot {},
-            Operation::ApplyRule {
-                pid: 5,
-                create_time: ProcessBirthMs::from_raw(1),
-                priority: None,
-                efficiency: None,
-                io_priority: None,
-                memory_priority: None,
-                cores: None,
-            },
+        let seen = ["Terminate", "NetworkSnapshot", "ApplyRule"];
+        for (protocol, expected) in [
+            (crate::PROTOCOL - 1, INCOMPATIBLE),
+            (crate::PROTOCOL + 1, INCOMPATIBLE),
+            (crate::PROTOCOL, 109),
         ] {
-            assert_eq!(
-                request(&mismatch_name, std::process::id(), op).unwrap_err(),
-                INCOMPATIBLE
-            );
+            let name = name();
+            let server = idle_server(&name, protocol, seen.len());
+            for operation in operations() {
+                assert_eq!(
+                    request(&name, std::process::id(), operation).unwrap_err(),
+                    expected
+                );
+            }
+            assert_eq!(server.join().unwrap(), seen);
         }
-        let seen = mismatch_server.join().unwrap();
-        assert_eq!(seen.len(), 4);
-        assert!(seen.iter().all(|s| !s.starts_with("Ping")));
     }
 
     #[test]
@@ -1154,7 +1088,7 @@ pub(crate) mod tests {
     }
 
     /// A waiting process of this test's own, killed when dropped.
-    struct Child(std::process::Child);
+    pub(super) struct Child(pub(super) std::process::Child);
 
     impl Drop for Child {
         fn drop(&mut self) {
@@ -1164,7 +1098,7 @@ pub(crate) mod tests {
     }
 
     impl Child {
-        fn spawn() -> Self {
+        pub(super) fn spawn() -> Self {
             Self(
                 std::process::Command::new("cmd.exe")
                     .args(["/d", "/c", "pause"])
@@ -1177,7 +1111,7 @@ pub(crate) mod tests {
             )
         }
 
-        fn handle(&self) -> HANDLE {
+        pub(super) fn handle(&self) -> HANDLE {
             HANDLE(self.0.as_raw_handle())
         }
 
@@ -1234,20 +1168,12 @@ pub(crate) mod tests {
                     deadline,
                 )
                 .unwrap();
-                // v13+ receives an explicit ProtocolMismatch reply; older
-                // clients (< 13) see the pipe close without a reply so they
-                // fall back to Ping(v1) without a JSON error.
-                let reply = receive::<Reply>(raw.0, None, deadline);
-                if protocol >= 13 {
-                    assert!(matches!(
-                        reply.unwrap(),
-                        Reply::ProtocolMismatch {
-                            protocol: crate::PROTOCOL
-                        }
-                    ));
-                } else {
-                    assert!(reply.is_err());
-                }
+                assert!(matches!(
+                    receive::<Reply>(raw.0, None, deadline).unwrap(),
+                    Reply::ProtocolMismatch {
+                        protocol: crate::PROTOCOL
+                    }
+                ));
             }
         }
         assert_eq!(unsafe { GetPriorityClass(child.handle()) }, normal);

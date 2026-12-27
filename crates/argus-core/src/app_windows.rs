@@ -582,7 +582,7 @@ mod native {
     /// The process a taskbar window belongs to, and the window whose thread
     /// answers for it: the window itself, or for a packaged app's frame the
     /// app's core window inside it. None for every other window.
-    fn app_window(hwnd: HWND) -> Option<(u32, HWND)> {
+    pub(crate) fn app_window(hwnd: HWND) -> Option<(u32, HWND)> {
         if !unsafe { IsWindowVisible(hwnd) }.as_bool() {
             return None;
         }

@@ -27,7 +27,7 @@
   "components": {
     "title": "Sistem tepsisi ve izleyiciler",
     "body": "Pencereyi açmadan sistemin durumunu görün: sistem tepsisi, görev çubuğu ve masaüstü canlı değerleri gösterebilir.",
-    "trayHint": "Uygulama simgesi dışındaki tüm stiller CPU kullanımını canlı gösterir.",
+    "trayHint": "Aşağıdaki ölçümü görmek için dinamik bir stil seçin.",
     "taskbarHint": "CPU, bellek ve diğer değerleri görev çubuğunda tutar.",
     "desktopHint": "Değerleri masaüstündeki küçük bir pencerede gösterir.",
     "more": "Değerleri, stilleri ve eşikleri Bileşenler sayfasında seçin."
@@ -48,11 +48,11 @@
     "features": {
       "end": "Diğer kullanıcıların işlemlerini sonlandırma, askıya alma veya sürdürme (kritik sistem işlemleri hariç)",
       "tune": "Öncelik ve verimlilik modunu (kurallarla da), I/O ve bellek önceliğini ayarlama",
-      "inspect": "Dosya kilitlerini, işlem başına ağ ve disk trafiğini ve disklerin SMART verilerini görme",
+      "inspect": "İşlem başına kullanıcı adını, dosya kilitlerini, ağ ve disk trafiğini ve disklerin SMART verilerini görme",
       "control": "Windows hizmetlerini denetleme ve silme, ağ bağlantılarını kapatma",
       "sensors": "Çekirdek sensörlerine erişim sağlama (sürücü ayrıca etkinleştirilir)"
     },
-    "risk": "İzin, geçerli Windows hesabına aittir: bu hesap altında çalışan her program bu işlevleri kullanabilir; bu da kısmi yönetici hakları anlamına gelir. Yalnızca kendi kullandığınız bir hesaba yükleyin.",
+    "risk": "Hizmeti yalnızca bu Windows hesabında çalışan doğrulanmış Argus kopyaları kullanabilir. Yeniden onay gerektirmeyen bu işlemler güvenlik yazılımlarını veya yedeklemeleri aksatabilir. Argus’u güvenilir bir kaynaktan indirin.",
     "replace": "Sonraki adımlar çekirdek sensörlerini ve Görev Yöneticisi değiştirmesini sunar.",
     "manage": "Ayrıntıları görmek, güncellemek veya yeniden yüklemek için Ayarlar → İzinler'e gidin."
   },

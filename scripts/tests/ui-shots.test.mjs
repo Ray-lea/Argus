@@ -36,7 +36,7 @@ test("a worktree without a probe uses the main checkout's", () => {
 
 test("a probe that sizes in physical pixels is asked to be rebuilt", () => {
   assert.equal(outdatedSize({ event: "started", logicalSize: true }, "probe.exe"), null);
-  assert.match(outdatedSize({ event: "started", jobCommitLimit: 1 }, "D:\\work\\probe.exe"), /D:\\work\\probe\.exe predates .*cargo build --release -p argus-window-probe/);
+  assert.match(outdatedSize({ event: "started", jobCommitLimit: 1 }, "D:\\work\\probe.exe"), /D:\\work\\probe\.exe predates .*node scripts\/build\.mjs --probe/);
   assert.match(outdatedSize(undefined, "probe.exe"), /predates/);
 });
 

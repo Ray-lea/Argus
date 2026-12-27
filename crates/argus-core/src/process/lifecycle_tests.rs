@@ -409,6 +409,32 @@ fn native_observation_time_survives_cached_rows_and_late_replies() {
 }
 
 #[test]
+fn user_names_follow_the_column_and_match_the_process_account() {
+    let mut tracker = ProcessTracker::new(MetaStore::new());
+    let pid = std::process::id();
+    let account = crate::details::query(pid, None).user.unwrap();
+    let rows = fresh_counters(&mut tracker, Instant::now());
+    assert!(rows.iter().all(|row| row.user_name.is_none()));
+    tracker.set_user_names(true, None);
+    let deadline = Instant::now() + PATIENCE;
+    loop {
+        let rows = fresh_counters(&mut tracker, Instant::now());
+        let own = rows.iter().find(|row| row.pid == pid).unwrap();
+        if let Some(user) = own.user_name.as_deref() {
+            assert!(!user.is_empty());
+            assert!(account == user || account.rsplit('\\').next() == Some(user));
+            assert!(serde_json::to_value(own).unwrap()["userName"].is_string());
+            break;
+        }
+        assert!(Instant::now() < deadline, "missing process account");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    tracker.set_user_names(false, None);
+    let rows = fresh_counters(&mut tracker, Instant::now());
+    assert!(rows.iter().all(|row| row.user_name.is_none()));
+}
+
+#[test]
 fn extra_counters_come_only_with_the_rows_asked_for() {
     let child = ChildProcess::start(false);
     let pid = child.0.id();

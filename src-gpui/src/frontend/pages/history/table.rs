@@ -77,7 +77,7 @@ const fn column(
     }
 }
 
-const MOMENT: [Column; 12] = [
+const MOMENT: [Column; 13] = [
     column("cpu", "cpu", Kind::Percent, 64., true, true),
     column("mem", "mem", Kind::Bytes, 84., true, true),
     column("disk", "diskRead", Kind::Rate, 84., true, true),
@@ -86,13 +86,14 @@ const MOMENT: [Column; 12] = [
     column("io", "io", Kind::Rate, 80., false, true),
     column("net", "net", Kind::Rate, 84., true, true),
     column("gpu", "gpu", Kind::Percent, 60., true, true),
+    column("npu", "npu", Kind::Percent, 64., false, true),
     column("gpuMem", "gpuDedicated", Kind::Bytes, 84., false, true),
     column("power", "power", Kind::Power, 100., true, false),
     column("threads", "", Kind::Count, 64., false, true),
     column("handles", "", Kind::Count, 72., false, true),
 ];
 
-const RANGE: [Column; 14] = [
+const RANGE: [Column; 15] = [
     column("cpu", "cpu", Kind::Percent, 82., true, true),
     column("cpuMax", "cpu", Kind::Percent, 82., true, false),
     column("mem", "mem", Kind::Bytes, 86., true, false),
@@ -102,6 +103,7 @@ const RANGE: [Column; 14] = [
     column("io", "io", Kind::Total, 84., false, true),
     column("net", "net", Kind::Total, 94., true, true),
     column("gpu", "gpu", Kind::Percent, 80., true, true),
+    column("npu", "npu", Kind::Percent, 80., false, true),
     column("gpuMem", "gpuDedicated", Kind::Bytes, 84., false, false),
     column("power", "power", Kind::Power, 100., true, false),
     column("seen", "", Kind::Duration, 96., true, false),
@@ -186,6 +188,7 @@ impl Recorded for FrameProcess {
             "io" => finite(self.io),
             "net" => finite(self.net),
             "gpu" => finite(f64::from(self.gpu)),
+            "npu" => self.npu.and_then(finite),
             "gpuMem" => self.gpu_mem.map(|bytes| bytes as f64),
             "power" => self.power.and_then(finite),
             "threads" => self.threads.map(f64::from),
@@ -195,6 +198,13 @@ impl Recorded for FrameProcess {
     }
 
     fn gpu_on(&self, adapter: &str) -> Option<f64> {
+        if let Some(id) = adapter.strip_prefix("npu.") {
+            return self
+                .npu_adapters
+                .iter()
+                .find(|a| a.adapter == id)
+                .map(|v| v.gpu);
+        }
         use_on(&self.gpu_adapters, f64::from(self.gpu_untold), adapter)
     }
 }
@@ -224,6 +234,7 @@ impl Recorded for TableProcess {
             "io" => Some(bytes(self.io)),
             "net" => self.net.map(bytes),
             "gpu" => finite(self.gpu),
+            "npu" => self.npu.and_then(finite),
             "gpuMem" => self.gpu_mem.map(bytes),
             "power" => self.power.and_then(finite),
             "seen" => Some(self.seen as f64),
@@ -234,6 +245,13 @@ impl Recorded for TableProcess {
     }
 
     fn gpu_on(&self, adapter: &str) -> Option<f64> {
+        if let Some(id) = adapter.strip_prefix("npu.") {
+            return self
+                .npu_adapters
+                .iter()
+                .find(|a| a.adapter == id)
+                .map(|v| v.gpu);
+        }
         use_on(&self.gpu_adapters, self.gpu_untold, adapter)
     }
 }
@@ -398,7 +416,7 @@ struct Group<'a> {
 #[derive(Clone)]
 struct PreparedCell {
     alpha: f32,
-    quiet: bool,
+    missing: bool,
     text: SharedString,
 }
 
@@ -413,7 +431,7 @@ enum PreparedRow {
         name: String,
         expandable: bool,
         expanded: bool,
-        icon_id: Option<u32>,
+        icon_source: argus_view_logic::process_icon::Source,
         publisher: Option<SharedString>,
         count_badge: Option<SharedString>,
         single_pid_badge: Option<SharedString>,
@@ -715,6 +733,7 @@ impl Desktop {
         };
         let pref = format!("history.columns.{mode_key}");
         let shown_keys = shown_columns(&self.prefs.get::<Value>(&pref, Value::Null), mode);
+        let offer_npu = self.history_has_npu() || shown_keys.contains(&"npu");
         let shown = columns(mode)
             .iter()
             .filter(|c| shown_keys.contains(&c.key))
@@ -759,6 +778,7 @@ impl Desktop {
             "disk" => p.io,
             "net" => p.network,
             "gpu" => p.gpu,
+            "npu" => p.npu,
             _ => p.cpu,
         };
         let has_trend = self.history_trend_shown();
@@ -783,7 +803,10 @@ impl Desktop {
             .get("historySearch")
             .map(|input| argus_view_logic::search_fold::fold(input.read(cx).value().trim()))
             .unwrap_or_default();
-        let query = argus_view_logic::search_fold::Query::parse(&search);
+        let query = argus_view_logic::search_filter::StructuredQuery::parse(
+            argus_view_logic::search_filter::SearchScope::History,
+            &search,
+        );
         let searching = !query.is_empty();
         // The order survives restarts (`tableSort.history`).
         let (sort_key, descending) = {
@@ -871,6 +894,17 @@ impl Desktop {
                 shown
                     .iter()
                     .map(|column| {
+                        if live && column.key == "npu" {
+                            use argus_view_logic::gpu_usage::{GpuUsage, aggregate};
+                            let mut loads = instances
+                                .iter()
+                                .filter_map(|p| match p {
+                                    ProcRef::Live(process) => GpuUsage::of_npu(process, None),
+                                    ProcRef::Recorded(_) => None,
+                                })
+                                .peekable();
+                            return loads.peek().is_some().then(|| aggregate(loads).gpu);
+                        }
                         let mut count = 0usize;
                         let mut acc = 0.0f64;
                         for p in instances {
@@ -893,7 +927,18 @@ impl Desktop {
             let mut group_index: HashMap<String, usize> = HashMap::new();
             for &process in &processes {
                 let raw_name = process.name();
-                if searching && !query.finds(raw_name) {
+                if searching
+                    && !query.matches(|clause, _| match clause {
+                        argus_view_logic::search_filter::Clause::Field {
+                            field: "name",
+                            value,
+                        }
+                        | argus_view_logic::search_filter::Clause::Text(value) => {
+                            argus_view_logic::search_fold::contains(raw_name, value)
+                        }
+                        _ => false,
+                    })
+                {
                     continue;
                 }
                 let lower = raw_name.to_lowercase();
@@ -981,9 +1026,6 @@ impl Desktop {
             }
             let missing_label: SharedString = label("format.missing").into();
             let format = |column: &Column, value: Option<f64>| -> SharedString {
-                if column.key == "net" && net_missing {
-                    return missing_label.clone();
-                }
                 let Some(v) = value else {
                     return missing_label.clone();
                 };
@@ -1017,7 +1059,7 @@ impl Desktop {
             };
             let heat = |column: &Column, value: Option<f64>| -> f32 {
                 let Some(v) = value else { return 0. };
-                if column.heat.is_empty() || (column.key == "net" && net_missing) {
+                if column.heat.is_empty() {
                     return 0.;
                 }
                 let v = if column.kind == Kind::Total {
@@ -1043,10 +1085,13 @@ impl Desktop {
                 shown
                     .iter()
                     .zip(values)
-                    .map(|(column, value)| PreparedCell {
-                        alpha: if with_heat { heat(column, *value) } else { 0. },
-                        quiet: column.key == "net" && net_missing,
-                        text: format(column, *value),
+                    .map(|(column, &value)| {
+                        let value = value.filter(|_| column.key != "net" || !net_missing);
+                        PreparedCell {
+                            alpha: if with_heat { heat(column, value) } else { 0. },
+                            missing: value.is_none(),
+                            text: format(column, value),
+                        }
                     })
                     .collect()
             };
@@ -1072,6 +1117,18 @@ impl Desktop {
                         let expanded =
                             expandable && self.perf.history.expanded.contains(&group.name);
                         let icon_process = by_name.get(&group.name_lower).copied();
+                        let icon_source = if live {
+                            argus_view_logic::process_icon::Source::shared(
+                                group.instances.iter().filter_map(|p| match p {
+                                    ProcRef::Live(p) => Some(*p),
+                                    ProcRef::Recorded(_) => None,
+                                }),
+                            )
+                        } else {
+                            icon_process
+                                .map(argus_view_logic::process_icon::Source::file)
+                                .unwrap_or_default()
+                        };
                         let publisher = icon_process
                             .and_then(|process| process.company.as_deref())
                             .filter(|company| !company.is_empty())
@@ -1107,7 +1164,7 @@ impl Desktop {
                             name: group.name.clone(),
                             expandable,
                             expanded,
-                            icon_id: icon_process.and_then(|p| p.icon),
+                            icon_source,
                             publisher,
                             count_badge,
                             single_pid_badge,
@@ -1296,7 +1353,7 @@ impl Desktop {
             uniform_list(
                 "history-processes-list",
                 count,
-                move |visible: std::ops::Range<usize>, _window: &mut Window, cx: &mut App| {
+                move |visible: std::ops::Range<usize>, window: &mut Window, cx: &mut App| {
                     let render_cell = |c: &PreparedCell, width: f32| {
                         div()
                             .h_full()
@@ -1307,7 +1364,7 @@ impl Desktop {
                             .items_center()
                             .justify_end()
                             .when(c.alpha > 0., |d| d.bg(p.heat.opacity(c.alpha)))
-                            .when(c.quiet, |d| d.text_color(p.faint))
+                            .when(c.missing, |d| d.text_color(p.faint))
                             .child(div().min_w_0().truncate().child(c.text.clone()))
                     };
                     let mut out = Vec::with_capacity(visible.len());
@@ -1351,6 +1408,7 @@ impl Desktop {
                                     })
                                     .aria_expanded(*open)
                                     .bg(tone.opacity(tables::HEADING_TINT))
+                                    .when(*open, |d| d.text_color(p.muted))
                                     .when(!searching, |d| d.cursor_pointer())
                                     .child(
                                         div()
@@ -1449,7 +1507,7 @@ impl Desktop {
                                 name,
                                 expandable,
                                 expanded,
-                                icon_id,
+                                icon_source,
                                 publisher,
                                 count_badge,
                                 single_pid_badge,
@@ -1460,26 +1518,32 @@ impl Desktop {
                                 ..
                             } => {
                                 let selected = selected_row.as_deref() == Some(name.as_str());
-                                let icon_el = desktop
+                                let (image, glyph) = desktop
                                     .upgrade()
-                                    .and_then(|d| {
+                                    .map(|d| {
                                         let app = d.read(cx);
-                                        icon_id.and_then(|id| app.process_image(id))
+                                        let picture = app.source_picture(
+                                            icon_source,
+                                            16. * window.scale_factor(),
+                                            *expandable,
+                                        );
+                                        (
+                                            picture.id.and_then(|id| app.process_image(id)),
+                                            picture.glyph,
+                                        )
                                     })
-                                    .map_or_else(
-                                        || {
-                                            icon("AppIcon", p.muted)
-                                                .size(px(16.))
-                                                .flex_shrink_0()
-                                                .into_any_element()
-                                        },
-                                        |image| {
-                                            img(image)
-                                                .size(px(16.))
-                                                .flex_shrink_0()
-                                                .into_any_element()
-                                        },
-                                    );
+                                    .unwrap_or_default();
+                                let icon_el = image.map_or_else(
+                                    || {
+                                        icon(glyph.unwrap_or("AppIcon"), p.muted)
+                                            .size(px(16.))
+                                            .flex_shrink_0()
+                                            .into_any_element()
+                                    },
+                                    |image| {
+                                        img(image).size(px(16.)).flex_shrink_0().into_any_element()
+                                    },
+                                );
                                 let expand_owner = desktop.clone();
                                 let toggle_key = name.clone();
                                 // Selected: the accent's tint and the selection
@@ -1567,7 +1631,7 @@ impl Desktop {
                                                     div()
                                                         .flex_shrink_0()
                                                         .text_size(theme::font(11.))
-                                                        .text_color(p.faint)
+                                                        .text_color(p.muted)
                                                         .child(badge),
                                                 )
                                             })
@@ -1576,7 +1640,7 @@ impl Desktop {
                                                     div()
                                                         .flex_shrink_0()
                                                         .text_size(theme::font(11.))
-                                                        .text_color(p.faint)
+                                                        .text_color(p.muted)
                                                         .child(badge),
                                                 )
                                             })
@@ -1586,7 +1650,7 @@ impl Desktop {
                                                         .min_w_0()
                                                         .truncate()
                                                         .text_size(theme::font(11.))
-                                                        .text_color(p.faint)
+                                                        .text_color(p.muted)
                                                         .child(publisher),
                                                 )
                                             })
@@ -1607,8 +1671,12 @@ impl Desktop {
                                 out.push(
                                     line.on_click(move |event: &ClickEvent, window, cx| {
                                         let _ = click_owner.update(cx, |this, cx| {
-                                            this.perf.history.selected = Some(select_key.clone());
-                                            if event.click_count() >= 2 {
+                                            let open = event.click_count() >= 2;
+                                            let selection = &mut this.perf.history.selected;
+                                            let same = selection.as_ref() == Some(&select_key);
+                                            *selection =
+                                                (open || !same).then(|| select_key.clone());
+                                            if open {
                                                 this.history_open_group(&select_key, window, cx);
                                             }
                                             this.history_table_redraw(window, cx);
@@ -1832,18 +1900,23 @@ impl Desktop {
             )
             .disabled(true),
         ];
-        chooser_items.extend(columns(mode).iter().map(|column| {
-            let mut item = MenuItem::new(
-                column_name(column.key),
-                FrontendAction::History(Command::Column(column.key)),
-            )
-            .checked(shown_keys.contains(&column.key))
-            .stay();
-            if column.key == "net" && net_missing {
-                item = item.detail(label("history.menu.needsService"));
-            }
-            item
-        }));
+        chooser_items.extend(
+            columns(mode)
+                .iter()
+                .filter(|col| col.key != "npu" || offer_npu)
+                .map(|column| {
+                    let mut item = MenuItem::new(
+                        column_name(column.key),
+                        FrontendAction::History(Command::Column(column.key)),
+                    )
+                    .checked(shown_keys.contains(&column.key))
+                    .stay();
+                    if column.key == "net" && net_missing {
+                        item = item.detail(label("history.menu.needsService"));
+                    }
+                    item
+                }),
+        );
         chooser_items.push(MenuItem::separator());
         chooser_items.push(
             MenuItem::new(
@@ -1950,16 +2023,17 @@ impl Desktop {
                 .child(
                     div()
                         .id("history-net-service")
+                        .relative()
                         .text_color(p.accent)
                         .cursor_pointer()
                         .child(label("history.unrecorded.install"))
+                        .child(layout::anchor_probe(
+                            "history-net-service",
+                            self.nav.anchors.clone(),
+                        ))
                         .on_click(cx.listener(|this, _, window, cx| {
-                            this.act(
-                                FrontendAction::SettingsSection("permissions".into()),
-                                window,
-                                cx,
-                            );
-                            this.act(FrontendAction::Page(Page::Settings), window, cx);
+                            this.locate_setting("privilege", "privilegedService", window, cx);
+                            cx.notify();
                         })),
                 )
         });
@@ -1999,9 +2073,14 @@ impl Desktop {
                     .child(
                         div()
                             .id("history-open-settings")
+                            .relative()
                             .text_color(p.accent)
                             .cursor_pointer()
                             .child(link.to_owned())
+                            .child(layout::anchor_probe(
+                                "history-open-settings",
+                                self.nav.anchors.clone(),
+                            ))
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.history_command(Command::Settings, window, cx)
                             })),

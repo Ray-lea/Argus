@@ -357,6 +357,8 @@ fn days_of_other_versions_are_neither_read_nor_merged() {
     fs::create_dir_all(&dir).unwrap();
     let path = day_path(&dir, DAY);
     fs::write(&path, b"ARGH\x02\x02\x00\x00\x00\x00").unwrap();
+    // Nor are they recorded into, or started over.
+    assert!(open_day(&dir, DAY).is_err());
     assert!(!minute::is_current(&path));
     assert!(minute::merge(&dir, DAY, 0).is_err());
     assert!(!path.with_extension("merge-tmp").exists());

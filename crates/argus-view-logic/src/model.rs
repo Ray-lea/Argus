@@ -25,7 +25,10 @@ mod type_grouping;
 mod user_groups;
 pub use app_keys::{AppKeys, app_key, lead_order};
 pub use core_grid::{CoreArrangement, CoreCaption, CoreGrid, core_grid_columns};
-pub use process_rows::{process_rows, scoped_key, split_scope, summarize_services, window_key};
+pub use process_rows::{
+    AppCounts, ProcessListing, process_listing, process_rows, scoped_key, split_scope,
+    summarize_services, window_key,
+};
 pub use process_tree::tree_parents;
 pub use sensor_layout::{PresentedCpuSensors, PresentedLimit, PresentedMetric, SensorFieldMask};
 pub use timeline::{CPU_TEMPERATURE_SERIES, SeriesKey, Timeline, battery_power, cpu_temperature};
@@ -333,6 +336,7 @@ pub enum GroupKind {
     Section {
         kind: SectionKind,
         entry_count: usize,
+        by_app: bool,
     },
 }
 
@@ -361,6 +365,8 @@ pub enum RowKind {
     Connection(Arc<Connection>),
     ConnectionGroup {
         pid: Option<u32>,
+        /// The first owner supplies the icon even when actions need a single PID.
+        icon_pid: Option<u32>,
         icon: Option<u32>,
         count: usize,
         app_key: String,
@@ -478,6 +484,7 @@ impl Row {
 
     pub fn connection_group(
         pid: Option<u32>,
+        icon_pid: Option<u32>,
         icon: Option<u32>,
         count: usize,
         app_key: String,
@@ -487,6 +494,7 @@ impl Row {
         Self::empty_item(
             RowKind::ConnectionGroup {
                 pid,
+                icon_pid,
                 icon,
                 count,
                 app_key,
@@ -575,7 +583,11 @@ impl Row {
         let mut row = Self::process_group(
             snapshot,
             indices,
-            GroupKind::Section { kind, entry_count },
+            GroupKind::Section {
+                kind,
+                entry_count,
+                by_app: false,
+            },
             format!("s:{section}"),
             title,
             String::new(),
@@ -666,6 +678,26 @@ impl Row {
             RowKind::Startup(_) => None,
             RowKind::Connection(c) => Some(c.pid),
             RowKind::ConnectionGroup { pid, .. } => *pid,
+        }
+    }
+
+    /// Only app categories distinguish top-level entries from processes.
+    pub fn app_section_counts(&self) -> Option<AppCounts> {
+        match &self.kind {
+            RowKind::ProcessGroup {
+                group:
+                    GroupKind::Section {
+                        entry_count,
+                        by_app: true,
+                        ..
+                    },
+                indices,
+                ..
+            } => Some(AppCounts {
+                entries: *entry_count,
+                processes: indices.len(),
+            }),
+            _ => None,
         }
     }
 
@@ -769,6 +801,7 @@ impl Row {
                 | ProcessColumn::Elevated
                 | ProcessColumn::Type
                 | ProcessColumn::Gpu
+                | ProcessColumn::Npu
                 | ProcessColumn::GpuDedicated
                 | ProcessColumn::GpuShared
                 | ProcessColumn::Net
@@ -812,6 +845,11 @@ impl Row {
                 .map(|p| (p.net_received + p.net_sent) as f64)
                 .reduce(|sum, value| sum + value);
         }
+        if col == ProcessColumn::Npu
+            && let Some(usage) = &self.gpu
+        {
+            return usage.npu.as_deref().map(|n| n.gpu);
+        }
         if col == ProcessColumn::Gpu
             && let Some(usage) = &self.gpu
         {
@@ -826,6 +864,11 @@ impl Row {
     pub fn column_text(&self, col: ProcessColumn) -> Option<&str> {
         if self.section.is_some() {
             return None;
+        }
+        if col == ProcessColumn::NpuEngine
+            && let Some(usage) = &self.gpu
+        {
+            return usage.npu.as_deref()?.engine.as_deref();
         }
         if col == ProcessColumn::GpuEngine
             && let Some(usage) = &self.gpu
@@ -988,6 +1031,40 @@ mod tests {
         );
         assert_eq!(core_grid(16, 1265., 600.).arrangement(4).row_min, 22. + 64.);
         assert_eq!(core_grid(32, 860., 300.).arrangement(8).row_min, 22. + 38.);
+    }
+
+    #[test]
+    fn processor_grid_reclaims_the_caption_row_when_turned_off() {
+        let mut grid = core_grid(20, 904., 330.);
+        assert_eq!(core_grid_columns(&grid, 0).caption, CoreCaption::Short);
+        // No text measurement is needed when captions are off.
+        grid.header_height = 0.;
+        grid.caption_width = 0.;
+        grid.short_caption_width = 0.;
+        let layout = core_grid_columns(&grid, 0);
+        assert_eq!((layout.columns, layout.rows), (5, 4));
+        assert_eq!(layout.caption, CoreCaption::Hidden);
+        assert_eq!(layout.row_min, grid.card_width(5) / CORE_PLOT_FLATTEST);
+        grid.height = 600.;
+        assert_eq!(grid.arrangement(4).caption, CoreCaption::Hidden);
+    }
+
+    #[test]
+    fn processor_grid_leaves_narrow_columns_when_resized_back() {
+        let mut grid = core_grid(16, 715., 300.);
+        grid.short_caption_width = 60.;
+        let wide = core_grid_columns(&grid, 0);
+        assert_eq!((wide.columns, wide.caption), (8, CoreCaption::Short));
+        grid.width = 641.;
+        let back = core_grid_columns(&grid, wide.columns);
+        assert_eq!(back, core_grid_columns(&grid, 0));
+        assert_eq!((back.columns, back.rows), (4, 4));
+        // Widening past the score crossover by a pixel keeps four columns.
+        grid.width = 654.;
+        assert_eq!(core_grid_columns(&grid, 0).columns, 8);
+        assert_eq!(core_grid_columns(&grid, back.columns).columns, 4);
+        grid.width = 715.;
+        assert_eq!(core_grid_columns(&grid, back.columns).columns, 8);
     }
 
     #[test]
@@ -1324,6 +1401,37 @@ mod tests {
     }
 
     #[test]
+    fn user_names_sort_by_process_account_and_only_agreeing_groups_show_one() {
+        let mut processes = procs_from(&[
+            json!({"pid":1,"createTime":1,"name":"sample.exe","sessionId":1,"userName":"Morgan"}),
+            json!({"pid":2,"ppid":1,"createTime":2,"name":"sample.exe","sessionId":1,"userName":"Alex"}),
+            json!({"pid":3,"createTime":3,"name":"other.exe","sessionId":1}),
+        ]);
+        let sorted = |descending| {
+            pids(&rows_of(
+                &processes,
+                "list",
+                "",
+                "userName",
+                descending,
+                &HashMap::new(),
+            ))
+        };
+        assert_eq!(sorted(false), [2, 1, 3]);
+        assert_eq!(sorted(true), [1, 2, 3]);
+        let group = |processes: &[ProcessRow]| {
+            let rows = rows_of(processes, "apps", "", "userName", false, &HashMap::new());
+            assert_eq!(rows.len(), 1);
+            rows[0].column_text(col("userName")).map(str::to_owned)
+        };
+        assert_eq!(group(&processes[..2]), None);
+        processes[1].user_name = None;
+        assert_eq!(group(&processes[..2]), None);
+        processes[1].user_name = processes[0].user_name.clone();
+        assert_eq!(group(&processes[..2]).as_deref(), Some("Morgan"));
+    }
+
+    #[test]
     fn extra_text_and_numeric_columns_sort_with_missing_values_last() {
         let processes = procs_from(&[
             json!({"pid":1,"createTime":1,"name":"one.exe","company":"Team10","workingSet":40}),
@@ -1633,6 +1741,31 @@ mod tests {
         );
         assert_eq!(pids(&rows), [1]);
         assert!(!rows[0].expanded);
+    }
+
+    #[test]
+    fn process_disk_sums_measured_rates_and_sorts_missing_last() {
+        let processes = procs_from(&[
+            json!({"pid":1,"createTime":1,"name":"app.exe","path":"C:/app.exe","diskRead":1024,"diskWrite":2048,"ioOther":8192}),
+            json!({"pid":2,"ppid":1,"createTime":2,"name":"app.exe","path":"C:/app.exe","diskWrite":4096}),
+            json!({"pid":3,"createTime":3,"name":"idle.exe","diskRead":0,"diskWrite":0}),
+            json!({"pid":4,"createTime":4,"name":"missing.exe"}),
+            json!({"pid":5,"createTime":5,"name":"pending.exe","diskRead":8192,"countersPending":true}),
+        ]);
+        let disk = col("disk");
+        assert!(disk.is_disk());
+        let rows = |mode, desc| rows_of(&processes, mode, "", "disk", desc, &HashMap::new());
+        let list = rows("list", true);
+        assert_eq!(pids(&list), [2, 1, 3, 4, 5]);
+        assert_eq!(pids(&rows("list", false)), [3, 1, 2, 4, 5]);
+        assert_eq!(list[0].metric(disk), Some(4096.));
+        assert_eq!(list[1].metric(disk), Some(3072.));
+        assert_eq!(list[2].metric(disk), Some(0.));
+        assert_eq!(list[3].metric(disk), None);
+        assert_eq!(list[4].metric(disk), None);
+        let apps = rows("apps", true);
+        assert_eq!(apps[0].member_count(), 2);
+        assert_eq!(apps[0].metric(disk), Some(7168.));
     }
 
     #[test]

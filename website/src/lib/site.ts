@@ -10,7 +10,7 @@ export type { Language } from "./languages";
 export { localized } from "./languages";
 export const policies = ["privacy", "security"] as const;
 export type Policy = (typeof policies)[number];
-interface Download {
+export interface Download {
   name: string;
   size: number;
   sha256: string;
@@ -117,7 +117,7 @@ export const site = {
 };
 // The stars and forks the build fetched, which pages show until the browser has newer ones.
 export const builtFigures = (): Figures | null =>
-  site.repository && { stars: site.repository.stars, forks: site.repository.forks, checked: site.repository.checked };
+  site.repository;
 export const [stable, development] = site.editions;
 export const [stableEn, developmentEn] = site.editionsEn ?? site.editions;
 export const docsEditionsFor = (lang: Language) =>

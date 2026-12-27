@@ -1,5 +1,8 @@
 //! Combines system and process sampling into one snapshot.
 
+#[cfg(windows)]
+mod window_icons;
+
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -442,6 +445,8 @@ pub struct CollectorWith<S, P, G, H> {
     leaks: LeakTracker,
     /// When each taskbar window that has not responded since stopped.
     hung_windows: crate::app_windows::HungWindows,
+    #[cfg(windows)]
+    window_icons: Option<window_icons::Resolver>,
     /// Live process instances `(pid, create_time)` that have owned a taskbar
     /// window (or detached from an exited external console host) in at least
     /// one sample (sticky detachment after minimizing to tray).
@@ -486,7 +491,8 @@ impl Collector {
 
     fn with_counter_start(meta: Arc<MetaStore>, defer_counters: bool) -> Self {
         let system = WinSystemSource::new();
-        let mut processes = startup_phase("collector.processes", || ProcessTracker::new(meta));
+        let mut processes =
+            startup_phase("collector.processes", || ProcessTracker::new(meta.clone()));
         startup_phase("collector.prime-processes", || {
             processes.sample(system.logical_cpus(), system.precise_idle_fraction())
         });
@@ -500,12 +506,29 @@ impl Collector {
         if defer_counters && let Some(tracker) = &mut gpu_processes {
             tracker.defer_counter_init();
         }
-        Self::with_sources(system, processes, hardware, gpu_processes)
+        let mut collector = Self::with_sources(system, processes, hardware, gpu_processes);
+        collector.window_icons = window_icons::Resolver::new(meta);
+        collector
     }
 
     /// Has the rows tell their files' signatures, as `store` checks them.
     pub fn set_signatures(&mut self, store: Arc<crate::signatures::SignatureStore>) {
         self.processes.set_signatures(store);
+    }
+
+    /// Resolve process accounts only while the user name column is selected.
+    pub fn set_process_user_names(&mut self, enabled: bool) {
+        self.processes.set_user_names(enabled, None);
+    }
+
+    /// The host supplies its verified service lookup. Only missing process
+    /// accounts reach it, on the same worker as the local WTS enumeration.
+    pub fn set_process_user_names_with(
+        &mut self,
+        enabled: bool,
+        lookup: crate::process::users::Lookup,
+    ) {
+        self.processes.set_user_names(enabled, Some(lookup));
     }
 
     /// Standalone probes start the reader immediately.
@@ -545,6 +568,8 @@ where
             processes,
             leaks: LeakTracker::new(),
             hung_windows: Default::default(),
+            #[cfg(windows)]
+            window_icons: None,
             had_app_windows: HashSet::new(),
             console_hosts: HashMap::new(),
             hardware,
@@ -577,6 +602,10 @@ where
     /// ticks avoid per-process priority queries unused by monitors or history.
     pub fn set_background(&mut self, background: bool) {
         self.processes.set_background(background);
+        #[cfg(windows)]
+        if let Some(icons) = &mut self.window_icons {
+            icons.background = background;
+        }
     }
 
     pub fn sample(&mut self) -> Snapshot {
@@ -654,6 +683,12 @@ where
         let scan = self.processes.window_scan();
         let mut windows = scan.taskbar;
         self.hung_windows.carry(&mut windows);
+        #[cfg(windows)]
+        if let Some(icons) = &mut self.window_icons {
+            icons.update(&mut processes, &windows, |pid| {
+                self.processes.instance(pid).map(|i| i.0)
+            });
+        }
         let apps: HashSet<u32> = windows.iter().map(|w| w.pid).collect();
         let mut host_lookup: HashMap<u32, (crate::identity::ProcessBirthMs, u32, bool)> =
             HashMap::new();
@@ -814,7 +849,7 @@ where
         // Labels carry adapter numbers, which follow the new order.
         self.engine_labels.clear();
         self.engine_ids.clear();
-        if adapters.listed.is_empty() {
+        if adapters.listed.is_empty() && adapters.npus.is_empty() {
             self.gpu_processes = None;
         } else if let Some(tracker) = &mut self.gpu_processes
             && !tracker.is_stopped()
@@ -898,6 +933,14 @@ where
                 continue;
             }
             p.gpu = g.util;
+            if !g.npu_engines.is_empty() {
+                p.npu = crate::gpu_process::NpuUsage::from_counters(g.npu_engines, |luid| {
+                    hardware
+                        .npus
+                        .iter()
+                        .position(|n| n.id.parse::<u64>() == Ok(luid))
+                });
+            }
             p.gpu_dedicated = g.dedicated;
             p.gpu_shared = g.shared;
             p.gpu_engine = g.engine.as_ref().map(|(luid, name)| {
@@ -1174,6 +1217,7 @@ mod tests {
             .set_adapters(GpuAdapters {
                 listed: HashMap::from([(0xDEAD_BEEF, GpuMemoryLayout::Discrete)]),
                 ignored: real.ignored.clone(),
+                npus: Default::default(),
             });
         std::thread::sleep(std::time::Duration::from_secs(1));
         let stale = collector.sample();
@@ -1422,6 +1466,7 @@ mod tests {
                     dedicated: Some(128 * 1024),
                     shared: None,
                     engine: Some((42, "3D".into())),
+                    npu_engines: Vec::new(),
                     engines: vec![ProcessGpuEngine {
                         luid: 42,
                         physical: 0,
@@ -1440,6 +1485,7 @@ mod tests {
             adapters: GpuAdapters {
                 listed: HashMap::from([(42, GpuMemoryLayout::Discrete)]),
                 ignored: HashSet::new(),
+                npus: Default::default(),
             },
             gpu_info,
         };
@@ -1641,6 +1687,7 @@ mod tests {
             dedicated: Some(4096),
             shared: None,
             engine: Some((42, "3D".into())),
+            npu_engines: Vec::new(),
             engines: vec![crate::gpu_process::ProcessGpuEngine {
                 luid: 42,
                 physical: 0,
@@ -1679,6 +1726,7 @@ mod tests {
             adapters: GpuAdapters {
                 listed: HashMap::from([(42, GpuMemoryLayout::Discrete)]),
                 ignored: HashSet::new(),
+                npus: Default::default(),
             },
             gpu_info: Arc::new(GpuInfo {
                 id: "42".into(),

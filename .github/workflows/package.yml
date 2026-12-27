@@ -42,7 +42,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(inputs.arch == 'all' && '[{"arch":"arm64","runner":"windows-11-arm","toolchain":"stable-aarch64-pc-windows-msvc"},{"arch":"x64","runner":"windows-latest","toolchain":"stable-x86_64-pc-windows-msvc"}]' || inputs.arch == 'x64' && '[{"arch":"x64","runner":"windows-latest","toolchain":"stable-x86_64-pc-windows-msvc"}]' || '[{"arch":"arm64","runner":"windows-11-arm","toolchain":"stable-aarch64-pc-windows-msvc"}]') }}
+        include: ${{ fromJSON(inputs.arch == 'all' && '[{"arch":"arm64","runner":"windows-11-arm","host":"aarch64-pc-windows-msvc"},{"arch":"x64","runner":"windows-latest","host":"x86_64-pc-windows-msvc"}]' || inputs.arch == 'x64' && '[{"arch":"x64","runner":"windows-latest","host":"x86_64-pc-windows-msvc"}]' || '[{"arch":"arm64","runner":"windows-11-arm","host":"aarch64-pc-windows-msvc"}]') }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     defaults:
@@ -60,9 +60,10 @@ jobs:
         run: ./scripts/install-nsis.ps1
       - name: Install Rust
         run: |
-          rustup toolchain install ${{ matrix.toolchain }} --profile minimal --no-self-update
+          $toolchain = "$(Get-Content .rust-version)-${{ matrix.host }}"
+          rustup toolchain install $toolchain --profile minimal --no-self-update
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          rustup default ${{ matrix.toolchain }}
+          rustup default $toolchain
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: package-${{ matrix.arch }}

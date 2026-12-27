@@ -1,13 +1,21 @@
 name: 翻译问题 / Translation issue
-description: 译文错误、未翻译或文字截断 / Text is translated wrongly, not translated or cut off
+description: 报告现有语言的错译、漏译或文字截断 / Report incorrect, missing or cut-off text in an existing language
 labels: ["translation", "needs-triage"]
 body:
   - type: markdown
     attributes:
       value: |
-        用于应用界面、安装程序、更新日志和官网的译文，简体中文为源文案。也可直接提交拉取请求修改 `locales/`，规则见[多语言说明](https://github.com/Ray-lea/Argus/blob/main/docs/development/i18n.md)。可使用中文或英文。
+        **新增语言 / New languages**
 
-        Use this form for the text in the app, the installer, the changelog and the website. Simplified Chinese is the source text. You can also send a pull request that changes `locales/`. Refer to the [localization guide](https://github.com/Ray-lea/Argus/blob/main/docs/development/i18n.md) (in Chinese). Write in Chinese or English.
+        Argus 已达到 15 种内置界面语言的上限。请将其他语言的译文制作成 `.argusplugin` 文件，在 [Language Plugins 分区](https://github.com/Ray-lea/Argus/discussions/categories/language-plugins)分享。发布和更新方法见[中英文置顶指南](https://github.com/Ray-lea/Argus/discussions/913)。
+
+        Argus has reached its limit of 15 built-in interface languages. Please share translations for other languages as `.argusplugin` files in [Language Plugins](https://github.com/Ray-lea/Argus/discussions/categories/language-plugins). See the [pinned guide in English and Chinese](https://github.com/Ray-lea/Argus/discussions/913) for publishing and updating a plugin.
+
+        **现有语言 / Existing languages**
+
+        请用中文或英文填写此表，报告应用界面、安装程序、更新日志或官网的翻译问题。简体中文为源文案。也可按[多语言说明](https://github.com/Ray-lea/Argus/blob/main/docs/development/i18n.md)直接提交修改 `locales/` 的拉取请求。
+
+        Use this form in English or Chinese to report translation issues in the app, installer, changelog or website. Simplified Chinese is the source language. You can also submit a pull request to fix text in `locales/`. See the [localization guide](https://github.com/Ray-lea/Argus/blob/main/docs/development/i18n.md) (in Chinese).
   - type: dropdown
     id: language
     attributes:

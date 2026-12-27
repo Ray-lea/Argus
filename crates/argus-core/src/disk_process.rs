@@ -23,13 +23,13 @@ const DISK_BYTES: usize = 5 * size_of::<u64>();
 pub(crate) const MAX_INTERVAL_MS: u64 = 35_000;
 
 /// One process instance's disk counters: bytes read and written, and the
-/// read and write requests when the source reports them. Cumulative, or per
-/// second between two cumulative readings.
+/// read and write requests. Cumulative, or per second between two cumulative
+/// readings.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct DiskCounts {
     pub read: u64,
     pub written: u64,
-    /// None from a privileged service built before it reported requests.
+    /// None between two readings across a reset of the request counters.
     pub operations: Option<(u64, u64)>,
 }
 
@@ -149,29 +149,20 @@ pub struct DiskSnapshot {
     pub sampled_at_ms: u64,
     pub counters: Vec<DiskCounter>,
     /// Cumulative read and write requests of each process in `counters`, in
-    /// the same order. A privileged service built before it sent them leaves
-    /// this empty, and the hosts of that time ignore it, so the protocol
-    /// stays as it was.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    /// the same order.
     pub operations: Vec<(u64, u64)>,
 }
 
 impl DiskSnapshot {
-    /// Each process instance's counts, with requests when the snapshot has
-    /// them for every process.
+    /// The local query and the service client supply one request pair per process.
     pub(crate) fn counts(&self) -> impl Iterator<Item = ((u32, ProcessBirthMs), DiskCounts)> + '_ {
-        let operations = (self.operations.len() == self.counters.len()).then_some(&self.operations);
-        self.counters
-            .iter()
-            .enumerate()
-            .map(move |(i, &(pid, created, read, written))| {
-                let counts = DiskCounts {
-                    read,
-                    written,
-                    operations: operations.map(|all| all[i]),
-                };
+        debug_assert_eq!(self.counters.len(), self.operations.len());
+        self.counters.iter().zip(&self.operations).map(
+            |(&(pid, created, read, written), &(reads, writes))| {
+                let counts = DiskCounts::new(read, written, reads, writes);
                 ((pid, created), counts)
-            })
+            },
+        )
     }
 }
 
@@ -389,30 +380,6 @@ mod tests {
             })
             .unwrap()
             .contains("999999")
-        );
-    }
-
-    #[test]
-    fn snapshots_without_requests_cross_both_ways() {
-        // What a privileged service built before requests were reported sends.
-        let old: DiskSnapshot =
-            serde_json::from_str(r#"{"sampled_at_ms":1,"counters":[[17,10,4096,0]]}"#).unwrap();
-        assert!(old.operations.is_empty());
-        // What a host of that time reads from a newer service.
-        #[derive(serde::Deserialize)]
-        #[allow(dead_code)]
-        struct Earlier {
-            sampled_at_ms: u64,
-            counters: Vec<DiskCounter>,
-        }
-        let newer = serde_json::to_string(&DiskSnapshot {
-            operations: vec![(1, 0)],
-            ..old
-        })
-        .unwrap();
-        assert_eq!(
-            serde_json::from_str::<Earlier>(&newer).unwrap().counters,
-            [(17, ProcessBirthMs::from_raw(10), 4096, 0)]
         );
     }
 

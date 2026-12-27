@@ -20,6 +20,7 @@
 - [连接](guide/connections.md)：TCP 与 UDP 端点、断开连接与按应用分组
 - [历史](guide/history.md)：记录内容、图表操作、保存位置与观察进程
 - [常驻、托盘与快捷键](guide/resident-mode.md)：托盘、悬停卡片、桌面监控与任务栏监控
+- [社区语言插件指南](guide/community-language-plugins.md)：查找、试用、更新和分享社区译文
 - [设置](guide/settings.md)：设置页的布局、搜索、通用行为与配置的导入导出
   - [语言与外观](guide/settings/appearance.md)：界面语言、区域格式、主题、导航栏、界面缩放与进程页的显示
   - [语言插件](guide/settings/language-plugins.md)：第三方界面翻译的添加、使用、限制与恢复
@@ -79,7 +80,7 @@
 - [特权服务](architecture/privileged-service.md)：安装、授权边界、IPC 与验证
   - [内核传感器的读取](architecture/privileged-service/sensors.md)：PawnIO 模块、内存与主板传感器、SMU 表，以及硬件探测的保护
   - [PawnIO 驱动的准备](architecture/privileged-service/pawnio.md)：安装包的校验、安装与修复、替换其他软件的注册与旧版迁移
-- [管理员启动](architecture/administrator-startup.md)：启动通道、权限切换与迁移
+- [管理员启动](architecture/administrator-startup.md)：启动通道、权限切换与维护
 - [系统任务管理器替换](architecture/task-manager.md)：启动路径、开启与恢复、更新和卸载
 
 ## 设计

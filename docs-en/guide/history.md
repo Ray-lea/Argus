@@ -155,7 +155,7 @@ History is stored by UTC day in `%LOCALAPPDATA%\dev.argus.taskmanager\history` b
 
 ## File Format
 
-History files written by Argus 0.6 and later are read directly, while older pre-0.6 formats are no longer read. For backup notes before downgrading to an older version, see [Upgrading from older versions and data](settings/updates.md#upgrading-from-older-versions-and-data); for binary layout and quantization details, see [History and process observation](../architecture/core/history.md).
+Argus reads history files written by v0.8.0 and later directly. For backup instructions before downgrading, see [Upgrading from older versions and data](settings/updates.md#upgrading-from-older-versions-and-data). For binary layout and quantization details, see [History and process observation](../architecture/core/history.md).
 
 ## Process Observation
 

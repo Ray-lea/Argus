@@ -106,6 +106,13 @@ test("vendored GPUI is checked through Argus and the step files that cover it", 
   assert(find(result, "step files").args.includes("table-rows"));
 });
 
+test("changes to cross-page navigation check both settings links", () => {
+  for (const path of ["frontend.rs", "frontend/backend.rs", "frontend/pages.rs", "frontend/pages/section_rail.rs", "frontend/pages/settings/cards.rs", "frontend/pages/settings/mod.rs"]) {
+    const steps = stepFilesFor(`src-gpui/src/${path}`);
+    assert.ok(steps.includes("history-setting-links") && steps.includes("leak-alerts"), path);
+  }
+});
+
 test("a frontend file runs its step files; one no rule names runs localization", () => {
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/star.rs"), ["star-reminder"]);
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/something_new.rs"), ["localization"]);
@@ -120,6 +127,8 @@ test("a frontend file runs its step files; one no rule names runs localization",
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/charts/sprites.rs"), ["performance-menus", "cpu-cores", "gpu-low-power", "desk-live"]);
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/pages/performance/cpu.rs"), ["performance-menus", "cpu-cores", "device-order", "device-drag-scroll", "gpu-low-power"]);
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/state.rs"), ["localization", "status-rate", "nav-icons", "window-picker"]);
+  assert.deepEqual(stepFilesFor("src-gpui/src/frontend/layout/status.rs"), ["status-rate"]);
+  assert.deepEqual(stepFilesFor("crates/argus-view-logic/src/status.rs"), ["status-rate"]);
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/command_backend.rs"), ["localization", "process-order-held", "nav-icons"]);
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/flip.rs"), ["device-order", "device-drag-scroll", "monitor-order", "column-drag"]);
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/test_control/memory.rs"), ["localization"]);
@@ -127,7 +136,7 @@ test("a frontend file runs its step files; one no rule names runs localization",
   assert.deepEqual(stepFilesFor("src-gpui/src/shell/foreground.rs"), ["tray-flyouts", "tray-reopen", "tray-page", "tray-icon"]);
   assert(stepFilesFor("src-gpui/src/shell/gdi_icon.rs").includes("tray-icon"));
   assert(stepFilesFor("src-gpui/src/shell/gdi_icon.rs").includes("monitor-metrics"));
-  assert.deepEqual(stepFilesFor("src-gpui/src/frontend/tray.rs"), ["tray-flyouts", "tray-reopen", "tray-page", "tray-icon", "taskbar-overflow", "taskbar-detail", "desk-detail"]);
+  assert.deepEqual(stepFilesFor("src-gpui/src/frontend/tray.rs"), ["npu", "tray-flyouts", "tray-reopen", "tray-page", "tray-icon", "taskbar-overflow", "taskbar-detail", "desk-detail"]);
   // The desktop monitor's hover, beside the files it shares with the rest of the monitor.
   assert.deepEqual(stepFilesFor("src-gpui/src/shell/desk/hover.rs"), ["desk-detail"]);
   assert(stepFilesFor("src-gpui/src/shell/desk.rs").includes("desk-looks"));
@@ -184,7 +193,7 @@ test("the interface's logic outside GPUI runs the step files of the module that 
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/process_types.rs"), ["process-type-groups"]);
   assert.deepEqual(
     stepFilesFor("crates/argus-view-logic/src/model/process_rows.rs"),
-    ["process-groups", "process-facts", "process-counters", "power-columns", "process-window-rows", "process-search-command-line", "process-type-groups", "process-app-marker"],
+    ["process-groups", "process-facts", "process-counters", "power-columns", "process-window-rows", "process-search-command-line", "process-type-groups", "process-app-marker", "structured-search"],
   );
   assert.deepEqual(stepFilesFor("crates/argus-view-logic/src/model.rs"), ["localization", "process-app-marker"]);
   assert.deepEqual(stepFilesFor("crates/argus-view-logic/src/model/sensor_layout.rs"), ["performance-menus", "cpu-cores"]);
@@ -196,10 +205,12 @@ test("the interface's logic outside GPUI runs the step files of the module that 
   );
 });
 
-test("a helper that several build scripts share checks the whole workspace", () => {
-  const checks = plan(["build-support/packed-text.rs"]).checks;
-  assert.deepEqual(checks.map((check) => check.name), ["rustfmt", "clippy", "portable clippy", "rust tests"]);
-  assert.ok(checks.find((check) => check.name === "rust tests").args.includes("--workspace"));
+test("a helper that several build scripts share, the linker and the compiler check the whole workspace", () => {
+  for (const file of ["build-support/packed-text.rs", ".cargo/config.toml", ".rust-version"]) {
+    const checks = plan([file]).checks;
+    assert.deepEqual(checks.map((check) => check.name), ["rustfmt", "clippy", "portable clippy", "rust tests"], file);
+    assert.ok(checks.find((check) => check.name === "rust tests").args.includes("--workspace"), file);
+  }
 });
 
 test("the lock file checks the whole workspace and the notices", () => {

@@ -61,6 +61,7 @@
     "total": "Gesamt",
     "kernel": "Kernel",
     "kernelTime": "Kernelzeit",
+    "showCoreMetrics": "Messwerte je Kern anzeigen",
     "showKernelTime": "Kernelzeit anzeigen",
     "coreTip": "Logischer Prozessor {index}, physischer Kern {core}",
     "coreTipP": "Logischer Prozessor {index}, physischer Kern {core} (P-Kern)",

@@ -32,7 +32,7 @@ Sources for each part of the site:
 
 The **What's new** link at the top of the homepage leads to the **Changelog** page in the current language, scrolled to the version shown on the homepage. The lower part of the homepage keeps summaries of recent versions.
 
-When a stable tag predates the `changelog/` directory, release notes fall back to the root Chinese and English files. When a stable tag lacks a language, published-version entries for that language are taken from the `main` commit.
+If a stable tag lacks a language, the website takes that language's entries for published versions from the `main` commit.
 
 Local previews query the GitHub API at most once per hour and reuse the previous result on failure; if no result is available, the homepage omits stars, forks, and download counts.
 

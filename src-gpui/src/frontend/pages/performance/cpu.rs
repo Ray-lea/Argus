@@ -7,6 +7,8 @@ use charts::{ChartHeight, Line, Look, MetricFormat, Scale};
 
 /// Whether the CPU graphs draw kernel time under the usage curves.
 pub(in crate::frontend) const KERNEL_TIME: &str = "cpuKernelTime";
+/// Allow captions above the logical processor graphs wherever they fit.
+const CORE_CAPTIONS: &str = "cpuCoreCaptions";
 /// The kernel time of one logical processor: a fainter line in the
 /// processor's colour (the cards are too small for dashes), over an area
 /// that deepens the usage curve's own.
@@ -126,12 +128,13 @@ pub(in crate::frontend::pages::performance) fn has_die_temperature(
 }
 
 impl Desktop {
-    /// How much of the kernel time layer the CPU graphs draw: 1 while it is
-    /// shown, 0 while hidden, and a few steps between as it fades in the
-    /// `graphs` graphs on screen (`kernel_fade`).
-    fn kernel_layer(&self, graphs: usize, window: &mut Window, cx: &mut Context<Self>) -> f32 {
-        let shown = self.prefs.get(KERNEL_TIME, true);
-        // At an even pace, so that the steps are evenly apart.
+    /// The overall graph draws its dashed line and legend in six steps.
+    fn overall_kernel_layer(
+        &self,
+        shown: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> f32 {
         let level = gpui_kit::base::motion::transition(
             "cpu-kernel-layer",
             if shown { 1f32 } else { 0. },
@@ -139,7 +142,7 @@ impl Desktop {
             window,
             cx,
         );
-        kernel_fade::stepped(level, graphs)
+        (level.clamp(0., 1.) * 6.).round() / 6.
     }
 
     /// The core type the processors' grid shows: `all` or one of `kinds`.
@@ -153,8 +156,7 @@ impl Desktop {
         }
     }
 
-    /// The CPU graphs' menu: the view, the core type the processors' grid
-    /// shows on a hybrid CPU, and the kernel time layer.
+    /// The CPU graphs' menu: the view, core type, captions and kernel time layer.
     pub(in crate::frontend) fn cpu_graph_menu(
         &mut self,
         window: &mut Window,
@@ -191,8 +193,18 @@ impl Desktop {
                     }),
             );
         }
-        let shown = self.prefs.get(KERNEL_TIME, true);
         items.push(MenuItem::separator());
+        if logical {
+            let shown = self.prefs.get(CORE_CAPTIONS, true);
+            items.push(
+                MenuItem::new(
+                    label("performance.cpu.showCoreMetrics"),
+                    FrontendAction::Preference(CORE_CAPTIONS.into(), json!(!shown)),
+                )
+                .checked(shown),
+            );
+        }
+        let shown = self.prefs.get(KERNEL_TIME, true);
         items.push(
             MenuItem::new(
                 label("performance.cpu.showKernelTime"),
@@ -483,15 +495,15 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let animate = !cx.reduce_motion();
-        let graphs = if logical {
-            self.snapshot
-                .as_deref()
-                .map_or(0, |snap| snap.system.cores.len())
-        } else {
-            1
-        };
-        let kernel = self.kernel_layer(graphs, window, cx);
+        let shown = self.prefs.get(KERNEL_TIME, true);
         let motions = self.charts.live_motions.clone();
+        let fade = window.use_keyed_state("cpu-core-kernel-fade", cx, |_, _| {
+            kernel_fade::Fade::new(shown, &motions)
+        });
+        let done = self.render_page_later(cx);
+        let kernel = fade.update(cx, |fade, _| {
+            fade.update(shown, logical && animate, &motions, done)
+        });
         let switch = window.use_keyed_state("cpu-view-switch", cx, |_, _| {
             cpu_motion::ViewSwitch::default()
         });
@@ -525,7 +537,7 @@ impl Desktop {
                 crate::frontend::state::ChartLivesGuard::push(&self.charts.lives, live.clone())
             });
             if logical {
-                let (graphs, placed) = self.core_grid(hybrid, filter, kernel, &cores, window, cx);
+                let (graphs, placed) = self.core_grid(hybrid, filter, &kernel, &cores, window, cx);
                 // A grid shown for the first time places its cards once it knows
                 // its size, a frame later: the switch begins when they are drawn.
                 if placed {
@@ -537,7 +549,7 @@ impl Desktop {
                 graphs
             } else {
                 cores.update(cx, |cores, _| cores.reset(&motions));
-                self.cpu_overall_chart(kernel, cx)
+                self.cpu_overall_chart(self.overall_kernel_layer(shown, window, cx), cx)
             }
         };
         let graphs = div()
@@ -574,7 +586,7 @@ impl Desktop {
                     };
                     self.core_layout(
                         hybrid,
-                        kernel,
+                        &kernel,
                         &cards,
                         caption,
                         None,
@@ -584,7 +596,7 @@ impl Desktop {
                         cx,
                     )
                 } else {
-                    self.cpu_overall_chart(kernel, cx)
+                    self.cpu_overall_chart(f32::from(shown), cx)
                 }
             };
             div()
@@ -632,7 +644,7 @@ impl Desktop {
             .into_any_element()
     }
 
-    /// The overall graph, with `kernel` of the kernel time layer (`kernel_layer`).
+    /// The overall graph at the current opacity of its kernel time layer.
     fn cpu_overall_chart(&self, kernel: f32, cx: &mut Context<Self>) -> AnyElement {
         let p = self.nav.palette;
         let mut lines = vec![Line::new("system.cpu", p.cpu).label(label("performance.cpu.total"))];
@@ -674,7 +686,7 @@ impl Desktop {
         &self,
         hybrid: bool,
         filter: &str,
-        kernel: f32,
+        kernel: &kernel_fade::Layer,
         cores: &Entity<cpu_motion::CoreMotion>,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -691,8 +703,12 @@ impl Desktop {
             .filter(|index| filter == "all" || CoreKind::of(threads.get(*index)).key() == filter)
             .collect::<Vec<_>>();
         let gap = theme::dimension("coreGap");
-        let (caption_width, short_caption_width) =
-            self.core_caption_widths(hybrid, &visible, window, cx);
+        let show_captions = self.prefs.get(CORE_CAPTIONS, true);
+        let (caption_width, short_caption_width) = if show_captions {
+            self.core_caption_widths(hybrid, &visible, window, cx)
+        } else {
+            (px(0.), px(0.))
+        };
         let header = theme::dimension("coreHeaderHeight");
         // The room the grid has in this display before the view scrolls, and
         // how much of the view shows below its top (less the legend); until
@@ -714,8 +730,9 @@ impl Desktop {
         } else {
             px(0.)
         };
-        let previous = window.use_keyed_state("cpu-core-columns", cx, |_, _| (0usize, 0usize));
-        let (previous_count, previous_columns) = *previous.read(cx);
+        let layout_key = (visible.len(), show_captions);
+        let column_state = window.use_keyed_state("cpu-core-columns", cx, |_, _| (layout_key, 0));
+        let (previous_key, previous_columns) = *column_state.read(cx);
         let grid = model::CoreGrid {
             count: visible.len(),
             width: f32::from(available),
@@ -724,19 +741,18 @@ impl Desktop {
             short_caption_width: f32::from(short_caption_width),
             plot_width: f32::from(theme::dimension("corePlotMinWidth")),
             plot_height: f32::from(theme::dimension("corePlotMinHeight")),
-            header_height: f32::from(header),
+            header_height: if show_captions { f32::from(header) } else { 0. },
             gap: f32::from(gap),
         };
         let chosen = model::core_grid_columns(
             &grid,
-            if previous_count == visible.len() {
+            if previous_key == layout_key {
                 previous_columns
             } else {
                 0
             },
         );
         let columns = chosen.columns;
-        previous.update(cx, |state, _| *state = (visible.len(), columns));
         self.perf.core_columns.set(columns);
         self.perf.core_caption.set(chosen.caption);
         let rows = chosen.rows;
@@ -761,7 +777,9 @@ impl Desktop {
         };
         let area = size(available, room_height);
         let grid_size = self.perf.core_grid_size.clone();
-        let first_layout = here.is_none() && !visible.is_empty();
+        // Startup can measure the hidden window before its restored size (#890).
+        // Only a layout that fits the visible grid can seed resize hysteresis.
+        let first_layout = previous_columns == 0 && !visible.is_empty();
         let owner = cx.entity().downgrade();
         let measuring = cores.clone();
         let scroll = self.perf.device_scroll.clone();
@@ -810,11 +828,18 @@ impl Desktop {
                     window.defer(cx, move |_, cx| {
                         let _ = owner.update(cx, |_, cx| cx.notify());
                     });
-                } else if previous.is_none() {
-                    // A first display laid out at the size the grid last had,
-                    // which it has: no second render (it would hold up the
-                    // transition to this graph), and later changes animate.
-                    measuring.update(cx, |cores, _| cores.measured());
+                } else if layout_key.0 > 0
+                    && !bounds.is_empty()
+                    && window.is_visible()
+                    && !window.is_layout_only()
+                {
+                    if (previous_key, previous_columns) != (layout_key, columns) {
+                        column_state.update(cx, |state, _| *state = (layout_key, columns));
+                    }
+                    if first_layout {
+                        // Later changes can animate from this arrangement.
+                        measuring.update(cx, |cores, _| cores.measured());
+                    }
                 }
             },
             |_, _, _, _| {},
@@ -843,7 +868,7 @@ impl Desktop {
                 &targets,
                 arrangement,
                 area,
-                here.is_some(),
+                previous_columns != 0,
                 animate,
                 header,
                 enter_scale,
@@ -974,7 +999,7 @@ impl Desktop {
     fn core_layout(
         &self,
         hybrid: bool,
-        kernel: f32,
+        kernel: &kernel_fade::Layer,
         cards: &[(usize, cpu_motion::Card, Option<cpu_motion::Slot>)],
         caption: CardCaption,
         moving: Option<&cpu_motion::Rearrangement>,
@@ -1056,7 +1081,7 @@ impl Desktop {
         lives: Option<cpu_motion::CardLives>,
         caption: CardCaption,
         hybrid: bool,
-        kernel: f32,
+        kernel: &kernel_fade::Layer,
         interactive: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -1106,11 +1131,11 @@ impl Desktop {
             let _lives =
                 crate::frontend::state::ChartLivesGuard::extend(&self.charts.lives, &pushed);
             let mut lines = vec![Line::new(key, color)];
-            if kernel > 0. {
+            if kernel.visible {
                 lines.push(
                     Line::new(
                         format!("system.coreKernel.{index}"),
-                        color.opacity(CORE_KERNEL_LINE * kernel),
+                        color.opacity(CORE_KERNEL_LINE),
                     )
                     .fill(CORE_KERNEL_FILL)
                     .layer(),
@@ -1123,6 +1148,7 @@ impl Desktop {
                 ChartHeight::Fill,
                 Look {
                     frame: true,
+                    layer_opacity: kernel.opacity.clone(),
                     min_height: Some(px(1.)),
                     ..Look::default()
                 },

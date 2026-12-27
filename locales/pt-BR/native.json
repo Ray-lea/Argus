@@ -129,6 +129,7 @@
     "busy": "Outra operação de serviço já está em andamento",
     "otherOwner": "O serviço privilegiado está autorizado para outra conta do Windows; desinstale-o antes de instalar novamente",
     "incompatible": "A versão do serviço privilegiado é incompatível; atualize o serviço em Configurações",
+    "clientMismatch": "O serviço privilegiado não conseguiu verificar esta cópia do Argus. Atualize o serviço usando esta cópia.",
     "foreignService": "Um serviço com o mesmo nome não foi configurado pelo Argus; a operação foi interrompida",
     "taskManagerActive": "A substituição do Gerenciador de Tarefas ainda não foi revertida com segurança, portanto a atualização ou desinstalação do serviço foi interrompida; restaure primeiro o Gerenciador de Tarefas do Windows em Configurações",
     "taskManagerConflict": "A chave IFEO de taskmgr.exe contém uma substituição ou um filtro de caminho de outro programa. O Argus não irá sobrescrevê-lo, portanto a atualização ou desinstalação do serviço foi interrompida; desative-o na ferramenta que o configurou e tente novamente",

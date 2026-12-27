@@ -71,7 +71,7 @@ For the project overview and download links, see the [English README](../readme/
 - [Native host](architecture/host.md): startup, sampling scheduler, windows, system tray, and monitors
 - [Native UI](architecture/frontend.md): data and preferences, tables, region painting, dialogs, and accessibility
 - [Privileged service](architecture/privileged-service.md): installation, authorization boundaries, IPC, and verification
-- [Administrator startup](architecture/administrator-startup.md): launch channels, privilege switching, and migration
+- [Administrator startup](architecture/administrator-startup.md): launch channels, privilege switching, and maintenance
 - [Task Manager replacement](architecture/task-manager.md): launch path, enabling and restoring, updates, and uninstalling
 
 ## Design

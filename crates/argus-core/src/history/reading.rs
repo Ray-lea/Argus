@@ -9,6 +9,10 @@ pub struct FrameProcess {
     pub create_time: Option<i64>,
     pub cpu: f32,
     pub gpu: f32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub npu: Option<f64>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub npu_adapters: Vec<GpuAdapterUse>,
     /// `gpu` on each adapter: its busiest engine there. Kept where a day
     /// records two or more adapters; an adapter not listed had no use.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -41,7 +45,7 @@ pub struct HistoryFrame {
     pub processes: Vec<FrameProcess>,
     /// The programs running the most processes, of all the frame's last
     /// sample had (not only the processes it kept): most first, then by
-    /// name. Empty when unknown (frames written before 0.6).
+    /// name. Empty when unknown.
     pub programs: Vec<ProgramCount>,
     /// How many programs that sample had; 0 when unknown.
     #[serde(rename = "programCount")]

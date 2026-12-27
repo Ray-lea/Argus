@@ -105,6 +105,7 @@ impl Colors {
             Tone::Cpu => [0x46cff4, 0x0a8bbd],
             Tone::Memory => [0x9b8cff, 0x6a52ec],
             Tone::Gpu => [0xff7aa8, 0xd6336c],
+            Tone::Npu => [0x8eb2ff, 0x3a6fd6],
             Tone::Disk => [0xf4b446, 0xc27a00],
             Tone::Network => [0x4fd18b, 0x1f9d55],
             Tone::Battery => [0xa3d65c, 0x4f8a10],
@@ -1272,9 +1273,14 @@ mod tests {
         assert_eq!(lit, lit_dim);
         let hover_opaque = painter.paint(&layout, false, Some(&lit), 1.25).unwrap();
         let hover_dim = painter.paint(&dim, false, Some(&lit_dim), 1.25).unwrap();
-        // Before the text, halfway down the line.
-        let [left, top, _, bottom] = lit.bounds();
-        let sample = (((top + bottom) / 2 * layout.width + left + 1) * 4) as usize;
+        // Sample the hover background away from ink. A glyph's left
+        // bearing can put text on the first pixel even inside the padding.
+        let [left, top, right, bottom] = lit.bounds();
+        let y = (top + bottom) / 2;
+        let x = (left + 1..right - 1)
+            .find(|&x| at(x, y)[3] == 1 && faded_at(x, y)[3] == 1)
+            .expect("unpainted background between text runs");
+        let sample = ((y * layout.width + x) * 4) as usize;
         assert_eq!(
             &hover_opaque[sample..sample + 4],
             &hover_dim[sample..sample + 4]

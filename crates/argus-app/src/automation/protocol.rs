@@ -132,6 +132,7 @@ pub enum ProcessSort {
     Disk,
     Network,
     Gpu,
+    Npu,
 }
 
 /// What a process's history can be followed by: what the list sorts by.

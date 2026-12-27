@@ -171,7 +171,7 @@ Argus локально обробляє дані про процеси, обла
 
 ## 💬 Спільнота
 
-[![GitHub Discussions](https://img.shields.io/badge/GitHub-Discussions-181717?logo=github&logoColor=white)](https://github.com/Ray-lea/Argus/discussions) [![Офіційний сервер Discord](https://img.shields.io/badge/Discord-Argus-5865F2?logo=discord&logoColor=white)](https://discord.gg/DUJzvrTNDq) [![Група QQ 453803497](https://img.shields.io/badge/QQ-453803497-12B7F5?logo=qq&logoColor=white)](https://qm.qq.com/q/97YqJAQRNK) [![Канал Telegram @argustask](https://img.shields.io/badge/Telegram-%40argustask-26A5E4?logo=telegram&logoColor=white)](https://t.me/argustask)
+[![GitHub Discussions](https://img.shields.io/badge/GitHub-Discussions-181717?logo=github&logoColor=white)](https://github.com/Ray-lea/Argus/discussions) [![Офіційний сервер Discord](https://img.shields.io/badge/Discord-Argus-5865F2?logo=discord&logoColor=white)](https://discord.gg/DUJzvrTNDq) [![Група QQ 1102367945](https://img.shields.io/badge/QQ-1102367945-12B7F5?logo=qq&logoColor=white)](https://qm.qq.com/q/vDZcqepGZU) [![Канал Telegram @argustask](https://img.shields.io/badge/Telegram-%40argustask-26A5E4?logo=telegram&logoColor=white)](https://t.me/argustask)
 
 Запитання щодо використання можна поставити в [GitHub Discussions](https://github.com/Ray-lea/Argus/discussions/categories/q-a). На [офіційному сервері Discord](https://discord.gg/DUJzvrTNDq) та в китайськомовній групі QQ можна повідомляти про проблеми, пропонувати функції й обговорювати використання програми. У Telegram-каналі публікують новини про випуски та проєкт. Усі три посилання також доступні в Argus у розділі **Про програму** (**Приєднатися до сервера**, **Приєднатися до групи QQ** та **Приєднатися до каналу**).
 
