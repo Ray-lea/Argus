@@ -68,7 +68,7 @@
     },
     "trayPage": {
       "title": "Aus dem Infobereich öffnen",
-      "desc": "Gilt beim erneuten Öffnen über den Infobereich oder eine Tastenkombination.",
+      "desc": "Gilt beim erneuten Öffnen über das Symbol im Infobereich, die Taskleistenanzeige oder ein Tastenkürzel.",
       "current": "Aktuelle Seite beibehalten",
       "default": "Standardseite öffnen"
     },

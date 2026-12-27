@@ -68,7 +68,7 @@
     },
     "trayPage": {
       "title": "Reabrir pela bandeja do sistema",
-      "desc": "Aplica-se ao reabrir a janela pela bandeja do sistema ou por um atalho.",
+      "desc": "Aplica-se ao reabrir a janela pelo ícone da bandeja, pelo monitor da barra de tarefas ou por um atalho de teclado.",
       "current": "Manter a página atual",
       "default": "Abrir a página padrão"
     },

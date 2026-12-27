@@ -68,7 +68,7 @@
     },
     "trayPage": {
       "title": "Riapertura dall'area di notifica",
-      "desc": "Si applica alla riapertura dall'area di notifica o tramite scorciatoia.",
+      "desc": "Si applica quando si riapre la finestra dall'icona nell'area di notifica, dal monitor sulla barra delle applicazioni o con una scorciatoia da tastiera.",
       "current": "Mantieni pagina corrente",
       "default": "Apri pagina predefinita"
     },

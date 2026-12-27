@@ -68,7 +68,7 @@
     },
     "trayPage": {
       "title": "Reabrir desde la bandeja",
-      "desc": "Se aplica al volver a abrir la ventana desde la bandeja o con un atajo de teclado.",
+      "desc": "Se aplica al reabrir la ventana desde el icono de la bandeja, el monitor en la barra de tareas o con un atajo de teclado.",
       "current": "Mantener página actual",
       "default": "Abrir página predeterminada"
     },

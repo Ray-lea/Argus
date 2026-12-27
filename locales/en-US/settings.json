@@ -68,7 +68,7 @@
     },
     "trayPage": {
       "title": "Reopen from tray",
-      "desc": "Applies when reopening through the tray or a shortcut.",
+      "desc": "Applies when you reopen the window with the tray icon, taskbar monitor or keyboard shortcut.",
       "current": "Keep current page",
       "default": "Open default page"
     },
