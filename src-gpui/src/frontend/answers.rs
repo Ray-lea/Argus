@@ -59,6 +59,9 @@ pub(in crate::frontend) enum Answer {
     /// asked for when the samples have not told it.
     Signature(String),
     Inspector,
+    HandleClose,
+    HandleRules,
+    HandleRuleDraft,
     /// Frames of a power table that is not decoded, for the support report.
     SmuSample,
     /// A disk's details, by its index.
@@ -66,7 +69,10 @@ pub(in crate::frontend) enum Answer {
 }
 
 /// The answers without a parameter, each with its name.
-const NAMED: [(Answer, &str); 28] = [
+const NAMED: [(Answer, &str); 31] = [
+    (Answer::HandleRules, "handleRules"),
+    (Answer::HandleRuleDraft, "handleRuleDraft"),
+    (Answer::HandleClose, "handleClose"),
     (Answer::SmuSample, "smuSample"),
     (Answer::Inspector, "inspector"),
     (Answer::Settings, "settings"),

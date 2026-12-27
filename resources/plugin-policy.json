@@ -17,6 +17,8 @@
       "taskManager."
     ],
     "processes": [
+      "details.inspector.closeHandle.",
+      "details.inspector.handleRules.",
       "actions.debug.",
       "actions.dump.",
       "actions.end.",

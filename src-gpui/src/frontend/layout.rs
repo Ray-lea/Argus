@@ -1444,6 +1444,12 @@ impl Desktop {
             .icon("LockIcon")
             .detail(label("shell.more.fileLockDetail")),
             MenuItem::new(
+                label("details.inspector.find"),
+                FrontendAction::Dialog("inspector".into(), json!({"global":true})),
+            )
+            .icon("SearchIcon")
+            .hint("Ctrl+Shift+F"),
+            MenuItem::new(
                 label("shell.more.rules"),
                 FrontendAction::Dialog("rule".into(), json!({})),
             )

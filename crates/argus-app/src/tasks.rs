@@ -4,10 +4,14 @@
 mod command_line;
 #[cfg(windows)]
 mod credentials;
+#[cfg(windows)]
+mod handle_worker;
 mod options;
 mod tokens;
 #[cfg(windows)]
 mod uac_pipe;
+#[cfg(windows)]
+pub use handle_worker::install_handle_worker_launcher;
 
 pub use argus_core::command_line::quote;
 pub use options::{SecretString, TaskIdentity, TaskOptions, requires_danger_warning};

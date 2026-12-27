@@ -80,6 +80,10 @@ fn main() {
             create_time: created,
             kind,
         };
+        // A cancelled queued search must not publish a complete empty report.
+        let cancelled = argus_service::inspector::query_until_cancelled(request, || true);
+        assert!(cancelled.incomplete && cancelled.entries.is_empty());
+        assert_eq!(cancelled.error, None);
         let start = std::time::Instant::now();
         let report = argus_service::inspector::query(request);
         assert_eq!(report.error, None);

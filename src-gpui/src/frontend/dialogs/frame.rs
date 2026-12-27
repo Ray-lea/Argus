@@ -33,6 +33,9 @@ pub(in crate::frontend) enum ModalKind {
     TaskDanger,
     FileLock,
     Inspector,
+    CloseHandle,
+    HandleRules,
+    HandleRule,
     Columns,
     Visibility,
     Featured,
@@ -71,6 +74,9 @@ impl ModalKind {
             "taskDanger" => Some(Self::TaskDanger),
             "filelock" => Some(Self::FileLock),
             "inspector" => Some(Self::Inspector),
+            "closeHandle" => Some(Self::CloseHandle),
+            "handleRules" => Some(Self::HandleRules),
+            "handleRule" => Some(Self::HandleRule),
             "columns" => Some(Self::Columns),
             "visibility" => Some(Self::Visibility),
             "featured" => Some(Self::Featured),
@@ -110,6 +116,9 @@ impl ModalKind {
             Self::TaskDanger => "taskDanger",
             Self::FileLock => "filelock",
             Self::Inspector => "inspector",
+            Self::CloseHandle => "closeHandle",
+            Self::HandleRules => "handleRules",
+            Self::HandleRule => "handleRule",
             Self::Columns => "columns",
             Self::Visibility => "visibility",
             Self::Featured => "featured",
@@ -135,6 +144,9 @@ impl ModalKind {
         matches!(
             self,
             Self::Confirm
+                | Self::CloseHandle
+                | Self::HandleRules
+                | Self::HandleRule
                 | Self::End
                 | Self::EndTree
                 | Self::RestartExplorer
@@ -323,6 +335,14 @@ impl Desktop {
             window.refresh();
             return;
         }
+        if self
+            .overlay
+            .modal
+            .as_ref()
+            .is_some_and(|modal| modal.kind == ModalKind::CloseHandle && !self.may_close(modal.id))
+        {
+            return;
+        }
         self.begin_leaving(false, window, cx);
     }
 
@@ -405,9 +425,11 @@ impl Desktop {
             .into_iter()
             .chain(self.overlay.below.drain(..));
         for modal in closed.collect::<Vec<_>>() {
+            if modal.kind == ModalKind::CloseHandle {
+                self.release_handle_close(&modal, window, cx);
+            }
             if modal.kind == ModalKind::Inspector {
-                self.held.forget(&Answer::Inspector);
-                self.overlay.inspector_table = None;
+                self.release_inspection();
             }
             if modal.kind == ModalKind::HistoryRange {
                 self.history_picker_closed();
@@ -449,6 +471,9 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if closed.kind == ModalKind::CloseHandle {
+            self.release_handle_close(&closed, window, cx);
+        }
         if closed.kind == ModalKind::Onboarding && cancelled {
             self.request(
                 crate::app_command::AppCommand::CompleteOnboarding {
@@ -476,8 +501,7 @@ impl Desktop {
             self.history_picker_closed();
         }
         if closed.kind == ModalKind::Inspector {
-            self.held.forget(&Answer::Inspector);
-            self.overlay.inspector_table = None;
+            self.release_inspection();
         }
         if !self
             .overlay
@@ -514,6 +538,9 @@ impl Desktop {
             return true;
         };
         match modal.kind {
+            ModalKind::CloseHandle => {
+                !(boolean(&modal.args, "submitted") && self.awaits(&Answer::HandleClose))
+            }
             ModalKind::Task => {
                 !self.overlay.busy.contains("task") && !self.overlay.busy.contains("pick")
             }
@@ -984,6 +1011,26 @@ impl Desktop {
             ModalKind::Inspector => {
                 let dialog = self.surface(dialog, id, 960., 16., window, cx);
                 self.inspector_dialog(dialog, &modal, window, cx)
+            }
+            ModalKind::CloseHandle => {
+                // Overlay presses bypass on_cancel in the component. Keep this
+                // destructive flow explicit, including while its body resizes.
+                let dialog = self
+                    .surface(dialog, id, 620., 16., window, cx)
+                    .overlay_closable(false);
+                self.handle_close_dialog(dialog, &modal, cx)
+            }
+            ModalKind::HandleRules => {
+                let dialog = self
+                    .surface(dialog, id, 760., 16., window, cx)
+                    .overlay_closable(false);
+                self.handle_rules_dialog(dialog, &modal, window, cx)
+            }
+            ModalKind::HandleRule => {
+                let dialog = self
+                    .surface(dialog, id, 700., 16., window, cx)
+                    .overlay_closable(false);
+                self.handle_rule_dialog(dialog, &modal, window, cx)
             }
             ModalKind::Update | ModalKind::WhatsNew => {
                 let dialog = self.surface(dialog, id, 620., 32., window, cx);

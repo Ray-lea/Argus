@@ -268,6 +268,30 @@ impl Desktop {
         let Some(pending) = self.pending.remove(&id) else {
             return;
         };
+        if pending.cache == Some(Answer::HandleRuleDraft) {
+            self.finish_handle_rule_draft(pending.meta.inspector_opening, &result, window, cx);
+            return;
+        }
+        if pending.cache == Some(Answer::HandleRules) {
+            self.finish_handle_rules(
+                &pending.command,
+                pending.meta.inspector_opening,
+                &result,
+                window,
+                cx,
+            );
+            return;
+        }
+        if pending.cache == Some(Answer::HandleClose) {
+            self.finish_handle_close(
+                &pending.command,
+                pending.meta.inspector_opening,
+                &result,
+                window,
+                cx,
+            );
+            return;
+        }
         if pending.cache == Some(Answer::SmuSample)
             && pending
                 .meta
@@ -290,6 +314,9 @@ impl Desktop {
                 return;
             };
             let kind = serde_json::from_value(modal.args["tab"].clone()).unwrap_or_default();
+            if boolean(&modal.args, "global") {
+                return;
+            }
             if pending.meta.inspector_opening != Some(modal.id) {
                 self.read_inspector(kind, window, cx);
                 return;
@@ -1699,6 +1726,17 @@ impl Desktop {
         let section_searching = self.section_searching(window, cx);
         let history_searching = self.history_searching(window, cx);
         let typing = searching || section_searching || self.other_input_focused(window, cx);
+        if key == "f"
+            && m.control
+            && m.shift
+            && !m.alt
+            && !m.platform
+            && self.overlay.modal.is_none()
+        {
+            self.open_dialog("inspector", json!({"global":true}), window, cx);
+            cx.stop_propagation();
+            return;
+        }
         if key == "escape" {
             if self.process.picking_window {
                 self.cancel_window_pick(cx);

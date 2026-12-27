@@ -2,6 +2,14 @@
 
 本页列出窗口探针接受的命令，以及检查界面平台路径、生成界面相关素材的测试与工具。
 
+核对进程检查的筛选和跨进程查找时，运行 `node scripts/ui-steps.mjs process-inspector`。布局回执中的 `inspector.visible` 表示匹配行数，详见[测试控制](test-controls.md)。
+
+手动关闭菜单及确认流程用 `process-handle-close` 步骤，模拟回答名为 `handleClose`，可挂起／完成 `prepare_handle_close`、`close_handle`、`cancel_handle_close`。行锚点 `inspection-row-<索引>` 和 `inspect-hit-<索引>` 支持 `pointer.event: context`；模拟快照不执行本机关闭。
+
+确认与取消按钮的锚点为 `close-handle-confirm`、`close-handle-cancel`。
+
+自动规则用 `handle-rules` 步骤，报告名为 `handleRules`、`handleRuleDraft`，命令为 `handle_rules`、`edit_handle_rule`、`draft_handle_rule`。字段锚点 `handleRuleImage`、`handleRuleType`、`handleRuleName` 及管理按钮锚点见[测试控制](test-controls.md#数据与命令)。测试模式不启动规则后台线程。
+
 在 4K 图表实验中，可设置 `ARGUS_GPUI_CHART_DECISIONS=1`，对照原生 `mark` 与相邻的图层准入和分配事件。字段见[帧跟踪记录](../performance/frame-trace.md#前景与表面回收)。
 
 ## 探针命令

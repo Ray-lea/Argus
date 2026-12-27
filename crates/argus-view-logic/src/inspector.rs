@@ -1,6 +1,8 @@
 //! Text projection shared by virtualized inspection rows and clipboard output.
 use argus_core::inspector::{Entry, Kind};
 
+pub mod search;
+
 pub fn headings(kind: Kind) -> &'static [&'static str] {
     match kind {
         Kind::Handles => &[

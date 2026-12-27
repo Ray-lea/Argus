@@ -372,6 +372,16 @@ impl Desktop {
             "taskDanger" => (label("tasks.danger.title"), String::new(), None),
             "filelock" => (label("fileLock.title"), label("fileLock.intro"), None),
             "inspector" => (label("details.inspector.title"), String::new(), None),
+            "handleRules" | "handleRule" => (
+                label("details.inspector.handleRules.title"),
+                String::new(),
+                None,
+            ),
+            "closeHandle" => (
+                label("details.inspector.closeHandle.menu"),
+                String::new(),
+                None,
+            ),
             "columns" => (label("processes.columns.choose"), String::new(), None),
             "visibility" => (label("processes.visibility.edit"), String::new(), None),
             "featured" => (label("processes.featured.title"), String::new(), None),
@@ -578,7 +588,16 @@ impl Desktop {
         }
         let _ = id;
         if kind == "inspector" {
-            self.read_inspector(argus_core::inspector::Kind::Handles, window, cx);
+            self.init_inspection_search(window, cx);
+        }
+        if kind == "handleRules" {
+            self.read_handle_rules(window, cx);
+        }
+        if kind == "handleRule" {
+            self.init_handle_rule(window, cx);
+        }
+        if kind == "closeHandle" {
+            self.prepare_handle_close(window, cx);
         }
         if let Some(input) = self.overlay.forms.get("value").filter(|_| !stacking) {
             input.update(cx, |state, cx| state.focus(window, cx));
@@ -743,6 +762,9 @@ impl Desktop {
             | ModalKind::WhatsNew => self.close_overlay(window, cx),
             ModalKind::HistoryRange => self.history_picker_apply(window, cx),
             ModalKind::Fonts => self.apply_font_pick(window, cx),
+            ModalKind::Inspector if boolean(&modal.args, "global") => {
+                self.start_object_search(window, cx)
+            }
             ModalKind::FileLock
             | ModalKind::Update
             | ModalKind::Inspector
@@ -767,6 +789,14 @@ impl Desktop {
             .unwrap_or_default();
         let args = &modal.args;
         match modal.kind {
+            ModalKind::CloseHandle => {
+                self.commit_handle_close(window, cx);
+                return;
+            }
+            ModalKind::HandleRule => {
+                self.save_handle_rule(window, cx);
+                return;
+            }
             ModalKind::Visibility => {
                 self.save_visibility(window, cx);
                 return;

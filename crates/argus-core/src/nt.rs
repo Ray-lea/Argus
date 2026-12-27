@@ -383,6 +383,23 @@ impl UnicodeString {
 /// not lie within what it returned. A name query can block on a pipe or a
 /// device, so only the helper processes ask for one.
 pub(crate) fn object_text(handle: HANDLE, class: i32) -> Option<String> {
+    query_object_text(handle, class, false)
+}
+
+/// Destructive actions must never compare names after replacement decoding.
+pub(crate) fn exact_object_text(handle: HANDLE, class: i32) -> Option<String> {
+    query_object_text(handle, class, true)
+}
+
+fn decode_object_text(units: &[u16], exact: bool) -> Option<String> {
+    if exact {
+        String::from_utf16(units).ok()
+    } else {
+        Some(String::from_utf16_lossy(units))
+    }
+}
+
+fn query_object_text(handle: HANDLE, class: i32, exact: bool) -> Option<String> {
     let mut buffer = AlignedBuf::with_capacity(1024);
     for _ in 0..3 {
         let mut needed = 0;
@@ -421,7 +438,8 @@ pub(crate) fn object_text(handle: HANDLE, class: i32) -> Option<String> {
         {
             return None;
         }
-        return Some(unsafe { text.to_string_lossy() });
+        let units = unsafe { std::slice::from_raw_parts(text.buffer, text.length as usize / 2) };
+        return decode_object_text(units, exact);
     }
     None
 }
@@ -679,6 +697,21 @@ mod process_query_tests {
 #[cfg(test)]
 mod handle_tests {
     use super::*;
+    #[test]
+    fn exact_object_names_reject_lossy_collisions() {
+        let invalid = [0x5c, 0xd800];
+        let literal = [0x5c, 0xfffd];
+        assert_eq!(
+            decode_object_text(&invalid, false),
+            decode_object_text(&literal, false)
+        );
+        assert_eq!(decode_object_text(&invalid, true), None);
+        assert_eq!(
+            decode_object_text(&literal, true).as_deref(),
+            Some("\\\u{fffd}")
+        );
+    }
+
     #[test]
     fn bounds_checks_the_native_handle_count() {
         let mut buffer = AlignedBuf::with_capacity(16 + 40);

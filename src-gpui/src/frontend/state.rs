@@ -323,6 +323,7 @@ pub(in crate::frontend) struct NavigationChromeState {
 /// Overlay, menu, dialog, toast, form, busy/error card, and workflow draft state.
 #[derive(Default)]
 pub(in crate::frontend) struct OverlayModalState {
+    pub handle_rules_polled: Option<Instant>,
     pub popup: Option<menus::Popup>,
     /// Control whose menu a press closed, and when (`menu_just_shut`).
     pub menu_shut: Option<(String, Instant)>,
@@ -382,6 +383,7 @@ pub(in crate::frontend) struct OverlayModalState {
     /// File-lock searches started.
     pub lock_searches: u64,
     pub inspector_generation: u64,
+    pub inspection_search: super::dialogs::inspector::Search,
     pub inspector_table: Option<
         Entity<gpui_kit::component::table::TableState<super::dialogs::inspector::InspectionTable>>,
     >,

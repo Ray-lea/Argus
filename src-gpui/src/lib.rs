@@ -160,6 +160,8 @@ pub(crate) fn default_identifier() -> String {
 }
 
 pub fn run() -> anyhow::Result<()> {
+    #[cfg(windows)]
+    argus_app::tasks::install_handle_worker_launcher();
     let started = std::time::Instant::now();
     #[cfg(windows)]
     if let Some(code) = graphics_startup::presentation::run_mode() {
@@ -413,6 +415,9 @@ pub fn run() -> anyhow::Result<()> {
         updates,
     );
     let state = host.app();
+    if !options.test && options.fixture.is_none() {
+        host.start_handle_rules(&local_data);
+    }
     if record_history {
         state.sampler.send(Control::SetHistoryOptions(
             history.clone(),

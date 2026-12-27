@@ -13,21 +13,21 @@ use argus_core::handles::{
     self, Cursor, HandleFailure, HandleLocker, HandleReport, HandleSummary, ScanEvent,
 };
 use serde::{Deserialize, Serialize};
-use windows::Win32::Foundation::HANDLE;
+use windows::Win32::Foundation::{DUPLICATE_SAME_ACCESS, DuplicateHandle, HANDLE};
 use windows::Win32::System::JobObjects::{
     AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_ACTIVE_PROCESS,
     JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, JOB_OBJECT_LIMIT_PROCESS_MEMORY,
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation,
-    SetInformationJobObject,
+    SetInformationJobObject, TerminateJobObject,
 };
 use windows::Win32::System::Pipes::PeekNamedPipe;
 use windows::Win32::System::SystemInformation::GetSystemDirectoryW;
-use windows::Win32::System::Threading::WaitForSingleObject;
+use windows::Win32::System::Threading::{GetCurrentProcess, WaitForSingleObject};
 
 use crate::util::{Handle, io, win};
 
 pub(crate) const WORKER_ARG: &str = "--argus-handle-scan";
-const PREFIX: &str = "@argus-handles ";
+pub(crate) const PREFIX: &str = "@argus-handles ";
 const TOTAL: Duration = Duration::from_secs(15);
 const STARTUP: Duration = Duration::from_secs(3);
 const QUERY: Duration = Duration::from_millis(500);
@@ -124,7 +124,61 @@ pub(crate) struct Worker {
 }
 
 impl Worker {
-    pub(crate) fn spawn(mut command: Command) -> Result<Self, u32> {
+    pub(crate) fn spawn(command: Command) -> Result<Self, u32> {
+        let mut worker = Self::interactive(command)?;
+        worker.child.stdin.take();
+        Ok(worker)
+    }
+
+    pub(crate) fn send<T: Serialize>(&mut self, value: &T) -> Result<(), u32> {
+        let bytes = serde_json::to_vec(value).map_err(|_| 87u32)?;
+        if bytes.len() > 512 * 1024 {
+            return Err(87);
+        }
+        let mut job = HANDLE::default();
+        unsafe {
+            DuplicateHandle(
+                GetCurrentProcess(),
+                self._job.0,
+                GetCurrentProcess(),
+                &mut job,
+                0,
+                false,
+                DUPLICATE_SAME_ACCESS,
+            )
+        }
+        .map_err(win)?;
+        let job = Handle(job);
+        let (done, wait) = std::sync::mpsc::channel::<()>();
+        // A child that stops reading must not hold the caller in WriteFile.
+        // Closing its job on timeout breaks the pipe, including a partial commit.
+        std::thread::spawn(move || {
+            let job = job;
+            if matches!(
+                wait.recv_timeout(Duration::from_secs(3)),
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout)
+            ) {
+                let _ = unsafe { TerminateJobObject(job.0, 1460) };
+            }
+        });
+        self.child
+            .stdin
+            .as_mut()
+            .ok_or(109u32)?
+            .write_all(&bytes)
+            .map_err(io)?;
+        let result = self
+            .child
+            .stdin
+            .as_mut()
+            .ok_or(109u32)?
+            .write_all(b"\n")
+            .map_err(io);
+        drop(done);
+        result
+    }
+
+    pub(crate) fn interactive(mut command: Command) -> Result<Self, u32> {
         let job = Handle(unsafe { CreateJobObjectW(None, None) }.map_err(win)?);
         let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
         limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
@@ -169,7 +223,7 @@ impl Worker {
         worker
             .child
             .stdin
-            .take()
+            .as_mut()
             .ok_or(6u32)?
             .write_all(&[1])
             .map_err(io)?;
@@ -209,7 +263,7 @@ impl Worker {
     }
 }
 
-fn decode_lines<T: serde::de::DeserializeOwned>(
+pub(crate) fn decode_lines<T: serde::de::DeserializeOwned>(
     buffer: &mut Vec<u8>,
     max_line: usize,
 ) -> Result<Vec<T>, u32> {

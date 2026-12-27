@@ -8,7 +8,15 @@
 
 测量与界面检查脚本把自身的环境传给探针和测试实例，在运行脚本的终端里设置即可。
 
+模拟快照中的句柄与模块搜索只使用预载报告，不读取本机进程，无需额外的环境变量。匹配行数见[测试控制](gpui/test-controls.md)中的 `inspector.visible`。
+
+手动关闭的 `process-handle-close` 步骤同样只使用模拟数据，无新增应用环境开关。模拟回答名为 `handleClose`。`prepare_handle_close`、`close_handle`、`cancel_handle_close` 的 `hold`／`resolve` 不操作本机目标。
+
+行锚点为 `inspection-row-<索引>`、`inspect-hit-<索引>`，右键用 `pointer.event: context`。确认与取消按钮锚点为 `close-handle-confirm`、`close-handle-cancel`。真实后端验证使用 `argus-service` 的 `close_handle` 临时进程示例，以及 `argus-app` 的 `handle_close_worker` 普通权限通道示例；示例的故障注入变量不被 Argus 应用读取。
+
 程序与脚本自行设置的变量不在本页列出，例如测试为自己的子进程设置的 `ARGUS_HANDLE_FIXTURE`，以及 `src-gpui/build.rs` 在编译时设置的 `ARGUS_VERSION`。
+
+自动规则无新增环境开关；测试模式不启动后台执行线程。模拟回答为 `handleRules`、`handleRuleDraft`，命令为 `handle_rules`、`edit_handle_rule`、`draft_handle_rule`，字段和管理按钮锚点见[测试控制](gpui/test-controls.md#数据与命令)。真实夹具只向执行器提供自己创建的临时进程。
 
 ## 渲染与帧诊断
 

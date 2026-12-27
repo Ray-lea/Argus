@@ -571,6 +571,27 @@ impl Desktop {
             .on_key_down(cx.listener(Self::rules_key))
             .child(self.rules_title(window, cx))
             .child(
+                self.btn(
+                    "rules-handle-rules",
+                    label("details.inspector.handleRules.title"),
+                    None,
+                    widgets::Tone::Plain,
+                )
+                .children(self.rules_anchor("handle-rules"))
+                .on_click(cx.listener(|this, _, window, cx| {
+                    this.in_main(
+                        |this, window, cx| {
+                            if !this.options.test {
+                                window.activate_window();
+                            }
+                            this.open_dialog("handleRules", json!({}), window, cx);
+                        },
+                        cx,
+                    );
+                    window.remove_window();
+                })),
+            )
+            .child(
                 div()
                     .flex_1()
                     .min_h_0()

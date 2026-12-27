@@ -2,10 +2,51 @@
 use super::*;
 use argus_core::inspector::{Kind, Request};
 use argus_view_logic::inspector::{export_text, headings};
+mod close;
+mod results;
+mod rules;
+mod search;
 mod table;
+pub(in crate::frontend) use search::Search;
 pub(in crate::frontend) use table::InspectionTable;
 
+fn marked(
+    text: String,
+    filter: &argus_view_logic::inspector::search::Filter,
+    p: Palette,
+) -> AnyElement {
+    let ranges = filter.highlights(&text);
+    if ranges.is_empty() {
+        return text.into_any_element();
+    }
+    StyledText::new(text)
+        .with_highlights(ranges.into_iter().map(|r| {
+            (
+                r,
+                HighlightStyle {
+                    background_color: Some(p.accent.opacity(0.24)),
+                    font_weight: Some(theme::LABEL_WEIGHT),
+                    ..Default::default()
+                },
+            )
+        }))
+        .into_any_element()
+}
+
 impl Desktop {
+    pub(in crate::frontend::dialogs) fn release_inspection(&mut self) {
+        self.held.forget(&Answer::Inspector);
+        self.overlay.inspector_table = None;
+        self.overlay.inspection_search = Default::default();
+        for key in Kind::ALL
+            .map(Kind::key)
+            .into_iter()
+            .chain(["objectQuery", "processQuery"])
+        {
+            self.overlay.forms.remove(key);
+        }
+    }
+
     pub(in crate::frontend) fn read_inspector(
         &mut self,
         kind: Kind,
@@ -22,6 +63,8 @@ impl Desktop {
             return;
         };
         modal.args["tab"] = json!(kind);
+        self.overlay.inspection_search.stale = false;
+        self.overlay.inspection_search.locate = None;
         let opening = modal.id;
         let request = Request {
             pid: modal.args["pid"].as_u64().unwrap_or(0) as u32,
@@ -66,6 +109,9 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Dialog {
+        if boolean(&modal.args, "global") {
+            return self.object_search_dialog(dialog, modal, window, cx);
+        }
         let p = self.nav.palette;
         let kind: Kind = serde_json::from_value(modal.args["tab"].clone()).unwrap_or_default();
         let report = self
@@ -168,12 +214,81 @@ impl Desktop {
                         )),
                     ),
             );
+        let input = self.overlay.forms[kind.key()].clone();
+        let field = self.text_field(
+            &input,
+            widgets::input(&input).cleanable(true),
+            label("shell.search.short").into(),
+            true,
+            window,
+            cx,
+        );
+        let table = self.inspection_table(kind, report.clone(), window, cx);
+        let mut filters = div().flex().items_center().gap(px(10.)).child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .child(field)
+                .child(layout::anchor_probe(
+                    "inspector-search",
+                    self.nav.anchors.clone(),
+                )),
+        );
+        let search = &self.overlay.inspection_search;
+        let visible = search.visible;
+        if kind == Kind::Handles {
+            let mut options = vec![label("details.inspector.allTypes")];
+            options.extend(
+                search
+                    .types
+                    .iter()
+                    .map(|(name, count)| format!("{name} ({count})")),
+            );
+            let mut names = search
+                .types
+                .iter()
+                .map(|(s, _)| s.clone())
+                .collect::<Vec<_>>();
+            if let Some(t) = &search.object_type
+                && !names.contains(t)
+            {
+                names.push(t.clone());
+                options.push(format!("{t} (0)"));
+            }
+            let selected = search
+                .object_type
+                .as_ref()
+                .and_then(|t| names.iter().position(|s| s == t))
+                .map_or(0, |i| i + 1);
+            filters = filters.child(div().w(px(200.)).child(self.select(
+                "inspection-type",
+                label("details.inspector.type"),
+                options,
+                Some(selected),
+                false,
+                move |this, index, window, cx| {
+                    this.overlay.inspection_search.object_type =
+                        index.checked_sub(1).and_then(|i| names.get(i).cloned());
+                    window.refresh();
+                    cx.notify();
+                },
+                cx,
+            )));
+        }
         let status = report
             .as_ref()
             .map(|r| {
                 format!(
                     "{}  {}",
-                    theme::count(r.entries.len() as f64),
+                    if visible == r.entries.len() {
+                        theme::count(visible as f64)
+                    } else {
+                        format!(
+                            "{} / {}",
+                            theme::count(visible as f64),
+                            theme::count(r.entries.len() as f64)
+                        )
+                    },
                     label("details.inspector.entries")
                 )
             })
@@ -182,9 +297,18 @@ impl Desktop {
             .p(px(20.))
             .flex()
             .flex_col()
-            .gap(px(16.))
+            .gap(px(10.))
             .child(heading)
-            .child(toolbar);
+            .child(toolbar)
+            .child(filters);
+        if self.overlay.inspection_search.stale {
+            content = content.child(
+                div()
+                    .text_color(p.muted)
+                    .text_size(theme::font(12.))
+                    .child(label("details.inspector.stale")),
+            );
+        }
         if let Some(error) = report.as_ref().and_then(|r| r.error.as_ref()) {
             content = content.child(
                 div()
@@ -204,7 +328,7 @@ impl Desktop {
                     .child(label("details.inspector.incomplete")),
             );
         }
-        content = content.child(self.inspection_table(kind, report, window, cx));
+        content = content.child(table);
         dialog
             .child(self.dialog_body(modal.id).child(content))
             .footer(

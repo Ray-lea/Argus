@@ -262,6 +262,15 @@ fn answer(answer: Answer, given: &Value) -> Result<Entry, Refused> {
         Answer::Signature(_) => {
             answered::<argus_core::Signature>(answer, given, AppReply::Signature)
         }
+        Answer::HandleRules => {
+            answered::<argus_core::handle_rules::Report>(answer, given, AppReply::HandleRules)
+        }
+        Answer::HandleRuleDraft => {
+            answered::<argus_core::handle_rules::Draft>(answer, given, AppReply::HandleRuleDraft)
+        }
+        Answer::HandleClose => {
+            answered::<argus_core::handle_close::Report>(answer, given, AppReply::HandleClose)
+        }
         Answer::Inspector => {
             answered::<argus_core::inspector::Report>(answer, given, AppReply::Inspection)
         }

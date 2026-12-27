@@ -155,6 +155,75 @@ pub fn execute(host: &Host, command: AppCommand) -> Result<AppReply, HostActionE
         AppCommand::CheckSignature { path } => {
             Ok(AppReply::Signature(commands::check_signature(app, &path)))
         }
+        AppCommand::HandleRules => Ok(AppReply::HandleRules(host.handle_rules().report())),
+        AppCommand::EditHandleRule { revision, edit } => Ok(AppReply::HandleRules(
+            host.handle_rules().edit(revision, edit),
+        )),
+        AppCommand::DraftHandleRule(request) => {
+            let mut draft = argus_core::handle_rules::Draft {
+                rule: None,
+                error: None,
+            };
+            if host
+                .path()
+                .app_local_data_dir()
+                .is_ok_and(|dir| argus_service::handle_close::configure(&dir))
+            {
+                match argus_service::handle_close::prepare(request.clone()) {
+                    argus_core::handle_close::Report::Prepared { ticket, details } => {
+                        argus_service::handle_close::cancel(ticket);
+                        if details.request != request {
+                            draft.error = Some(argus_core::handle_close::Status::Changed);
+                            return Ok(AppReply::HandleRuleDraft(draft));
+                        }
+                        let rule = argus_core::handle_rules::Rule {
+                            id: format!(
+                                "handle-{}",
+                                std::time::SystemTime::now()
+                                    .duration_since(std::time::UNIX_EPOCH)
+                                    .unwrap_or_default()
+                                    .as_nanos()
+                            ),
+                            image: details.image,
+                            object_type: details.request.object_type,
+                            name: details.request.name,
+                            enabled: false,
+                        };
+                        if rule.valid() {
+                            draft.rule = Some(rule)
+                        } else {
+                            draft.error = Some(argus_core::handle_close::Status::Unsupported)
+                        }
+                    }
+                    argus_core::handle_close::Report::Finished { outcome } => {
+                        draft.error = Some(outcome.status)
+                    }
+                }
+            } else {
+                draft.error = Some(argus_core::handle_close::Status::Unavailable)
+            }
+            Ok(AppReply::HandleRuleDraft(draft))
+        }
+        AppCommand::PrepareHandleClose(request) => {
+            let ready = host
+                .path()
+                .app_local_data_dir()
+                .is_ok_and(|directory| argus_service::handle_close::configure(&directory));
+            Ok(AppReply::HandleClose(if ready {
+                argus_service::handle_close::prepare(request)
+            } else {
+                argus_core::handle_close::Report::finished(
+                    argus_core::handle_close::Status::Unavailable,
+                )
+            }))
+        }
+        AppCommand::CloseHandle { ticket } => Ok(AppReply::HandleClose(
+            argus_service::handle_close::commit(ticket),
+        )),
+        AppCommand::CancelHandleClose { ticket } => {
+            argus_service::handle_close::cancel(ticket);
+            Ok(AppReply::Unit)
+        }
         AppCommand::InspectProcess(request) => Ok(AppReply::Inspection(
             argus_service::inspector::query(request),
         )),

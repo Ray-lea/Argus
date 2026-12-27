@@ -141,6 +141,9 @@ pub(in crate::frontend) struct Held {
     /// The signatures asked for beside them, kept as long.
     pub(in crate::frontend) signatures: HashMap<String, Signature>,
     pub(in crate::frontend) inspector: Option<std::sync::Arc<argus_core::inspector::Report>>,
+    pub(in crate::frontend) handle_close: Option<argus_core::handle_close::Report>,
+    pub(in crate::frontend) handle_rules: Option<argus_core::handle_rules::Report>,
+    pub(in crate::frontend) handle_rule_draft: Option<argus_core::handle_rules::Draft>,
     /// Each disk's details, by its index.
     pub(in crate::frontend) disk_details: HashMap<u64, DiskDetails>,
     /// Revisions distinguish even two reads of the same model in one dialog.
@@ -153,6 +156,9 @@ impl Held {
     pub(in crate::frontend) fn new(settings: SettingsView, info: AppInfo) -> Self {
         Self {
             inspector: None,
+            handle_close: None,
+            handle_rules: None,
+            handle_rule_draft: None,
             settings,
             info,
             privilege: Heard::NotYet,
@@ -275,6 +281,15 @@ impl Held {
             (Answer::Signature(key), AppReply::Signature(told)) => {
                 self.signatures.insert(key.clone(), told.clone());
             }
+            (Answer::HandleRules, AppReply::HandleRules(told)) => {
+                self.handle_rules = Some(told.clone())
+            }
+            (Answer::HandleRuleDraft, AppReply::HandleRuleDraft(told)) => {
+                self.handle_rule_draft = Some(told.clone())
+            }
+            (Answer::HandleClose, AppReply::HandleClose(told)) => {
+                self.handle_close = Some(told.clone());
+            }
             (Answer::Inspector, AppReply::Inspection(told)) => {
                 self.inspector = Some(std::sync::Arc::new(told.clone()));
             }
@@ -316,6 +331,9 @@ impl Held {
             Answer::Signature(key) => {
                 self.signatures.remove(key);
             }
+            Answer::HandleClose => self.handle_close = None,
+            Answer::HandleRules => self.handle_rules = None,
+            Answer::HandleRuleDraft => self.handle_rule_draft = None,
             Answer::Inspector => {
                 self.inspector = None;
             }
@@ -355,6 +373,9 @@ impl Held {
             Answer::Details(key) => self.details.contains_key(key),
             Answer::Signature(key) => self.signatures.contains_key(key),
             Answer::Inspector => self.inspector.is_some(),
+            Answer::HandleClose => self.handle_close.is_some(),
+            Answer::HandleRules => self.handle_rules.is_some(),
+            Answer::HandleRuleDraft => self.handle_rule_draft.is_some(),
             Answer::DiskDetails(index) => self.disk_details.contains_key(index),
             Answer::SmuSample => self.smu_samples.last().is_some(),
             _ => false,

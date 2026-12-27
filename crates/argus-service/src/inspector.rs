@@ -25,11 +25,16 @@ struct WorkerRequest {
 }
 
 pub fn query(request: Request) -> Report {
+    query_until_cancelled(request, || false)
+}
+
+/// Stop between worker reads, including when a queued search lost its window.
+pub fn query_until_cancelled(request: Request, cancelled: impl Fn() -> bool) -> Report {
     let mut report = Report {
         request,
         ..Default::default()
     };
-    let result = read(request, &mut report);
+    let result = read(request, &mut report, cancelled);
     if let Err(error) = result {
         report.error = Some(error);
         report.incomplete = true;
@@ -37,13 +42,20 @@ pub fn query(request: Request) -> Report {
     report
 }
 
-fn read(request: Request, report: &mut Report) -> Result<(), ActionError> {
+fn read(
+    request: Request,
+    report: &mut Report,
+    cancelled: impl Fn() -> bool,
+) -> Result<(), ActionError> {
     let _guard = READING.lock().map_err(|_| ActionError::Failed)?;
     let exe = std::env::current_exe().map_err(|e| ActionError::io(&e))?;
     let deadline = Instant::now() + Duration::from_secs(10);
     let mut positions = std::collections::HashMap::new();
     let mut after = None;
     'restart: for _ in 0..8 {
+        if cancelled() {
+            break;
+        }
         let mut command = Command::new(&exe);
         command.arg(WORKER_ARG).arg(
             serde_json::to_string(&WorkerRequest { request, after }).expect("inspection request"),
@@ -52,6 +64,9 @@ fn read(request: Request, report: &mut Report) -> Result<(), ActionError> {
         let mut progress = None;
         let mut activity = Instant::now();
         while Instant::now() < deadline {
+            if cancelled() {
+                break 'restart;
+            }
             if progress.is_some() && activity.elapsed() > Duration::from_millis(500) {
                 report.incomplete = true;
                 after = progress;

@@ -597,6 +597,19 @@ pub enum AppCommand {
         path: String,
     },
     InspectProcess(argus_core::inspector::Request),
+    PrepareHandleClose(argus_core::handle_close::Request),
+    HandleRules,
+    EditHandleRule {
+        revision: u64,
+        edit: argus_core::handle_rules::Edit,
+    },
+    DraftHandleRule(argus_core::handle_close::Request),
+    CloseHandle {
+        ticket: u64,
+    },
+    CancelHandleClose {
+        ticket: u64,
+    },
     DiskDetails {
         index: u32,
     },
@@ -920,7 +933,7 @@ impl PendingCommand {
     }
 
     pub fn is_setter(&self) -> bool {
-        self.command_name().starts_with("set_")
+        self.command_name().starts_with("set_") || matches!(self, Self::Unit("edit_handle_rule"))
     }
 }
 
@@ -933,6 +946,9 @@ pub enum AppReply {
     ProcessDetails(ProcessDetails),
     Signature(argus_core::Signature),
     Inspection(argus_core::inspector::Report),
+    HandleClose(argus_core::handle_close::Report),
+    HandleRules(argus_core::handle_rules::Report),
+    HandleRuleDraft(argus_core::handle_rules::Draft),
     DiskDetails(Box<DiskDetails>),
     SmuTableSample(Box<argus_core::hardware::SmuTableSample>),
     Text(String),
@@ -981,6 +997,9 @@ impl AppReply {
             }
             Self::Signature(v) => serde_json::to_value(v).expect("serializable signature"),
             Self::Inspection(v) => serde_json::to_value(v).expect("serializable inspection"),
+            Self::HandleClose(v) => serde_json::to_value(v).expect("serializable handle closure"),
+            Self::HandleRules(v) => serde_json::to_value(v).expect("serializable handle rules"),
+            Self::HandleRuleDraft(v) => serde_json::to_value(v).expect("serializable rule draft"),
             Self::DiskDetails(v) => serde_json::to_value(v).expect("serializable disk details"),
             Self::SmuTableSample(v) => serde_json::to_value(v).expect("serializable sample"),
             Self::Text(v) | Self::SensorDriverForeign(v) => Value::String(v),
@@ -1047,6 +1066,15 @@ impl AppReply {
     pub fn from_resolve(command: &str, value: Value) -> Result<Self, HostActionError> {
         let decode_err = || HostActionError::Message(argus_core::tr!("app.invalidRequest"));
         match command {
+            "handle_rules" | "edit_handle_rule" => serde_json::from_value(value)
+                .map(Self::HandleRules)
+                .map_err(|_| decode_err()),
+            "draft_handle_rule" => serde_json::from_value(value)
+                .map(Self::HandleRuleDraft)
+                .map_err(|_| decode_err()),
+            "prepare_handle_close" | "close_handle" => serde_json::from_value(value)
+                .map(Self::HandleClose)
+                .map_err(|_| decode_err()),
             "inspect_process" => serde_json::from_value(value)
                 .map(Self::Inspection)
                 .map_err(|_| decode_err()),
@@ -1193,6 +1221,12 @@ impl AppCommand {
             Self::ProcessDetails { .. } => "process_details",
             Self::CheckSignature { .. } => "check_signature",
             Self::InspectProcess(_) => "inspect_process",
+            Self::PrepareHandleClose(_) => "prepare_handle_close",
+            Self::HandleRules => "handle_rules",
+            Self::EditHandleRule { .. } => "edit_handle_rule",
+            Self::DraftHandleRule(_) => "draft_handle_rule",
+            Self::CloseHandle { .. } => "close_handle",
+            Self::CancelHandleClose { .. } => "cancel_handle_close",
             Self::DiskDetails { .. } => "disk_details",
             Self::SmuTableSample => "smu_table_sample",
             Self::KillProcess { .. } => "kill_process",
@@ -1307,7 +1341,7 @@ impl AppCommand {
     }
 
     pub fn is_setter(&self) -> bool {
-        self.command_name().starts_with("set_")
+        self.command_name().starts_with("set_") || matches!(self, Self::EditHandleRule { .. })
     }
 }
 
@@ -1491,6 +1525,7 @@ impl AppCommand {
                 | Self::AiAccessStatus
                 | Self::UpdateStatus
                 | Self::RuleStats
+                | Self::HandleRules
         )
     }
 
@@ -1634,6 +1669,12 @@ impl AppCommand {
                 None => json!({ "pid": pid, "path": path }),
             },
             Self::InspectProcess(request) => json!({ "request": request }),
+            Self::PrepareHandleClose(request) => json!({ "request": request }),
+            Self::DraftHandleRule(request) => json!({ "request": request }),
+            Self::EditHandleRule { revision, edit } => json!({"revision":revision,"edit":edit}),
+            Self::CloseHandle { ticket } | Self::CancelHandleClose { ticket } => {
+                json!({ "ticket": ticket })
+            }
             Self::DiskDetails { index } => json!({ "index": index }),
             Self::RevealInExplorer { path } => json!({ "path": path }),
             Self::SetAdministratorMode {
@@ -1755,6 +1796,19 @@ impl AppCommand {
         }
         let meta = RequestMeta::from_json(args);
         let cmd = match command {
+            "handle_rules" => Self::HandleRules,
+            "edit_handle_rule" => Self::EditHandleRule {
+                revision: arg(args, "revision")?,
+                edit: arg(args, "edit")?,
+            },
+            "draft_handle_rule" => Self::DraftHandleRule(arg(args, "request")?),
+            "prepare_handle_close" => Self::PrepareHandleClose(arg(args, "request")?),
+            "close_handle" => Self::CloseHandle {
+                ticket: arg(args, "ticket")?,
+            },
+            "cancel_handle_close" => Self::CancelHandleClose {
+                ticket: arg(args, "ticket")?,
+            },
             "inspect_process" => Self::InspectProcess(arg_or_default(args, "request")),
             "run_task" => Self::RunTask(arg_or_default(args, "options")),
             "sign_out_user" => Self::SignOutUser {
@@ -1848,6 +1902,18 @@ impl AppCommand {
 mod tests {
     use super::{AppCommand, AppReply, HostActionError};
     use serde_json::{Value, json};
+
+    #[test]
+    fn handle_rule_edits_are_mutations_even_when_a_report_is_cached() {
+        let edit = AppCommand::EditHandleRule {
+            revision: 1,
+            edit: argus_core::handle_rules::Edit::Delete("fixture".into()),
+        };
+        assert!(edit.is_setter());
+        assert!(edit.pending().is_setter());
+        assert!(!AppCommand::HandleRules.is_setter());
+        assert!(AppCommand::HandleRules.is_fixture_polled_skip());
+    }
 
     /// Every `hold` and `resolve` inside a step file: the command and its
     /// arguments.

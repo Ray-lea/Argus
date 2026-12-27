@@ -141,6 +141,11 @@
 各控制的取值：
 
 - `data`：`{ "键": 值 }`，整项替换，顶层键如 `services`、`info`、`updates`。键是宿主某项回答的名称，见 `src-gpui/src/frontend/answers.rs` 的 `Answer::named`，含 `details:<行键>` 与 `diskDetails.<编号>`。
+- `handleClose` 是手动关闭的强类型回答（`Prepared` 或 `Finished`）。`prepare_handle_close`、`close_handle` 与 `cancel_handle_close` 可由 `hold`／`resolve` 构造；模拟快照不执行这些真实操作。
+- `handleRules`、`handleRuleDraft` 是独立规则报告与精确草稿。对应命令为 `handle_rules`、`edit_handle_rule`、`draft_handle_rule`。测试模式不启动自动规则后台线程，模拟命令不执行本机关闭。
+- `handle-rules` 步骤核对三个入口；字段锚点为 `handleRuleImage`、`handleRuleType`、`handleRuleName`。原规则窗口入口为 `rules-handle-rules`。
+- 管理按钮为 `handle-rule-new`、`handle-rule-save` 及 `handle-rule-toggle-<索引>`、`handle-rule-edit-<索引>`、`handle-rule-delete-<索引>`。
+- `process-handle-close` 步骤核对迟到回复与未知结果。`inspection-row-<索引>` 是当前筛选结果的行锚点，`inspect-hit-<索引>` 是全局结果的行锚点。用 `pointer.event: context` 打开右键菜单。确认与取消按钮锚点为 `close-handle-confirm`、`close-handle-cancel`。
 - `data` 的值按宿主回答该项所用的类型读取，界面得到的形式与宿主给出的相同，规则在 `src-gpui/src/frontend/fixture.rs`。省略的字段取该类型的默认值，`settings` 省略的项即全新安装时的设置。
 - 宿主不会给出的字段、类型容不下的取值和未知的键都被拒绝，该项保持原值。测试实例输出 `ui-control-refused`：`reason` 为 `field`、`value` 或 `name`，`detail` 是字段路径或读取错误。
 - `info` 须给出 `version`。省略 `build` 时，显示的版本取 `version`；省略 `buildKind` 时，按显示的版本推断。
@@ -338,7 +343,7 @@
 | `pageDirection` | 最近一次切换页面的滑入方向：`1` 为导航中靠后的页面，`-1` 为靠前的页面，`0` 为直接就位 |
 | `keyboardFocus` | 键盘焦点：标题栏搜索框为 `titleSearch`，各页搜索框为 `<页面>Search`，页面本身为 `page`，其他为 `other`，无焦点为 `null` |
 | `selectedRow` | 当前页选中行的标题，未选中时为 `null` |
-| `inspector` | 仅模拟快照：`opening` 窗口序号、`rows` 行数、`selectedRow` 选中索引、`columnWidths` 列宽；覆盖时保留，关闭后为 `null` |
+| `inspector` | 仅模拟快照：`opening` 窗口序号、`rows` 总行数、`visible` 匹配数、`selectedRow` 选中索引、`columnWidths` 列宽；关闭后为 `null` |
 | `pickedRows` | 进程页同时选中的各行标题，按列表顺序；只选中一行或未选中时为空数组 |
 | `details` | 进程页详细信息面板的显示状态（`mode`）、是否显示（`shown`）、不透明度（`opacity`）与所示行的键（`subject`） |
 | `processTree` | 进程页的视图，以及列表的可见行与子行数、已展开的父行数、是否在搜索、各行标题、排序是否暂停与选中行是否整行可见（`selectedInView`） |

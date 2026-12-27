@@ -3,14 +3,18 @@
 use super::*;
 use argus_core::inspector::{Entry, Report};
 use argus_view_logic::inspector::cells;
+use argus_view_logic::inspector::search::{Filter, locate, types};
 use gpui_kit::component::{
     Sizable,
     table::{Column, DataTable, TableDelegate, TableState},
 };
 
 pub(in crate::frontend) struct InspectionTable {
+    owner: WeakEntity<Desktop>,
     kind: Kind,
     report: Option<Arc<Report>>,
+    filter: Filter,
+    rows: Vec<usize>,
     columns: Vec<Column>,
     width: f32,
     font: Pixels,
@@ -20,7 +24,11 @@ pub(in crate::frontend) struct InspectionTable {
 
 impl InspectionTable {
     fn value(&self, row: usize, col: usize) -> String {
-        let Some(entry) = self.report.as_ref().and_then(|r| r.entries.get(row)) else {
+        let Some(entry) = self
+            .report
+            .as_ref()
+            .and_then(|r| r.entries.get(*self.rows.get(row)?))
+        else {
             return String::new();
         };
         let raw = cells(entry).get(col).cloned().unwrap_or_default();
@@ -51,7 +59,7 @@ impl TableDelegate for InspectionTable {
         &mut self,
         row: usize,
         _: &mut Window,
-        _: &mut Context<TableState<Self>>,
+        cx: &mut Context<TableState<Self>>,
     ) -> Stateful<Div> {
         let lane = self.horizontal.as_ref().map(|handle| {
             let bounds = handle.bounds();
@@ -60,9 +68,34 @@ impl TableDelegate for InspectionTable {
                 size(bounds.size.width - px(12.), bounds.size.height),
             )
         });
+        let request = self.report.as_ref().and_then(|report| {
+            argus_core::handle_close::Request::from_entry(
+                report.request,
+                report.entries.get(*self.rows.get(row)?)?,
+            )
+        });
+        let owner = self.owner.clone();
+        let anchors = self.owner.upgrade().and_then(|owner| {
+            let this = owner.read(cx);
+            this.options.test.then(|| this.nav.anchors.clone())
+        });
         div()
             .id(("inspection-row", row))
             .relative()
+            .when_some(anchors, |row_div, anchors| {
+                row_div.child(layout::anchor_probe(
+                    format!("inspection-row-{row}"),
+                    anchors,
+                ))
+            })
+            .when_some(request, |row, request| {
+                row.on_mouse_down(MouseButton::Right, move |event, window, cx| {
+                    cx.stop_propagation();
+                    let _ = owner.update(cx, |this, cx| {
+                        this.handle_menu(request.clone(), event.position, window, cx)
+                    });
+                })
+            })
             .when_some(lane, |row, lane| {
                 row.child(
                     canvas(
@@ -89,7 +122,7 @@ impl TableDelegate for InspectionTable {
         self.columns.len()
     }
     fn rows_count(&self, _: &App) -> usize {
-        self.report.as_ref().map_or(0, |r| r.entries.len())
+        self.rows.len()
     }
     fn column(&self, col: usize, _: &App) -> Column {
         self.columns[col].clone()
@@ -129,7 +162,11 @@ impl TableDelegate for InspectionTable {
             .text_color(Palette::current(cx).ink)
             .font_features(theme::tabular())
             .when(self.numeric(col), |d| d.justify_end())
-            .child(div().min_w_0().truncate().child(text))
+            .child(div().min_w_0().truncate().child(marked(
+                text,
+                &self.filter,
+                Palette::current(cx),
+            )))
             .tooltip(move |window, cx| {
                 widgets::wrapping_tooltip(hint.clone().into(), px(600.), window, cx)
             })
@@ -150,6 +187,8 @@ impl TableDelegate for InspectionTable {
             .text_color(Palette::current(cx).muted)
             .child(label(if self.report.is_none() {
                 "details.inspector.loading"
+            } else if !self.filter.query.is_empty() || self.filter.object_type.is_some() {
+                "details.inspector.noMatch"
             } else {
                 "common.none"
             }))
@@ -157,6 +196,36 @@ impl TableDelegate for InspectionTable {
 }
 
 impl Desktop {
+    pub(super) fn copy_inspection_rows(&mut self, all: bool, cx: &mut Context<Self>) {
+        let Some(state) = self.overlay.inspector_table.as_ref().map(|t| t.read(cx)) else {
+            return;
+        };
+        let table = state.delegate();
+        let Some(source) = &table.report else { return };
+        let rows = if all {
+            table.rows.as_slice()
+        } else if let Some(row) = state.selected_row().and_then(|i| table.rows.get(i)) {
+            std::slice::from_ref(row)
+        } else {
+            return;
+        };
+        let filtered = Report {
+            request: source.request,
+            entries: rows.iter().map(|&i| source.entries[i].clone()).collect(),
+            error: source.error.clone(),
+            incomplete: source.incomplete,
+        };
+        let headers = headings(table.kind)
+            .iter()
+            .map(|key| label(key))
+            .collect::<Vec<_>>();
+        self.copy_text(
+            export_text(&filtered, &headers),
+            label("details.inspector.title"),
+            cx,
+        );
+    }
+
     /// Fixture diagnostics for asynchronous ownership and row-selection tests.
     pub(in crate::frontend) fn inspector_test_state(&self, cx: &App) -> Value {
         if self.options.fixture.is_none() {
@@ -179,6 +248,7 @@ impl Desktop {
             .map(|table| table.read(cx));
         json!({
             "opening": modal.id,
+            "visible": if boolean(&modal.args, "global") {self.overlay.inspection_search.hits.len()} else {self.overlay.inspection_search.visible},
             "rows": self.held.inspector.as_ref().filter(|report| report.request.kind == kind).map(|report| report.entries.len()),
             "selectedRow": table.as_ref().and_then(|table| table.selected_row()),
             "columnWidths": table.as_ref().map(|table| (0..headings(kind).len()).filter_map(|col| table.col_width(col).map(f32::from)).collect::<Vec<_>>()),
@@ -197,6 +267,7 @@ impl Desktop {
         let width = (f32::from(window.bounds().size.width) - 80.).clamp(240., 916.);
         let font = theme::font(13.);
         let language = argus_core::i18n::revision();
+        let owner = cx.entity().downgrade();
         let table = self
             .overlay
             .inspector_table
@@ -204,8 +275,11 @@ impl Desktop {
                 cx.new(|cx| {
                     let mut state = TableState::new(
                         InspectionTable {
+                            owner,
                             kind,
                             report: None,
+                            filter: Filter::default(),
+                            rows: Vec::new(),
                             columns: Vec::new(),
                             width: 0.,
                             font: px(0.),
@@ -224,6 +298,16 @@ impl Desktop {
                 })
             })
             .clone();
+        let search = &mut self.overlay.inspection_search;
+        let filter = Filter {
+            query: self.overlay.forms[kind.key()].read(cx).value().to_string(),
+            object_type: if kind == Kind::Handles {
+                search.object_type.clone()
+            } else {
+                None
+            },
+            ..Default::default()
+        };
         table.update(cx, |state, cx| {
             let data = state.delegate_mut();
             let same_report = match (&data.report, &report) {
@@ -231,7 +315,25 @@ impl Desktop {
                 (None, None) => true,
                 _ => false,
             };
-            let reset_selection = data.kind != kind || !same_report;
+            let reset_selection = data.kind != kind || !same_report || data.filter != filter;
+            let mut target = None;
+            if reset_selection {
+                if !same_report && kind == Kind::Handles {
+                    search.types = report.as_deref().map(types).unwrap_or_default();
+                }
+                data.rows = report
+                    .as_deref()
+                    .map(|r| filter.rows(r))
+                    .unwrap_or_default();
+                data.filter = filter;
+                search.visible = data.rows.len();
+                if let Some(report) = &report
+                    && let Some(entry) = search.locate.take()
+                {
+                    target = locate(&data.rows, report, &entry);
+                    search.stale = target.is_none();
+                }
+            }
             if data.kind != kind
                 || data.width != width
                 || data.font != font
@@ -269,7 +371,7 @@ impl Desktop {
                 data.font = font;
                 data.language = language;
                 state.refresh(cx);
-            } else if !same_report {
+            } else if reset_selection {
                 // DataTable keeps dragged widths in its column groups. A row
                 // refresh only changes data; refreshing columns resets them.
                 state.delegate_mut().report = report;
@@ -277,6 +379,17 @@ impl Desktop {
             }
             if reset_selection {
                 state.clear_selection(cx);
+                if let Some(index) = target {
+                    state.set_selected_row(index, cx);
+                    state.scroll_to_row(index, cx);
+                } else {
+                    state
+                        .vertical_scroll_handle
+                        .0
+                        .borrow()
+                        .base_handle
+                        .set_offset(point(px(0.), px(0.)));
+                }
             }
         });
         let state = table.read(cx);

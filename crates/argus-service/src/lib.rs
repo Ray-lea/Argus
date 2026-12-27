@@ -8,6 +8,9 @@ mod diagnostics;
 mod disk;
 pub mod driver;
 pub mod folder;
+pub mod handle_close;
+pub mod handle_rules;
+mod handle_store;
 mod handles;
 mod holders;
 pub mod inspector;
@@ -87,6 +90,12 @@ pub fn run_mode() -> Option<i32> {
         }
         Some(handles::WORKER_ARG) if args.len() == 2 => Some(handles::worker(&args[1]) as i32),
         Some(inspector::WORKER_ARG) if args.len() == 2 => Some(inspector::worker(&args[1]) as i32),
+        Some(handle_close::WORKER_ARG) if args.len() == 1 => Some(handle_close::worker()),
+        Some(handle_close::PIPE_WORKER_ARG) if args.len() == 3 => Some(
+            args[2]
+                .parse()
+                .map_or(87, |pid| handle_close::pipe_worker(&args[1], pid)),
+        ),
         Some(SERVICE_ARG) if args.len() == 1 => {
             argus_core::diagnostics::capture_helper_failures();
             Some(server::dispatch().map_or_else(|e| e as i32, |_| 0))
@@ -112,6 +121,8 @@ pub fn run_mode() -> Option<i32> {
             | REFRESH_ARG
             | handles::WORKER_ARG
             | inspector::WORKER_ARG
+            | handle_close::WORKER_ARG
+            | handle_close::PIPE_WORKER_ARG
             | driver::MANAGE_ARG
             | driver::REPLACE_ARG
             | driver::CLEANUP_ARG,

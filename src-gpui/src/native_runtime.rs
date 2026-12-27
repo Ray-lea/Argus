@@ -247,6 +247,7 @@ impl HostEvent {
 
 type MainTask = Box<dyn FnOnce() + Send>;
 struct Shared {
+    handle_rules: std::sync::OnceLock<argus_service::handle_rules::Runner>,
     config: Config,
     package: Package,
     app: AppState,
@@ -286,6 +287,7 @@ impl HostServices {
             format!("{} {identifier}", argus_app::config::product_name())
         };
         Self(Arc::new(Shared {
+            handle_rules: std::sync::OnceLock::new(),
             config: Config { identifier },
             package: Package { name },
             app,
@@ -367,6 +369,39 @@ impl HostServices {
     }
     pub fn latest(&self) -> &Latest {
         &self.0.latest
+    }
+    pub fn handle_rules(&self) -> &argus_service::handle_rules::Runner {
+        self.0
+            .handle_rules
+            .get_or_init(argus_service::handle_rules::Runner::inactive)
+    }
+    pub fn start_handle_rules(&self, directory: &std::path::Path) {
+        let weak = Arc::downgrade(&self.0);
+        self.0.handle_rules.get_or_init(|| {
+            argus_service::handle_rules::Runner::spawn(directory, move || {
+                let Some(shared) = weak.upgrade() else {
+                    return Vec::new();
+                };
+                let Ok(latest) = shared.latest.0.read() else {
+                    return Vec::new();
+                };
+                latest
+                    .as_ref()
+                    .map(|s| {
+                        s.processes
+                            .iter()
+                            .filter(|p| !p.stale && p.pid > 4)
+                            .map(|p| argus_core::handle_rules::Candidate {
+                                pid: p.pid,
+                                create_time: p.create_time,
+                                image: p.path.as_ref().map(|p| p.to_string()).unwrap_or_default(),
+                                name: p.name.to_string(),
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default()
+            })
+        });
     }
     pub fn history_dir(&self) -> &HistoryDir {
         &self.0.history_dir

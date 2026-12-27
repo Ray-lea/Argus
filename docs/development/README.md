@@ -282,6 +282,48 @@ cargo run -p argus-service --example pawnio_package --release -- <安装包> # �
 
 `node scripts/test-process-roster.mjs <标签> target/debug/argus.exe` 启动隔离、不激活的开发测试窗口，并延迟完整计数的回复。它只创建和结束自身的空闲 Node 子进程，检查名单及时增删、计数补齐后保留选择、迟到的回复不恢复已退出的进程，以及系统曲线继续更新。测试延迟的入口只在开发构建的 `--test` 实例中提供；窗口捕获与结果位于 `target/native-validation/<标签>`，结束时清理测试配置。
 
+### 句柄关闭夹具
+
+`handle_close_fixture` 保留第一阶段的用户态关闭实验，仅使用自身创建的普通权限临时进程，不连接 UI、自动规则或特权服务，也不接受 PID 或目标程序路径参数：
+
+```powershell
+cargo run --locked -p argus-core --example handle_close_fixture
+```
+
+程序拒绝管理员权限，在临时目录创建两份不同路径、同名的测试程序。目标只创建虚构名称的 Event、Semaphore 和自己的临时文件；子进程不显示窗口，由作业对象及持有的进程句柄负责清理，结束后删除临时目录。输出为一条 JSON，包含各场景结果和清理状态。
+
+夹具验证对象副本比较、同名文件的不同打开实例、完整程序路径与对象条件、数值复用、一次性凭据，以及回复丢失、提交前取消、超时和未完成意图恢复。账户与会话的反例仅注入不匹配的选择条件，不启动其他账户或会话的进程；唯一性检查只覆盖目标登记的测试对象，不是生产句柄表枚举器。
+
+同对象重新打开到相同句柄值，以及复核成功后目标再次变化，作为明确的能力限制报告。这两种场景不提交关闭，不能把夹具通过解读成核验与关闭已经原子化。未知结果不按目标后来是否存在倒推成功或失败，也不重新提交到同一仍存活实例。
+
+仅运行原型的纯逻辑测试可用 `cargo test --locked -p argus-core --example handle_close_fixture`；它不会启动实机夹具。
+
+### 手动关闭链路夹具
+
+手动菜单使用独立的 `argus_core::handle_close` 模块与普通权限本地辅助进程。运行以下夹具验证实际准备／提交链路：
+
+```powershell
+cargo run --locked -p argus-service --example close_handle
+```
+
+### 普通权限通道与安全回归
+
+验证正式宿主使用的普通权限启动器与本地认证管道时，运行 `cargo run --locked -p argus-app --example handle_close_worker`。它复用同一组临时目标，测试中通过独立进程丢弃提交前后回复，验证未知结果阻断。两个夹具都应以普通权限运行；不要向夹具传入业务进程。
+
+仅验证“同一程序但 PID 不符的连接者不能收到操作请求”，可运行：
+
+```powershell
+cargo test --locked -p argus-service --lib a_same_image_but_wrong_client_pid_never_receives_the_gate -- --ignored
+```
+
+此测试只启动并清理自身的隐藏临时子进程。
+
+夹具仍只接受自身创建的临时进程，覆盖五种对象类型、匿名事件、不同路径的同名程序、其他引用、数值复用、取消、过期及提交前后丢失回复。故障注入仅存在于示例可执行文件，不是应用环境开关或服务操作。全程约需一分钟。
+
+界面模拟验证用 `node scripts/ui-steps.mjs process-handle-close handle-rules rules-window`，不执行本机关闭。夹具同时验证独立自动规则的多条管理、延后出现对象、持久化、伪造路径缓存与未知作用域阻断；候选进程只来自夹具自己的临时进程。特权服务协议不参与这条链路。
+
+验证未知结果阻断时，从提交记录取得原句柄值，确认同名对象已换到其他数值。重新加载规则后，由临时目标进程自行查询当前句柄的类型和完整对象名，避免把其他对象复用的有效数值误判为原对象仍在。
+
 ### 磁盘与会话
 
 `disk_details` 以普通权限按指定的物理磁盘编号读取一次后退出，输出 JSON、各查询的状态与耗时。它独立于应用与常驻采样，不修改设备配置。
