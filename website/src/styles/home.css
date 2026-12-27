@@ -1300,6 +1300,8 @@
 }
 .stat-band li {
   display: grid;
+  align-content: start;
+  overflow-wrap: anywhere;
   gap: 6px;
   padding: 26px 28px;
 }

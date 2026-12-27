@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { assetLimit, downloadOrigin, filenames, readChecksums, repo } from "./release.mjs";
 
-function channelDownloads(release) {
+export function channelDownloads(release) {
   assert(Array.isArray(release.downloads), "Missing channel download metadata; rebuild the website");
   const versions = new Map(release.downloads.map(item => [item.version, item]));
   return [...new Set([release.version, release.beta])].map(version => {
@@ -49,7 +49,7 @@ export async function verifyLocalDownloads(dist, release) {
 }
 
 export async function verifyOnlineDownloads(release, {
-  request = fetch, wait = delay, report = console.log,
+  request = fetch, wait = delay, report = console.log, mirror = false,
 } = {}) {
   for (const { files } of channelDownloads(release)) {
     for (const file of Object.values(files)) {
@@ -58,13 +58,16 @@ export async function verifyOnlineDownloads(release, {
         let response;
         try {
           response = await request(file.url, {
-            redirect: "follow", signal: AbortSignal.timeout(20000),
+            redirect: mirror ? "manual" : "follow", signal: AbortSignal.timeout(60000),
+            ...(mirror && { headers: { Range: "bytes=0-" } }),
           });
-          if (response.status !== 200) {
+          if (response.status !== (mirror ? 206 : 200)) {
             await response.body?.cancel();
             throw Error(`${response.status} fetching ${file.url}`);
           }
-          if (file.size <= assetLimit)
+          if (mirror)
+            assert.equal(response.headers.get("content-range"), `bytes 0-${file.size - 1}/${file.size}`);
+          if (mirror || file.size <= assetLimit)
             assert.equal(new URL(response.url).origin, downloadOrigin, `${file.url}: expected a mirrored asset`);
           const digest = createHash("sha256");
           let size = 0;

@@ -1,4 +1,5 @@
 {
+  "Full file requests to the mirror": "Vollständige Dateianfragen am Spiegelserver",
   "Home": "Startseite",
   "Docs": "Dokumentation",
   "Download": "Download",
@@ -482,8 +483,8 @@
   "Cloudflare serves the official website, documentation and downloads. It can process the IP address, request time, resource path and browser or client identifier. Documentation search runs in the browser. Cloudflare forwards mail addressed to the project to its maintainer. See the {link0}.": "Cloudflare stellt Website, Dokumentation und Downloads bereit und kann IP-Adresse, Anfragezeit, Ressourcenpfad sowie Browser- oder Clientkennung verarbeiten. Die Dokumentensuche läuft im Browser. Cloudflare leitet Projekt-E-Mails an den Verantwortlichen weiter. Siehe {link0}.",
   "Third-party services handle request data under their own privacy rules:": "Drittdienste verarbeiten Anfragedaten nach ihren eigenen Datenschutzregeln:",
   "GitHub Privacy Statement": "GitHub-Datenschutzerklärung",
-  "After a website page loads, the browser reads the project's star and fork counts directly from the GitHub API. GitHub can see the IP address, request time and browser identifier; the request carries no cookies or referring page address.": "Nach dem Laden einer Seite der Website liest der Browser die Stern- und Forkzahlen des Projekts direkt über die GitHub-API. GitHub sieht dabei IP-Adresse, Anfragezeit und Browserkennung; die Anfrage enthält keine Cookies und keine Adresse der verweisenden Seite.",
-  "GitHub update downloads, PawnIO installer downloads, star and fork counts on the website, and issue reports: {link0}.": "GitHub-Updates, PawnIO-Installationsdownloads, Stern- und Forkzahlen auf der Website sowie Problemmeldungen: {link0}.",
+  "Argus servers fetch public project statistics from GitHub. The browser reads them from Argus without sending cookies or a referrer. The mirror counts full download requests by file, without visitor identifiers.": "Die Argus-Server rufen öffentliche Projektstatistiken von GitHub ab. Der Browser ruft sie bei Argus ohne Cookies oder Referrer ab. Der Spiegelserver zählt Anfragen für vollständige Downloads pro Datei ohne Besucherkennungen.",
+  "GitHub downloads, PawnIO installer downloads and issue reports: {link0}.": "GitHub-Downloads, Downloads des PawnIO-Installers und Problemmeldungen: {link0}.",
   "GH-Proxy Privacy Policy": "GH-Proxy-Datenschutzrichtlinie",
   "{code0} and {code1}, which currently redirects there: {link0}. Custom proxy operators publish their own privacy rules. Each operator manages its proxy service. Selecting GitHub only avoids sending update requests to proxies.": "{code0} und das derzeit dorthin umleitende {code1}: {link0}. Betreiber eigener Proxys veröffentlichen ihre Regeln selbst und verwalten ihren Dienst. Nur GitHub vermeidet Updateanfragen an Proxys.",
   "Tencent's product policies": "Produktrichtlinien von Tencent",

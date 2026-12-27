@@ -1,4 +1,5 @@
 {
+  "Full file requests to the mirror": "Запросы целых файлов к зеркалу",
   "Home": "Главная",
   "Docs": "Документация",
   "Download": "Скачать",
@@ -482,8 +483,8 @@
   "Cloudflare serves the official website, documentation and downloads. It can process the IP address, request time, resource path and browser or client identifier. Documentation search runs in the browser. Cloudflare forwards mail addressed to the project to its maintainer. See the {link0}.": "Cloudflare обслуживает сайт, документацию и загрузки. Сервис может обрабатывать IP-адрес, время, путь ресурса и идентификатор браузера или клиента. Поиск документации выполняется в браузере. Cloudflare пересылает почту проекта сопровождающему. См. {link0}.",
   "Third-party services handle request data under their own privacy rules:": "Сторонние сервисы обрабатывают данные запросов по собственным правилам:",
   "GitHub Privacy Statement": "Заявление о конфиденциальности GitHub",
-  "After a website page loads, the browser reads the project's star and fork counts directly from the GitHub API. GitHub can see the IP address, request time and browser identifier; the request carries no cookies or referring page address.": "После загрузки страницы сайта браузер получает число звёзд и форков проекта напрямую из API GitHub. GitHub видит IP-адрес, время запроса и идентификатор браузера; запрос не содержит cookie и адреса исходной страницы.",
-  "GitHub update downloads, PawnIO installer downloads, star and fork counts on the website, and issue reports: {link0}.": "Обновления GitHub, установщики PawnIO, число звёзд и форков на сайте и сообщения о проблемах: {link0}.",
+  "Argus servers fetch public project statistics from GitHub. The browser reads them from Argus without sending cookies or a referrer. The mirror counts full download requests by file, without visitor identifiers.": "Серверы Argus получают открытую статистику проекта с GitHub. Браузер запрашивает её у Argus без файлов cookie и адреса исходной страницы. Зеркало подсчитывает запросы на скачивание каждого файла целиком без идентификаторов посетителей.",
+  "GitHub downloads, PawnIO installer downloads and issue reports: {link0}.": "Загрузки с GitHub, скачивание установщика PawnIO и сообщения о проблемах: {link0}.",
   "GH-Proxy Privacy Policy": "Политика конфиденциальности GH-Proxy",
   "{code0} and {code1}, which currently redirects there: {link0}. Custom proxy operators publish their own privacy rules. Each operator manages its proxy service. Selecting GitHub only avoids sending update requests to proxies.": "{code0} и {code1}, который сейчас перенаправляет туда: {link0}. Операторы пользовательских прокси публикуют собственные правила и управляют своими сервисами. Выбор «Только GitHub» исключает запросы обновлений к прокси.",
   "Tencent's product policies": "политики продуктов Tencent",

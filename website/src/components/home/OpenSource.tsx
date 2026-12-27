@@ -1,6 +1,6 @@
 import { copyFor, localize } from "@/lib/site-i18n";
 import type { CSSProperties, ReactNode } from "react";
-import { GitHubChecked, GitHubCount } from "@/components/site/GitHubFigures";
+import { GitHubChecked, GitHubCount, MirrorRequests } from "@/components/site/GitHubFigures";
 import { Icon, type IconName } from "@/components/site/Icon";
 import { SiteLink } from "@/components/site/SiteLink";
 import { builtFigures, localized, repo, site, type Language } from "@/lib/site";
@@ -34,7 +34,14 @@ export function ProjectStats({ lang }: { lang: Language }) {
             <GitHubChecked built={figures} lang={lang} />
           </>,
         ],
-        [number(gh.downloads), localize(lang, en ? "Downloads" : "下载次数"), "download", localize(lang, en ? "From GitHub Releases" : "GitHub Releases 累计")],
+        [
+          <GitHubCount built={figures} lang={lang} field="downloads" full />,
+          localize(lang, en ? "Downloads" : "下载次数"), "download",
+          <>
+            {localize(lang, en ? "From GitHub Releases" : "GitHub Releases 累计")}
+            <MirrorRequests built={figures} lang={lang} label={localize(lang, en ? "Full file requests to the mirror" : "镜像整包请求")} />
+          </>,
+        ],
       ]
     : [];
   const items: [ReactNode, string, IconName, ReactNode][] = [

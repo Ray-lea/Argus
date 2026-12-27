@@ -1,0 +1,331 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import {
+  day,
+  dl,
+  feed,
+  github,
+  keyOf,
+  nextCatalog,
+  prunePackages,
+  site,
+} from "../../website/workers/catalog.mjs";
+import { byteRange, download } from "../../website/workers/downloads.mjs";
+import { project, refresh, scheduled, transition } from "../../website/workers/api.mjs";
+import { inspectSite } from "../../website/workers/probe.mjs";
+import { publishEdge, settings, verifyApi, verifyEdge, verifyInputs } from "../../website/scripts/edge.mjs";
+import { filenames } from "../../website/scripts/release.mjs";
+
+const body = Buffer.from("MZfoo");
+const sha256 = createHash("sha256").update(body).digest("hex");
+const now = Date.UTC(2026, 11, 25);
+function release(version = "1.0.0", beta = version) {
+  const downloads = [...new Set([version, beta])].map((v) => {
+    const files = {};
+    for (const [kind, name] of Object.entries(filenames(v, true))) {
+      const path = "/v" + v + "/" + name;
+      files[kind] = {
+        name,
+        size: body.length,
+        sha256,
+        url: dl + path,
+        upstream: github + "/releases/download" + path,
+      };
+    }
+    return { version: v, files };
+  });
+  return { version, beta, downloads };
+}
+
+const first = nextCatalog(release(), null, [], now);
+const current = release("1.1.0", "1.2.0-beta.1");
+const catalog = nextCatalog(current, null, ["0.3.1"], now);
+
+test("channel rotation keeps only active files and one non-extending grace period", () => {
+  assert.equal(first.files.length, 4);
+  const second = nextCatalog(current, first, [], now);
+  assert.equal(second.files.length, 12);
+  assert.equal(second.files.at(-1).until, now + day);
+  const again = nextCatalog(current, second, [], now + 1000);
+  assert.deepEqual(again, second);
+  assert.equal(nextCatalog(current, again, [], now + day).files.length, 8);
+  assert.equal(nextCatalog(current, second, ["1.0.0"], now).files.length, 8);
+  assert.equal(
+    nextCatalog(release("1.0.0", "1.2.0-beta.1"), again, [], now).files.filter((f) => f.until).length,
+    4,
+  );
+  const broken = release();
+  broken.downloads[0].files.installer.sha256 = "0".repeat(64);
+  assert.throws(() => nextCatalog(broken, first, [], now), /changed in place/);
+  assert.throws(() => nextCatalog(current, null, [current.beta], now), /Invalid/);
+});
+
+test("cleanup is prefix-scoped, paginated and protects new uploads and the beta channel", async () => {
+  const old = first.files[0];
+  const item = (key, age = day * 3) => ({ key, uploaded: new Date(now - age) });
+  const removed = [];
+  const bucket = {
+    list: async ({ prefix, cursor }) => {
+      assert.equal(prefix, "packages/");
+      return cursor
+        ? { objects: [item(keyOf(old)), item(keyOf(catalog.files[5]))] }
+        : {
+            objects: [
+              item("other"),
+              item("packages/README"),
+              item(keyOf(catalog.files[0])),
+              item(keyOf(first.files[1]), 100),
+            ],
+            truncated: true,
+            cursor: "again",
+          };
+    },
+    delete: async (keys) => removed.push(...keys),
+  };
+  await prunePackages(bucket, catalog, now);
+  assert.deepEqual(removed, [keyOf(old)]);
+  removed.length = 0;
+  await prunePackages(bucket, nextCatalog(current, first, [], now), now);
+  assert.deepEqual(removed, []);
+  await assert.rejects(prunePackages(bucket, { ...catalog, files: [] }, now));
+  assert.deepEqual(removed, []);
+});
+
+test("publisher verifies every byte before remote writes and requires real bindings", async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), "argus-edge-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  await mkdir(join(dir, "v1.0.0"));
+  for (const file of first.files) await writeFile(join(dir, file.path), body);
+  await verifyInputs(first, dir);
+  const config = await settings("downloads", first, true);
+  const calls = [];
+  const run = async (args) => {
+    calls.push(args);
+  };
+  await publishEdge(config, "test.json", true, run, dir);
+  assert.deepEqual(calls.splice(0), [["deploy", "--config", "test.json", "--dry-run"]]);
+  await publishEdge(config, "test.json", false, run, dir);
+  assert.deepEqual(
+    calls.map((a) => a[0]),
+    ["d1", "r2", "r2", "r2", "r2", "deploy"],
+  );
+  assert.deepEqual(
+    calls.slice(1, -1).map((a) => a[3]),
+    first.files.map((f) => "argustask-releases/" + keyOf(f)),
+  );
+  calls.length = 0;
+  await assert.rejects(
+    publishEdge(
+      config,
+      "test.json",
+      false,
+      async (args) => {
+        await run(args);
+        if (calls.length === 5) throw Error("R2 unavailable");
+      },
+      dir,
+    ),
+    /R2 unavailable/,
+  );
+  assert(!calls.some((a) => a[0] === "deploy"));
+  calls.length = 0;
+  await writeFile(join(dir, first.files[2].path), "wrong");
+  await assert.rejects(verifyInputs(first, dir));
+  await assert.rejects(publishEdge(config, "test.json", false, run, dir));
+  assert.equal(calls.length, 0);
+  await assert.rejects(settings("downloads", first, false, {}), /COUNTS_ID/);
+  await assert.rejects(
+    settings("api", {}, false, { ARGUS_COUNTS_ID: "1".repeat(8) + "-1111-1111-1111-111111111111" }),
+    /STATS_ID/,
+  );
+  const api = await settings("api", {}, true);
+  assert.deepEqual(api.triggers.crons, ["*/5 * * * *"]);
+  assert.equal(api.workers_dev, false);
+});
+
+function fixture() {
+  let total = 0;
+  const stored = new Map();
+  const mail = [];
+  const env = {
+    ALERT_TO: "test@example.com",
+    MAIL: { send: async (msg) => mail.push(msg) },
+    COUNTS: {
+      prepare: () => ({
+        first: async () => total,
+        bind: () => ({
+          run: async () => {
+            total++;
+          },
+        }),
+      }),
+    },
+    STATS: { put: async (k, v) => stored.set(k, JSON.parse(v)), get: async (k) => stored.get(k) },
+    BASELINE: { version: current.version, beta: current.beta },
+    ASSETS: { fetch: async () => new Response(null, { headers: { "content-length": "25" } }) },
+    FILES: {
+      head: async () => ({ size: body.length }),
+      get: async (key, { range } = {}) => {
+        if (!key.startsWith("packages/")) {
+          const entry = stored.get(key);
+          return entry ? { etag: entry.etag, json: async () => entry.data } : null;
+        }
+        const bytes = range ? body.subarray(range.offset, range.offset + range.length) : body;
+        return { size: body.length, body: new Response(bytes).body, range };
+      },
+      list: async () => ({ objects: [] }),
+      put: async (k, v) => {
+        const entry = { data: JSON.parse(v), etag: v };
+        stored.set(k, entry);
+        return entry;
+      },
+    },
+  };
+  const request = async (url, init = {}) => {
+    const { origin, pathname: path } = new URL(url);
+    if (origin === dl) {
+      const pending = [];
+      const response = await download(
+        new Request(url, init),
+        env,
+        { waitUntil: (p) => pending.push(p) },
+        catalog,
+      );
+      await Promise.all(pending);
+      Object.defineProperty(response, "url", { value: url });
+      return response;
+    }
+    if (origin === site) return new Response("Argus " + catalog.files.map((f) => dl + f.path).join(" "));
+    if (origin === "https://api.github.com") {
+      if (path.endsWith("/releases"))
+        return Response.json([
+          {
+            assets: [
+              { name: "a.exe", download_count: 12 },
+              { name: "x.zip", download_count: 60 },
+            ],
+          },
+        ]);
+      return Response.json({ stargazers_count: 5, forks_count: 2 });
+    }
+    assert([feed, "https://github.com"].includes(origin));
+    const item = current.downloads[path.includes("beta") ? 1 : 0];
+    const platforms = {};
+    for (const [k, f] of [
+      ["windows-x86_64", item.files.installer],
+      ["windows-aarch64", item.files.installerArm64],
+    ]) {
+      platforms[k] = platforms[k + "-nsis"] = { url: f.url, signature: "s", pqSignature: "p" };
+    }
+    return Response.json(
+      { version: item.version, platforms, notes: ["zh-CN", "en-US"] },
+      { headers: { "Cache-Control": "public, max-age=120, must-revalidate" } },
+    );
+  };
+  return { env, request, mail, stored, total: () => total };
+}
+
+test("range parser handles suffixes, open, clipped, invalid and unsatisfiable requests", () => {
+  assert.deepEqual(byteRange("bytes=-2", 5), { offset: 3, length: 2 });
+  assert.deepEqual(byteRange("bytes=2-", 5), { offset: 2, length: 3 });
+  assert.deepEqual(byteRange("bytes=1-99", 5), { offset: 1, length: 4 });
+  for (const r of ["bytes=4-1", "bytes=5-", "bytes=-0"]) assert.equal(byteRange(r, 5), null);
+  for (const r of ["bytes=0-1,3-4", "bytes=-", "other"]) assert.equal(byteRange(r, 5), undefined);
+});
+
+test("both channels pass public verification without inflating full-file counts", async () => {
+  const f = fixture();
+  await verifyEdge(current, f.request);
+  assert.deepEqual((await inspectSite(f.request)).issues, []);
+  assert.equal(f.total(), 0);
+  const url = current.downloads[1].files.portable.url;
+  const tag = '"' + sha256 + '"';
+  assert.equal((await f.request(url, { headers: { "If-None-Match": "W/" + tag } })).status, 304);
+  assert.equal((await f.request(url, { headers: { Range: "bytes=5-" } })).status, 416);
+  assert.equal((await f.request(url, { headers: { Range: "bytes=-2", "If-Range": tag } })).status, 206);
+  assert.equal(f.total(), 0);
+  assert.equal((await f.request(url, { headers: { Range: "bytes=-2", "If-Range": '"other"' } })).status, 200);
+  assert.equal(f.total(), 1);
+});
+
+test("untrusted paths, withdrawals, redirects and missing objects never receive immutable caching", async () => {
+  const f = fixture();
+  for (const [path, status] of [
+    ["/v0.3.1/Argus_0.3.1_x64.exe", 410],
+    ["/v1.1.0/Argus_0.1.0_x64.exe", 404],
+    ["/v1.1.0/%2Fother.exe", 404],
+    ["/latest/Argus_arm64.exe", 302],
+    ["/v0.9.1/Argus_0.9.1_x64.exe", 302],
+  ]) {
+    const r = await f.request(dl + path);
+    assert.equal(r.status, status);
+    assert.equal(r.headers.get("cache-control"), "no-store");
+  }
+  const url = current.downloads[0].files.installer.url;
+  assert.equal((await f.request(url, { method: "POST" })).status, 405);
+  f.env.FILES.get = async () => null;
+  assert.equal((await f.request(url)).status, 503);
+  assert.equal(f.total(), 0);
+});
+
+test("independent statistics timers keep the last valid snapshot through outages", async () => {
+  const f = fixture();
+  const { stats } = await refresh(f.env, {}, now, f.request);
+  assert.equal(stats.downloads, 12);
+  assert.equal(stats.stars, 5);
+  let calls = 0;
+  const failed = await refresh(f.env, stats, now + 300000, async () => {
+    calls++;
+    throw Error("offline");
+  });
+  assert.equal(calls, 1);
+  assert.deepEqual(failed.stats, stats);
+  assert.deepEqual(failed.failures, ["GitHub repository"]);
+  const next = await refresh(f.env, stats, now + 900000, f.request);
+  assert.notEqual(next.stats.downloadsChecked, stats.downloadsChecked);
+  assert.equal(next.stats.mirrorChecked, stats.mirrorChecked);
+});
+
+test("scheduled checks detect stale public channels and deduplicate alerts, including duplicate ticks", async () => {
+  const f = fixture();
+  const broken = (url, init) =>
+    url.endsWith("/beta.json") ? new Response(null, { status: 404 }) : f.request(url, init);
+  const run = (i, request) => scheduled({ scheduledTime: now + i * 300000 }, f.env, request);
+  await run(0, broken);
+  await run(0, broken);
+  assert.equal(f.mail.length, 0);
+  await run(1, broken);
+  await run(2, broken);
+  assert.equal(f.mail.length, 1);
+  assert.match(f.mail[0].text, /beta.json/);
+  await run(3, f.request);
+  await run(4, f.request);
+  assert.equal(f.mail.length, 2);
+  assert.match(f.mail[1].subject, /recovered/);
+  const response = await project(new Request("https://api.argustask.com/v1/project"), f.env);
+  const snapshot = await response.json();
+  assert.equal(snapshot.health.ok, true);
+  assert.equal(snapshot.downloads, 12);
+  assert.equal(snapshot.mirrorRequests, 0);
+  const request = (url) => project(new Request(url), f.env);
+  await verifyApi(current, { request });
+  f.stored.get("project").health.checked = new Date(Date.now() - 3600000).toISOString();
+  await assert.rejects(verifyApi(current, { request, nightly: true }), /stale/);
+  f.stored.get("project").health.checked = new Date().toISOString();
+  await verifyApi(current, { request, nightly: true });
+  assert.equal(response.headers.get("access-control-allow-origin"), site);
+  assert.equal(
+    (await project(new Request("https://api.argustask.com/v1/project", { method: "POST" }), f.env)).status,
+    405,
+  );
+  await assert.rejects(
+    transition({ failures: 1 }, ["broken"], async () => {
+      throw Error("send failed");
+    }),
+    /send failed/,
+  );
+});

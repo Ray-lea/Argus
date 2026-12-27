@@ -1,0 +1,4 @@
+CREATE TABLE IF NOT EXISTS downloads (
+  path TEXT PRIMARY KEY,
+  total INTEGER NOT NULL DEFAULT 0 CHECK (total >= 0)
+);
