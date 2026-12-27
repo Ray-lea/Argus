@@ -159,6 +159,7 @@ export const STEP_RULES = [
   // The rest of the interface's logic outside GPUI, as for a frontend file
   // no rule names.
   [/^crates\/argus-view-logic\/src\/(prefs|catalog|regional)\.rs$|^src-gpui\/src\/(catalog|regional)\.rs$/, ["localization"]],
+  [/^crates\/argus-gpui\/src\//, ["localization", "table-rows"]],
   [/^locales\//, ["localization"]],
   [/^vendor\/gpui_renderer_d3d11\/src\/(device_fallback|adapter_selection|directx_devices)\.rs$/, ["renderer-fallback", "hardware-acceleration"]],
   [/^vendor\/gpui_platform_windows\/src\/(frame_clock|vsync)\.rs$|^vendor\/gpui_renderer_d3d11\/src\/compositor_clock\.rs$/, ["compositor-clock-fallback"]],
@@ -171,6 +172,7 @@ export const RUST_PACKAGE_PATHS = {
   "crates/argus-service": "argus-service",
   "crates/argus-app": "argus-app",
   "crates/argus-view-logic": "argus-view-logic",
+  "crates/argus-gpui": "argus-gpui",
   "src-gpui": "argus",
   "tools/window-probe": "argus-window-probe",
   "tools/update-signer": "argus-update-signer",
