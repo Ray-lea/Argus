@@ -1218,7 +1218,7 @@ export const exact: Record<string, string> = {
   "系统进程隐藏规则": "System process hiding rules",
   "自定义始终显示和额外隐藏的程序。进程页与连接页共用规则，通过工具栏图标开启隐藏。": "Customize programs to always show or also hide. Processes and Connections share these rules; use the toolbar icon to enable hiding.",
   "从托盘打开": "Reopen from tray",
-  "通过托盘图标、任务栏监控或快捷键重新打开窗口时生效。": "Applies when you reopen the window with the tray icon, taskbar monitor or keyboard shortcut.",
+  "窗口隐藏到托盘后，通过托盘图标、任务栏监控或快捷键重新打开时生效。恢复最小化的窗口时保留当前页面。": "Applies when the tray icon, taskbar monitor or keyboard shortcut reopens a hidden window. Restoring a minimized window keeps the current page.",
   "保留当前页面": "Keep current page",
   "打开默认页面": "Open default page",
   "使以标准权限运行的 Argus 能够管理系统进程与服务，并采集需要管理员权限的数据。": "Lets Argus running as a standard user manage system processes and services, and collect data that requires administrator permission.",

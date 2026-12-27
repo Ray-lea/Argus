@@ -68,7 +68,7 @@
     },
     "trayPage": {
       "title": "Réouverture depuis la zone de notification",
-      "desc": "S’applique à la réouverture via l’icône de notification, le moniteur de barre des tâches ou un raccourci clavier.",
+      "desc": "S’applique à la réouverture de la fenêtre masquée via l’icône de notification, le moniteur de barre des tâches ou un raccourci clavier. La restauration de la fenêtre réduite conserve la page actuelle.",
       "current": "Conserver la page actuelle",
       "default": "Ouvrir la page par défaut"
     },

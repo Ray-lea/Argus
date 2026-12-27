@@ -630,7 +630,7 @@
   "系统进程隐藏规则": "settings.json:visibility.title",
   "自定义始终显示和额外隐藏的程序。进程页与连接页共用规则，通过工具栏图标开启隐藏。": "settings.json:visibility.desc",
   "从托盘打开": "settings.json:startup.trayPage.title",
-  "通过托盘图标、任务栏监控或快捷键重新打开窗口时生效。": "settings.json:startup.trayPage.desc",
+  "窗口隐藏到托盘后，通过托盘图标、任务栏监控或快捷键重新打开时生效。恢复最小化的窗口时保留当前页面。": "settings.json:startup.trayPage.desc",
   "保留当前页面": "settings.json:startup.trayPage.current",
   "打开默认页面": "settings.json:startup.trayPage.default",
   "使以标准权限运行的 Argus 能够管理系统进程与服务，并采集需要管理员权限的数据。": "settings.json:privilege.desc",

@@ -68,7 +68,7 @@
     },
     "trayPage": {
       "title": "Sistem tepsisinden yeniden açma",
-      "desc": "Pencereyi sistem tepsisi simgesi, görev çubuğu izleyicisi veya klavye kısayoluyla yeniden açtığınızda geçerlidir.",
+      "desc": "Gizli pencereyi sistem tepsisi simgesi, görev çubuğu izleyicisi veya klavye kısayoluyla yeniden açtığınızda geçerlidir. Simge durumundaki pencere geri yüklendiğinde geçerli sayfa korunur.",
       "current": "Geçerli sayfayı koru",
       "default": "Varsayılan sayfayı aç"
     },
