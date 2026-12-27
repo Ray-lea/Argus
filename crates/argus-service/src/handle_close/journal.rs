@@ -54,12 +54,18 @@ pub(super) struct Journal {
 }
 impl Journal {
     pub(super) fn open(directory: &Path) -> std::io::Result<Self> {
+        Self::open_checked(directory, crate::handle_store::ended())
+    }
+    fn open_checked(
+        directory: &Path,
+        mut ended: impl FnMut(u32, argus_core::ProcessBirthMs) -> bool,
+    ) -> std::io::Result<Self> {
         std::fs::create_dir_all(directory)?;
         let path = directory.join("handle-close-intents.json");
         // Exclusive file ownership also prevents two ordinary hosts from
         // dropping each other's uncertainty records. Never add this to logs.
-        let (file, bytes) = crate::handle_store::Store::open(path.clone(), MAX_BYTES, b"[]")?;
-        let records: Vec<Intent> = serde_json::from_slice(&bytes)?;
+        let (mut file, bytes) = crate::handle_store::Store::open(path.clone(), MAX_BYTES, b"[]")?;
+        let mut records: Vec<Intent> = serde_json::from_slice(&bytes)?;
         if records.len() > LIMIT
             || records.iter().any(|r| {
                 r.pid <= 4
@@ -69,6 +75,17 @@ impl Journal {
             })
         {
             return Err(std::io::ErrorKind::InvalidData.into());
+        }
+        if records.len() == LIMIT {
+            let (retired, active): (Vec<_>, Vec<_>) = records
+                .into_iter()
+                .partition(|r| ended(r.pid, argus_core::ProcessBirthMs(r.birth_ms)));
+            if !retired.is_empty() {
+                file.archive(&serde_json::to_vec(&retired)?)?;
+                file.publish(&serde_json::to_vec(&active)?)?
+                    .require_lock()?;
+            }
+            records = active;
         }
         Ok(Self {
             path,
@@ -102,7 +119,7 @@ impl Journal {
     fn save(&mut self) -> std::io::Result<()> {
         let result = (|| {
             let bytes = serde_json::to_vec(&self.records)?;
-            self.file.publish(&bytes)
+            self.file.publish(&bytes)?.require_lock()
         })();
         if result.is_err() {
             self.failed = true;
@@ -143,6 +160,54 @@ mod tests {
             birth_ticks: "133000000000000000".into(),
         }
     }
+    #[test]
+    fn capacity_recovery_only_archives_proven_retired_instances() {
+        let dir = std::env::temp_dir().join(format!("argus-full-journal-{}", std::process::id()));
+        std::fs::create_dir(&dir).unwrap();
+        let mut journal = Journal::open(&dir).unwrap();
+        let details = details();
+        journal.records = (0..LIMIT)
+            .map(|index| {
+                let mut record = Intent::from_snapshot(&details);
+                record.pid += index as u32;
+                record
+            })
+            .collect();
+        journal.save().unwrap();
+        drop(journal);
+        assert!(
+            Journal::open_checked(&dir, |_, _| false)
+                .unwrap()
+                .unavailable()
+        );
+        let mut recovered = Journal::open_checked(&dir, |pid, birth| {
+            pid == 1235 && birth == details.request.process.create_time
+        })
+        .unwrap();
+        assert_eq!(recovered.records.len(), LIMIT - 1);
+        assert!(recovered.blocked(&details.request));
+        assert!(!recovered.begin(&details));
+        let mut fresh = details.clone();
+        fresh.request.process.pid = 1235;
+        fresh.request.process.create_time.0 += 1;
+        assert!(recovered.begin(&fresh));
+        drop(recovered);
+        let reopened = Journal::open_checked(&dir, |_, _| false).unwrap();
+        assert!(reopened.blocked(&details.request));
+        assert!(reopened.blocked(&fresh.request));
+        drop(reopened);
+        let archive = std::fs::read_dir(&dir)
+            .unwrap()
+            .flatten()
+            .find(|f| f.file_name().to_string_lossy().contains(".retired-"))
+            .unwrap();
+        let retired: Vec<Intent> =
+            serde_json::from_slice(&std::fs::read(archive.path()).unwrap()).unwrap();
+        assert_eq!(retired.len(), 1);
+        assert_eq!(retired[0].pid, 1235);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
     #[test]
     fn interrupted_intent_survives_reload_without_replay() {
         let dir = std::env::temp_dir().join(format!(

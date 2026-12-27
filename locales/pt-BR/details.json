@@ -175,6 +175,7 @@
       "ambiguous": "Alvo ambíguo; não fechado",
       "blocked": "Resultado desconhecido; escopo bloqueado nesta instância",
       "refused": "Não executado ou salvo: conflito de acesso, identidade, armazenamento ou versão. Atualize e revise.",
+      "publishedUnavailable": "Alterações salvas, mas não foi possível bloquear o arquivo de regras novamente. Fechamento automático pausado. Confira as regras ativas: elas podem ser executadas ao reiniciar.",
       "warning": "Ativar tenta fechar repetidamente o identificador exato e único nos programas do caminho completo indicado, inclusive instâncias futuras. A identidade é verificada a cada execução; um nome não identifica permanentemente o objeto do kernel. É irreversível e pode causar falhas, deadlocks ou perda de dados. Comparar e fechar não é atômico: o risco de reutilização permanece. Resultados desconhecidos bloqueiam novas tentativas. Ative apenas após revisar escopo e riscos."
     }
   },

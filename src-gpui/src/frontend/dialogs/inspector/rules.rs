@@ -35,6 +35,7 @@ fn disabled_selection(args: &Value) -> Option<Rule> {
 
 fn state_key(state: &State) -> &'static str {
     match state {
+        State::PublishedUnavailable => "details.inspector.handleRules.publishedUnavailable",
         State::Disabled => "common.disabled",
         State::Closed => "details.inspector.handleRules.closed",
         State::Waiting => "details.inspector.handleRules.waiting",
@@ -64,12 +65,14 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        // The enable prompt owns the next edit. Do not start a competing
+        // read under it, or under an editor that has its own revision.
         if self
             .overlay
             .modal
-            .iter()
-            .chain(&self.overlay.below)
-            .any(|m| m.kind == ModalKind::HandleRules)
+            .as_ref()
+            .is_some_and(|m| m.kind == ModalKind::HandleRules)
+            && !self.awaits(&Answer::HandleRules)
             && self
                 .overlay
                 .handle_rules_polled
@@ -243,18 +246,45 @@ impl Desktop {
                 ..Default::default()
             },
         };
-        let failed = report.error.is_some();
-        self.held.handle_rules = Some(report);
-        if let Some(modal) = self.overlay.modal.as_mut()
-            && modal.kind == ModalKind::HandleRule
-            && modal.args.get("revision").is_none()
+        let failure = report.error.as_ref().map(|e| label(state_key(e)));
+        let editing = matches!(command, PendingCommand::Unit("edit_handle_rule"));
+        if let Some(editor) = self
+            .overlay
+            .modal
+            .iter_mut()
+            .chain(&mut self.overlay.below)
+            .find(|m| m.kind == ModalKind::HandleRule)
+            && (!editing || Some(editor.id) != opening || report.error == Some(State::Conflict))
         {
-            modal.args["revision"] = json!(self.held.handle_rules.as_ref().unwrap().revision);
+            // Rebase only a new draft or an unchanged original. Never let a
+            // late response overwrite a concurrent edit or resurrect a deletion.
+            if report.error.is_none() || report.error == Some(State::Conflict) {
+                let unchanged = editor
+                    .args
+                    .get("original")
+                    .is_none_or(|original| report.rules.iter().any(|r| json!(r) == *original));
+                if unchanged {
+                    editor.args["revision"] = json!(report.revision);
+                } else {
+                    editor.args["revision"] = Value::Null;
+                    editor.error = Some(label("details.inspector.stale"));
+                }
+            } else {
+                editor.args["revision"] = Value::Null;
+                editor.error = failure.clone();
+            }
         }
-        if matches!(command, PendingCommand::Unit("edit_handle_rule")) {
-            if failed {
-                if let Some(modal) = self.overlay.modal.as_mut() {
-                    modal.error = Some(label("details.inspector.handleRules.refused"));
+        self.held.handle_rules = Some(report);
+        if editing {
+            if let Some(message) = failure {
+                if let Some(modal) = self
+                    .overlay
+                    .modal
+                    .iter_mut()
+                    .chain(&mut self.overlay.below)
+                    .find(|m| Some(m.id) == opening && m.kind == ModalKind::HandleRule)
+                {
+                    modal.error = Some(message);
                 }
             } else if self
                 .overlay
@@ -296,7 +326,15 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.awaits(&Answer::HandleRules) || self.awaits(&Answer::HandleRuleDraft) {
+        if self.awaits(&Answer::HandleRules)
+            || self.awaits(&Answer::HandleRuleDraft)
+            || self.overlay.dialog_leaving.is_some()
+            || self
+                .held
+                .handle_rules
+                .as_ref()
+                .is_some_and(|r| r.error == Some(State::PublishedUnavailable))
+        {
             return;
         }
         let Some(modal) = self
@@ -425,7 +463,13 @@ impl Desktop {
                                 None,
                                 Tone::Accent,
                             )
-                            .disabled(busy || missing_scope)
+                            .disabled(
+                                busy || missing_scope
+                                    || modal.args["revision"].as_u64().is_none()
+                                    || self.held.handle_rules.as_ref().is_some_and(|r| {
+                                        r.error == Some(State::PublishedUnavailable)
+                                    }),
+                            )
                             .track_focus(&self.primary_focus(modal.id, cx))
                             .child(layout::anchor_probe(
                                 "handle-rule-save",
@@ -461,7 +505,8 @@ impl Desktop {
     ) -> Dialog {
         let p = self.nav.palette;
         let report = self.held.handle_rules.clone().unwrap_or_default();
-        let busy = self.awaits(&Answer::HandleRules);
+        let busy =
+            self.awaits(&Answer::HandleRules) || report.error == Some(State::PublishedUnavailable);
         let mut body = div()
             .p(px(24.))
             .flex()
@@ -469,12 +514,8 @@ impl Desktop {
             .gap(px(12.))
             .child(self.dialog_title(label("details.inspector.handleRules.title")))
             .child(label("details.inspector.handleRules.intro"));
-        if report.error.is_some() {
-            body = body.child(
-                div()
-                    .text_color(p.danger)
-                    .child(label("details.inspector.handleRules.refused")),
-            );
+        if let Some(error) = &report.error {
+            body = body.child(div().text_color(p.danger).child(label(state_key(error))));
         }
         for (i, rule) in report.rules.iter().enumerate() {
             let revision = report.revision;
@@ -523,8 +564,7 @@ impl Desktop {
                                 label("details.inspector.handleRules.closed"),
                                 stats.closed,
                                 stats
-                                    .last_attempt_pid
-                                    .or(stats.last_pid)
+                                    .last_pid
                                     .map(|p| p.to_string())
                                     .unwrap_or_else(|| label("format.missing")),
                                 stats
@@ -570,6 +610,9 @@ impl Desktop {
                                 ))
                                 .on_click(cx.listener(
                                     move |this, _, window, cx| {
+                                        if this.awaits(&Answer::HandleRules) {
+                                            return;
+                                        }
                                         if enabled.enabled {
                                             let rule = enabled.clone();
                                             let body = format!(
@@ -615,15 +658,19 @@ impl Desktop {
                                     None,
                                     Tone::Plain,
                                 )
+                                .disabled(busy)
                                 .child(layout::anchor_probe(
                                     format!("handle-rule-edit-{i}"),
                                     self.nav.anchors.clone(),
                                 ))
                                 .on_click(cx.listener(
                                     move |this, _, window, cx| {
+                                        if this.awaits(&Answer::HandleRules) {
+                                            return;
+                                        }
                                         this.open_dialog(
                                             "handleRule",
-                                            json!({"rule":edited}),
+                                            json!({"rule":edited, "original":edited}),
                                             window,
                                             cx,
                                         )
@@ -698,12 +745,15 @@ impl Desktop {
                             None,
                             Tone::Plain,
                         )
+                        .disabled(busy)
                         .child(layout::anchor_probe(
                             "handle-rule-new",
                             self.nav.anchors.clone(),
                         ))
                         .on_click(cx.listener(|this, _, window, cx| {
-                            this.open_dialog("handleRule", json!({}), window, cx)
+                            if !this.awaits(&Answer::HandleRules) {
+                                this.open_dialog("handleRule", json!({}), window, cx)
+                            }
                         })),
                     )
                     .child(

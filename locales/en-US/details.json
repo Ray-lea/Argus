@@ -172,6 +172,7 @@
       "ambiguous": "Ambiguous target; not closed",
       "blocked": "Unknown result; object scope blocked for this instance",
       "refused": "Not executed or saved: access, identity, storage or revision conflict. Refresh and review.",
+      "publishedUnavailable": "Changes saved, but the rules file could not be locked again. Automatic closure is paused. Enabled rules may run after restart. Review their status.",
       "warning": "Enabling repeatedly attempts to close the exact, uniquely matched handle in programs at the full path above, including future instances. Identity is revalidated at each execution; a saved name is not a permanent kernel-object identity. Closure is irreversible and may cause crashes, deadlocks or data loss. Windows cannot atomically compare and close, so handle-reuse races remain. Unknown results block retries. Enable only after reviewing this scope and these risks."
     }
   },

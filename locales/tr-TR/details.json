@@ -172,6 +172,7 @@
       "ambiguous": "Hedef belirsiz; kapatılmadı",
       "blocked": "Sonuç bilinmiyor; bu örnekte nesne kapsamı engellendi",
       "refused": "Yürütülmedi veya kaydedilmedi: erişim, kimlik, depolama veya sürüm çakışması. Yenileyip inceleyin.",
+      "publishedUnavailable": "Değişiklikler kaydedildi ancak kural dosyası yeniden kilitlenemedi. Otomatik kapatma duraklatıldı. Etkin kurallar yeniden başlatıldığında çalışabilir. Durumlarını kontrol edin.",
       "warning": "Etkinleştirme, gelecekteki örnekler dahil yukarıdaki tam yoldaki programlarda tam ve tekil eşleşen tanıtıcıyı tekrar tekrar kapatmayı dener. Kimlik her yürütmede doğrulanır; ad kalıcı bir çekirdek nesnesi kimliği değildir. Geri alınamaz; çökme, kilitlenme veya veri kaybı olabilir. Karşılaştırma ve kapatma atomik değildir; yeniden kullanım yarışı sürer. Bilinmeyen sonuçlar yeniden denemeyi engeller. Yalnızca kapsamı ve riskleri inceledikten sonra etkinleştirin."
     }
   },

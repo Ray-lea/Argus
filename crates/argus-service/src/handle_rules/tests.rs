@@ -151,6 +151,87 @@ fn inconsistent_intent_and_lost_store_never_reset_the_fence() {
 }
 
 #[test]
+fn full_rule_fences_recover_without_losing_another_instances_block() {
+    let dir = directory();
+    let runner = Runner::open(&dir);
+    let policy = scope("test");
+    runner.edit(0, Edit::Put(policy.clone()));
+    {
+        let mut engine = runner.state.lock().unwrap();
+        engine.data.blocks = (0..MAX)
+            .map(|i| Block {
+                pid: 1000 + i as u32,
+                birth: argus_core::ProcessBirthMs(123456),
+                scope: policy.clone(),
+            })
+            .collect();
+        engine.data.executions.insert(
+            policy.id.clone(),
+            Execution {
+                closed: 3,
+                state: State::Pending,
+                last_pid: Some(1000),
+                outcome: Some(Status::Unknown),
+                ..Default::default()
+            },
+        );
+        assert!(engine.save());
+    }
+    drop(runner);
+    assert_eq!(
+        Runner::open_checked(&dir, |_, _| false)
+            .report()
+            .blocked
+            .len(),
+        MAX
+    );
+    let report = Runner::open_checked(&dir, |pid, _| pid == 1000).report();
+    assert!(report.error.is_none());
+    assert_eq!(report.blocked.len(), MAX - 1);
+    assert_eq!(report.executions["test"].closed, 3);
+    assert_eq!(report.executions["test"].last_pid, None);
+    let reopened = Runner::open(&dir).report();
+    assert_eq!(reopened, report);
+    assert!(
+        reopened
+            .blocked
+            .iter()
+            .any(|b| b.pid == 1001 && b.scope.same_scope(&policy))
+    );
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn published_enable_survives_a_failed_reopen_and_stops_this_runner() {
+    let dir = directory();
+    let runner = Runner::open(&dir);
+    let mut rule = scope("a");
+    assert!(runner.edit(0, Edit::Put(rule.clone())).error.is_none());
+    runner
+        .state
+        .lock()
+        .unwrap()
+        .file
+        .as_mut()
+        .unwrap()
+        .fail_reopen = true;
+    rule.enabled = true;
+    let report = runner.edit(1, Edit::Put(rule.clone()));
+    assert_eq!(report.error, Some(State::PublishedUnavailable));
+    assert_eq!(report.revision, 2);
+    assert_eq!(report.rules, [rule.clone()]);
+    assert!(runner.state.lock().unwrap().failure.is_some());
+    assert_eq!(runner.edit(2, Edit::Delete("a".into())).revision, 2);
+    assert_eq!(runner.report().error, Some(State::PublishedUnavailable));
+    drop(runner);
+    let reloaded = Runner::open(&dir).report();
+    assert_eq!(reloaded.error, None);
+    assert_eq!(reloaded.revision, report.revision);
+    assert_eq!(reloaded.rules, [rule]);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn failed_publication_keeps_previous_revision_and_blocks_writes() {
     let dir = directory();
     let path = dir.join("handle-close-rules.json");

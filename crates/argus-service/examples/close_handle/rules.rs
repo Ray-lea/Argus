@@ -378,13 +378,16 @@ pub(super) fn run(sandbox: &owned::Sandbox) -> Result<Vec<String>> {
         )?;
         drop(runner);
         // Wait for the parked worker to release its exclusive rule-store file.
+        let mut reopened = false;
         for _ in 0..100 {
             let check = Runner::open(&directory);
             if check.report().error.is_none() {
+                reopened = true;
                 break;
             }
             std::thread::sleep(std::time::Duration::from_millis(20));
         }
+        ensure(reopened, "background worker did not release rule store")?;
         results.push(format!(
             "auto: background worker actual close in {} ms; isolated owned candidates",
             start.elapsed().as_millis()

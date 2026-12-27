@@ -175,6 +175,7 @@
       "ambiguous": "Destinazione ambigua; non chiusa",
       "blocked": "Esito sconosciuto; ambito bloccato per questa istanza",
       "refused": "Non eseguito o salvato: accesso, identità, archiviazione o conflitto di versione. Aggiornare e verificare.",
+      "publishedUnavailable": "Modifiche salvate, ma non è stato possibile bloccare di nuovo il file delle regole. Chiusura automatica sospesa. Controlla le regole attive: potrebbero essere eseguite al riavvio.",
       "warning": "L’attivazione tenta ripetutamente di chiudere l’handle esatto e univoco nei programmi al percorso completo indicato, incluse istanze future. L’identità viene ricontrollata a ogni esecuzione; un nome non è un’identità permanente dell’oggetto kernel. È irreversibile e può causare arresti anomali, deadlock o perdita di dati. Confronto e chiusura non sono atomici: resta il rischio di riutilizzo. Gli esiti sconosciuti bloccano nuovi tentativi. Attivare solo dopo aver verificato ambito e rischi."
     }
   },

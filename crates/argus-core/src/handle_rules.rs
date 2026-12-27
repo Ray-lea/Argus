@@ -62,6 +62,8 @@ pub enum State {
     Unknown,
     Refused,
     Unavailable,
+    /// The new file is durable but this runner cannot safely continue.
+    PublishedUnavailable,
     Conflict,
     Invalid,
 }

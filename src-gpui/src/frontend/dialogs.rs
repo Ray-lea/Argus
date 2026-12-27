@@ -615,6 +615,16 @@ impl Desktop {
         cx.notify();
     }
 
+    // A rule prompt cannot give up its callback until the edit can be
+    // submitted. In particular, Enter must obey the same gate as a click.
+    fn rule_confirmation_busy(&self) -> bool {
+        self.overlay
+            .below
+            .last()
+            .is_some_and(|m| m.kind == ModalKind::HandleRules)
+            && self.awaits(&Answer::HandleRules)
+    }
+
     /// A confirmation: title and text, then
     /// the accent or danger button first and Cancel.
     fn confirm_view(&self, dialog: Dialog, modal: &Modal, cx: &mut Context<Self>) -> Dialog {
@@ -682,6 +692,7 @@ impl Desktop {
                                 None,
                                 if danger { Tone::Danger } else { Tone::Accent },
                             )
+                            .disabled(self.rule_confirmation_busy())
                             .min_w(px(96.))
                             .track_focus(&self.primary_focus(id, cx))
                             .on_click(cx.listener(
@@ -710,7 +721,10 @@ impl Desktop {
 
     /// Answers the confirmation `id`: it closes, then confirming runs its step.
     fn answer(&mut self, id: u64, ok: bool, window: &mut Window, cx: &mut Context<Self>) {
-        if self.overlay.modal.as_ref().is_none_or(|m| m.id != id) {
+        if self.overlay.modal.as_ref().is_none_or(|m| m.id != id)
+            || matches!(self.overlay.dialog_leaving, Some((leaving, ..)) if leaving == id)
+            || (ok && self.rule_confirmation_busy())
+        {
             return;
         }
         let modal = self.overlay.modal.clone();
@@ -806,10 +820,7 @@ impl Desktop {
                 return;
             }
             ModalKind::Confirm => {
-                if let Some(ask) = modal.ask {
-                    self.close_overlay(window, cx);
-                    (ask.then)(self, window, cx);
-                }
+                self.answer(modal.id, true, window, cx);
                 return;
             }
             ModalKind::Columns => {

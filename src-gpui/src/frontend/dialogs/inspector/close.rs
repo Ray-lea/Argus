@@ -110,14 +110,16 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.awaits(&Answer::HandleClose) {
+        // Escape/cancel starts an animation. Its button may still receive
+        // input until the modal is removed and the ticket released.
+        if self.awaits(&Answer::HandleClose) || self.overlay.dialog_leaving.is_some() {
             return;
         }
         let Some(modal) = self
             .overlay
             .modal
             .as_ref()
-            .filter(|m| m.kind == ModalKind::CloseHandle)
+            .filter(|m| m.kind == ModalKind::CloseHandle && !boolean(&m.args, "submitted"))
         else {
             return;
         };
@@ -180,12 +182,13 @@ impl Desktop {
                 Status::Unavailable
             }),
         };
-        let owns = self
+        let owner = self
             .overlay
             .modal
-            .as_ref()
-            .is_some_and(|m| m.kind == ModalKind::CloseHandle && Some(m.id) == opening);
-        if !owns {
+            .iter_mut()
+            .chain(&mut self.overlay.below)
+            .find(|m| m.kind == ModalKind::CloseHandle && Some(m.id) == opening);
+        let Some(modal) = owner else {
             if let CloseReport::Prepared { ticket, .. } = report {
                 self.request(
                     AppCommand::CancelHandleClose { ticket },
@@ -218,9 +221,8 @@ impl Desktop {
                 self.prepare_handle_close(window, cx);
             }
             return;
-        }
+        };
         if let CloseReport::Prepared { ticket, details } = &report {
-            let modal = self.overlay.modal.as_mut().expect("owned dialog");
             if serde_json::to_value(&details.request).ok().as_ref() != Some(&modal.args["request"])
             {
                 self.request(

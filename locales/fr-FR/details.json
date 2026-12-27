@@ -175,6 +175,7 @@
       "ambiguous": "Cible ambiguë ; non fermée",
       "blocked": "Résultat inconnu ; portée bloquée pour cette instance",
       "refused": "Non exécuté ou enregistré : accès, identité, stockage ou conflit de version. Actualisez et vérifiez.",
+      "publishedUnavailable": "Modifications enregistrées, mais impossible de reverrouiller le fichier des règles. La fermeture automatique est suspendue. Vérifiez les règles actives : elles peuvent s’exécuter au redémarrage.",
       "warning": "L’activation tente régulièrement de fermer le handle exact et unique des programmes au chemin complet indiqué, y compris les instances futures. L’identité est revérifiée à chaque exécution ; un nom n’identifie pas durablement l’objet noyau. Irréversible, avec risque de plantage, d’interblocage ou de perte de données. Comparaison et fermeture ne sont pas atomiques : le risque de réutilisation subsiste. Un résultat inconnu bloque les nouvelles tentatives. Vérifiez la portée et les risques avant d’activer."
     }
   },

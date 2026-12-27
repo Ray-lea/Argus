@@ -172,6 +172,7 @@
       "ambiguous": "Ziel nicht eindeutig; nicht geschlossen",
       "blocked": "Ergebnis unbekannt; Objektbereich dieser Instanz gesperrt",
       "refused": "Nicht ausgeführt oder gespeichert: Rechte-, Identitäts-, Speicher- oder Versionskonflikt. Aktualisieren und prüfen.",
+      "publishedUnavailable": "Änderungen gespeichert, aber die Regeldatei konnte nicht erneut gesperrt werden. Automatisches Schließen pausiert. Aktive Regeln können nach einem Neustart ausgeführt werden. Prüfen Sie den Status.",
       "warning": "Aktivieren versucht wiederholt, das exakt und eindeutig passende Handle in Programmen am obigen vollständigen Pfad zu schließen, auch in künftigen Instanzen. Die Identität wird bei jeder Ausführung geprüft; Namen sind keine dauerhaften Kernelobjekt-Identitäten. Nicht rückgängig zu machen; Absturz, Deadlock oder Datenverlust möglich. Vergleich und Schließen sind nicht atomar; Wiederverwendungsrennen bleiben. Unbekannte Ergebnisse sperren Wiederholungen. Erst nach Prüfung von Umfang und Risiken aktivieren."
     }
   },

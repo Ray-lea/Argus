@@ -8,7 +8,7 @@ use argus_core::{
 use std::{
     io::{Read, Write},
     process::Command,
-    sync::Mutex,
+    sync::{Mutex, MutexGuard, TryLockError},
     time::{Duration, Instant},
 };
 
@@ -25,11 +25,15 @@ struct WorkerRequest {
 }
 
 pub fn query(request: Request) -> Report {
-    query_until_cancelled(request, || false)
+    query_inner(request, None)
 }
 
 /// Stop between worker reads, including when a queued search lost its window.
 pub fn query_until_cancelled(request: Request, cancelled: impl Fn() -> bool) -> Report {
+    query_inner(request, Some(&cancelled))
+}
+
+fn query_inner(request: Request, cancelled: Option<&dyn Fn() -> bool>) -> Report {
     let mut report = Report {
         request,
         ..Default::default()
@@ -42,12 +46,33 @@ pub fn query_until_cancelled(request: Request, cancelled: impl Fn() -> bool) -> 
     report
 }
 
+fn acquire<'a>(
+    reading: &'a Mutex<()>,
+    cancelled: Option<&dyn Fn() -> bool>,
+) -> Result<Option<MutexGuard<'a, ()>>, ActionError> {
+    let Some(cancelled) = cancelled else {
+        return reading.lock().map(Some).map_err(|_| ActionError::Failed);
+    };
+    while !cancelled() {
+        match reading.try_lock() {
+            Ok(guard) => return Ok(Some(guard)),
+            Err(TryLockError::Poisoned(_)) => return Err(ActionError::Failed),
+            Err(TryLockError::WouldBlock) => std::thread::sleep(Duration::from_millis(10)),
+        }
+    }
+    Ok(None)
+}
+
 fn read(
     request: Request,
     report: &mut Report,
-    cancelled: impl Fn() -> bool,
+    cancelled: Option<&dyn Fn() -> bool>,
 ) -> Result<(), ActionError> {
-    let _guard = READING.lock().map_err(|_| ActionError::Failed)?;
+    let Some(_guard) = acquire(&READING, cancelled)? else {
+        report.incomplete = true;
+        return Ok(());
+    };
+    let cancelled = cancelled.unwrap_or(&|| false);
     let exe = std::env::current_exe().map_err(|e| ActionError::io(&e))?;
     let deadline = Instant::now() + Duration::from_secs(10);
     let mut positions = std::collections::HashMap::new();
@@ -136,4 +161,18 @@ pub(crate) fn worker(argument: &str) -> u32 {
         emit(Event::Error(error));
     }
     0
+}
+
+#[test]
+fn queued_inspection_can_cancel_before_the_active_reader_finishes() {
+    let lock = Mutex::new(());
+    let active = lock.lock().unwrap();
+    let checked = std::cell::Cell::new(false);
+    assert!(
+        acquire(&lock, Some(&|| checked.replace(true)))
+            .unwrap()
+            .is_none()
+    );
+    drop(active);
+    assert!(acquire(&lock, None).unwrap().is_some());
 }

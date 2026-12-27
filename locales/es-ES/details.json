@@ -175,6 +175,7 @@
       "ambiguous": "Destino ambiguo; no cerrado",
       "blocked": "Resultado desconocido; ámbito bloqueado en esta instancia",
       "refused": "No ejecutado o guardado: conflicto de acceso, identidad, almacenamiento o versión. Actualice y revise.",
+      "publishedUnavailable": "Cambios guardados, pero no se pudo volver a bloquear el archivo de reglas. Se ha pausado el cierre automático. Revise las reglas activas: pueden ejecutarse al reiniciar.",
       "warning": "Al activar, se intentará cerrar repetidamente el identificador exacto y único en los programas de la ruta completa indicada, incluidas futuras instancias. La identidad se comprueba en cada ejecución; un nombre no identifica permanentemente al objeto del núcleo. Es irreversible y puede causar bloqueos o pérdida de datos. Comparar y cerrar no es atómico: persisten carreras de reutilización. Los resultados desconocidos bloquean reintentos. Active solo tras revisar el ámbito y los riesgos."
     }
   },

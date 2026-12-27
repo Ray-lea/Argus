@@ -94,7 +94,27 @@ impl Sandbox {
 fn absolute_dos(path: &Path) -> Result<PathBuf> {
     let canonical = std::fs::canonicalize(path)?;
     let text = canonical.to_str().ok_or("non-Unicode fixture image path")?;
-    Ok(PathBuf::from(text.strip_prefix("\\\\?\\").unwrap_or(text)))
+    Ok(dos_path(text))
+}
+
+fn dos_path(text: &str) -> PathBuf {
+    if let Some(share) = text.strip_prefix(r"\\?\UNC\") {
+        return PathBuf::from(format!(r"\\{share}"));
+    }
+    PathBuf::from(text.strip_prefix(r"\\?\").unwrap_or(text))
+}
+
+#[test]
+fn canonical_fixture_paths_remain_absolute() {
+    for (incoming, expected) in [
+        (r"\\?\UNC\server\share\t.exe", r"\\server\share\t.exe"),
+        (r"\\?\C:\Temp\t.exe", r"C:\Temp\t.exe"),
+        (r"\\server\share\t.exe", r"\\server\share\t.exe"),
+    ] {
+        let path = dos_path(incoming);
+        assert!(path.is_absolute());
+        assert_eq!(path, Path::new(expected));
+    }
 }
 
 impl Drop for Sandbox {

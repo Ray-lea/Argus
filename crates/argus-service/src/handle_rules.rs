@@ -24,6 +24,15 @@ struct Block {
     pid: u32,
     birth: argus_core::ProcessBirthMs,
 }
+
+fn missing_fence(entry: &Execution, rule: &Rule, blocks: &[Block]) -> bool {
+    let unknown = entry.outcome == Some(Status::Unknown);
+    (unknown || entry.state == State::Unknown)
+        && !blocks.iter().any(|b| {
+            b.scope.same_scope(rule) && (!unknown || entry.last_pid.is_none_or(|pid| b.pid == pid))
+        })
+}
+
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Data {
@@ -48,12 +57,15 @@ struct Engine {
     data: Data,
     file: Option<crate::handle_store::Store>,
     directory: PathBuf,
-    failed: bool,
+    failure: Option<State>,
     next: usize,
 }
 impl Engine {
     fn save(&mut self) -> bool {
-        let result = (|| -> std::io::Result<()> {
+        if self.failure.is_some() {
+            return false;
+        }
+        let result = (|| -> std::io::Result<crate::handle_store::Published> {
             let bytes = serde_json::to_vec(&self.data)?;
             if bytes.len() > BYTES {
                 return Err(std::io::ErrorKind::InvalidData.into());
@@ -64,10 +76,12 @@ impl Engine {
                 .ok_or(std::io::ErrorKind::PermissionDenied)?;
             file.publish(&bytes)
         })();
-        if result.is_err() {
-            self.failed = true;
-        }
-        result.is_ok()
+        self.failure = match result {
+            Ok(crate::handle_store::Published::Locked) => None,
+            Ok(crate::handle_store::Published::LostLock(_)) => Some(State::PublishedUnavailable),
+            Err(_) => Some(State::Unavailable),
+        };
+        self.failure.is_none()
     }
     fn report(&self) -> Report {
         let mut executions = self.data.executions.clone();
@@ -81,7 +95,7 @@ impl Engine {
             revision: self.data.revision,
             rules: self.data.rules.clone(),
             executions,
-            error: self.failed.then_some(State::Unavailable),
+            error: self.failure.clone(),
             blocked: self
                 .data
                 .blocks
@@ -107,7 +121,7 @@ impl Runner {
                 data: Data::default(),
                 file: None,
                 directory: PathBuf::new(),
-                failed: true,
+                failure: Some(State::Unavailable),
                 next: 0,
             })),
             stop: Arc::new(AtomicBool::new(false)),
@@ -116,10 +130,16 @@ impl Runner {
     }
     /// Opening this store never starts a worker or changes target processes.
     pub fn open(directory: &Path) -> Self {
+        Self::open_checked(directory, crate::handle_store::ended())
+    }
+    fn open_checked(
+        directory: &Path,
+        mut ended: impl FnMut(u32, argus_core::ProcessBirthMs) -> bool,
+    ) -> Self {
         let mut runner = Self::inactive();
         let result = (|| -> std::io::Result<Engine> {
             std::fs::create_dir_all(directory)?;
-            let (file, bytes) = crate::handle_store::Store::open(
+            let (mut file, bytes) = crate::handle_store::Store::open(
                 directory.join("handle-close-rules.json"),
                 BYTES,
                 &serde_json::to_vec(&Data::default())?,
@@ -142,12 +162,7 @@ impl Runner {
                     let Some(rule) = data.rules.iter().find(|rule| rule.id == *id) else {
                         return true;
                     };
-                    let unknown = entry.outcome == Some(Status::Unknown);
-                    (unknown || entry.state == State::Unknown)
-                        && !data.blocks.iter().any(|b| {
-                            b.scope.same_scope(rule)
-                                && (!unknown || entry.last_pid.is_none_or(|pid| b.pid == pid))
-                        })
+                    missing_fence(entry, rule, &data.blocks)
                 })
                 || data
                     .blocks
@@ -156,11 +171,33 @@ impl Runner {
             {
                 return Err(std::io::ErrorKind::InvalidData.into());
             }
+            if data.blocks.len() == MAX {
+                let (retired, active): (Vec<_>, Vec<_>) =
+                    data.blocks.into_iter().partition(|b| ended(b.pid, b.birth));
+                data.blocks = active;
+                if !retired.is_empty() {
+                    // Keep the count but not a stale tuple or an Unknown
+                    // summary whose matching fence has just been archived.
+                    for rule in &data.rules {
+                        let Some(entry) = data.executions.get_mut(&rule.id) else {
+                            continue;
+                        };
+                        if missing_fence(entry, rule, &data.blocks) {
+                            *entry = Execution {
+                                closed: entry.closed,
+                                ..Default::default()
+                            };
+                        }
+                    }
+                    file.archive(&serde_json::to_vec(&retired)?)?;
+                    file.publish(&serde_json::to_vec(&data)?)?.require_lock()?;
+                }
+            }
             Ok(Engine {
                 data,
                 file: Some(file),
                 directory: directory.into(),
-                failed: false,
+                failure: None,
                 next: 0,
             })
         })();
@@ -180,7 +217,7 @@ impl Runner {
             while !stop.load(Ordering::Acquire) {
                 let active = state
                     .lock()
-                    .is_ok_and(|s| !s.failed && s.data.rules.iter().any(|r| r.enabled));
+                    .is_ok_and(|s| s.failure.is_none() && s.data.rules.iter().any(|r| r.enabled));
                 if active {
                     Self::poll_state(&state, &stop, candidates());
                 }
@@ -206,7 +243,10 @@ impl Runner {
                 ..Default::default()
             };
         };
-        let error = if state.failed || state.data.revision >= u64::MAX - 1 {
+        if state.failure.is_some() {
+            return state.report();
+        }
+        let error = if state.data.revision >= u64::MAX - 1 {
             Some(State::Unavailable)
         } else if state.data.revision != revision {
             Some(State::Conflict)
@@ -245,7 +285,7 @@ impl Runner {
             }
         }
         state.data.revision += 1;
-        if !state.save() {
+        if !state.save() && state.failure != Some(State::PublishedUnavailable) {
             state.data = old;
         }
         let result = state.report();
@@ -262,7 +302,7 @@ impl Runner {
     fn poll_state(shared: &Mutex<Engine>, stop: &AtomicBool, candidates: Vec<Candidate>) {
         let (revision, jobs, directory, start, total) = {
             let Ok(mut state) = shared.lock() else { return };
-            if state.failed {
+            if state.failure.is_some() {
                 return;
             }
             let rules = state
@@ -345,7 +385,7 @@ impl Runner {
             }
             {
                 let Ok(mut state) = shared.lock() else { return };
-                if state.data.revision != revision || state.failed {
+                if state.data.revision != revision || state.failure.is_some() {
                     return;
                 }
                 // Advance only a job actually reached, so timeouts cannot starve
@@ -387,7 +427,7 @@ impl Runner {
                 return;
             };
             if state.data.revision != revision
-                || state.failed
+                || state.failure.is_some()
                 || stop.load(Ordering::Acquire)
                 || state.data.blocks.len() >= MAX
                 || state.data.blocks.iter().any(|b| {
