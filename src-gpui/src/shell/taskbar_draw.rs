@@ -1272,9 +1272,15 @@ mod tests {
         assert_eq!(lit, lit_dim);
         let hover_opaque = painter.paint(&layout, false, Some(&lit), 1.25).unwrap();
         let hover_dim = painter.paint(&dim, false, Some(&lit_dim), 1.25).unwrap();
-        // Before the text, halfway down the line.
-        let [left, top, _, bottom] = lit.bounds();
-        let sample = (((top + bottom) / 2 * layout.width + left + 1) * 4) as usize;
+        // Tight spacing can put the first glyph at the edge of the highlight.
+        // Pick a bare pixel before applying the hover fill.
+        let [left, top, right, bottom] = lit.bounds();
+        let y = (top + bottom) / 2;
+        let x = (left..right)
+            .find(|&x| at(x, y) == [0, 0, 0, 1])
+            .expect("space beside the text for the hover fill");
+        assert_eq!(faded_at(x, y), [0, 0, 0, 1]);
+        let sample = ((y * layout.width + x) * 4) as usize;
         assert_eq!(
             &hover_opaque[sample..sample + 4],
             &hover_dim[sample..sample + 4]
