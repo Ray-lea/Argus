@@ -52,6 +52,7 @@ impl Device {
                     x,
                     edge,
                     sample: Weak::new(),
+                    appearance: (false, 0),
                     content: None,
                     drawn: false,
                 })
@@ -100,9 +101,10 @@ pub(in crate::frontend) struct AppCard {
     metric: Metric,
     x: Pixels,
     edge: Pixels,
-    // Chart frames can repaint the tooltip between samples. Rank the
-    // processes just once per sample and never keep an old snapshot alive.
+    // Reuse rankings across chart frames without keeping a snapshot alive.
     sample: Weak<argus_core::Snapshot>,
+    // Device colors follow the theme. Icons also depend on the display scale.
+    appearance: (bool, u32),
     content: Option<(Device, tray::ApplicationList)>,
     // A menu can hide the card without invalidating the cached sample.
     drawn: bool,
@@ -130,20 +132,22 @@ impl AppCard {
         }
         let p = desktop.nav.palette;
         let snapshot = desktop.snapshot.as_ref()?;
-        if !std::ptr::eq(self.sample.as_ptr(), Arc::as_ptr(snapshot)) {
+        let scale = window.scale_factor();
+        let appearance = (p.dark, scale.to_bits());
+        if self.appearance != appearance
+            || !std::ptr::eq(self.sample.as_ptr(), Arc::as_ptr(snapshot))
+        {
             if desktop.options.fixture.is_some() {
                 desktop.trace.device_card.replace(Some(cx.weak_entity()));
             }
             self.sample = Arc::downgrade(snapshot);
+            self.appearance = appearance;
             self.content = available_devices(Some(snapshot), p)
                 .into_iter()
                 .find(|device| device.id == self.id)
                 .and_then(|device| {
                     let reading = reading(self.metric, &device.stable);
-                    Some((
-                        device,
-                        desktop.reading_applications(&reading, window.scale_factor())?,
-                    ))
+                    Some((device, desktop.reading_applications(&reading, scale)?))
                 });
         }
         let (device, apps) = self.content.as_ref()?;
