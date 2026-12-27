@@ -25,6 +25,14 @@ export async function settings(service, data, local, env = process.env) {
     ...config,
     name: "argustask-" + service,
     main: "../../../website/workers/" + service + ".mjs",
+    ratelimits: [
+      {
+        name: "REQUESTS",
+        namespace_id: mirror ? "64101" : "64102",
+        simple: { limit: mirror ? 120 : 30, period: 60 },
+      },
+      ...(mirror ? [{ name: "LARGE", namespace_id: "64103", simple: { limit: 24, period: 60 } }] : []),
+    ],
     routes: [{ pattern: new URL(mirror ? dl : api).hostname, custom_domain: true }],
     ...(mirror
       ? {
@@ -57,6 +65,56 @@ export async function verifyInputs(catalog, cache) {
     assert.equal(size, file.size, file.path);
     assert.equal(hash.digest("hex"), file.sha256, file.path);
   }
+}
+
+// Production publishes are serialized. Include abandoned uploads and the full
+// previous channel in the estimate. Never assume an incomplete listing is empty.
+export function storageBudget(catalog, inventory) {
+  assert(inventory.success && Array.isArray(inventory.result), "Invalid R2 inventory");
+  assert(
+    !inventory.result_info?.is_truncated && !inventory.result_info?.cursor && inventory.result.length < 1000,
+    "Incomplete R2 inventory",
+  );
+  const sizes = new Map();
+  for (const item of inventory.result) {
+    assert(
+      typeof item.key === "string" && Number.isSafeInteger(item.size) && item.size >= 0,
+      "Invalid R2 object",
+    );
+    sizes.set(item.key, item.size);
+  }
+  for (const file of catalog.files.filter((f) => !f.until)) {
+    const key = keyOf(file);
+    if (sizes.has(key)) assert.equal(sizes.get(key), file.size, "Existing object size mismatch");
+    sizes.set(key, file.size);
+  }
+  const bytes = [...sizes.values()].reduce((a, b) => a + b, 0);
+  assert(bytes <= 5_000_000_000, "Upload would exceed the 5 GB mirror budget");
+  return bytes;
+}
+
+async function checkBucket(config) {
+  const { CLOUDFLARE_ACCOUNT_ID: account, CLOUDFLARE_API_TOKEN: token } = process.env;
+  assert(
+    /^[a-f0-9]{32}$/i.test(account ?? "") && token,
+    "Cloudflare account and API token required for inventory",
+  );
+  const bucket = config.r2_buckets[0].bucket_name;
+  const response = await fetch(
+    "https://api.cloudflare.com/client/v4/accounts/" +
+      account +
+      "/r2/buckets/" +
+      bucket +
+      "/objects?per_page=1000",
+    {
+      headers: { Authorization: "Bearer " + token },
+      redirect: "error",
+      signal: AbortSignal.timeout(30000),
+    },
+  );
+  assert(response.ok, "Cannot check R2 storage: HTTP " + response.status);
+  const bytes = storageBudget(config.vars.CATALOG, await response.json());
+  console.log("Projected R2 bytes", bytes);
 }
 
 async function deployed() {
@@ -125,6 +183,7 @@ export async function deployEdge(service, dry, run) {
   const data =
     service === "downloads" ? catalog : { ...input.repository, version: release.version, beta: release.beta };
   const config = await settings(service, data, dry);
+  if (!dry && service === "downloads") await checkBucket(config);
   const path = configDir + "/" + service + ".json";
   await put(join(workDir, "edge"), service + ".json", JSON.stringify(config, null, 2));
   await publishEdge(config, path, dry, run);

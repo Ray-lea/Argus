@@ -17,7 +17,17 @@ import {
 import { byteRange, download } from "../../website/workers/downloads.mjs";
 import { project, refresh, scheduled, transition } from "../../website/workers/api.mjs";
 import { inspectSite } from "../../website/workers/probe.mjs";
-import { publishEdge, settings, verifyApi, verifyEdge, verifyInputs } from "../../website/scripts/edge.mjs";
+import {
+  publishEdge,
+  settings,
+  storageBudget,
+  verifyApi,
+  verifyEdge,
+  verifyInputs,
+} from "../../website/scripts/edge.mjs";
+import { clientKey, dailyReads, reserveReads } from "../../website/workers/limits.mjs";
+import { DatabaseSync } from "node:sqlite";
+import { readFileSync } from "node:fs";
 import { filenames } from "../../website/scripts/release.mjs";
 
 const body = Buffer.from("MZfoo");
@@ -152,12 +162,15 @@ function fixture() {
   const stored = new Map();
   const mail = [];
   const env = {
+    REQUESTS: { limit: async () => ({ success: true }) },
+    LARGE: { limit: async () => ({ success: true }) },
     ALERT_TO: "test@example.com",
     MAIL: { send: async (msg) => mail.push(msg) },
     COUNTS: {
       prepare: () => ({
         first: async () => total,
         bind: () => ({
+          first: async () => ({ used: 1 }),
           run: async () => {
             total++;
           },
@@ -228,6 +241,84 @@ function fixture() {
   };
   return { env, request, mail, stored, total: () => total };
 }
+
+test("regional limits run before R2 and KV, grouping IPv6 addresses by /64", async () => {
+  const f = fixture();
+  const url = current.downloads[0].files.installer.url;
+  const key = (ip) => clientKey(new Request(url, { headers: { "CF-Connecting-IP": ip } }));
+  assert.equal(key("2001:db8::1"), key("2001:0db8:0:0:ffff::2"));
+  assert.notEqual(key("2001:db8::1"), key("2001:db8:1::1"));
+  let calls = 0;
+  f.env.FILES.get =
+    f.env.FILES.head =
+    f.env.STATS.get =
+      async () => {
+        calls++;
+      };
+  f.env.LARGE.limit = async () => ({ success: false });
+  assert.equal((await f.request(url)).status, 429);
+  f.env.REQUESTS.limit = async () => ({ success: false });
+  assert.equal((await f.request(url, { method: "HEAD" })).status, 429);
+  assert.equal((await f.request(url, { headers: { Range: "bytes=1-2" } })).status, 429);
+  assert.equal((await project(new Request("https://api.argustask.com/v1/project"), f.env)).status, 429);
+  assert.equal(calls, 0);
+});
+
+test("an atomic daily allowance covers all R2 reads and fails closed on exhaustion or D1 errors", async () => {
+  const db = new DatabaseSync(":memory:");
+  try {
+    db.exec(readFileSync(new URL("../../website/cloudflare/counts.sql", import.meta.url), "utf8"));
+    db.prepare("INSERT INTO r2_reads VALUES(date('now'), ?)").run(dailyReads - 3);
+    const f = fixture();
+    const file = current.downloads[0].files.installer;
+    const pending = [];
+    const run = () =>
+      download(new Request(file.url), f.env, { waitUntil: (p) => pending.push(p) }, catalog, {
+        match: async () => null,
+        put: async () => {},
+      });
+    let reads = 0;
+    const original = f.env.FILES.get;
+    f.env.FILES.get = async (...args) => {
+      reads++;
+      return original(...args);
+    };
+    f.env.COUNTS.prepare = (sql) => ({
+      bind: (...args) => ({
+        first: async () => db.prepare(sql).get(...args),
+        run: async () => db.prepare(sql).run(...args),
+      }),
+    });
+    assert.equal((await run()).status, 200);
+    await Promise.all(pending);
+    assert.equal(reads, 2);
+    assert.equal((await run()).status, 302);
+    assert.equal((await f.request(file.url, { method: "HEAD" })).status, 200);
+    const limited = await f.request(file.url, { headers: { Range: "bytes=1-" } });
+    assert.equal(limited.status, 302);
+    assert.equal(limited.headers.get("location"), file.upstream);
+    assert.equal(db.prepare("SELECT used FROM r2_reads").get().used, dailyReads);
+    db.exec("DROP TABLE r2_reads");
+    assert.equal(await reserveReads(f.env.COUNTS, 1), false);
+    assert.equal((await run()).status, 302);
+    assert.equal(reads, 2);
+  } finally {
+    db.close();
+  }
+});
+
+test("R2 budget includes stale files, deduplicates immutable uploads and rejects truncated listings", () => {
+  const inventory = { success: true, result: [] };
+  const bytes = storageBudget(first, inventory);
+  inventory.result.push({ key: keyOf(first.files[0]), size: first.files[0].size });
+  assert.equal(storageBudget(first, inventory), bytes);
+  assert.throws(
+    () => storageBudget(first, { ...inventory, result_info: { is_truncated: true } }),
+    /Incomplete/,
+  );
+  inventory.result.push({ key: "incomplete", size: 5_000_000_000 });
+  assert.throws(() => storageBudget(first, inventory), /5 GB/);
+});
 
 test("range parser handles suffixes, open, clipped, invalid and unsatisfiable requests", () => {
   assert.deepEqual(byteRange("bytes=-2", 5), { offset: 3, length: 2 });

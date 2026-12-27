@@ -1,4 +1,5 @@
 import { dl, github, isPackage, keyOf, latestPath, site, versionOf, versionPattern } from "./catalog.mjs";
+import { reserveReads, throttle } from "./limits.mjs";
 
 const safety = {
   "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
@@ -41,6 +42,10 @@ async function serve(request, env, ctx, file, edge) {
   const range =
     head || (ifRange && ifRange !== etag) ? undefined : byteRange(request.headers.get("range"), size);
   if (range === null) return empty(416, { "Content-Range": "bytes */" + size });
+  if (!head && (!range || range.length > 8 * 1024 * 1024)) {
+    const limited = await throttle(request, env.LARGE);
+    if (limited) return limited;
+  }
   const key = keyOf(file);
   // Consult the current catalog before the CDN, including on withdrawals.
   const cacheKey = dl + "/_cache/" + key;
@@ -60,10 +65,17 @@ async function serve(request, env, ctx, file, edge) {
       .catch(() => null));
   const status = range ? 206 : 200;
   let body;
-  if (hit && hit.status === status && hit.headers.get("content-length") === headers["Content-Length"]) {
+  if (
+    hit &&
+    hit.status === status &&
+    hit.headers.get("content-length") === headers["Content-Length"] &&
+    (!range || hit.headers.get("content-range") === headers["Content-Range"])
+  ) {
     body = hit.body;
   } else {
     await hit?.body?.cancel();
+    const fill = edge && !head && !range;
+    if (!(await reserveReads(env.COUNTS, fill ? 2 : 1))) return redirect(github + "/releases/download" + path);
     const object = head ? await env.FILES.head(key) : await env.FILES.get(key, { range });
     if (
       !object ||
@@ -75,7 +87,7 @@ async function serve(request, env, ctx, file, edge) {
     }
     body = object.body;
     // A separate stream keeps a slow client from buffering an entire EXE in memory.
-    if (edge && !head && !range)
+    if (fill)
       ctx.waitUntil(
         (async () => {
           const copy = await env.FILES.get(key);
@@ -105,6 +117,8 @@ async function serve(request, env, ctx, file, edge) {
 
 export async function download(request, env, ctx, catalog, edge) {
   if (!["GET", "HEAD"].includes(request.method)) return empty(405, { Allow: "GET, HEAD" });
+  const limited = await throttle(request, env.REQUESTS);
+  if (limited) return limited;
   const { pathname: path } = new URL(request.url);
   if (path === "/") return redirect(site + "/download/");
   if (path === "/channels.json")

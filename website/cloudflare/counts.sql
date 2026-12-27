@@ -2,3 +2,8 @@ CREATE TABLE IF NOT EXISTS downloads (
   path TEXT PRIMARY KEY,
   total INTEGER NOT NULL DEFAULT 0 CHECK (total >= 0)
 );
+
+CREATE TABLE IF NOT EXISTS r2_reads (
+  day TEXT PRIMARY KEY,
+  used INTEGER NOT NULL CHECK (used >= 0)
+);

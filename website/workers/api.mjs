@@ -1,5 +1,6 @@
 import { prunePackages, site } from "./catalog.mjs";
 import { checked, inspectSite, readBounded } from "./probe.mjs";
+import { nearLimit, throttle } from "./limits.mjs";
 
 const repo = "https://api.github.com/repos/Ray-lea/Argus";
 const number = (n) => {
@@ -108,6 +109,11 @@ export async function scheduled(event, env, request = fetch) {
     }
   }
   issues.push(...failures);
+  try {
+    if (await nearLimit(env.COUNTS)) issues.push("R2 daily read budget at 80% or higher");
+  } catch {
+    issues.push("R2 read budget unavailable");
+  }
   const snapshot = { ...stats, health: { ok: !issues.length, checked: new Date(now).toISOString() } };
   try {
     await env.STATS.put("project", JSON.stringify(snapshot));
@@ -135,6 +141,8 @@ export async function project(request, env) {
   if (new URL(request.url).pathname !== "/v1/project") return new Response(null, { status: 404 });
   if (!["GET", "HEAD"].includes(request.method))
     return new Response(null, { status: 405, headers: { Allow: "GET, HEAD" } });
+  const limited = await throttle(request, env.REQUESTS);
+  if (limited) return limited;
   const snapshot = await env.STATS.get("project", "json").catch(() => null);
   const data = { ...env.BASELINE, ...snapshot, version: env.BASELINE.version, beta: env.BASELINE.beta };
   return new Response(request.method === "HEAD" ? null : JSON.stringify(data), {
