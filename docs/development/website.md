@@ -141,7 +141,7 @@ pnpm dlx wrangler@4.156.2 dev --local --config target/official-web/edge/download
 pnpm dlx wrangler@4.156.2 dev --local --config target/official-web/edge/api.json --persist-to target/official-web/edge/test-state --port 18788 --inspector-port 19219
 ```
 
-运行 `node website/scripts/check-edge.mjs` 核对整包和分段下载。构建前设置 `ARGUS_EDGE_ENABLED=true` 后，对官网预览运行 `node website/scripts/check-downloads.mjs <预览地址>` 检查多语言下载页和统计接口的离线回退。
+运行 `node website/scripts/check-edge.mjs` 核对整包和分段下载。构建前设置 `ARGUS_EDGE_ENABLED=true`，启动官网预览后运行 `node website/scripts/check-downloads.mjs <预览地址>`。脚本检查各语言首页和下载页的官方来源声明、从首页到下载页的跳转、安装包选择及统计接口的离线回退。
 
 ### 巡检和计数
 

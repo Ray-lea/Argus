@@ -118,6 +118,8 @@ Argus は Rust から Windows のネイティブ API を直接呼び出し、GPU
 
 最新版は [GitHub Releases](https://github.com/Ray-lea/Argus/releases/latest) または[公式ダウンロード ページ](https://argustask.com/ja/download/)から取得できます。
 
+公式ウェブサイトは [**argustask.com**](https://argustask.com/ja/) のみです。ほかのドメインや提携配布サイトはありません。
+
 インストール版とポータブル版の違い、ダウンロードの検証、更新方法は [インストールと更新](../docs-en/start/install.md)（英語）を参照してください。
 
 ## 🔒 プライバシーポリシー

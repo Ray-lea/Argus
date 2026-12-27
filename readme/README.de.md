@@ -118,6 +118,8 @@ Die Zeiten sind Mediane auf einem PC im Leerlauf, vom Mausklick (beim Kaltstart 
 
 Die aktuelle Version steht unter [GitHub Releases](https://github.com/Ray-lea/Argus/releases/latest) oder auf der [offiziellen Downloadseite](https://argustask.com/de/download/) bereit.
 
+[**argustask.com**](https://argustask.com/de/) ist die einzige offizielle Website, ohne weitere Domains oder Vertriebspartner.
+
 Die Unterschiede zwischen installierter und portabler Version, die Prüfung der Downloads und Updates beschreibt [Installation und Updates](../docs-en/start/install.md) auf Englisch.
 
 ## 🔒 Datenschutz

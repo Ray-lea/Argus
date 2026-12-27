@@ -2,13 +2,19 @@ import assert from "node:assert/strict";
 import { mkdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Browser } from "./browser.mjs";
-import { workDir } from "./paths.mjs";
-import { languages, localized } from "../src/lib/languages.ts";
+import { repoRoot, workDir } from "./paths.mjs";
+import { origin } from "./release.mjs";
+import { languageInfo, languages, localized } from "../src/lib/languages.ts";
 
 const base = new URL(process.argv[2] ?? "http://127.0.0.1:4321").origin;
 const output = join(workDir, "review/downloads");
 await mkdir(output, { recursive: true });
 const release = JSON.parse(await readFile(join(workDir, "dist/release.json"), "utf8"));
+const sourceNotice = () => {
+  const notice = document.querySelector(".source-notice");
+  if (!notice?.getClientRects().length || notice.scrollWidth > notice.clientWidth + 1) return null;
+  return notice.textContent;
+};
 const browser = await Browser.launch();
 try {
   for (const [id, width, platform] of [
@@ -30,7 +36,11 @@ try {
         platform +
         "',bitness:'64'})}});",
     });
-    await page.goto(base + localized(id, "/download/"));
+    const { tag } = languageInfo(id);
+    const catalog = JSON.parse(await readFile(join(repoRoot, "locales", tag, "onboarding.json"), "utf8"));
+    const expected = catalog.welcome.only.replace("{site}", new URL(origin).hostname);
+    const download = localized(id, "/download/");
+    await page.goto(base + download);
     const arm = !!release.files.installerArm64 && platform === "arm";
     await page.waitFor(
       (isArm) =>
@@ -48,6 +58,7 @@ try {
     }));
     assert(result.overflow <= 1, id + " overflow");
     assert.deepEqual(result.missing, []);
+    assert.equal(await page.eval(sourceNotice), expected, id + " download notice");
     const kinds = arm
       ? ["installerArm64", "installer", "portableArm64", "portable"]
       : ["installer", "installerArm64", "portable", "portableArm64"];
@@ -63,6 +74,14 @@ try {
       await page.eval(() => document.querySelector(".packages").scrollIntoView());
       await page.screenshot(join(output, id + "-" + width + "-" + platform + ".jpg"));
     }
+    await page.goto(base + localized(id));
+    assert.equal(await page.eval(sourceNotice), expected, id + " home notice");
+    assert.deepEqual(await page.eval(() => [...(window.__argusMissing ?? [])]), []);
+    // Follow the link to all packages, never the direct installer link.
+    await page.eval((path) => document.querySelector(`.hero .button-row a[href="${path}"]:not(.dl-button)`).click(), download);
+    await page.waitFor((path) => location.pathname === path && document.querySelector(".packages") !== null, download);
+    assert.equal(await page.eval(sourceNotice), expected, id + " notice after navigation");
+    assert.deepEqual(page.consoleErrors, []);
     await page.close();
   }
   // Intercept only the project API. Exercise hydration, storage and offline fallback.

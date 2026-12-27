@@ -5,6 +5,7 @@ import { PackageLinks } from "@/components/site/PackageLinks";
 import { Icon, type IconName } from "@/components/site/Icon";
 import { SiteFrame } from "@/components/site/SiteFrame";
 import { SiteLink } from "@/components/site/SiteLink";
+import { SourceNotice } from "@/components/site/SourceNotice";
 import { pageMetadata } from "@/lib/page";
 import { languageInfo } from "@/lib/languages";
 import { changelogLanguage, downloadOrigin, localized, repo, site, softwareSchema, text, type Language } from "@/lib/site";
@@ -136,6 +137,7 @@ export function Download({ lang }: { lang: Language }) {
               AGPL-3.0
             </li>
           </ul>
+          <SourceNotice lang={lang} />
         </header>
 
         <div className="packages">

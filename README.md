@@ -108,7 +108,9 @@ Argus 采用 Rust 直接调用 Windows 原生接口，基于 GPUI Kit 原生组�
 
 ## 📦 下载
 
-可在 [GitHub Releases](https://github.com/Ray-lea/Argus/releases/latest) 或[官网下载页](https://argustask.com/download/)获取最新版本。
+从 [GitHub Releases](https://github.com/Ray-lea/Argus/releases/latest) 或[官网下载页](https://argustask.com/download/)获取最新版。
+
+[**argustask.com**](https://argustask.com/) 是唯一官网，没有其他域名，也未与任何第三方网站合作分发。
 
 <a id="code-signing-policy"></a>
 
