@@ -3,17 +3,16 @@ const blank = (text) => text.replace(/[^\n]/g, " ");
 // Consume a complete opening tag before a backtick or <!-- in an attribute
 // can start a code span or comment. Keep the tag for the anchor and link checks.
 export const ATTRIBUTE = /\s+([A-Za-z_:][\w.:-]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
-export const OPEN_TAG = new RegExp(`<[A-Za-z][A-Za-z0-9-]*(?:${ATTRIBUTE.source})*\\s*/?>`, "g");
+const OPEN_TAG = `<[A-Za-z][A-Za-z0-9-]*(?:${ATTRIBUTE.source})*\\s*/?>`;
 // Read tokens in source order. Consume escapes and unmatched backtick runs whole.
 const DELIMITERS = /\\[\\`<]|<!--[\s\S]*?-->|(`+)(?!`)[^\n]*?(?<!`)\1(?!`)|`+/;
-const INLINE = new RegExp(`${DELIMITERS.source}|${OPEN_TAG.source}`, "g");
 
 /**
  * Markdown with fenced code, inline code and HTML comments blanked out
  * (lengths and line breaks kept), so that examples of links in code are not
- * taken for links.
+ * taken for links. Visit opening tags in this pass while escapes are known.
  */
-export function maskCode(markdown) {
+export function maskCode(markdown, visitTag) {
   const lines = markdown.split("\n");
   let fence = null;
   for (let i = 0; i < lines.length; i++) {
@@ -27,5 +26,21 @@ export function maskCode(markdown) {
       lines[i] = blank(line);
     }
   }
-  return lines.join("\n").replace(INLINE, (text, ticks) => (ticks || text.startsWith("<!--") ? blank(text) : text));
+  const source = lines.join("\n");
+  const inline = new RegExp(`${DELIMITERS.source}|${OPEN_TAG}`, "g");
+  let result = "";
+  let start = 0;
+  for (let match; (match = inline.exec(source)); ) {
+    const [text, ticks] = match;
+    if (ticks || text.startsWith("<!--")) {
+      result += source.slice(start, match.index) + blank(text);
+      start = inline.lastIndex;
+    } else if (text.startsWith("<")) {
+      // A tag may wrap within a paragraph. Across a blank line the opening
+      // '<' was literal, so resume there to see any real tags or code inside.
+      if (/\n[ \t]*\r?\n/.test(text)) inline.lastIndex = match.index + 1;
+      else visitTag?.(text);
+    }
+  }
+  return result + source.slice(start);
 }

@@ -270,6 +270,19 @@ test("a backslash can escape the start of a comment, but two leave it active", (
   assert.deepEqual([...anchorsOf('Use \\\\<!-- <a id="hidden"></a> -->.')], []);
 });
 
+test("only unescaped tags can contain or define anchors", () => {
+  assert.deepEqual([...anchorsOf('Use \\<span title="<a id=real>">.')], ["real"]);
+  assert.deepEqual([...anchorsOf('Use \\\\<span title="<a id=hidden>">.')], []);
+  assert.deepEqual([...anchorsOf("Use \\<a id=example> and \\\\<a id=real>.")], ["real"]);
+});
+
+test("a multiline tag cannot cross a blank line", () => {
+  assert.deepEqual([...anchorsOf('Use <span title="\n<a id=hidden></a>\n">.')], []);
+  assert.deepEqual([...anchorsOf('Use <span title="\n\n<a id=real></a>\n\n">.')], ["real"]);
+  assert.deepEqual([...anchorsOf("Use <a\r\nid=first>\r\n \t\r\n<a id=second>.")], ["first", "second"]);
+  assert.deepEqual([...anchorsOf('Use <span title="\r\n \t\r\n`<a id=example>` <a id=real>">.')], ["real"]);
+});
+
 test("named anchors inside a code fence with an info string on a fence-like line are ignored", () => {
   const markdown = ["```markdown", "```html", '<a id="example"></a>', "```", '<a name="real"></a>'].join("\n");
   assert.deepEqual([...anchorsOf(markdown)], ["real"]);

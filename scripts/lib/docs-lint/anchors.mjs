@@ -4,7 +4,7 @@
 // Headings are found line by line, outside fenced code.
 import { readFileSync, statSync } from "node:fs";
 import GithubSlugger from "github-slugger";
-import { ATTRIBUTE, maskCode, OPEN_TAG } from "./mask-code.mjs";
+import { ATTRIBUTE, maskCode } from "./mask-code.mjs";
 
 const ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
 
@@ -86,13 +86,13 @@ export function headings(markdown) {
 export function anchorsOf(markdown) {
   const anchors = new Set(headings(markdown).map((heading) => heading.anchor));
   if (!/<a\s/i.test(markdown)) return anchors;
-  for (const [tag] of maskCode(markdown).matchAll(OPEN_TAG)) {
-    if (!/^<a\s/i.test(tag)) continue;
+  maskCode(markdown, (tag) => {
+    if (!/^<a\s/i.test(tag)) return;
     for (const [, key, double, single, bare] of tag.matchAll(ATTRIBUTE)) {
       const value = double ?? single ?? bare;
       if (value !== undefined && /^(?:id|name)$/i.test(key)) anchors.add(value);
     }
-  }
+  });
   return anchors;
 }
 
