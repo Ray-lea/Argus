@@ -1314,6 +1314,7 @@ impl Desktop {
                 self.process.details_hold = None;
                 self.process.treemap_hovered.take();
                 if self.nav.page != page {
+                    self.nav.located = None;
                     // The history page's list is another element than the
                     // other pages': the one left never says the pointer left it.
                     if page == Page::History || self.nav.page == Page::History {
@@ -1627,6 +1628,9 @@ impl Desktop {
             FrontendAction::Pin(id) => self.toggle_pin(id.as_deref().unwrap_or_default(), cx),
             FrontendAction::SettingsSection(section) => {
                 self.set_settings_section(&section, window, cx);
+            }
+            FrontendAction::LocateSetting(section, item) => {
+                self.locate_setting(section, item, window, cx);
             }
             FrontendAction::SetDeviceHidden(value) => self.set_device_hidden(&value),
             FrontendAction::SetDeviceNameHidden(value) => self.set_device_name_hidden(&value),
