@@ -433,7 +433,7 @@ function escapeRegExp(text) {
  * else reads entries with changelogEntries, which needs that date.
  */
 const headingPattern = (version) =>
-  new RegExp(`^## \\[?${escapeRegExp(version)}\\]?(?:\\([^)]*\\))? - .*$`, "m");
+  new RegExp(`^## \\[?${escapeRegExp(version)}\\]?(?:\\([^)\\r\\n]*\\))? - .*$`, "m");
 
 /** The text of `locale`'s changelog, or null when it has none. */
 function readChangelog(locale) {
