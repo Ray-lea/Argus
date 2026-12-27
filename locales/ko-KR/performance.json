@@ -325,6 +325,7 @@
     "title": "디스크 {index}",
     "titleVolumes": "디스크 {index} ({volumes})",
     "removableMedia": "이동식",
+    "ramDisk": "RAM 디스크",
     "activeTime": "활성 시간",
     "transferRate": "디스크 전송 속도",
     "read": "읽기",

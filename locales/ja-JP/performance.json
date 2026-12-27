@@ -336,6 +336,7 @@
     "title": "ディスク {index}",
     "titleVolumes": "ディスク {index}（{volumes}）",
     "removableMedia": "取り外し可能",
+    "ramDisk": "RAM ディスク",
     "activeTime": "アクティブな時間",
     "transferRate": "ディスク転送速度",
     "read": "読み取り",
