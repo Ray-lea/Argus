@@ -26,7 +26,8 @@
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  :root:not([data-language-offer-fold]) .hero {
+  /* Animate a visible tab closing, never a route's initial padding. */
+  :root:not([data-language-offer-fold]) .mast:has(.language-offer-tray) ~ .page .hero {
     transition: padding-top 220ms var(--ease);
   }
 }
