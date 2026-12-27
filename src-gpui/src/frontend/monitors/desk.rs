@@ -575,13 +575,20 @@ fn list_group(gauges: &[Gauge], inner: f32, p: &Palette, window: &Window, cx: &A
         .collect::<Vec<_>>();
     let mut group = div().flex().flex_col();
     if first.parts.len() == 2 {
-        // Leave the device name at least 30 px, plus two 10 px gaps.
-        let room = (inner - 50.) / 2.;
+        // Reserve the localized label before choosing the fixed rate columns.
+        // Long custom names can still elide without moving either rate.
+        let label = whole_pixels(
+            text_width(&first.name, 13., FontWeight::NORMAL, false, window, cx),
+            window.scale_factor(),
+        )
+        .clamp(30., 72.);
+        let gap = if label > 30. { 6. } else { 10. };
+        let room = (inner - label) / 2. - gap;
         group = group.child(
             div()
                 .flex()
                 .items_center()
-                .gap(px(10.))
+                .gap(px(gap))
                 .h(theme::font(28.))
                 .child(name(first.name.clone(), 13., p).flex_1())
                 .children(rate_columns(first, room, p, window, cx)),
