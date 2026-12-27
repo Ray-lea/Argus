@@ -100,6 +100,8 @@
 
 模拟快照下，`inspectLayout.tableCsv` 提供表格导出结果，`inspectLayout.editor.settingsScrolls` 报告监控编辑窗口的设置区是否可滚动，见[布局检查的字段](gpui/test-controls.md#布局检查的字段)。
 
+在 CPU 详情页，`inspectLayout.performance.sensorScroll` 报告三张传感器表格的横向偏移和页面的纵向偏移。
+
 ## 语言
 
 `ARGUS_LOCALE` 的取值为语言标签，如 `en-US`。它设定开发脚本提示所用的语言，以及尚未设定语言的进程（`cargo test`、句柄扫描子进程）的初始语言。

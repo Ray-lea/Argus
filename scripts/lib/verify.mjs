@@ -153,6 +153,7 @@ export const STEP_RULES = [
   [/^(crates\/argus-view-logic\/src|src-gpui\/src\/frontend)\/model\.rs$/, ["localization", "process-app-marker"]],
   [/^src-gpui\/src\/frontend\/treemap\.rs$|^crates\/argus-view-logic\/src\/treemap(?:\/|\.rs$)/, ["treemap", "treemap-hover-edge", "treemap-rtl", "treemap-picks", "details-leave"]],
   [/^crates\/argus-view-logic\/src\/model\/sensor_layout\.rs$/, ["performance-menus", "cpu-cores"]],
+  [/^(src-gpui\/src\/frontend\/pages\/performance\/(telemetry|rail_view)|crates\/argus-view-logic\/src\/model\/sensor_layout)\.rs$/, ["cpu-sensors"]],
   [/^crates\/argus-view-logic\/src\/model\/timeline\.rs$/, ["performance-menus", "desk-live"]],
   // The rest of the interface's logic outside GPUI, as for a frontend file
   // no rule names.

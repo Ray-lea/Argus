@@ -30,7 +30,9 @@ pub use process_rows::{
     summarize_services, window_key,
 };
 pub use process_tree::tree_parents;
-pub use sensor_layout::{PresentedCpuSensors, PresentedLimit, PresentedMetric, SensorFieldMask};
+pub use sensor_layout::{
+    PresentedCpuSensors, PresentedLimit, PresentedMetric, SensorFieldMask, sensor_group_rows,
+};
 pub use timeline::{CPU_TEMPERATURE_SERIES, SeriesKey, Timeline, battery_power, cpu_temperature};
 pub use type_grouping::{TYPE_GROUPING, TypeGrouping};
 pub use user_groups::{
