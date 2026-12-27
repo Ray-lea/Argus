@@ -53,19 +53,19 @@ impl Located {
     }
 }
 
-/// The scroll offset that opens a section: its top at the top of the view.
+/// Open at the section's top, or keep the current top after a relayout.
 /// Where that would leave `card` (its top and bottom) out of the view, the
 /// card's middle is at the view's instead, or its top at the view's top when
 /// it is taller. All but `view`, the view's height, are measured from the top
 /// of the page's content; `most` is how far that scrolls.
 fn opening_offset(
-    section: Pixels,
+    preferred_top: Pixels,
     card: Option<(Pixels, Pixels)>,
     view: Pixels,
     most: Pixels,
 ) -> Pixels {
     let within = |top: Pixels| (-top).max(-most).min(px(0.));
-    let offset = within(section);
+    let offset = within(preferred_top);
     match card {
         Some((top, bottom)) if top + offset < px(0.) || bottom + offset > view => {
             within(top - ((view - (bottom - top)) / 2.).max(px(0.)))
@@ -384,6 +384,15 @@ impl SectionRail {
         }
         let handle = self.scroll.clone();
         let container = handle.bounds();
+        let card = located.map(|card| {
+            (
+                card.top() - container.top(),
+                card.bottom() - container.top(),
+            )
+        });
+        let show_from =
+            |top| opening_offset(top, card, container.size.height, handle.max_offset().y);
+        let opening = self.target.is_some();
         if let Some(index) = self.target.take() {
             // Wait for one layout after the request: the page may be arriving,
             // or its text may have reflowed (a language change) since the last.
@@ -392,18 +401,7 @@ impl SectionRail {
             self.picked = true;
             match handle.bounds_for_item(index) {
                 Some(child) if fresh && container.size.height > px(0.) => {
-                    let card = located.map(|card| {
-                        (
-                            card.top() - container.top(),
-                            card.bottom() - container.top(),
-                        )
-                    });
-                    let target = opening_offset(
-                        child.top() - container.top(),
-                        card,
-                        container.size.height,
-                        handle.max_offset().y,
-                    );
+                    let target = show_from(child.top() - container.top());
                     handle.set_offset(point(px(0.), target));
                     self.glide = None;
                 }
@@ -431,6 +429,15 @@ impl SectionRail {
             }
         }
         self.hold_anchor(count);
+        // A late status reply can grow a card within the same section.
+        // Keep the target in view until the user takes over the scroll.
+        if !opening && self.picked && card.is_some() && self.glide.is_none() {
+            let offset = handle.offset();
+            let y = show_from(-offset.y);
+            if (y - offset.y).abs() > px(0.5) {
+                handle.set_offset(point(offset.x, y));
+            }
+        }
         if self.picked || container.size.height <= px(0.) {
             return;
         }
@@ -1168,6 +1175,7 @@ impl Desktop {
                                 )
                             })
                             .on_click(cx.listener(move |this, _, _, cx| {
+                                this.nav.located = None;
                                 rail(this).jump(index, cx);
                                 cx.notify();
                             }))

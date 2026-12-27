@@ -1,5 +1,5 @@
 {
-  "about": "核对历史页的三个设置入口。模拟缺少特权服务时，“安装特权服务…”定位到“特权服务”。在矮窗口中，更多菜单的“历史记录设置…”与关闭记录后页脚的“打开设置”均定位到“记录历史”。检查 sections.settings 和 sections.located，覆盖搜索隐藏卡片、离页清除定位与从历史页返回时清除搜索。",
+  "about": "核对历史页的三个设置入口。模拟缺少特权服务时，“安装特权服务…”定位到“特权服务”。在矮窗口中，更多菜单的“历史记录设置…”与关闭记录后页脚的“打开设置”均定位到“记录历史”。检查 sections.settings 和 sections.located，覆盖搜索隐藏卡片、离页清除定位与从历史页返回时清除搜索。模拟管理员状态延迟返回，核对上方说明变高后卡片仍完整可见，手动滚动后停止跟随。",
   "window": [1280, 900],
   "steps": [
     { "control": { "locate": { "section": "language", "item": "language" } }, "settle": false, "wait": 400, "inspect": "layout", "label": "before",
@@ -17,6 +17,13 @@
     { "control": { "page": "history", "data": { "settings": { "history": false } }, "pointerOutside": true }, "wait": 800 },
     { "control": { "wheel": { "x": 990, "y": 400, "lines": -40 }, "pointerOutside": true }, "wait": 400, "capture": "off" },
     { "control": { "clickAnchor": "history-open-settings" }, "settle": false, "wait": 400, "inspect": "layout", "label": "recording", "capture": "recording",
-      "expect": { "page": "settings", "sections.settings": "data", "sections.located.item": "history", "sections.located.shown": true } }
+      "expect": { "page": "settings", "sections.settings": "data", "sections.located.item": "history", "sections.located.shown": true } },
+    { "control": { "settingsSection": "language", "preference": { "fontSize": 17 }, "pointerOutside": true }, "probe": "size 1000 480" },
+    { "control": { "locate": { "section": "privilege", "item": "privilegedService" } }, "settle": false, "wait": 300, "inspect": "layout", "label": "initial",
+      "expect": { "sections.located.item": "privilegedService", "sections.located.shown": true } },
+    { "control": { "data": { "administrator": { "supported": true, "enabled": false, "ready": false, "eligible": false, "elevated": false } } },
+      "settle": false, "wait": 300, "inspect": "layout", "label": "delayed", "capture": "delayed", "expect": { "sections.located.shown": true } },
+    { "control": { "wheel": { "x": 700, "y": 300, "lines": 80 }, "pointerOutside": true }, "settle": false, "wait": 400,
+      "inspect": "layout", "label": "manual", "expect": { "sections.located.shown": false } }
   ]
 }
