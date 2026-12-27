@@ -343,6 +343,10 @@ impl HistoryRecorder {
 
     /// Adds a sample; writes the previous frame once a sample of the next one arrives.
     pub fn record(&mut self, s: &Snapshot) {
+        self.record_with_clock(s, unbiased_ms);
+    }
+
+    fn record_with_clock(&mut self, s: &Snapshot, awake_ms: impl Fn() -> i64) {
         // The on-disk name uses exactly four Gregorian year digits.
         if self.stopped || !(-719_528..2_932_897).contains(&s.timestamp.div_euclid(DAY_MS)) {
             return;
@@ -355,7 +359,12 @@ impl HistoryRecorder {
         {
             return;
         }
+        let slot = align(s.timestamp, 0, FRAME_MS);
         let changed = self.pending_recording.take();
+        let crossed = self.window.samples > 0 && slot != align(self.window.start, 0, FRAME_MS);
+        // Pair the sample time with the awake clock before any previous-frame
+        // write can stall. Later samples in the same frame need no clock read.
+        let awake = (changed.is_some() || self.window.samples == 0 || crossed).then(&awake_ms);
         if let Some(recording) = changed {
             self.window.interval = s
                 .timestamp
@@ -378,9 +387,7 @@ impl HistoryRecorder {
             }
             self.recording = recording;
             self.measurement = Measurement::default();
-        }
-        let slot = align(s.timestamp, 0, FRAME_MS);
-        if self.window.samples > 0 && slot != align(self.window.start, 0, FRAME_MS) {
+        } else if crossed {
             if slot == align(self.window.start, 0, FRAME_MS).saturating_add(FRAME_MS) {
                 self.window.interval = slot - self.window.last;
             }
@@ -395,7 +402,7 @@ impl HistoryRecorder {
             .as_ref()
             .is_none_or(|f| f.day != slot.div_euclid(DAY_MS))
             && self.can_retry_io()
-            && let Err(error) = self.open(s.timestamp, boot, unbiased_ms())
+            && let Err(error) = self.open(s.timestamp, boot, awake.unwrap_or_else(&awake_ms))
         {
             self.note_io_failure(&error);
             crate::diagnostics::file_failure(
@@ -438,7 +445,8 @@ impl HistoryRecorder {
         let w = &mut self.window;
         if w.samples == 0 {
             w.start = if first_sample { s.timestamp } else { slot };
-            w.awake = unbiased_ms()
+            w.awake = awake
+                .unwrap_or_else(awake_ms)
                 .checked_sub(s.timestamp - w.start)
                 .unwrap_or(-1);
             w.boot = boot;
@@ -1019,24 +1027,24 @@ mod tests {
 
     #[test]
     fn live_series_skips_a_scheduled_gap_without_filling_in_readings() {
-        let dir = temp_dir("sparse-live");
         let base = 20_737 * DAY_MS;
-        let mut rec = HistoryRecorder::new(dir.clone());
-        rec.boot = Some(42);
-        rec.record(&snapshot(base, 10., vec![]));
-        let awake = unbiased_ms();
-        // The injected clock includes an awake 30-second interval.
-        rec.window.awake = awake - 30_000;
-        rec.record(&snapshot(base + 30_000, 20., vec![]));
-        let data = series(&dir, base, base + 31_000, 1000, base, &["cpu".into()]);
-        assert_eq!(data.ts, [base, base + 30_000]);
-        if awake >= 30_000 {
-            assert!(data.gaps.is_empty());
-        } else {
-            assert!(data.gaps.iter().all(|gap| gap.reason == "unknown"));
+        for (first, second) in [(100_000, 130_000), (-1, -1)] {
+            let dir = temp_dir("sparse-live");
+            let mut rec = HistoryRecorder::new(dir.clone());
+            rec.boot = Some(42);
+            rec.record_with_clock(&snapshot(base, 10., vec![]), || first);
+            rec.record_with_clock(&snapshot(base + 30_000, 20., vec![]), || second);
+            let data = series(&dir, base, base + 31_000, 1000, base, &["cpu".into()]);
+            assert_eq!(data.ts, [base, base + 30_000]);
+            if first >= 0 {
+                assert!(data.gaps.is_empty(), "{:?}", data.gaps);
+            } else {
+                assert_eq!(data.gaps.len(), 1);
+                assert_eq!(data.gaps[0].reason, "unknown");
+            }
+            drop(rec);
+            fs::remove_dir_all(dir).unwrap();
         }
-        drop(rec);
-        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
@@ -1046,8 +1054,9 @@ mod tests {
         let mut rec = HistoryRecorder::new(dir.clone());
         rec.boot = Some(12345);
         for delta in [0, 10_000, 40_000, 70_000, 100_000, 110_000] {
-            rec.record(&snapshot(midnight - 60_000 + delta, 1., vec![]));
-            rec.window.awake = 500_000 + delta;
+            rec.record_with_clock(&snapshot(midnight - 60_000 + delta, 1., vec![]), || {
+                500_000 + delta
+            });
         }
         rec.stop(false);
         drop(rec);
@@ -1082,8 +1091,7 @@ mod tests {
             let dir = temp_dir("midnight-restart");
             let mut rec = HistoryRecorder::new(dir.clone());
             rec.boot = Some(12345);
-            rec.record(&snapshot(midnight - 60_000, 1., vec![]));
-            rec.window.awake = 100_000;
+            rec.record_with_clock(&snapshot(midnight - 60_000, 1., vec![]), || 100_000);
             if restart {
                 // Crash without a stop marker, then open before the first
                 // snapshot as HistoryRecorder::start does on the same boot.
@@ -1094,8 +1102,7 @@ mod tests {
                 rec.boot = Some(12345);
                 rec.open(midnight + 59_000, 12345, 219_000).unwrap();
             }
-            rec.record(&snapshot(midnight + 60_000, 1., vec![]));
-            rec.window.awake = 220_000;
+            rec.record_with_clock(&snapshot(midnight + 60_000, 1., vec![]), || 220_000);
             assert_eq!(rec.live.first.unwrap().stop, u8::from(restart));
             drop(rec);
             for merged in [false, true] {
@@ -1120,8 +1127,7 @@ mod tests {
         let mut rec = HistoryRecorder::new(dir.clone());
         let emit = |rec: &mut HistoryRecorder, offset: i64, boot: i64, awake: i64| {
             rec.boot = Some(boot);
-            rec.record(&snapshot(base + offset, 1., vec![]));
-            rec.window.awake = awake;
+            rec.record_with_clock(&snapshot(base + offset, 1., vec![]), || awake);
         };
         emit(&mut rec, 0, 12345, 1000);
         rec.stop(true);
