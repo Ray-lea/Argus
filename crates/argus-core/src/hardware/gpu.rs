@@ -47,6 +47,8 @@ use crate::gpu_process::{GpuAdapters, GpuMemoryLayout, pretty_engine};
 #[cfg(windows)]
 use crate::util::from_wide;
 mod metadata;
+#[cfg(any(windows, test))]
+mod name;
 #[cfg(windows)]
 pub(super) mod power;
 pub use metadata::DirectXInfo;
@@ -61,6 +63,9 @@ pub struct GpuInfo {
     #[serde(skip)]
     pub(crate) history_id: Option<String>,
     pub name: String,
+    /// Original adapter string for saved device keys when PnP supplied the model.
+    #[serde(skip)]
+    pub reported_name: Option<String>,
     pub dedicated_total: u64,
     pub shared_total: u64,
     /// Distinct engine names, e.g. `3D`, `Copy`, `Video Decode`.
@@ -995,6 +1000,7 @@ fn describe(
     let vendor = query_info(a.hAdapter, KMTQAITYPE_PHYSICALADAPTERDEVICEIDS, &mut ids)
         .then_some(ids.DeviceIds.VendorID);
     let driver = metadata.driver(luid);
+    let (name, reported_name) = name::resolve(name, vendor, || driver.names(luid));
     let has_location = driver.has_location;
     let powers_down = power::powers_down(adapter_type);
     // Answers "why are there no sensor readings" for a GPU that was asleep.
@@ -1017,6 +1023,7 @@ fn describe(
                     .or_else(|| pci.map(|(bus, dev, func)| format!("pci-{bus}-{dev}-{func}"))),
                 id: (((luid.HighPart as u32 as u64) << 32) | luid.LowPart as u64).to_string(),
                 name: if name.is_empty() { "GPU".into() } else { name },
+                reported_name,
                 dedicated_total: sizes.DedicatedVideoMemorySize,
                 shared_total: sizes.SharedSystemMemorySize,
                 engines,
@@ -1515,6 +1522,7 @@ mod tests {
                 id: "1".into(),
                 history_id: None,
                 name: "test".into(),
+                reported_name: None,
                 dedicated_total: 0,
                 shared_total: 0,
                 engines: vec!["3D".into()],

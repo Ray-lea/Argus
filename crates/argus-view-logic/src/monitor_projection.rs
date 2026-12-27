@@ -63,7 +63,10 @@ pub fn nic_key(info: &argus_core::hardware::NicInfo) -> String {
 }
 
 pub fn gpu_key(info: &argus_core::hardware::GpuInfo) -> String {
-    format!("gpu:{}", info.name)
+    format!(
+        "gpu:{}",
+        info.reported_name.as_deref().unwrap_or(&info.name)
+    )
 }
 
 /// A motherboard fan's key: its channel on the board's sensor chip, which
@@ -2859,6 +2862,28 @@ mod tests {
             absent_name("gpu:NVIDIA GeForce RTX 4060"),
             "NVIDIA GeForce RTX 4060"
         );
+    }
+
+    #[test]
+    fn a_resolved_gpu_model_keeps_both_saved_keys_when_the_reported_names_match() {
+        let mut snapshot = several();
+        let reported = "AMD Radeon(TM) Graphics";
+        let model = "AMD Radeon PRO W6600";
+        for gpu in &mut snapshot.hardware.gpus {
+            Arc::make_mut(&mut gpu.info).name = reported.into();
+        }
+        let saved = devices(Some(&snapshot), "gpu")
+            .into_iter()
+            .map(|gpu| gpu.key)
+            .collect::<Vec<_>>();
+        let card = Arc::make_mut(&mut snapshot.hardware.gpus[0].info);
+        card.reported_name = Some(std::mem::replace(&mut card.name, model.into()));
+        let gpus = devices(Some(&snapshot), "gpu");
+        assert_eq!(gpus[0].title, model);
+        assert_eq!(gpus[1].title, reported);
+        assert_eq!(gpus[0].key, saved[0]);
+        assert_eq!(gpus[1].key, saved[1]);
+        assert_ne!(saved[0], saved[1]);
     }
 
     #[test]
