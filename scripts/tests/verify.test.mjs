@@ -106,6 +106,13 @@ test("vendored GPUI is checked through Argus and the step files that cover it", 
   assert(find(result, "step files").args.includes("table-rows"));
 });
 
+test("changes to cross-page navigation check both settings links", () => {
+  for (const path of ["frontend.rs", "frontend/backend.rs", "frontend/pages.rs", "frontend/pages/section_rail.rs", "frontend/pages/settings/cards.rs", "frontend/pages/settings/mod.rs"]) {
+    const steps = stepFilesFor(`src-gpui/src/${path}`);
+    assert.ok(steps.includes("history-setting-links") && steps.includes("leak-alerts"), path);
+  }
+});
+
 test("a frontend file runs its step files; one no rule names runs localization", () => {
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/star.rs"), ["star-reminder"]);
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/something_new.rs"), ["localization"]);

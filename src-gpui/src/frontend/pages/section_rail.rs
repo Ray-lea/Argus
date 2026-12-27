@@ -287,6 +287,7 @@ impl SectionRail {
         self.current = index;
         self.current_key = None;
         self.filtering = false;
+        self.jump_wait = false;
         self.target = Some(index);
     }
 
@@ -831,11 +832,13 @@ impl Desktop {
             .collect();
         let visible_cards: usize =
             visible.iter().map(|s| s.cards.len()).sum::<usize>() - folded.len();
+        // Use the previous layout for the jump. Only cards still in this
+        // layout will supply fresh bounds after a search or a fold.
         let located = self
             .nav
             .located
             .as_ref()
-            .and_then(|located| located.bounds.get());
+            .and_then(|located| located.bounds.take());
         {
             let state = rail(self);
             if state.last_query != query {

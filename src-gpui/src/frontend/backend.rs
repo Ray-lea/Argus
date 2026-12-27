@@ -1309,6 +1309,7 @@ impl Desktop {
                 self.process.details_hold = None;
                 self.process.treemap_hovered.take();
                 if self.nav.page != page {
+                    self.nav.located = None;
                     // The history page's list is another element than the
                     // other pages': the one left never says the pointer left it.
                     if page == Page::History || self.nav.page == Page::History {

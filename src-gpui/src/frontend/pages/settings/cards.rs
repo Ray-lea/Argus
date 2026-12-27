@@ -31,20 +31,21 @@ impl Desktop {
             .into_any_element()
     }
 
-    /// The outline a card pointed out from elsewhere wears for a moment.
-    pub(super) fn located_tint(&self, id: &str) -> f32 {
+    /// Keep measuring the target after its outline fades, until the
+    /// location expires. Other cards have no outline or measurement.
+    pub(super) fn located_tint(&self, id: &str) -> Option<f32> {
         self.nav
             .located
             .as_ref()
             .filter(|located| located.item == id)
             .map(|located| 1. - theme::ease_out((located.at.elapsed().as_secs_f32() / 1.8).min(1.)))
-            .unwrap_or(0.)
     }
 
     /// A located card's border and fill: eased
     /// from the accent and from 12 % accent back to the card's own.
-    pub(super) fn located_colors(&self, tint: f32) -> (Hsla, Hsla) {
+    pub(super) fn located_colors(&self, tint: Option<f32>) -> (Hsla, Hsla) {
         let p = self.nav.palette;
+        let tint = tint.unwrap_or_default();
         if tint <= 0. {
             return (p.stroke, p.layer);
         }
@@ -67,10 +68,11 @@ impl Desktop {
     /// keyframe's `box-shadow: 0 0 0 1px`), fading with it. Absolute inside
     /// the card: a GPUI shadow would tint the translucent card under it.
     /// It notes where the card is, for the page to scroll to.
-    pub(super) fn located_ring(&self, tint: f32) -> Option<AnyElement> {
+    pub(super) fn located_ring(&self, tint: Option<f32>) -> Option<AnyElement> {
+        let tint = tint?;
         let bounds = self.nav.located.as_ref()?.bounds.clone();
         let scroll = self.located_scroll().clone();
-        (tint > 0.).then(|| {
+        Some(
             div()
                 .absolute()
                 .top(px(-2.))
@@ -88,8 +90,8 @@ impl Desktop {
                     .absolute()
                     .inset_0(),
                 )
-                .into_any_element()
-        })
+                .into_any_element(),
+        )
     }
 
     /// A card's failure as the card shows it (in its own color, set by the
