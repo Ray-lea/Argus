@@ -8,8 +8,7 @@ import parseJsonc from "markdownlint-cli2/parsers/jsonc";
 import { anchorsOf, decodeFragment, headingText, headings } from "../lib/docs-lint/anchors.mjs";
 import { autocorrectSupported, maskFences, unmask } from "../lib/docs-lint/autocorrect.mjs";
 import { clearListings, existence, globToRegExp } from "../lib/docs-lint/paths.mjs";
-import { maskCode } from "../lib/docs-lint/mask-code.mjs";
-import { checkReferences, findReferences } from "../lib/docs-lint/references.mjs";
+import { checkReferences, findReferences, maskCode } from "../lib/docs-lint/references.mjs";
 import rules from "../lib/docs-lint/rules.mjs";
 import { AUTOCORRECT, EXCLUDED, PAGES, PAGES_EN, PUBLIC, isAutocorrectTarget, isMarkdownlintTarget, targets } from "../lib/docs-lint/scope.mjs";
 import { sentences } from "../lib/docs-lint/tokens.mjs";
@@ -281,6 +280,20 @@ test("a multiline tag cannot cross a blank line", () => {
   assert.deepEqual([...anchorsOf('Use <span title="\n\n<a id=real></a>\n\n">.')], ["real"]);
   assert.deepEqual([...anchorsOf("Use <a\r\nid=first>\r\n \t\r\n<a id=second>.")], ["first", "second"]);
   assert.deepEqual([...anchorsOf('Use <span title="\r\n \t\r\n`<a id=example>` <a id=real>">.')], ["real"]);
+});
+
+test("short comments and backticks inside raw HTML leave following anchors visible", () => {
+  for (const token of ["<!-->", "<!--->"]) {
+    assert.deepEqual([...anchorsOf(`Use ${token} <a id=real></a> -->.`)], ["real"]);
+  }
+  for (const token of ["<?x ` ?>", "<!X `>", "<![CDATA[`]]>"]) {
+    assert.deepEqual([...anchorsOf(`Use ${token} <a id=real></a> \`.`)], ["real"]);
+  }
+});
+
+test("an unfinished tag cannot hide an anchor in the next block", () => {
+  assert.deepEqual([...anchorsOf('Use <span title="\n# Heading\n<a name=y>\n">.')], ["heading", "y"]);
+  assert.deepEqual([...anchorsOf('Use <span title="\n> <a name=y>\n">.')], ["y"]);
 });
 
 test("named anchors inside a code fence with an info string on a fence-like line are ignored", () => {

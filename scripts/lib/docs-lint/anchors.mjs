@@ -3,8 +3,11 @@
 // unique with -1, -2 in page order, and the names of <a id> and <a name>.
 // Headings are found line by line, outside fenced code.
 import { readFileSync, statSync } from "node:fs";
+import { createRequire } from "node:module";
 import GithubSlugger from "github-slugger";
-import { ATTRIBUTE, maskCode } from "./mask-code.mjs";
+
+const require = createRequire(new URL("../../../website/package.json", import.meta.url));
+let renderer;
 
 const ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
 
@@ -86,13 +89,16 @@ export function headings(markdown) {
 export function anchorsOf(markdown) {
   const anchors = new Set(headings(markdown).map((heading) => heading.anchor));
   if (!/<a\s/i.test(markdown)) return anchors;
-  maskCode(markdown, (tag) => {
-    if (!/^<a\s/i.test(tag)) return;
-    for (const [, key, double, single, bare] of tag.matchAll(ATTRIBUTE)) {
-      const value = double ?? single ?? bare;
-      if (value !== undefined && /^(?:id|name)$/i.test(key)) anchors.add(value);
+  renderer ??= require("markdown-it")({ html: true });
+  const { parseFragment } = require("parse5");
+  // Read actual links after Markdown has separated raw HTML from code and comments.
+  function visit(node) {
+    if (node.tagName === "a") {
+      for (const { name, value } of node.attrs) if (name === "id" || name === "name") anchors.add(value);
     }
-  });
+    for (const child of node.childNodes ?? []) visit(child);
+  }
+  visit(parseFragment(renderer.render(markdown)));
   return anchors;
 }
 
