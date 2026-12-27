@@ -3648,7 +3648,7 @@ impl Interactivity {
                     // and a page is the part of the scroller in view.
                     let notch = !event.delta.precise() && event.touch_phase == TouchPhase::Moved;
                     let mut delta = if notch {
-                        event.delta.pixel_delta_in(
+                        event.pixel_delta_in(
                             px(smooth_scroll::PIXELS_PER_LINE),
                             hitbox.bounds.intersect(&hitbox.content_mask.bounds).size,
                             window.scale_factor(),
