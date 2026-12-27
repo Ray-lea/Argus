@@ -603,10 +603,34 @@ impl HistoryRecorder {
         file.marker(1, ts, boot, awake)?;
         self.opened_at = Some(ts);
         // A same-day reopen after a write failure also starts a new run in the index.
-        if let Some((prev, _)) = &mut self.live.previous
+        if let Some((prev, version)) = &mut self.live.previous
             && prev.ts.div_euclid(DAY_MS) == day
         {
             prev.stop = 1;
+            // Backoff may have let the new frame publish a gap before the
+            // start marker was written. Reopen can happen mid-frame or as
+            // the frame is taken out of self.window for its first write.
+            let (start, awake) = if self.window.samples > 0 {
+                (self.window.start, self.window.awake)
+            } else {
+                (ts, awake)
+            };
+            if let Some(cached) = self.live.gaps.back_mut()
+                && cached.to == start
+            {
+                let first = Stamp {
+                    ts: start,
+                    span: FRAME_MS,
+                    boot,
+                    awake,
+                    stop: 0,
+                };
+                if let Some(revised) = gap((*prev, *version), first)
+                    && revised.from == cached.from
+                {
+                    *cached = revised;
+                }
+            }
         }
         self.file = Some(file);
         self.live.open_day = Some(day);
@@ -1082,6 +1106,36 @@ mod tests {
             }
         }
         fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn reopening_after_backoff_updates_the_live_gap_before_its_frame_expires() {
+        let base = 20_737 * DAY_MS;
+        for next in [91_000, 95_000] {
+            let dir = temp_dir("retry-gap");
+            let mut rec = HistoryRecorder::new(dir.clone());
+            rec.boot = Some(42);
+            let emit = |rec: &mut HistoryRecorder, dt| {
+                rec.record_with_clock(&snapshot(base + dt, 1., vec![]), || 100_000 + dt);
+            };
+            emit(&mut rec, 0);
+            emit(&mut rec, 5_000);
+            rec.day_write_failed(&io::Error::other("injected write failure"), 20_737);
+            rec.retry_after = Some(Instant::now() + Duration::from_secs(60));
+            emit(&mut rec, 90_000);
+            assert_eq!(rec.live.gaps.back().unwrap().reason, "unknown");
+            rec.retry_after = None;
+            // Reopen either in the same frame or on its next flush.
+            emit(&mut rec, next);
+            let read = || series(&dir, base, base + next, 1000, base, &["cpu".into()]).gaps;
+            let live = read();
+            drop(rec);
+            let saved = read();
+            assert_eq!(saved.len(), 1);
+            assert_eq!(saved[0].reason, "notRunning");
+            assert_eq!(live, saved, "next={next}");
+            fs::remove_dir_all(dir).unwrap();
+        }
     }
 
     #[test]
