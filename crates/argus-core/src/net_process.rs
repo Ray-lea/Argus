@@ -571,6 +571,15 @@ impl LossWatch {
         }
     }
 
+    fn check_with_pending(&mut self, lost: (u32, u32), pending: &Totals) -> bool {
+        // ControlTraceW can take long enough for the consumer to publish
+        // transfers after the last drain. Leave them for the next sample.
+        if self.empty_intervals > 0 && !self.received {
+            self.observe(&pending.lock().unwrap());
+        }
+        self.check(lost)
+    }
+
     fn check(&mut self, lost: (u32, u32)) -> bool {
         let grew = lost.0 > self.lost.0 || lost.1 > self.lost.1;
         if grew && !self.received {
@@ -801,7 +810,7 @@ impl NetworkTracker {
         }
         let properties = unsafe { &*properties.as_mut() };
         let lost = (properties.EventsLost, properties.RealTimeBuffersLost);
-        if self.loss.check(lost) {
+        if self.loss.check_with_pending(lost, &self.totals) {
             crate::diagnostics::warn(
                 "network ETW event loss",
                 format!(
@@ -1005,6 +1014,22 @@ mod tests {
             received,
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn transfers_arriving_during_the_health_query_prevent_a_false_restart() {
+        let mut health = LossWatch::default();
+        let pending = Totals::default();
+        assert!(health.check_with_pending((1, 0), &pending));
+        pending.lock().unwrap().insert(42, moved(123, 0));
+        assert!(health.check_with_pending((2, 0), &pending));
+        assert!(!health.stalled());
+        assert_eq!(pending.lock().unwrap().remove(&42), Some(moved(123, 0)));
+        assert!(health.check_with_pending((3, 0), &pending));
+        assert!(!health.stalled());
+        pending.lock().unwrap().insert(42, NetworkBytes::default());
+        assert!(health.check_with_pending((4, 0), &pending));
+        assert!(health.stalled());
     }
 
     #[test]
