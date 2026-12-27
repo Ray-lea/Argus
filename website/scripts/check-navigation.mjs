@@ -42,7 +42,43 @@ async function clean(page, where) {
   assert.deepEqual(page.consoleErrors, [], where + ": console errors");
 }
 
+// Start the shared profile with no preference. A second external visit must
+// stay on its requested page even before the visitor chooses a language.
+async function checkLanguageEntry() {
+  const page = await browser.newPage({ width: 1280, height: 850, reducedMotion: true });
+  try {
+    await page.send("Page.addScriptToEvaluateOnNewDocument", {
+      source: violations + 'Object.defineProperty(navigator,"languages",{value:["ja-JP","en-US"]});',
+    });
+    await page.goto(base + "/download/?from=readme#details");
+    await page.waitFor(() => location.pathname === "/ja/download/" && document.querySelector(".lang-current")?.lang === "ja-JP");
+    assert.equal(await page.eval(() => location.search + location.hash), "?from=readme#details");
+    assert.equal(await page.eval(() => localStorage.getItem("argus-language")), null);
+    await clean(page, "first language match");
+    await page.screenshot(join(output, "language-first.jpg"));
+    await page.goto(base + "/");
+    await page.waitFor(() => location.pathname === "/" && document.querySelector(".lang-current")?.lang === "zh-CN");
+    await page.goto(base + "/ja/?from=readme#faq");
+    await page.waitFor(() => Object.keys(document.querySelector(".lang-trigger") ?? {}).some(key => key.startsWith("__reactFiber")));
+    await page.eval(() => document.querySelector(".lang-trigger").click());
+    await page.waitFor(() => !!document.querySelector('.language-option[data-language="zh"]'));
+    await page.eval(() => document.querySelector('.language-option[data-language="zh"]').click());
+    await page.waitFor(() => location.pathname === "/" && location.hash === "#faq" && document.querySelector(".lang-current")?.lang === "zh-CN");
+    assert.equal(await page.eval(() => location.search), "?from=readme");
+    assert.equal(await page.eval(() => localStorage.getItem("argus-language")), "zh");
+    await clean(page, "manual switch back to Chinese");
+    await page.goto(base + "/");
+    await page.waitFor(() => location.pathname === "/" && document.querySelector(".lang-current")?.lang === "zh-CN");
+    await page.screenshot(join(output, "language-manual.jpg"));
+    await clean(page, "saved Chinese choice");
+    await page.eval(() => localStorage.removeItem("argus-language"));
+  } finally {
+    await page.close();
+  }
+}
+
 try {
+  await checkLanguageEntry();
   await checkDemoMotion(browser, base);
   await checkTourHandOver(browser, base);
   results.push({ performanceCompact: await checkPerformanceCompact(browser, base, output) });
