@@ -1,8 +1,7 @@
 // Each miss must reserve capacity before any R2 read (including HEAD and cache fill).
-// 32 UTC dates at this rate leave more than four million reads of headroom.
-export const dailyReads = 180_000;
-
-export async function reserveReads(db, units) {
+export async function reserveReads(db, units, dailyReads) {
+  if (!Number.isSafeInteger(dailyReads) || !Number.isSafeInteger(units) || units < 1 || units > dailyReads)
+    return false;
   try {
     const row = await db
       .prepare(
@@ -19,9 +18,9 @@ export async function reserveReads(db, units) {
   }
 }
 
-export async function nearLimit(db) {
+export async function nearLimit(db, { dailyReads, warningPercent }) {
   const row = await db.prepare("SELECT used FROM r2_reads WHERE day = date('now')").first();
-  return (row?.used ?? 0) >= dailyReads * 0.8;
+  return (row?.used ?? 0) * 100 >= dailyReads * warningPercent;
 }
 
 // Cloudflare supplies this header. Never persist addresses or use a caller-selected key.

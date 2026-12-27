@@ -127,7 +127,7 @@ pnpm dlx wrangler@4.156.2 deploy --dry-run --config website/cloudflare/site.json
 
 部署令牌还需具备新 Worker 的编辑权限、专用桶的写入权限、D1 建表权限以及绑定所需权限。配置完成后将仓库变量 `ARGUS_EDGE_ENABLED` 设为 `true`。关闭此变量并重新部署可恢复静态下载和构建时统计，独立的 API Worker 须另行停用定时触发器。
 
-新配置由 `website/cloudflare/edge.json` 和构建产物生成，保存在 `target/official-web/edge/`。试打包使用本地占位 ID。完成官网构建后，在仓库根目录运行以下命令。
+启用边缘服务前，在 GitHub 仓库的 **Settings → Secrets and variables → Actions → Secrets** 中设置 `ARGUS_EDGE_POLICY`。配置字段见[访问限制和 R2 预算](#访问限制和-r2-预算)。试打包使用本地占位 ID 和测试参数，将配置保存在 `target/official-web/edge/`。完成官网构建后，在仓库根目录运行以下命令。
 
 ```powershell
 $env:WRANGLER = 'wrangler@4.156.2'
@@ -147,7 +147,7 @@ pnpm dlx wrangler@4.156.2 dev --local --config target/official-web/edge/api.json
 
 ### 巡检和计数
 
-统计 Worker 每五分钟检查官网、文档、四份更新清单、GitHub 通道、各语言说明、当前程序文件和缓存策略。连续两次失败时发送一次邮件，恢复后再通知一次。夜间工作流另从 GitHub 运行 `node website/scripts/monitor.mjs --nightly`，从外部核对生产服务，发现巡检结果超过 20 分钟未更新时报告失败。
+统计 Worker 每五分钟检查官网、文档、四份更新清单、GitHub 通道、各语言说明、当前程序文件和缓存策略。连续失败次数达到配置值时发送一次邮件，恢复后再通知一次。夜间工作流另从 GitHub 运行 `node website/scripts/monitor.mjs --nightly`，从外部核对生产服务，巡检结果过期时报告失败。
 
 星标和复刻数每五分钟刷新，GitHub 发行下载数每十五分钟刷新。D1 按文件累计镜像开始返回整包的 GET 请求，每小时汇总。HEAD、分段请求和发布校验不计入整包请求。此数值与 GitHub 下载数分开显示，下载中途取消仍计一次。统计接口从 KV 读取快照，上游故障时沿用上次成功的数字。
 
@@ -161,11 +161,22 @@ pnpm dlx wrangler@4.156.2 dev --local --config target/official-web/edge/api.json
 
 ### 访问限制和 R2 预算
 
-下载服务和统计接口分别按来源 IP 在各 Cloudflare 节点限速，IPv6 按 /64 合并。每分钟下载服务允许 120 次请求，其中整包和超过 8 MiB 的分段共允许 24 次。统计接口每分钟允许 30 次。超限返回 429，60 秒后重试。地址仅用于限速，不写入下载计数表。
+生产参数统一保存在 GitHub Actions 仓库 Secret `ARGUS_EDGE_POLICY`，值为一个 JSON 对象。所有字段都使用正整数，名称和范围由 [policy.mjs](../../website/workers/policy.mjs) 校验。缺项、未知字段、越界或大文件限速高于下载总限速时停止发布。
 
-下载服务先查边缘缓存。需要访问 R2 时，D1 按 UTC 日期原子预留读取次数，HEAD 和单段请求各预留一次，整包回源和填充缓存合计预留两次。每日上限 18 万次，达到 80% 后纳入巡检告警。额度用尽或预算查询失败时，未命中缓存的请求临时跳转到同版本的 GitHub 文件。
+| 字段 | 用途 |
+| --- | --- |
+| `downloadPerMinute`、`largePerMinute`、`apiPerMinute` | 分别限制下载总请求、整包与大分段请求、统计接口请求 |
+| `largeBytes` | 超过该字节数的单段请求计入大文件限速 |
+| `dailyReads`、`storageBytes` | 下载服务每日回源预留次数、上传前的桶容量上限（字节） |
+| `warningPercent`、`alertFailures`、`staleMinutes` | 回源预警百分比、邮件告警的连续失败次数、夜间检查允许的巡检结果时长（分钟） |
 
-专用桶使用 Standard 存储，关闭公开域名。发布前按桶内现有对象和待上传文件合计大小，超过 5 GB 或清单不完整时停止上传。预算覆盖本项目的下载回源与发布存储，账户其他资源和运维操作单独核对。
+修改后从 `main` 重新运行官网发布工作流。部署时生成限速绑定，容量上限用于上传前的检查，两个 Worker 分别以加密 Secret `EDGE_LIMITS` 接收所需字段。临时部署文件在操作结束后清理。夜间检查直接读取仓库 Secret，本地未设置时使用测试参数。不要把生产值写入公开文件或执行日志。
+
+下载服务和统计接口按来源 IP 在各 Cloudflare 节点限速，IPv6 按 /64 合并。超限返回 429，60 秒后重试。地址仅用于限速，不写入下载计数表。
+
+下载服务先查边缘缓存。需要访问 R2 时，D1 按 UTC 日期原子预留读取次数，HEAD 和单段请求各预留一次，整包回源和填充缓存合计预留两次。达到预警比例后纳入巡检告警。额度用尽、配置无效或预算查询失败时，未命中缓存的请求临时跳转到同版本的 GitHub 文件。
+
+专用桶使用 Standard 存储，关闭公开域名。发布前按桶内现有对象和待上传文件合计大小，超过容量预算或清单不完整时停止上传。预算覆盖本项目的下载回源与发布存储，账户其他资源和运维操作单独核对。
 
 ### 部署工作流
 

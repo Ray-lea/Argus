@@ -1,6 +1,7 @@
 import { prunePackages, site } from "./catalog.mjs";
 import { inspectSite, readBounded } from "./probe.mjs";
 import { nearLimit, throttle } from "./limits.mjs";
+import { parsePolicy } from "./policy.mjs";
 
 const repo = "https://api.github.com/repos/Ray-lea/Argus";
 const number = (n) => {
@@ -162,10 +163,10 @@ export async function refresh(env, previous, now, request = fetch, quota) {
 }
 
 // Never mark a notification as sent until the mail binding acknowledges it.
-export async function transition(previous, issues, send) {
+export async function transition(previous, issues, alertFailures, send) {
   const failures = issues.length ? (previous?.failures ?? 0) + 1 : 0;
   let notified = previous?.notified ?? false;
-  if (failures >= 2 && !notified) {
+  if (failures >= alertFailures && !notified) {
     await send("Argus website check failed", issues.join("\n"));
     notified = true;
   } else if (!failures && notified) {
@@ -203,8 +204,10 @@ export async function scheduled(event, env, request = fetch) {
     }
   }
   issues.push(...failures);
+  const policy = parsePolicy(env.EDGE_LIMITS, "api");
   try {
-    if (await nearLimit(env.COUNTS)) issues.push("R2 daily read budget at 80% or higher");
+    if (!policy) issues.push("Invalid edge policy");
+    else if (await nearLimit(env.COUNTS, policy)) issues.push("R2 daily read warning threshold reached");
   } catch {
     issues.push("R2 read budget unavailable");
   }
@@ -214,7 +217,7 @@ export async function scheduled(event, env, request = fetch) {
   } catch {
     issues.push("API snapshot");
   }
-  const alert = await transition(prev, issues, async (subject, text) => {
+  const alert = await transition(prev, issues, policy?.alertFailures ?? 1, async (subject, text) => {
     if (!env.ALERT_TO) throw Error("Missing mail destination");
     const safe = text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
     await env.MAIL.send({

@@ -6,6 +6,8 @@ on:
     secrets:
       CLOUDFLARE_API_TOKEN:
         required: true
+      ARGUS_EDGE_POLICY:
+        required: false
 
 permissions:
   contents: read
@@ -58,6 +60,11 @@ jobs:
         with:
           version: 12.30.1
       - run: pnpm install --frozen-lockfile
+      - name: Validate private edge policy
+        if: env.ARGUS_EDGE_ENABLED == 'true'
+        env:
+          ARGUS_EDGE_POLICY: ${{ secrets.ARGUS_EDGE_POLICY }}
+        run: node --input-type=module -e "import { deploymentPolicy } from './website/scripts/edge.mjs'; deploymentPolicy();"
       - run: node --test scripts/tests/website-deploy.test.mjs scripts/tests/website-edge.test.mjs
       - run: pnpm site:build
         env:
@@ -75,9 +82,9 @@ jobs:
       - name: Publish download mirror
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-        run: |
-          node website/scripts/deploy.mjs downloads
-          node website/scripts/verify.mjs downloads
+          ARGUS_EDGE_POLICY: ${{ env.ARGUS_EDGE_ENABLED == 'true' && secrets.ARGUS_EDGE_POLICY || '' }}
+        run: node website/scripts/deploy.mjs downloads
+      - run: node website/scripts/verify.mjs downloads
       - name: Publish update manifests
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -88,9 +95,10 @@ jobs:
         if: env.ARGUS_EDGE_ENABLED == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-        run: |
-          node website/scripts/deploy.mjs api
-          node website/scripts/verify.mjs api
+          ARGUS_EDGE_POLICY: ${{ secrets.ARGUS_EDGE_POLICY }}
+        run: node website/scripts/deploy.mjs api
+      - run: node website/scripts/verify.mjs api
+        if: env.ARGUS_EDGE_ENABLED == 'true'
       - name: Publish website
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
