@@ -1,5 +1,6 @@
 //! Combines system and process sampling into one snapshot.
 
+mod hidden_apps;
 #[cfg(windows)]
 mod window_icons;
 
@@ -60,8 +61,7 @@ pub trait ProcessSource {
     fn window_scan(&self) -> crate::app_windows::WindowScan {
         crate::app_windows::WindowScan {
             taskbar: self.taskbar_windows(),
-            detaching_pids: HashSet::new(),
-            console_hosts: HashMap::new(),
+            ..Default::default()
         }
     }
     /// Raw creation time, whether the PID is held open, and the first
@@ -675,24 +675,35 @@ where
             });
         }
         let apps: HashSet<u32> = windows.iter().map(|w| w.pid).collect();
-        let mut host_lookup: HashMap<u32, (crate::identity::ProcessBirthMs, u32, bool)> =
+        let mut host_lookup: HashMap<u32, (crate::identity::ProcessBirthMs, u32, usize)> =
             HashMap::new();
-        if !scan.console_hosts.is_empty() || !self.console_hosts.is_empty() {
+        if !scan.console_hosts.is_empty()
+            || !self.console_hosts.is_empty()
+            || !scan.hidden_app_pids.is_empty()
+        {
             host_lookup.reserve(processes.len());
-            for p in &processes {
+            for (i, p) in processes.iter().enumerate() {
                 if p.pid == 0 || p.pid == 4 {
                     continue;
                 }
+                let entry = (p.create_time, p.session_id, i);
                 host_lookup
                     .entry(p.pid)
                     .and_modify(|prev| {
-                        if prev.2 && !p.stale {
-                            *prev = (p.create_time, p.session_id, p.stale);
+                        if processes[prev.2].stale && !p.stale {
+                            *prev = entry;
                         }
                     })
-                    .or_insert((p.create_time, p.session_id, p.stale));
+                    .or_insert(entry);
             }
         }
+        let mut hidden = scan.hidden_app_pids;
+        let find = |pid: &u32| host_lookup.get(pid).map(|entry| &processes[entry.2]);
+        hidden.retain(|pid| {
+            find(pid).is_some_and(|p| {
+                find(&p.ppid).is_some_and(|parent| hidden_apps::independent(p, parent))
+            })
+        });
         let mut live_windowed =
             HashSet::with_capacity(self.had_app_windows.len().min(processes.len()));
         let mut live_console_hosts =
@@ -760,7 +771,10 @@ where
                 }
                 _ => false,
             };
-            p.window_detached = sticky || scan.detaching_pids.contains(&p.pid);
+            // A hidden window alone never becomes sticky or overrides a terminal host.
+            p.window_detached = sticky
+                || scan.visible_pids.contains(&p.pid)
+                || (!p.stale && p.console_host_pid.is_none() && hidden.contains(&p.pid));
         }
         self.had_app_windows
             .retain(|key| live_windowed.contains(key));
@@ -1267,7 +1281,8 @@ mod tests {
         extra: crate::ExtraCounters,
         rows: Vec<ProcessRow>,
         windows: Vec<TaskbarWindow>,
-        detaching_pids: HashSet<u32>,
+        visible_pids: HashSet<u32>,
+        hidden_app_pids: HashSet<u32>,
         console_hosts: HashMap<u32, u32>,
         first_seen: Instant,
         /// By PID, the instance listed before the sample and whether it is
@@ -1302,7 +1317,8 @@ mod tests {
         fn window_scan(&self) -> crate::app_windows::WindowScan {
             crate::app_windows::WindowScan {
                 taskbar: self.windows.clone(),
-                detaching_pids: self.detaching_pids.clone(),
+                visible_pids: self.visible_pids.clone(),
+                hidden_app_pids: self.hidden_app_pids.clone(),
                 console_hosts: self.console_hosts.clone(),
             }
         }
@@ -1427,7 +1443,8 @@ mod tests {
                     hung_since: None,
                 },
             ],
-            detaching_pids: HashSet::new(),
+            visible_pids: HashSet::new(),
+            hidden_app_pids: HashSet::new(),
             console_hosts: HashMap::new(),
             first_seen: started,
             instances: HashMap::from([(100, (ProcessBirthMs::KERNEL_BOOT, false))]),
@@ -1543,9 +1560,8 @@ mod tests {
         let mut collector = fake_collector(started);
         collector.processes.rows[0].create_time = ProcessBirthMs(1_000);
         collector.processes.rows[1].create_time = ProcessBirthMs(2_000);
-        // PID 200 has only a non-taskbar helper window (e.g. tray app or a
-        // hidden app window).
-        collector.processes.detaching_pids.insert(200);
+        // PID 200 has only a non-taskbar visible helper window (e.g. tray app).
+        collector.processes.visible_pids.insert(200);
 
         let first = collector.sample();
         let app = first.processes.iter().find(|p| p.pid == 100).unwrap();
@@ -1554,9 +1570,9 @@ mod tests {
         assert!(!tray.app_window && tray.window_detached);
 
         // PID 100 minimizes to tray (loses taskbar window): stays sticky detached.
-        // PID 200 closes its helper window: no longer detached.
+        // PID 200 closes its visible helper window: no longer detached.
         collector.processes.windows.clear();
-        collector.processes.detaching_pids.clear();
+        collector.processes.visible_pids.clear();
         let second = collector.sample();
         let app = second.processes.iter().find(|p| p.pid == 100).unwrap();
         let tray = second.processes.iter().find(|p| p.pid == 200).unwrap();
@@ -1568,6 +1584,37 @@ mod tests {
         let third = collector.sample();
         let reused = third.processes.iter().find(|p| p.pid == 100).unwrap();
         assert!(!reused.app_window && !reused.window_detached);
+    }
+
+    #[test]
+    fn only_independent_hidden_apps_detach_and_only_while_the_window_exists() {
+        let mut collector = fake_collector(Instant::now());
+        let source = &mut collector.processes;
+        source.windows.clear();
+        source.rows[0].create_time = ProcessBirthMs(100);
+        source.rows[0].path = Some("C:/Contoso/Launcher/app.exe".into());
+        source.rows[0].company = Some("Contoso".into());
+        source.rows[1].create_time = ProcessBirthMs(200);
+        source.rows[1].ppid = 100;
+        source.rows[1].path = Some("C:/Fabrikam/Tray/bg.exe".into());
+        source.hidden_app_pids.insert(200);
+
+        assert!(!collector.sample().processes[1].window_detached);
+        collector.processes.rows[1].company = Some("Fabrikam".into());
+        let sample = collector.sample();
+        let app = &sample.processes[1];
+        assert!(app.window_detached && !app.in_apps());
+        assert!(!sample.processes[0].window_detached);
+        collector.processes.hidden_app_pids.clear();
+        assert!(!collector.sample().processes[1].window_detached);
+        collector.processes.hidden_app_pids.insert(200);
+        collector.processes.rows[1].web_view = Some(Default::default());
+        assert!(!collector.sample().processes[1].window_detached);
+        collector.processes.rows[1].web_view = None;
+        collector.processes.console_hosts.insert(200, 100);
+        let terminal = collector.sample();
+        assert_eq!(terminal.processes[1].console_host_pid, Some(100));
+        assert!(!terminal.processes[1].window_detached);
     }
 
     #[test]
@@ -1682,7 +1729,8 @@ mod tests {
             extra: crate::ExtraCounters::Off,
             rows: Vec::new(),
             windows: Vec::new(),
-            detaching_pids: HashSet::new(),
+            visible_pids: HashSet::new(),
+            hidden_app_pids: HashSet::new(),
             console_hosts: HashMap::new(),
             first_seen: Instant::now(),
             instances: HashMap::new(),
