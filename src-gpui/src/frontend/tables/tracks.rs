@@ -163,6 +163,7 @@ impl NativeTable {
         self.cell_values
             .configure(&rows, page, bits, leaks, marks, cx);
         if rows_changed || self.page != page {
+            self.group_view.app_widths = None;
             self.group_view.groups = Rc::new(if page == Page::Processes {
                 groups::groups(&rows)
             } else {
@@ -236,6 +237,7 @@ impl NativeTable {
         // them anew.
         if restyled {
             self.auto_widths.reset();
+            self.group_view.app_widths = None;
             self.fitted.clear();
         }
         self.language = language;
@@ -750,7 +752,7 @@ impl Desktop {
                 .iter()
                 .filter_map(|field| {
                     let total = delegate.totals.get(field.key)?;
-                    Some((field.key.to_string(), json!(total.text)))
+                    Some((field.key.to_string(), json!(total.full_text())))
                 })
                 .collect::<serde_json::Map<_, _>>()
         });

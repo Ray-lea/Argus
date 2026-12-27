@@ -82,17 +82,17 @@ impl Desktop {
     pub(in crate::frontend) fn rebuild_rows_prepared(
         &mut self,
         hold: bool,
-        prepared: Option<Vec<Row>>,
+        prepared: Option<model::ProcessListing>,
         cx: &mut Context<Self>,
     ) {
         let started = Instant::now();
         self.process.rows_deferred = false;
-        let mut rows = if let Some(rows) = prepared {
-            rows
-        } else if self.nav.page == Page::Processes {
-            if let Some(snapshot) = self.snapshot.as_ref() {
+        let mut rows = if self.nav.page == Page::Processes {
+            let listing = if let Some(listing) = prepared {
+                listing
+            } else if let Some(snapshot) = self.snapshot.as_ref() {
                 let users = self.user_groups();
-                model::process_rows(
+                model::process_listing(
                     snapshot,
                     model::ProcessOptions {
                         mode: self.process.view,
@@ -112,8 +112,10 @@ impl Desktop {
                     },
                 )
             } else {
-                Vec::new()
-            }
+                model::ProcessListing::default()
+            };
+            self.process.app_counts = listing.app_counts;
+            listing.rows
         } else {
             let page = self.nav.page;
             let spec = self.list_spec(page);

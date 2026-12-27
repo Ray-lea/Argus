@@ -601,6 +601,21 @@ impl TableDelegate for NativeTable {
                     .tooltip(move |window, cx| widgets::tooltip(tip.clone(), window, cx))
             });
             let room = theme::font(15.) * FIGURES_ROOM;
+            let entries = total.entries.as_ref().and_then(|entries| {
+                let width = self.columns.get(index)?.width;
+                let reserved = CELL_PADDING * 2.
+                    + if app.process.searching() { 17. } else { 0. }
+                    + if alerts > 0 { 56. } else { 0. };
+                let needed = self
+                    .auto_widths
+                    .app_header_width(&total, window.text_system(), cx);
+                (f32::from(width) >= needed + reserved).then(|| {
+                    div()
+                        .text_size(theme::font(12.))
+                        .text_color(p.muted)
+                        .child(format!("· {entries}"))
+                })
+            });
             cell = cell.child(
                 div()
                     .flex()
@@ -629,6 +644,7 @@ impl TableDelegate for NativeTable {
                         )
                     })
                     .child(raised_brackets(total.text, theme::font(15.)))
+                    .children(entries)
                     .children(leak_mark),
             );
         }
@@ -708,9 +724,24 @@ impl TableDelegate for NativeTable {
                 } else {
                     format!("processes.column.{key}.title")
                 });
+                let app_total = self
+                    .totals
+                    .get(field.key)
+                    .filter(|t| t.entries.is_some())
+                    .map(|t| (self.owner.clone(), t.full_text()));
                 // Wrapped like the cells' tips: some descriptions run to a few sentences.
                 button.tooltip(move |window, cx| {
-                    widgets::wrapping_tooltip(title.clone().into(), px(420.), window, cx)
+                    let text = match &app_total {
+                        Some((owner, total)) => {
+                            let counts = owner.upgrade().map_or_else(
+                                || total.clone(),
+                                |app| app.read(cx).with_hidden_processes(total.clone()),
+                            );
+                            format!("{counts}\n{title}")
+                        }
+                        None => title.clone(),
+                    };
+                    widgets::wrapping_tooltip(text.into(), px(420.), window, cx)
                 })
             })
             .child(cell.child(label))

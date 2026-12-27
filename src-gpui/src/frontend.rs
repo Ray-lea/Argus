@@ -626,6 +626,7 @@ impl Desktop {
                 sections,
                 user_folds,
                 rows: Arc::new(vec![]),
+                app_counts: Default::default(),
                 rows_epoch: 0,
                 rows_deferred: false,
                 width_rows: None,

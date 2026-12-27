@@ -416,7 +416,15 @@
   "section": {
     "apps": "التطبيقات",
     "background": "عمليات الخلفية",
-    "windows": "عمليات Windows"
+    "windows": "عمليات Windows",
+    "entries": {
+      "zero": "لا عناصر",
+      "one": "عنصر واحد",
+      "two": "عنصران",
+      "few": "{count} عناصر",
+      "many": "{count} عنصرًا",
+      "other": "{count} عنصر"
+    }
   },
   "user": {
     "system": "النظام",

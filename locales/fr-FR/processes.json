@@ -407,7 +407,12 @@
   "section": {
     "apps": "Applications",
     "background": "Processus en arrière-plan",
-    "windows": "Processus Windows"
+    "windows": "Processus Windows",
+    "entries": {
+      "one": "{count} élément",
+      "many": "{count} éléments",
+      "other": "{count} éléments"
+    }
   },
   "user": {
     "system": "Système",

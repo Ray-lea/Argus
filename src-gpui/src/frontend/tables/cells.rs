@@ -11,8 +11,8 @@ struct SavedNameLayouts {
 }
 
 /// A name's data-dependent marks, shared by every frame of the same row list.
-/// Page-specific visibility remains in `name_cell`; these facts have no theme
-/// or language dependencies and contain no process-image handles.
+/// Page-specific visibility remains in `name_cell`. App heading counts follow
+/// the rows' language. These facts contain no process-image handles.
 pub(super) struct NameFacts {
     pub key: String,
     pub title: SharedString,
@@ -32,7 +32,7 @@ pub(super) struct NameFacts {
     /// Group membership, and its already formatted count badge.
     pub members: usize,
     pub member_count: SharedString,
-    /// Category count as JSON renders it, including missing/malformed values.
+    /// Category count, with its unit for app headings.
     pub entry_count: SharedString,
     /// The startup item's missing-target badge.
     pub startup_missing: bool,
@@ -63,6 +63,7 @@ impl NameFacts {
             model::RowKind::ConnectionGroup { count, .. } => *count,
             _ => proc_count,
         };
+        let app_counts = row.app_section_counts();
         let primary = row.primary_process();
         let startup = row.startup_info();
         let (key, title, detail, title_layout, detail_layout) = match saved {
@@ -116,11 +117,13 @@ impl NameFacts {
             icon_id: row_icon_id(row, owners),
             members,
             member_count: match members {
+                _ if app_counts.is_some() => totals::processes(members).into(),
                 0 => SharedString::new_static("0"),
                 1 => SharedString::new_static("1"),
                 _ => members.to_string().into(),
             },
             entry_count: match row.entry_count() {
+                Some(c) if app_counts.is_some() => totals::entries(c).into(),
                 None => SharedString::new_static("null"),
                 Some(0) => SharedString::new_static("0"),
                 Some(c) => c.to_string().into(),
@@ -746,8 +749,9 @@ impl NativeTable {
         let owner = self.owner.clone();
         let mut element = self.content_box(field.end);
         if column == 0 {
+            let width = self.columns.first().map_or(self.available, |col| col.width);
             return Content::Element(
-                self.name_cell(row_index, element, window.scale_factor(), cx)
+                self.name_cell(row_index, element, width, window, cx)
                     .into_any_element(),
             );
         }
@@ -1074,7 +1078,7 @@ impl NativeTable {
         &mut self,
         row_index: usize,
         size: Size<Pixels>,
-        scale: f32,
+        window: &Window,
         cx: &mut Context<TableState<Self>>,
     ) -> AnyElement {
         let element = self
@@ -1083,7 +1087,7 @@ impl NativeTable {
             .h(size.height)
             .flex_shrink_0()
             .relative();
-        self.name_cell(row_index, element, scale, cx)
+        self.name_cell(row_index, element, size.width, window, cx)
             .into_any_element()
     }
 
@@ -1395,7 +1399,8 @@ impl NativeTable {
         &mut self,
         row_index: usize,
         element: Plain,
-        scale: f32,
+        width: Pixels,
+        window: &Window,
         cx: &mut Context<TableState<Self>>,
     ) -> Plain {
         self.name_facts(row_index, cx);
@@ -1511,10 +1516,9 @@ impl NativeTable {
                     .text_color(p.muted),
                 );
         }
-        if let Some(section) = &row.section {
+        if row.section.is_some() {
             let locked = app.is_some_and(|desktop| desktop.process.searching());
-            let _ = section;
-            return element
+            let mut heading = element
                 .pl(px(6. + inset))
                 .gap_2()
                 .child(div().when(locked, |d| d.opacity(0.4)).child(fold(
@@ -1541,29 +1545,73 @@ impl NativeTable {
                     .text_size(theme::font(14.))
                     .font_weight(theme::LABEL_WEIGHT)
                     .text_color(p.ink),
-                )
-                .child(
-                    plain()
-                        .flex_shrink_0()
-                        .min_w(px(22.))
-                        .px(px(7.))
-                        .rounded_full()
-                        .bg(tone.opacity(groups::COUNT_TINT))
-                        .text_color(tone.blend(p.ink.opacity(0.22)))
-                        .text_size(theme::font(11.))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .line_height(px(18.))
-                        .flex()
-                        .justify_center()
-                        .child(facts.entry_count.clone()),
-                )
-                .child(plain().flex_1().min_w_0().h(px(1.)).ml_1().bg(
-                    gpui_kit::gpui::linear_gradient(
-                        90.,
-                        gpui_kit::gpui::linear_color_stop(tone.opacity(0.35), 0.),
-                        gpui_kit::gpui::linear_color_stop(tone.opacity(0.), 1.),
-                    ),
-                ));
+                );
+            let badge = plain()
+                .flex_shrink_0()
+                .min_w(px(22.))
+                .px(px(7.))
+                .rounded_full()
+                .bg(tone.opacity(groups::COUNT_TINT))
+                .text_color(tone.blend(p.ink.opacity(0.22)))
+                .text_size(theme::font(11.))
+                .font_weight(FontWeight::SEMIBOLD)
+                .line_height(px(18.))
+                .flex()
+                .justify_center();
+            let line = plain().flex_1().min_w_0().h(px(1.));
+            if let Some(counts) = row.app_section_counts() {
+                let widths = *self.group_view.app_widths.get_or_insert_with(|| {
+                    self.auto_widths.app_heading_widths(
+                        &self.group_view.groups,
+                        &self.rows,
+                        window.text_system(),
+                        cx,
+                    )
+                });
+                let available = f32::from(width) - inset;
+                if available >= widths.full {
+                    heading = heading.child(
+                        plain()
+                            .flex_shrink_0()
+                            .text_size(theme::font(12.))
+                            .text_color(p.muted)
+                            .child(facts.entry_count.clone()),
+                    );
+                } else if near
+                    || self.list.as_ref().is_some_and(|list| {
+                        self.group_view.covers(list, self.stretch.get(), window)
+                    })
+                {
+                    heading = self.hinted(
+                        heading,
+                        row,
+                        "app-counts",
+                        format!(
+                            "{} · {} · {}",
+                            facts.title, facts.entry_count, facts.member_count
+                        ),
+                    );
+                }
+                // Tighten the gaps first, then drop the unit before clipping the name.
+                let count = if available < widths.compact - 16. {
+                    SharedString::from(theme::count(counts.processes as f64))
+                } else {
+                    facts.member_count.clone()
+                };
+                if available < widths.compact {
+                    heading = heading.gap(px(4.));
+                }
+                return heading
+                    .child(line.bg(tone.opacity(0.26)))
+                    .child(badge.child(count));
+            }
+            return heading
+                .child(badge.child(facts.entry_count.clone()))
+                .child(line.ml_1().bg(gpui_kit::gpui::linear_gradient(
+                    90.,
+                    gpui_kit::gpui::linear_color_stop(tone.opacity(0.35), 0.),
+                    gpui_kit::gpui::linear_color_stop(tone.opacity(0.), 1.),
+                )));
         }
         let processes = self.page == Page::Processes;
         // Connections gathered under their programs fold as process groups do.
@@ -1583,7 +1631,7 @@ impl NativeTable {
         }
         if self.page != Page::Services {
             let picture = app.and_then(|desktop| {
-                let pixels = 16. * scale;
+                let pixels = 16. * window.scale_factor();
                 if processes {
                     return Some(desktop.row_picture(row, pixels));
                 }

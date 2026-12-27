@@ -407,7 +407,12 @@
   "section": {
     "apps": "Aplicaciones",
     "background": "Procesos en segundo plano",
-    "windows": "Procesos de Windows"
+    "windows": "Procesos de Windows",
+    "entries": {
+      "one": "{count} elemento",
+      "many": "{count} elementos",
+      "other": "{count} elementos"
+    }
   },
   "user": {
     "system": "Sistema",

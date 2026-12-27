@@ -378,7 +378,8 @@
   "section": {
     "apps": "應用程式",
     "background": "背景處理程序",
-    "windows": "Windows 處理程序"
+    "windows": "Windows 處理程序",
+    "entries": "{count} 項"
   },
   "user": {
     "system": "系統",

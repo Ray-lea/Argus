@@ -395,7 +395,8 @@
   "section": {
     "apps": "应用",
     "background": "后台进程",
-    "windows": "Windows 进程"
+    "windows": "Windows 进程",
+    "entries": "{count} 项"
   },
   "user": {
     "system": "系统",

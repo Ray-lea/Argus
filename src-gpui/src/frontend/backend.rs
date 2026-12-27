@@ -609,7 +609,7 @@ impl Desktop {
                     let start = Instant::now();
                     let rows = options.map(|options| {
                         let users = model::UserGroups::grouping(&snapshot.sessions, options.9);
-                        model::process_rows(
+                        model::process_listing(
                             &snapshot,
                             model::ProcessOptions {
                                 mode: options.0,
@@ -770,7 +770,7 @@ impl Desktop {
         &mut self,
         snapshot: Arc<argus_core::Snapshot>,
         leaks: super::leaks::LeakAnnotations,
-        rows: Option<Vec<Row>>,
+        rows: Option<model::ProcessListing>,
         open: Option<tables::WidthRows>,
         window: &mut Window,
         cx: &mut Context<Self>,

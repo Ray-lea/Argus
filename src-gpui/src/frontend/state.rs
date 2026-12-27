@@ -66,6 +66,7 @@ pub(in crate::frontend) struct ProcessPageState {
     /// Folded user groups of the process list (`collapsedUsers`).
     pub user_folds: HashSet<String>,
     pub rows: Arc<Vec<Row>>,
+    pub app_counts: model::AppCounts,
     pub rows_epoch: u64,
     /// The latest sample arrived while the main process table was hidden.
     pub rows_deferred: bool,

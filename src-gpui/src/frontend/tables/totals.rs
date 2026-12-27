@@ -4,7 +4,25 @@ use super::*;
 #[derive(Clone, Default, PartialEq)]
 pub(super) struct Total {
     pub text: String,
+    pub entries: Option<String>,
     pub missing: bool,
+}
+
+pub(super) fn entries(count: usize) -> String {
+    theme::counted("processes.section.entries", count as u64, &[])
+}
+
+pub(super) fn processes(count: usize) -> String {
+    theme::counted("processes.total", count as u64, &[])
+}
+
+impl Total {
+    pub(super) fn full_text(&self) -> String {
+        match &self.entries {
+            Some(entries) => format!("{} · {entries}", self.text),
+            None => self.text.clone(),
+        }
+    }
 }
 
 impl Desktop {
@@ -22,12 +40,36 @@ impl Desktop {
                 let value = self.column_total(key);
                 let total = Total {
                     missing: value.is_none(),
+                    entries: (key == "name"
+                        && self.process.view == ProcessView::Apps
+                        && self.snapshot.is_some())
+                    .then(|| entries(self.process.app_counts.entries)),
                     text: value.unwrap_or_else(|| label("format.missing")),
                 };
                 (key.clone(), total)
             })
             .collect()
     }
+    /// The apps header keeps the hidden count in its tooltip, since the
+    /// visible count can also reflect a search or the featured filter.
+    pub(super) fn with_hidden_processes(&self, total: String) -> String {
+        let Some(snapshot) = self.snapshot.as_ref() else {
+            return total;
+        };
+        let hidden = self.visibility_rules(Page::Processes).map_or(0, |rules| {
+            snapshot
+                .processes
+                .iter()
+                .filter(|p| rules.hides_process(p))
+                .count()
+        });
+        if hidden == 0 {
+            total
+        } else {
+            tr!("processes.totalHidden", total = total, count = hidden)
+        }
+    }
+
     /// A column without a total stays blank. None means its reading is missing.
     fn column_total(&self, key: &str) -> Option<String> {
         let Some(snapshot) = self.snapshot.as_ref() else {
@@ -37,19 +79,20 @@ impl Desktop {
         let processes = &snapshot.processes;
         Some(match key {
             "name" => {
-                let total = tr!("processes.total", count = sys.process_count as usize);
-                // With system processes hidden, how many of them the list leaves out.
-                let hidden = self.visibility_rules(Page::Processes).map_or(0, |rules| {
-                    processes
-                        .iter()
-                        .filter(|process| rules.hides_process(process))
-                        .count()
-                });
-                if hidden == 0 {
-                    total
-                } else {
-                    tr!("processes.totalHidden", total = total, count = hidden)
+                let total = self::processes(sys.process_count as usize);
+                if self.process.view == ProcessView::Apps {
+                    let count = self.process.app_counts.processes;
+                    return Some(if count == sys.process_count as usize {
+                        total
+                    } else {
+                        tr!(
+                            "processes.groupPlace",
+                            index = theme::count(count as f64),
+                            total = total
+                        )
+                    });
                 }
+                self.with_hidden_processes(total)
             }
             "cpu" => format!("{}%", f64::from(sys.cpu).round()),
             "mem" => format!(

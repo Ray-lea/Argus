@@ -404,7 +404,11 @@
   "section": {
     "apps": "Apps",
     "background": "Background processes",
-    "windows": "Windows processes"
+    "windows": "Windows processes",
+    "entries": {
+      "one": "{count} item",
+      "other": "{count} items"
+    }
   },
   "user": {
     "system": "System",

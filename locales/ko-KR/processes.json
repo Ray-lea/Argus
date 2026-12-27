@@ -395,7 +395,8 @@
   "section": {
     "apps": "앱",
     "background": "백그라운드 프로세스",
-    "windows": "Windows 프로세스"
+    "windows": "Windows 프로세스",
+    "entries": "{count}개 항목"
   },
   "user": {
     "system": "시스템",

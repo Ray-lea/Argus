@@ -404,7 +404,11 @@
   "section": {
     "apps": "Uygulamalar",
     "background": "Arka plan işlemleri",
-    "windows": "Windows işlemleri"
+    "windows": "Windows işlemleri",
+    "entries": {
+      "one": "{count} öğe",
+      "other": "{count} öğe"
+    }
   },
   "user": {
     "system": "Sistem",

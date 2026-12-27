@@ -407,7 +407,12 @@
   "section": {
     "apps": "אפליקציות",
     "background": "תהליכי רקע",
-    "windows": "תהליכי Windows"
+    "windows": "תהליכי Windows",
+    "entries": {
+      "one": "פריט {count}",
+      "two": "{count} פריטים",
+      "other": "{count} פריטים"
+    }
   },
   "user": {
     "system": "מערכת",

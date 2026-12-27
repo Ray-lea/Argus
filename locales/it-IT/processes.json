@@ -407,7 +407,12 @@
   "section": {
     "apps": "App",
     "background": "Processi in background",
-    "windows": "Processi di Windows"
+    "windows": "Processi di Windows",
+    "entries": {
+      "one": "{count} voce",
+      "many": "{count} voci",
+      "other": "{count} voci"
+    }
   },
   "user": {
     "system": "Sistema",

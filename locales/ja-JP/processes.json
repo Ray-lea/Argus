@@ -401,7 +401,8 @@
   "section": {
     "apps": "アプリ",
     "background": "バックグラウンド プロセス",
-    "windows": "Windows プロセス"
+    "windows": "Windows プロセス",
+    "entries": "{count} 項目"
   },
   "user": {
     "system": "システム",
