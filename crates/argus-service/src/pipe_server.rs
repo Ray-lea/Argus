@@ -448,6 +448,28 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn process_users_returns_only_the_requested_pid_and_session() {
+        use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
+        let pid = std::process::id();
+        let mut session = 0;
+        unsafe { ProcessIdToSessionId(pid, &mut session) }.unwrap();
+        let server = TestServer::new(security::current_sid().unwrap());
+        let op = Operation::ProcessUsers {
+            keys: vec![(pid, session), (pid, session + 1)],
+        };
+        let Reply::ProcessUsers(entries) = server.call(op).unwrap() else {
+            panic!("expected the process accounts");
+        };
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].0, (pid, session));
+        assert!(!entries[0].1.name.is_empty());
+        assert!(matches!(
+            server.call(Operation::ProcessUsers { keys: vec![] }),
+            Ok(Reply::Error(argus_core::actions::ActionError::Refused))
+        ));
+    }
+
+    #[test]
     fn client_closed_before_accept_keeps_the_service_available() {
         let name = name();
         let stop = Arc::new(event().unwrap());

@@ -48,7 +48,7 @@
     "features": {
       "end": "Finalizar, suspender ou retomar processos de outros usuários (exceto processos críticos do sistema)",
       "tune": "Definir prioridade e Modo de eficiência (inclusive por meio de regras), além das prioridades de I/O e memória",
-      "inspect": "Consultar arquivos em uso, tráfego de rede e leitura/gravação de disco por processo e dados SMART dos discos",
+      "inspect": "Consultar nomes de usuário, arquivos em uso e atividade de rede e disco por processo, além de dados SMART dos discos",
       "control": "Controlar e excluir serviços do Windows e encerrar conexões de rede",
       "sensors": "Fornecer acesso aos sensores do kernel (o driver é ativado separadamente)"
     },

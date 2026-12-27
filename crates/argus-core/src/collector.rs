@@ -518,7 +518,17 @@ impl Collector {
 
     /// Resolve process accounts only while the user name column is selected.
     pub fn set_process_user_names(&mut self, enabled: bool) {
-        self.processes.set_user_names(enabled);
+        self.processes.set_user_names(enabled, None);
+    }
+
+    /// The host supplies its verified service lookup. Only missing process
+    /// accounts reach it, on the same worker as the local WTS enumeration.
+    pub fn set_process_user_names_with(
+        &mut self,
+        enabled: bool,
+        lookup: crate::process::users::Lookup,
+    ) {
+        self.processes.set_user_names(enabled, Some(lookup));
     }
 
     /// Standalone probes start the reader immediately.

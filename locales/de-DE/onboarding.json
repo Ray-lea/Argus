@@ -48,7 +48,7 @@
     "features": {
       "end": "Prozesse anderer Benutzer beenden, anhalten oder fortsetzen, ausgenommen kritische Systemprozesse",
       "tune": "CPU-, I/O- und Speicherpriorität sowie Effizienzmodus setzen, auch per Regel",
-      "inspect": "Dateisperren, Netzwerkverkehr sowie Datenträgerzugriffe aller Prozesse und SMART-Daten der Datenträger anzeigen",
+      "inspect": "Benutzernamen, Dateisperren, Netzwerk- und Datenträgerzugriffe pro Prozess sowie SMART-Daten anzeigen",
       "control": "Windows-Dienste steuern und löschen sowie Netzwerkverbindungen schließen",
       "sensors": "Zugriff auf Kernelsensoren bereitstellen; der Treiber wird separat aktiviert"
     },

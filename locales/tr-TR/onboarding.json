@@ -48,7 +48,7 @@
     "features": {
       "end": "Diğer kullanıcıların işlemlerini sonlandırma, askıya alma veya sürdürme (kritik sistem işlemleri hariç)",
       "tune": "Öncelik ve verimlilik modunu (kurallarla da), I/O ve bellek önceliğini ayarlama",
-      "inspect": "Dosya kilitlerini, işlem başına ağ ve disk trafiğini ve disklerin SMART verilerini görme",
+      "inspect": "İşlem başına kullanıcı adını, dosya kilitlerini, ağ ve disk trafiğini ve disklerin SMART verilerini görme",
       "control": "Windows hizmetlerini denetleme ve silme, ağ bağlantılarını kapatma",
       "sensors": "Çekirdek sensörlerine erişim sağlama (sürücü ayrıca etkinleştirilir)"
     },

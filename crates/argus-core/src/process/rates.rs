@@ -343,9 +343,16 @@ impl ProcessTracker {
         self.extra = rows;
     }
 
-    pub(crate) fn set_user_names(&mut self, enabled: bool) {
-        if enabled != self.users.is_some() {
-            self.users = enabled.then(super::users::Reader::new).flatten();
+    pub(crate) fn set_user_names(&mut self, enabled: bool, fallback: Option<super::users::Lookup>) {
+        if !enabled {
+            self.users = None;
+        } else if self.users.is_none() {
+            let keys = self
+                .tracked
+                .iter()
+                .map(|(&(pid, _), p)| (pid, p.session))
+                .collect();
+            self.users = super::users::Reader::new(fallback, keys);
         }
     }
 
@@ -880,7 +887,7 @@ impl ProcessTracker {
             rows.push(row);
         }
         if let Some(users) = &mut self.users {
-            users.refresh(self.background);
+            users.refresh(self.background, rows.iter().map(|p| (p.pid, p.session_id)));
         }
         // A retained handle keeps the old instance queryable after exit and PID
         // reuse. Include its last interval before releasing the handle. Never

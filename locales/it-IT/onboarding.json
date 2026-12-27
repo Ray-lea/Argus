@@ -48,7 +48,7 @@
     "features": {
       "end": "Terminare, sospendere o riprendere i processi di altri utenti (eccetto i processi critici di sistema)",
       "tune": "Impostare priorità e modalità efficienza (anche tramite regole) e priorità di I/O e memoria",
-      "inspect": "Vedere i blocchi sui file, il traffico di rete e disco per processo e i dati SMART dei dischi",
+      "inspect": "Visualizzare nome utente, file bloccati e attività di rete e disco per processo e dati SMART dei dischi",
       "control": "Controllare ed eliminare i servizi di Windows e chiudere le connessioni di rete",
       "sensors": "Fornire l'accesso ai sensori del kernel (il driver viene attivato separatamente)"
     },
