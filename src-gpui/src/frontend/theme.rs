@@ -678,7 +678,7 @@ pub fn heat_alpha(field: &str, value: f64) -> f32 {
         return (level * heat["opacity"].as_f64().unwrap()) as f32;
     }
     let kind = match field {
-        "cpu" | "cpuKernel" | "cpuUser" | "gpu" => "percent",
+        "cpu" | "cpuKernel" | "cpuUser" | "gpu" | "npu" => "percent",
         "mem" | "workingSet" | "commit" | "gpuDedicated" | "gpuShared" => "memory",
         "io" | "ioRead" | "ioWrite" | "ioOther" | "disk" | "diskRead" | "diskWrite" | "net"
         | "netReceived" | "netSent" | "netLoopback" => "rate",

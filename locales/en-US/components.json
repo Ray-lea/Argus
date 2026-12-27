@@ -18,7 +18,7 @@
     },
     "card": {
       "title": "Hover card",
-      "desc": "Shows live CPU, memory, GPU and network readings while the pointer rests on the tray icon. When off, the system tooltip shows instead."
+      "desc": "Shows live CPU, memory, GPU, NPU and network readings while the pointer rests on the tray icon. When off, the system tooltip shows instead."
     },
     "menu": {
       "title": "Right-clicking the tray icon",
@@ -69,7 +69,8 @@
       "disk": "Disk",
       "network": "Network",
       "board": "Motherboard",
-      "other": "Other"
+      "other": "Other",
+      "npu": "NPU"
     },
     "all": {
       "disk": "Smart disk display",
@@ -215,6 +216,12 @@
       "numbered": "Fan {index}",
       "short": "Fan",
       "option": "Fan"
+    },
+    "npu": {
+      "short": "NPU",
+      "option": "Utilization",
+      "tag": "Load",
+      "name": "NPU"
     }
   },
   "desktop": {
@@ -451,6 +458,7 @@
       "allDiskRates": "Application rates are totals across all disks.",
       "allNetworkRates": "Application rates are totals across all network adapters.",
       "networkUnavailable": "Per-process network traffic data is unavailable.",
+      "npuUnavailable": "Per-process NPU usage is unavailable.",
       "more": "More actions",
       "performance": "Open in Performance",
       "history": "View history"

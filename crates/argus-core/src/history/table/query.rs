@@ -40,6 +40,7 @@ pub(in crate::history) enum TrendKey {
     Disk,
     Net,
     Gpu,
+    Npu,
 }
 
 impl TrendKey {
@@ -49,6 +50,7 @@ impl TrendKey {
             "disk" => Self::Disk,
             "net" => Self::Net,
             "gpu" => Self::Gpu,
+            "npu" => Self::Npu,
             _ => Self::Cpu,
         }
     }
@@ -62,6 +64,7 @@ impl TrendKey {
             Self::Net if o.net.is_nan() => (0., 0),
             Self::Net => (o.net, o.net_ms),
             Self::Gpu => (o.gpu, span),
+            Self::Npu => o.npu.map_or((0., 0), |v| (v, span)),
             Self::Cpu => (o.cpu, span),
         }
     }
@@ -72,6 +75,7 @@ impl TrendKey {
 pub(in crate::history) struct Observed {
     cpu: f64,
     gpu: f64,
+    npu: Option<f64>,
     mem_sum: f64,
     net: f64,
     net_ms: i64,
@@ -86,6 +90,7 @@ impl Observed {
         Self {
             cpu: t.cpu,
             gpu: t.gpu,
+            npu: None,
             mem_sum: t.mem_sum,
             net: t.net,
             net_ms: t.net_ms,
@@ -153,6 +158,7 @@ pub(in crate::history) fn merge_observation(
     let o = Observed {
         cpu: m.cpu * ms,
         gpu: m.gpu * ms,
+        npu: None,
         mem_sum: m.mem as f64 * ms,
         net: m.net * ms,
         net_ms: if m.net.is_finite() { span } else { 0 },
@@ -265,6 +271,7 @@ pub(in crate::history) struct TableQuery<'a> {
     /// The adapters' ids, numbered for the query's GPU shares, and those
     /// numbers by channel of the day being read (`day`).
     pub(super) adapters: Vec<String>,
+    pub(in crate::history) npu_slot: Option<u16>,
     numbers: Vec<Option<u16>>,
     /// Only the instances of this process ID; every process without it.
     pub(super) only: Option<u32>,
@@ -300,6 +307,7 @@ impl TableQuery<'_> {
             rows: Vec::new(),
             id_to_row: quant::FastMap::default(),
             adapters: Vec::new(),
+            npu_slot: None,
             numbers: Vec::new(),
             only: None,
             roll_lz_buf: Vec::with_capacity(16 * 1024),
@@ -322,6 +330,11 @@ impl TableQuery<'_> {
                 u16::try_from(n).ok()
             }));
         }
+        self.npu_slot = self
+            .adapters
+            .iter()
+            .position(|id| id == "npu")
+            .and_then(|i| u16::try_from(i).ok());
     }
 
     #[inline]
@@ -379,7 +392,9 @@ impl TableQuery<'_> {
         let t = self.renumbered(t);
         self.rows[slot].1.totals.merge(t);
         if self.points != 0 {
-            self.follow(slot, bin, Observed::of(&t), t.seen);
+            let mut o = Observed::of(&t);
+            o.npu = t.gpu_shares.value(self.npu_slot);
+            self.follow(slot, bin, o, t.seen);
         }
     }
 

@@ -370,6 +370,7 @@ impl GpuTracker {
                 .map(|a| (luid_key(a.luid), a.memory))
                 .collect(),
             ignored: self.ignored.clone(),
+            npus: HashSet::new(),
         }
     }
     pub fn new(excluded: &HashSet<u64>) -> Self {

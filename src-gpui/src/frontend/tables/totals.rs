@@ -129,6 +129,10 @@ impl Desktop {
                 "{}%",
                 (sys.mem_used as f64 / (sys.mem_total as f64).max(1.) * 100.).round()
             ),
+            "npu" => argus_view_logic::monitor_projection::busiest_npu(&snapshot.hardware)
+                .and_then(|n| n.util)
+                .map(|v| format!("{}%", v.round()))
+                .unwrap_or_else(|| label("format.missing")),
             "gpu" => {
                 let gpus = &snapshot.hardware.gpus;
                 if gpus.is_empty() {

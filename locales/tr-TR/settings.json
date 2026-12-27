@@ -385,6 +385,8 @@
         "nicsDesc": "Alma ve gönderme hızları",
         "gpus": "Her GPU",
         "gpusDesc": "Kullanım, ayrılmış GPU belleği, güç",
+        "npus": "NPU",
+        "npusDesc": "Cihaz ve işlem başına NPU kullanımı",
         "batteryDetail": "Pil ayrıntıları",
         "batteryDetailDesc": "Voltaj ve sıcaklık",
         "processDisk": "İşlemler: disk",

@@ -242,7 +242,7 @@ impl Desktop {
         let by_memory = busiest.memory;
         let write = |value: f64| match device {
             Device::Gpu if by_memory => theme::memory(value),
-            Device::Cpu | Device::Gpu => format!("{}%", theme::cpu(value)),
+            Device::Cpu | Device::Gpu | Device::Npu => format!("{}%", theme::cpu(value)),
             Device::Memory => theme::memory(value),
             Device::Disk => theme::bytes(value, true),
             Device::Network => theme::network(value, bits),
@@ -317,6 +317,7 @@ impl Desktop {
             by_memory,
             unknown: busiest.unknown.then(|| match device {
                 Device::Network => label("components.taskbar.detail.networkUnavailable"),
+                Device::Npu => label("components.taskbar.detail.npuUnavailable"),
                 _ => self.missing_disk_hint(false),
             }),
             page: summary.page,
@@ -426,6 +427,7 @@ impl Flyout {
             Device::Cpu => ("CpuIcon", p.cpu),
             Device::Memory => ("MemoryIcon", p.memory),
             Device::Gpu => ("GpuIcon", p.gpu),
+            Device::Npu => ("CpuIcon", p.npu),
             Device::Disk => ("DiskIcon", p.io),
             Device::Network => ("NetworkIcon", p.network),
         };
@@ -577,7 +579,7 @@ impl Flyout {
             Device::Gpu if detail.by_memory => {
                 vec![label("components.taskbar.detail.stat.memory")]
             }
-            Device::Cpu | Device::Memory | Device::Gpu => {
+            Device::Cpu | Device::Memory | Device::Gpu | Device::Npu => {
                 vec![label(&format!("common.resource.{}", device.key()))]
             }
             Device::Disk => vec![

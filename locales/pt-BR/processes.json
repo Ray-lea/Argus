@@ -397,6 +397,15 @@
     "userName": {
       "label": "Nome de usuário",
       "title": "Conta do Windows que executa o processo."
+    },
+    "npuEngine": {
+      "title": "Mecanismo de NPU mais ocupado pelo processo.",
+      "label": "Mecanismo de NPU"
+    },
+    "npu": {
+      "label": "NPU",
+      "title": "Proporção de tempo em que o processo usa o mecanismo de NPU mais ocupado",
+      "alternateTitle": "Tempo por segundo no mecanismo de NPU mais ocupado."
     }
   },
   "noMatch": "Nenhum processo corresponde a “{query}”",
@@ -536,7 +545,8 @@
       "io": "Disco e I/O",
       "network": "Rede",
       "gpu": "GPU",
-      "all": "Todas"
+      "all": "Todas",
+      "npu": "NPU"
     },
     "order": "Ordem das colunas",
     "moveUp": "Mover para cima",
@@ -548,7 +558,8 @@
     "noMatch": "Nenhuma coluna correspondente",
     "fixed": "Fixa",
     "selectionSummary": "Selecionadas: {count}",
-    "virtualAliases": "memória virtual bytes virtuais reserva de endereços"
+    "virtualAliases": "memória virtual bytes virtuais reserva de endereços",
+    "npuUnavailable": "Nenhuma NPU detectada. As colunas de NPU selecionadas ficam ocultas."
   },
   "basePriorityBetween": "Prioridade base definida pelo Windows, entre {below} e {above}.",
   "basePriorityCustom": "Prioridade base definida pelo Windows para este processo.",

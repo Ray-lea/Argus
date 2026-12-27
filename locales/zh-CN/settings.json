@@ -385,6 +385,8 @@
         "nicsDesc": "接收与发送速率",
         "gpus": "每块显卡",
         "gpusDesc": "使用率、专用显存、功耗",
+        "npus": "NPU",
+        "npusDesc": "各设备与进程的 NPU 利用率",
         "batteryDetail": "电池细分",
         "batteryDetailDesc": "电压与温度",
         "processDisk": "进程：磁盘读写",

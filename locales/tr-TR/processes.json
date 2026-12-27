@@ -395,6 +395,15 @@
     "userName": {
       "label": "Kullanıcı adı",
       "title": "İşlemin çalıştığı Windows hesabı."
+    },
+    "npuEngine": {
+      "title": "İşlemin en yoğun NPU altyapısı.",
+      "label": "NPU altyapısı"
+    },
+    "npu": {
+      "label": "NPU",
+      "title": "İşlemin en yoğun NPU altyapısını kullandığı zamanın payı",
+      "alternateTitle": "En yoğun NPU altyapısında saniye başına harcanan süre."
     }
   },
   "noMatch": "“{query}” ile eşleşen işlem yok",
@@ -531,7 +540,8 @@
       "io": "Disk ve I/O",
       "network": "Ağ",
       "gpu": "GPU",
-      "all": "Tümü"
+      "all": "Tümü",
+      "npu": "NPU"
     },
     "order": "Sütun sırası",
     "moveUp": "Yukarı taşı",
@@ -543,7 +553,8 @@
     "noMatch": "Eşleşen sütun yok",
     "fixed": "Sabit",
     "selectionSummary": "{count} seçildi",
-    "virtualAliases": "sanal bellek sanal bayt adres ayırma virtual memory virtual bytes address reservation"
+    "virtualAliases": "sanal bellek sanal bayt adres ayırma virtual memory virtual bytes address reservation",
+    "npuUnavailable": "NPU algılanmadı. Seçilen NPU sütunları gizlendi."
   },
   "basePriorityBetween": "Windows tarafından {below} ile {above} arasında ayarlanan temel öncelik.",
   "basePriorityCustom": "Windows tarafından bu işlem için ayarlanan temel öncelik.",

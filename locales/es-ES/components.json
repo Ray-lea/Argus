@@ -18,7 +18,7 @@
     },
     "card": {
       "title": "Tarjeta al pasar el puntero",
-      "desc": "Muestra las lecturas en tiempo real de CPU, memoria, GPU y red mientras el puntero está sobre el icono. Desactivada, aparece la información sobre herramientas del sistema."
+      "desc": "Muestra las lecturas en tiempo real de CPU, memoria, GPU, NPU y red mientras el puntero está sobre el icono. Desactivada, aparece la información sobre herramientas del sistema."
     },
     "menu": {
       "title": "Clic derecho en el icono",
@@ -69,7 +69,8 @@
       "disk": "Disco",
       "network": "Red",
       "board": "Placa base",
-      "other": "Otros"
+      "other": "Otros",
+      "npu": "NPU"
     },
     "all": {
       "disk": "Discos (inteligente)",
@@ -215,6 +216,12 @@
       "numbered": "Vent. {index}",
       "short": "Vent.",
       "option": "Ventilador"
+    },
+    "npu": {
+      "short": "NPU",
+      "option": "Uso",
+      "tag": "Uso",
+      "name": "NPU"
     }
   },
   "desktop": {
@@ -454,6 +461,7 @@
       "allDiskRates": "Las tasas por aplicación son la suma de todos los discos.",
       "allNetworkRates": "Las tasas por aplicación son la suma de todos los adaptadores de red.",
       "networkUnavailable": "Los datos de tráfico de red por proceso no están disponibles.",
+      "npuUnavailable": "El uso de la NPU por proceso no está disponible.",
       "more": "Más acciones",
       "performance": "Abrir en Rendimiento",
       "history": "Ver historial"

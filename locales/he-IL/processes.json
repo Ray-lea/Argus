@@ -397,6 +397,15 @@
     "userName": {
       "label": "שם משתמש",
       "title": "חשבון Windows שבו התהליך פועל."
+    },
+    "npuEngine": {
+      "title": "מנוע ה-NPU העמוס ביותר של התהליך.",
+      "label": "מנוע NPU"
+    },
+    "npu": {
+      "label": "NPU",
+      "title": "חלק הזמן שבו התהליך משתמש במנוע ה-NPU העמוס ביותר שלו",
+      "alternateTitle": "זמן השימוש לשנייה במנוע NPU העמוס ביותר."
     }
   },
   "noMatch": "אין תהליכים התואמים ל-\"{query}\"",
@@ -536,7 +545,8 @@
       "io": "דיסק ו-I/O",
       "network": "רשת",
       "gpu": "GPU",
-      "all": "הכל"
+      "all": "הכל",
+      "npu": "NPU"
     },
     "order": "סדר העמודות",
     "moveUp": "הזז למעלה",
@@ -548,7 +558,8 @@
     "noMatch": "אין עמודות תואמות",
     "fixed": "קבועה",
     "selectionSummary": "{count} נבחרו",
-    "virtualAliases": "זיכרון וירטואלי בתים וירטואליים שמירת כתובות virtual memory virtual bytes address reservation"
+    "virtualAliases": "זיכרון וירטואלי בתים וירטואליים שמירת כתובות virtual memory virtual bytes address reservation",
+    "npuUnavailable": "לא זוהה NPU. עמודות ה-NPU שנבחרו מוסתרות."
   },
   "basePriorityBetween": "עדיפות בסיס שנקבעה על ידי Windows, בין {below} ל-{above}.",
   "basePriorityCustom": "עדיפות בסיס שנקבעה על ידי Windows עבור תהליך זה.",

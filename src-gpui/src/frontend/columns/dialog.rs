@@ -36,6 +36,7 @@ fn category_icon(category: &str) -> &'static str {
         "io" => "DiskIcon",
         "network" => "NetworkIcon",
         "gpu" => "GpuIcon",
+        "npu" => "CpuIcon",
         _ => "ProcessesIcon",
     }
 }
@@ -45,13 +46,14 @@ fn column_label(key: &str) -> String {
 }
 
 /// Keep the tabs in a stable order and open on the resource under the pointer.
-fn resource_menu(resources: ResourceValues, clicked: Option<&str>) -> MenuItem {
+fn resource_menu(resources: ResourceValues, clicked: Option<&str>, has_npu: bool) -> MenuItem {
     let selected = clicked
         .and_then(ProcessColumn::from_key)
         .map(ProcessColumn::resource);
     let tabs = resources
         .choices()
         .into_iter()
+        .filter(|(column, _)| *column != ProcessColumn::Npu || has_npu)
         .map(|(column, percent)| {
             let choices = [
                 (true, "processes.columns.percentages"),
@@ -63,7 +65,12 @@ fn resource_menu(resources: ResourceValues, clicked: Option<&str>) -> MenuItem {
                     FrontendAction::ResourcePercentage(column, choice),
                 )
                 .checked(percent == choice);
-                if !choice && matches!(column, ProcessColumn::Cpu | ProcessColumn::Gpu) {
+                if !choice
+                    && matches!(
+                        column,
+                        ProcessColumn::Cpu | ProcessColumn::Gpu | ProcessColumn::Npu
+                    )
+                {
                     item.detail("ms/s")
                 } else {
                     item
@@ -202,7 +209,13 @@ impl Desktop {
             );
             items.push(MenuItem::separator());
         }
-        items.push(resource_menu(preferences.resources, column.as_deref()));
+        items.push(resource_menu(
+            preferences.resources,
+            column.as_deref(),
+            self.snapshot
+                .as_ref()
+                .is_some_and(|s| !s.hardware.npus.is_empty()),
+        ));
         items.push(
             MenuItem::new(
                 label("processes.columns.chooseMore"),
@@ -1020,6 +1033,14 @@ impl Desktop {
         let preferences = Preferences::parse(&modal.args["draft"]);
         let query = modal.args["query"].as_str().unwrap_or("");
         let searching = !query.trim().is_empty();
+        let show_npu = self
+            .snapshot
+            .as_ref()
+            .is_some_and(|s| !s.hardware.npus.is_empty())
+            || preferences
+                .selected
+                .iter()
+                .any(|key| key.starts_with("npu"));
         let category = if searching {
             "all"
         } else {
@@ -1036,6 +1057,7 @@ impl Desktop {
             ["all"]
                 .into_iter()
                 .chain(CATEGORIES)
+                .filter(|key| *key != "npu" || show_npu)
                 .map(|key| {
                     (
                         label(&format!("processes.columns.category.{key}")),
@@ -1054,6 +1076,7 @@ impl Desktop {
             .unwrap_or_default();
         let sections = CATEGORIES
             .into_iter()
+            .filter(|key| *key != "npu" || show_npu)
             .filter_map(|group| {
                 let columns = shown
                     .iter()

@@ -1954,6 +1954,16 @@ impl Desktop {
                 },
             });
         }
+        for (index, npu) in hw.npus.iter().enumerate() {
+            parts.push(Part {
+                device: format!("npu:{}", npu.id),
+                glyph: "CpuIcon",
+                color: p.npu,
+                kind: format!("{} {index}", label("common.resource.npu")),
+                name: npu.name.clone(),
+                detail: String::new(),
+            });
+        }
         for battery in &hw.batteries {
             let info = &battery.info;
             let designed = f64::from(info.designed_capacity.unwrap_or(0));

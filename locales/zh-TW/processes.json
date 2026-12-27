@@ -372,6 +372,15 @@
     "userName": {
       "label": "使用者名稱",
       "title": "執行此處理程序的 Windows 帳戶。"
+    },
+    "npuEngine": {
+      "title": "處理程序目前最忙碌的 NPU 引擎。",
+      "label": "NPU 引擎"
+    },
+    "npu": {
+      "label": "NPU",
+      "title": "處理程序在最忙碌的 NPU 引擎上佔用的時間比例",
+      "alternateTitle": "每秒使用最忙碌 NPU 引擎的時間。"
     }
   },
   "noMatch": "沒有與「{query}」相符的處理程序",
@@ -499,7 +508,8 @@
       "io": "磁碟與 I/O",
       "network": "網路",
       "gpu": "GPU",
-      "all": "全部"
+      "all": "全部",
+      "npu": "NPU"
     },
     "order": "顯示順序",
     "moveUp": "上移",
@@ -511,7 +521,8 @@
     "noMatch": "沒有相符的資料欄",
     "fixed": "固定",
     "selectionSummary": "已選取 {count} 欄",
-    "virtualAliases": "虛擬記憶體 虛擬位元組 位址保留"
+    "virtualAliases": "虛擬記憶體 虛擬位元組 位址保留",
+    "npuUnavailable": "未偵測到 NPU，已選取的 NPU 欄暫不顯示。"
   },
   "visibility": {
     "toggle": "隱藏系統處理程序",

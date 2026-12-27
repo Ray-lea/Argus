@@ -18,7 +18,7 @@
     },
     "card": {
       "title": "Carte au survol",
-      "desc": "Affiche les mesures en temps réel du CPU, de la mémoire, du GPU et du réseau tant que le pointeur reste sur l’icône. Désactivée, l’info-bulle du système s’affiche."
+      "desc": "Affiche les mesures en temps réel du CPU, de la mémoire, du GPU, NPU et du réseau tant que le pointeur reste sur l’icône. Désactivée, l’info-bulle du système s’affiche."
     },
     "menu": {
       "title": "Clic droit sur l’icône",
@@ -69,7 +69,8 @@
       "disk": "Disque",
       "network": "Réseau",
       "board": "Carte mère",
-      "other": "Autres"
+      "other": "Autres",
+      "npu": "NPU"
     },
     "all": {
       "disk": "Disques (intelligent)",
@@ -215,6 +216,12 @@
       "numbered": "Vent. {index}",
       "short": "Vent.",
       "option": "Ventilateur"
+    },
+    "npu": {
+      "short": "NPU",
+      "option": "Utilisation",
+      "tag": "Util.",
+      "name": "NPU"
     }
   },
   "desktop": {
@@ -454,6 +461,7 @@
       "allDiskRates": "Les débits par application cumulent tous les disques.",
       "allNetworkRates": "Les débits par application cumulent toutes les cartes réseau.",
       "networkUnavailable": "Les données de trafic réseau par processus sont indisponibles.",
+      "npuUnavailable": "Utilisation du NPU par processus indisponible.",
       "more": "Plus d’actions",
       "performance": "Ouvrir dans Performances",
       "history": "Voir l’historique"

@@ -124,6 +124,8 @@ pub enum ProcessColumn {
     GpuEngine,
     GpuDedicated,
     GpuShared,
+    Npu,
+    NpuEngine,
 }
 
 impl ProcessColumn {
@@ -230,6 +232,8 @@ impl ProcessColumn {
             "gpuEngine" => Some(Self::GpuEngine),
             "gpuDedicated" => Some(Self::GpuDedicated),
             "gpuShared" => Some(Self::GpuShared),
+            "npu" => Some(Self::Npu),
+            "npuEngine" => Some(Self::NpuEngine),
             _ => None,
         }
     }
@@ -354,6 +358,7 @@ impl ProcessColumn {
                 | Self::MemoryPriority
                 | Self::IoPriority
                 | Self::GpuEngine
+                | Self::NpuEngine
         ) {
             return None;
         }
@@ -364,6 +369,14 @@ impl ProcessColumn {
                 return (p.create_time.0 > 0).then_some(p.create_time.0 as f64);
             }
             Self::Gpu => return Some(f64::from(p.gpu)).filter(|v| v.is_finite()),
+            Self::Npu => {
+                return p
+                    .npu
+                    .as_ref()
+                    .filter(|_| !p.counters_pending)
+                    .map(|n| f64::from(n.util))
+                    .filter(|v| v.is_finite());
+            }
             Self::GpuDedicated => return p.gpu_dedicated.map(|v| v as f64),
             Self::GpuShared => return p.gpu_shared.map(|v| v as f64),
             Self::NetSent => return (p.create_time.0 >= 0).then_some(p.net_sent as f64),
@@ -484,6 +497,8 @@ impl ProcessColumn {
             | Self::MemoryPriority
             | Self::IoPriority
             | Self::GpuEngine
+            | Self::NpuEngine
+            | Self::Npu
             | Self::Pid
             | Self::Ppid
             | Self::CreateTime
@@ -510,6 +525,11 @@ impl ProcessColumn {
             Self::UserName => p.user_name.as_deref(),
             Self::CommandLine => p.facts.command_line.as_deref(),
             Self::GpuEngine => p.gpu_engine.as_deref(),
+            Self::NpuEngine => p
+                .npu
+                .as_ref()
+                .filter(|_| !p.counters_pending)
+                .and_then(|n| n.engine.as_deref()),
             Self::IoPriority => p.io_priority.map(argus_core::actions::IoPriority::as_str),
             Self::MemoryPriority => p
                 .memory_priority
@@ -548,7 +568,7 @@ const fn column(
     }
 }
 
-pub const CATEGORIES: [&str; 6] = ["general", "cpu", "memory", "io", "network", "gpu"];
+pub const CATEGORIES: [&str; 7] = ["general", "cpu", "memory", "io", "network", "gpu", "npu"];
 
 use Format::*;
 pub const DEFINITIONS: &[Definition] = &[
@@ -1081,6 +1101,15 @@ pub const DEFINITIONS: &[Definition] = &[
         130.,
         true,
     ),
+    column(ProcessColumn::Npu, "npu", "npu", Percent, 70., true),
+    column(
+        ProcessColumn::NpuEngine,
+        "npuEngine",
+        "npu",
+        Text,
+        150.,
+        false,
+    ),
 ];
 
 pub const DEFAULTS: [&str; 11] = [
@@ -1109,6 +1138,7 @@ pub struct Sources {
     /// A GPU the performance page lists; without one, the software renderer
     /// of a machine without a GPU is not reported as GPU usage.
     pub gpu: bool,
+    pub npu: bool,
 }
 
 impl Sources {
@@ -1116,6 +1146,7 @@ impl Sources {
         network: true,
         network_slots_full: false,
         gpu: true,
+        npu: true,
     };
 
     pub fn of(snapshot: &Snapshot) -> Self {
@@ -1129,6 +1160,7 @@ impl Sources {
                     | LocalNetworkState::ProviderLimit
             ),
             gpu: !snapshot.hardware.gpus.is_empty(),
+            npu: !snapshot.hardware.npus.is_empty(),
         }
     }
 
@@ -1146,6 +1178,7 @@ impl Sources {
         match category {
             "network" => self.network,
             "gpu" => self.gpu,
+            "npu" => self.npu,
             _ => true,
         }
     }
@@ -1403,6 +1436,7 @@ mod tests {
         network: false,
         network_slots_full: false,
         gpu: true,
+        npu: false,
     };
 
     #[test]
@@ -1495,6 +1529,7 @@ mod tests {
             Sources {
                 network: true,
                 network_slots_full: false,
+                npu: false,
                 gpu: false
             }
         );

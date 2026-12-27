@@ -403,6 +403,11 @@ impl ProgramWatch {
                         working_set: Some(p.working_set),
                         cpu: p.cpu.is_finite().then_some(p.cpu.max(0.)),
                         gpu: p.gpu.is_finite().then_some(p.gpu.max(0.)),
+                        npu: p
+                            .npu
+                            .as_ref()
+                            .filter(|_| !p.counters_pending)
+                            .map(|n| n.util),
                         gpu_memory: p.gpu_dedicated,
                         disk_read: p.disk_read,
                         disk_write: p.disk_write,

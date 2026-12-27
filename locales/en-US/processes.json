@@ -395,6 +395,15 @@
     "userName": {
       "label": "User name",
       "title": "The Windows account the process runs under."
+    },
+    "npuEngine": {
+      "title": "The busiest NPU engine of the process.",
+      "label": "NPU engine"
+    },
+    "npu": {
+      "label": "NPU",
+      "title": "Share of time the process uses its busiest NPU engine",
+      "alternateTitle": "Time per second spent on the busiest NPU engine."
     }
   },
   "noMatch": "No processes match “{query}”",
@@ -531,7 +540,8 @@
       "io": "Disk and I/O",
       "network": "Network",
       "gpu": "GPU",
-      "all": "All"
+      "all": "All",
+      "npu": "NPU"
     },
     "order": "Column order",
     "moveUp": "Move up",
@@ -543,7 +553,8 @@
     "noMatch": "No matching columns",
     "fixed": "Fixed",
     "selectionSummary": "{count} selected",
-    "virtualAliases": "virtual memory virtual bytes address reservation"
+    "virtualAliases": "virtual memory virtual bytes address reservation",
+    "npuUnavailable": "No NPU detected. Selected NPU columns are hidden."
   },
   "basePriorityBetween": "Base priority set by Windows, between {below} and {above}.",
   "basePriorityCustom": "Base priority set by Windows for this process.",

@@ -385,6 +385,8 @@
         "nicsDesc": "Empfangs- und Senderate",
         "gpus": "Jede GPU",
         "gpusDesc": "Auslastung, dedizierter GPU-Speicher, Leistung",
+        "npus": "NPU",
+        "npusDesc": "NPU-Auslastung pro Gerät und Prozess",
         "batteryDetail": "Akku im Detail",
         "batteryDetailDesc": "Spannung und Temperatur",
         "processDisk": "Prozesse: Datenträger",

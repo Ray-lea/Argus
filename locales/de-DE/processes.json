@@ -395,6 +395,15 @@
     "userName": {
       "label": "Benutzername",
       "title": "Windows-Konto, unter dem der Prozess ausgeführt wird."
+    },
+    "npuEngine": {
+      "title": "Die am stärksten ausgelastete NPU-Engine des Prozesses.",
+      "label": "NPU-Engine"
+    },
+    "npu": {
+      "label": "NPU",
+      "title": "Anteil der Zeit, in der der Prozess seine am stärksten ausgelastete NPU-Engine verwendet",
+      "alternateTitle": "Zeit pro Sekunde auf dem am stärksten ausgelasteten NPU-Modul."
     }
   },
   "noMatch": "Keine Prozesse stimmen mit „{query}“ überein.",
@@ -531,7 +540,8 @@
       "io": "Datenträger und I/O",
       "network": "Netzwerk",
       "gpu": "GPU",
-      "all": "Alle"
+      "all": "Alle",
+      "npu": "NPU"
     },
     "order": "Spaltenreihenfolge",
     "moveUp": "Nach oben",
@@ -543,7 +553,8 @@
     "noMatch": "Keine passenden Spalten",
     "fixed": "Fest",
     "selectionSummary": "{count} ausgewählt",
-    "virtualAliases": "Virtueller Speicher virtuelle Bytes Adressreservierung"
+    "virtualAliases": "Virtueller Speicher virtuelle Bytes Adressreservierung",
+    "npuUnavailable": "Keine NPU erkannt. Ausgewählte NPU-Spalten sind ausgeblendet."
   },
   "basePriorityBetween": "Von Windows festgelegte Basispriorität zwischen {below} und {above}.",
   "basePriorityCustom": "Von Windows festgelegte Basispriorität dieses Prozesses.",

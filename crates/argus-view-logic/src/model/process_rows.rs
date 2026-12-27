@@ -234,7 +234,7 @@ pub(super) fn compare_rows(a: &Row, b: &Row, sort: ProcessColumn, descending: bo
         .then_with(by_name),
         col => {
             let scale = match col {
-                ProcessColumn::Cpu | ProcessColumn::Gpu => 10.,
+                ProcessColumn::Cpu | ProcessColumn::Gpu | ProcessColumn::Npu => 10.,
                 ProcessColumn::Mem => 1. / 104858.,
                 ProcessColumn::Io
                 | ProcessColumn::Disk

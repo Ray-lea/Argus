@@ -190,9 +190,11 @@ pub(in crate::frontend) struct Readings {
     cpu: f64,
     memory: f64,
     gpu: Option<f64>,
+    npu: Option<f64>,
+    has_npu: bool,
     received: String,
     sent: String,
-    tiles: [Tile; 4],
+    tiles: [Tile; 5],
     busiest: Vec<Busy>,
     update: Option<String>,
     paused: bool,
@@ -994,6 +996,20 @@ impl Flyout {
         if let Some(gpu) = r.gpu {
             rows.push(row(gpu_name, gpu, p.gpu));
         }
+        if r.has_npu {
+            let title = label("common.resource.npu");
+            if let Some(value) = r.npu {
+                rows.push(row(title, value, p.npu));
+            } else {
+                rows.push(
+                    div()
+                        .flex()
+                        .justify_between()
+                        .child(name(title))
+                        .child(label("format.missing")),
+                );
+            }
+        }
         div()
             .p(px(12.))
             .flex()
@@ -1381,6 +1397,16 @@ impl Flyout {
             .child(header)
             .children(update)
             .child(tiles)
+            .when(!r.tiles[4].device.is_empty(), |panel| {
+                panel.child(div().pt(px(8.)).px(px(12.)).child(self.tile(
+                    4,
+                    "CpuIcon",
+                    label("common.resource.npu"),
+                    p.npu,
+                    p,
+                    cx,
+                )))
+            })
             .child(
                 div()
                     .flex()
@@ -1610,6 +1636,7 @@ impl Desktop {
         let bits = self.prefs.get::<String>("netUnit", "bytes".into()) == "bits";
         let mem_total = (sys.mem_total as f64).max(1.);
         let mem_used = sys.mem_used as f64;
+        let npu = argus_view_logic::monitor_projection::busiest_npu(hw);
         let gpu =
             hw.gpus.iter().fold(
                 None::<&argus_core::hardware::GpuStats>,
@@ -1640,6 +1667,8 @@ impl Desktop {
                 cpu: f64::from(sys.cpu),
                 memory: mem_used / mem_total * 100.,
                 gpu: gpu.map(|g| f64::from(g.util)),
+                npu: npu.and_then(|n| n.util).map(f64::from),
+                has_npu: npu.is_some(),
                 received: rx_text,
                 sent: tx_text,
                 update,
@@ -1708,6 +1737,15 @@ impl Desktop {
                         .unwrap_or_default()
                 ),
             },
+            Tile {
+                figure: npu
+                    .and_then(|n| n.util)
+                    .map(|v| format!("{}%", v.round()))
+                    .unwrap_or_else(|| label("format.missing")),
+                detail: String::new(),
+                curve: npu.map_or_else(Vec::new, |_| history(&model::SeriesKey::TotalsNpu, 100.)),
+                device: npu.map(|n| format!("npu:{}", n.id)).unwrap_or_default(),
+            },
         ];
         let mut top: [Option<&argus_core::ProcessRow>; 3] = [None; 3];
         for p in snapshot.processes.iter().filter(|p| p.pid > 0) {
@@ -1743,6 +1781,8 @@ impl Desktop {
             cpu: f64::from(sys.cpu),
             memory: mem_used / mem_total * 100.,
             gpu: gpu.map(|g| f64::from(g.util)),
+            npu: npu.and_then(|n| n.util).map(f64::from),
+            has_npu: npu.is_some(),
             received: rx_text,
             sent: tx_text,
             tiles,

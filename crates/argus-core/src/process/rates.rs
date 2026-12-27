@@ -837,6 +837,7 @@ impl ProcessTracker {
                 gpu: 0.0,
                 gpu_engine: None,
                 gpu_engines: Vec::new(),
+                npu: None,
                 gpu_dedicated: None,
                 gpu_shared: None,
                 net_sent: 0,

@@ -14,6 +14,7 @@ pub(in crate::shell) struct Sample {
     cpu: Option<f64>,
     memory: Option<f64>,
     gpu: Option<f64>,
+    npu: Option<f64>,
     gpu_memory: Option<f64>,
     disk_active: Option<f64>,
 }
@@ -27,6 +28,9 @@ impl From<&Snapshot> for Sample {
             cpu: Some(f64::from(system.cpu)),
             memory: used_percent(system.mem_used, system.mem_total),
             gpu: gpu.map(|g| f64::from(g.util)),
+            npu: argus_view_logic::monitor_projection::busiest_npu(hardware)
+                .and_then(|n| n.util)
+                .map(f64::from),
             gpu_memory: gpu.and_then(|g| used_percent(g.dedicated_used, g.info.dedicated_total)),
             disk_active: hardware
                 .disks
@@ -44,6 +48,7 @@ impl Sample {
             TrayMetric::Cpu => self.cpu,
             TrayMetric::Memory => self.memory,
             TrayMetric::Gpu => self.gpu,
+            TrayMetric::Npu => self.npu,
             TrayMetric::GpuMemory => self.gpu_memory,
             TrayMetric::DiskActive => self.disk_active,
         }
@@ -185,15 +190,21 @@ mod tests {
                 ..Default::default()
             })
             .into();
+        snapshot.hardware.npus.push(argus_core::hardware::NpuStats {
+            util: Some(43.),
+            ..Default::default()
+        });
         let sample = Sample::from(&snapshot);
         assert_eq!(
             TrayMetric::ALL.map(|metric| sample.value(metric)),
-            [9., 75., 37., 25., 64.].map(Some)
+            [9., 75., 37., 25., 64., 43.].map(Some)
         );
         snapshot.hardware.gpus.pop();
+        snapshot.hardware.npus.clear();
         snapshot.hardware.gpus[0].util = f32::NAN;
         let missing = Sample::from(&snapshot);
         assert_eq!(missing.value(TrayMetric::Gpu), None);
+        assert_eq!(missing.value(TrayMetric::Npu), None);
         assert_eq!(missing.value(TrayMetric::GpuMemory), None);
     }
 

@@ -77,7 +77,7 @@ const fn column(
     }
 }
 
-const MOMENT: [Column; 12] = [
+const MOMENT: [Column; 13] = [
     column("cpu", "cpu", Kind::Percent, 64., true, true),
     column("mem", "mem", Kind::Bytes, 84., true, true),
     column("disk", "diskRead", Kind::Rate, 84., true, true),
@@ -86,13 +86,14 @@ const MOMENT: [Column; 12] = [
     column("io", "io", Kind::Rate, 80., false, true),
     column("net", "net", Kind::Rate, 84., true, true),
     column("gpu", "gpu", Kind::Percent, 60., true, true),
+    column("npu", "npu", Kind::Percent, 64., false, true),
     column("gpuMem", "gpuDedicated", Kind::Bytes, 84., false, true),
     column("power", "power", Kind::Power, 100., true, false),
     column("threads", "", Kind::Count, 64., false, true),
     column("handles", "", Kind::Count, 72., false, true),
 ];
 
-const RANGE: [Column; 14] = [
+const RANGE: [Column; 15] = [
     column("cpu", "cpu", Kind::Percent, 82., true, true),
     column("cpuMax", "cpu", Kind::Percent, 82., true, false),
     column("mem", "mem", Kind::Bytes, 86., true, false),
@@ -102,6 +103,7 @@ const RANGE: [Column; 14] = [
     column("io", "io", Kind::Total, 84., false, true),
     column("net", "net", Kind::Total, 94., true, true),
     column("gpu", "gpu", Kind::Percent, 80., true, true),
+    column("npu", "npu", Kind::Percent, 80., false, true),
     column("gpuMem", "gpuDedicated", Kind::Bytes, 84., false, false),
     column("power", "power", Kind::Power, 100., true, false),
     column("seen", "", Kind::Duration, 96., true, false),
@@ -186,6 +188,7 @@ impl Recorded for FrameProcess {
             "io" => finite(self.io),
             "net" => finite(self.net),
             "gpu" => finite(f64::from(self.gpu)),
+            "npu" => self.npu.and_then(finite),
             "gpuMem" => self.gpu_mem.map(|bytes| bytes as f64),
             "power" => self.power.and_then(finite),
             "threads" => self.threads.map(f64::from),
@@ -195,6 +198,13 @@ impl Recorded for FrameProcess {
     }
 
     fn gpu_on(&self, adapter: &str) -> Option<f64> {
+        if let Some(id) = adapter.strip_prefix("npu.") {
+            return self
+                .npu_adapters
+                .iter()
+                .find(|a| a.adapter == id)
+                .map(|v| v.gpu);
+        }
         use_on(&self.gpu_adapters, f64::from(self.gpu_untold), adapter)
     }
 }
@@ -224,6 +234,7 @@ impl Recorded for TableProcess {
             "io" => Some(bytes(self.io)),
             "net" => self.net.map(bytes),
             "gpu" => finite(self.gpu),
+            "npu" => self.npu.and_then(finite),
             "gpuMem" => self.gpu_mem.map(bytes),
             "power" => self.power.and_then(finite),
             "seen" => Some(self.seen as f64),
@@ -234,6 +245,13 @@ impl Recorded for TableProcess {
     }
 
     fn gpu_on(&self, adapter: &str) -> Option<f64> {
+        if let Some(id) = adapter.strip_prefix("npu.") {
+            return self
+                .npu_adapters
+                .iter()
+                .find(|a| a.adapter == id)
+                .map(|v| v.gpu);
+        }
         use_on(&self.gpu_adapters, self.gpu_untold, adapter)
     }
 }
@@ -715,6 +733,7 @@ impl Desktop {
         };
         let pref = format!("history.columns.{mode_key}");
         let shown_keys = shown_columns(&self.prefs.get::<Value>(&pref, Value::Null), mode);
+        let offer_npu = self.history_has_npu() || shown_keys.contains(&"npu");
         let shown = columns(mode)
             .iter()
             .filter(|c| shown_keys.contains(&c.key))
@@ -759,6 +778,7 @@ impl Desktop {
             "disk" => p.io,
             "net" => p.network,
             "gpu" => p.gpu,
+            "npu" => p.npu,
             _ => p.cpu,
         };
         let has_trend = self.history_trend_shown();
@@ -874,6 +894,17 @@ impl Desktop {
                 shown
                     .iter()
                     .map(|column| {
+                        if live && column.key == "npu" {
+                            use argus_view_logic::gpu_usage::{GpuUsage, aggregate};
+                            let mut loads = instances
+                                .iter()
+                                .filter_map(|p| match p {
+                                    ProcRef::Live(process) => GpuUsage::of_npu(process, None),
+                                    ProcRef::Recorded(_) => None,
+                                })
+                                .peekable();
+                            return loads.peek().is_some().then(|| aggregate(loads).gpu);
+                        }
                         let mut count = 0usize;
                         let mut acc = 0.0f64;
                         for p in instances {
@@ -1869,18 +1900,23 @@ impl Desktop {
             )
             .disabled(true),
         ];
-        chooser_items.extend(columns(mode).iter().map(|column| {
-            let mut item = MenuItem::new(
-                column_name(column.key),
-                FrontendAction::History(Command::Column(column.key)),
-            )
-            .checked(shown_keys.contains(&column.key))
-            .stay();
-            if column.key == "net" && net_missing {
-                item = item.detail(label("history.menu.needsService"));
-            }
-            item
-        }));
+        chooser_items.extend(
+            columns(mode)
+                .iter()
+                .filter(|col| col.key != "npu" || offer_npu)
+                .map(|column| {
+                    let mut item = MenuItem::new(
+                        column_name(column.key),
+                        FrontendAction::History(Command::Column(column.key)),
+                    )
+                    .checked(shown_keys.contains(&column.key))
+                    .stay();
+                    if column.key == "net" && net_missing {
+                        item = item.detail(label("history.menu.needsService"));
+                    }
+                    item
+                }),
+        );
         chooser_items.push(MenuItem::separator());
         chooser_items.push(
             MenuItem::new(

@@ -385,6 +385,8 @@
         "nicsDesc": "受信と送信の速度",
         "gpus": "GPU ごと",
         "gpusDesc": "使用率、専用 GPU メモリ、消費電力",
+        "npus": "NPU",
+        "npusDesc": "デバイスおよびプロセスごとの NPU 使用率",
         "batteryDetail": "バッテリーの内訳",
         "batteryDetailDesc": "電圧と温度",
         "processDisk": "プロセス: ディスク",

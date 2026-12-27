@@ -156,7 +156,7 @@ fn figures_envelope(field: &Field, bits: bool) -> &'static [&'static str] {
 /// start rather than widening, and cutting the total short, as they climb.
 fn total_envelope(field: &Field, bits: bool) -> Vec<Cow<'static, str>> {
     in_units(match field.key {
-        "cpu" | "mem" | "gpu" => &["100%"],
+        "cpu" | "mem" | "gpu" | "npu" => &["100%"],
         _ if field.kind != CellKind::Percent => figures_envelope(field, bits),
         _ => &[],
     })

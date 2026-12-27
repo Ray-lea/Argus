@@ -385,6 +385,8 @@
         "nicsDesc": "수신 및 송신 속도",
         "gpus": "GPU별 측정값",
         "gpusDesc": "사용률, 전용 GPU 메모리, 전력",
+        "npus": "NPU",
+        "npusDesc": "장치 및 프로세스별 NPU 사용률",
         "batteryDetail": "배터리 세부 정보",
         "batteryDetailDesc": "전압 및 온도",
         "processDisk": "프로세스: 디스크 읽기 및 쓰기",

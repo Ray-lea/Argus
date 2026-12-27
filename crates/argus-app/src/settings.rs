@@ -151,18 +151,20 @@ pub enum TrayMetric {
     Gpu,
     GpuMemory,
     DiskActive,
+    Npu,
     #[default]
     #[serde(other)]
     Cpu,
 }
 
 impl TrayMetric {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Cpu,
         Self::Memory,
         Self::Gpu,
         Self::GpuMemory,
         Self::DiskActive,
+        Self::Npu,
     ];
 
     /// Shares the corresponding monitor's label and thresholds.
@@ -171,6 +173,7 @@ impl TrayMetric {
             Self::Cpu => Metric::Cpu,
             Self::Memory => Metric::Memory,
             Self::Gpu => Metric::Gpu,
+            Self::Npu => Metric::Npu,
             Self::GpuMemory => Metric::GpuMemory,
             Self::DiskActive => Metric::DiskActive,
         }
@@ -441,6 +444,7 @@ struct RecordPatch {
     disks: Option<bool>,
     nics: Option<bool>,
     gpus: Option<bool>,
+    npus: Option<bool>,
     battery_detail: Option<bool>,
     process_disk: Option<bool>,
     process_network: Option<bool>,
@@ -484,6 +488,9 @@ impl HistoryOptionsPatch {
             }
             if let Some(on) = p.gpus {
                 s.history_record.gpus = on;
+            }
+            if let Some(on) = p.npus {
+                s.history_record.npus = on;
             }
             if let Some(on) = p.battery_detail {
                 s.history_record.battery_detail = on;

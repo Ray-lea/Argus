@@ -397,6 +397,15 @@
     "userName": {
       "label": "Nom d’utilisateur",
       "title": "Compte Windows sous lequel le processus s’exécute."
+    },
+    "npuEngine": {
+      "title": "Le moteur NPU le plus chargé du processus.",
+      "label": "Moteur NPU"
+    },
+    "npu": {
+      "label": "NPU",
+      "title": "Part du temps pendant lequel le processus utilise son moteur NPU le plus occupé",
+      "alternateTitle": "Temps passé par seconde sur le moteur NPU le plus sollicité."
     }
   },
   "noMatch": "Aucun processus ne correspond à « {query} »",
@@ -536,7 +545,8 @@
       "io": "Disque et I/O",
       "network": "Réseau",
       "gpu": "GPU",
-      "all": "Tous"
+      "all": "Tous",
+      "npu": "NPU"
     },
     "order": "Ordre des colonnes",
     "moveUp": "Monter",
@@ -548,7 +558,8 @@
     "noMatch": "Aucune colonne correspondante",
     "fixed": "Fixe",
     "selectionSummary": "Sélectionnées : {count}",
-    "virtualAliases": "mémoire virtuelle octets virtuels réservation d’adresses"
+    "virtualAliases": "mémoire virtuelle octets virtuels réservation d’adresses",
+    "npuUnavailable": "Aucun NPU détecté. Les colonnes NPU sélectionnées sont masquées."
   },
   "basePriorityBetween": "Priorité de base définie par Windows, entre {below} et {above}.",
   "basePriorityCustom": "Priorité de base définie par Windows pour ce processus.",

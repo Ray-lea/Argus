@@ -385,6 +385,8 @@
         "nicsDesc": "Taxas de recebimento e envio",
         "gpus": "Cada GPU",
         "gpusDesc": "Utilização, memória dedicada da GPU, consumo de energia",
+        "npus": "NPU",
+        "npusDesc": "Uso da NPU por dispositivo e processo",
         "batteryDetail": "Detalhes da bateria",
         "batteryDetailDesc": "Tensão e temperatura",
         "processDisk": "Processos: disco",

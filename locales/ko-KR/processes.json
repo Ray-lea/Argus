@@ -389,6 +389,15 @@
     "userName": {
       "label": "사용자 이름",
       "title": "프로세스를 실행하는 Windows 계정입니다."
+    },
+    "npuEngine": {
+      "title": "이 프로세스가 현재 가장 많이 사용하는 NPU 엔진",
+      "label": "NPU 엔진"
+    },
+    "npu": {
+      "label": "NPU",
+      "title": "이 프로세스가 가장 많이 사용하는 NPU 엔진의 점유 시간 비율",
+      "alternateTitle": "가장 바쁜 NPU 엔진의 초당 사용 시간입니다."
     }
   },
   "noMatch": "‘{query}’ 검색 결과에 해당하는 프로세스가 없습니다",
@@ -516,7 +525,8 @@
       "io": "디스크 및 I/O",
       "network": "네트워크",
       "gpu": "GPU",
-      "all": "전체"
+      "all": "전체",
+      "npu": "NPU"
     },
     "order": "열 순서",
     "moveUp": "위로 이동",
@@ -528,7 +538,8 @@
     "noMatch": "일치하는 열이 없습니다",
     "fixed": "고정",
     "selectionSummary": "열 {count}개 선택됨",
-    "virtualAliases": "가상 메모리 가상 바이트 주소 예약"
+    "virtualAliases": "가상 메모리 가상 바이트 주소 예약",
+    "npuUnavailable": "감지된 NPU가 없어 선택한 NPU 열을 표시하지 않습니다."
   },
   "basePriorityBetween": "Windows에서 설정한 기본 우선 순위입니다. ‘{below}’보다 높고 ‘{above}’보다 낮습니다.",
   "basePriorityCustom": "Windows에서 이 프로세스에 설정한 기본 우선 순위입니다.",

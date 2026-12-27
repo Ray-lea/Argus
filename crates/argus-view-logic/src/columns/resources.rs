@@ -12,6 +12,7 @@ pub struct ResourceValues {
     disk: bool,
     net: bool,
     gpu: bool,
+    npu: bool,
 }
 
 impl Default for ResourceValues {
@@ -22,6 +23,7 @@ impl Default for ResourceValues {
             disk: false,
             net: false,
             gpu: true,
+            npu: true,
         }
     }
 }
@@ -39,13 +41,14 @@ impl ProcessColumn {
 }
 
 impl ResourceValues {
-    pub fn choices(self) -> [(ProcessColumn, bool); 5] {
+    pub fn choices(self) -> [(ProcessColumn, bool); 6] {
         [
             (ProcessColumn::Cpu, self.cpu),
             (ProcessColumn::Mem, self.mem),
             (ProcessColumn::Disk, self.disk),
             (ProcessColumn::Net, self.net),
             (ProcessColumn::Gpu, self.gpu),
+            (ProcessColumn::Npu, self.npu),
         ]
     }
 
@@ -56,6 +59,7 @@ impl ResourceValues {
             ProcessColumn::Disk => &mut self.disk,
             ProcessColumn::Net => &mut self.net,
             ProcessColumn::Gpu => &mut self.gpu,
+            ProcessColumn::Npu => &mut self.npu,
             _ => return,
         };
         *current = percent;
@@ -75,6 +79,7 @@ impl ResourceValues {
         Some(match column.resource() {
             ProcessColumn::Cpu if !self.cpu => ResourceScale::BusyTime(sys.logical_cpus),
             ProcessColumn::Gpu if !self.gpu => ResourceScale::BusyTime(1),
+            ProcessColumn::Npu if !self.npu => ResourceScale::BusyTime(1),
             ProcessColumn::Mem if self.mem => ResourceScale::Memory(sys.mem_total),
             ProcessColumn::Disk if self.disk => ResourceScale::Disk {
                 active: snapshot
@@ -173,6 +178,7 @@ mod tests {
         let scale = |column| restored.resources.scale(column, &sample).unwrap();
         assert_eq!(scale(Cpu).convert(25.), Some(2000.));
         assert_eq!(scale(Gpu).convert(25.), Some(250.));
+        assert_eq!(scale(Npu).convert(25.), Some(250.));
         assert_eq!(scale(Mem).convert(1000.), Some(25.));
         assert_eq!(scale(Disk).convert(10.), None);
         assert_eq!(scale(Net).convert(10.), None);

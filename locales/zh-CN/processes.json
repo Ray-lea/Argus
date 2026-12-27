@@ -389,6 +389,15 @@
     "userName": {
       "label": "用户名",
       "title": "运行此进程的 Windows 账户。"
+    },
+    "npuEngine": {
+      "title": "进程当前最忙的 NPU 引擎。",
+      "label": "NPU 引擎"
+    },
+    "npu": {
+      "label": "NPU",
+      "title": "进程在最忙的 NPU 引擎上占用的时间比例",
+      "alternateTitle": "每秒占用最忙的 NPU 引擎的时间。"
     }
   },
   "noMatch": "没有与“{query}”匹配的进程",
@@ -516,7 +525,8 @@
       "io": "磁盘与 I/O",
       "network": "网络",
       "gpu": "GPU",
-      "all": "全部"
+      "all": "全部",
+      "npu": "NPU"
     },
     "order": "显示顺序",
     "moveUp": "上移",
@@ -528,7 +538,8 @@
     "noMatch": "没有匹配的列",
     "fixed": "固定",
     "selectionSummary": "已选 {count} 列",
-    "virtualAliases": "虚拟内存 虚拟字节 地址预留"
+    "virtualAliases": "虚拟内存 虚拟字节 地址预留",
+    "npuUnavailable": "未检测到 NPU，已选 NPU 列暂不显示。"
   },
   "basePriorityBetween": "Windows 设置的基本优先级，介于{below}与{above}之间。",
   "basePriorityCustom": "Windows 为此进程设置的基本优先级。",

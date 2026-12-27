@@ -695,6 +695,27 @@ impl Desktop {
                 figure_tip: Some(label(&format!("performance.gpu.utilSource.{source}"))),
             });
         }
+        if let Some(n) = argus_view_logic::monitor_projection::busiest_npu(hw) {
+            let util = n.util.filter(|v| v.is_finite());
+            cards.push(Card {
+                id: "npu",
+                device: format!("npu:{}", n.id),
+                key: "totals.npu",
+                color: p.npu,
+                top: 100.,
+                scale: "100%".into(),
+                figure: util
+                    .map(|v| v.round().to_string())
+                    .unwrap_or_else(|| label("format.missing")),
+                unit: if util.is_some() {
+                    "%".into()
+                } else {
+                    String::new()
+                },
+                readings: Readings::Detail(n.name.clone(), Some(n.name.clone())),
+                figure_tip: Some(n.name.clone()),
+            });
+        }
         let count = cards.len();
         // The figures fit their card, which large text or scale can make
         // narrow: `clamp(16px, 33cqw, 34rem / 13)` of the card's content width,

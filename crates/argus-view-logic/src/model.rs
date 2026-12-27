@@ -801,6 +801,7 @@ impl Row {
                 | ProcessColumn::Elevated
                 | ProcessColumn::Type
                 | ProcessColumn::Gpu
+                | ProcessColumn::Npu
                 | ProcessColumn::GpuDedicated
                 | ProcessColumn::GpuShared
                 | ProcessColumn::Net
@@ -844,6 +845,11 @@ impl Row {
                 .map(|p| (p.net_received + p.net_sent) as f64)
                 .reduce(|sum, value| sum + value);
         }
+        if col == ProcessColumn::Npu
+            && let Some(usage) = &self.gpu
+        {
+            return usage.npu.as_deref().map(|n| n.gpu);
+        }
         if col == ProcessColumn::Gpu
             && let Some(usage) = &self.gpu
         {
@@ -858,6 +864,11 @@ impl Row {
     pub fn column_text(&self, col: ProcessColumn) -> Option<&str> {
         if self.section.is_some() {
             return None;
+        }
+        if col == ProcessColumn::NpuEngine
+            && let Some(usage) = &self.gpu
+        {
+            return usage.npu.as_deref()?.engine.as_deref();
         }
         if col == ProcessColumn::GpuEngine
             && let Some(usage) = &self.gpu

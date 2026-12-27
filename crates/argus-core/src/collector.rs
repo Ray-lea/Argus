@@ -849,7 +849,7 @@ where
         // Labels carry adapter numbers, which follow the new order.
         self.engine_labels.clear();
         self.engine_ids.clear();
-        if adapters.listed.is_empty() {
+        if adapters.listed.is_empty() && adapters.npus.is_empty() {
             self.gpu_processes = None;
         } else if let Some(tracker) = &mut self.gpu_processes
             && !tracker.is_stopped()
@@ -933,6 +933,14 @@ where
                 continue;
             }
             p.gpu = g.util;
+            if !g.npu_engines.is_empty() {
+                p.npu = crate::gpu_process::NpuUsage::from_counters(g.npu_engines, |luid| {
+                    hardware
+                        .npus
+                        .iter()
+                        .position(|n| n.id.parse::<u64>() == Ok(luid))
+                });
+            }
             p.gpu_dedicated = g.dedicated;
             p.gpu_shared = g.shared;
             p.gpu_engine = g.engine.as_ref().map(|(luid, name)| {
@@ -1209,6 +1217,7 @@ mod tests {
             .set_adapters(GpuAdapters {
                 listed: HashMap::from([(0xDEAD_BEEF, GpuMemoryLayout::Discrete)]),
                 ignored: real.ignored.clone(),
+                npus: Default::default(),
             });
         std::thread::sleep(std::time::Duration::from_secs(1));
         let stale = collector.sample();
@@ -1457,6 +1466,7 @@ mod tests {
                     dedicated: Some(128 * 1024),
                     shared: None,
                     engine: Some((42, "3D".into())),
+                    npu_engines: Vec::new(),
                     engines: vec![ProcessGpuEngine {
                         luid: 42,
                         physical: 0,
@@ -1475,6 +1485,7 @@ mod tests {
             adapters: GpuAdapters {
                 listed: HashMap::from([(42, GpuMemoryLayout::Discrete)]),
                 ignored: HashSet::new(),
+                npus: Default::default(),
             },
             gpu_info,
         };
@@ -1676,6 +1687,7 @@ mod tests {
             dedicated: Some(4096),
             shared: None,
             engine: Some((42, "3D".into())),
+            npu_engines: Vec::new(),
             engines: vec![crate::gpu_process::ProcessGpuEngine {
                 luid: 42,
                 physical: 0,
@@ -1714,6 +1726,7 @@ mod tests {
             adapters: GpuAdapters {
                 listed: HashMap::from([(42, GpuMemoryLayout::Discrete)]),
                 ignored: HashSet::new(),
+                npus: Default::default(),
             },
             gpu_info: Arc::new(GpuInfo {
                 id: "42".into(),

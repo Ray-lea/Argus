@@ -363,6 +363,8 @@
         "nicsDesc": "接收與傳送速率",
         "gpus": "每個 GPU",
         "gpusDesc": "使用率、專用 GPU 記憶體、功耗",
+        "npus": "NPU",
+        "npusDesc": "各裝置與處理程序的 NPU 使用率",
         "batteryDetail": "電池細分",
         "batteryDetailDesc": "電壓與溫度",
         "processDisk": "處理程序：磁碟讀寫",

@@ -385,6 +385,8 @@
         "nicsDesc": "קצבי קבלה ושליחה",
         "gpus": "כל GPU",
         "gpusDesc": "ניצול, זיכרון GPU ייעודי, הספק",
+        "npus": "NPU",
+        "npusDesc": "שימוש ב-NPU לפי התקן ותהליך",
         "batteryDetail": "פרטי סוללה",
         "batteryDetailDesc": "מתח וטמפרטורה",
         "processDisk": "תהליכים: דיסק",

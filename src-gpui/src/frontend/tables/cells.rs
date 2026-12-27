@@ -1216,6 +1216,7 @@ impl NativeTable {
             }
             // The busiest engine, which the figure is the share of.
             (Page::Processes, "gpu") => row.gpu_usage().engine.clone().filter(|e| !e.is_empty()),
+            (Page::Processes, "npu") => row.gpu_usage().npu.as_deref()?.engine.clone(),
             // Why the count is in amber.
             (Page::Processes, "handles") => {
                 let owner = self.owner.upgrade()?;
