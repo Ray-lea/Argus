@@ -11,7 +11,11 @@ pub(super) fn independent(child: &ProcessRow, parent: &ProcessRow) -> bool {
         || child.session_id != parent.session_id
         || !child.create_time.is_known()
         || !parent.create_time.is_known()
-        || parent.create_time > child.create_time
+        // Use the same ordering as the process tree across wall-clock changes.
+        || parent.sequence_number.zip(child.sequence_number).map_or(
+            parent.create_time > child.create_time,
+            |(parent, child)| parent > child,
+        )
         || child.is_non_aggregatable()
         || parent.is_non_aggregatable()
         || child.windows_process
@@ -87,6 +91,18 @@ mod tests {
             ..Default::default()
         };
         assert!(independent(&app, &parent));
+        let older = ProcessRow {
+            sequence_number: Some(1),
+            create_time: ProcessBirthMs(3),
+            ..parent.clone()
+        };
+        let later = ProcessRow {
+            sequence_number: Some(2),
+            ..app.clone()
+        };
+        assert!(independent(&later, &older));
+        assert!(!independent(&app, &older));
+        assert!(!independent(&older, &later));
         for child in [
             ProcessRow {
                 path: Some("c:/CONTOSO/Helper.exe".into()),
