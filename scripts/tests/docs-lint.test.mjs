@@ -256,6 +256,15 @@ test("literal delimiters leave real anchors visible", () => {
   assert.deepEqual([...anchorsOf(markdown)], ["real", "unmatched", "escaped", "after"]);
 });
 
+test("delimiters in quoted HTML attributes do not hide anchors or expose examples", () => {
+  const markdown = [
+    'Use <a title="press `" id="real"></a> then `<a id="example"></a>`.',
+    "See <span title='<!--'>key</span> <a name='next'></a> then -->.",
+    'See <span title="example `<a id=hidden>`">key</span> <a title="a > b" id=last></a>.',
+  ].join("\r\n");
+  assert.deepEqual([...anchorsOf(markdown)], ["real", "next", "last"]);
+});
+
 test("a backslash can escape the start of a comment, but two leave it active", () => {
   assert.deepEqual([...anchorsOf('Use \\<!-- <a id="real"></a> -->.')], ["real"]);
   assert.deepEqual([...anchorsOf('Use \\\\<!-- <a id="hidden"></a> -->.')], []);

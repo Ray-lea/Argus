@@ -1,8 +1,12 @@
 const blank = (text) => text.replace(/[^\n]/g, " ");
 
-// Read comments and code spans in source order. Consume escapes and unmatched
-// backtick runs whole so a suffix cannot open a code span.
-const INLINE = /\\[\\`<]|<!--[\s\S]*?-->|(`+)(?!`)[^\n]*?(?<!`)\1(?!`)|`+/g;
+// Consume a complete opening tag before a backtick or <!-- in an attribute
+// can start a code span or comment. Keep the tag for the anchor and link checks.
+export const ATTRIBUTE = /\s+([A-Za-z_:][\w.:-]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
+export const OPEN_TAG = new RegExp(`<[A-Za-z][A-Za-z0-9-]*(?:${ATTRIBUTE.source})*\\s*/?>`, "g");
+// Read tokens in source order. Consume escapes and unmatched backtick runs whole.
+const DELIMITERS = /\\[\\`<]|<!--[\s\S]*?-->|(`+)(?!`)[^\n]*?(?<!`)\1(?!`)|`+/;
+const INLINE = new RegExp(`${DELIMITERS.source}|${OPEN_TAG.source}`, "g");
 
 /**
  * Markdown with fenced code, inline code and HTML comments blanked out
