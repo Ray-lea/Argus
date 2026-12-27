@@ -201,7 +201,7 @@ test("the interface's logic outside GPUI runs the step files of the module that 
     ["process-groups", "process-facts", "process-counters", "power-columns", "process-window-rows", "process-search-command-line", "process-type-groups", "process-app-marker", "structured-search"],
   );
   assert.deepEqual(stepFilesFor("crates/argus-view-logic/src/model.rs"), ["localization", "process-app-marker"]);
-  assert.deepEqual(stepFilesFor("crates/argus-view-logic/src/model/sensor_layout.rs"), ["performance-menus", "cpu-cores"]);
+  assert.deepEqual(stepFilesFor("crates/argus-view-logic/src/model/sensor_layout.rs"), ["performance-menus", "cpu-cores", "cpu-sensors"]);
   assert.deepEqual(stepFilesFor("crates/argus-view-logic/src/model/timeline.rs"), ["performance-menus", "desk-live"]);
   assert.deepEqual(stepFilesFor("crates/argus-view-logic/src/future_logic.rs"), ["localization"]);
   assert.deepEqual(

@@ -118,6 +118,8 @@ Süreler, boşta çalışan bir bilgisayarda fare tıklamasından (soğuk başla
 
 En son sürümü [GitHub Releases](https://github.com/Ray-lea/Argus/releases/latest) üzerinden veya [resmî indirme sayfasından](https://argustask.com/tr/download/) edinebilirsiniz.
 
+[**argustask.com**](https://argustask.com/tr/) tek resmî web sitesidir. Başka alan adı veya dağıtım ortağı yoktur.
+
 Kurulu ve taşınabilir sürümler arasındaki farklar, indirme doğrulaması ve güncelleme yöntemleri için [Kurulum ve güncellemeler](../docs-en/start/install.md) (İngilizce) sayfasına bakın.
 
 ## 🔒 Gizlilik politikası

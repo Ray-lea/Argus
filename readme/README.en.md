@@ -110,6 +110,8 @@ Times are medians on an idle PC, from the mouse click (for a cold start, from la
 
 Get the latest release from [GitHub Releases](https://github.com/Ray-lea/Argus/releases/latest) or the [official download page](https://argustask.com/en/download/).
 
+[**argustask.com**](https://argustask.com/en/) is the only official website, with no other domains or distribution partners.
+
 <a id="code-signing-policy"></a>
 
 See [Installation and updates](../docs-en/start/install.md) for the differences between the installed and portable versions, verifying downloads, and updating.

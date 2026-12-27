@@ -141,13 +141,21 @@ pnpm dlx wrangler@4.156.2 dev --local --config target/official-web/edge/download
 pnpm dlx wrangler@4.156.2 dev --local --config target/official-web/edge/api.json --persist-to target/official-web/edge/test-state --port 18788 --inspector-port 19219
 ```
 
-运行 `node website/scripts/check-edge.mjs` 核对整包和分段下载。构建前设置 `ARGUS_EDGE_ENABLED=true` 后，对官网预览运行 `node website/scripts/check-downloads.mjs <预览地址>` 检查多语言下载页和统计接口的离线回退。
+运行 `node website/scripts/check-edge.mjs` 核对整包和分段下载。构建前设置 `ARGUS_EDGE_ENABLED=true`，启动官网预览后运行 `node website/scripts/check-downloads.mjs <预览地址>`。脚本检查各语言首页和下载页的官方来源声明、从首页到下载页的跳转、安装包选择及统计接口的离线回退。
 
 ### 巡检和计数
 
 统计 Worker 每五分钟检查官网、文档、四份更新清单、GitHub 通道、各语言说明、当前程序文件和缓存策略。连续两次失败时发送一次邮件，恢复后再通知一次。夜间工作流另从 GitHub 运行 `node website/scripts/monitor.mjs --nightly`，从外部核对生产服务，发现巡检结果超过 20 分钟未更新时报告失败。
 
 星标和复刻数每五分钟刷新，GitHub 发行下载数每十五分钟刷新。D1 按文件累计镜像开始返回整包的 GET 请求，每小时汇总。HEAD、分段请求和发布校验不计入整包请求。此数值与 GitHub 下载数分开显示，下载中途取消仍计一次。统计接口从 KV 读取快照，上游故障时沿用上次成功的数字。
+
+在 Cloudflare 的 **Workers & Pages → argustask-api → Settings → Variables and Secrets** 中添加类型为 **Secret** 的 `GITHUB_READ_TOKEN`，用于读取 GitHub 统计。使用仅限本仓库的细粒度令牌，授予 Contents 和 Metadata 只读权限。令牌只发送给 GitHub 的两个统计接口。部署工作流使用的临时令牌留在 GitHub Actions 中。
+
+未配置令牌时，GitHub 按出口 IP 计算匿名额度。查看 Worker 的 `github-refresh` 日志可以核对请求类型、认证状态、HTTP 状态码、剩余额度和重置时间。若返回 403 且 `remaining` 为 0，两个统计接口都等到额度重置后再请求。等待期间继续检查下载服务、汇总镜像计数，GitHub 统计保留原值和成功时间。切换至认证访问后，下一轮巡检可直接使用新额度。
+
+私有桶的 `monitor/state.json` 记录下一次可请求的时间和仓库的 ETag。GitHub 返回 304 时，保留星标和复刻数并更新核对时间。对照公开接口的 `checked`、`downloadsChecked` 和 `health.checked`，分别确认仓库信息、发行下载数和巡检本身的时间。
+
+部署时，GitHub Actions 会取一次统计快照。接口和巡检按仓库信息、发行下载数分别比较快照和缓存的时间，采用较新的结果。发布快照不会改变巡检的健康状态。
 
 ### 访问限制和 R2 预算
 

@@ -244,16 +244,40 @@ pub enum UpdateChannel {
     Beta,
 }
 
-/// How update requests reach GitHub.
+/// Which release sources the updater may contact.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum UpdateRoute {
-    /// GitHub first, then the proxies.
+    /// Prefer recent first-party successes, then fall back to proxies.
     #[default]
     Auto,
     Direct,
+    /// Only the Argus mirror, including manifests and release notes.
+    Official,
     /// Only the chosen proxy.
     Proxy,
+}
+
+impl UpdateRoute {
+    pub fn uses_proxy(self) -> bool {
+        matches!(self, Self::Auto | Self::Proxy)
+    }
+}
+
+#[test]
+fn update_route_persists_the_mirror_and_keeps_existing_choices() {
+    for (name, route) in [
+        ("auto", UpdateRoute::Auto),
+        ("direct", UpdateRoute::Direct),
+        ("proxy", UpdateRoute::Proxy),
+        ("official", UpdateRoute::Official),
+    ] {
+        let parsed: Settings =
+            serde_json::from_value(serde_json::json!({"updateRoute":name})).unwrap();
+        assert_eq!(parsed.update_route, route);
+        assert_eq!(serde_json::to_value(route).unwrap(), name);
+    }
+    assert_eq!(UpdateRoute::default(), UpdateRoute::Auto);
 }
 
 /// Groups of settings in it (the monitors, what history records) are saved

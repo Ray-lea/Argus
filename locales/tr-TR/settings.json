@@ -581,8 +581,10 @@
     "route": {
       "label": "İndirme kaynağı",
       "desc": "GitHub proxy'leri üçüncü taraflarca işletilir ve bu bilgisayarın IP adresini ve indirdiği dosyaları görebilir. Yükleyiciler imza ve sürüm denetimlerinden geçmek zorundadır.",
+      "mirrorOnly": "Güncellemeler yalnızca resmî Argus yansısından alınır. Yansıya ulaşılamıyorsa daha sonra yeniden deneyin veya kaynağı değiştirin.",
       "auto": "Otomatik (GitHub, resmi yansı, ardından proxy'ler)",
       "direct": "Yalnızca GitHub",
+      "official": "Yalnızca resmî yansı",
       "proxy": "Yalnızca GitHub proxy'si"
     },
     "proxy": {

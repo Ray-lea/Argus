@@ -250,6 +250,7 @@ pub(in crate::frontend) struct TableChromeState {
     pub filters: HashMap<&'static str, String>,
     pub pointer_in_table: bool,
     pub held_order: bool,
+    pub startup_order: tables::StartupOrder,
     /// The row to bring into view, how, and whether by gliding there, once
     /// the table shows the selection (`Desktop::bring_into_view`).
     pub reveal: Option<(String, ScrollStrategy, bool)>,

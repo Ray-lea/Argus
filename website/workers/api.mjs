@@ -1,5 +1,5 @@
 import { prunePackages, site } from "./catalog.mjs";
-import { checked, inspectSite, readBounded } from "./probe.mjs";
+import { inspectSite, readBounded } from "./probe.mjs";
 import { nearLimit, throttle } from "./limits.mjs";
 
 const repo = "https://api.github.com/repos/Ray-lea/Argus";
@@ -8,21 +8,87 @@ const number = (n) => {
   return n;
 };
 
-async function github(env, path, request) {
-  const headers = { Accept: "application/vnd.github+json" };
-  if (env.GITHUB_READ_TOKEN) headers.Authorization = "Bearer " + env.GITHUB_READ_TOKEN;
-  const r = await checked(repo + path, { headers }, request);
-  return {
-    data: JSON.parse(await readBounded(r, 8 * 1024 * 1024)),
-    more: /rel="next"/.test(r.headers.get("link") ?? ""),
-  };
+function numeric(headers, name) {
+  const value = headers.get(name);
+  return /^\d{1,12}$/.test(value ?? "") ? Number(value) : null;
 }
 
-async function releaseCounts(env, request) {
+// Both endpoints share GitHub's core quota. Keep the reset time and validators
+// in the private monitor object only. A new auth mode has its own quota.
+function github(env, request, now, previous) {
+  const token = env.GITHUB_READ_TOKEN?.trim();
+  const authenticated = !!token;
+  const state = { authenticated };
+  if (previous?.authenticated === authenticated) {
+    if (previous.retryAt > now) state.retryAt = previous.retryAt;
+    if (previous.etag) state.etag = previous.etag;
+  }
+  async function get(page = 0) {
+    const resource = page ? "releases" : "repository";
+    if (state.retryAt > now) throw Error("GitHub rate limit");
+    const headers = { Accept: "application/vnd.github+json", "User-Agent": "Argus release monitor" };
+    if (token) headers.Authorization = "Bearer " + token;
+    if (!page && state.etag) headers["If-None-Match"] = state.etag;
+    const path = page ? "/releases?per_page=20&page=" + page : "";
+    let response;
+    try {
+      response = await request(repo + path, {
+        headers,
+        redirect: "manual",
+        signal: AbortSignal.timeout(15000),
+      });
+    } catch (error) {
+      const reason = error?.name === "TimeoutError" ? "timeout" : "network";
+      console.warn({ event: "github-refresh", resource, authenticated, reason });
+      throw Error("GitHub request failed");
+    }
+    const { status, headers: h } = response;
+    const remaining = numeric(h, "x-ratelimit-remaining");
+    const reset = numeric(h, "x-ratelimit-reset");
+    const retryAfter = numeric(h, "retry-after");
+    if (remaining === 0 || status === 429 || (status === 403 && retryAfter !== null)) {
+      state.retryAt = Math.max(
+        now + 60000,
+        remaining === 0 && reset ? reset * 1000 : 0,
+        now + (retryAfter ?? 0) * 1000,
+      );
+    }
+    const log = {
+      event: "github-refresh",
+      resource,
+      authenticated,
+      status,
+      limit: numeric(h, "x-ratelimit-limit"),
+      remaining,
+      reset,
+      retryAfter,
+    };
+    if (status === 304 && headers["If-None-Match"]) {
+      console.log(log);
+      return { unchanged: true };
+    }
+    if (status !== 200) {
+      console.warn(log);
+      await response.body?.cancel();
+      throw Error("GitHub HTTP " + status);
+    }
+    try {
+      const data = JSON.parse(await readBounded(response, 8 * 1024 * 1024));
+      console.log(log);
+      return { data, more: /rel="next"/.test(h.get("link") ?? ""), etag: h.get("etag") };
+    } catch {
+      console.warn({ ...log, reason: "body" });
+      throw Error("Invalid GitHub response");
+    }
+  }
+  return { get, state };
+}
+
+async function releaseCounts(client) {
   let downloads = 0,
     releases = 0;
   for (let page = 1; page <= 50; page++) {
-    const { data, more } = await github(env, "/releases?per_page=20&page=" + page, request);
+    const { data, more } = await client.get(page);
     if (!Array.isArray(data) || !data.length) throw Error("Missing releases");
     for (const r of data) {
       if (r.draft) continue;
@@ -34,24 +100,52 @@ async function releaseCounts(env, request) {
   throw Error("Incomplete pagination");
 }
 
-export async function refresh(env, previous, now, request = fetch) {
+// A deployment has its own authenticated GitHub snapshot. Prefer newer
+// observations independently, without advancing the scheduled health check.
+function newest(previous, baseline) {
   const stats = { ...previous };
+  const time = Date.parse(baseline?.checked);
+  for (const [key, first, second] of [
+    ["checked", "stars", "forks"],
+    ["downloadsChecked", "downloads", "releases"],
+  ]) {
+    if (
+      time > (Date.parse(stats[key]) || 0) &&
+      [first, second].every((k) => Number.isSafeInteger(baseline[k]) && baseline[k] >= 0)
+    ) {
+      stats[first] = baseline[first];
+      stats[second] = baseline[second];
+      stats[key] = baseline.checked;
+    }
+  }
+  return stats;
+}
+
+export async function refresh(env, previous, now, request = fetch, quota) {
+  const stats = newest(previous, env.BASELINE);
+  const client = github(env, request, now, quota);
+  if (
+    stats.checked !== previous?.checked ||
+    !Number.isSafeInteger(stats.stars) ||
+    !Number.isSafeInteger(stats.forks)
+  )
+    delete client.state.etag;
   const failures = [];
   const due = (at, minutes) => !at || now - Date.parse(at) >= minutes * 60000;
   const at = new Date(now).toISOString();
   try {
-    const { data } = await github(env, "", request);
-    Object.assign(stats, {
-      stars: number(data.stargazers_count),
-      forks: number(data.forks_count),
-      checked: at,
-    });
+    const { data, unchanged, etag } = await client.get();
+    if (!unchanged) {
+      Object.assign(stats, { stars: number(data.stargazers_count), forks: number(data.forks_count) });
+      client.state.etag = etag;
+    }
+    stats.checked = at;
   } catch {
     failures.push("GitHub repository");
   }
-  if (due(stats.downloadsChecked, 15)) {
+  if (due(stats.downloadsChecked, 15) || (client.state.authenticated && !quota?.authenticated)) {
     try {
-      Object.assign(stats, await releaseCounts(env, request), { downloadsChecked: at });
+      Object.assign(stats, await releaseCounts(client), { downloadsChecked: at });
     } catch {
       failures.push("GitHub releases");
     }
@@ -64,7 +158,7 @@ export async function refresh(env, previous, now, request = fetch) {
       failures.push("Mirror counter");
     }
   }
-  return { stats, failures };
+  return { stats, failures, quota: client.state };
 }
 
 // Never mark a notification as sent until the mail binding acknowledges it.
@@ -99,7 +193,7 @@ export async function scheduled(event, env, request = fetch) {
     result = { issues: ["Download catalog"] };
   }
   const { catalog, issues } = result;
-  const { stats, failures } = await refresh(env, prev.stats ?? env.BASELINE, now, request);
+  const { stats, failures, quota } = await refresh(env, prev.stats, now, request, prev.quota);
   if (catalog) Object.assign(stats, { version: catalog.stable, beta: catalog.beta });
   if (!issues.length) {
     try {
@@ -131,7 +225,7 @@ export async function scheduled(event, env, request = fetch) {
       html: "<pre>" + safe + "</pre>",
     });
   });
-  await env.FILES.put(stateKey, JSON.stringify({ time: now, stats, ...alert }), {
+  await env.FILES.put(stateKey, JSON.stringify({ time: now, stats, quota, ...alert }), {
     onlyIf: { etagMatches: lease.etag },
   });
   if (issues.length) console.warn({ event: "website-check", issues });
@@ -144,7 +238,12 @@ export async function project(request, env) {
   const limited = await throttle(request, env.REQUESTS);
   if (limited) return limited;
   const snapshot = await env.STATS.get("project", "json").catch(() => null);
-  const data = { ...env.BASELINE, ...snapshot, version: env.BASELINE.version, beta: env.BASELINE.beta };
+  const data = {
+    ...env.BASELINE,
+    ...newest(snapshot, env.BASELINE),
+    version: env.BASELINE.version,
+    beta: env.BASELINE.beta,
+  };
   return new Response(request.method === "HEAD" ? null : JSON.stringify(data), {
     headers: {
       "Content-Type": "application/json; charset=utf-8",

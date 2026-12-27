@@ -120,6 +120,8 @@
 
 احصل على أحدث إصدار من [GitHub Releases](https://github.com/Ray-lea/Argus/releases/latest) أو من [صفحة التنزيل الرسمية](https://argustask.com/en/download/).
 
+الموقع الرسمي الوحيد هو [**argustask.com**](https://argustask.com/en/)، ولا توجد نطاقات أخرى ولا شركاء توزيع.
+
 لمعرفة الفروق بين النسخة المثبّتة والنسخة المحمولة، والتحقق من التنزيلات، وطريقة التحديث، انظر [التثبيت والتحديثات](../docs-en/start/install.md) (بالإنجليزية).
 
 ## 🔒 سياسة الخصوصية

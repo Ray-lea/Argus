@@ -683,7 +683,12 @@ impl Desktop {
             }
             "update" => {
                 let channel = settings.update_channel;
-                let routes = [UpdateRoute::Auto, UpdateRoute::Direct, UpdateRoute::Proxy];
+                let routes = [
+                    UpdateRoute::Auto,
+                    UpdateRoute::Direct,
+                    UpdateRoute::Official,
+                    UpdateRoute::Proxy,
+                ];
                 let route = settings.update_route;
                 let disabled = self
                     .held
@@ -760,6 +765,7 @@ impl Desktop {
                             vec![
                                 label("onboarding.update.routeAuto"),
                                 label("settings.update.route.direct"),
+                                label("settings.update.route.official"),
                                 label("settings.update.route.proxy"),
                             ],
                             routes.iter().position(|r| *r == route),
@@ -770,8 +776,13 @@ impl Desktop {
                             cx,
                         ),
                     ))
-                    .when(route != UpdateRoute::Direct, |d| {
+                    .when(route.uses_proxy(), |d| {
                         d.child(self.onboarding_note(label("settings.update.route.desc"), false))
+                    })
+                    .when(route == UpdateRoute::Official, |d| {
+                        d.child(
+                            self.onboarding_note(label("settings.update.route.mirrorOnly"), false),
+                        )
                     })
                     .when_some(disabled, |d, status| {
                         d.child(

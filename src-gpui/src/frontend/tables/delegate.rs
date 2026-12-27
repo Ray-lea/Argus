@@ -887,8 +887,14 @@ impl TableDelegate for NativeTable {
                     size(lane.size.width - inset, lane.size.height),
                 )
             });
+        // A switch's keyed state also lives under the row's element namespace.
+        let row_id = if self.page == Page::Startup {
+            (ElementId::from("startup-row"), row.key.clone()).into()
+        } else {
+            ElementId::from(("native-row", index))
+        };
         let tr = div()
-            .id(("native-row", index))
+            .id(row_id)
             .relative()
             .border_b_0()
             .rounded(px(4.))
@@ -907,6 +913,17 @@ impl TableDelegate for NativeTable {
                 .tips
                 .target(tr, tips::id((&self.page, &row.key, "row")), hint),
             None => tr,
+        };
+        let tr = if self.page == Page::Startup
+            && let Some(owner) = self.owner.upgrade()
+        {
+            owner
+                .read(cx)
+                .table_chrome
+                .startup_order
+                .draw(tr, index, window, cx)
+        } else {
+            tr
         };
         tr.when_some(refold, |d, refold| d.on_click(refold))
             .when(self.page == Page::Processes && selected && !picked, |d| {

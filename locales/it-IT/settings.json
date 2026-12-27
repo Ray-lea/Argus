@@ -590,8 +590,10 @@
     "route": {
       "label": "Origine di download",
       "desc": "I proxy GitHub sono gestiti da terze parti e possono vedere l'indirizzo IP di questo PC e i file scaricati. I programmi di installazione devono comunque superare i controlli di firma e versione.",
+      "mirrorOnly": "Scarica gli aggiornamenti solo dal mirror ufficiale di Argus. Se non è disponibile, riprova più tardi o cambia origine.",
       "auto": "Automatica (GitHub, mirror ufficiale, poi proxy)",
       "direct": "Solo GitHub",
+      "official": "Solo mirror ufficiale",
       "proxy": "Solo proxy GitHub"
     },
     "proxy": {

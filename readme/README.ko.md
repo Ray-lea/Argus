@@ -118,6 +118,8 @@ Argus는 Rust에서 Windows 네이티브 API를 직접 호출하고 GPUI Kit 네
 
 최신 버전은 [GitHub Releases](https://github.com/Ray-lea/Argus/releases/latest) 또는 [공식 다운로드 페이지](https://argustask.com/ko/download/)에서 받을 수 있습니다.
 
+공식 웹 사이트는 [**argustask.com**](https://argustask.com/ko/)뿐입니다. 다른 도메인이나 제휴 배포처는 없습니다.
+
 설치 버전과 포터블 버전의 차이, 다운로드 확인 및 업데이트 방법은 [설치 및 업데이트](../docs-en/start/install.md)(영어)를 참고하세요.
 
 ## 🔒 개인정보 처리방침

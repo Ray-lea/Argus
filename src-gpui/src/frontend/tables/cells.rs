@@ -781,36 +781,42 @@ impl NativeTable {
                 let blocked = item.blocked.is_some();
                 let id = item.id.clone();
                 let item_name = item.name.clone();
-                let switch =
-                    gpui_kit::component::switch::Switch::new(("startup-toggle", row_index))
-                        .checked(enabled)
-                        .disabled(blocked)
-                        .small()
-                        .accessibility_label(if enabled {
-                            tr!("startup.toggle.disable", name = &item_name)
-                        } else {
-                            tr!("startup.toggle.enable", name = &item_name)
-                        })
-                        .on_click(move |_, window, cx| {
-                            let owner = owner.clone();
-                            let id = id.clone();
-                            let item_name = item_name.clone();
-                            window.defer(cx, move |window, cx| {
-                                let _ = owner.update(cx, |this, cx| {
-                                    this.act(
-                                        FrontendAction::Invoke(
-                                            crate::app_command::UiCommand::SetStartupEnabled {
-                                                id,
-                                                name: Some(item_name),
-                                                enabled: !enabled,
-                                            },
-                                        ),
-                                        window,
-                                        cx,
-                                    )
-                                });
-                            });
+                // The component keeps its thumb spring and focus handle under this ID.
+                let switch = gpui_kit::component::switch::Switch::new((
+                    ElementId::from("startup-toggle"),
+                    id.clone(),
+                ))
+                .checked(enabled)
+                .disabled(blocked)
+                .small()
+                .accessibility_label(if enabled {
+                    tr!("startup.toggle.disable", name = &item_name)
+                } else {
+                    tr!("startup.toggle.enable", name = &item_name)
+                })
+                .on_click(move |_, window, cx| {
+                    // A switch press is not also a row click (which deselects
+                    // the current row) or a double-click activation.
+                    cx.stop_propagation();
+                    let owner = owner.clone();
+                    let id = id.clone();
+                    let item_name = item_name.clone();
+                    window.defer(cx, move |window, cx| {
+                        let _ = owner.update(cx, |this, cx| {
+                            this.act(
+                                FrontendAction::Invoke(
+                                    crate::app_command::UiCommand::SetStartupEnabled {
+                                        id,
+                                        name: Some(item_name),
+                                        enabled: !enabled,
+                                    },
+                                ),
+                                window,
+                                cx,
+                            )
                         });
+                    });
+                });
                 let state = plain().child(value);
                 element = match hint {
                     // A blocked switch says why over itself and its state (`.switch-cell`).

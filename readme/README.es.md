@@ -118,6 +118,8 @@ Los tiempos son medianas en un equipo inactivo, desde el clic (en un arranque en
 
 La última versión está disponible en [GitHub Releases](https://github.com/Ray-lea/Argus/releases/latest) o en la [página oficial de descargas](https://argustask.com/es/download/).
 
+[**argustask.com**](https://argustask.com/es/) es el único sitio web oficial, sin otros dominios ni socios de distribución.
+
 Las diferencias entre la versión instalada y la versión portátil, la verificación de las descargas y las actualizaciones se describen en [Instalación y actualizaciones](../docs-en/start/install.md), en inglés.
 
 ## 🔒 Política de privacidad

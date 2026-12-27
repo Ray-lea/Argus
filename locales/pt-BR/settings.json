@@ -590,8 +590,10 @@
     "route": {
       "label": "Fonte de download",
       "desc": "Os proxies do GitHub são mantidos por terceiros e podem ver o endereço IP deste computador e os arquivos baixados. Os instaladores precisam passar pela verificação de assinatura e versão.",
+      "mirrorOnly": "Baixa atualizações somente do espelho oficial do Argus. Se ele estiver indisponível, tente mais tarde ou mude a fonte.",
       "auto": "Automática (GitHub, espelho oficial e proxies)",
       "direct": "Somente GitHub",
+      "official": "Somente o espelho oficial",
       "proxy": "Somente Proxy do GitHub"
     },
     "proxy": {

@@ -576,6 +576,8 @@ impl Desktop {
                 // Turned off under the pointer: the rows re-sort at once.
                 if self.nav.page == Page::Processes {
                     self.rebuild_rows(self.holds_order(), cx);
+                } else if self.nav.page == Page::Startup {
+                    self.schedule_startup_order(Duration::ZERO, cx);
                 } else if self.nav.page == Page::History {
                     self.history_table_redraw(window, cx);
                 }

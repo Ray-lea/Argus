@@ -277,14 +277,49 @@ impl SensorFieldMask {
     }
 }
 
+/// Column spans for the nonempty CPU sensor groups, in display order.
+/// Try the breaks between the four groups. A heading and the gap below
+/// its group take about as much height as another row of readings.
+pub fn sensor_group_rows(counts: &[usize], columns: usize) -> Vec<Vec<usize>> {
+    fn arrange(counts: &[usize], columns: usize) -> (usize, usize, Vec<Vec<usize>>) {
+        (1..=counts.len().min(columns))
+            .map(|end| {
+                let (row, rest) = counts.split_at(end);
+                // The shortest height all these groups can share. Use only
+                // the columns they need at that height, so rows stay even.
+                let mut height = row.iter().sum::<usize>().div_ceil(columns).max(1);
+                let spans = |height| row.iter().map(move |count| count.div_ceil(height));
+                while spans(height).sum::<usize>() > columns {
+                    height += 1;
+                }
+                let (total, tallest, mut rows) = arrange(rest, columns);
+                rows.insert(0, spans(height).collect());
+                (total + height + 1, tallest.max(height), rows)
+            })
+            .min_by_key(|(total, tallest, rows)| (*total, *tallest, rows.len()))
+            .unwrap_or_default()
+    }
+    arrange(counts, columns.max(1)).2
+}
+
 #[cfg(test)]
 mod tests {
-    use super::SensorFieldMask;
+    use super::{SensorFieldMask, sensor_group_rows};
     use argus_core::hardware::{
         CpuCoreSensors, CpuInfo, CpuLimitReason, CpuLimitStatus, CpuMetric, CpuMetricKind,
         CpuSensorSource, CpuSensors, Hardware, SensorState,
     };
     use std::sync::Arc;
+
+    #[test]
+    fn sparse_groups_leave_columns_for_the_longer_groups() {
+        let groups = &[5, 1, 7, 1];
+        assert_eq!(sensor_group_rows(groups, 9), [vec![3, 1, 4, 1]]);
+        assert_eq!(sensor_group_rows(groups, 4), [vec![3, 1], vec![3, 1]]);
+        assert_eq!(sensor_group_rows(&[7], 6), [vec![4]]);
+        assert_eq!(sensor_group_rows(&[2, 1], 1), [vec![1], vec![1]]);
+        assert!(sensor_group_rows(&[], 4).is_empty());
+    }
 
     #[test]
     fn missing_reads_preserve_fields_and_rows_without_preserving_values() {

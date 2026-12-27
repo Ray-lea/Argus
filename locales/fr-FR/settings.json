@@ -590,8 +590,10 @@
     "route": {
       "label": "Source de téléchargement",
       "desc": "Les proxys GitHub sont exploités par des tiers, qui peuvent voir l’adresse IP de ce PC et les fichiers téléchargés. Les programmes d’installation doivent passer la vérification de signature et de version.",
+      "mirrorOnly": "Les mises à jour proviennent uniquement du miroir officiel d’Argus. S’il est indisponible, réessayez plus tard ou changez de source.",
       "auto": "Automatique (GitHub, miroir officiel, puis proxys)",
       "direct": "GitHub uniquement",
+      "official": "Miroir officiel uniquement",
       "proxy": "Via le proxy GitHub uniquement"
     },
     "proxy": {
