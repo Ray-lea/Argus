@@ -429,6 +429,139 @@ test("independent statistics timers keep the last valid snapshot through outages
   assert.equal(next.stats.mirrorChecked, stats.mirrorChecked);
 });
 
+test("a shared GitHub quota pauses both endpoints until reset and keeps the real timestamps", async () => {
+  const f = fixture();
+  const reset = now + 35 * 60000;
+  let attempts = 0;
+  const throttled = async () => {
+    attempts++;
+    return new Response(null, {
+      status: 403,
+      headers: { "x-ratelimit-limit": "60", "x-ratelimit-remaining": "0", "x-ratelimit-reset": String(reset / 1000) },
+    });
+  };
+  const before = (await refresh(f.env, {}, now, f.request)).stats;
+  const result = await refresh(f.env, before, now + 16 * 60000, throttled);
+  assert.equal(result.quota.retryAt, reset);
+  assert.deepEqual(result.stats, before);
+  assert.deepEqual(result.failures, ["GitHub repository", "GitHub releases"]);
+  const held = await refresh(f.env, result.stats, reset - 1, throttled, result.quota);
+  assert.equal(attempts, 1);
+  assert.deepEqual(held.stats, before);
+  const ok = await refresh(f.env, held.stats, reset, f.request, held.quota);
+  assert.deepEqual(ok.failures, []);
+  assert.equal(ok.stats.checked, new Date(reset).toISOString());
+  assert.equal(ok.stats.downloadsChecked, ok.stats.checked);
+  assert.equal(ok.quota.retryAt, undefined);
+});
+
+test("a newly bound read token bypasses anonymous backoff and stays out of public state", async () => {
+  const f = fixture();
+  const token = "test-only-token";
+  Object.assign(f.env.BASELINE, { checked: new Date(now - 30000).toISOString(), releases: 2, downloads: 11 });
+  f.env.GITHUB_READ_TOKEN = token;
+  const marker = '"test-etag"';
+  const old = { authenticated: false, retryAt: now + 3600000, etag: '"anonymous"' };
+  f.stored.set("monitor/state.json", { data: { quota: old }, etag: "old" });
+  let count = 0;
+  const request = async (url, init = {}) => {
+    if (new URL(url).origin !== "https://api.github.com") {
+      assert(!init.headers?.Authorization);
+      return f.request(url, init);
+    }
+    assert.equal(init.redirect, "manual");
+    assert.equal(init.headers.Authorization, "Bearer " + token);
+    count++;
+    if (count === 3) {
+      assert.equal(init.headers["If-None-Match"], marker);
+      return new Response(null, { status: 304 });
+    }
+    assert.equal(init.headers["If-None-Match"], undefined);
+    const r = await f.request(url, init);
+    r.headers.set("etag", marker);
+    return r;
+  };
+  await scheduled({ scheduledTime: now }, f.env, request);
+  await scheduled({ scheduledTime: now + 300000 }, f.env, request);
+  assert.equal(count, 3);
+  const saved = f.stored.get("monitor/state.json").data;
+  assert.equal(saved.quota.etag, marker);
+  assert(!JSON.stringify(saved).includes(token));
+  const snapshot = f.stored.get("project");
+  assert.equal(snapshot.stars, 5);
+  assert.equal(snapshot.checked, new Date(now + 300000).toISOString());
+  assert.equal(snapshot.downloadsChecked, new Date(now).toISOString());
+  assert.equal(snapshot.health.ok, true);
+  assert(!("quota" in snapshot));
+  assert(!JSON.stringify(snapshot).includes(token));
+});
+
+test("a rejected credential never follows a redirect, retries anonymously or advances the figures", async () => {
+  const f = fixture();
+  f.env.GITHUB_READ_TOKEN = "fixture-only";
+  for (const status of [301, 401, 403, 502]) {
+    let count = 0;
+    const old = { stars: 17, downloads: 31, checked: new Date(now - 3600000).toISOString() };
+    const result = await refresh(f.env, old, now, async (url, init) => {
+      assert.equal(new URL(url).origin, "https://api.github.com");
+      assert.equal(init.redirect, "manual");
+      assert.equal(init.headers.Authorization, "Bearer fixture-only");
+      count++;
+      return new Response(null, { status, headers: { location: "https://example.org/" } });
+    });
+    assert.equal(count, 2);
+    assert.equal(result.quota.retryAt, undefined);
+    assert.equal(result.stats.checked, old.checked);
+    assert.equal(result.stats.downloads, old.downloads);
+    assert.deepEqual(result.failures, ["GitHub repository", "GitHub releases"]);
+  }
+});
+
+test("a deployment can repair old GitHub figures without overwriting fresher data or health", async () => {
+  const f = fixture();
+  const checked = new Date(now).toISOString();
+  const later = new Date(now + 60000).toISOString();
+  const earlier = new Date(now - 3600000).toISOString();
+  const baseline = { stars: 12, forks: 4, checked, downloads: 59, releases: 2 };
+  Object.assign(f.env.BASELINE, baseline);
+  const health = { ok: false, checked: earlier };
+  const prior = { checked: earlier, downloadsChecked: later, stars: 3, forks: 1, downloads: 60, releases: 2 };
+  f.stored.set("project", { ...prior, health, mirrorRequests: 9 });
+  const res = await project(new Request("https://api.argustask.com/v1/project"), f.env);
+  const snapshot = await res.json();
+  assert.equal(snapshot.stars, 12);
+  assert.equal(snapshot.downloads, 60);
+  assert.equal(snapshot.downloadsChecked, later);
+  assert.equal(snapshot.mirrorRequests, 9);
+  assert.deepEqual(snapshot.health, health);
+  const quota = { authenticated: false, retryAt: now + 900000, etag: '"old"' };
+  const held = await refresh(f.env, { ...prior, downloadsChecked: earlier }, now, f.request, quota);
+  assert.equal(held.stats.downloads, 59);
+  assert.equal(held.stats.downloadsChecked, checked);
+  assert.equal(held.stats.checked, checked);
+  assert.equal(held.quota.etag, undefined);
+  assert.deepEqual(held.failures, ["GitHub repository"]);
+});
+
+test("Retry-After on a later page keeps prior totals and does not block the mirror counter", async () => {
+  const f = fixture();
+  let calls = 0;
+  const limited = async (url, init) => {
+    calls++;
+    if (calls === 3) return new Response(null, { status: 429, headers: { "retry-after": "900" } });
+    const response = await f.request(url, init);
+    if (calls === 2) response.headers.set("link", '<https://api.github.com/>; rel="next"');
+    return response;
+  };
+  const result = await refresh(f.env, { downloads: 23 }, now, limited);
+  assert.equal(calls, 3);
+  assert.equal(result.stats.downloads, 23);
+  assert.equal(result.stats.downloadsChecked, undefined);
+  assert.equal(result.stats.mirrorRequests, 0);
+  assert.equal(result.quota.retryAt, now + 900000);
+  assert.deepEqual(result.failures, ["GitHub releases"]);
+});
+
 test("scheduled checks detect stale public channels and deduplicate alerts, including duplicate ticks", async () => {
   const f = fixture();
   const broken = (url, init) =>
