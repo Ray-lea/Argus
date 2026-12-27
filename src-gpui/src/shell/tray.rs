@@ -1,5 +1,10 @@
 //! The Shell may stop pumping messages. Keep one latest tray state on a
 //! dedicated worker so neither sampling nor the interface waits for Explorer.
+mod reading;
+
+use crate::settings::{Thresholds, TrayIcon, TrayMetric};
+use reading::Meter;
+pub(super) use reading::Sample;
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
 
@@ -12,15 +17,15 @@ pub(super) struct Update {
     /// The icon is taken off the tray (`tray_visible` off) while Argus runs on.
     pub hidden: bool,
     /// What the icon shows (`tray_icon`).
-    pub look: crate::settings::TrayIcon,
+    pub look: TrayIcon,
     /// The runner's frame, wrapped into `tray_icon::FRAMES`.
     pub frame: u8,
-    /// The latest CPU load in percent, for a live icon.
+    /// The selected percentage, absent when the reading is unavailable.
     pub load: Option<u8>,
     /// The recent loads, oldest first, ending with `load`: the columns of the
     /// live icon that shows them.
     pub recent: [Option<u8>; super::tray_icon::RECENT],
-    /// How `load` stands against the CPU's limits: 0 normal, 1 high, 2
+    /// How `load` stands against its limits: 0 normal, 1 high, 2
     /// critical (`tray_icon::Spec::level`).
     pub level: u8,
     /// Memory in use in percent; the runner's colour.
@@ -45,6 +50,7 @@ pub(super) struct Notification {
 
 struct State {
     update: Update,
+    meter: Meter,
     standby: bool,
     revision: u64,
     runner_epoch: u64,
@@ -53,12 +59,23 @@ struct State {
     done: bool,
 }
 
+impl State {
+    fn push_reading(&mut self) {
+        let (load, level) = self.meter.reading(Instant::now());
+        self.update.load = load;
+        self.update.level = level;
+        self.update.memory = self.meter.latest.memory();
+        self.update.recent.rotate_left(1);
+        *self.update.recent.last_mut().unwrap() = load;
+    }
+}
+
 /// How long the runner holds a frame at `load` percent: RunCat365's pace,
 /// `500 / max(1, load / 5)` ms, which tops out at 40 frames a second. Only
 /// the runner animates, and only while it shows; every other look waits for
 /// a new sample.
 fn frame_interval(update: &Update) -> Option<Duration> {
-    if update.look != crate::settings::TrayIcon::Runner || update.hidden {
+    if update.look != TrayIcon::Runner || update.hidden {
         return None;
     }
     let rate = (f32::from(update.load.unwrap_or(0).min(100)) / 5.).max(1.);
@@ -77,6 +94,7 @@ impl Worker {
         let shared = Arc::new((
             Mutex::new(State {
                 update: initial,
+                meter: Meter::default(),
                 standby: argus_core::standby::active().is_none(),
                 revision: 1,
                 runner_epoch: 1,
@@ -159,13 +177,13 @@ impl Worker {
     }
 
     pub fn title(&self, title: &str) {
-        self.update(|state, _, synced| {
+        self.update(|state| {
             // An unchanged reading still retries an Explorer endpoint that had failed.
-            if state.title == title && synced {
+            if state.update.title == title && state.synced {
                 return false;
             }
-            if state.title != title {
-                state.title = title.to_owned();
+            if state.update.title != title {
+                state.update.title = title.to_owned();
             }
             true
         });
@@ -176,7 +194,7 @@ impl Worker {
     /// the runner. Skips waking the worker and calling `Shell_NotifyIconW`
     /// when the shell has already accepted an identical tooltip and visual
     /// icon state.
-    pub fn reading(&self, title: &str, load: u8, level: u8, memory: u8) {
+    pub fn reading(&self, title: &str, sample: Sample) {
         let mut state = self.shared.0.lock().unwrap();
         if state.update.closed {
             return;
@@ -191,26 +209,23 @@ impl Worker {
         if title_changed {
             state.update.title = title.to_owned();
         }
-        state.update.load = Some(load);
-        state.update.level = level;
-        state.update.memory = Some(memory);
-        state.update.recent.rotate_left(1);
-        *state.update.recent.last_mut().unwrap() = Some(load);
+        state.meter.latest = sample;
+        state.push_reading();
         // A hidden icon keeps the readings for when it shows again, without
         // waking the worker.
         if state.update.hidden {
             return;
         }
 
-        let icon_changed = match state.update.look {
-            crate::settings::TrayIcon::Logo => false,
-            crate::settings::TrayIcon::Load => {
-                state.update.recent != before_recent || level != before_level
+        let level_changed = state.update.level != before_level;
+        let icon_changed = match (state.update.look, state.update.load) {
+            (TrayIcon::Logo, _) => false,
+            // A number without a reading falls back to the trend glyph.
+            (TrayIcon::Load, _) | (TrayIcon::Number, None) => {
+                state.update.recent != before_recent || level_changed
             }
-            crate::settings::TrayIcon::Share | crate::settings::TrayIcon::Number => {
-                state.update.load != before_load || level != before_level
-            }
-            crate::settings::TrayIcon::Runner => {
+            (TrayIcon::Share | TrayIcon::Number, load) => load != before_load || level_changed,
+            (TrayIcon::Runner, _) => {
                 super::tray_icon::memory_tier(state.update.memory) != before_tier
             }
         };
@@ -224,37 +239,48 @@ impl Worker {
         }
     }
 
-    /// Whether the icon shows, its look and whether the system tooltip shows.
-    pub fn style(&self, visible: bool, look: crate::settings::TrayIcon, tip: bool) {
-        self.update(|state, epoch, _| {
-            if state.hidden != visible && state.look == look && state.tip == tip {
-                return false;
+    pub fn thresholds(&self, limits: &Thresholds) {
+        self.shared.0.lock().unwrap().meter.limits = limits.clone();
+    }
+
+    /// Changing the metric and replacing the columns is one update, so even
+    /// a concurrent sample cannot put a previous metric in the new trend.
+    pub fn style(&self, visible: bool, look: TrayIcon, metric: TrayMetric, tip: bool) {
+        self.update(|state| {
+            let changed = state.meter.select(metric);
+            if changed {
+                state.update.recent.fill(None);
+                state.push_reading();
             }
-            if state.hidden == visible {
-                state.hidden = !visible;
+            let update = &mut state.update;
+            if update.hidden != visible && update.look == look && update.tip == tip {
+                return changed && visible && look != TrayIcon::Logo;
+            }
+            if update.hidden == visible {
+                update.hidden = !visible;
                 // The runner shown again starts its pace afresh.
-                *epoch = epoch.wrapping_add(1);
+                state.runner_epoch = state.runner_epoch.wrapping_add(1);
             }
             // A newly chosen runner starts from its first frame.
-            if state.look != look {
-                state.frame = 0;
-                if look == crate::settings::TrayIcon::Runner {
-                    *epoch = epoch.wrapping_add(1);
+            if update.look != look {
+                update.frame = 0;
+                if look == TrayIcon::Runner {
+                    state.runner_epoch = state.runner_epoch.wrapping_add(1);
                 }
             }
-            state.look = look;
-            state.tip = tip;
+            update.look = look;
+            update.tip = tip;
             true
         });
     }
 
     /// The taskbar's theme, which a live icon's glyph follows.
     pub fn taskbar(&self, light: bool) {
-        self.update(|state, _, _| {
-            if state.light == light {
+        self.update(|state| {
+            if state.update.light == light {
                 return false;
             }
-            state.light = light;
+            state.update.light = light;
             true
         });
     }
@@ -262,12 +288,12 @@ impl Worker {
     /// Shows a Windows notification from the icon, once. A hidden icon
     /// shows none, nor keeps it for when it shows again.
     pub fn notify(&self, title: &str, text: &str) {
-        self.update(|state, _, _| {
-            if state.hidden {
+        self.update(|state| {
+            if state.update.hidden {
                 return false;
             }
-            let number = state.notification.as_ref().map_or(0, |n| n.number) + 1;
-            state.notification = Some(Notification {
+            let number = state.update.notification.as_ref().map_or(0, |n| n.number) + 1;
+            state.update.notification = Some(Notification {
                 number,
                 title: title.to_owned(),
                 text: text.to_owned(),
@@ -277,18 +303,18 @@ impl Worker {
     }
 
     pub fn badge(&self, badge: bool) {
-        self.update(|state, _, _| {
-            if state.badge == badge {
+        self.update(|state| {
+            if state.update.badge == badge {
                 return false;
             }
-            state.badge = badge;
+            state.update.badge = badge;
             true
         });
     }
 
     pub fn recreate(&self) {
-        self.update(|state, _, _| {
-            state.generation = state.generation.wrapping_add(1);
+        self.update(|state| {
+            state.update.generation = state.update.generation.wrapping_add(1);
             true
         });
     }
@@ -306,18 +332,12 @@ impl Worker {
         }
     }
 
-    fn update(&self, update: impl FnOnce(&mut Update, &mut u64, bool) -> bool) {
+    fn update(&self, update: impl FnOnce(&mut State) -> bool) {
         let mut state = self.shared.0.lock().unwrap();
         if state.update.closed {
             return;
         }
-        let synced = state.synced;
-        let State {
-            update: current,
-            runner_epoch,
-            ..
-        } = &mut *state;
-        if !update(current, runner_epoch, synced) {
+        if !update(&mut state) {
             return;
         }
         state.synced = false;
@@ -349,8 +369,8 @@ impl Drop for Worker {
 
 #[cfg(test)]
 mod tests {
-    use super::{Update, Worker};
-    use crate::settings::TrayIcon;
+    use super::{Sample, Update, Worker};
+    use crate::settings::{Limit, Thresholds, TrayIcon, TrayMetric};
     use crate::shell::tray_icon::FRAMES;
     use std::{
         sync::mpsc,
@@ -368,6 +388,50 @@ mod tests {
         }
     }
 
+    fn sample(cpu: u8, memory: u8) -> Sample {
+        let mut snapshot = argus_core::Snapshot::default();
+        snapshot.system.cpu = f32::from(cpu);
+        snapshot.system.mem_used = u64::from(memory);
+        snapshot.system.mem_total = 100;
+        Sample::from(&snapshot)
+    }
+
+    #[test]
+    fn changing_metric_replaces_the_trend_and_level_without_waiting_for_a_sample() {
+        let (tx, rx) = mpsc::channel();
+        let worker = Worker::spawn(initial(), move |update| tx.send(update).is_ok()).unwrap();
+        rx.recv_timeout(PATIENCE).unwrap();
+        worker.thresholds(&Thresholds(
+            [(
+                "memory".into(),
+                Limit {
+                    critical: Some(60.),
+                    ..Default::default()
+                },
+            )]
+            .into(),
+        ));
+        worker.style(true, TrayIcon::Load, TrayMetric::Cpu, false);
+        rx.recv_timeout(PATIENCE).unwrap();
+        for cpu in [12, 31] {
+            worker.reading("same tip", sample(cpu, 65));
+            assert_eq!(rx.recv_timeout(PATIENCE).unwrap().load, Some(cpu));
+        }
+        worker.style(true, TrayIcon::Load, TrayMetric::Memory, false);
+        let memory = rx.recv_timeout(PATIENCE).unwrap();
+        assert_eq!((memory.load, memory.level), (Some(65), 2));
+        assert_eq!(
+            memory.recent.into_iter().flatten().collect::<Vec<_>>(),
+            [65]
+        );
+        worker.style(true, TrayIcon::Number, TrayMetric::Gpu, false);
+        let missing = rx.recv_timeout(PATIENCE).unwrap();
+        assert_eq!((missing.load, missing.level), (None, 0));
+        assert!(missing.recent.iter().all(Option::is_none));
+        assert_eq!(missing.memory, Some(65));
+        worker.shutdown(PATIENCE);
+    }
+
     #[test]
     fn standby_holds_animation_and_recreation_but_allows_shutdown() {
         let (tx, rx) = mpsc::channel();
@@ -375,11 +439,11 @@ mod tests {
         let wait = PATIENCE;
         let first = rx.recv_timeout(wait).unwrap();
         worker.set_standby(true);
-        worker.style(true, TrayIcon::Runner, true);
-        worker.reading("latest", 100, 1, 50);
+        worker.style(true, TrayIcon::Runner, TrayMetric::Cpu, true);
+        worker.reading("latest", sample(100, 50));
         worker.recreate();
         assert!(rx.recv_timeout(Duration::from_millis(100)).is_err());
-        worker.style(true, TrayIcon::Number, true);
+        worker.style(true, TrayIcon::Number, TrayMetric::Cpu, true);
         worker.set_standby(false);
         let resumed = rx.recv_timeout(wait).unwrap();
         assert_ne!(resumed.generation, first.generation);
@@ -412,9 +476,9 @@ mod tests {
             worker.title(&i.to_string());
         }
         for load in 0..=100 {
-            worker.reading("19999", load, 0, load);
+            worker.reading("19999", sample(load, load));
         }
-        worker.style(true, TrayIcon::Number, true);
+        worker.style(true, TrayIcon::Number, TrayMetric::Cpu, true);
         worker.taskbar(true);
         worker.badge(true);
         worker.notify("first", "text");
@@ -555,7 +619,7 @@ mod tests {
         while distinct.len() < 3 {
             assert!(Instant::now() < deadline, "frames seen: {distinct:?}");
             std::thread::sleep(Duration::from_millis(12));
-            worker.reading(&format!("tick {tick}"), 50, 0, 40);
+            worker.reading(&format!("tick {tick}"), sample(50, 40));
             tick += 1;
             for frame in frames.try_iter() {
                 if distinct.last().copied() != Some(frame) {
@@ -615,11 +679,11 @@ mod tests {
         assert!(writes.recv_timeout(PATIENCE).unwrap().hidden);
         assert!(writes.recv_timeout(Duration::from_millis(150)).is_err());
         // Readings and notifications wake nothing while it is hidden.
-        worker.reading("Argus\nCPU 7%", 7, 0, 30);
+        worker.reading("Argus\nCPU 7%", sample(7, 30));
         worker.notify("update", "text");
         assert!(writes.recv_timeout(Duration::from_millis(120)).is_err());
         // Shown again: the latest reading, no notification from before.
-        worker.style(true, TrayIcon::Number, false);
+        worker.style(true, TrayIcon::Number, TrayMetric::Cpu, false);
         let shown = writes.recv_timeout(PATIENCE).unwrap();
         assert!(!shown.hidden);
         assert_eq!(
@@ -654,7 +718,7 @@ mod tests {
             writes.recv_timeout(PATIENCE).unwrap(),
             "Argus\nCPU 2% · Mem 45%"
         );
-        worker.reading("Argus\nCPU 2% · Mem 45%", 2, 0, 45);
+        worker.reading("Argus\nCPU 2% · Mem 45%", sample(2, 45));
         assert_eq!(
             writes.recv_timeout(PATIENCE).unwrap(),
             "Argus\nCPU 2% · Mem 45%"
@@ -667,12 +731,12 @@ mod tests {
             std::thread::sleep(Duration::from_millis(1));
         }
         for (cpu, mem) in [(2, 45), (5, 46), (12, 47)] {
-            worker.reading("Argus\nCPU 2% · Mem 45%", cpu, 0, mem);
+            worker.reading("Argus\nCPU 2% · Mem 45%", sample(cpu, mem));
         }
         worker.title("Argus\nCPU 2% · Mem 45%");
         assert!(writes.recv_timeout(Duration::from_millis(120)).is_err());
         // Changing the tooltip wakes it immediately.
-        worker.reading("Argus\nCPU 3% · Mem 45%", 3, 0, 45);
+        worker.reading("Argus\nCPU 3% · Mem 45%", sample(3, 45));
         assert_eq!(
             writes.recv_timeout(PATIENCE).unwrap(),
             "Argus\nCPU 3% · Mem 45%"

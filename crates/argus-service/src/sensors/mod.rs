@@ -34,6 +34,12 @@ const POLICY: crate::snapshot::Policy = crate::snapshot::Policy {
     idle: COUNTER_GAP,
 };
 
+/// How long `SensorMonitor::snapshot` waits for a freshly triggered per-core
+/// reader alongside `package`. Exceeds `intel_threads`' parallel wait so slow
+/// background cadences (> `POLICY.max_age`) deliver complete per-core frames,
+/// while an already-stalled reader (`Trigger::Busy`) is skipped without waiting.
+const DETAIL_WAIT: Duration = Duration::from_millis(250);
+
 pub(crate) struct SensorMonitor {
     memory:
         Option<std::sync::OnceLock<crate::snapshot::Reader<argus_core::hardware::MemorySensors>>>,
@@ -69,8 +75,25 @@ impl SensorMonitor {
     }
 
     pub fn snapshot(&self) -> CpuSensors {
+        self.snapshot_with_wait(DETAIL_WAIT)
+    }
+
+    fn snapshot_with_wait(&self, detail_wait: Duration) -> CpuSensors {
         if let Some(package) = &self.package {
-            let detail = self.reader.snapshot_without_wait();
+            let detail = match self.reader.trigger_or_cached() {
+                crate::snapshot::Trigger::Cached(frame) => {
+                    return combine_package(package.snapshot(), Some(frame));
+                }
+                crate::snapshot::Trigger::Triggered => {
+                    let deadline = Instant::now() + detail_wait;
+                    let pkg = package.snapshot();
+                    let detail = self
+                        .reader
+                        .wait_for(deadline.saturating_duration_since(Instant::now()));
+                    return combine_package(pkg, detail);
+                }
+                crate::snapshot::Trigger::Busy => None,
+            };
             return combine_package(package.snapshot(), detail);
         }
         self.reader
@@ -572,6 +595,58 @@ mod tests {
         monitor.package.as_mut().unwrap().stop_and_join();
         assert_eq!(first.package_watts, Some(30.));
         assert!(reads.load(Ordering::Relaxed) > 1);
+    }
+
+    #[test]
+    fn slow_cadence_polls_deliver_complete_per_core_frames_with_package_data() {
+        use argus_core::hardware::CpuCoreSensors;
+        let mut detail_reads = 0u32;
+        let mut monitor = SensorMonitor::with_reader(move || {
+            detail_reads += 1;
+            CpuSensors {
+                state: SensorState::Ready,
+                cores: vec![CpuCoreSensors {
+                    core: 0,
+                    clock_mhz: Some(4000. + detail_reads as f32),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            }
+        });
+        let mut pkg_reads = 0u32;
+        monitor.package = Some(crate::snapshot::Reader::spawn(
+            "package-slow-cadence",
+            POLICY,
+            move || {
+                Callback(move || {
+                    pkg_reads += 1;
+                    CpuSensors {
+                        state: SensorState::Ready,
+                        package_celsius: Some(50. + pkg_reads as f32),
+                        package_watts: Some(25.),
+                        ..Default::default()
+                    }
+                })
+            },
+        ));
+        let first = monitor.snapshot_with_wait(PATIENCE);
+        assert_eq!(first.state, SensorState::Ready);
+        assert_eq!(first.package_celsius, Some(51.));
+        assert_eq!(first.cores.len(), 1);
+        assert_eq!(first.cores[0].clock_mhz, Some(4001.));
+
+        // Simulate a 5s/30s background interval exceeding POLICY.max_age.
+        let gap = POLICY.max_age + Duration::from_secs(2);
+        monitor.reader.advance(gap);
+        monitor.package.as_ref().unwrap().advance(gap);
+        let second = monitor.snapshot_with_wait(PATIENCE);
+        assert_eq!(second.state, SensorState::Ready);
+        assert_eq!(second.package_celsius, Some(52.));
+        assert_eq!(second.cores.len(), 1);
+        assert_eq!(second.cores[0].clock_mhz, Some(4002.));
+
+        monitor.reader.stop_and_join();
+        monitor.package.as_mut().unwrap().stop_and_join();
     }
 
     #[test]

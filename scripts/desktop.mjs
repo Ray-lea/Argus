@@ -1,13 +1,13 @@
 // Native development owns its child processes and preserves the running build on compilation failure.
 import { spawn } from "node:child_process";
-import { createHash } from "node:crypto";
-import { createReadStream, mkdirSync, copyFileSync, watch } from "node:fs";
+import { constants, mkdirSync, copyFileSync, watch } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { developmentProfile, launchIdentifier, prepare } from "./dev-data.mjs";
 import { buildLoop } from "./lib/dev-builds.mjs";
 import { HOLD, holdGate, readHold } from "./lib/dev-hold.mjs";
 import { pruneRuns } from "./lib/dev-runs.mjs";
+import { developmentCopies, fingerprint } from "./lib/dev-signing.mjs";
 import { t } from "./lib/console-language.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -25,7 +25,6 @@ function run(program, args, options = {}) {
 if (mode === "dev") {
   const executable = resolve("target/debug/argus.exe");
   const runs = resolve("target/native-dev/runs");
-  mkdirSync(runs, { recursive: true });
   let timer;
   const watchers = [];
   /** The instances asked to exit: their end is not reported. */
@@ -46,11 +45,8 @@ if (mode === "dev") {
       console.error(t(`未能清除格式已变更的开发数据：${error.message}`, `Could not clear outdated development data: ${error.message}`));
     }
   }
-  async function fingerprint() {
-    const hash = createHash("sha256");
-    for await (const chunk of createReadStream(executable)) hash.update(chunk);
-    return hash.digest("hex");
-  }
+  const signCopy = once ? undefined : await developmentCopies(executable);
+  let prepared;
   async function compile() {
     const code = await run("cargo", ["build", "-p", "argus"]);
     if (code !== 0) {
@@ -59,13 +55,19 @@ if (mode === "dev") {
     }
     return code === 0;
   }
-  function start() {
-    clearStaleData();
+  async function prepareCopy(hash) {
     const name = `run-${Date.now()}`;
     const directory = resolve(runs, name);
-    mkdirSync(directory, { recursive: true });
+    mkdirSync(runs, { recursive: true });
+    mkdirSync(directory);
     const image = resolve(directory, "argus.exe");
-    copyFileSync(executable, image);
+    if (signCopy) await signCopy(image, hash);
+    else copyFileSync(executable, image, constants.COPYFILE_EXCL);
+    prepared = { name, image };
+  }
+  function start() {
+    clearStaleData();
+    const { name, image } = prepared;
     // The previous instance has exited; older copies are no longer used.
     pruneRuns(runs, name);
     const child = spawn(image, [...launchArgs, "--control-stdin"], {
@@ -103,7 +105,8 @@ if (mode === "dev") {
   }
   const loop = buildLoop({
     compile,
-    fingerprint,
+    fingerprint: () => fingerprint(executable),
+    prepare: prepareCopy,
     start,
     ask: (child) => {
       stopping.add(child);
@@ -167,6 +170,12 @@ if (mode === "dev") {
       "Starting the GPUI development build; it rebuilds after Rust or shared resource changes. Press Ctrl+C to quit.",
     ),
   );
+  if (signCopy) {
+    console.log(t(
+      "若使用开发版特权服务，请在本次会话中更新一次服务。后续自动重建沿用本次授权。",
+      "If you use the development privileged service, update it once for this session. Automatic rebuilds share that authorization.",
+    ));
+  }
   await loop.build();
 } else {
   throw new Error(`Unknown desktop command: ${mode}`);

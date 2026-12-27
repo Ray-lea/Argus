@@ -114,7 +114,9 @@ Argus 以 Rust 直接呼叫 Windows 原生介面，使用 GPUI Kit 原生元件�
 
 ## 📦 下載
 
-可在 [GitHub Releases](https://github.com/Ray-lea/Argus/releases/latest) 或[官網下載頁](https://argustask.com/zh-TW/download/)取得最新版本。
+從 [GitHub Releases](https://github.com/Ray-lea/Argus/releases/latest) 或[官網下載頁](https://argustask.com/zh-TW/download/)取得最新版。
+
+[**argustask.com**](https://argustask.com/zh-TW/) 是唯一官網，沒有其他網域，也未與任何第三方網站合作散布。
 
 安裝版與免安裝版的差異、下載驗證與更新方式見[安裝與更新](../docs/start/install.md)（簡體中文）。
 
@@ -170,7 +172,7 @@ Argus 在本機處理處理程序、硬體、網路連線與資源使用資料�
 
 ## 💬 交流與意見反應
 
-[![GitHub 討論區](https://img.shields.io/badge/GitHub-%E8%A8%8E%E8%AB%96%E5%8D%80-181717?logo=github&logoColor=white)](https://github.com/Ray-lea/Argus/discussions) [![官方 Discord 伺服器](https://img.shields.io/badge/Discord-Argus-5865F2?logo=discord&logoColor=white)](https://discord.gg/DUJzvrTNDq) [![QQ 群組 453803497](https://img.shields.io/badge/QQ-453803497-12B7F5?logo=qq&logoColor=white)](https://qm.qq.com/q/97YqJAQRNK) [![Telegram 頻道 @argustask](https://img.shields.io/badge/Telegram-%40argustask-26A5E4?logo=telegram&logoColor=white)](https://t.me/argustask)
+[![GitHub 討論區](https://img.shields.io/badge/GitHub-%E8%A8%8E%E8%AB%96%E5%8D%80-181717?logo=github&logoColor=white)](https://github.com/Ray-lea/Argus/discussions) [![官方 Discord 伺服器](https://img.shields.io/badge/Discord-Argus-5865F2?logo=discord&logoColor=white)](https://discord.gg/DUJzvrTNDq) [![QQ 群組 1102367945](https://img.shields.io/badge/QQ-1102367945-12B7F5?logo=qq&logoColor=white)](https://qm.qq.com/q/vDZcqepGZU) [![Telegram 頻道 @argustask](https://img.shields.io/badge/Telegram-%40argustask-26A5E4?logo=telegram&logoColor=white)](https://t.me/argustask)
 
 使用問題可在 [GitHub 討論區](https://github.com/Ray-lea/Argus/discussions/categories/q-a)提問。也歡迎加入[官方 Discord 伺服器](https://discord.gg/DUJzvrTNDq)或 QQ 群組回報問題、提出建議與交流使用心得，或加入 Telegram 頻道取得版本更新與專案動態。這三個入口也可在應用程式的「關於」頁（加入伺服器、加入 QQ 群、加入頻道）開啟。
 

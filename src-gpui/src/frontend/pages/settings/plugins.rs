@@ -160,12 +160,69 @@ impl Desktop {
         choices
     }
 
+    /// The same protected links appear in Settings and at first run. Let
+    /// both the links and their labels wrap beside the language selector.
+    pub(in crate::frontend) fn title_with_plugin_links(
+        &self,
+        id: &str,
+        title: String,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let link = |name: &'static str, glyph: &str, page: &'static str| {
+            let text = label(&format!("settings.plugins.{name}"));
+            self.btn_small_glyph(format!("{id}-{name}"), "", glyph, 13., Tone::Ghost)
+                .role(Role::Link)
+                .accessibility_label(text.clone())
+                .text_color(self.nav.palette.accent)
+                .text_size(theme::font(12.))
+                .px(px(4.))
+                .gap(px(4.))
+                .max_w_full()
+                .h_auto()
+                .min_h(px(24.))
+                .child(div().min_w_0().whitespace_normal().child(text))
+                .tooltip(move |window, cx| {
+                    let hint = label(&format!("settings.plugins.{name}Hint"));
+                    widgets::wrapping_tooltip(hint.into(), px(320.), window, cx)
+                })
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.request(
+                        AppCommand::OpenProjectPage { page: page.into() },
+                        None,
+                        RequestMeta::default(),
+                        window,
+                        cx,
+                    );
+                }))
+        };
+        div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap_x(px(4.))
+            .child(div().child(title))
+            .child(
+                div()
+                    .flex()
+                    .flex_wrap()
+                    .max_w_full()
+                    .gap_x(px(4.))
+                    .child(link("browse", "GithubIcon", "languagePluginDiscussions"))
+                    .child(link("guide", "ExternalIcon", "communityLanguagePlugins")),
+            )
+    }
+
     pub(super) fn plugins_setting(&self, cx: &mut Context<Self>) -> SectionCard {
         let p = self.nav.palette;
         let panel = &self.overlay.plugins;
         let title = label("settings.plugins.title");
         let desc = label("settings.plugins.desc");
-        let mut terms = vec![title.clone(), desc.clone()];
+        let mut terms = vec![
+            title.clone(),
+            desc.clone(),
+            label("settings.plugins.browse"),
+            label("settings.plugins.guide"),
+        ];
         let shown = language_plugins::shown();
         let current = shown
             .as_ref()
@@ -257,7 +314,7 @@ impl Desktop {
         let element = self.setting_card(
             "plugins",
             self.glyph("GlobeIcon"),
-            title,
+            self.title_with_plugin_links("plugin", title, cx),
             Some(desc.into_any_element()),
             None,
             vec![add, template, follow],

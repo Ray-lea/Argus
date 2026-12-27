@@ -66,25 +66,26 @@ impl Desktop {
         self.editor_card(None, vec![row])
     }
 
-    /// The taskbar monitor's look: its style and text first, then its
-    /// colours.
+    /// Keep the layout controls beside the style choices so the text
+    /// settings fit below them at the initial window height.
     pub(super) fn bar_look_cards(
         &mut self,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> (Vec<AnyElement>, Vec<AnyElement>) {
         let monitor = self.held.settings.taskbar_monitor.clone();
-        let styles = self.bar_style_rows(&monitor, cx);
-        let styles = self.editor_card(Some(label("components.taskbar.style.title")), styles);
+        let styles = self.bar_styles(&monitor, cx);
+        let layout = self.bar_layout_rows(&monitor, window, cx);
+        let layout = self.editor_card(Some(label("components.editor.look.layout")), layout);
         let text = self.bar_text_rows(&monitor, cx);
         let text = self.editor_card(Some(label("components.editor.look.text")), text);
         let mut colors = self.bar_color_rows(&monitor, cx);
         colors.push(self.slide_row(Slide::BarOpacity, window, cx));
         let colors = self.editor_card(Some(label("components.editor.look.colors")), colors);
-        (vec![styles, text], vec![colors])
+        (vec![styles, text], vec![layout, colors])
     }
 
-    fn bar_style_rows(&self, monitor: &TaskbarMonitor, cx: &mut Context<Self>) -> Vec<AnyElement> {
+    fn bar_styles(&self, monitor: &TaskbarMonitor, cx: &mut Context<Self>) -> AnyElement {
         let choices = TASKBAR_STYLES
             .iter()
             .map(|&style| Choice {
@@ -97,7 +98,17 @@ impl Desktop {
                 }),
             })
             .collect();
-        let mut rows = vec![self.editor_choices(choices, cx)];
+        let choices = self.editor_choices(choices, cx);
+        self.editor_card(Some(label("components.taskbar.style.title")), vec![choices])
+    }
+
+    fn bar_layout_rows(
+        &self,
+        monitor: &TaskbarMonitor,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        let mut rows = Vec::new();
         if monitor.style == TaskbarStyle::Labels {
             let lines = self.bar_segments(
                 "setting-taskbarRows",
@@ -115,6 +126,21 @@ impl Desktop {
             );
             rows.push(self.editor_row(label("components.taskbar.rows.title"), None, vec![lines]));
         }
+        let title = "components.taskbar.compactLayout";
+        let compact = self.setting_toggle(
+            "editor-taskbarCompactLayout",
+            title,
+            monitor.compact_layout,
+            |on| {
+                AppCommand::SetTaskbarMonitor(TaskbarMonitorPatch {
+                    compact_layout: Some(on),
+                    ..Default::default()
+                })
+            },
+            window,
+            cx,
+        );
+        rows.push(self.editor_row(label(title), None, vec![compact]));
         rows
     }
 

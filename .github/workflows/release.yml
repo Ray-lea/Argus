@@ -353,6 +353,7 @@ jobs:
     uses: ./.github/workflows/website.yml
     secrets:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      ARGUS_EDGE_POLICY: ${{ secrets.ARGUS_EDGE_POLICY }}
 
   winget:
     needs: publish

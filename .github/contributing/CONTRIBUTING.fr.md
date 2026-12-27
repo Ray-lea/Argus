@@ -13,6 +13,12 @@ Merci de l’intérêt porté à Argus. Consulter cette page avant d’ouvrir un
 - Lorsqu’Argus indique qu’un matériel n’est pas encore pris en charge, utiliser le modèle consacré à la prise en charge du matériel : dans **À propos → Prise en charge du matériel**, cliquer sur **Afficher**, puis sur **Copier le rapport** et coller le contenu. Les journaux ne sont pas nécessaires. Le contenu du rapport et la suite du traitement sont décrits dans [prise en charge du matériel](../../docs/guide/hardware-support.md) (en chinois). Avant d’écrire du code, lire [prendre en charge un nouveau matériel](../../docs/development/hardware-support.md) (en chinois).
 - Ne pas divulguer publiquement les vulnérabilités de sécurité ; les signaler en privé conformément à la [politique de sécurité](../SECURITY.md) (en chinois).
 
+## Contribuer aux traductions
+
+Argus a atteint la limite de 15 langues intégrées à l’interface. Pour proposer une autre langue, créez un fichier `.argusplugin` et partagez-le dans la catégorie [Language Plugins](https://github.com/Ray-lea/Argus/discussions/categories/language-plugins). Le [guide épinglé en anglais et en chinois](https://github.com/Ray-lea/Argus/discussions/913) explique comment publier et mettre à jour une extension.
+
+Pour améliorer une traduction existante, utilisez le modèle **Translation issue** ou soumettez une pull request modifiant les fichiers de `locales/`.
+
 ## Pull Requests
 
 - Pour les changements importants (nouvelles fonctionnalités, refonte d’architecture, nouvelles dépendances), consulter d’abord les [demandes non prévues](../../docs/not-planned.md) (en chinois), puis ouvrir un ticket afin de discuter de l’orientation.

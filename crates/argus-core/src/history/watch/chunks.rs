@@ -5,7 +5,7 @@ use super::{WatchPoint, WatchState};
 use std::ops::RangeBounds;
 use std::{collections::VecDeque, sync::Arc};
 
-pub(super) const PRESENT_MASK: u16 = (1 << 14) - 1;
+pub(super) const PRESENT_MASK: u16 = (1 << 15) - 1;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(u8)]
@@ -24,6 +24,7 @@ pub(super) enum MetricField {
     NetSent = 11,
     Threads = 12,
     Handles = 13,
+    Npu = 14,
 }
 
 impl MetricField {
@@ -35,6 +36,7 @@ impl MetricField {
             "workingSet" => Self::WorkingSet,
             "cpu" => Self::Cpu,
             "gpu" => Self::Gpu,
+            "npu" => Self::Npu,
             "gpuMemory" => Self::GpuMemory,
             "diskRead" => Self::DiskRead,
             "diskWrite" => Self::DiskWrite,
@@ -61,6 +63,7 @@ pub(super) trait PointSample {
             MetricField::WorkingSet => "workingSet",
             MetricField::Cpu => "cpu",
             MetricField::Gpu => "gpu",
+            MetricField::Npu => "npu",
             MetricField::GpuMemory => "gpuMemory",
             MetricField::DiskRead => "diskRead",
             MetricField::DiskWrite => "diskWrite",
@@ -93,7 +96,7 @@ impl PointSample for WatchPoint {
     }
 }
 
-/// Lossless compact representation of [`WatchPoint`] packing all 14 presence
+/// Lossless compact representation of [`WatchPoint`] packing all 15 presence
 /// flags into a single bitmask instead of per-field `Option` discriminants.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct CompactPoint {
@@ -110,6 +113,7 @@ pub(crate) struct CompactPoint {
     pub net_sent: u64,
     pub cpu: f32,
     pub gpu: f32,
+    pub npu: f32,
     pub threads: u32,
     pub handles: u32,
     pub present: u16,
@@ -123,6 +127,7 @@ impl CompactPoint {
             | (u16::from(p.working_set.is_some()) << 2)
             | (u16::from(p.cpu.is_some()) << 3)
             | (u16::from(p.gpu.is_some()) << 4)
+            | (u16::from(p.npu.is_some()) << 14)
             | (u16::from(p.gpu_memory.is_some()) << 5)
             | (u16::from(p.disk_read.is_some()) << 6)
             | (u16::from(p.disk_write.is_some()) << 7)
@@ -146,6 +151,7 @@ impl CompactPoint {
             net_sent: p.net_sent.unwrap_or_default(),
             cpu: p.cpu.unwrap_or_default(),
             gpu: p.gpu.unwrap_or_default(),
+            npu: p.npu.unwrap_or_default(),
             threads: p.threads.unwrap_or_default(),
             handles: p.handles.unwrap_or_default(),
             present,
@@ -162,6 +168,7 @@ impl CompactPoint {
             working_set: has(2).then_some(self.working_set),
             cpu: has(3).then_some(self.cpu),
             gpu: has(4).then_some(self.gpu),
+            npu: has(14).then_some(self.npu),
             gpu_memory: has(5).then_some(self.gpu_memory),
             disk_read: has(6).then_some(self.disk_read),
             disk_write: has(7).then_some(self.disk_write),
@@ -196,6 +203,7 @@ impl CompactPoint {
             MetricField::WorkingSet => self.working_set as f64,
             MetricField::Cpu => f64::from(self.cpu),
             MetricField::Gpu => f64::from(self.gpu),
+            MetricField::Npu => f64::from(self.npu),
             MetricField::GpuMemory => self.gpu_memory as f64,
             MetricField::DiskRead => self.disk_read as f64,
             MetricField::DiskWrite => self.disk_write as f64,
@@ -503,6 +511,7 @@ mod tests {
             working_set: Some(3),
             cpu: Some(4.5),
             gpu: Some(6.25),
+            npu: Some(48.25),
             gpu_memory: Some(7),
             disk_read: Some(8),
             disk_write: Some(9),
@@ -523,6 +532,7 @@ mod tests {
         assert_eq!(restored.working_set, full.working_set);
         assert_eq!(restored.cpu, full.cpu);
         assert_eq!(restored.gpu, full.gpu);
+        assert_eq!(restored.npu, full.npu);
         assert_eq!(restored.gpu_memory, full.gpu_memory);
         assert_eq!(restored.disk_read, full.disk_read);
         assert_eq!(restored.disk_write, full.disk_write);

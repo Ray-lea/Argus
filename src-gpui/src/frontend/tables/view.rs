@@ -381,6 +381,15 @@ impl Desktop {
                 state.delegate_mut().horizontal = Some(horizontal);
                 state
             });
+            if self.nav.page == Page::Startup {
+                self.subscriptions.push(cx.on_focus_out(
+                    &table.read(cx).focus_handle(cx),
+                    window,
+                    |this, _, _, cx| {
+                        this.leave_startup_keyboard(cx);
+                    },
+                ));
+            }
             self.subscriptions.push(cx.subscribe_in(
                 &table,
                 window,
@@ -458,6 +467,9 @@ impl Desktop {
                         if echo {
                             return;
                         }
+                        if this.nav.page == Page::Startup && window.last_input_was_keyboard() {
+                            source.read(cx).focus_handle(cx).focus(window, cx);
+                        }
                         let click =
                             source.update(cx, |state, _| state.delegate_mut().row_click.take());
                         if let Some(row) = this.process.rows.get(*index).cloned() {
@@ -483,9 +495,8 @@ impl Desktop {
                                 this.sync_table_selection(cx);
                             } else if let Some((clicked, event, pressed)) = click
                                 && clicked == *index
-                                && this.nav.page == Page::Processes
-                                && this.process_focus() == Some(&row.key)
-                                && !this.picking()
+                                && this.process.selected.get(&this.nav.page) == Some(&row.key)
+                                && (this.nav.page != Page::Processes || !this.picking())
                             {
                                 this.click_selected(&row, &event, pressed, window, cx);
                             } else {
@@ -716,6 +727,9 @@ impl Desktop {
             .on_hover(cx.listener(|this, hovered, window, cx| {
                 if *hovered {
                     this.table_chrome.pointer_in_table = true;
+                    if this.nav.page == Page::Startup {
+                        this.schedule_startup_order(Duration::ZERO, cx);
+                    }
                 } else if this.overlay.popup.is_some() || this.overlay.modal.is_some() {
                     // A menu or dialog opened over the pointer ends the hover
                     // without the pointer leaving the list: the rows stay held
@@ -753,12 +767,27 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let owner = cx.entity().downgrade();
+        let startup = self.nav.page == Page::Startup;
         canvas(
             |_, _, _| {},
             move |bounds, _, window, _| {
                 // The part of the list on screen: the details pane covers the
                 // rest while it slides open (`shift::clipped`).
                 let shown = bounds.intersect(&window.content_mask().bounds);
+                if startup {
+                    let down = owner.clone();
+                    window.on_mouse_event(move |event: &MouseDownEvent, phase, _, cx| {
+                        if phase == DispatchPhase::Capture && shown.contains(&event.position) {
+                            let _ = down.update(cx, |this, cx| this.startup_press(true, cx));
+                        }
+                    });
+                    let up = owner.clone();
+                    window.on_mouse_event(move |_: &MouseUpEvent, phase, _, cx| {
+                        if phase == DispatchPhase::Capture {
+                            let _ = up.update(cx, |this, cx| this.startup_press(false, cx));
+                        }
+                    });
+                }
                 let moved = owner.clone();
                 window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
                     if phase == DispatchPhase::Capture && !shown.contains(&event.position) {

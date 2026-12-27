@@ -106,6 +106,7 @@ sort_columns! {
         Io = "io", "io";
         Net = "net", "net";
         Gpu = "gpu", "gpu";
+        Npu = "npu", "npu";
         GpuMem = "gpuMem", "gpuMem";
         Power = "power", "power";
         Seen = "seen", "seen";

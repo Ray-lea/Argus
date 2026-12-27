@@ -280,7 +280,7 @@ export default function Welcome({
     ),
     update: (
       <>
-        <Heading icon="update" title="保持最新" body="Argus 从 GitHub Releases 获取新版本。安装包须通过签名校验，安装前需手动确认。" />
+        <Heading icon="update" title="保持最新" body="Argus 按所选线路获取更新。安装包须通过签名校验，安装前需手动确认。" />
         <Row title="自动检查更新" hint="启动约 1 分钟后检查一次，此后每天检查一次。">
           <Switch state label="自动检查更新" checked={values.check} onChange={(v) => set("check", v)} />
         </Row>
@@ -306,11 +306,13 @@ export default function Welcome({
             options={[
               { value: "auto", label: "自动" },
               { value: "direct", label: "仅连接 GitHub" },
+              { value: "official", label: "仅使用官方镜像" },
               { value: "proxy", label: "仅使用加速代理" },
             ]}
           />
         </Row>
-        {values.route !== "direct" && (
+        {values.route === "official" && <Note>仅从 Argus 官方镜像获取更新。镜像不可用时，请稍后重试或更换线路。</Note>}
+        {(values.route === "auto" || values.route === "proxy") && (
           <Note>加速代理由第三方提供，可获知本机的 IP 地址及所下载的文件；安装包须通过签名与版本号校验。</Note>
         )}
       </>

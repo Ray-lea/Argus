@@ -482,6 +482,7 @@ pub(in crate::frontend) struct HistoryState {
     pub(super) catalogue_key: (bool, argus_core::i18n::Revision),
     /// The sampler shares each adapter's immutable info across snapshots.
     pub(super) catalogue_gpus: Vec<std::sync::Arc<argus_core::hardware::GpuInfo>>,
+    pub(super) catalogue_npus: Vec<String>,
     /// When each query was last sent, and what the table's answer is for.
     pub(super) channels_asked: Option<Instant>,
     pub(super) range_asked: Option<Instant>,
@@ -960,6 +961,7 @@ impl Default for HistoryState {
             restored: false,
             catalogue_key: (false, argus_core::i18n::Revision::default()),
             catalogue_gpus: Vec::new(),
+            catalogue_npus: Vec::new(),
             channels_asked: None,
             range_asked: None,
             points_asked: None,

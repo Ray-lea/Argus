@@ -9,7 +9,7 @@
   "tray": {
     "icon": {
       "title": "Icône de la zone de notification",
-      "desc": "Tous les styles sauf l’icône de l’application reflètent l’utilisation du CPU en direct. Tendance, Part et Chiffre changent de couleur selon l’utilisation du CPU dans « Seuils » ; la couleur de Coureur indique la mémoire utilisée : ambre à partir de 70 %, rouge à partir de 90 %.",
+      "desc": "L’icône de l’application reste fixe. Les autres styles affichent en direct l’indicateur choisi ci-dessous.",
       "logo": "Icône de l’application",
       "load": "Tendance",
       "share": "Part",
@@ -18,7 +18,7 @@
     },
     "card": {
       "title": "Carte au survol",
-      "desc": "Affiche les mesures en temps réel du CPU, de la mémoire, du GPU et du réseau tant que le pointeur reste sur l’icône. Désactivée, l’info-bulle du système s’affiche."
+      "desc": "Affiche les mesures en temps réel du CPU, de la mémoire, du GPU, NPU et du réseau tant que le pointeur reste sur l’icône. Désactivée, l’info-bulle du système s’affiche."
     },
     "menu": {
       "title": "Clic droit sur l’icône",
@@ -53,6 +53,11 @@
       "keep": "Continuer",
       "quit": "Quitter quand même",
       "dontAsk": "Ne plus demander"
+    },
+    "metric": {
+      "title": "Indicateur affiché",
+      "desc": "Tendance, Part et Chiffre changent de couleur selon les seuils de cet indicateur.",
+      "runner": "Plus la valeur est élevée, plus le coureur va vite. Il passe à l’ambre à 70 % de mémoire utilisée et au rouge à 90 %."
     }
   },
   "metrics": {
@@ -64,7 +69,8 @@
       "disk": "Disque",
       "network": "Réseau",
       "board": "Carte mère",
-      "other": "Autres"
+      "other": "Autres",
+      "npu": "NPU"
     },
     "all": {
       "disk": "Disques (intelligent)",
@@ -210,6 +216,12 @@
       "numbered": "Vent. {index}",
       "short": "Vent.",
       "option": "Ventilateur"
+    },
+    "npu": {
+      "short": "NPU",
+      "option": "Utilisation",
+      "tag": "Util.",
+      "name": "NPU"
     }
   },
   "desktop": {
@@ -332,6 +344,7 @@
       "two": "Deux lignes",
       "one": "Une ligne"
     },
+    "compactLayout": "Disposition compacte",
     "color": {
       "title": "Couleur des valeurs",
       "desc": "Couleur des valeurs à l’état normal ; change selon les seuils en cas de dépassement.",
@@ -448,6 +461,7 @@
       "allDiskRates": "Les débits par application cumulent tous les disques.",
       "allNetworkRates": "Les débits par application cumulent toutes les cartes réseau.",
       "networkUnavailable": "Les données de trafic réseau par processus sont indisponibles.",
+      "npuUnavailable": "Utilisation du NPU par processus indisponible.",
       "more": "Plus d’actions",
       "performance": "Ouvrir dans Performances",
       "history": "Voir l’historique"
@@ -519,7 +533,7 @@
   },
   "thresholds": {
     "title": "Élevé et critique",
-    "desc": "Communs au moniteur de bureau et à celui de la barre des tâches ; l’icône de la zone de notification suit la ligne Utilisation du CPU, sauf Coureur. Les valeurs passent à l’ambre à « Élevé » et au rouge à « Critique » ; « Durée » fixe le temps de dépassement avant le changement de couleur.",
+    "desc": "Ces seuils s’appliquent aux moniteurs de bureau et de la barre des tâches ainsi qu’à l’icône de notification, sauf au style Coureur. Les valeurs passent à l’ambre à « Élevé » et au rouge à « Critique ». « Durée » fixe le temps de dépassement avant le changement de couleur.",
     "reading": "Mesure",
     "now": "Actuel",
     "high": "Élevé",
@@ -565,7 +579,8 @@
     "look": {
       "size": "Taille",
       "colors": "Couleur et opacité",
-      "text": "Texte"
+      "text": "Texte",
+      "layout": "Disposition"
     },
     "place": {
       "end": "Côté",

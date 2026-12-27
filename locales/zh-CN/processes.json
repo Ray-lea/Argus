@@ -71,11 +71,13 @@
     },
     "cpu": {
       "label": "CPU",
-      "title": "占全部处理器能力的百分比"
+      "title": "占全部处理器能力的百分比",
+      "alternateTitle": "每秒占用的 CPU 时间，按所有逻辑处理器合计。"
     },
     "mem": {
       "label": "内存",
-      "title": "专用工作集：进程独占的物理内存"
+      "title": "专用工作集：进程独占的物理内存",
+      "alternateTitle": "表头显示整机内存占用率。各行显示专用工作集占总物理内存的比例。"
     },
     "diskRead": {
       "label": "磁盘读取",
@@ -91,11 +93,13 @@
     },
     "gpu": {
       "label": "GPU",
-      "title": "进程在最忙的 GPU 引擎上占用的时间比例"
+      "title": "进程在最忙的 GPU 引擎上占用的时间比例",
+      "alternateTitle": "每秒占用最忙的 GPU 引擎的时间。"
     },
     "net": {
       "label": "网络",
-      "title": "每秒发送和接收的字节数，不含本机回环"
+      "title": "每秒发送和接收的字节数，不含本机回环",
+      "alternateTitle": "按进程速率和流量最大的网卡的链路速度估算占用率，优先使用物理网卡。"
     },
     "threads": {
       "label": "线程",
@@ -135,7 +139,7 @@
     },
     "elevated": {
       "label": "已提升",
-      "title": "进程是否以管理员权限运行。"
+      "title": "进程是否以管理员权限运行，对应任务管理器的“特权”列。"
     },
     "commandLine": {
       "label": "命令行",
@@ -376,6 +380,24 @@
     "cores": {
       "label": "CPU 核心",
       "title": "进程可使用的核心，受 CPU 集或 CPU 相关性限制；没有限制时为全部核心。"
+    },
+    "disk": {
+      "label": "磁盘",
+      "title": "每秒磁盘读取和写入的字节数合计，不包含网络及其他设备 I/O",
+      "alternateTitle": "按读写字节数占比分摊最忙磁盘的活动时间。≈ 表示估算值。"
+    },
+    "userName": {
+      "label": "用户名",
+      "title": "运行此进程的 Windows 账户。"
+    },
+    "npuEngine": {
+      "title": "进程当前最忙的 NPU 引擎。",
+      "label": "NPU 引擎"
+    },
+    "npu": {
+      "label": "NPU",
+      "title": "进程在最忙的 NPU 引擎上占用的时间比例",
+      "alternateTitle": "每秒占用最忙的 NPU 引擎的时间。"
     }
   },
   "noMatch": "没有与“{query}”匹配的进程",
@@ -387,7 +409,8 @@
   "section": {
     "apps": "应用",
     "background": "后台进程",
-    "windows": "Windows 进程"
+    "windows": "Windows 进程",
+    "entries": "{count} 项"
   },
   "user": {
     "system": "系统",
@@ -466,7 +489,8 @@
     "open": "在“性能”中查看{device}",
     "diskActive": "活动 {value}%",
     "netTitle": "接收 / 发送",
-    "netRates": "收 {received} 发 {sent}"
+    "netRates": "收 {received} 发 {sent}",
+    "resize": "调整进程概况带高度"
   },
   "memoryScope": {
     "vital": "整机已用物理内存为总量减去可用内存，包括使用中和已修改的内存。",
@@ -474,6 +498,9 @@
     "section": "此分类的专用工作集合计。共享内存和系统内存另计。"
   },
   "columns": {
+    "resourceValues": "资源值",
+    "percentages": "百分比",
+    "values": "数值",
     "choose": "选择列",
     "autoWidth": "自动宽度",
     "fullWidth": "全宽",
@@ -498,7 +525,8 @@
       "io": "磁盘与 I/O",
       "network": "网络",
       "gpu": "GPU",
-      "all": "全部"
+      "all": "全部",
+      "npu": "NPU"
     },
     "order": "显示顺序",
     "moveUp": "上移",
@@ -510,7 +538,8 @@
     "noMatch": "没有匹配的列",
     "fixed": "固定",
     "selectionSummary": "已选 {count} 列",
-    "virtualAliases": "虚拟内存 虚拟字节 地址预留"
+    "virtualAliases": "虚拟内存 虚拟字节 地址预留",
+    "npuUnavailable": "未检测到 NPU，已选 NPU 列暂不显示。"
   },
   "basePriorityBetween": "Windows 设置的基本优先级，介于{below}与{above}之间。",
   "basePriorityCustom": "Windows 为此进程设置的基本优先级。",

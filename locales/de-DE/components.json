@@ -9,7 +9,7 @@
   "tray": {
     "icon": {
       "title": "Symbol im Infobereich",
-      "desc": "Alle Stile außer dem App-Symbol zeigen die aktuelle CPU-Auslastung. Verlauf, Anteil und Zahl wechseln die Farbe nach der CPU-Auslastung unter „Schwellenwerte“; die Farbe von Läufer zeigt die Speicherauslastung: ab 70 % bernsteinfarben, ab 90 % rot.",
+      "desc": "Das App-Symbol bleibt statisch. Andere Stile zeigen den unten gewählten Messwert in Echtzeit.",
       "logo": "App-Symbol",
       "load": "Verlauf",
       "share": "Anteil",
@@ -18,7 +18,7 @@
     },
     "card": {
       "title": "Hoverkarte",
-      "desc": "Zeigt aktuelle Werte für CPU, Arbeitsspeicher, GPU und Netzwerk, solange der Mauszeiger auf dem Symbol ruht. Ausgeschaltet erscheint die QuickInfo des Systems."
+      "desc": "Zeigt aktuelle Werte für CPU, Arbeitsspeicher, GPU, NPU und Netzwerk, solange der Mauszeiger auf dem Symbol ruht. Ausgeschaltet erscheint die QuickInfo des Systems."
     },
     "menu": {
       "title": "Rechtsklick auf das Symbol",
@@ -53,6 +53,11 @@
       "keep": "Weiterlaufen",
       "quit": "Trotzdem beenden",
       "dontAsk": "Nicht mehr fragen"
+    },
+    "metric": {
+      "title": "Angezeigter Messwert",
+      "desc": "Verlauf, Anteil und Zahl wechseln die Farbe je nach den Schwellenwerten dieses Messwerts.",
+      "runner": "Je höher der Wert, desto schneller läuft der Läufer. Ab 70 % Speicherauslastung wird er bernsteinfarben, ab 90 % rot."
     }
   },
   "metrics": {
@@ -64,7 +69,8 @@
       "disk": "Laufwerk",
       "network": "Netzwerk",
       "board": "Motherboard",
-      "other": "Sonstiges"
+      "other": "Sonstiges",
+      "npu": "NPU"
     },
     "all": {
       "disk": "Datenträger (smart)",
@@ -210,6 +216,12 @@
       "numbered": "Lüfter {index}",
       "short": "Lüfter",
       "option": "Lüfter"
+    },
+    "npu": {
+      "short": "NPU",
+      "option": "Auslastung",
+      "tag": "Last",
+      "name": "NPU"
     }
   },
   "desktop": {
@@ -332,6 +344,7 @@
       "two": "Zwei Zeilen",
       "one": "Eine Zeile"
     },
+    "compactLayout": "Kompaktes Layout",
     "color": {
       "title": "Wertfarbe",
       "desc": "Farbe der Werte im Normalzustand; bei Überschreitung gelten die Schwellenwerte.",
@@ -445,6 +458,7 @@
       "allDiskRates": "Die Datenraten je Anwendung werden über alle Datenträger summiert.",
       "allNetworkRates": "Die Datenraten je Anwendung werden über alle Netzwerkadapter summiert.",
       "networkUnavailable": "Für den Netzwerkverkehr pro Prozess sind keine Daten verfügbar.",
+      "npuUnavailable": "Die NPU-Auslastung pro Prozess ist nicht verfügbar.",
       "more": "Weitere Aktionen",
       "performance": "In Leistung öffnen",
       "history": "Verlauf anzeigen"
@@ -515,7 +529,7 @@
   },
   "thresholds": {
     "title": "Hoch und kritisch",
-    "desc": "Gilt für Desktop- und Taskleistenanzeige; das Infobereichssymbol folgt der Zeile CPU-Auslastung, ausgenommen Läufer. Ab „Hoch“ bernsteinfarben, ab „Kritisch“ rot; „Dauer“ legt fest, wie lange der Schwellenwert bis zum Farbwechsel überschritten sein muss.",
+    "desc": "Diese Schwellenwerte gelten für Desktop- und Taskleistenanzeige sowie das Infobereichssymbol außer dem Läufer. Bei „Hoch“ wechselt die Farbe zu Bernstein, bei „Kritisch“ zu Rot. „Dauer“ legt fest, wie lange der Wert vorher über der Schwelle liegen muss.",
     "reading": "Messwert",
     "now": "Aktuell",
     "high": "Hoch",
@@ -560,7 +574,8 @@
     "look": {
       "size": "Größe",
       "colors": "Farbe und Deckkraft",
-      "text": "Text"
+      "text": "Text",
+      "layout": "Layout"
     },
     "place": {
       "end": "Seite",

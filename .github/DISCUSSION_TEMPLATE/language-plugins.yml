@@ -1,0 +1,76 @@
+title: "[Language plugin] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **分享 Argus 语言插件 · Share an Argus language plugin**
+
+        请在标题中填写语言原名和标签，例如 `[Language plugin] Nederlands (nl-NL)`。每个插件发一帖，发布新版时更新原帖。
+
+        Include the native language name and tag in the title, e.g. `[Language plugin] Nederlands (nl-NL)`. Keep one thread per plugin and edit the original post for new versions.
+
+        [分区指南 · Read first](https://github.com/Ray-lea/Argus/discussions/913) · [编写语言插件 · Authoring guide (中文)](https://github.com/Ray-lea/Argus/blob/main/docs/development/plugins.md) · [使用问题 · Q&A](https://github.com/Ray-lea/Argus/discussions/categories/q-a)
+  - type: input
+    id: language
+    attributes:
+      label: 语言名称和标签 / Language and tag
+      placeholder: Nederlands (nl-NL)
+    validations:
+      required: true
+  - type: input
+    id: download
+    attributes:
+      label: 下载地址 / Download URL
+      description: 请提供含 .argusplugin 文件的公开发布页，无需安装程序。Link to a public release page with the .argusplugin file. No installer is needed.
+      placeholder: https://github.com/example/argus-nl/releases
+    validations:
+      required: true
+  - type: input
+    id: authors
+    attributes:
+      label: 作者 / Authors
+      description: 填写插件中列出的作者署名。Use the names credited in the plugin.
+    validations:
+      required: true
+  - type: input
+    id: plugin-version
+    attributes:
+      label: 插件版本 / Plugin version
+      placeholder: "1.0.0"
+    validations:
+      required: true
+  - type: input
+    id: argus-version
+    attributes:
+      label: 测试使用的 Argus 版本 / Argus version tested
+      description: 可填写版本号或开发版的提交编号。Enter the release version or development commit.
+    validations:
+      required: true
+  - type: input
+    id: coverage
+    attributes:
+      label: 翻译覆盖率 / Translation coverage
+      description: 见设置中的语言插件卡片。Use the percentage shown under Language plugins in Settings.
+      placeholder: "85%"
+    validations:
+      required: true
+  - type: input
+    id: fallback
+    attributes:
+      label: 回退语言 / Fallback language
+      description: 未翻译的文字和重要提示使用的内置语言。The built-in language used for untranslated text and sensitive prompts.
+      placeholder: en-US
+    validations:
+      required: true
+  - type: input
+    id: license
+    attributes:
+      label: 译文许可证 / Translation license
+      placeholder: CC0-1.0
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: 补充说明 / Notes
+      description: 可选填更新内容、尚未翻译的部分及反馈方式。Optionally list changes, remaining work and where to send feedback.

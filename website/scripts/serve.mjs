@@ -98,6 +98,7 @@ function contentChanged(name) {
 watch(join(websiteRoot, "scripts"), (event, name) => {
   if (name && watched.has(name)) contentChanged("scripts/" + name);
 });
+watch(join(repoRoot, "resources/app.json"), () => contentChanged("resources/app.json"));
 for (const folder of [join(websiteRoot, "src/locales"), join(repoRoot, "locales")]) {
   watch(folder, { recursive: true }, (event, name) => {
     if (name?.endsWith(".json")) contentChanged("locales/" + name);

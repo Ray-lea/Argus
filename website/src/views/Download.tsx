@@ -1,14 +1,14 @@
 import { copyFor, localize } from "@/lib/site-i18n";
 import type { CSSProperties } from "react";
 import { longDate, releaseSummary } from "@/components/home/Releases";
-import { CopyButton } from "@/components/site/CopyButton";
-import { DownloadButton } from "@/components/site/DownloadButton";
+import { PackageLinks } from "@/components/site/PackageLinks";
 import { Icon, type IconName } from "@/components/site/Icon";
 import { SiteFrame } from "@/components/site/SiteFrame";
 import { SiteLink } from "@/components/site/SiteLink";
+import { SourceNotice } from "@/components/site/SourceNotice";
 import { pageMetadata } from "@/lib/page";
 import { languageInfo } from "@/lib/languages";
-import { changelogLanguage, downloadOrigin, localized, mebibytes, repo, site, softwareSchema, text, type Language } from "@/lib/site";
+import { changelogLanguage, downloadOrigin, localized, repo, site, softwareSchema, text, type Language } from "@/lib/site";
 
 const title = (lang: Language) => (localize(lang, lang !== "zh" ? "Download Argus for Windows" : "下载 Argus Windows 版"));
 const description = (lang: Language) =>
@@ -137,6 +137,7 @@ export function Download({ lang }: { lang: Language }) {
               AGPL-3.0
             </li>
           </ul>
+          <SourceNotice lang={lang} />
         </header>
 
         <div className="packages">
@@ -157,47 +158,8 @@ export function Download({ lang }: { lang: Language }) {
                   </li>
                 ))}
               </ul>
-              <DownloadButton
-                primary={i === 0}
-                className="package-get"
-                href={pkg.file.url}
-                started={text[lang].started}
-                extra={<span className="package-size figures">{mebibytes(pkg.file.size)} MiB</span>}
-              >
-                {pkg.arm64 ? `${pkg.action} (x64)` : pkg.action}
-              </DownloadButton>
-              <div className="package-file">
-                <span className="figures">{pkg.file.name}</span>
-                <details data-disclose="">
-                  <summary>SHA-256</summary>
-                  <span className="package-hash">
-                    <code>{pkg.file.sha256}</code>
-                    <CopyButton text={pkg.file.sha256} label={t.copy} done={t.copied} />
-                  </span>
-                </details>
-              </div>
-              {pkg.arm64 && (
-                <>
-                  <DownloadButton
-                    className="package-get"
-                    href={pkg.arm64.url}
-                    started={text[lang].started}
-                    extra={<span className="package-size figures">{mebibytes(pkg.arm64.size)} MiB</span>}
-                  >
-                    {`${pkg.action} (ARM64)`}
-                  </DownloadButton>
-                  <div className="package-file">
-                    <span className="figures">{pkg.arm64.name}</span>
-                    <details data-disclose="">
-                      <summary>SHA-256</summary>
-                      <span className="package-hash">
-                        <code>{pkg.arm64.sha256}</code>
-                        <CopyButton text={pkg.arm64.sha256} label={t.copy} done={t.copied} />
-                      </span>
-                    </details>
-                  </div>
-                </>
-              )}
+              <PackageLinks x64={pkg.file} arm64={pkg.arm64} primary={i === 0}
+                action={pkg.action} started={text[lang].started} copy={t.copy} copied={t.copied} />
             </article>
           ))}
         </div>

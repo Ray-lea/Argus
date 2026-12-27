@@ -883,21 +883,15 @@ pub fn ticks(from: i64, to: i64, step: i64) -> Vec<i64> {
 pub fn live_process_value(process: &argus_core::ProcessRow, key: &str) -> Option<f64> {
     use crate::columns::ProcessColumn as Column;
     let column = match key {
-        "disk" => {
-            let read = Column::DiskRead.process_metric(process);
-            let write = Column::DiskWrite.process_metric(process);
-            return match (read, write) {
-                (None, None) => None,
-                (read, write) => Some(read.unwrap_or(0.) + write.unwrap_or(0.)),
-            };
-        }
         "cpu" => Column::Cpu,
         "mem" => Column::Mem,
+        "disk" => Column::Disk,
         "diskRead" => Column::DiskRead,
         "diskWrite" => Column::DiskWrite,
         "io" => Column::Io,
         "net" => Column::Net,
         "gpu" => Column::Gpu,
+        "npu" => Column::Npu,
         "gpuMem" => Column::GpuDedicated,
         "power" => Column::Power,
         "threads" => Column::Threads,
@@ -927,6 +921,10 @@ mod tests {
             io_other: 3,
             disk_read: Some(5),
             gpu: 7.0,
+            npu: Some(std::sync::Arc::new(argus_core::gpu_process::NpuUsage {
+                util: 22.,
+                ..Default::default()
+            })),
             gpu_dedicated: Some(9),
             net_sent: 10,
             net_received: 20,
@@ -943,6 +941,7 @@ mod tests {
             ("diskRead", 5.),
             ("net", 30.),
             ("gpu", 7.),
+            ("npu", 22.),
             ("gpuMem", 9.),
             ("power", 0.5),
             ("threads", 11.),

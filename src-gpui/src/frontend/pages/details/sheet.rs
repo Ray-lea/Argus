@@ -507,6 +507,17 @@ impl Desktop {
                     .map(|count| tr!("details.hardFaultRate", value = theme::count(count))),
             ),
         );
+        let disk = measured(Col::Disk);
+        let tip = if disk.is_some() {
+            title("disk")
+        } else {
+            self.missing_disk_hint(false)
+        };
+        facts.push(Fact::new(
+            column("disk"),
+            disk.map(byte_rate).unwrap_or_else(missing),
+            Look::Hinted("details-disk".into(), tip),
+        ));
         facts.extend(self.details_disk_facts(members, false));
         let io = [Col::IoRead, Col::IoWrite, Col::IoOther]
             .into_iter()
@@ -529,6 +540,28 @@ impl Desktop {
                     Look::Hinted(format!("details-{field}"), title(field)),
                 )
                 .quiet(measured(count_col).map(|count| operations(count, true))),
+            );
+        }
+        if self
+            .snapshot
+            .as_ref()
+            .is_some_and(|s| !s.hardware.npus.is_empty())
+        {
+            use argus_view_logic::gpu_usage::{GpuUsage, aggregate};
+            let mut readings = members
+                .iter()
+                .filter_map(|m| GpuUsage::of_npu(m, None))
+                .peekable();
+            let usage = readings.peek().is_some().then(|| aggregate(readings));
+            facts.push(
+                Fact::plain(
+                    label("common.resource.npu"),
+                    usage
+                        .as_ref()
+                        .map(|n| format!("{}%", theme::cpu(n.gpu)))
+                        .unwrap_or_else(missing),
+                )
+                .quiet(usage.and_then(|n| n.engine)),
             );
         }
         if self

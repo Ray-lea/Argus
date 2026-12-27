@@ -118,6 +118,8 @@ Die Zeiten sind Mediane auf einem PC im Leerlauf, vom Mausklick (beim Kaltstart 
 
 Die aktuelle Version steht unter [GitHub Releases](https://github.com/Ray-lea/Argus/releases/latest) oder auf der [offiziellen Downloadseite](https://argustask.com/de/download/) bereit.
 
+[**argustask.com**](https://argustask.com/de/) ist die einzige offizielle Website, ohne weitere Domains oder Vertriebspartner.
+
 Die Unterschiede zwischen installierter und portabler Version, die Prüfung der Downloads und Updates beschreibt [Installation und Updates](../docs-en/start/install.md) auf Englisch.
 
 ## 🔒 Datenschutz
@@ -171,7 +173,7 @@ Die ausführliche Dokumentation ist auf Englisch verfasst. Die [Online-Dokumenta
 
 ## 💬 Community
 
-[![GitHub Discussions](https://img.shields.io/badge/GitHub-Discussions-181717?logo=github&logoColor=white)](https://github.com/Ray-lea/Argus/discussions) [![Offizieller Discord-Server](https://img.shields.io/badge/Discord-Argus-5865F2?logo=discord&logoColor=white)](https://discord.gg/DUJzvrTNDq) [![QQ-Gruppe 453803497](https://img.shields.io/badge/QQ-453803497-12B7F5?logo=qq&logoColor=white)](https://qm.qq.com/q/97YqJAQRNK) [![Telegram-Kanal @argustask](https://img.shields.io/badge/Telegram-%40argustask-26A5E4?logo=telegram&logoColor=white)](https://t.me/argustask)
+[![GitHub Discussions](https://img.shields.io/badge/GitHub-Discussions-181717?logo=github&logoColor=white)](https://github.com/Ray-lea/Argus/discussions) [![Offizieller Discord-Server](https://img.shields.io/badge/Discord-Argus-5865F2?logo=discord&logoColor=white)](https://discord.gg/DUJzvrTNDq) [![QQ-Gruppe 1102367945](https://img.shields.io/badge/QQ-1102367945-12B7F5?logo=qq&logoColor=white)](https://qm.qq.com/q/vDZcqepGZU) [![Telegram-Kanal @argustask](https://img.shields.io/badge/Telegram-%40argustask-26A5E4?logo=telegram&logoColor=white)](https://t.me/argustask)
 
 Fragen zur Nutzung können in [GitHub Discussions](https://github.com/Ray-lea/Argus/discussions/categories/q-a) gestellt werden. Auf dem [offiziellen Discord-Server](https://discord.gg/DUJzvrTNDq) und in der chinesischsprachigen QQ-Gruppe können Probleme gemeldet, Funktionen vorgeschlagen und Erfahrungen ausgetauscht werden. Der Telegram-Kanal veröffentlicht Neuigkeiten zu Versionen und zum Projekt. Alle drei sind auch in Argus unter **Info** erreichbar (**Server beitreten**, **QQ-Gruppe beitreten** und **Kanal beitreten**).
 

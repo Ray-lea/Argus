@@ -137,6 +137,7 @@
     "processes.column.cpuTime.title": ["CPU"],
     "processes.column.cpuUserTime.title": ["CPU"],
     "processes.column.cpuKernelTime.title": ["CPU"],
+    "processes.column.disk.title": ["I/O"],
     "processes.column.diskRead.title": ["I/O"],
     "processes.column.diskWrite.title": ["I/O"],
     "processes.column.io.title": ["I/O"],

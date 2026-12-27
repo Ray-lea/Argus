@@ -20,6 +20,7 @@
 - [连接](guide/connections.md)：TCP 与 UDP 端点、断开连接与按应用分组
 - [历史](guide/history.md)：记录内容、图表操作、保存位置与观察进程
 - [常驻、托盘与快捷键](guide/resident-mode.md)：托盘、悬停卡片、桌面监控与任务栏监控
+- [社区语言插件指南](guide/community-language-plugins.md)：查找、试用、更新和分享社区译文
 - [设置](guide/settings.md)：设置页的布局、搜索、通用行为与配置的导入导出
   - [语言与外观](guide/settings/appearance.md)：界面语言、区域格式、主题、导航栏、界面缩放与进程页的显示
   - [语言插件](guide/settings/language-plugins.md)：第三方界面翻译的添加、使用、限制与恢复

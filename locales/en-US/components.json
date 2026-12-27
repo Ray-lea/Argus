@@ -9,7 +9,7 @@
   "tray": {
     "icon": {
       "title": "Tray icon",
-      "desc": "Every style except App icon shows live CPU usage. Trend, Share and Number change color by the CPU usage row in Thresholds; Runner's color shows memory use: amber from 70%, red from 90%.",
+      "desc": "The app icon stays static. Other styles show the metric selected below in real time.",
       "logo": "App icon",
       "load": "Trend",
       "share": "Share",
@@ -18,7 +18,7 @@
     },
     "card": {
       "title": "Hover card",
-      "desc": "Shows live CPU, memory, GPU and network readings while the pointer rests on the tray icon. When off, the system tooltip shows instead."
+      "desc": "Shows live CPU, memory, GPU, NPU and network readings while the pointer rests on the tray icon. When off, the system tooltip shows instead."
     },
     "menu": {
       "title": "Right-clicking the tray icon",
@@ -53,6 +53,11 @@
       "keep": "Keep running",
       "quit": "Exit anyway",
       "dontAsk": "Don't ask again"
+    },
+    "metric": {
+      "title": "Metric to show",
+      "desc": "Trend, Share and Number change color at the thresholds for this metric.",
+      "runner": "Higher values make the runner faster. It turns amber at 70% memory usage and red at 90%."
     }
   },
   "metrics": {
@@ -64,7 +69,8 @@
       "disk": "Disk",
       "network": "Network",
       "board": "Motherboard",
-      "other": "Other"
+      "other": "Other",
+      "npu": "NPU"
     },
     "all": {
       "disk": "Smart disk display",
@@ -210,6 +216,12 @@
       "numbered": "Fan {index}",
       "short": "Fan",
       "option": "Fan"
+    },
+    "npu": {
+      "short": "NPU",
+      "option": "Utilization",
+      "tag": "Load",
+      "name": "NPU"
     }
   },
   "desktop": {
@@ -332,6 +344,7 @@
       "two": "Two rows",
       "one": "One row"
     },
+    "compactLayout": "Compact layout",
     "color": {
       "title": "Value color",
       "desc": "Value color in normal state; changes by thresholds when exceeded.",
@@ -445,6 +458,7 @@
       "allDiskRates": "Application rates are totals across all disks.",
       "allNetworkRates": "Application rates are totals across all network adapters.",
       "networkUnavailable": "Per-process network traffic data is unavailable.",
+      "npuUnavailable": "Per-process NPU usage is unavailable.",
       "more": "More actions",
       "performance": "Open in Performance",
       "history": "View history"
@@ -515,7 +529,7 @@
   },
   "thresholds": {
     "title": "High and critical",
-    "desc": "Shared by the desktop and taskbar monitors; the tray icon follows the CPU usage row, except Runner. Values turn amber at High and red at Critical; Hold sets how long a value must stay past the threshold first.",
+    "desc": "The desktop and taskbar monitors and all live tray styles except Runner share these thresholds. Values turn amber at High and red at Critical. Hold sets how long a value must exceed the threshold first.",
     "reading": "Reading",
     "now": "Now",
     "high": "High",
@@ -560,7 +574,8 @@
     "look": {
       "size": "Size",
       "colors": "Color and opacity",
-      "text": "Text"
+      "text": "Text",
+      "layout": "Layout"
     },
     "place": {
       "end": "Side",

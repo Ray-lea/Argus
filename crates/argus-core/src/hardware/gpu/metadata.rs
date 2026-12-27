@@ -11,7 +11,7 @@ pub struct DirectXInfo {
 
 #[cfg(windows)]
 mod native {
-    use std::{collections::HashMap, mem::size_of};
+    use std::{collections::HashMap, collections::hash_map::Entry, mem::size_of};
 
     use windows::Win32::{
         Devices::{
@@ -22,9 +22,10 @@ mod native {
             },
             Display::DEVPKEY_Device_AdapterLuid,
             Properties::{
-                DEVPKEY_Device_DriverDate, DEVPKEY_Device_DriverVersion,
-                DEVPKEY_Device_LocationInfo, DEVPROP_TYPE_BINARY, DEVPROP_TYPE_FILETIME,
-                DEVPROP_TYPE_INT64, DEVPROP_TYPE_STRING, DEVPROP_TYPE_UINT64, DEVPROPTYPE,
+                DEVPKEY_Device_DeviceDesc, DEVPKEY_Device_DriverDate, DEVPKEY_Device_DriverDesc,
+                DEVPKEY_Device_DriverVersion, DEVPKEY_Device_LocationInfo, DEVPKEY_NAME,
+                DEVPROP_TYPE_BINARY, DEVPROP_TYPE_FILETIME, DEVPROP_TYPE_INT64,
+                DEVPROP_TYPE_STRING, DEVPROP_TYPE_UINT64, DEVPROPTYPE,
             },
         },
         Foundation::{DEVPROPKEY, FILETIME, HMODULE, LUID, SYSTEMTIME},
@@ -44,6 +45,7 @@ mod native {
 
     use windows::core::GUID;
 
+    use super::super::power::Device;
     use super::DirectXInfo;
 
     // Native display-stack LUID property, also used by DXGI diagnostic tools:
@@ -60,8 +62,30 @@ mod native {
         /// Whether PnP exposes `DEVPKEY_Device_LocationInfo` on this display node.
         /// Task Manager prepends located hardware adapters and appends unlocated ones.
         pub has_location: bool,
-        /// The adapter's device, for its power state.
-        pub device: Option<super::super::power::Device>,
+        /// The adapter's device, for its power state and display name.
+        pub device: Option<Device>,
+        ambiguous: bool,
+    }
+
+    impl Driver {
+        pub fn names(&self, luid: LUID) -> impl Iterator<Item = String> {
+            // The original device set is closed. Recheck the LUID in case the
+            // adapter restarted between enumeration and looking up its name.
+            let node = self
+                .device
+                .as_ref()
+                .filter(|_| !self.ambiguous)
+                .and_then(Device::locate)
+                .filter(|&node| node_luid(node) == Some(luid_bits(luid)));
+            // Prefer the INF model over a user-editable friendly name.
+            [
+                DEVPKEY_Device_DeviceDesc,
+                DEVPKEY_NAME,
+                DEVPKEY_Device_DriverDesc,
+            ]
+            .into_iter()
+            .filter_map(move |key| string_property(node?, &key))
+        }
     }
 
     struct DeviceSet(HDEVINFO);
@@ -196,8 +220,22 @@ mod native {
         })
     }
 
+    fn node_luid(node: u32) -> Option<u64> {
+        [&DISPLAY_ADAPTER_LUID, &DEVPKEY_Device_AdapterLuid]
+            .into_iter()
+            .find_map(|key| {
+                property(node, key).and_then(|(kind, bytes)| adapter_luid(kind, &bytes))
+            })
+    }
+
+    fn string_property(node: u32, key: &DEVPROPKEY) -> Option<String> {
+        property(node, key)
+            .filter(|(kind, _)| *kind == DEVPROP_TYPE_STRING)
+            .and_then(|(_, data)| string(&data))
+    }
+
     fn drivers() -> HashMap<u64, Driver> {
-        let mut drivers = HashMap::new();
+        let mut drivers = HashMap::<u64, Driver>::new();
         let Ok(set) = (unsafe {
             SetupDiGetClassDevsW(Some(&GUID_DEVCLASS_DISPLAY), None, None, DIGCF_PRESENT)
         }) else {
@@ -212,30 +250,30 @@ mod native {
             if unsafe { SetupDiEnumDeviceInfo(set.0, index, &mut device) }.is_err() {
                 break;
             }
-            let luid = [&DISPLAY_ADAPTER_LUID, &DEVPKEY_Device_AdapterLuid]
-                .into_iter()
-                .find_map(|key| {
-                    property(device.DevInst, key)
-                        .and_then(|(kind, bytes)| adapter_luid(kind, &bytes))
-                });
-            let Some(luid) = luid else {
+            let Some(luid) = node_luid(device.DevInst) else {
                 continue;
             };
-            let version = property(device.DevInst, &DEVPKEY_Device_DriverVersion)
-                .filter(|(kind, _)| *kind == DEVPROP_TYPE_STRING)
-                .and_then(|(_, data)| string(&data));
+            // Keep the first node for existing driver metadata, but a linked
+            // adapter can have more than one model behind a single LUID.
+            let slot = match drivers.entry(luid) {
+                Entry::Vacant(slot) => slot,
+                Entry::Occupied(mut first) => {
+                    first.get_mut().ambiguous = true;
+                    continue;
+                }
+            };
+            let version = string_property(device.DevInst, &DEVPKEY_Device_DriverVersion);
             let date = property(device.DevInst, &DEVPKEY_Device_DriverDate)
                 .filter(|(kind, _)| *kind == DEVPROP_TYPE_FILETIME)
                 .and_then(|(_, data)| date(&data));
-            let has_location = property(device.DevInst, &DEVPKEY_Device_LocationInfo)
-                .filter(|(kind, _)| *kind == DEVPROP_TYPE_STRING)
-                .and_then(|(_, data)| string(&data))
-                .is_some();
-            drivers.entry(luid).or_insert_with(|| Driver {
+            let has_location =
+                string_property(device.DevInst, &DEVPKEY_Device_LocationInfo).is_some();
+            slot.insert(Driver {
                 version,
                 date,
                 has_location,
-                device: super::super::power::Device::of(device.DevInst),
+                device: Device::of(device.DevInst),
+                ambiguous: false,
             });
         }
         drivers

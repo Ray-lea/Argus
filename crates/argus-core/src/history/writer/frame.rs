@@ -482,22 +482,19 @@ impl V5DayWriter {
     /// no channel in the file or part of the use has no adapter.
     #[inline]
     fn gpu_shares(&self, p: &ProcAcc, n: f64, gpu: f64) -> GpuShares {
-        if gpu == 0.0 || p.total_gpu_untold() != 0.0 {
+        if p.total_gpu_untold() != 0.0 {
             return GpuShares::untold(gpu);
         }
         let mut means = GpuShares::default();
-        let told = p
-            .gpu_adapter_iter()
-            .filter(|&(_, sum)| (sum / n) as f32 != 0.0)
-            .try_for_each(|(channel, sum)| {
-                let ch = self
-                    .in_file_buf
-                    .get(usize::from(channel))
-                    .copied()
-                    .flatten()?;
-                means.add(ch, f64::from((sum / n) as f32));
-                Some(())
-            });
+        let told = p.gpu_adapter_iter().try_for_each(|(channel, sum)| {
+            let ch = self
+                .in_file_buf
+                .get(usize::from(channel))
+                .copied()
+                .flatten()?;
+            means.add(ch, f64::from((sum / n) as f32));
+            Some(())
+        });
         match told {
             Some(()) => means,
             None => GpuShares::untold(gpu),

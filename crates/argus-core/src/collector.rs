@@ -516,6 +516,21 @@ impl Collector {
         self.processes.set_signatures(store);
     }
 
+    /// Resolve process accounts only while the user name column is selected.
+    pub fn set_process_user_names(&mut self, enabled: bool) {
+        self.processes.set_user_names(enabled, None);
+    }
+
+    /// The host supplies its verified service lookup. Only missing process
+    /// accounts reach it, on the same worker as the local WTS enumeration.
+    pub fn set_process_user_names_with(
+        &mut self,
+        enabled: bool,
+        lookup: crate::process::users::Lookup,
+    ) {
+        self.processes.set_user_names(enabled, Some(lookup));
+    }
+
     /// Standalone probes start the reader immediately.
     pub fn enable_process_network(&mut self, session_name: &str) -> bool {
         if self.network.tracker.is_some() {
@@ -848,7 +863,7 @@ where
         // Labels carry adapter numbers, which follow the new order.
         self.engine_labels.clear();
         self.engine_ids.clear();
-        if adapters.listed.is_empty() {
+        if adapters.listed.is_empty() && adapters.npus.is_empty() {
             self.gpu_processes = None;
         } else if let Some(tracker) = &mut self.gpu_processes
             && !tracker.is_stopped()
@@ -932,6 +947,14 @@ where
                 continue;
             }
             p.gpu = g.util;
+            if !g.npu_engines.is_empty() {
+                p.npu = crate::gpu_process::NpuUsage::from_counters(g.npu_engines, |luid| {
+                    hardware
+                        .npus
+                        .iter()
+                        .position(|n| n.id.parse::<u64>() == Ok(luid))
+                });
+            }
             p.gpu_dedicated = g.dedicated;
             p.gpu_shared = g.shared;
             p.gpu_engine = g.engine.as_ref().map(|(luid, name)| {
@@ -1208,6 +1231,7 @@ mod tests {
             .set_adapters(GpuAdapters {
                 listed: HashMap::from([(0xDEAD_BEEF, GpuMemoryLayout::Discrete)]),
                 ignored: real.ignored.clone(),
+                npus: Default::default(),
             });
         std::thread::sleep(std::time::Duration::from_secs(1));
         let stale = collector.sample();
@@ -1459,6 +1483,7 @@ mod tests {
                     dedicated: Some(128 * 1024),
                     shared: None,
                     engine: Some((42, "3D".into())),
+                    npu_engines: Vec::new(),
                     engines: vec![ProcessGpuEngine {
                         luid: 42,
                         physical: 0,
@@ -1477,6 +1502,7 @@ mod tests {
             adapters: GpuAdapters {
                 listed: HashMap::from([(42, GpuMemoryLayout::Discrete)]),
                 ignored: HashSet::new(),
+                npus: Default::default(),
             },
             gpu_info,
         };
@@ -1709,6 +1735,7 @@ mod tests {
             dedicated: Some(4096),
             shared: None,
             engine: Some((42, "3D".into())),
+            npu_engines: Vec::new(),
             engines: vec![crate::gpu_process::ProcessGpuEngine {
                 luid: 42,
                 physical: 0,
@@ -1748,6 +1775,7 @@ mod tests {
             adapters: GpuAdapters {
                 listed: HashMap::from([(42, GpuMemoryLayout::Discrete)]),
                 ignored: HashSet::new(),
+                npus: Default::default(),
             },
             gpu_info: Arc::new(GpuInfo {
                 id: "42".into(),

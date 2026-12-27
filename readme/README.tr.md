@@ -118,6 +118,8 @@ Süreler, boşta çalışan bir bilgisayarda fare tıklamasından (soğuk başla
 
 En son sürümü [GitHub Releases](https://github.com/Ray-lea/Argus/releases/latest) üzerinden veya [resmî indirme sayfasından](https://argustask.com/tr/download/) edinebilirsiniz.
 
+[**argustask.com**](https://argustask.com/tr/) tek resmî web sitesidir. Başka alan adı veya dağıtım ortağı yoktur.
+
 Kurulu ve taşınabilir sürümler arasındaki farklar, indirme doğrulaması ve güncelleme yöntemleri için [Kurulum ve güncellemeler](../docs-en/start/install.md) (İngilizce) sayfasına bakın.
 
 ## 🔒 Gizlilik politikası
@@ -171,7 +173,7 @@ Resmî belgeler İngilizce (`docs-en/`) ve Çince (`docs/`) olarak sunulmaktadı
 
 ## 💬 Topluluk
 
-[![GitHub Discussions](https://img.shields.io/badge/GitHub-Discussions-181717?logo=github&logoColor=white)](https://github.com/Ray-lea/Argus/discussions) [![Resmî Discord sunucusu](https://img.shields.io/badge/Discord-Argus-5865F2?logo=discord&logoColor=white)](https://discord.gg/DUJzvrTNDq) [![QQ grubu 453803497](https://img.shields.io/badge/QQ%20grubu-453803497-12B7F5?logo=qq&logoColor=white)](https://qm.qq.com/q/97YqJAQRNK) [![Telegram kanalı @argustask](https://img.shields.io/badge/Telegram-%40argustask-26A5E4?logo=telegram&logoColor=white)](https://t.me/argustask)
+[![GitHub Discussions](https://img.shields.io/badge/GitHub-Discussions-181717?logo=github&logoColor=white)](https://github.com/Ray-lea/Argus/discussions) [![Resmî Discord sunucusu](https://img.shields.io/badge/Discord-Argus-5865F2?logo=discord&logoColor=white)](https://discord.gg/DUJzvrTNDq) [![QQ grubu 1102367945](https://img.shields.io/badge/QQ%20grubu-1102367945-12B7F5?logo=qq&logoColor=white)](https://qm.qq.com/q/vDZcqepGZU) [![Telegram kanalı @argustask](https://img.shields.io/badge/Telegram-%40argustask-26A5E4?logo=telegram&logoColor=white)](https://t.me/argustask)
 
 Kullanım sorularınızı [GitHub Discussions](https://github.com/Ray-lea/Argus/discussions/categories/q-a) üzerinden sorabilirsiniz. Sorun bildirmek, özellik önermek veya diğer kullanıcılarla deneyim paylaşmak için [resmî Discord sunucusuna](https://discord.gg/DUJzvrTNDq) ya da Çince konuşulan QQ grubuna katılabilirsiniz. Telegram kanalı sürüm güncellemelerini ve proje haberlerini paylaşır. Üçüne de Argus içinden **Hakkında** sayfasından (**Sunucuya katıl**, **QQ grubuna katıl** ve **Kanala katıl**) ulaşabilirsiniz.
 

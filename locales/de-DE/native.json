@@ -128,6 +128,7 @@
     "busy": "Ein anderer Dienstvorgang wird bereits ausgeführt.",
     "otherOwner": "Der privilegierte Dienst ist für ein anderes Windows-Konto autorisiert. Deinstallieren Sie ihn vor einer erneuten Installation",
     "incompatible": "Die privilegierte Dienstversion ist inkompatibel; aktualisieren Sie den Dienst in den Einstellungen",
+    "clientMismatch": "Der privilegierte Dienst konnte diese Argus-Kopie nicht verifizieren. Aktualisieren Sie den Dienst über diese Kopie.",
     "foreignService": "Ein Dienst mit demselben Namen wird nicht von Argus konfiguriert; der Vorgang wurde gestoppt",
     "taskManagerActive": "Die Wiederherstellung des Task-Managers ist nicht zuverlässig abgeschlossen. Die Aktualisierung oder Deinstallation des Dienstes wurde angehalten. Stellen Sie zuerst den Windows-Task-Manager in den Einstellungen wieder her",
     "taskManagerConflict": "Der IFEO-Schlüssel von taskmgr.exe enthält eine Ersetzung oder einen Pfadfilter eines anderen Programms. Argus überschreibt diese Konfiguration nicht; die Aktualisierung oder Deinstallation des Dienstes wurde angehalten. Deaktivieren Sie die Konfiguration im ursprünglichen Programm und versuchen Sie es erneut",

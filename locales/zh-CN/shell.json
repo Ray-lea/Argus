@@ -65,7 +65,19 @@
   "search": {
     "processes": "搜索名称、PID、路径或服务",
     "short": "搜索",
-    "clear": "清除搜索"
+    "clear": "清除搜索",
+    "suggest": {
+      "fields": "筛选字段",
+      "values": "{field}: 可选值",
+      "hint": "空格表示“且”，| 表示“或” · Tab 补全",
+      "window": "窗口标题",
+      "user": "用户",
+      "port": "本地或远程端口",
+      "address": "本地或远程地址",
+      "account": "登录账户",
+      "entry": "条目名称",
+      "frozen": "已冻结"
+    }
   },
   "viewMode": {
     "apps": {
@@ -87,6 +99,10 @@
     "cached": "缓存",
     "pagedPool": "分页缓冲池",
     "uptime": "已运行",
+    "boot": "开机时间",
+    "availableMemory": "可用内存",
+    "dedicated": "专用显存",
+    "runtime": "剩余续航",
     "orderHeld": "排序已暂停",
     "orderHeldHint": "指针位于进程列表上，行位置保持不变，读数照常刷新；移出列表后按当前排序重新排列。",
     "paused": "已暂停刷新",
@@ -100,7 +116,6 @@
     "body": "Argus 免费且开源。GitHub 上的 Star 能让更多人发现它，也是持续开发的动力。",
     "open": "前往 GitHub",
     "quiet": "不再提醒",
-    "off": "已关闭 Star 提醒，可在设置中重新开启。",
     "settings": "打开设置"
   },
   "portable": {
