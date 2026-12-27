@@ -34,7 +34,7 @@
   },
   "update": {
     "title": "Rimani aggiornato",
-    "body": "Argus ottiene le nuove versioni da GitHub Releases. I programmi di installazione devono superare una verifica della firma e nulla viene installato senza conferma.",
+    "body": "Argus cerca aggiornamenti dall’origine selezionata. Verifica le firme del programma di installazione e chiede conferma prima di installare.",
     "checkHint": "Circa un minuto dopo l'avvio, poi una volta al giorno.",
     "notifyHint": "Usa le notifiche di Windows mentre Argus è nascosto o inattivo.",
     "betaHint": "Beta riceve anche le pre-release: nuove funzionalità prima, ma potenzialmente meno stabili.",

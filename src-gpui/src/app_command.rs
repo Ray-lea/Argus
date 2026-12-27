@@ -767,6 +767,7 @@ pub enum AppCommand {
     },
     OpenReleasePage {
         version: String,
+        portable_download: bool,
     },
     OpenSensorDriverPage,
     OpenHomepage,
@@ -1700,7 +1701,7 @@ impl AppCommand {
                 route,
                 proxy,
             } => json!({ "check": check, "channel": channel, "route": route, "proxy": proxy }),
-            Self::OpenReleasePage { version } => json!({ "version": version }),
+            Self::OpenReleasePage { version, .. } => json!({ "version": version }),
             Self::OpenProjectPage { page } => json!({ "page": page }),
             Self::OpenHardwareIssue { title, code } => json!({ "title": title, "code": code }),
             Self::OpenHelp { help } => json!({ "help": help.name() }),

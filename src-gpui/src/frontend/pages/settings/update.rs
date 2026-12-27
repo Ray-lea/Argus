@@ -15,9 +15,10 @@ const CHANNELS: [(UpdateChannel, &str); 2] = [
 ];
 
 /// The routes on offer, each with the text that names it.
-const ROUTES: [(UpdateRoute, &str); 3] = [
+const ROUTES: [(UpdateRoute, &str); 4] = [
     (UpdateRoute::Auto, "settings.update.route.auto"),
     (UpdateRoute::Direct, "settings.update.route.direct"),
+    (UpdateRoute::Official, "settings.update.route.official"),
     (UpdateRoute::Proxy, "settings.update.route.proxy"),
 ];
 
@@ -178,6 +179,7 @@ impl Desktop {
                     this.request(
                         crate::app_command::AppCommand::OpenReleasePage {
                             version: version.clone(),
+                            portable_download: true,
                         },
                         None,
                         crate::app_command::RequestMeta::default(),
@@ -379,10 +381,14 @@ impl Desktop {
             "updateRoute",
             "GlobeIcon",
             "settings.update.route.label",
-            "settings.update.route.desc",
+            if route == UpdateRoute::Official {
+                "settings.update.route.mirrorOnly"
+            } else {
+                "settings.update.route.desc"
+            },
             vec![route_select],
         ));
-        if route != UpdateRoute::Direct {
+        if route.uses_proxy() {
             let proxy = self.held.settings.update_proxy.clone();
             let presets = crate::updater::PROXY_PRESETS;
             let custom = self.overlay.proxy_draft.is_some() || !presets.contains(&proxy.as_str());

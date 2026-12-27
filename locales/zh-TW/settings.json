@@ -532,8 +532,10 @@
     "route": {
       "label": "下載線路",
       "desc": "加速 Proxy 由第三方提供，可得知本機的 IP 位址及所下載的檔案；安裝套件須通過簽章與版本號驗證。",
+      "mirrorOnly": "僅從 Argus 官方鏡像取得更新。鏡像無法使用時，請稍後重試或切換下載來源。",
       "auto": "自動（GitHub、官方鏡像、加速 Proxy）",
       "direct": "僅連線 GitHub",
+      "official": "僅使用官方鏡像",
       "proxy": "僅使用加速 Proxy"
     },
     "proxy": {

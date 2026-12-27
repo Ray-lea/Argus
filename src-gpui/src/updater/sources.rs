@@ -111,6 +111,7 @@ fn on_github(url: &Url) -> bool {
 pub(super) fn sources(route: UpdateRoute, proxy: &str) -> Vec<ReleaseSource> {
     match route {
         UpdateRoute::Direct => vec![ReleaseSource::GitHub],
+        UpdateRoute::Official => vec![ReleaseSource::Official],
         UpdateRoute::Proxy => vec![ReleaseSource::Proxy(proxy.into())],
         UpdateRoute::Auto => {
             let mut all = vec![
@@ -176,6 +177,8 @@ fn describe(e: &Error) -> String {
         }
         Error::ReleaseNotFound | Error::Prerelease => tr!("updater.notFound"),
         Error::Reqwest(e) => RequestFailure::of(e).text(),
+        Error::Interrupted => tr!("updater.interrupted"),
+        Error::MirrorRedirect => tr!("settings.update.route.mirrorOnly"),
     }
 }
 
@@ -237,6 +240,8 @@ pub(super) fn cause(e: &Error) -> Cow<'static, str> {
         _ if signature_error(e) => SIGNATURE.into(),
         Error::ReleaseNotFound => "not found".into(),
         Error::Prerelease => "a prerelease for the stable channel".into(),
+        Error::Interrupted => "incomplete update body".into(),
+        Error::MirrorRedirect => "mirror redirected".into(),
         Error::Reqwest(e) => format!(
             "http_status={:?}; timeout={}; connect={}; body={}; causes={}",
             e.status().map(|s| s.as_u16()),
@@ -302,6 +307,11 @@ mod tests {
     #[test]
     fn sources_follow_the_route() {
         let proxy = "https://example.org/";
+        assert_eq!(
+            sources(UpdateRoute::Official, proxy),
+            vec![ReleaseSource::Official]
+        );
+        assert!(!UpdateRoute::Official.uses_proxy());
         assert_eq!(
             sources(UpdateRoute::Direct, proxy),
             vec![ReleaseSource::GitHub]

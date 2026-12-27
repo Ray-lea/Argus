@@ -581,8 +581,10 @@
     "route": {
       "label": "Download source",
       "desc": "GitHub proxies are run by third parties and can see this PC's IP address and the files it downloads. Installers must pass signature and version checks.",
+      "mirrorOnly": "Get updates only from the official Argus mirror. If it is unavailable, try again later or switch sources.",
       "auto": "Automatic (GitHub, official mirror, then proxies)",
       "direct": "GitHub only",
+      "official": "Official mirror only",
       "proxy": "GitHub proxy only"
     },
     "proxy": {

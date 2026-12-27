@@ -581,8 +581,10 @@
     "route": {
       "label": "Downloadquelle",
       "desc": "GitHub-Proxys werden von Dritten betrieben. Sie können die IP-Adresse dieses PCs und die heruntergeladenen Dateien sehen. Installationspakete müssen die Signatur- und Versionsprüfung bestehen.",
+      "mirrorOnly": "Updates nur vom offiziellen Argus-Spiegelserver abrufen. Wenn er nicht erreichbar ist, später erneut versuchen oder die Quelle wechseln.",
       "auto": "Automatisch (GitHub, offizieller Spiegel, dann Proxys)",
       "direct": "Nur GitHub",
+      "official": "Nur offizieller Spiegelserver",
       "proxy": "Nur über GitHub-Proxy"
     },
     "proxy": {
