@@ -267,7 +267,7 @@ fn same_design(w: u32, small: &[u8], side: u32, big: &[u8]) -> bool {
     let b = reduce(big, side, GRID);
     let mut difference = 0u32;
     let mut coverage = 0u32;
-    for (a, b) in a.chunks_exact(4).zip(b.chunks_exact(4)) {
+    for (a, b) in a.as_chunks::<4>().0.iter().zip(b.as_chunks::<4>().0) {
         let (aa, ba) = (u32::from(a[3]), u32::from(b[3]));
         coverage += aa.max(ba);
         difference += aa.abs_diff(ba) * 255;
