@@ -852,7 +852,16 @@ impl Desktop {
                 popup.focus = MenuFocus::Top(owner);
             }
             popup.submenu_scroll.set_offset(point(px(0.), px(0.)));
-            popup.sub = Some(Submenu::new(owner));
+            let mut sub = Submenu::new(owner);
+            let item = &popup.items[owner];
+            if item.tabbed {
+                sub.tab = item
+                    .children
+                    .iter()
+                    .position(|tab| tab.checked)
+                    .unwrap_or(0);
+            }
+            popup.sub = Some(sub);
         }
         let first = enabled(popup.children()).next();
         if focus && popup.items[owner].tabbed {
@@ -1477,7 +1486,8 @@ impl MenuItem {
         self.children = children;
         self
     }
-    fn tabbed(mut self, tabs: Vec<MenuItem>) -> Self {
+    /// A checked tab opens first. With none checked, start at the first tab.
+    pub(super) fn tabbed(mut self, tabs: Vec<MenuItem>) -> Self {
         self.tabbed = true;
         self.submenu(tabs)
     }

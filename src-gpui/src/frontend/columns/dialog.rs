@@ -44,6 +44,44 @@ fn column_label(key: &str) -> String {
     label(&format!("processes.column.{key}.label"))
 }
 
+/// Keep the tabs in a stable order and open on the resource under the pointer.
+fn resource_menu(resources: ResourceValues, clicked: Option<&str>) -> MenuItem {
+    let selected = clicked
+        .and_then(ProcessColumn::from_key)
+        .map(ProcessColumn::resource);
+    let tabs = resources
+        .choices()
+        .into_iter()
+        .map(|(column, percent)| {
+            let choices = [
+                (true, "processes.columns.percentages"),
+                (false, "processes.columns.values"),
+            ]
+            .map(|(choice, title)| {
+                let item = MenuItem::new(
+                    label(title),
+                    FrontendAction::ResourcePercentage(column, choice),
+                )
+                .checked(percent == choice);
+                if !choice && matches!(column, ProcessColumn::Cpu | ProcessColumn::Gpu) {
+                    item.detail("ms/s")
+                } else {
+                    item
+                }
+            });
+            MenuItem::new(column_label(column.key()), FrontendAction::CloseOverlay)
+                .checked(selected == Some(column))
+                .submenu(choices.into())
+        })
+        .collect();
+    MenuItem::new(
+        label("processes.columns.resourceValues"),
+        FrontendAction::CloseOverlay,
+    )
+    .icon("GaugeIcon")
+    .tabbed(tabs)
+}
+
 /// The scroll handle of the order list in dialog `id`.
 fn order_scroll(id: u64) -> ScrollHandle {
     scrollbar::fresh_handle("process-column-order", id)
@@ -164,8 +202,7 @@ impl Desktop {
             );
             items.push(MenuItem::separator());
         }
-        // Columns are chosen in the dialog alone: a category's list grew
-        // too long for a menu, which does not scroll.
+        items.push(resource_menu(preferences.resources, column.as_deref()));
         items.push(
             MenuItem::new(
                 label("processes.columns.chooseMore"),

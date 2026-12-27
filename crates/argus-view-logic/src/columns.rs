@@ -9,6 +9,9 @@ use serde_json::Value;
 use std::borrow::Cow;
 use std::collections::{BTreeMap, HashSet};
 
+mod resources;
+pub use resources::{ResourceScale, ResourceValues};
+
 pub const PREFERENCE: &str = "processColumns";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -1240,6 +1243,7 @@ pub struct Preferences {
     /// The name column stretches over the room the others leave, so the
     /// columns span the table with nothing empty on the right.
     pub full_width: bool,
+    pub resources: ResourceValues,
 }
 
 impl Default for Preferences {
@@ -1251,6 +1255,7 @@ impl Default for Preferences {
             widths: BTreeMap::new(),
             overrides: BTreeMap::new(),
             full_width: false,
+            resources: ResourceValues::default(),
         }
     }
 }

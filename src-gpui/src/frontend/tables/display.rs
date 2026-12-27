@@ -1,5 +1,17 @@
 //! What a table cell shows as text, and what copying it gives.
 use super::*;
+use columns::ResourceScale;
+
+pub(super) fn resource_value(scale: ResourceScale, metric: f64) -> Option<String> {
+    let value = scale.convert(metric)?;
+    let number = theme::cpu(value);
+    Some(match scale {
+        ResourceScale::BusyTime(_) => format!("{number} ms/s"),
+        ResourceScale::Memory(_) => format!("{number}%"),
+        _ if value == 0. => format!("{number}%"),
+        ResourceScale::Disk { .. } | ResourceScale::Network(_) => format!("≈{number}%"),
+    })
+}
 
 /// A process's base priority as its priority class, or as the number Windows
 /// reports when it matches no class.
@@ -62,6 +74,9 @@ pub(super) fn cell_value(row: &Row, field: &Field, bits: bool) -> Option<String>
     // A window has a title and no figures, as in Windows Task Manager.
     if row.window().is_some() && field.kind != CellKind::Name {
         return Some(String::new());
+    }
+    if let Some(scale) = field.scale {
+        return resource_value(scale, metric()?);
     }
     Some(match field.kind {
         CellKind::Name => row.title.clone(),

@@ -127,6 +127,14 @@ fn in_units(samples: &'static [&'static str]) -> Vec<Cow<'static, str>> {
 /// The widest figures in practice, in traditional byte symbols: the decimal
 /// units count no higher than the binary ones, and IEC symbols are relabelled.
 fn figures_envelope(field: &Field, bits: bool) -> &'static [&'static str] {
+    if let Some(scale) = field.scale {
+        return match scale {
+            columns::ResourceScale::BusyTime(1) => &["1000 ms/s"],
+            columns::ResourceScale::BusyTime(_) => &["88888 ms/s"],
+            columns::ResourceScale::Memory(_) => &["100%", "8.8%"],
+            _ => &["≈100%", "≈8.8%"],
+        };
+    }
     match field.kind {
         CellKind::Percent => &["100%", "8.8%"],
         CellKind::Memory if crate::frontend::columns::byte_count(field.key) => {

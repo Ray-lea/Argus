@@ -176,6 +176,8 @@ pub(in crate::frontend) enum FrontendAction {
     FitProcessColumn(String),
     /// Resets process columns to defaults.
     ProcessColumnsReset,
+    /// Changes the unit of one primary resource column.
+    ResourcePercentage(columns::ProcessColumn, bool),
     /// Orders the process list by a column, in the direction given.
     ProcessSort {
         column: columns::ProcessColumn,

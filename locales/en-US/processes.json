@@ -77,11 +77,13 @@
     },
     "cpu": {
       "label": "CPU",
-      "title": "Share of total processor capacity"
+      "title": "Share of total processor capacity",
+      "alternateTitle": "CPU time per second across all logical processors."
     },
     "mem": {
       "label": "Memory",
-      "title": "Private working set: physical memory used by this process alone"
+      "title": "Private working set: physical memory used by this process alone",
+      "alternateTitle": "The header shows system memory usage. Each row shows the private working set as a percentage of total physical memory."
     },
     "diskRead": {
       "label": "Disk read",
@@ -97,11 +99,13 @@
     },
     "gpu": {
       "label": "GPU",
-      "title": "Share of time the process uses its busiest GPU engine"
+      "title": "Share of time the process uses its busiest GPU engine",
+      "alternateTitle": "Time per second spent on the busiest GPU engine."
     },
     "net": {
       "label": "Network",
-      "title": "Bytes sent and received per second, excluding loopback"
+      "title": "Bytes sent and received per second, excluding loopback",
+      "alternateTitle": "Estimated from the process rate and the link speed of the busiest adapter, preferring physical adapters."
     },
     "threads": {
       "label": "Threads",
@@ -385,7 +389,8 @@
     },
     "disk": {
       "label": "Disk",
-      "title": "Total bytes read from and written to disk per second, excluding network and other device I/O"
+      "title": "Total bytes read from and written to disk per second, excluding network and other device I/O",
+      "alternateTitle": "Active time on the busiest disk, apportioned by bytes read and written. ≈ marks estimates."
     },
     "userName": {
       "label": "User name",
@@ -499,6 +504,9 @@
     "section": "Sum of private working sets in this category. Shared and system memory are counted separately."
   },
   "columns": {
+    "resourceValues": "Resource values",
+    "percentages": "Percentages",
+    "values": "Values",
     "choose": "Select columns",
     "autoWidth": "Automatic widths",
     "fullWidth": "Full width",

@@ -1601,6 +1601,14 @@ impl Desktop {
             FrontendAction::ProcessColumnsReset => {
                 self.set_process_columns(columns::Preferences::default(), cx);
             }
+            FrontendAction::ResourcePercentage(column, percent) => {
+                let mut prefs = columns::Preferences::load(&self.prefs);
+                let previous = prefs.resources;
+                prefs.resources.set_percentage(column, percent);
+                if prefs.resources != previous {
+                    self.set_process_columns(prefs, cx);
+                }
+            }
             FrontendAction::ProcessSort { column, desc } => self.sort_processes(column, desc, cx),
             FrontendAction::ToggleProcessColumn(key) => self.toggle_process_column(&key, cx),
             FrontendAction::HideProcessColumn(key) => self.show_process_column(&key, false, cx),

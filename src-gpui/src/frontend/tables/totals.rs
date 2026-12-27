@@ -1,11 +1,13 @@
 //! The figures above the process columns' labels.
 use super::*;
+use columns::ResourceScale;
 
 #[derive(Clone, Default, PartialEq)]
 pub(super) struct Total {
     pub text: String,
     pub entries: Option<String>,
     pub missing: bool,
+    pub scale: Option<ResourceScale>,
 }
 
 pub(super) fn entries(count: usize) -> String {
@@ -33,12 +35,24 @@ impl Desktop {
         if self.nav.page != Page::Processes {
             return HashMap::new();
         }
+        // Read, write and combined rates share one scan of the full snapshot.
+        let disk = std::cell::OnceCell::new();
         preferences
             .selected
             .iter()
             .map(|key| {
-                let value = self.column_total(key);
+                let scale = self.snapshot.as_deref().and_then(|snapshot| {
+                    let column = columns::ProcessColumn::from_key(key)?;
+                    let scale = || preferences.resources.scale(column, snapshot);
+                    if column.resource() == columns::ProcessColumn::Disk {
+                        *disk.get_or_init(scale)
+                    } else {
+                        scale()
+                    }
+                });
+                let value = self.column_total(key, scale);
                 let total = Total {
+                    scale,
                     missing: value.is_none(),
                     entries: (key == "name"
                         && self.process.view == ProcessView::Apps
@@ -71,12 +85,28 @@ impl Desktop {
     }
 
     /// A column without a total stays blank. None means its reading is missing.
-    fn column_total(&self, key: &str) -> Option<String> {
+    fn column_total(&self, key: &str, scale: Option<ResourceScale>) -> Option<String> {
         let Some(snapshot) = self.snapshot.as_ref() else {
             return Some(String::new());
         };
         let sys = &snapshot.system;
         let processes = &snapshot.processes;
+        // CPU, memory and GPU retain their system-wide percentages.
+        match scale {
+            Some(ResourceScale::Disk { active, .. }) if key == "disk" => {
+                return Some(format!("{}%", theme::cpu(f64::from(active?))));
+            }
+            Some(scale @ (ResourceScale::Network(_) | ResourceScale::Disk { .. })) => {
+                let col = columns::ProcessColumn::from_key(key)?;
+                let rate = processes
+                    .iter()
+                    .filter_map(|p| col.process_metric(p))
+                    .reduce(|a, b| a + b)?;
+                return display::resource_value(scale, rate);
+            }
+            Some(ResourceScale::Memory(0)) => return None,
+            _ => {}
+        }
         Some(match key {
             "name" => {
                 let total = self::processes(sys.process_count as usize);

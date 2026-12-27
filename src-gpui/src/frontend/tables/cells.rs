@@ -224,6 +224,7 @@ impl CellSpec {
         };
         // Keep idle readings quiet even in the column the list is sorted by.
         let idle = reading.is_some_and(|v| match field.kind {
+            _ if let Some(scale) = field.scale => scale.convert(v).is_some_and(|n| n < 0.05),
             CellKind::Percent => v < 0.05,
             CellKind::Rate | CellKind::NetworkRate | CellKind::EventRate => v < 1.,
             CellKind::Power => columns::power_level(v) == 0,
@@ -404,7 +405,7 @@ impl CellValues {
         }
     }
 
-    fn clear_values(&mut self) {
+    pub(super) fn clear_values(&mut self) {
         Self::bump_gen(&mut self.value_gen);
         let cap_limit = self.row_count.saturating_mul(2).max(64);
         for column in &mut self.columns {
@@ -1191,6 +1192,16 @@ impl NativeTable {
                 }
                 memo.as_ref().map(|(_, hint)| hint.clone())
             }
+            // Keep the underlying reading available in percentage mode.
+            (Page::Processes, "disk" | "diskRead" | "diskWrite") if field.scale.is_some() => {
+                Some(theme::bytes(row.metric(col?)?, true))
+            }
+            (Page::Processes, "netReceived" | "netSent") if field.scale.is_some() => {
+                Some(theme::network(row.metric(col?)?, self.bits))
+            }
+            (Page::Processes, "mem") if field.scale.is_some() => {
+                Some(theme::memory(row.metric(col?)?))
+            }
             // Keep the full class name available when a manual width truncates it;
             // custom values instead explain where they sit between the classes.
             (Page::Processes, "basePriority") if col.is_some_and(|c| row.metric(c).is_some()) => {
@@ -1889,6 +1900,7 @@ mod tests {
         Field {
             key,
             kind,
+            scale: None,
             label: String::new(),
             track: Track::Fixed(100.),
             end: true,

@@ -77,11 +77,13 @@
     },
     "cpu": {
       "label": "CPU",
-      "title": "Toplam işlemci kapasitesindeki pay"
+      "title": "Toplam işlemci kapasitesindeki pay",
+      "alternateTitle": "Tüm mantıksal işlemcilerde saniye başına toplam CPU süresi."
     },
     "mem": {
       "label": "Bellek",
-      "title": "Özel çalışma kümesi: yalnızca bu işlemin kullandığı fiziksel bellek"
+      "title": "Özel çalışma kümesi: yalnızca bu işlemin kullandığı fiziksel bellek",
+      "alternateTitle": "Başlık sistemin bellek kullanımını, her satır ise özel çalışma kümesinin toplam fiziksel belleğe oranını gösterir."
     },
     "diskRead": {
       "label": "Disk okuma",
@@ -97,11 +99,13 @@
     },
     "gpu": {
       "label": "GPU",
-      "title": "İşlemin en yoğun GPU altyapısını kullandığı zamanın payı"
+      "title": "İşlemin en yoğun GPU altyapısını kullandığı zamanın payı",
+      "alternateTitle": "En yoğun GPU altyapısında saniye başına harcanan süre."
     },
     "net": {
       "label": "Ağ",
-      "title": "Saniyede gönderilen ve alınan bayt, geri döngü hariç"
+      "title": "Saniyede gönderilen ve alınan bayt, geri döngü hariç",
+      "alternateTitle": "İşlemin veri hızı ve en fazla trafiğe sahip bağdaştırıcının bağlantı hızına göre tahmin edilir. Fiziksel bağdaştırıcılara öncelik verilir."
     },
     "threads": {
       "label": "İş parçacıkları",
@@ -385,7 +389,8 @@
     },
     "disk": {
       "label": "Disk",
-      "title": "Saniyede diskten okunan ve diske yazılan toplam bayt sayısı, ağ ve diğer cihaz I/O'su hariç"
+      "title": "Saniyede diskten okunan ve diske yazılan toplam bayt sayısı, ağ ve diğer cihaz I/O'su hariç",
+      "alternateTitle": "En yoğun diskin etkinlik süresi okunan ve yazılan bayt sayısına göre paylaştırılır. ≈ tahmini değerleri gösterir."
     },
     "userName": {
       "label": "Kullanıcı adı",
@@ -499,6 +504,9 @@
     "section": "Bu kategorideki özel çalışma kümelerinin toplamı. Paylaşılan ve sistem belleği ayrı sayılır."
   },
   "columns": {
+    "resourceValues": "Kaynak değerleri",
+    "percentages": "Yüzdeler",
+    "values": "Değerler",
     "choose": "Sütunları seç",
     "autoWidth": "Otomatik genişlikler",
     "fullWidth": "Tam genişlik",

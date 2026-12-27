@@ -719,7 +719,11 @@ impl TableDelegate for NativeTable {
             .when(self.page == Page::Processes && !resizing, |button| {
                 // The memory header's figure is whole-system usage, its rows
                 // private working sets: the hint names both.
-                let title = theme::label(&if key == "mem" {
+                let title = theme::label(&if field.scale.is_some()
+                    && let Some(col) = columns::ProcessColumn::from_key(field.key)
+                {
+                    format!("processes.column.{}.alternateTitle", col.resource().key())
+                } else if key == "mem" {
                     "processes.memoryScope.header".to_owned()
                 } else {
                     format!("processes.column.{key}.title")
