@@ -225,6 +225,8 @@ pub(in crate::frontend) struct SectionRail {
     picked: bool,
     /// The target was set before the last layout and waits for the next.
     jump_wait: bool,
+    /// The offset left by the last layout while following a located card.
+    located_y: Option<Pixels>,
     /// The smooth scroll to a picked section: from, to and its start.
     glide: Option<(Pixels, Pixels, Instant)>,
     /// The section at the top of the view and its top as last laid out,
@@ -252,6 +254,7 @@ impl Default for SectionRail {
             width: Rc::new(Cell::new(px(0.))),
             picked: false,
             jump_wait: false,
+            located_y: None,
             glide: None,
             anchor: None,
             relaid: false,
@@ -288,6 +291,7 @@ impl SectionRail {
         self.current_key = None;
         self.filtering = false;
         self.jump_wait = false;
+        self.located_y = None;
         self.target = Some(index);
     }
 
@@ -298,6 +302,7 @@ impl SectionRail {
         self.target = None;
         self.picked = false;
         self.jump_wait = false;
+        self.located_y = None;
         self.glide = None;
         self.anchor = None;
     }
@@ -392,7 +397,12 @@ impl SectionRail {
         });
         let show_from =
             |top| opening_offset(top, card, container.size.height, handle.max_offset().y);
-        let opening = self.target.is_some();
+        // Mouse and touch drags of the scrollbar set the offset directly,
+        // without a scroll event. Check before hold_anchor moves it too.
+        let following = self.located_y.take();
+        if card.is_some() && following.is_some_and(|y| handle.offset().y != y) {
+            self.picked = false;
+        }
         if let Some(index) = self.target.take() {
             // Wait for one layout after the request: the page may be arriving,
             // or its text may have reflowed (a language change) since the last.
@@ -431,12 +441,15 @@ impl SectionRail {
         self.hold_anchor(count);
         // A late status reply can grow a card within the same section.
         // Keep the target in view until the user takes over the scroll.
-        if !opening && self.picked && card.is_some() && self.glide.is_none() {
+        if self.picked && card.is_some() && self.target.is_none() && self.glide.is_none() {
             let offset = handle.offset();
-            let y = show_from(-offset.y);
-            if (y - offset.y).abs() > px(0.5) {
-                handle.set_offset(point(offset.x, y));
+            if following.is_some() {
+                let y = show_from(-offset.y);
+                if (y - offset.y).abs() > px(0.5) {
+                    handle.set_offset(point(offset.x, y));
+                }
             }
+            self.located_y = Some(handle.offset().y);
         }
         if self.picked || container.size.height <= px(0.) {
             return;
