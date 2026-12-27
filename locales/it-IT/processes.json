@@ -536,7 +536,7 @@
     "hide": "Nascondi colonna {name}",
     "description": "Trascinare gli elementi nell'elenco a destra o le intestazioni di colonna per riordinare le colonne.",
     "networkUnavailable": "Le colonne di rete selezionate appaiono quando i dati sul traffico sono disponibili.",
-    "networkSlotsFull": "Windows non ha più sessioni di traccia eventi disponibili, quindi il traffico di rete per processo non può essere misurato al momento. Argus riprova automaticamente; anche le sessioni lasciate da altri programmi occupano slot e il riavvio del computer li libera.",
+    "networkSlotsFull": "Windows non ha più sessioni di traccia eventi disponibili, quindi il traffico di rete per processo non può essere misurato al momento. Anche le sessioni lasciate da altri programmi occupano slot e il riavvio del computer li libera.",
     "gpuUnavailable": "Nessuna GPU rilevata. Le colonne GPU selezionate sono nascoste.",
     "category": {
       "general": "Generale",
