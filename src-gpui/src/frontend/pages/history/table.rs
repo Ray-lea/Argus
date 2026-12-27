@@ -413,7 +413,7 @@ enum PreparedRow {
         name: String,
         expandable: bool,
         expanded: bool,
-        icon_id: Option<u32>,
+        icon_source: argus_view_logic::process_icon::Source,
         publisher: Option<SharedString>,
         count_badge: Option<SharedString>,
         single_pid_badge: Option<SharedString>,
@@ -1086,6 +1086,18 @@ impl Desktop {
                         let expanded =
                             expandable && self.perf.history.expanded.contains(&group.name);
                         let icon_process = by_name.get(&group.name_lower).copied();
+                        let icon_source = if live {
+                            argus_view_logic::process_icon::Source::shared(
+                                group.instances.iter().filter_map(|p| match p {
+                                    ProcRef::Live(p) => Some(*p),
+                                    ProcRef::Recorded(_) => None,
+                                }),
+                            )
+                        } else {
+                            icon_process
+                                .map(argus_view_logic::process_icon::Source::file)
+                                .unwrap_or_default()
+                        };
                         let publisher = icon_process
                             .and_then(|process| process.company.as_deref())
                             .filter(|company| !company.is_empty())
@@ -1121,7 +1133,7 @@ impl Desktop {
                             name: group.name.clone(),
                             expandable,
                             expanded,
-                            icon_id: icon_process.and_then(|p| p.icon),
+                            icon_source,
                             publisher,
                             count_badge,
                             single_pid_badge,
@@ -1310,7 +1322,7 @@ impl Desktop {
             uniform_list(
                 "history-processes-list",
                 count,
-                move |visible: std::ops::Range<usize>, _window: &mut Window, cx: &mut App| {
+                move |visible: std::ops::Range<usize>, window: &mut Window, cx: &mut App| {
                     let render_cell = |c: &PreparedCell, width: f32| {
                         div()
                             .h_full()
@@ -1464,7 +1476,7 @@ impl Desktop {
                                 name,
                                 expandable,
                                 expanded,
-                                icon_id,
+                                icon_source,
                                 publisher,
                                 count_badge,
                                 single_pid_badge,
@@ -1475,26 +1487,32 @@ impl Desktop {
                                 ..
                             } => {
                                 let selected = selected_row.as_deref() == Some(name.as_str());
-                                let icon_el = desktop
+                                let (image, glyph) = desktop
                                     .upgrade()
-                                    .and_then(|d| {
+                                    .map(|d| {
                                         let app = d.read(cx);
-                                        icon_id.and_then(|id| app.process_image(id))
+                                        let picture = app.source_picture(
+                                            icon_source,
+                                            16. * window.scale_factor(),
+                                            *expandable,
+                                        );
+                                        (
+                                            picture.id.and_then(|id| app.process_image(id)),
+                                            picture.glyph,
+                                        )
                                     })
-                                    .map_or_else(
-                                        || {
-                                            icon("AppIcon", p.muted)
-                                                .size(px(16.))
-                                                .flex_shrink_0()
-                                                .into_any_element()
-                                        },
-                                        |image| {
-                                            img(image)
-                                                .size(px(16.))
-                                                .flex_shrink_0()
-                                                .into_any_element()
-                                        },
-                                    );
+                                    .unwrap_or_default();
+                                let icon_el = image.map_or_else(
+                                    || {
+                                        icon(glyph.unwrap_or("AppIcon"), p.muted)
+                                            .size(px(16.))
+                                            .flex_shrink_0()
+                                            .into_any_element()
+                                    },
+                                    |image| {
+                                        img(image).size(px(16.)).flex_shrink_0().into_any_element()
+                                    },
+                                );
                                 let expand_owner = desktop.clone();
                                 let toggle_key = name.clone();
                                 // Selected: the accent's tint and the selection

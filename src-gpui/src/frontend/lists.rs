@@ -22,6 +22,7 @@ pub(super) struct Owner {
     pub name: String,
     pub description: String,
     pub icon: Option<u32>,
+    pub source: argus_view_logic::process_icon::Source,
     pub windows: bool,
 }
 
@@ -81,6 +82,7 @@ pub(super) fn owners(processes: &[ProcessRow], connections: &[Arc<Connection>]) 
                     name: p.name.as_ref().to_owned(),
                     description: p.description.as_deref().unwrap_or("").to_owned(),
                     icon: p.icon,
+                    source: argus_view_logic::process_icon::Source::of(p),
                     windows: p.windows_process,
                 },
             )
@@ -640,13 +642,23 @@ fn group_connections(rows: Vec<Row>, spec: &ListSpec, owners: &Owners) -> Vec<Ro
         let one = members
             .iter()
             .all(|row| row.connection_info().map(|c| c.pid) == first_pid);
-        let icon = first_pid
+        let first_owner = first_pid
             .filter(|&pid| pid != 0)
-            .and_then(|pid| owners.get(&pid))
-            .and_then(|owner| owner.icon);
+            .and_then(|pid| owners.get(&pid));
+        let icon = first_owner.and_then(|owner| owner.icon);
+        let icon_pid = first_pid.filter(|_| {
+            one || first_owner.is_some_and(|first| {
+                members.iter().all(|row| {
+                    row.connection_info()
+                        .and_then(|c| owners.get(&c.pid))
+                        .is_some_and(|owner| first.source.matches(&owner.source))
+                })
+            })
+        });
         let opened = searching || spec.opened.contains(app);
         let mut heading = Row::connection_group(
             one.then_some(first_pid).flatten(),
+            icon_pid,
             icon,
             members.len(),
             app.to_owned(),
@@ -1503,6 +1515,7 @@ mod tests {
                 description: "Node.js".into(),
                 app_key: "node.exe".into(),
                 icon: None,
+                source: Default::default(),
                 windows: false,
             },
         );
@@ -1513,6 +1526,7 @@ mod tests {
                 description: "Chrome".into(),
                 app_key: "chrome.exe".into(),
                 icon: None,
+                source: Default::default(),
                 windows: false,
             },
         );

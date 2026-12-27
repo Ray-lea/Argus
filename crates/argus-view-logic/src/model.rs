@@ -361,6 +361,8 @@ pub enum RowKind {
     Connection(Arc<Connection>),
     ConnectionGroup {
         pid: Option<u32>,
+        /// The first owner supplies the icon even when actions need a single PID.
+        icon_pid: Option<u32>,
         icon: Option<u32>,
         count: usize,
         app_key: String,
@@ -478,6 +480,7 @@ impl Row {
 
     pub fn connection_group(
         pid: Option<u32>,
+        icon_pid: Option<u32>,
         icon: Option<u32>,
         count: usize,
         app_key: String,
@@ -487,6 +490,7 @@ impl Row {
         Self::empty_item(
             RowKind::ConnectionGroup {
                 pid,
+                icon_pid,
                 icon,
                 count,
                 app_key,

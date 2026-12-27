@@ -134,6 +134,7 @@ pub struct App {
     pub pid: u32,
     pub create_time: ProcessBirthMs,
     pub icon: Option<u32>,
+    pub icon_source: crate::process_icon::Source,
     pub path: Option<Arc<str>>,
 }
 
@@ -321,6 +322,7 @@ fn ranked(
                 pid: p.pid,
                 create_time: p.create_time,
                 icon: group.lead.icon,
+                icon_source: crate::process_icon::Source::of(group.lead),
                 path: p.path.clone(),
             }
         })
@@ -441,6 +443,7 @@ fn gpu_busiest(processes: &[ProcessRow], adapter: Option<&Adapter>, count: usize
             pid: p.pid,
             create_time: p.create_time,
             icon: lead.icon,
+            icon_source: crate::process_icon::Source::of(lead),
             path: p.path.clone(),
         };
         groups.push((app, usage, using));

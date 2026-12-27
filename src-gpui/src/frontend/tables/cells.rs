@@ -1582,9 +1582,23 @@ impl NativeTable {
             };
         }
         if self.page != Page::Services {
-            let picture = app
-                .filter(|_| processes)
-                .map(|desktop| desktop.row_picture(row, 16. * scale));
+            let picture = app.and_then(|desktop| {
+                let pixels = 16. * scale;
+                if processes {
+                    return Some(desktop.row_picture(row, pixels));
+                }
+                let (pid, aggregate) = match &row.kind {
+                    model::RowKind::Connection(c) => (c.pid, false),
+                    model::RowKind::ConnectionGroup {
+                        pid,
+                        icon_pid: Some(owner),
+                        ..
+                    } => (*owner, pid.is_none()),
+                    _ => return None,
+                };
+                let owner = desktop.net_lists.owners.get(&pid).filter(|_| pid != 0)?;
+                Some(desktop.source_picture(&owner.source, pixels, aggregate))
+            });
             let image = picture
                 .map_or(facts.icon_id, |pic| pic.id)
                 .and_then(|id| app.and_then(|desktop| desktop.process_image(id)));

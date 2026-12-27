@@ -801,6 +801,12 @@ pub(super) fn parse_color(css: &str) -> Hsla {
 /// A product icon in `color`: the Lucide icon named for it (`assets`), in
 /// the interface's stroke.
 pub fn icon(name: &str, color: Hsla) -> Icon {
+    if name == "ServiceHostIcon" {
+        return glyph(name)
+            .text_color(rgb(0xffffff))
+            .bg(rgb(0x266eb3))
+            .rounded(px(3.));
+    }
     glyph(name).text_color(color)
 }
 /// An icon in the text colour around it (`currentColor`), following hover.

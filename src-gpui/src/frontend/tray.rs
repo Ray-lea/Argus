@@ -155,6 +155,7 @@ pub(in crate::frontend) struct Busy {
     pid: Value,
     create_time: Value,
     image: Option<Arc<Image>>,
+    glyph: Option<&'static str>,
 }
 
 impl PartialEq for Busy {
@@ -163,6 +164,7 @@ impl PartialEq for Busy {
             && self.cpu.to_bits() == other.cpu.to_bits()
             && self.pid == other.pid
             && self.create_time == other.create_time
+            && self.glyph == other.glyph
             && match (&self.image, &other.image) {
                 (Some(a), Some(b)) => Arc::ptr_eq(a, b),
                 (None, None) => true,
@@ -1338,7 +1340,7 @@ impl Flyout {
                 .gap(px(10.))
                 .child(match busy.image.clone() {
                     Some(image) => img(image).size(px(16.)).flex_shrink_0().into_any_element(),
-                    None => icon("AppIcon", p.muted)
+                    None => icon(busy.glyph.unwrap_or("AppIcon"), p.muted)
                         .size(px(16.))
                         .flex_shrink_0()
                         .into_any_element(),
@@ -1589,7 +1591,7 @@ impl Desktop {
 
     /// What the flyouts show now. `full_panel` adds the four 60-sample curves
     /// and the three busiest processes that only the quick panel displays.
-    fn tray_readings(&self, full_panel: bool) -> Readings {
+    fn tray_readings(&self, full_panel: bool, scale: f32) -> Readings {
         let menu = self.held.settings.tray_menu == TrayMenu::Menu;
         let Some(snapshot) = self.snapshot.as_ref() else {
             return Readings {
@@ -1720,17 +1722,21 @@ impl Desktop {
         let busiest = top
             .into_iter()
             .flatten()
-            .map(|p| Busy {
-                name: p
-                    .description
-                    .as_deref()
-                    .filter(|d| !d.trim().is_empty())
-                    .unwrap_or(&p.name)
-                    .to_owned(),
-                cpu: f64::from(p.cpu),
-                pid: json!(p.pid),
-                create_time: json!(p.create_time.0),
-                image: p.icon.and_then(|id| self.process_image(id)),
+            .map(|p| {
+                let picture = self.process_picture(p, 16. * scale);
+                Busy {
+                    name: p
+                        .description
+                        .as_deref()
+                        .filter(|d| !d.trim().is_empty())
+                        .unwrap_or(&p.name)
+                        .to_owned(),
+                    cpu: f64::from(p.cpu),
+                    pid: json!(p.pid),
+                    create_time: json!(p.create_time.0),
+                    image: picture.id.and_then(|id| self.process_image(id)),
+                    glyph: picture.glyph,
+                }
             })
             .collect();
         Readings {
@@ -1835,7 +1841,7 @@ impl Desktop {
                 json!({"event":"tray-flyout","phase":"made","ms":started.elapsed().as_secs_f64()*1000.})
             );
         }
-        let readings = self.tray_readings(true);
+        let readings = self.tray_readings(true, window.scale_factor());
         let _ = flyout_window.update(cx, |_, window, cx| {
             flyout.update(cx, |flyout, cx| flyout.prime(readings, window, cx))
         });
@@ -1913,8 +1919,8 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) {
         let readings = match kind {
-            Kind::Card => self.tray_readings(false),
-            Kind::Panel => self.tray_readings(true),
+            Kind::Card => self.tray_readings(false, anchor.scale),
+            Kind::Panel => self.tray_readings(true, anchor.scale),
             Kind::Monitor | Kind::Detail | Kind::Adjust => Readings::default(),
             Kind::Cut => self.cut_readings(),
         };
@@ -2201,7 +2207,9 @@ impl Desktop {
             .map(|detail| detail.reading.clone());
         let readings = match kind {
             Kind::Cut => self.cut_readings(),
-            Kind::Detail => match reading.and_then(|reading| self.reading_detail(&reading)) {
+            Kind::Detail => match reading
+                .and_then(|reading| self.reading_detail(&reading, flyout.anchor.scale))
+            {
                 Some(detail) => Readings {
                     detail: Some(detail),
                     ..Readings::default()
@@ -2211,7 +2219,7 @@ impl Desktop {
                     return;
                 }
             },
-            kind => self.tray_readings(kind == Kind::Panel),
+            kind => self.tray_readings(kind == Kind::Panel, flyout.anchor.scale),
         };
         // Room for every reading again: the card of those without goes.
         if kind == Kind::Cut && readings.cut.is_empty() {
@@ -2333,13 +2341,15 @@ impl Desktop {
             crate::shell::TaskbarTarget::More => Some(self.cut_readings())
                 .filter(|readings| !readings.cut.is_empty())
                 .map(|readings| (Kind::Cut, readings)),
-            crate::shell::TaskbarTarget::Reading(key) => self.reading_detail(&key).map(|detail| {
-                let readings = Readings {
-                    detail: Some(detail),
-                    ..Readings::default()
-                };
-                (Kind::Detail, readings)
-            }),
+            crate::shell::TaskbarTarget::Reading(key) => {
+                self.reading_detail(&key, anchor.scale).map(|detail| {
+                    let readings = Readings {
+                        detail: Some(detail),
+                        ..Readings::default()
+                    };
+                    (Kind::Detail, readings)
+                })
+            }
         };
         let shown = self.tray.open.clone().and_then(|open| {
             let flyout = open.flyout.read(cx);
