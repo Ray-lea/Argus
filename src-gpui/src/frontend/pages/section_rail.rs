@@ -38,9 +38,15 @@ pub(in crate::frontend) struct Located {
     /// The card's id.
     pub item: String,
     pub at: Instant,
-    /// Where the card was last laid out, as if the page were not scrolled;
-    /// none before it first is.
-    pub bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
+    pub layout: Rc<Cell<Option<CardLayout>>>,
+}
+
+/// Measured together in prepaint, after GPUI clamps the scroll range.
+#[derive(Clone, Copy)]
+pub(in crate::frontend) struct CardLayout {
+    /// Where the card would be with the page not scrolled.
+    pub bounds: Bounds<Pixels>,
+    pub scroll_y: Pixels,
 }
 
 impl Located {
@@ -48,7 +54,7 @@ impl Located {
         Self {
             item: item.to_owned(),
             at: Instant::now(),
-            bounds: Rc::default(),
+            layout: Rc::default(),
         }
     }
 }
@@ -225,8 +231,6 @@ pub(in crate::frontend) struct SectionRail {
     picked: bool,
     /// The target was set before the last layout and waits for the next.
     jump_wait: bool,
-    /// The offset left by the last layout while following a located card.
-    located_y: Option<Pixels>,
     /// The smooth scroll to a picked section: from, to and its start.
     glide: Option<(Pixels, Pixels, Instant)>,
     /// The section at the top of the view and its top as last laid out,
@@ -254,7 +258,6 @@ impl Default for SectionRail {
             width: Rc::new(Cell::new(px(0.))),
             picked: false,
             jump_wait: false,
-            located_y: None,
             glide: None,
             anchor: None,
             relaid: false,
@@ -291,20 +294,35 @@ impl SectionRail {
         self.current_key = None;
         self.filtering = false;
         self.jump_wait = false;
-        self.located_y = None;
         self.target = Some(index);
+        self.glide = None;
     }
 
     fn reset_scroll(&mut self) {
         self.scroll.set_offset(point(px(0.), px(0.)));
         self.current = 0;
         self.current_key = None;
-        self.target = None;
-        self.picked = false;
-        self.jump_wait = false;
-        self.located_y = None;
-        self.glide = None;
+        self.stop_following();
         self.anchor = None;
+    }
+
+    /// A scroll gesture takes precedence even in the frame between
+    /// requesting a section and first measuring its cards.
+    fn stop_following(&mut self) {
+        self.picked = false;
+        self.target = None;
+        self.jump_wait = false;
+        self.glide = None;
+    }
+
+    /// The scrollbar emits no scroll event. A track press starts a glide,
+    /// while dragging the thumb changes the offset directly.
+    /// Compare with the last painted offset, not the one we requested:
+    /// a shorter page may have clamped the latter during layout.
+    fn observe_scroll(&mut self, painted_y: Pixels) {
+        if self.scroll.offset().y != painted_y || self.scroll.gliding() {
+            self.stop_following();
+        }
     }
 
     /// Keeps the section at the top of the view where it is while what is
@@ -374,13 +392,7 @@ impl SectionRail {
     /// shows a section opened, with the card pointed out in it (`located`,
     /// where it is with the page not scrolled) in view, and plays a picked section's
     /// smooth scroll.
-    fn follow(
-        &mut self,
-        count: usize,
-        located: Option<Bounds<Pixels>>,
-        window: &mut Window,
-        cx: &App,
-    ) {
+    fn follow(&mut self, count: usize, located: Option<CardLayout>, window: &mut Window, cx: &App) {
         if count == 0 {
             self.current = 0;
             self.target = None;
@@ -389,7 +401,9 @@ impl SectionRail {
         }
         let handle = self.scroll.clone();
         let container = handle.bounds();
-        let card = located.map(|card| {
+        let card = located.map(|layout| {
+            self.observe_scroll(layout.scroll_y);
+            let card = layout.bounds;
             (
                 card.top() - container.top(),
                 card.bottom() - container.top(),
@@ -397,12 +411,7 @@ impl SectionRail {
         });
         let show_from =
             |top| opening_offset(top, card, container.size.height, handle.max_offset().y);
-        // Mouse and touch drags of the scrollbar set the offset directly,
-        // without a scroll event. Check before hold_anchor moves it too.
-        let following = self.located_y.take();
-        if card.is_some() && following.is_some_and(|y| handle.offset().y != y) {
-            self.picked = false;
-        }
+        let opening = self.target.is_some();
         if let Some(index) = self.target.take() {
             // Wait for one layout after the request: the page may be arriving,
             // or its text may have reflowed (a language change) since the last.
@@ -441,15 +450,12 @@ impl SectionRail {
         self.hold_anchor(count);
         // A late status reply can grow a card within the same section.
         // Keep the target in view until the user takes over the scroll.
-        if self.picked && card.is_some() && self.target.is_none() && self.glide.is_none() {
+        if !opening && self.picked && card.is_some() && self.glide.is_none() {
             let offset = handle.offset();
-            if following.is_some() {
-                let y = show_from(-offset.y);
-                if (y - offset.y).abs() > px(0.5) {
-                    handle.set_offset(point(offset.x, y));
-                }
+            let y = show_from(-offset.y);
+            if (y - offset.y).abs() > px(0.5) {
+                handle.set_offset(point(offset.x, y));
             }
-            self.located_y = Some(handle.offset().y);
         }
         if self.picked || container.size.height <= px(0.) {
             return;
@@ -491,9 +497,7 @@ impl SectionRail {
             .max(-handle.max_offset().y)
             .min(px(0.));
         handle.set_offset(point(px(0.), target));
-        self.target = None;
-        self.glide = None;
-        self.picked = false;
+        self.stop_following();
     }
 
     /// Scrolls smoothly to a section picked in the list; it stays marked
@@ -652,8 +656,8 @@ impl Desktop {
         let located = self.nav.located.as_ref().map(|located| {
             let scroll = self.located_scroll();
             let view = scroll.bounds();
-            let shown = located.bounds.get().is_some_and(|card| {
-                let card = card + scroll.offset();
+            let shown = located.layout.get().is_some_and(|layout| {
+                let card = layout.bounds + scroll.offset();
                 card.top() >= view.top() && card.bottom() <= view.bottom()
             });
             json!({ "item": located.item, "shown": shown })
@@ -858,7 +862,7 @@ impl Desktop {
             .nav
             .located
             .as_ref()
-            .and_then(|located| located.bounds.take());
+            .and_then(|located| located.layout.take());
         {
             let state = rail(self);
             if state.last_query != query {
@@ -1076,10 +1080,10 @@ impl Desktop {
             .pb(px(32.))
             .children(narrow_search)
             .children(rendered_sections)
-            .on_scroll(cx.listener(move |this, _, _, _| rail(this).picked = false))
+            .on_scroll(cx.listener(move |this, _, _, _| rail(this).stop_following()))
             .on_mouse_down(
                 MouseButton::Left,
-                cx.listener(move |this, _, _, _| rail(this).picked = false),
+                cx.listener(move |this, _, _, _| rail(this).stop_following()),
             )
             .child(
                 scrollbar::scrollbar(
@@ -1246,8 +1250,26 @@ impl Desktop {
 
 #[cfg(test)]
 mod tests {
-    use super::opening_offset;
-    use gpui_kit::{Pixels, px};
+    use super::{SectionRail, opening_offset};
+    use gpui_kit::{Pixels, point, px};
+
+    #[test]
+    fn scrollbar_input_cancels_a_deferred_jump_even_at_an_endpoint() {
+        let mut rail = SectionRail::default();
+        rail.open_at(3);
+        rail.picked = true;
+        rail.jump_wait = true;
+        rail.scroll.set_offset(point(px(0.), px(-120.)));
+        // The requested offset was clamped to the one measured in prepaint.
+        rail.observe_scroll(px(-120.));
+        assert_eq!(rail.target, Some(3));
+        assert!(rail.picked && rail.jump_wait);
+        // A thumb drag since prepaint takes over before the deferred jump.
+        rail.scroll.set_offset(point(px(0.), px(0.)));
+        rail.observe_scroll(px(-120.));
+        assert!(rail.target.is_none());
+        assert!(!rail.picked && !rail.jump_wait);
+    }
 
     /// In a view 500 high over a page that scrolls 3000.
     fn opened(section: f32, card: Option<(f32, f32)>) -> Pixels {

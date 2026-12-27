@@ -2,7 +2,7 @@
 //! the outline of a card pointed out from elsewhere) and the controls they
 //! share: toggles that run a command, segmented choices, inline text boxes.
 //! The About and Components pages and the history's settings use them too.
-use super::super::section_rail::SectionCard;
+use super::super::section_rail::{CardLayout, SectionCard};
 use super::*;
 use crate::frontend::layout::anchor_probe;
 
@@ -70,7 +70,7 @@ impl Desktop {
     /// It notes where the card is, for the page to scroll to.
     pub(super) fn located_ring(&self, tint: Option<f32>) -> Option<AnyElement> {
         let tint = tint?;
-        let bounds = self.nav.located.as_ref()?.bounds.clone();
+        let layout = self.nav.located.as_ref()?.layout.clone();
         let scroll = self.located_scroll().clone();
         Some(
             div()
@@ -84,7 +84,13 @@ impl Desktop {
                 .border_color(self.nav.palette.accent.opacity(tint))
                 .child(
                     canvas(
-                        move |ring, _, _| bounds.set(Some(ring - scroll.offset())),
+                        move |ring, _, _| {
+                            let offset = scroll.offset();
+                            layout.set(Some(CardLayout {
+                                bounds: ring - offset,
+                                scroll_y: offset.y,
+                            }));
+                        },
                         |_, _, _, _| {},
                     )
                     .absolute()
