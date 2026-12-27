@@ -39,6 +39,14 @@ test("chosen hunks are kept whole", () => {
   assert.throws(() => selectPatch(DIFF, [3]), /no hunk 3/);
 });
 
+test("a hunk from a second file cannot be staged under the first file's header", () => {
+  const both = DIFF + DIFF.replaceAll("src/a.rs", "src/b.rs");
+  assert.throws(() => listHunks(both), /one file|单个文件/);
+  assert.throws(() => selectPatch(both, [3]), /one file|单个文件/);
+  const content = DIFF.replace("+    theirs();", "+diff --git a/b b/b");
+  assert.equal(selectPatch(content, "all").patch, content);
+});
+
 test("an omitted final addition takes its no-newline marker with it", () => {
   const marker = "\\ No newline at end of file";
   const head = DIFF.split("\n").slice(0, 4);

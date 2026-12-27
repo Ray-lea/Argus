@@ -29,7 +29,7 @@ const git = (args, input) => {
   if (result.status !== 0) throw Error(`git ${args[0]}: ${result.stderr.trim()}`);
   return result.stdout;
 };
-const diff = git(["diff", "--no-color", "--no-ext-diff", "--", file]);
+const diff = git(["diff", "--no-color", "--no-ext-diff", "--", `:(literal)${file}`]);
 assert(diff, `${file}: no unstaged changes`);
 if (!choice) {
   console.log(listHunks(diff).join("\n"));
