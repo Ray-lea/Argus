@@ -161,7 +161,9 @@ pnpm dlx wrangler@4.156.2 dev --local --config target/official-web/edge/api.json
 
 工作流通过 `website/scripts/deploy.mjs` 调用固定版本的 Wrangler。对 429、部分 5xx 网关错误及明确的连接超时，最多尝试三次，间隔 5 秒、15 秒。认证、权限与配置错误立即终止；部署成功后，仍逐阶段进行公网校验。
 
-GitHub Actions 使用 Secret `CLOUDFLARE_API_TOKEN` 和变量 `CLOUDFLARE_ACCOUNT_ID`。部署令牌对四个 `argustask-*` Worker 使用 `Individual Workers Editor`，对 `argustask.com` 使用 `Workers Routes Write`。
+GitHub Actions 使用 Secret `CLOUDFLARE_API_TOKEN` 和变量 `CLOUDFLARE_ACCOUNT_ID`。部署令牌对四个静态服务和启用后的 `argustask-api` 使用 `Individual Workers Editor`，对 `argustask.com` 使用 `Workers Routes Write`。
+
+镜像部署使用 `argustask-releases` 的对象读写权限。REST 列表接口返回 403 时，脚本按 [R2 的令牌规则](https://developers.cloudflare.com/r2/api/tokens/#get-s3-api-credentials-from-an-api-token)在内存中生成同一令牌的 S3 凭据，调用运行器上的 AWS CLI 查询和上传。任一接口返回的清单不完整或预计用量超限时，部署停止。
 
 `ARGUS_WEBSITE_DEPLOY=true` 时，GitHub Release 发布完成后调用 [`website.yml`](../../.github/workflows/website.yml)；也可从 Actions 对 `main` 手动部署。工作流只从 `main` 或版本标签发布，来源不符或缺少令牌、账户 ID 时，在构建前终止。
 
