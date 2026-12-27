@@ -79,11 +79,13 @@
     },
     "cpu": {
       "label": "CPU",
-      "title": "Quota della capacità totale del processore"
+      "title": "Quota della capacità totale del processore",
+      "alternateTitle": "Tempo CPU al secondo su tutti i processori logici."
     },
     "mem": {
       "label": "Memoria",
-      "title": "Working set privato: memoria fisica usata solo da questo processo"
+      "title": "Working set privato: memoria fisica usata solo da questo processo",
+      "alternateTitle": "L’intestazione mostra l’uso di memoria del sistema. Ogni riga mostra il working set privato in percentuale della memoria fisica totale."
     },
     "diskRead": {
       "label": "Lettura disco",
@@ -99,11 +101,13 @@
     },
     "gpu": {
       "label": "GPU",
-      "title": "Quota di tempo in cui il processo usa il suo motore GPU più occupato"
+      "title": "Quota di tempo in cui il processo usa il suo motore GPU più occupato",
+      "alternateTitle": "Tempo al secondo sul motore GPU più occupato."
     },
     "net": {
       "label": "Rete",
-      "title": "Byte inviati e ricevuti al secondo, escluso il loopback"
+      "title": "Byte inviati e ricevuti al secondo, escluso il loopback",
+      "alternateTitle": "Stima in base alla velocità del processo e del collegamento della scheda di rete con più traffico, dando precedenza alle schede fisiche."
     },
     "threads": {
       "label": "Thread",
@@ -384,6 +388,24 @@
     "cores": {
       "label": "Core CPU",
       "title": "I core che il processo può usare, limitati dai CPU Set o dall'affinità CPU; tutti i core se non c'è alcun limite."
+    },
+    "disk": {
+      "label": "Disco",
+      "title": "Totale dei byte letti e scritti su disco al secondo, escluse le operazioni di I/O di rete e di altri dispositivi",
+      "alternateTitle": "Tempo di attività del disco più occupato, ripartito in base ai byte letti e scritti. ≈ indica una stima."
+    },
+    "userName": {
+      "label": "Nome utente",
+      "title": "Account Windows con cui viene eseguito il processo."
+    },
+    "npuEngine": {
+      "title": "Il motore NPU più occupato del processo.",
+      "label": "Motore NPU"
+    },
+    "npu": {
+      "label": "NPU",
+      "title": "Quota di tempo in cui il processo usa il suo motore NPU più occupato",
+      "alternateTitle": "Tempo al secondo sul motore NPU più occupato."
     }
   },
   "noMatch": "Nessun processo corrisponde a «{query}»",
@@ -399,7 +421,12 @@
   "section": {
     "apps": "App",
     "background": "Processi in background",
-    "windows": "Processi di Windows"
+    "windows": "Processi di Windows",
+    "entries": {
+      "one": "{count} voce",
+      "many": "{count} voci",
+      "other": "{count} voci"
+    }
   },
   "user": {
     "system": "Sistema",
@@ -482,7 +509,8 @@
     "open": "Visualizza {device} in Prestazioni",
     "diskActive": "Attivo {value}%",
     "netTitle": "R: ricevuto, I: inviato",
-    "netRates": "R: {received} I: {sent}"
+    "netRates": "R: {received} I: {sent}",
+    "resize": "Regola l’altezza della panoramica dei processi"
   },
   "memoryScope": {
     "vital": "L'utilizzo della memoria fisica a livello di sistema è la memoria totale meno quella disponibile. Include la memoria in uso e modificata.",
@@ -490,6 +518,9 @@
     "section": "Somma dei working set privati in questa categoria. La memoria condivisa e quella di sistema sono conteggiate separatamente."
   },
   "columns": {
+    "resourceValues": "Valori risorse",
+    "percentages": "Percentuali",
+    "values": "Valori",
     "choose": "Seleziona colonne",
     "autoWidth": "Larghezze automatiche",
     "fullWidth": "Larghezza intera",
@@ -514,7 +545,8 @@
       "io": "Disco e I/O",
       "network": "Rete",
       "gpu": "GPU",
-      "all": "Tutto"
+      "all": "Tutto",
+      "npu": "NPU"
     },
     "order": "Ordine colonne",
     "moveUp": "Sposta su",
@@ -526,7 +558,8 @@
     "noMatch": "Nessuna colonna corrispondente",
     "fixed": "Fissa",
     "selectionSummary": "{count} selezionate",
-    "virtualAliases": "memoria virtuale byte virtuali riserva indirizzi"
+    "virtualAliases": "memoria virtuale byte virtuali riserva indirizzi",
+    "npuUnavailable": "Nessuna NPU rilevata. Le colonne NPU selezionate sono nascoste."
   },
   "basePriorityBetween": "Priorità di base impostata da Windows, tra {below} e {above}.",
   "basePriorityCustom": "Priorità di base impostata da Windows per questo processo.",

@@ -128,7 +128,8 @@
       "batteryTemp": "Akkutemperatur",
       "processes": "Prozesse",
       "threads": "Threads",
-      "handles": "Handles"
+      "handles": "Handles",
+      "npu": "NPU-Auslastung"
     },
     "short": {
       "cpuKernel": "Kernelzeit",
@@ -259,7 +260,6 @@
     "search": "Prozesse suchen",
     "emptyRange": "In diesem Bereich sind keine Prozesse aufgezeichnet",
     "netService": "Mit Standardrechten wird zum Aufzeichnen der Netzwerknutzung pro Prozess der privilegierte Dienst benötigt.",
-    "netSlotsFull": "Windows hat keine freien Ereignisablaufverfolgungssitzungen mehr, daher kann der Netzwerkverkehr pro Prozess vorerst nicht gemessen werden.",
     "live": "Neueste Prozesse"
   },
   "column": {
@@ -275,7 +275,8 @@
       "gpuMem": "Dedizierter GPU-Speicher",
       "power": "Energieverbrauch",
       "threads": "Threads",
-      "handles": "Handles"
+      "handles": "Handles",
+      "npu": "NPU"
     },
     "range": {
       "cpu": "CPU (Mittel)",
@@ -291,7 +292,8 @@
       "power": "Energieverbrauch",
       "seen": "Aufgezeichnete Zeit",
       "threads": "Threads",
-      "handles": "Handles"
+      "handles": "Handles",
+      "npu": "NPU (Mittel)"
     },
     "trend": "Verlauf · {name}",
     "trendTitle": "Verlauf im gewählten Bereich, mit dem Wert der obersten Spur"
@@ -301,7 +303,8 @@
     "mem": "Arbeitsspeicher",
     "disk": "Datenträger",
     "net": "Netzwerk",
-    "gpu": "GPU"
+    "gpu": "GPU",
+    "npu": "NPU"
   },
   "clearCursor": "Cursor entfernen (Esc)",
   "selection": {
@@ -355,7 +358,8 @@
       "gpu": "GPU-Auslastung",
       "mem": "Speicherauslastung",
       "temp": "CPU-Temperatur",
-      "net": "Netzwerkempfang"
+      "net": "Netzwerkempfang",
+      "npu": "NPU-Auslastung"
     },
     "eventsTitle": "Ereignisse",
     "eventsCount": {
@@ -372,7 +376,8 @@
       "gpu": "GPU",
       "net": "Netzwerk",
       "disk": "Datenträger",
-      "gap": "Keine Aufzeichnungen"
+      "gap": "Keine Aufzeichnungen",
+      "npu": "NPU"
     },
     "event": {
       "cpu": "Hohe CPU-Last",
@@ -380,7 +385,8 @@
       "mem": "Speicher knapp",
       "gpu": "Lange hohe GPU-Last",
       "net": "Großer Download",
-      "disk": "Datenträger ausgelastet"
+      "disk": "Datenträger ausgelastet",
+      "npu": "Lange hohe NPU-Last"
     },
     "eventPeak": "{time} · Spitze {peak}"
   },

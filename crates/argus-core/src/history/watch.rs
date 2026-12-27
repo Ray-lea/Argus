@@ -114,6 +114,8 @@ pub struct WatchPoint {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gpu: Option<f32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub npu: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gpu_memory: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub disk_read: Option<u64>,
@@ -143,6 +145,7 @@ impl WatchPoint {
             working_set: None,
             cpu: None,
             gpu: None,
+            npu: None,
             gpu_memory: None,
             disk_read: None,
             disk_write: None,
@@ -165,6 +168,7 @@ impl WatchPoint {
             "workingSet" => bytes(self.working_set),
             "cpu" => self.cpu.map(f64::from),
             "gpu" => self.gpu.map(f64::from),
+            "npu" => self.npu.map(f64::from),
             "gpuMemory" => bytes(self.gpu_memory),
             "diskRead" => bytes(self.disk_read),
             "diskWrite" => bytes(self.disk_write),
@@ -185,6 +189,7 @@ impl WatchPoint {
             || self.working_set.is_some()
             || self.cpu.is_some()
             || self.gpu.is_some()
+            || self.npu.is_some()
             || self.gpu_memory.is_some()
             || self.disk_read.is_some()
             || self.disk_write.is_some()

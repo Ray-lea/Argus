@@ -128,7 +128,8 @@
       "batteryTemp": "バッテリー温度",
       "processes": "プロセス数",
       "threads": "スレッド数",
-      "handles": "ハンドル数"
+      "handles": "ハンドル数",
+      "npu": "NPU 使用率"
     },
     "short": {
       "cpuKernel": "カーネル時間",
@@ -247,7 +248,6 @@
     "search": "プロセスを検索",
     "emptyRange": "この範囲にプロセスの記録はありません",
     "netService": "標準ユーザー権限でプロセスごとのネットワーク使用量を記録するには、特権サービスが必要です。",
-    "netSlotsFull": "Windows のイベント トレース セッションの枠が埋まっているため、プロセスごとのネットワーク トラフィックを現在計測できません。",
     "live": "最新のプロセス"
   },
   "column": {
@@ -263,7 +263,8 @@
       "gpuMem": "専用 GPU メモリ",
       "power": "電源の使用率",
       "threads": "スレッド",
-      "handles": "ハンドル"
+      "handles": "ハンドル",
+      "npu": "NPU"
     },
     "range": {
       "cpu": "CPU 平均",
@@ -279,7 +280,8 @@
       "power": "電源の使用率",
       "seen": "記録時間",
       "threads": "スレッド",
-      "handles": "ハンドル"
+      "handles": "ハンドル",
+      "npu": "NPU 平均"
     },
     "trend": "傾向 · {name}",
     "trendTitle": "選択した範囲での変化 (最上部のレーンと同じ読み取り値)"
@@ -289,7 +291,8 @@
     "mem": "メモリ",
     "disk": "ディスク",
     "net": "ネットワーク",
-    "gpu": "GPU"
+    "gpu": "GPU",
+    "npu": "NPU"
   },
   "clearCursor": "カーソルをクリア (Esc)",
   "selection": {
@@ -340,7 +343,8 @@
       "gpu": "GPU 使用率",
       "mem": "メモリ使用率",
       "temp": "CPU 温度",
-      "net": "ネットワーク受信"
+      "net": "ネットワーク受信",
+      "npu": "NPU 使用率"
     },
     "eventsTitle": "イベント",
     "eventsCount": "{range} · {count} 件",
@@ -354,7 +358,8 @@
       "gpu": "GPU",
       "net": "ネットワーク",
       "disk": "ディスク",
-      "gap": "記録なし"
+      "gap": "記録なし",
+      "npu": "NPU"
     },
     "event": {
       "cpu": "CPU 高負荷",
@@ -362,7 +367,8 @@
       "mem": "メモリ逼迫",
       "gpu": "GPU の長時間高負荷",
       "net": "大量のダウンロード",
-      "disk": "ディスクの高負荷"
+      "disk": "ディスクの高負荷",
+      "npu": "NPU の長時間高負荷"
     },
     "eventPeak": "{time} · 最大 {peak}"
   },

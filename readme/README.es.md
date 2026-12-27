@@ -118,6 +118,8 @@ Los tiempos son medianas en un equipo inactivo, desde el clic (en un arranque en
 
 La última versión está disponible en [GitHub Releases](https://github.com/Ray-lea/Argus/releases/latest) o en la [página oficial de descargas](https://argustask.com/es/download/).
 
+[**argustask.com**](https://argustask.com/es/) es el único sitio web oficial, sin otros dominios ni socios de distribución.
+
 Las diferencias entre la versión instalada y la versión portátil, la verificación de las descargas y las actualizaciones se describen en [Instalación y actualizaciones](../docs-en/start/install.md), en inglés.
 
 ## 🔒 Política de privacidad
@@ -171,7 +173,7 @@ Las guías detalladas están en inglés. La [documentación en línea](https://a
 
 ## 💬 Comunidad
 
-[![GitHub Discussions](https://img.shields.io/badge/GitHub-Discussions-181717?logo=github&logoColor=white)](https://github.com/Ray-lea/Argus/discussions) [![Servidor oficial de Discord](https://img.shields.io/badge/Discord-Argus-5865F2?logo=discord&logoColor=white)](https://discord.gg/DUJzvrTNDq) [![Grupo de QQ 453803497](https://img.shields.io/badge/QQ-453803497-12B7F5?logo=qq&logoColor=white)](https://qm.qq.com/q/97YqJAQRNK) [![Canal de Telegram @argustask](https://img.shields.io/badge/Telegram-%40argustask-26A5E4?logo=telegram&logoColor=white)](https://t.me/argustask)
+[![GitHub Discussions](https://img.shields.io/badge/GitHub-Discussions-181717?logo=github&logoColor=white)](https://github.com/Ray-lea/Argus/discussions) [![Servidor oficial de Discord](https://img.shields.io/badge/Discord-Argus-5865F2?logo=discord&logoColor=white)](https://discord.gg/DUJzvrTNDq) [![Grupo de QQ 1102367945](https://img.shields.io/badge/QQ-1102367945-12B7F5?logo=qq&logoColor=white)](https://qm.qq.com/q/vDZcqepGZU) [![Canal de Telegram @argustask](https://img.shields.io/badge/Telegram-%40argustask-26A5E4?logo=telegram&logoColor=white)](https://t.me/argustask)
 
 Las preguntas de uso pueden plantearse en [GitHub Discussions](https://github.com/Ray-lea/Argus/discussions/categories/q-a). En el [servidor oficial de Discord](https://discord.gg/DUJzvrTNDq) y en el grupo de QQ (en chino) se pueden comunicar problemas, proponer funciones y conversar con otros usuarios. El canal de Telegram publica novedades de las versiones y del proyecto. Los tres están disponibles también en **Acerca de** dentro de Argus (**Unirse al servidor**, **Unirse al grupo de QQ** y **Unirse al canal**).
 

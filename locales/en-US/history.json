@@ -128,7 +128,8 @@
       "batteryTemp": "Battery temperature",
       "processes": "Processes",
       "threads": "Threads",
-      "handles": "Handles"
+      "handles": "Handles",
+      "npu": "NPU utilization"
     },
     "short": {
       "cpuKernel": "Kernel time",
@@ -259,7 +260,6 @@
     "search": "Search processes",
     "emptyRange": "No processes recorded in this range",
     "netService": "Recording network usage per process with standard permissions requires the privileged service.",
-    "netSlotsFull": "Windows has no event tracing sessions left, so per-process network traffic cannot be measured for now.",
     "live": "Latest processes"
   },
   "column": {
@@ -275,7 +275,8 @@
       "gpuMem": "Dedicated GPU memory",
       "power": "Power usage",
       "threads": "Threads",
-      "handles": "Handles"
+      "handles": "Handles",
+      "npu": "NPU"
     },
     "range": {
       "cpu": "Average CPU",
@@ -291,7 +292,8 @@
       "power": "Power usage",
       "seen": "Time recorded",
       "threads": "Threads",
-      "handles": "Handles"
+      "handles": "Handles",
+      "npu": "Average NPU"
     },
     "trend": "Trend · {name}",
     "trendTitle": "Change over the selected range, in the reading of the top lane"
@@ -301,7 +303,8 @@
     "mem": "Memory",
     "disk": "Disk",
     "net": "Network",
-    "gpu": "GPU"
+    "gpu": "GPU",
+    "npu": "NPU"
   },
   "clearCursor": "Clear the cursor (Esc)",
   "selection": {
@@ -355,7 +358,8 @@
       "gpu": "GPU usage",
       "mem": "Memory usage",
       "temp": "CPU temperature",
-      "net": "Network receive"
+      "net": "Network receive",
+      "npu": "NPU usage"
     },
     "eventsTitle": "Events",
     "eventsCount": {
@@ -372,7 +376,8 @@
       "gpu": "GPU",
       "net": "Network",
       "disk": "Disk",
-      "gap": "No records"
+      "gap": "No records",
+      "npu": "NPU"
     },
     "event": {
       "cpu": "High CPU load",
@@ -380,7 +385,8 @@
       "mem": "Memory pressure",
       "gpu": "Long high GPU load",
       "net": "Heavy download",
-      "disk": "Busy disk"
+      "disk": "Busy disk",
+      "npu": "Long high NPU load"
     },
     "eventPeak": "{time} · peak {peak}"
   },

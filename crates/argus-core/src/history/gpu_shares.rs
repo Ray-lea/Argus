@@ -47,8 +47,18 @@ impl GpuShares {
         self.len == 0
     }
 
-    /// Adds `value` to the adapter's use; an adapter past `SHARE_ADAPTERS`
-    /// adds it to the untold use.
+    /// Extra accelerator readings must never overflow into unattributed GPU time.
+    pub(super) fn add_if_room(&mut self, slot: u16, value: f64) {
+        if usize::from(self.len) < SHARE_ADAPTERS || self.iter().any(|(s, _)| s == slot) {
+            self.add(slot, value);
+        }
+    }
+
+    pub(super) fn value(&self, index: Option<u16>) -> Option<f64> {
+        let slot = index?;
+        self.iter().find_map(|(i, v)| (i == slot).then_some(v))
+    }
+
     pub(super) fn add(&mut self, adapter: u16, value: f64) {
         let len = usize::from(self.len);
         if let Some(item) = self.items[..len].iter_mut().find(|i| i.0 == adapter) {
@@ -191,6 +201,19 @@ pub(super) fn adapter_ids(catalog: &Catalog) -> Vec<Option<&str>> {
         .rows
         .iter()
         .map(|c| {
+            if c.key == "gpu" && catalog.by_key.contains_key("npu") {
+                return Some("gpu");
+            }
+            if c.key == "npu" {
+                return Some("npu");
+            }
+            if let Some(device) = c
+                .key
+                .strip_suffix(".util")
+                .filter(|id| id.starts_with("npu."))
+            {
+                return Some(device);
+            }
             c.key
                 .strip_prefix("gpu.")
                 .and_then(|rest| rest.strip_suffix(".util"))
@@ -205,11 +228,19 @@ pub(super) fn by_id(
     shares: &GpuShares,
     ids: &[Option<&str>],
     scale: f64,
-) -> (Vec<GpuAdapterUse>, f64) {
+) -> (Vec<GpuAdapterUse>, f64, Option<f64>, Vec<GpuAdapterUse>) {
     let mut untold = shares.untold;
     let mut out = Vec::new();
+    let mut npu = None;
+    let mut neural = Vec::new();
     for (adapter, value) in shares.iter() {
         match ids.get(usize::from(adapter)).copied().flatten() {
+            Some("gpu") => untold += value,
+            Some("npu") => npu = Some(value * scale),
+            Some(id) if id.starts_with("npu.") => neural.push(GpuAdapterUse {
+                adapter: id[4..].to_owned(),
+                gpu: value * scale,
+            }),
             Some(id) => out.push(GpuAdapterUse {
                 adapter: id.to_owned(),
                 gpu: value * scale,
@@ -217,7 +248,7 @@ pub(super) fn by_id(
             None => untold += value,
         }
     }
-    (out, untold * scale)
+    (out, untold * scale, npu, neural)
 }
 
 #[cfg(test)]

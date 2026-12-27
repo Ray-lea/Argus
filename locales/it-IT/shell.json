@@ -69,7 +69,19 @@
   "search": {
     "processes": "Cerca nome, PID, percorso o servizio",
     "short": "Cerca",
-    "clear": "Cancella ricerca"
+    "clear": "Cancella ricerca",
+    "suggest": {
+      "fields": "Campi di ricerca",
+      "values": "Valori per {field}",
+      "hint": "Spazio per E, | per O · Tab per completare",
+      "window": "Titolo della finestra",
+      "user": "Utente",
+      "port": "Porta locale o remota",
+      "address": "Indirizzo locale o remoto",
+      "account": "Account di accesso",
+      "entry": "Nome della voce",
+      "frozen": "Congelato"
+    }
   },
   "viewMode": {
     "apps": {
@@ -91,6 +103,10 @@
     "cached": "In cache",
     "pagedPool": "Pool di paging",
     "uptime": "Tempo di attività",
+    "boot": "Avvio del sistema",
+    "availableMemory": "Memoria disponibile",
+    "dedicated": "Memoria GPU dedicata",
+    "runtime": "Autonomia residua",
     "orderHeld": "Ordinamento in pausa",
     "orderHeldHint": "Il puntatore è sopra l'elenco dei processi: le righe mantengono la posizione mentre le letture si aggiornano e si riordinano quando il puntatore esce dall'elenco.",
     "paused": "Aggiornamenti in pausa",
@@ -104,7 +120,6 @@
     "body": "Argus è gratuito e open source. Una stella su GitHub aiuta più persone a scoprirlo e sostiene lo sviluppo.",
     "open": "Metti una stella su GitHub",
     "quiet": "Non ricordarmelo",
-    "off": "Promemoria stella disattivato. Può essere riattivato in Impostazioni.",
     "settings": "Apri Impostazioni"
   },
   "portable": {

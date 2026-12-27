@@ -13,6 +13,12 @@
 - Argus 提示硬件尚未适配时，请使用硬件适配模板：在**关于 → 硬件适配**单击**查看**，再单击**复制报告**后粘贴，无需附日志。报告的内容与后续流程见[硬件适配](/docs/guide/hardware-support.md)，自行编写适配代码前请阅读[适配新硬件](/docs/development/hardware-support.md)。
 - 安全漏洞请勿公开提交，按[安全策略](/.github/SECURITY.md)私下报告。
 
+## 贡献翻译
+
+Argus 已达到 15 种内置界面语言的上限。请将其他语言的译文制作成 `.argusplugin` 文件，在 [Language Plugins 分区](https://github.com/Ray-lea/Argus/discussions/categories/language-plugins)分享。发布和更新方法见[中英文置顶指南](https://github.com/Ray-lea/Argus/discussions/913)。
+
+改进现有语言的译文时，可使用**翻译问题**模板提交 Issue，或直接提交修改 `locales/` 的拉取请求。
+
 ## 拉取请求
 
 - 较大的改动（新功能、架构调整、新增依赖）请先对照[不在计划内的需求](/docs/not-planned.md)，再开 Issue 讨论方向。

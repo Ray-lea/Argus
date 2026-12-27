@@ -33,6 +33,53 @@ const FOLD_STAGGER_MOST: u64 = 120;
 /// How far a card's content slides as it unfolds or folds away.
 const FOLD_SLIDE: f32 = 8.;
 
+/// A card pointed out from elsewhere: what `locate_setting` opened a page at.
+pub(in crate::frontend) struct Located {
+    /// The card's id.
+    pub item: String,
+    pub at: Instant,
+    pub layout: Rc<Cell<Option<CardLayout>>>,
+}
+
+/// Measured together in prepaint, after GPUI clamps the scroll range.
+#[derive(Clone, Copy)]
+pub(in crate::frontend) struct CardLayout {
+    /// Where the card would be with the page not scrolled.
+    pub bounds: Bounds<Pixels>,
+    pub scroll_y: Pixels,
+}
+
+impl Located {
+    pub(in crate::frontend) fn new(item: &str) -> Self {
+        Self {
+            item: item.to_owned(),
+            at: Instant::now(),
+            layout: Rc::default(),
+        }
+    }
+}
+
+/// Open at the section's top, or keep the current top after a relayout.
+/// Where that would leave `card` (its top and bottom) out of the view, the
+/// card's middle is at the view's instead, or its top at the view's top when
+/// it is taller. All but `view`, the view's height, are measured from the top
+/// of the page's content; `most` is how far that scrolls.
+fn opening_offset(
+    preferred_top: Pixels,
+    card: Option<(Pixels, Pixels)>,
+    view: Pixels,
+    most: Pixels,
+) -> Pixels {
+    let within = |top: Pixels| (-top).max(-most).min(px(0.));
+    let offset = within(preferred_top);
+    match card {
+        Some((top, bottom)) if top + offset < px(0.) || bottom + offset > view => {
+            within(top - ((view - (bottom - top)) / 2.).max(px(0.)))
+        }
+        _ => offset,
+    }
+}
+
 /// One card inside a section, paired with the localized text searched by the
 /// section rail's search box.
 pub(in crate::frontend) struct SectionCard {
@@ -246,18 +293,36 @@ impl SectionRail {
         self.current = index;
         self.current_key = None;
         self.filtering = false;
+        self.jump_wait = false;
         self.target = Some(index);
+        self.glide = None;
     }
 
     fn reset_scroll(&mut self) {
         self.scroll.set_offset(point(px(0.), px(0.)));
         self.current = 0;
         self.current_key = None;
-        self.target = None;
+        self.stop_following();
+        self.anchor = None;
+    }
+
+    /// A scroll gesture takes precedence even in the frame between
+    /// requesting a section and first measuring its cards.
+    fn stop_following(&mut self) {
         self.picked = false;
+        self.target = None;
         self.jump_wait = false;
         self.glide = None;
-        self.anchor = None;
+    }
+
+    /// The scrollbar emits no scroll event. A track press starts a glide,
+    /// while dragging the thumb changes the offset directly.
+    /// Compare with the last painted offset, not the one we requested:
+    /// a shorter page may have clamped the latter during layout.
+    fn observe_scroll(&mut self, painted_y: Pixels) {
+        if self.scroll.offset().y != painted_y || self.scroll.gliding() {
+            self.stop_following();
+        }
     }
 
     /// Keeps the section at the top of the view where it is while what is
@@ -324,8 +389,10 @@ impl SectionRail {
     }
 
     /// Moves the mark with the scroll, unless a section was just picked;
-    /// shows a section opened, and plays a picked section's smooth scroll.
-    fn follow(&mut self, count: usize, window: &mut Window, cx: &App) {
+    /// shows a section opened, with the card pointed out in it (`located`,
+    /// where it is with the page not scrolled) in view, and plays a picked section's
+    /// smooth scroll.
+    fn follow(&mut self, count: usize, located: Option<CardLayout>, window: &mut Window, cx: &App) {
         if count == 0 {
             self.current = 0;
             self.target = None;
@@ -334,6 +401,17 @@ impl SectionRail {
         }
         let handle = self.scroll.clone();
         let container = handle.bounds();
+        let card = located.map(|layout| {
+            self.observe_scroll(layout.scroll_y);
+            let card = layout.bounds;
+            (
+                card.top() - container.top(),
+                card.bottom() - container.top(),
+            )
+        });
+        let show_from =
+            |top| opening_offset(top, card, container.size.height, handle.max_offset().y);
+        let opening = self.target.is_some();
         if let Some(index) = self.target.take() {
             // Wait for one layout after the request: the page may be arriving,
             // or its text may have reflowed (a language change) since the last.
@@ -342,9 +420,7 @@ impl SectionRail {
             self.picked = true;
             match handle.bounds_for_item(index) {
                 Some(child) if fresh && container.size.height > px(0.) => {
-                    let target = (container.top() - child.top())
-                        .max(-handle.max_offset().y)
-                        .min(px(0.));
+                    let target = show_from(child.top() - container.top());
                     handle.set_offset(point(px(0.), target));
                     self.glide = None;
                 }
@@ -372,6 +448,15 @@ impl SectionRail {
             }
         }
         self.hold_anchor(count);
+        // A late status reply can grow a card within the same section.
+        // Keep the target in view until the user takes over the scroll.
+        if !opening && self.picked && card.is_some() && self.glide.is_none() {
+            let offset = handle.offset();
+            let y = show_from(-offset.y);
+            if (y - offset.y).abs() > px(0.5) {
+                handle.set_offset(point(offset.x, y));
+            }
+        }
         if self.picked || container.size.height <= px(0.) {
             return;
         }
@@ -412,9 +497,7 @@ impl SectionRail {
             .max(-handle.max_offset().y)
             .min(px(0.));
         handle.set_offset(point(px(0.), target));
-        self.target = None;
-        self.glide = None;
-        self.picked = false;
+        self.stop_following();
     }
 
     /// Scrolls smoothly to a section picked in the list; it stays marked
@@ -569,7 +652,18 @@ impl Desktop {
                 rail.current_key.or_else(|| all.get(rail.current).copied())
             }
         };
+        // The card pointed out, and whether all of it is in the page's view.
+        let located = self.nav.located.as_ref().map(|located| {
+            let scroll = self.located_scroll();
+            let view = scroll.bounds();
+            let shown = located.layout.get().is_some_and(|layout| {
+                let card = layout.bounds + scroll.offset();
+                card.top() >= view.top() && card.bottom() <= view.bottom()
+            });
+            json!({ "item": located.item, "shown": shown })
+        });
         json!({
+            "located": located,
             "settings": active(&self.nav.settings_rail, &super::settings::SECTIONS),
             "components": active(&self.nav.components_rail, &super::components::SECTIONS),
             "cards": { "settings": cards("settings"), "components": cards("components") },
@@ -762,6 +856,13 @@ impl Desktop {
             .collect();
         let visible_cards: usize =
             visible.iter().map(|s| s.cards.len()).sum::<usize>() - folded.len();
+        // Use the previous layout for the jump. Only cards still in this
+        // layout will supply fresh bounds after a search or a fold.
+        let located = self
+            .nav
+            .located
+            .as_ref()
+            .and_then(|located| located.layout.take());
         {
             let state = rail(self);
             if state.last_query != query {
@@ -776,7 +877,7 @@ impl Desktop {
             if state.current >= count {
                 state.current = 0;
             }
-            state.follow(count, window, cx);
+            state.follow(count, located, window, cx);
             state.current_key = visible.get(state.current).map(|s| s.entry.key);
         }
         let p = self.nav.palette;
@@ -979,10 +1080,10 @@ impl Desktop {
             .pb(px(32.))
             .children(narrow_search)
             .children(rendered_sections)
-            .on_scroll(cx.listener(move |this, _, _, _| rail(this).picked = false))
+            .on_scroll(cx.listener(move |this, _, _, _| rail(this).stop_following()))
             .on_mouse_down(
                 MouseButton::Left,
-                cx.listener(move |this, _, _, _| rail(this).picked = false),
+                cx.listener(move |this, _, _, _| rail(this).stop_following()),
             )
             .child(
                 scrollbar::scrollbar(
@@ -1091,6 +1192,7 @@ impl Desktop {
                                 )
                             })
                             .on_click(cx.listener(move |this, _, _, cx| {
+                                this.nav.located = None;
                                 rail(this).jump(index, cx);
                                 cx.notify();
                             }))
@@ -1143,5 +1245,62 @@ impl Desktop {
                     .when(!narrow, |d| d.child(list)),
             )
             .into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{SectionRail, opening_offset};
+    use gpui_kit::{Pixels, point, px};
+
+    #[test]
+    fn scrollbar_input_cancels_a_deferred_jump_even_at_an_endpoint() {
+        let mut rail = SectionRail::default();
+        rail.open_at(3);
+        rail.picked = true;
+        rail.jump_wait = true;
+        rail.scroll.set_offset(point(px(0.), px(-120.)));
+        // The requested offset was clamped to the one measured in prepaint.
+        rail.observe_scroll(px(-120.));
+        assert_eq!(rail.target, Some(3));
+        assert!(rail.picked && rail.jump_wait);
+        // A thumb drag since prepaint takes over before the deferred jump.
+        rail.scroll.set_offset(point(px(0.), px(0.)));
+        rail.observe_scroll(px(-120.));
+        assert!(rail.target.is_none());
+        assert!(!rail.picked && !rail.jump_wait);
+    }
+
+    /// In a view 500 high over a page that scrolls 3000.
+    fn opened(section: f32, card: Option<(f32, f32)>) -> Pixels {
+        opening_offset(
+            px(section),
+            card.map(|(top, bottom)| (px(top), px(bottom))),
+            px(500.),
+            px(3000.),
+        )
+    }
+
+    #[test]
+    fn a_card_in_view_leaves_the_section_at_the_top() {
+        assert_eq!(opened(800., None), px(-800.));
+        assert_eq!(opened(800., Some((840., 908.))), px(-800.));
+        // Up to the view's bottom edge.
+        assert_eq!(opened(800., Some((1232., 1300.))), px(-800.));
+    }
+
+    #[test]
+    fn a_card_below_the_view_is_scrolled_to_its_middle() {
+        assert_eq!(opened(800., Some((1233., 1301.))), px(-1017.));
+        assert_eq!(opened(0., Some((1400., 1500.))), px(-1200.));
+        // One taller than the view shows from its top.
+        assert_eq!(opened(0., Some((1400., 2000.))), px(-1400.));
+    }
+
+    #[test]
+    fn opening_stays_within_what_the_page_scrolls() {
+        assert_eq!(opened(3300., None), px(-3000.));
+        assert_eq!(opened(3300., Some((3400., 3468.))), px(-3000.));
+        assert_eq!(opened(2900., Some((3410., 3478.))), px(-3000.));
     }
 }

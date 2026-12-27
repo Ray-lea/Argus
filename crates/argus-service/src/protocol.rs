@@ -5,6 +5,7 @@
 use argus_core::actions::{
     ActionError, CoreChange, CoreLimits, IoPriority, MemoryPriority, Priority,
 };
+use argus_core::process::users;
 use argus_core::rules::RuleActions;
 use argus_core::services::{ServiceAction, StartType};
 use argus_core::{BirthTime, ProcessBirthMs};
@@ -12,6 +13,8 @@ use serde::{Deserialize, Serialize};
 
 pub const MAX_FRAME: usize = 16 * 1024;
 pub const MAX_REPLY: usize = 1024 * 1024;
+/// Two 256-unit account fields per process, even at six JSON bytes per unit.
+pub(crate) const MAX_PROCESS_USERS: usize = 256;
 
 #[derive(Debug, Serialize, Deserialize)]
 #[cfg_attr(test, derive(Clone))]
@@ -25,6 +28,9 @@ pub enum Operation {
     /// Frames of the AMD power table, only where its layout is not known.
     SmuTableSample {},
     DiskSnapshot {},
+    ProcessUsers {
+        keys: Vec<users::Key>,
+    },
     DiskDetails {
         index: u32,
     },
@@ -126,6 +132,7 @@ pub enum Reply {
     Done,
     Network(Option<crate::NetworkFrame>),
     Disk(Option<argus_core::disk_process::DiskSnapshot>),
+    ProcessUsers(Vec<users::Entry>),
     /// The service's disk query failed: why, in fixed words and codes.
     DiskFailed(argus_core::disk_process::DiskFailure),
     DiskDetails(Box<argus_core::hardware::disk_details::DiskDetails>),
@@ -209,6 +216,20 @@ impl RpcOperation for SensorSnapshotOp {
     }
 }
 
+pub(crate) struct ProcessUsersOp(pub Vec<users::Key>);
+impl RpcOperation for ProcessUsersOp {
+    type Output = Vec<users::Entry>;
+    fn into_operation(self) -> Operation {
+        Operation::ProcessUsers { keys: self.0 }
+    }
+    fn parse_reply(reply: Reply) -> crate::util::Result<Self::Output> {
+        match reply {
+            Reply::ProcessUsers(entries) if entries.len() <= MAX_PROCESS_USERS => Ok(entries),
+            _ => Err(crate::util::INCOMPATIBLE),
+        }
+    }
+}
+
 pub(crate) struct DiskSnapshotOp;
 impl RpcOperation for DiskSnapshotOp {
     type Output = Reply;
@@ -252,6 +273,15 @@ impl RpcOperation for ApplyRuleOp {
 impl Operation {
     pub fn validate(&self) -> Result<(), ActionError> {
         match self {
+            Self::ProcessUsers { keys } => {
+                if keys.is_empty()
+                    || keys.len() > MAX_PROCESS_USERS
+                    || keys[0].0 == 0
+                    || !keys.windows(2).all(|w| w[0] < w[1])
+                {
+                    return Err(ActionError::Refused);
+                }
+            }
             Self::DiskDetails { index } => {
                 if *index > 4095 {
                     return Err(ActionError::Refused);
@@ -807,6 +837,7 @@ mod fuzz {
             json!("ping"),
             json!({"op": "ping"}),
             json!({"op": "sensorSnapshot"}),
+            json!({"op": "processUsers", "keys": [[4,0],[100,1]]}),
             json!({"op": "diskDetails", "index": 1}),
             json!({"op": "findHandles", "paths": [r"C:\Data\a.txt", r"\\?\C:\Data"]}),
             rule,
@@ -825,6 +856,7 @@ mod fuzz {
             Reply::Done,
             Reply::Network(None),
             Reply::Disk(None),
+            Reply::ProcessUsers(Vec::new()),
             Reply::DiskDetails(Default::default()),
             Reply::Sensors(Default::default()),
             Reply::Memory(Some(Default::default())),

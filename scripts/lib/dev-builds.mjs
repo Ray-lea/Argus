@@ -11,6 +11,7 @@ const running = (child) => child !== null && child.exitCode === null;
 /**
  * - `compile()`: resolves to whether there is a build to start.
  * - `fingerprint()`: resolves to what tells one build from another.
+ * - `prepare(hash)`: prepares a changed build before retiring the running one.
  * - `start()`: starts the build and returns its process.
  * - `ask(child)`: asks an instance to exit; `patience` waits of 50 ms follow.
  * - `changed()`: takes a change that arrived during a build, as the watcher
@@ -18,7 +19,7 @@ const running = (child) => child !== null && child.exitCode === null;
  * - `kept()`: the instance did not exit, so the new build was not started.
  * - `failed(error)`: a step threw, as when another cargo holds the program.
  */
-export function buildLoop({ compile, fingerprint, start, ask, changed, kept, failed, sleep = pause, patience = 160 }) {
+export function buildLoop({ compile, fingerprint, prepare, start, ask, changed, kept, failed, sleep = pause, patience = 160 }) {
   let application = null,
     building = false,
     queued = false,
@@ -43,6 +44,8 @@ export function buildLoop({ compile, fingerprint, start, ask, changed, kept, fai
       if (!(await compile()) || closed) return;
       const hash = await fingerprint();
       if (closed || (hash === lastHash && running(application))) return;
+      if (prepare) await prepare(hash);
+      if (closed) return;
       if (!(await stop())) {
         if (!closed) kept();
         return;

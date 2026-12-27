@@ -48,9 +48,7 @@ const typeable = languages.map((item) => [item.name, item.id, item.tag].map((tex
 // moving on to its other pages does not bring it back.
 let offered = false;
 
-// The home page keeps room for the offer from its first frame (layout.tsx,
-// home.css). On the pages after the one it was made on there is none to keep
-// room for.
+// Only the home page reserves space below the header for the offer.
 const unmark = () => delete document.documentElement.dataset[offerMarkKey];
 // Gone without taking the visitor to the other page (closed, passed by, or
 // replaced by the menu), the offer leaves its room. Near the top the room
@@ -125,10 +123,12 @@ export function LanguageSwitch({ lang, path, label }: { lang: Language; path: st
     return () => clearTimeout(timer);
   }, [leaving]);
   useLayoutEffect(() => {
-    if (offered) unmark();
-  }, []);
-  useEffect(() => {
-    if (offered) return;
+    // The head script runs on a document load only. Reconcile its marker
+    // before the first frame of an in-place navigation, including from docs.
+    if (offered) {
+      unmark();
+      return;
+    }
     const wanted = (() => {
       try {
         return offeredLanguage(lang, localStorage.getItem(choiceKeys.chosen), localStorage.getItem(choiceKeys.dismissed), navigator.languages ?? []);
@@ -137,14 +137,19 @@ export function LanguageSwitch({ lang, path, label }: { lang: Language; path: st
         return null;
       }
     })();
+    if (path === "/" && wanted) document.documentElement.dataset[offerMarkKey] = wanted;
+    else unmark();
     if (!wanted) return;
     // Once the page has arrived, so that the offer does not arrive with it.
     const timer = setTimeout(() => {
       offered = true;
       setOffer({ lang: wanted, open: true });
     }, 900);
-    return () => clearTimeout(timer);
-  }, [lang]);
+    return () => {
+      clearTimeout(timer);
+      if (path === "/") unmark();
+    };
+  }, [lang, path]);
   useEffect(() => {
     if (offer?.open !== false) return;
     const timer = setTimeout(() => setOffer(null), 240);

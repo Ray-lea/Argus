@@ -128,7 +128,8 @@
       "batteryTemp": "Temperatura de la batería",
       "processes": "Procesos",
       "threads": "Subprocesos",
-      "handles": "Identificadores"
+      "handles": "Identificadores",
+      "npu": "Uso de NPU"
     },
     "short": {
       "cpuKernel": "Tiempo del núcleo",
@@ -263,7 +264,6 @@
     "search": "Buscar procesos",
     "emptyRange": "No hay procesos registrados en este intervalo",
     "netService": "Con permisos estándar, el registro del uso de red por proceso requiere el servicio privilegiado.",
-    "netSlotsFull": "Windows no tiene sesiones de seguimiento de eventos disponibles, por lo que no se puede medir el tráfico de red por proceso por ahora.",
     "live": "Procesos más recientes"
   },
   "column": {
@@ -279,7 +279,8 @@
       "gpuMem": "Memoria dedicada de GPU",
       "power": "Consumo de energía",
       "threads": "Subprocesos",
-      "handles": "Identificadores"
+      "handles": "Identificadores",
+      "npu": "NPU"
     },
     "range": {
       "cpu": "CPU media",
@@ -295,7 +296,8 @@
       "power": "Consumo de energía",
       "seen": "Tiempo registrado",
       "threads": "Subprocesos",
-      "handles": "Identificadores"
+      "handles": "Identificadores",
+      "npu": "NPU media"
     },
     "trend": "Tendencia · {name}",
     "trendTitle": "Cambio en el intervalo seleccionado, con la lectura de la pista superior"
@@ -305,7 +307,8 @@
     "mem": "Memoria",
     "disk": "Disco",
     "net": "Red",
-    "gpu": "GPU"
+    "gpu": "GPU",
+    "npu": "NPU"
   },
   "clearCursor": "Quitar el cursor (Esc)",
   "selection": {
@@ -360,7 +363,8 @@
       "gpu": "Uso de GPU",
       "mem": "Uso de memoria",
       "temp": "Temperatura de la CPU",
-      "net": "Recepción de red"
+      "net": "Recepción de red",
+      "npu": "Uso de NPU"
     },
     "eventsTitle": "Eventos",
     "eventsCount": {
@@ -378,7 +382,8 @@
       "gpu": "GPU",
       "net": "Red",
       "disk": "Disco",
-      "gap": "Sin registros"
+      "gap": "Sin registros",
+      "npu": "NPU"
     },
     "event": {
       "cpu": "Carga alta de CPU",
@@ -386,7 +391,8 @@
       "mem": "Memoria escasa",
       "gpu": "Carga alta prolongada de GPU",
       "net": "Descarga intensa",
-      "disk": "Disco ocupado"
+      "disk": "Disco ocupado",
+      "npu": "Carga alta prolongada de NPU"
     },
     "eventPeak": "{time} · máximo {peak}"
   },

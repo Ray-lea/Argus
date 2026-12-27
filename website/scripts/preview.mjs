@@ -1,11 +1,20 @@
 // Serves the last build (target/official-web/dist/site) the way Cloudflare
 // does: folders answer with index.html, other paths with 404.html.
 import { createServer } from "node:http";
-import { readFile, stat } from "node:fs/promises";
-import { extname, join, normalize } from "node:path";
+import { glob, readFile, stat } from "node:fs/promises";
+import { extname, join, normalize, sep } from "node:path";
 import { workDir } from "./paths.mjs";
 
 const root = join(workDir, "dist", "site");
+// Next's router requests dotted segment filenames. On Windows the static
+// exporter can leave the same files nested under a __next.* directory.
+const segments = new Map();
+for await (const file of glob("**/__next.*/**/*.txt", { cwd: root })) {
+  const parts = file.split(sep);
+  const segment = parts.splice(parts.findIndex(part => part.startsWith("__next.")));
+  segments.set(join(root, ...parts, segment.join(".")), join(root, file));
+}
+
 // The site's _redirects contains exact local paths, including old policy URLs.
 const redirects = new Map();
 for (const line of (await readFile(join(root, "_redirects"), "utf8")).split(/\r?\n/)) {
@@ -30,7 +39,8 @@ const at = args.findIndex((arg) => arg === "--port" || arg === "-p");
 const port = Number(at >= 0 ? args[at + 1] : 4321);
 
 async function resolve(pathname) {
-  const path = normalize(join(root, decodeURIComponent(pathname)));
+  const requested = normalize(join(root, decodeURIComponent(pathname)));
+  const path = segments.get(requested) ?? requested;
   if (!path.startsWith(root)) return null;
   try {
     const info = await stat(path);

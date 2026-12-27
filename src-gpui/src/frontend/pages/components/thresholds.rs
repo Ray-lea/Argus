@@ -69,6 +69,7 @@ fn reading_names(metric: Metric) -> (String, String) {
         | Metric::GpuClock
         | Metric::GpuPower
         | Metric::GpuFan => label("components.metrics.group.gpu"),
+        Metric::Npu => label("common.resource.npu"),
         Metric::Disk | Metric::DiskActive | Metric::DiskTemperature => {
             label("components.metrics.group.disk")
         }
@@ -738,7 +739,7 @@ impl Desktop {
             .border_b_1()
             .border_color(p.stroke)
             .text_size(theme::font(12.))
-            .text_color(p.faint)
+            .text_color(p.muted)
             .child(row_reading(
                 div()
                     .flex_1()
@@ -871,7 +872,7 @@ impl Desktop {
                     .bg(metric_color(metric, p)),
             )
             .child(div().flex_none().child(device))
-            .child(div().min_w_0().truncate().text_color(p.muted).child(option));
+            .child(div().min_w_0().truncate().child(option));
         let (text, level) = now_text(gauge);
         let now = div()
             .w(px(NOW))

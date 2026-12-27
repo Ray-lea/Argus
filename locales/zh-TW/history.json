@@ -128,7 +128,8 @@
       "batteryTemp": "電池溫度",
       "processes": "處理程序數",
       "threads": "執行緒數",
-      "handles": "控制代碼數"
+      "handles": "控制代碼數",
+      "npu": "NPU 使用率"
     },
     "short": {
       "cpuKernel": "核心時間",
@@ -247,7 +248,6 @@
     "search": "搜尋處理程序",
     "emptyRange": "此範圍內暫無處理程序記錄",
     "netService": "標準權限下需啟用特殊權限服務，才能記錄各處理程序的網路用量。",
-    "netSlotsFull": "Windows 的事件追蹤工作階段名額已滿，暫時無法統計各處理程序的網路流量。",
     "live": "最新的處理程序"
   },
   "column": {
@@ -263,7 +263,8 @@
       "gpuMem": "專用 GPU 記憶體",
       "power": "電源使用量",
       "threads": "執行緒",
-      "handles": "控制代碼"
+      "handles": "控制代碼",
+      "npu": "NPU"
     },
     "range": {
       "cpu": "CPU 平均",
@@ -279,7 +280,8 @@
       "power": "電源使用量",
       "seen": "記錄時長",
       "threads": "執行緒",
-      "handles": "控制代碼"
+      "handles": "控制代碼",
+      "npu": "NPU 平均"
     },
     "trend": "趨勢 · {name}",
     "trendTitle": "所選範圍內的變化，讀數與最上方的軌道一致"
@@ -289,7 +291,8 @@
     "mem": "記憶體",
     "disk": "磁碟",
     "net": "網路",
-    "gpu": "GPU"
+    "gpu": "GPU",
+    "npu": "NPU"
   },
   "clearCursor": "清除游標（Esc）",
   "selection": {
@@ -340,7 +343,8 @@
       "gpu": "GPU 使用率",
       "mem": "記憶體使用率",
       "temp": "CPU 溫度",
-      "net": "網路接收"
+      "net": "網路接收",
+      "npu": "NPU 使用率"
     },
     "eventsTitle": "事件",
     "eventsCount": "{range} · {count} 項",
@@ -354,7 +358,8 @@
       "gpu": "GPU",
       "net": "網路",
       "disk": "磁碟",
-      "gap": "無記錄"
+      "gap": "無記錄",
+      "npu": "NPU"
     },
     "event": {
       "cpu": "CPU 高負載",
@@ -362,7 +367,8 @@
       "mem": "記憶體吃緊",
       "gpu": "GPU 長時間高負載",
       "net": "大量下載",
-      "disk": "磁碟忙碌"
+      "disk": "磁碟忙碌",
+      "npu": "NPU 長時間高負載"
     },
     "eventPeak": "{time} · 最高 {peak}"
   },

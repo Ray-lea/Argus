@@ -66,6 +66,20 @@ function harness(options = {}) {
   };
 }
 
+test("a preparation failure leaves the current instance running", async () => {
+  const run = harness({
+    prepare: async (hash) => {
+      if (hash === "2") throw new Error("failed to prepare the copy");
+    },
+  });
+  void run.loop.build();
+  await run.finish(1);
+  void run.loop.build();
+  await run.finish(2);
+  assert.deepEqual(run.events, ["compile", "start instance 1", "compile", "failed: failed to prepare the copy"]);
+  assert.equal(run.instances[0].exitCode, null);
+});
+
 test("a build replaces the instance once that has exited", async () => {
   const run = harness();
   void run.loop.build();

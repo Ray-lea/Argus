@@ -1,5 +1,5 @@
 //! The live tray icon, drawn at the size the shell asks for: the app's window
-//! mark with its columns lit by the recent CPU loads, a hundred dots lit by
+//! mark with its columns lit by the recent readings, a hundred dots lit by
 //! the current load, the load as a figure, or RunCat365's cat running at a
 //! pace the load sets.
 //!
@@ -37,11 +37,11 @@ pub(crate) enum Look {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Spec {
     pub look: Look,
-    /// CPU load in percent; none before the first sample.
+    /// Selected percentage; none until a reading is available.
     pub load: Option<u8>,
     /// The recent loads, oldest first, ending with `load`.
     pub recent: [Option<u8>; RECENT],
-    /// How `load` stands against the CPU's limits: 0 normal, 1 high
+    /// How `load` stands against its limits: 0 normal, 1 high
     /// (amber data and figure), 2 critical (red). The caller holds it as the
     /// limits say (`heat::Heat`).
     pub level: u8,

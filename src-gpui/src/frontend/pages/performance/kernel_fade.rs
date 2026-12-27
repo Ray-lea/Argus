@@ -1,76 +1,127 @@
-//! The kernel time layer's fade (`Desktop::kernel_layer`): a few steps of
-//! opacity rather than a level for every frame, since each step draws the
-//! textures of every graph showing the layer again.
-//!
-//! The page is rendered on every frame of the fade all the same. A step
-//! rendered on its own, between frames that only move the curves' textures,
-//! misses a refresh each time (as a sample arriving does), while frames
-//! rendered one after another do not. What costs refreshes during a fade is
-//! the frames its new textures arrive in, two or three for every step: the
-//! steps are kept few enough for a fade to cost about what the page's other
-//! transitions do.
+//! A single live opacity for every logical processor. The chart layer ticks
+//! it while the performance page and the two curve rasters stay unchanged.
+use super::super::super::{shift::LiveMotions, theme};
+use gpui_kit::App;
+use std::{cell::Cell, rc::Rc};
 
-/// The most steps a fade takes.
-const MOST_STEPS: f32 = 6.;
-/// About how many textures a fade draws in all: the more graphs show the
-/// layer (one for every logical processor), the fewer steps it takes, down
-/// to switching at once on a machine with dozens of processors.
-const TEXTURES: f32 = 40.;
+const MOTION: &str = "cpu-core-kernel";
 
-/// The steps of a fade drawn in `graphs` graphs.
-pub(super) fn steps(graphs: usize) -> f32 {
-    (TEXTURES / graphs.max(1) as f32)
-        .round()
-        .clamp(1., MOST_STEPS)
+/// Draw both series until a fade out finishes. At rest the ordinary raster
+/// holds all visible series together.
+pub(super) struct Layer {
+    pub(super) visible: bool,
+    pub(super) opacity: Option<Rc<Cell<f32>>>,
 }
 
-/// The level drawn for a fade at `level` (0 hidden to 1 shown) in `graphs` graphs.
-pub(super) fn stepped(level: f32, graphs: usize) -> f32 {
-    let steps = steps(graphs);
-    (level.clamp(0., 1.) * steps).round() / steps
+pub(super) struct Fade {
+    target: bool,
+    level: Rc<Cell<f32>>,
+}
+
+impl Fade {
+    pub(super) fn new(shown: bool, motions: &LiveMotions) -> Self {
+        // A page that left mid-fade may still have a tick queued.
+        motions.stop(MOTION);
+        Self {
+            target: shown,
+            level: Rc::new(Cell::new(f32::from(shown))),
+        }
+    }
+
+    pub(super) fn update(
+        &mut self,
+        shown: bool,
+        animate: bool,
+        motions: &LiveMotions,
+        done: impl FnOnce(&mut App) + 'static,
+    ) -> Layer {
+        let changed = self.target != shown;
+        self.target = shown;
+        let to = f32::from(shown);
+        let from = self.level.get();
+        if !animate || (changed && from == to) {
+            motions.stop(MOTION);
+            self.level.set(to);
+        } else if changed {
+            // Reversing partway keeps the current opacity and speed.
+            let duration = theme::motion_duration().mul_f32((to - from).abs());
+            let level = self.level.clone();
+            motions.start(
+                MOTION,
+                duration,
+                move |elapsed| {
+                    if elapsed >= duration {
+                        level.set(to);
+                    } else {
+                        level.set(
+                            from + (to - from) * elapsed.as_secs_f32() / duration.as_secs_f32(),
+                        );
+                    }
+                },
+                done,
+            );
+        }
+        let fading = motions.elapsed(MOTION).is_some();
+        Layer {
+            visible: shown || fading,
+            opacity: fading.then(|| self.level.clone()),
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{MOST_STEPS, stepped, steps};
+    use super::{Fade, LiveMotions};
+    use std::time::{Duration, Instant};
 
     #[test]
-    fn a_fade_takes_fewer_steps_the_more_graphs_show_the_layer() {
-        // The overall graph, and a few processors: the whole fade.
-        assert_eq!(steps(1), MOST_STEPS);
-        assert_eq!(steps(6), MOST_STEPS);
-        assert_eq!(steps(8), 5.);
-        assert_eq!(steps(12), 3.);
-        assert_eq!(steps(20), 2.);
-        // Dozens of graphs switch at once rather than draw themselves over and over.
-        assert_eq!(steps(32), 1.);
-        assert_eq!(steps(256), 1.);
-        assert_eq!(steps(0), MOST_STEPS);
-        for graphs in 1..=256usize {
-            let textures = steps(graphs) * graphs as f32;
-            assert!(steps(graphs) >= 1. && textures <= 56f32.max(graphs as f32));
+    fn core_layer_fades_each_frame_without_restarting_on_samples() {
+        let motions = LiveMotions::default();
+        let mut fade = Fade::new(true, &motions);
+        let initial = fade.update(true, true, &motions, |_| {});
+        assert!(initial.visible && initial.opacity.is_none());
+        let start = Instant::now();
+        let layer = fade.update(false, true, &motions, |_| {});
+        assert!(layer.visible);
+        let level = layer.opacity.unwrap();
+        let mut last = level.get();
+        for frame in 0..=15 {
+            motions.step(start + Duration::from_millis(frame * 10));
+            let sample = fade.update(false, true, &motions, |_| {});
+            assert!(sample.visible);
+            assert_eq!(level.get(), sample.opacity.unwrap().get());
+            if frame > 0 {
+                assert!(level.get() < last && level.get() > 0.);
+            }
+            last = level.get();
         }
+        for frame in 16..=20 {
+            motions.step(start + Duration::from_millis(frame * 10));
+        }
+        let hidden = fade.update(false, true, &motions, |_| {});
+        assert!(!hidden.visible && hidden.opacity.is_none());
+        assert_eq!(level.get(), 0.);
     }
 
     #[test]
-    fn the_level_drawn_moves_in_steps_and_ends_exactly() {
-        // Shown and hidden are drawn as they are, whatever the steps.
-        for graphs in [1, 20, 64, 256] {
-            assert_eq!(stepped(1., graphs), 1.);
-            assert_eq!(stepped(0., graphs), 0.);
-        }
-        // Twenty graphs: half way, then all.
-        assert_eq!(stepped(0.2, 20), 0.);
-        assert_eq!(stepped(0.3, 20), 0.5);
-        assert_eq!(stepped(0.7, 20), 0.5);
-        assert_eq!(stepped(0.8, 20), 1.);
-        // Dozens: nothing between.
-        assert_eq!(stepped(0.4, 64), 0.);
-        assert_eq!(stepped(0.6, 64), 1.);
-        // The overall graph: sixths, each level distinct.
-        let levels = (0..=6)
-            .map(|step| stepped(step as f32 / 6., 1))
-            .collect::<Vec<_>>();
-        assert!(levels.windows(2).all(|pair| pair[0] < pair[1]));
+    fn reversing_a_core_fade_continues_from_its_current_level_and_can_snap() {
+        let motions = LiveMotions::default();
+        let mut fade = Fade::new(false, &motions);
+        let start = Instant::now();
+        let rising = fade.update(true, true, &motions, |_| {}).opacity.unwrap();
+        motions.step(start);
+        motions.step(start + Duration::from_millis(15));
+        let midway = rising.get();
+        assert!(midway > 0. && midway < 1.);
+        let falling = fade.update(false, true, &motions, |_| {}).opacity.unwrap();
+        assert_eq!(falling.get(), midway);
+        motions.step(start + Duration::from_millis(20));
+        motions.step(start + Duration::from_millis(25));
+        assert!(falling.get() < midway && falling.get() > 0.);
+        let hidden = fade.update(false, false, &motions, |_| {});
+        assert!(!hidden.visible && hidden.opacity.is_none() && !motions.active());
+        assert_eq!(falling.get(), 0.);
+        let shown = fade.update(true, false, &motions, |_| {});
+        assert!(shown.visible && shown.opacity.is_none() && !motions.active());
     }
 }

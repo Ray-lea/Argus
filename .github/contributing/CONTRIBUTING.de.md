@@ -13,6 +13,12 @@ Vielen Dank für das Interesse an Argus. Bitte diese Hinweise vor dem Erstellen 
 - Meldet Argus, dass Hardware noch nicht unterstützt wird, bitte die Vorlage zur Hardwareunterstützung verwenden: unter **Info → Hardwareunterstützung** auf **Anzeigen** und dann auf **Bericht kopieren** klicken und den Inhalt einfügen. Protokolle sind nicht erforderlich. Inhalt des Berichts und weiterer Ablauf: [Hardwareunterstützung](../../docs/guide/hardware-support.md) (auf Chinesisch). Vor eigenem Code bitte [Neue Hardware unterstützen](../../docs/development/hardware-support.md) (auf Chinesisch) lesen.
 - Sicherheitslücken nicht öffentlich melden, sondern vertraulich gemäß der [Sicherheitsrichtlinie](../SECURITY.md) (auf Chinesisch).
 
+## Übersetzungen beitragen
+
+Argus hat die Obergrenze von 15 integrierten Oberflächensprachen erreicht. Für eine weitere Sprache erstellen Sie eine `.argusplugin`-Datei und teilen sie in der Kategorie [Language Plugins](https://github.com/Ray-lea/Argus/discussions/categories/language-plugins). Die [angeheftete Anleitung auf Englisch und Chinesisch](https://github.com/Ray-lea/Argus/discussions/913) erklärt, wie Sie ein Plug-in veröffentlichen und aktualisieren.
+
+Für Korrekturen an bestehenden Übersetzungen verwenden Sie die Vorlage **Translation issue** oder reichen Sie einen Pull Request mit Änderungen an `locales/` ein.
+
 ## Pull Requests
 
 - Größere Änderungen (neue Funktionen, Architekturanpassungen, neue Abhängigkeiten) zuerst mit den [nicht geplanten Anforderungen](../../docs/not-planned.md) (auf Chinesisch) abgleichen und dann in einem Issue besprechen.

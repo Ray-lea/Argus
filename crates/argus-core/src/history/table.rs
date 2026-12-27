@@ -25,6 +25,7 @@ pub enum TableSort {
     Disk,
     Network,
     Gpu,
+    Npu,
 }
 
 #[derive(Debug, Clone, Default, Serialize, serde::Deserialize)]
@@ -48,6 +49,10 @@ pub struct TableProcess {
     pub disk_read: Option<u64>,
     pub disk_write: Option<u64>,
     pub gpu: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub npu: Option<f64>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub npu_adapters: Vec<GpuAdapterUse>,
     /// `gpu` on each adapter, over all recorded time like it (`FrameProcess::gpu_adapters`).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub gpu_adapters: Vec<GpuAdapterUse>,
@@ -165,6 +170,7 @@ fn read_tables(
     let bytes = |v: f64| (v / 1000.).round() as u64;
     let disk_bytes =
         |t: &Totals| u128::from(t.read.map_or(0, bytes)) + u128::from(t.write.map_or(0, bytes));
+    let npu_slot = q.npu_slot;
     let mut rows = q.rows;
     rows.sort_unstable_by(|(ia, a), (ib, b)| {
         let (a, b) = (&a.totals, &b.totals);
@@ -177,6 +183,11 @@ fn read_tables(
                 .map_or(0, bytes)
                 .cmp(&finite(a.net).map_or(0, bytes)),
             TableSort::Gpu => b.gpu.total_cmp(&a.gpu),
+            TableSort::Npu => b
+                .gpu_shares
+                .value(npu_slot)
+                .partial_cmp(&a.gpu_shares.value(npu_slot))
+                .unwrap_or(std::cmp::Ordering::Equal),
         }
         .then_with(|| b.cpu.total_cmp(&a.cpu))
         .then_with(|| b.io.total_cmp(&a.io))
@@ -191,9 +202,12 @@ fn read_tables(
     }
     for (id, row) in rows.into_iter().take(limit) {
         let t = row.totals;
-        let (gpu_adapters, gpu_untold) = by_id(&t.gpu_shares, &adapters, 1. / recorded as f64);
+        let (gpu_adapters, gpu_untold, npu, npu_adapters) =
+            by_id(&t.gpu_shares, &adapters, 1. / recorded as f64);
         let process = TableProcess {
             gpu_adapters,
+            npu,
+            npu_adapters,
             gpu_untold,
             name: id.name.to_string(),
             pid: id.pid,
@@ -235,6 +249,98 @@ fn read_tables(
 mod tests {
     use super::*;
     use crate::history::tests::{proc, snapshot, temp_dir};
+
+    #[test]
+    fn npu_history_preserves_gpu_usage_without_per_gpu_channels() {
+        let dir = temp_dir("npu-mixed");
+        let base = 20_737 * DAY_MS;
+        let mut rec = HistoryRecorder::new(dir.clone());
+        rec.configure(Recording {
+            groups: RecordGroups {
+                gpus: false,
+                ..Default::default()
+            },
+            processes: 0,
+        });
+        for i in 0..12 {
+            let mut p = proc(12, "mixed.exe", 12., 8192);
+            p.gpu = 18.;
+            p.npu = Some(Arc::new(crate::gpu_process::NpuUsage {
+                util: if i < 6 { 0. } else { 54. },
+                ..Default::default()
+            }));
+            let mut s = snapshot(base + i * 5000, 1., vec![p]);
+            s.hardware.npus.push(crate::hardware::NpuStats {
+                id: "12".into(),
+                name: "Contoso".into(),
+                util: Some(54.),
+            });
+            rec.record(&s);
+        }
+        drop(rec);
+        for (offset, load) in [(10_000, 0.), (40_000, 54.)] {
+            let f = frame(&dir, base + offset).unwrap();
+            assert_eq!(f.processes[0].npu, Some(load));
+            assert_eq!(f.processes[0].gpu, 18.);
+            assert_eq!(f.processes[0].gpu_untold, 18.);
+            assert!(f.processes[0].gpu_adapters.is_empty());
+        }
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn npu_process_and_device_history_survive_reopen_with_an_idle_gpu() {
+        use crate::gpu_process::{GpuEngineUsage, NpuUsage};
+        use crate::hardware::NpuStats;
+        let dir = temp_dir("npu-table");
+        let base = 20_737 * DAY_MS;
+        let mut rec = HistoryRecorder::new(dir.clone());
+        for i in 0..24 {
+            let mut p = proc(12, "worker.exe", 2., 8192);
+            p.npu = Some(Arc::new(NpuUsage {
+                util: 32.,
+                engine: None,
+                engines: vec![GpuEngineUsage {
+                    id: "42:0:0".into(),
+                    name: "Compute".into(),
+                    util: 32.,
+                }],
+            }));
+            let mut s = snapshot(
+                base + i * 5000,
+                1.,
+                vec![p, proc(18, "other.exe", 15., 8192)],
+            );
+            s.hardware.npus = vec![
+                NpuStats {
+                    id: "42".into(),
+                    name: "Contoso Neural".into(),
+                    util: Some(38.),
+                },
+                NpuStats {
+                    id: "43".into(),
+                    name: "Contoso Neural".into(),
+                    util: None,
+                },
+            ];
+            rec.record(&s);
+        }
+        drop(rec);
+        let f = frame(&dir, base + 10_000).unwrap();
+        assert_eq!(f.system["npu"], Some(38.));
+        assert_eq!(f.system.keys().filter(|k| k.starts_with("npu.")).count(), 2);
+        let p = f.processes.iter().find(|p| p.pid == 12).unwrap();
+        assert_eq!(p.npu, Some(32.));
+        assert_eq!(p.npu_adapters.len(), 1);
+        assert!(p.gpu_adapters.is_empty());
+        assert_eq!(p.gpu, 0.);
+        let t = table_sorted(&dir, base, base + 60_000, "npu", 3, TableSort::Npu);
+        assert_eq!(t.processes[0].pid, 12);
+        assert_eq!(t.processes[0].npu, Some(32.));
+        assert_eq!(t.processes[0].trend, [Some(32.); 3]);
+        assert_eq!(t.processes[1].npu, None);
+        fs::remove_dir_all(dir).unwrap();
+    }
 
     #[test]
     fn table_clips_spans_and_agrees_with_saved_rollups() {
