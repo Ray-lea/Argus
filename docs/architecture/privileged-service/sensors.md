@@ -54,6 +54,8 @@ GT／媒体活动率不覆盖 Windows 引擎利用率。核显 RAPL 功耗优先
 
 Intel 时序取自 IntelMCHBAR，AMD 时序取自 AMDFamily17 的 SMN 读取。访问 PCI 配置与 AMD 索引时持有 `Global\Access_PCI`。各代布局及来源见[内存控制器](../core/hardware.md#内存控制器)。
 
+在 X99 平台上，至强 E5 v3（Haswell-EP，Family 6 Model 3Fh）的主时序存放在各通道的 PCI 扩展配置空间。[Memtest86+](https://github.com/memtest86plus/memtest86plus/blob/627b565ace0023512776915846e2620b793132dc/system/imc/x86/intel_ep.c#L149-L162) 和 [CoreFreq](https://github.com/cyring/CoreFreq/blob/fb9fdb59616e16fdf1722594035b2d0708a59a03/x86_64/corefreqk.c#L6193-L6198) 选定通道后都读取偏移 `0x200`。[IntelMCHBAR](https://github.com/namazso/PawnIO.Modules/blob/40a95f0c812b09f78e05b2d5aa4614cbcef67b0a/IntelMCHBAR.p#L177-L237) 识别该型号后，尝试通过 `00:00.0` 的 `0x48` 和 `0x4C` 寄存器定位 32 KiB 的内存映射窗口。读命令仅接受窗口内的偏移，无法选择通道对应的 PCI 功能。因此 Argus 将该平台的实时内存时序标记为未适配。
+
 SmbusI801 与 SmbusPIIX4 的传输限于 DDR4、DDR5 传感器的身份、配置和温度寄存器。访问前等待 `Global\Access_SMBUS.HTP.Method` 最多 10 毫秒。AMD 仅读取主端口，其他端口跳过。驱动模块自行管理总线控制器的临时访问状态。服务不切换 SPD 页、不启用传感器、不写入内存条。
 
 Intel 服务器与 HEDT 平台（X99、X299、W790 及对应的至强）不扫描内存条传感器：这些平台的内存条挂在处理器内存控制器自己的 SMBus 上，芯片组总线上找不到。
