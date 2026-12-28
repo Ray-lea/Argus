@@ -201,7 +201,7 @@ Impersonation requires reading a request first. On connection the service obtain
 
 ### Client verification
 
-At startup a release service reads the file length and whole-file SHA-256 of its own process image. The installed and portable executables, administrator copy and Task Manager UI copy derive from [the same program](../development/signing.md#installation-and-runtime-copies). A file name or version alone conveys no identity.
+At startup a release service reads the file length and whole-file SHA-256 of its own process image. The installed and portable executables, administrator copy and Task Manager UI copy derive from [the same program](../development/signing.md#signing-scope-and-derived-executables). A file name or version alone conveys no identity.
 
 `pipe_server/client.rs` queries the native image path through the process handle. It opens only local executables under `\Device\HarddiskVolume…`, using `OBJ_DONT_REPARSE` and disallowing shared writes. It checks the opened file against the process's loaded image via `ProcessImageFileMapping` and verifies content using that same handle.
 
