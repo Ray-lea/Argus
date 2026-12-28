@@ -60,6 +60,7 @@ macOS 支持已列入[路线图](roadmap.md)。社区的 macOS 分支稳定之�
 | 需求 | 原因 | 替代做法 | 讨论 |
 | --- | --- | --- | --- |
 | 独立的硬件配置详情页 | 硬件规格已列在**性能**页的各设备中 | 查看**性能**页，或在**关于**页单击**复制诊断信息** | [#631](https://github.com/Ray-lea/Argus/issues/631) |
+| 监控游戏的帧率与 1% Low 帧 | 需要持续采集各程序的逐帧呈现事件，属于性能测试工具的功能 | 使用 [PresentMon](https://github.com/GameTechDev/PresentMon) 等性能测试工具 | [#949](https://github.com/Ray-lea/Argus/issues/949)、[#954](https://github.com/Ray-lea/Argus/issues/954) |
 | 持续 Ping 指定的地址 | 监控只读取本机数据，不向外部主机持续发送探测 | 无 | [#179](https://github.com/Ray-lea/Argus/issues/179) |
 | AI 服务的剩余额度 | 数据由服务商提供，本机没有可靠的来源 | 在对应的 AI 客户端中查看 | [#460](https://github.com/Ray-lea/Argus/issues/460) |
 | 本地模型的推理速度 | 不属于任务管理器的核心读数，适用面较窄 | 无 | [#528](https://github.com/Ray-lea/Argus/pull/528) |
