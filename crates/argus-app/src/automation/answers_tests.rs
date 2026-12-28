@@ -160,6 +160,14 @@ fn recorded_answer(
     query: Query,
     record: impl FnOnce(&mut history::HistoryRecorder),
 ) -> Value {
+    recorded_result(tag, query, record).unwrap()
+}
+
+fn recorded_result(
+    tag: &str,
+    query: Query,
+    record: impl FnOnce(&mut history::HistoryRecorder),
+) -> Result<Value, Refused> {
     let dir = std::env::temp_dir().join(format!("argus-mcp-{tag}-{}", std::process::id()));
     history::prepare_directory(&dir, None).unwrap();
     let mut fake = machine();
@@ -175,7 +183,7 @@ fn recorded_answer(
         assert!(std::time::Instant::now() < deadline, "{error}");
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
-    result.unwrap()
+    result
 }
 
 fn record_cpu(recorder: &mut history::HistoryRecorder, timestamp: i64, cpu: f32) {
@@ -729,6 +737,11 @@ fn what_is_not_there_yet_is_refused_as_unavailable() {
             limit: 5,
         },
         Query::HistoryMoment { at: NOW, limit: 5 },
+        Query::CompareHistoryProcesses {
+            from: NOW - 5000,
+            to: NOW,
+            limit: 5,
+        },
     ] {
         assert_eq!(ask(&fake, query).unwrap_err().0, Refusal::Unavailable);
     }
@@ -975,6 +988,95 @@ fn half_second_series_keeps_the_mean_and_peak_within_the_point_limit() {
             assert_eq!(n, 9);
             assert_eq!(cpu["max"], cpu["mean"]);
         }
+    }
+}
+
+#[test]
+fn history_comparison_matches_all_instances_before_limiting_each_side() {
+    let from = NOW - 20_000;
+    let result = recorded_answer(
+        "compare",
+        Query::CompareHistoryProcesses {
+            from,
+            to: NOW,
+            limit: 1,
+        },
+        |rec| {
+            rec.configure(history::Recording {
+                processes: 0,
+                ..Default::default()
+            });
+            for (i, timestamp) in [from, NOW].into_iter().enumerate() {
+                let mut worker = row(7, 0, "worker.exe", 2., 32);
+                worker.create_time = ProcessBirthMs(NOW - 30_000 + i as i64 * 500);
+                rec.record(&Snapshot {
+                    timestamp,
+                    processes: vec![
+                        row(1, 0, "busy.exe", 80., 100),
+                        row(2 + i as u32, 0, "quiet.exe", 1., 40),
+                        worker,
+                    ],
+                    ..Default::default()
+                });
+            }
+            rec.stop(false);
+        },
+    );
+    for (side, millis, span) in [("onlyAtFrom", ".000", 1.), ("onlyAtTo", ".500", 5.)] {
+        let frame = &result[side];
+        assert_eq!(frame["spanSeconds"], span);
+        assert_eq!(frame["recorded"], 3);
+        assert_eq!(frame["count"], 2);
+        assert_eq!(frame["processes"].as_array().unwrap().len(), 1);
+        let process = &frame["processes"][0];
+        assert_eq!(process["pid"], 7);
+        assert_eq!(process["memoryMiB"], 32.);
+        assert!(process["startedAt"].as_str().unwrap().contains(millis));
+    }
+}
+
+#[test]
+fn nearby_queries_can_select_the_same_recorded_frame() {
+    let result = recorded_answer(
+        "compare-same",
+        Query::CompareHistoryProcesses {
+            from: NOW - 100,
+            to: NOW,
+            limit: 5,
+        },
+        |rec| {
+            rec.record(&Snapshot {
+                timestamp: NOW,
+                processes: vec![row(7, 0, "one.exe", 2., 50)],
+                ..Default::default()
+            });
+            rec.stop(false);
+        },
+    );
+    for side in ["onlyAtFrom", "onlyAtTo"] {
+        assert_eq!(result[side]["recorded"], 1);
+        assert_eq!(result[side]["count"], 0);
+        assert_eq!(result[side]["processes"], json!([]));
+    }
+    assert_eq!(result["onlyAtFrom"]["at"], result["onlyAtTo"]["at"]);
+}
+
+#[test]
+fn history_comparison_refuses_a_gap_at_either_end() {
+    let from = NOW - 120_000;
+    for (timestamp, missing) in [(from, "to"), (NOW, "from")] {
+        let query = Query::CompareHistoryProcesses {
+            from,
+            to: NOW,
+            limit: 1,
+        };
+        let (reason, message) = recorded_result("compare-gap", query, |rec| {
+            record_cpu(rec, timestamp, 2.);
+            rec.stop(false);
+        })
+        .unwrap_err();
+        assert_eq!(reason, Refusal::Unavailable);
+        assert!(message.contains(&format!("`{missing}`")), "{message}");
     }
 }
 
@@ -1254,6 +1356,7 @@ fn fuzz_automation_messages() {
         request(Query::Process { pid: 100 }),
         request(Query::HistoryMetrics { from, to }),
         request(Query::HistoryEvents { from, to, limit: 5 }),
+        request(Query::CompareHistoryProcesses { from, to, limit: 5 }),
         request(Query::HistoryMoment {
             at: from + 200_000,
             limit: 5,

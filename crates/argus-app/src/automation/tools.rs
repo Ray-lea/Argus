@@ -93,6 +93,18 @@ const TOOLS: &[Tool] = &[
         required: &[],
     },
     Tool {
+        name: "compare_history_processes",
+        description: "Compare two recorded frames up to 400 days apart. Lists processes seen only in the earlier or only in the later frame, busiest first. Missing rows do not prove starts or exits. The limit applies to each list.",
+        arguments: || {
+            vec![
+                ("from", time_argument("Earlier moment")),
+                ("to", time_argument("Later moment")),
+                ("limit", limit_argument(15, 100)),
+            ]
+        },
+        required: &["from", "to"],
+    },
+    Tool {
         name: "get_history_series",
         description: "Supply either `keys` for up to eight metrics or `adapter` for one network adapter's receive and send rates. Returns means and maxima over at most `points` buckets and periods with no recordings. list_history_metrics gives the keys and adapter labels.",
         arguments: || {
@@ -301,6 +313,14 @@ pub fn query(
         "list_history_metrics" => {
             let (from, to) = args.range()?;
             Query::HistoryMetrics { from, to }
+        }
+        "compare_history_processes" => {
+            let (from, to) = args.range()?;
+            Query::CompareHistoryProcesses {
+                from,
+                to,
+                limit: args.limit(15, 100)?,
+            }
         }
         "get_history_series" => {
             let (from, to) = args.range()?;
@@ -548,10 +568,27 @@ mod tests {
     }
 
     #[test]
+    fn history_comparison_requires_two_ordered_moments() {
+        let name = "compare_history_processes";
+        let from = "2026-12-01T10:00:00Z";
+        assert!(ask(name, json!({"from": from, "to": "now"})).is_ok());
+        for args in [
+            json!({"from": from}),
+            json!({"to": "now"}),
+            json!({"from": "now", "to": from}),
+            json!({"from": from, "to": from}),
+            json!({"from": from, "to": "now", "limit": 101}),
+        ] {
+            assert!(ask(name, args).is_err());
+        }
+    }
+
+    #[test]
     fn every_tool_is_answered_with_its_defaults() {
         for tool in TOOLS {
             let arguments = match tool.name {
                 "get_process" | "get_process_history" => json!({"pid": 4}),
+                "compare_history_processes" => json!({"from": "2026-12-01T10:00:00Z", "to": "now"}),
                 "get_history_series" => json!({"keys": ["cpu"]}),
                 "get_history_moment" => json!({"at": "now"}),
                 _ => json!({}),
