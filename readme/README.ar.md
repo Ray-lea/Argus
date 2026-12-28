@@ -81,15 +81,15 @@
 
 <table>
 <tr>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-en-dark.svg"><img src="../docs/images/features/processes-en-light.svg" width="390" alt="تنتقل صفحة العمليات من عرض التطبيقات إلى شجرة العمليات، ثم يُبقي البحث عن code برنامج Visual Studio Code وعملياته الفرعية فقط"></picture><br><b>العمليات</b>: تصفّح حسب التطبيق أو شجرة العمليات أو القائمة أو التوزيع، مع البحث والترتيب وإنهاء شجرة كاملة. حدّد عدة عمليات لإنهائها أو تغيير أولويتها معًا، واختر أنوية CPU، وافحص المقابض والوحدات ومؤشرات الترابط. وتميّز العلامات بجوار الاسم البرامج ذات 32 بت وغير الموقّعة والتي لا تستجيب، والبرامج المشتبه بتسريبها للموارد.</td>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/performance-en-dark.svg"><img src="../docs/images/features/performance-en-light.svg" width="390" alt="تعرض صفحة الأداء استخدام المعالج وسرعته ودرجة حرارته واستهلاكه للطاقة، مع رسم بياني لكل نواة من نوع P ونوع E"></picture><br><b>الأداء</b>: حمل كل نواة من المعالج وسرعتها ودرجة حرارتها واستهلاكها للطاقة، وحركة الشبكة، وتفاصيل الذاكرة والأقراص (SMART) ووحدة معالجة الرسوميات</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-en-dark.svg"><img src="../docs/images/features/processes-en-light.svg" width="390" alt="تنتقل صفحة العمليات من عرض التطبيقات إلى شجرة العمليات، ثم يُبقي البحث عن code برنامج Visual Studio Code وعملياته الفرعية فقط"></picture><br><b>العمليات</b>: تصفّح حسب التطبيق أو شجرة العمليات أو القائمة أو التوزيع، مع البحث بعدة حقول والفرز حسب اسم المستخدم أو الأعمدة الأخرى وإنهاء شجرة كاملة. حدّد عدة عمليات لإنهائها أو تغيير أولويتها معًا، واختر أنوية CPU، وافحص المقابض والوحدات ومؤشرات الترابط. وتميّز العلامات بجوار الاسم البرامج ذات 32 بت وغير الموقّعة والتي لا تستجيب، والبرامج المشتبه بتسريبها للموارد.</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/performance-en-dark.svg"><img src="../docs/images/features/performance-en-light.svg" width="390" alt="تعرض صفحة الأداء استخدام المعالج وسرعته ودرجة حرارته واستهلاكه للطاقة، مع رسم بياني لكل نواة من نوع P ونوع E"></picture><br><b>الأداء</b>: حمل كل نواة من المعالج وسرعتها ودرجة حرارتها واستهلاكها للطاقة، وحركة الشبكة، وتفاصيل الذاكرة والأقراص (SMART) ووحدة معالجة الرسوميات واستخدام وحدة NPU</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/history-en-dark.svg"><img src="../docs/images/features/history-en-light.svg" width="390" alt="في صفحة السجل يُختار نطاق 3 أيام من قائمة النطاقات الزمنية، ثم يُنقر على فترتين في الرسم البياني بالتتابع، فتُعرض تحتهما أكثر العمليات نشاطًا في كل منهما"></picture><br><b>السجل</b>: اختر نطاقًا زمنيًا وانقر أي لحظة في الرسم البياني لمعرفة أكثر العمليات نشاطًا في ذلك الوقت</td>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/files-en-dark.svg"><img src="../docs/images/features/files-en-light.svg" width="390" alt="يُسقَط ملف جدول بيانات على النافذة، فيعرض مربع حوار Excel وWindows Explorer بوصفهما يستخدمانه، ثم تُنهى إحدى العمليتين"></picture><br><b>أقفال الملفات</b>: أسقِط ملفًا أو مجلدًا على النافذة لعرض العمليات التي تستخدمه</td>
 </tr>
 <tr>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/rules-en-dark.svg"><img src="../docs/images/features/rules-en-light.svg" width="390" alt="يُنقر بزر الفأرة الأيمن على HandBrake فتُضبط أولويته على منخفضة، ثم يُفعَّل وضع الكفاءة"></picture><br><b>قائمة السياق</b>: اضبط الأولوية، أو فعّل وضع الكفاءة، أو أضف قاعدة تُطبَّق عند كل تشغيل</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/rules-en-dark.svg"><img src="../docs/images/features/rules-en-light.svg" width="390" alt="يُنقر بزر الفأرة الأيمن على HandBrake فتُضبط أولويته على منخفضة، ثم يُفعَّل وضع الكفاءة"></picture><br><b>قائمة السياق</b>: اضبط الأولوية أو فعّل وضع الكفاءة. تتيح <a href="../docs-en/guide/settings/rules.md">قواعد العمليات</a> تحديد أنوية المعالج وأولويات المعالج والإدخال والإخراج والذاكرة عند كل تشغيل</td>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/ports-en-dark.svg"><img src="../docs/images/features/ports-en-light.svg" width="390" alt="يعثر البحث عن 8080 في صفحة الاتصالات على العملية التي تستمع إلى المنفذ والعملية المتصلة به، ثم يُغلق الاتصال"></picture><br><b>الاتصالات والمنافذ</b>: ابحث عن الاتصالات وعملياتها حسب المنفذ، وأغلقها</td>
 </tr>
 <tr>
@@ -100,14 +100,14 @@
 <table>
 <tr>
 <td width="50%" valign="top"><b>الخدمات وتطبيقات بدء التشغيل</b><br>ابدأ الخدمات وأوقفها واحذفها، وغيّر نوع بدء تشغيلها، وفعّل تطبيقات بدء التشغيل أو عطّلها أو احذفها. يشمل بدء التشغيل المهام المجدولة غير التابعة للنظام، ويدعم التصفية حسب عمود «الموقع».</td>
-<td width="50%" valign="top"><b>منطقة الإعلام والمراقبات</b><br>تعرض أيقونة منطقة الإعلام استخدام المعالج لحظيًا، وتُبقي مراقبات سطح المكتب وشريط المهام القراءات ظاهرة؛ ويُظهر <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> النافذة أو يخفيها في أي وقت</td>
+<td width="50%" valign="top"><b>منطقة الإعلام والمراقبات</b><br>تُظهر أيقونة منطقة الإعلام استخدام المعالج أو الذاكرة أو معالج الرسوميات أو ذاكرته أو وحدة NPU أو وقت نشاط القرص. تدعم شاشة سطح المكتب المربعات والمصفوفة، وتوفّر شاشة شريط المهام تخطيطًا مضغوطًا. ويُظهر <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> النافذة أو يخفيها في أي وقت</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><b>استبدال مدير المهام</b><br>يمكنه <a href="../docs-en/architecture/task-manager.md">استبدال مدير مهام Windows</a> (بالإنجليزية) والفتح عند <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd>؛ ويشغّل مهام جديدة ويعيد تشغيل Windows Explorer. يقدّم تشغيل مهمة جديدة خمسة خيارات ضمن «التشغيل بصفة».</td>
-<td width="50%" valign="top"><b>المظهر واللغات</b><br>خلفية Mica تتبع لون التمييز في النظام وسمته الفاتحة أو الداكنة؛ 15 لغة للواجهة، منها العربية بتخطيط معكوس من اليمين إلى اليسار</td>
+<td width="50%" valign="top"><b>المظهر واللغات</b><br>خلفية Mica تتبع لون التمييز ومظهر النظام الفاتح أو الداكن. تشمل الواجهة 15 لغة مدمجة منها العربية باتجاه من اليمين إلى اليسار، ويمكن تحميل <a href="../docs-en/guide/settings/language-plugins.md">إضافات اللغة</a> من ملفات.</td>
 </tr>
 <tr>
-<td width="50%" valign="top"><b>التحديثات داخل التطبيق</b><br>قناتان مستقرة وتجريبية، وتنزيل في الخلفية، وملاحظات الإصدار داخل التطبيق</td>
+<td width="50%" valign="top"><b>التحديثات داخل التطبيق</b><br>قناة مستقرة وأخرى تجريبية مع ملاحظات الإصدار وتنزيلات خلفية قابلة للاستئناف. يمكن تحديد المصدر تلقائيًا أو الاقتصار على المرآة الرسمية.</td>
 <td width="50%" valign="top"><b>الأذونات والخصوصية</b><br>كل العمليات ظاهرة للمستخدم العادي؛ والخدمة ذات الامتيازات وبدء التشغيل بصلاحيات المسؤول اختياريان. بلا قياس استخدام عن بُعد ولا تقارير أعطال تلقائية (<a href="../PRIVACY.md#english">سياسة الخصوصية</a>، بالإنجليزية)</td>
 </tr>
 </table>
@@ -117,6 +117,9 @@
 <a id="download"></a>
 
 ## 📦 التنزيل
+
+> [!IMPORTANT]
+> إذا كنت تستخدم الإصدار v0.7.0 أو إصدارًا أقدم، فنزّل [v0.9.2](https://github.com/Ray-lea/Argus/releases/tag/v0.9.2) يدويًا وشغّله قبل التحديث إلى أحدث إصدار. للنسخة المثبّتة، أكمل تثبيت v0.9.2 وشغّل التطبيق مرة واحدة.
 
 احصل على أحدث إصدار من [GitHub Releases](https://github.com/Ray-lea/Argus/releases/latest) أو من [صفحة التنزيل الرسمية](https://argustask.com/en/download/).
 
@@ -147,7 +150,8 @@
 | --- | --- |
 | التبديل بين الصفحات | <kbd>Ctrl</kbd>+<kbd>1</kbd> … <kbd>Ctrl</kbd>+<kbd>9</kbd> |
 | الصفحة التالية / السابقة | <kbd>Ctrl</kbd>+<kbd>Tab</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Tab</kbd> |
-| البحث في الصفحة الحالية | <kbd>Ctrl</kbd>+<kbd>F</kbd> |
+| البحث | <kbd>Ctrl</kbd>+<kbd>F</kbd> أو <kbd>/</kbd> |
+| تشغيل مهمة جديدة | <kbd>Ctrl</kbd>+<kbd>N</kbd> (خارج وضع إدخال النص) |
 | إيقاف التحديث مؤقتًا | اضغط <kbd>Ctrl</kbd> مطولًا، وأفلته للاستئناف (في العمليات والأداء) |
 | فتح التفاصيل | <kbd>Enter</kbd> |
 | إنهاء المهمة | <kbd>Alt</kbd>+<kbd>E</kbd> أو <kbd>Delete</kbd> (ويتخطى <kbd>Shift</kbd>+<kbd>Delete</kbd> التأكيد) |
@@ -169,6 +173,7 @@
 | [البنية](../docs-en/architecture/README.md) | طبقات النظام وتدفق البيانات، والتقنيات، ومسؤوليات الوحدات |
 | [التصميم](../docs-en/design/README.md) | مبادئ التصميم، وحركة الرسوم البيانية، ومظهر النافذة ومواد الخلفية |
 | [المشكلات المعروفة](../docs-en/known-issues.md) | القيود المعروفة في الإصدار الحالي |
+| [ميزات خارج خارطة الطريق](../docs-en/not-planned.md) | طلبات راجعها الفريق وقرّر استبعادها من الخطة |
 | [سجل التغييرات](../changelog/ar-SA.md) | التغييرات التفصيلية في كل إصدار |
 
 <a id="community"></a>
@@ -208,9 +213,9 @@
 
 ## 🧭 خارطة الطريق
 
-انظر [سجل التغييرات](../changelog/ar-SA.md) للتغييرات التي صدرت، و[خارطة الطريق](../docs-en/roadmap.md) (بالإنجليزية) للأعمال المخطط لها. ومن الأولويات الحالية ما يأتي.
+يعرض [سجل التغييرات](../changelog/ar-SA.md) التغييرات المنشورة. راجع [خارطة الطريق](../docs-en/roadmap.md) و[الميزات المستبعدة من الخطة](../docs-en/not-planned.md) بالإنجليزية. يعمل الفريق حاليًا على أولويتين.
 
-- [ ] **توسيع مستشعرات العتاد**: مواصلة توسيع تغطية مستشعرات عتاد المستهلكين عبر مشغّل PawnIO الرسمي (انظر [تغطية العتاد](../docs-en/guide/hardware-data.md)، بالإنجليزية)
+- [ ] **توسيع دعم مستشعرات العتاد** عبر مشغّل PawnIO الرسمي ليشمل المزيد من أجهزة المستهلكين. راجع [العتاد المدعوم](../docs-en/guide/hardware-support/supported.md) بالإنجليزية.
 - [ ] **توسيع اختصارات لوحة المفاتيح**: التمييز بين مفاتيح التعديل اليسرى واليمنى، ودعم التركيبات المكوّنة من مفاتيح التعديل وحدها أو من مفتاحين غير تعديليين
 
 ## 🙏 شكر وتقدير

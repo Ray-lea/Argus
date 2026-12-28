@@ -79,15 +79,15 @@ Süreler, boşta çalışan bir bilgisayarda fare tıklamasından (soğuk başla
 
 <table>
 <tr>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-tr-dark.svg"><img src="../docs/images/features/processes-tr-light.svg" width="390" alt="İşlemler sayfası uygulamalar görünümünden işlem ağacına geçiyor; ardından code araması yalnızca Visual Studio Code ve alt işlemlerini bırakıyor"></picture><br><b>İşlemler</b>: uygulamaya, işlem ağacına, listeye veya dağılıma göre göz atın; arayın, sıralayın ve tüm ağacı sonlandırın. Birden fazla işlemi birlikte sonlandırın veya önceliklerini değiştirin, CPU çekirdeklerini seçin, tanıtıcıları, modülleri ve iş parçacıklarını inceleyin. Adın yanındaki işaretler 32 bit, imzasız ve yanıt vermeyen programları ve olası kaynak sızıntılarını gösterir.</td>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/performance-tr-dark.svg"><img src="../docs/images/features/performance-tr-light.svg" width="390" alt="Performans sayfası CPU kullanımını, hızını, sıcaklığını ve gücünü, her P çekirdeği ve E çekirdeği için ayrı grafikle gösteriyor"></picture><br><b>Performans</b>: çekirdek başına CPU yükü, hızı, sıcaklığı ve gücü, ağ trafiği ile bellek, disk (SMART) ve GPU ayrıntıları</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-tr-dark.svg"><img src="../docs/images/features/processes-tr-light.svg" width="390" alt="İşlemler sayfası uygulamalar görünümünden işlem ağacına geçiyor; ardından code araması yalnızca Visual Studio Code ve alt işlemlerini bırakıyor"></picture><br><b>İşlemler</b>: uygulamaya, işlem ağacına, listeye veya dağılıma göre göz atın. Arama alanlarını birleştirin, kullanıcı adına veya diğer sütunlara göre sıralayın ve tüm ağacı sonlandırın. Birden fazla işlemi birlikte sonlandırın veya önceliklerini değiştirin, CPU çekirdeklerini seçin, tanıtıcıları, modülleri ve iş parçacıklarını inceleyin. Adın yanındaki işaretler 32 bit, imzasız ve yanıt vermeyen programları ve olası kaynak sızıntılarını gösterir.</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/performance-tr-dark.svg"><img src="../docs/images/features/performance-tr-light.svg" width="390" alt="Performans sayfası CPU kullanımını, hızını, sıcaklığını ve gücünü, her P çekirdeği ve E çekirdeği için ayrı grafikle gösteriyor"></picture><br><b>Performans</b>: çekirdek başına CPU yükü, hızı, sıcaklığı ve gücü, ağ trafiği, NPU kullanımı ile bellek, disk (SMART) ve GPU ayrıntıları</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/history-tr-dark.svg"><img src="../docs/images/features/history-tr-light.svg" width="390" alt="Geçmiş sayfasında zaman aralığı listesinden 3 gün seçiliyor, ardından grafikteki iki dönem sırayla tıklanıyor ve her birindeki en yoğun işlemler aşağıda listeleniyor"></picture><br><b>Geçmiş</b>: bir zaman aralığı seçin ve grafikteki herhangi bir ana tıklayarak o andaki en yoğun işlemleri görün</td>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/files-tr-dark.svg"><img src="../docs/images/features/files-tr-light.svg" width="390" alt="Bir elektronik tablo pencereye bırakılıyor; açılan iletişim kutusu Excel ve Dosya Gezgini'ni dosyayı kullanıyor olarak listeliyor ve biri sonlandırılıyor"></picture><br><b>Dosya kilitleri</b>: bir dosyayı veya klasörü pencereye bırakarak onu kullanan işlemleri listeleyin</td>
 </tr>
 <tr>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/rules-tr-dark.svg"><img src="../docs/images/features/rules-tr-light.svg" width="390" alt="HandBrake'e sağ tıklanıyor, önceliği Düşük olarak ayarlanıyor ve ardından Verimlilik modu açılıyor"></picture><br><b>Sağ tık menüsü</b>: öncelik ayarlayın, Verimlilik modunu açın veya her başlangıçta uygulanan bir kural ekleyin</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/rules-tr-dark.svg"><img src="../docs/images/features/rules-tr-light.svg" width="390" alt="HandBrake'e sağ tıklanıyor, önceliği Düşük olarak ayarlanıyor ve ardından Verimlilik modu açılıyor"></picture><br><b>Sağ tık menüsü</b>: önceliği ayarlayın veya Verimlilik modunu açın. <a href="../docs-en/guide/settings/rules.md">İşlem kuralları</a> her başlangıçta CPU çekirdeklerini ve CPU, G/Ç ve bellek önceliklerini uygular</td>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/ports-tr-dark.svg"><img src="../docs/images/features/ports-tr-light.svg" width="390" alt="Bağlantılar sayfasında 8080 araması bu bağlantı noktasında dinleyen işlemi ve ona bağlı olan işlemi buluyor ve bağlantı kapatılıyor"></picture><br><b>Bağlantılar ve bağlantı noktaları</b>: bağlantı noktasına göre bağlantıları ve işlemlerini bulun ve kapatın</td>
 </tr>
 <tr>
@@ -98,14 +98,14 @@ Süreler, boşta çalışan bir bilgisayarda fare tıklamasından (soğuk başla
 <table>
 <tr>
 <td width="50%" valign="top"><b>Hizmetler ve başlangıç uygulamaları</b><br>Hizmetleri başlatın, durdurun ve silin, başlangıç türlerini değiştirin ve başlangıç uygulamalarını etkinleştirin, devre dışı bırakın veya silin. Başlangıç sayfası sistem dışı zamanlanmış görevleri içerir ve “Konum” sütununa göre filtrelemeyi destekler.</td>
-<td width="50%" valign="top"><b>Sistem tepsisi ve izleyiciler</b><br>Tepsi simgesi canlı CPU kullanımını gösterir; masaüstü ve görev çubuğu izleyicileri değerleri ekranda tutar. <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> pencereyi her zaman gösterir veya gizler.</td>
+<td width="50%" valign="top"><b>Sistem tepsisi ve izleyiciler</b><br>Tepsi simgesinde CPU, bellek, GPU, GPU belleği, disk etkinlik süresi veya NPU görüntülenebilir. Masaüstü izleyicisi kutucuk ve matris, görev çubuğu izleyicisi kompakt düzen sunar. <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> pencereyi her zaman gösterir veya gizler.</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><b>Görev Yöneticisi değiştirme</b><br><a href="../docs-en/architecture/task-manager.md">Windows Görev Yöneticisi'nin yerini alabilir</a> (İngilizce) ve <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd> ile açılabilir; yeni görevler çalıştırır ve Windows Gezgini'ni yeniden başlatır. Yeni görev çalıştır, “Şu kimlikle çalıştır” altında beş seçenek sunar.</td>
-<td width="50%" valign="top"><b>Görünüm ve diller</b><br>Sistem vurgu rengini ve açık veya koyu temayı izleyen Mica arka planı; 15 arayüz dili</td>
+<td width="50%" valign="top"><b>Görünüm ve diller</b><br>Mica arka planı sistemin vurgu rengini ve açık veya koyu temasını izler. 15 yerleşik dilin yanı sıra dosyadan <a href="../docs-en/guide/settings/language-plugins.md">dil eklentileri</a> yüklenebilir.</td>
 </tr>
 <tr>
-<td width="50%" valign="top"><b>Uygulama içi güncellemeler</b><br>Kararlı ve Beta kanalları, arka planda indirme ve uygulama içi sürüm notları</td>
+<td width="50%" valign="top"><b>Uygulama içi güncellemeler</b><br>Kararlı ve Beta kanalları, uygulama içi sürüm notları ve kaldığı yerden devam edebilen arka plan indirmeleri. Kaynak otomatik seçilebilir veya yalnızca resmî yansı kullanılabilir.</td>
 <td width="50%" valign="top"><b>İzinler ve gizlilik</b><br>Standart kullanıcılar tüm işlemleri görebilir; ayrıcalıklı hizmet ve yönetici olarak başlatma isteğe bağlıdır. Kullanım telemetrisi veya otomatik çökme raporu içermez (<a href="../PRIVACY.md#english">gizlilik politikası</a>, İngilizce)</td>
 </tr>
 </table>
@@ -115,6 +115,9 @@ Süreler, boşta çalışan bir bilgisayarda fare tıklamasından (soğuk başla
 <a id="download"></a>
 
 ## 📦 İndir
+
+> [!IMPORTANT]
+> v0.7.0 veya daha eski bir sürüm kullanıyorsanız en son sürüme geçmeden önce [v0.9.2](https://github.com/Ray-lea/Argus/releases/tag/v0.9.2) sürümünü elle indirip çalıştırın. Kurulu sürüm için v0.9.2 kurulumunu tamamlayıp uygulamayı bir kez başlatın.
 
 En son sürümü [GitHub Releases](https://github.com/Ray-lea/Argus/releases/latest) üzerinden veya [resmî indirme sayfasından](https://argustask.com/tr/download/) edinebilirsiniz.
 
@@ -145,7 +148,8 @@ Test edilmiş Windows sürümleri, özellik farkları ve izin gereksinimleri iç
 | --- | --- |
 | Sayfa değiştir | <kbd>Ctrl</kbd>+<kbd>1</kbd> … <kbd>Ctrl</kbd>+<kbd>9</kbd> |
 | Sonraki / önceki sayfa | <kbd>Ctrl</kbd>+<kbd>Tab</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Tab</kbd> |
-| Geçerli sayfada ara | <kbd>Ctrl</kbd>+<kbd>F</kbd> |
+| Ara | <kbd>Ctrl</kbd>+<kbd>F</kbd> veya <kbd>/</kbd> |
+| Yeni görev çalıştır | <kbd>Ctrl</kbd>+<kbd>N</kbd> (metin girerken kullanılamaz) |
 | Güncellemeleri geçici olarak duraklat | <kbd>Ctrl</kbd> tuşunu basılı tutun; sürdürmek için bırakın (İşlemler ve Performans) |
 | Ayrıntıları aç | <kbd>Enter</kbd> |
 | Görevi sonlandır | <kbd>Alt</kbd>+<kbd>E</kbd> veya <kbd>Delete</kbd> (<kbd>Shift</kbd>+<kbd>Delete</kbd> onayı atlar) |
@@ -167,6 +171,7 @@ Resmî belgeler İngilizce (`docs-en/`) ve Çince (`docs/`) olarak sunulmaktadı
 | [Mimari](../docs-en/architecture/README.md) | Sistem katmanları ve veri akışı, teknoloji yığını, modül sorumlulukları (İngilizce) |
 | [Tasarım](../docs-en/design/README.md) | Tasarım ilkeleri, grafik animasyonu, pencere görünümü ve malzemeler (İngilizce) |
 | [Bilinen sorunlar](../docs-en/known-issues.md) | Mevcut sürümün bilinen sınırlamaları (İngilizce) |
+| [Yol haritası dışındaki özellikler](../docs-en/not-planned.md) | Ekibin değerlendirip plana almadığı istekler (İngilizce) |
 | [Değişiklik günlüğü](../changelog/tr-TR.md) | Her sürümdeki ayrıntılı değişiklikler |
 
 <a id="community"></a>
@@ -202,9 +207,9 @@ Sorun bildirimleri ve çekme istekleri memnuniyetle karşılanır; lütfen önce
 
 ## 🧭 Yol haritası
 
-Yayımlanan değişiklikler için [değişiklik günlüğüne](../changelog/tr-TR.md) ve planlanan çalışmalar için [yol haritasına](../docs-en/roadmap.md) (İngilizce) bakın. Güncel öncelikler şunları içerir:
+Yayımlanan değişiklikler için [değişiklik günlüğüne](../changelog/tr-TR.md) bakın. [Yol haritası](../docs-en/roadmap.md) ve [plana alınmayan özellikler](../docs-en/not-planned.md) listesi İngilizcedir. Ekip şu anda iki konuya öncelik veriyor.
 
-- [ ] **Genişletilmiş donanım sensörleri**: resmî PawnIO sürücüsü aracılığıyla tüketici donanımı sensör kapsamını genişletmeye devam etmek (bkz. [donanım kapsamı](../docs-en/guide/hardware-data.md), İngilizce)
+- [ ] **Daha fazla donanım sensörü** — Resmî PawnIO sürücüsüyle tüketici cihazlarında sensör desteğini genişletmek. [Desteklenen donanım](../docs-en/guide/hardware-support/supported.md) listesi İngilizcedir.
 - [ ] **Genişletilmiş klavye kısayolları**: sol ve sağ değiştirici tuşları ayırt etmek ve yalnızca değiştirici tuşlardan veya iki normal tuştan oluşan bileşimleri desteklemek
 
 ## 🙏 Teşekkürler

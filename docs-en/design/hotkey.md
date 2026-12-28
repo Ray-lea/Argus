@@ -4,9 +4,9 @@ This page describes how the global shortcut is registered and recorded, along wi
 
 ## Recording and registration
 
-The Windows host calls `RegisterHotKey` on the main window to register the show/hide combination and receives notifications via `WM_HOTKEY`. The host and settings page share [Key and reserved combinations table](../../resources/hotkey-table.json) and [Validation test cases](../../src-gpui/tests/hotkey-cases.json).
+The Windows host registers the show/hide combination on the main window via `RegisterHotKey` and receives `WM_HOTKEY` notifications. The host and settings page share the [table of keys and reserved combinations](../../resources/hotkey-table.json), the parsing and rejection rules in `hotkey.rs` and the [validation cases](../../src-gpui/tests/hotkey-cases.json). Only the settings page prompts for confirmation.
 
-[`hotkey.rs`](../../src-gpui/src/hotkey.rs) translates primary keys from the shared table into Windows virtual-key codes and decides when to register or unregister; [`shell/hotkey.rs`](../../src-gpui/src/shell/hotkey.rs) registers them on the main window with `MOD_NOREPEAT`. When changing combinations, the new combination is registered first, and the old one is unregistered only after saving settings succeeds; if saving fails, the new registration is rolled back. At startup, the saved combination is restored from settings.
+[`hotkey.rs`](../../src-gpui/src/hotkey.rs) checks whether the combination is allowed, converts the table's primary key to a Windows virtual-key code and decides when to register or unregister. [`shell/hotkey.rs`](../../src-gpui/src/shell/hotkey.rs) registers it on the main window with `MOD_NOREPEAT`. Argus registers a new combination before saving the settings. It releases the old registration on success or rolls back the new one on failure. Startup restores the saved combination.
 
 The settings page passes GPUI key names, current-layout characters, and modifiers to [`Recording`](../../src-gpui/src/frontend/recorder.rs), which maps them to primary keys in the shared table. Left and right modifiers share flags. Modifiers are pressed before the primary key, and releasing the primary key commits the combination.
 

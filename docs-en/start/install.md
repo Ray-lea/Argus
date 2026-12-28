@@ -13,6 +13,9 @@ See [System compatibility](../guide/hardware-data.md#system-compatibility) for f
 
 ## Choosing a version
 
+> [!IMPORTANT]
+> On v0.7.0 or earlier, manually download and run [v0.9.2](https://github.com/Ray-lea/Argus/releases/tag/v0.9.2) before upgrading to the latest release, even if Argus offers a newer version. For an installed copy, complete the v0.9.2 installation and launch it once.
+
 Each release provides an installed version and a portable version, both available for x64 and ARM64:
 
 | Edition | Files | Highlights |
@@ -60,8 +63,8 @@ During a fresh install, if the chosen location is not on a local fixed drive or 
 The installed version upgrades through in-app updates:
 
 - Automatic checks run about 1 minute after startup and once per day thereafter; you can also check manually in **Settings → Updates**.
-- Two update channels are available: Stable and Beta. When the download source is set to **Automatic**, Argus tries GitHub, the official Argus mirror, and an acceleration proxy in order.
-- Both installers and release metadata are verified by cryptographic signature; packages that fail verification are not installed.
+- Choose Stable or Beta. **Automatic** prefers a recent successful source, either GitHub or the official mirror. It tries a proxy if both fail. **Official mirror only** limits requests to the mirror. The installed version can resume downloads.
+- Argus checks both signatures on installers and release notes separately. Installation requires valid Minisign and ML-DSA-65 signatures on the installer.
 
 See [Updates](../guide/settings/updates.md) for update settings and download sources. [Upgrading from older versions and data](../guide/settings/updates.md#upgrading-from-older-versions-and-data) explains which versions support direct upgrades and what data is preserved.
 
@@ -90,7 +93,7 @@ If the privileged service is installed, the uninstaller also asks whether to rem
 How to remove the portable version depends on which system components were turned on:
 
 - If the privileged service, running as administrator, Task Manager replacement, and starting at sign-in are all off, exit Argus and delete the executable.
-- If any of them is on, do not delete the executable or `C:\Program Files\Argus Privileged` directly. First click **Clean up system components** under **Settings → Permissions** or on the **About** page of the portable version and follow the prompts to restore Task Manager, uninstall the privileged service, and remove the administrator scheduled task and sign-in startup in one go (optionally also deleting application data), then exit and delete the executable.
+- If any of these features are on, keep the executable and `C:\Program Files\Argus Privileged` in place until cleanup finishes. In the portable version, click **Clean up system components** under **Settings → Permissions** or **About**. Follow the prompts to restore Task Manager, uninstall the privileged service, and remove the administrator scheduled task and sign-in startup entry. If app data is also deleted, Argus stops saving further settings changes for this session. Exit and delete the executable.
 - If you already deleted the executable after turning on Task Manager replacement, run `C:\Program Files\Argus Privileged\argus-taskmgr-recover.exe` to restore Windows Task Manager, or download the portable version again and clean up from Settings.
 
 **Clean up system components** covers the following:
@@ -108,6 +111,7 @@ Both the installed and portable versions store their data in the same folders:
 | --- | --- |
 | Settings and UI preferences | `%APPDATA%\dev.argus.taskmanager` |
 | History records | `%LOCALAPPDATA%\dev.argus.taskmanager\history` (changeable in Settings) |
+| Language plugins | `%LOCALAPPDATA%\dev.argus.taskmanager\plugins\language` |
 | Digital signature verification results | `%LOCALAPPDATA%\dev.argus.taskmanager\signatures.json` |
 | Diagnostic logs | `%LOCALAPPDATA%\dev.argus.taskmanager\logs\diagnostics` |
 

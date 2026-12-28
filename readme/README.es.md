@@ -79,15 +79,15 @@ Los tiempos son medianas en un equipo inactivo, desde el clic (en un arranque en
 
 <table>
 <tr>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-es-dark.svg"><img src="../docs/images/features/processes-es-light.svg" width="390" alt="La página Procesos pasa de la vista de aplicaciones al árbol de procesos; después, una búsqueda de code deja Visual Studio Code y sus procesos secundarios"></picture><br><b>Procesos</b>: vistas por aplicación, árbol de procesos, lista o distribución; buscar, ordenar y finalizar árboles completos. Permite finalizar varios procesos o cambiar su prioridad a la vez, elegir núcleos de CPU e inspeccionar identificadores, módulos e hilos. Junto al nombre se marcan los programas de 32 bits, sin firma o que no responden, y las posibles fugas de recursos.</td>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/performance-es-dark.svg"><img src="../docs/images/features/performance-es-light.svg" width="390" alt="La página Rendimiento muestra el uso, la velocidad, la temperatura y la potencia de la CPU, con un gráfico por cada núcleo P y E"></picture><br><b>Rendimiento</b>: carga por núcleo, velocidad, temperatura y potencia de la CPU, tráfico de red y detalles de memoria, discos (SMART) y GPU</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-es-dark.svg"><img src="../docs/images/features/processes-es-light.svg" width="390" alt="La página Procesos pasa de la vista de aplicaciones al árbol de procesos; después, una búsqueda de code deja Visual Studio Code y sus procesos secundarios"></picture><br><b>Procesos</b>: vistas por aplicación, árbol de procesos, lista o distribución. Permite combinar campos de búsqueda, ordenar por nombre de usuario u otras columnas y finalizar árboles completos. Permite finalizar varios procesos o cambiar su prioridad a la vez, elegir núcleos de CPU e inspeccionar identificadores, módulos e hilos. Junto al nombre se marcan los programas de 32 bits, sin firma o que no responden, y las posibles fugas de recursos.</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/performance-es-dark.svg"><img src="../docs/images/features/performance-es-light.svg" width="390" alt="La página Rendimiento muestra el uso, la velocidad, la temperatura y la potencia de la CPU, con un gráfico por cada núcleo P y E"></picture><br><b>Rendimiento</b>: carga por núcleo, velocidad, temperatura y potencia de la CPU, tráfico de red y detalles de memoria, discos (SMART) y GPU, además del uso de la NPU</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/history-es-dark.svg"><img src="../docs/images/features/history-es-light.svg" width="390" alt="En la página Historial se elige 3 días en la lista de intervalos y luego se hace clic en dos periodos del gráfico; debajo aparecen los procesos más ocupados de cada uno"></picture><br><b>Historial</b>: tras elegir un intervalo, al hacer clic en un momento del gráfico se muestran los procesos más ocupados</td>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/files-es-dark.svg"><img src="../docs/images/features/files-es-light.svg" width="390" alt="Al arrastrar una hoja de cálculo a la ventana, un cuadro de diálogo indica que la utilizan Excel y el Explorador de Windows, y se finaliza uno de ellos"></picture><br><b>Archivos en uso</b>: al arrastrar un archivo o carpeta a la ventana se muestran los procesos que lo utilizan</td>
 </tr>
 <tr>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/rules-es-dark.svg"><img src="../docs/images/features/rules-es-light.svg" width="390" alt="Se hace clic con el botón derecho en HandBrake, se establece la prioridad Baja y se activa el modo de eficiencia"></picture><br><b>Menú contextual</b>: establecer la prioridad, activar el modo de eficiencia o añadir una regla para cada inicio</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/rules-es-dark.svg"><img src="../docs/images/features/rules-es-light.svg" width="390" alt="Se hace clic con el botón derecho en HandBrake, se establece la prioridad Baja y se activa el modo de eficiencia"></picture><br><b>Menú contextual</b>: establecer la prioridad o activar el modo de eficiencia. Las <a href="../docs-en/guide/settings/rules.md">reglas de procesos</a> aplican los núcleos y las prioridades de CPU, I/O y memoria al inicio</td>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/ports-es-dark.svg"><img src="../docs/images/features/ports-es-light.svg" width="390" alt="Una búsqueda de 8080 en la página Conexiones encuentra el proceso que escucha en el puerto y el que está conectado a él, y se cierra la conexión"></picture><br><b>Conexiones y puertos</b>: buscar conexiones y sus procesos por puerto, y cerrarlas</td>
 </tr>
 <tr>
@@ -98,14 +98,14 @@ Los tiempos son medianas en un equipo inactivo, desde el clic (en un arranque en
 <table>
 <tr>
 <td width="50%" valign="top"><b>Servicios y aplicaciones de inicio</b><br>Iniciar, detener y eliminar servicios, cambiar su tipo de inicio, y activar, desactivar o eliminar aplicaciones de inicio. Inicio incluye tareas programadas que no son del sistema y permite filtrar por «Ubicación».</td>
-<td width="50%" valign="top"><b>Bandeja y monitores</b><br>El icono de la bandeja muestra el uso de CPU en tiempo real, y los monitores de escritorio y de la barra de tareas mantienen las lecturas a la vista; <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> muestra u oculta la ventana</td>
+<td width="50%" valign="top"><b>Bandeja y monitores</b><br>El icono de la bandeja puede mostrar CPU, memoria, GPU, memoria de GPU, tiempo de actividad del disco o NPU. El monitor de escritorio ofrece mosaicos y matriz, y el de la barra de tareas, un diseño compacto. <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> muestra u oculta la ventana</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><b>Sustitución del Administrador de tareas</b><br>Puede <a href="../docs-en/architecture/task-manager.md">sustituir el Administrador de tareas de Windows</a> —documentación en inglés— y abrirse con <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd>; ejecuta tareas nuevas y reinicia el Explorador de Windows. Ejecutar nueva tarea ofrece cinco opciones en «Ejecutar como».</td>
-<td width="50%" valign="top"><b>Aspecto e idiomas</b><br>Fondo Mica, color de énfasis y tema claro u oscuro según Windows; 15 idiomas de interfaz</td>
+<td width="50%" valign="top"><b>Aspecto e idiomas</b><br>Fondo Mica con el color de énfasis y el tema claro u oscuro de Windows. Hay 15 idiomas integrados y se pueden cargar <a href="../docs-en/guide/settings/language-plugins.md">complementos de idioma</a> desde archivos.</td>
 </tr>
 <tr>
-<td width="50%" valign="top"><b>Actualizaciones integradas</b><br>Canales Estable y Beta, descarga en segundo plano y notas de la versión en la aplicación</td>
+<td width="50%" valign="top"><b>Actualizaciones integradas</b><br>Canales Estable y Beta con notas de la versión. Las descargas en segundo plano se pueden reanudar y permiten elegir el origen automáticamente o usar solo el servidor oficial.</td>
 <td width="50%" valign="top"><b>Permisos y privacidad</b><br>Todos los procesos son visibles con una cuenta estándar; el servicio privilegiado y el inicio como administrador son opcionales. Sin telemetría de uso ni informes automáticos de errores (<a href="../PRIVACY.md#english">política de privacidad</a>, en inglés)</td>
 </tr>
 </table>
@@ -115,6 +115,9 @@ Los tiempos son medianas en un equipo inactivo, desde el clic (en un arranque en
 <a id="download"></a>
 
 ## 📦 Descarga
+
+> [!IMPORTANT]
+> Desde la v0.7.0 o una versión anterior, descargue y ejecute manualmente [v0.9.2](https://github.com/Ray-lea/Argus/releases/tag/v0.9.2) antes de actualizar a la última versión. Para la edición instalada, complete la instalación de la v0.9.2 e iníciela una vez.
 
 La última versión está disponible en [GitHub Releases](https://github.com/Ray-lea/Argus/releases/latest) o en la [página oficial de descargas](https://argustask.com/es/download/).
 
@@ -145,7 +148,8 @@ Las versiones de Windows verificadas, las diferencias entre funciones y los perm
 | --- | --- |
 | Cambiar de página | <kbd>Ctrl</kbd>+<kbd>1</kbd> … <kbd>Ctrl</kbd>+<kbd>9</kbd> |
 | Página siguiente / anterior | <kbd>Ctrl</kbd>+<kbd>Tab</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Tab</kbd> |
-| Buscar en la página actual | <kbd>Ctrl</kbd>+<kbd>F</kbd> |
+| Buscar | <kbd>Ctrl</kbd>+<kbd>F</kbd> o <kbd>/</kbd> |
+| Ejecutar nueva tarea | <kbd>Ctrl</kbd>+<kbd>N</kbd> (fuera de la entrada de texto) |
 | Pausar temporalmente las actualizaciones | Mantener <kbd>Ctrl</kbd>; soltar para reanudar, en Procesos y Rendimiento |
 | Abrir detalles | <kbd>Enter</kbd> |
 | Finalizar tarea | <kbd>Alt</kbd>+<kbd>E</kbd> o <kbd>Delete</kbd>; <kbd>Shift</kbd>+<kbd>Delete</kbd> omite la confirmación |
@@ -167,6 +171,7 @@ Las guías detalladas están en inglés. La [documentación en línea](https://a
 | [Arquitectura](../docs-en/architecture/README.md) | Capas del sistema, flujo de datos, tecnologías y responsabilidades de los módulos |
 | [Diseño](../docs-en/design/README.md) | Principios de diseño, animación de gráficos, aspecto y materiales de las ventanas |
 | [Problemas conocidos](../docs-en/known-issues.md) | Limitaciones de la versión actual |
+| [Funciones fuera de la hoja de ruta](../docs-en/not-planned.md) | Propuestas que el equipo ha evaluado y descartado |
 | [Registro de cambios](../changelog/es-ES.md) | Cambios detallados de cada versión |
 
 <a id="community"></a>
@@ -206,9 +211,9 @@ Se agradecen los informes de problemas y las solicitudes de cambios. Antes de co
 
 ## 🧭 Hoja de ruta
 
-Consulte el [registro de cambios](../changelog/es-ES.md) para conocer las novedades publicadas y la [hoja de ruta](../docs-en/roadmap.md) (en inglés) para conocer los planes. Estas son algunas de las tareas previstas.
+El [registro de cambios](../changelog/es-ES.md) recoge las novedades publicadas. La [hoja de ruta](../docs-en/roadmap.md) y la lista de [funciones descartadas](../docs-en/not-planned.md) están en inglés. El equipo trabaja en dos prioridades.
 
-- [ ] **Más sensores de hardware**: ampliar la cobertura de hardware de consumo mediante el controlador oficial PawnIO; consultar el [hardware compatible](../docs-en/guide/hardware-data.md), en inglés.
+- [ ] **Más sensores de hardware** — Ampliar la compatibilidad con equipos de consumo mediante el controlador oficial de PawnIO. Consulte el [hardware compatible](../docs-en/guide/hardware-support/supported.md) en inglés.
 - [ ] **Más combinaciones de teclas**: distinguir modificadores izquierdos y derechos, y admitir combinaciones compuestas solo por modificadores o por dos teclas normales.
 
 <a id="acknowledgements"></a>

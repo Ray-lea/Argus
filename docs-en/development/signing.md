@@ -17,11 +17,11 @@ Configure the following repository secrets and variables.
 | `EVSIGN_NETWORK` | Variable | Select `direct` or `cdn`. When unset, transient network failures cause a switch from direct to CDN. |
 | `EVSIGN_CLI_URL` | Variable | Optional alternative URL for the same verified client binary |
 
-Only the three signing steps receive the account credentials. The script invokes the client without a shell, registers secret masks with GitHub Actions and redacts its output. Update signing runs on a separate runner. Workflows triggered by external pull requests or comments have no access to these signing steps.
+Only the three signing steps receive the account credentials. The script invokes the client without a shell, registers secret masks with GitHub Actions and redacts its output. Update signing runs on a separate runner. [The workflow tests](../../scripts/tests/release-workflow.test.mjs) check that workflows triggered by external pull requests or comments have no access to repository secrets.
 
 ## Verification workflow
 
-Run **Code signing verification** on `main` for `all`, `x64` or `arm64`. The [workflow](../../.github/workflows/signing.yml) also builds both architectures for [releases](release.md#release) after tag validation and checks. Manual runs upload the portable executable, installer, SHA-256 checksums and a signature report for 14 days. Manual filenames include the short commit ID.
+[`signing.yml`](../../.github/workflows/signing.yml) handles [releases](release.md#release) and manual verification. After validating the tag, the release workflow builds both architectures in parallel with code checks. If checks fail, the signed executables stay out of update signing and publication. For manual verification, run **Code signing verification** on `main` for `all`, `x64`, or `arm64`. Manual artifacts are retained for 14 days and include a portable executable and installer named with the short commit ID, SHA-256 checksums, and a signature report.
 
 ### Signing order
 
@@ -44,10 +44,12 @@ After a silent install, the disposable runner installs the privileged service, e
 | `argus-taskmgr-launcher.exe` | `argus-launcher.exe`, `argus-taskmgr-launcher.exe` |
 | `argus-taskmgr-recover.exe` | `argus-taskmgr-recover.exe` |
 
+The Task Manager replacement uses the signed helpers from the first batch for the launcher, recovery program and temporary self-test executable `argus-taskmgr-probe.exe`. The UI copy `argus-taskmgr-ui.exe`, the portable executable and the temporary installer files `%TEMP%\argus-version.exe` and `%TEMP%\argus-installer.exe` all come from the same signed `argus.exe`. Keep these copies byte-for-byte identical and do not sign them again.
+
 The runner restores Task Manager, revokes administrator startup, removes the service and verifies silent uninstallation. Third-party components such as PawnIO and NSIS plug-ins retain their original signatures.
 
 ## Release and update signing
 
-The release workflow retrieves the signed pair for the current run, architecture and commit on a fresh runner. It verifies both Authenticode signatures before generating the installer and release notes signatures for the updater. A signing or verification failure stops publication.
+Windows uses Authenticode to identify the publisher. The updater requires both signatures to pass verification against the public keys in `resources/app.json` and to bind the target version. It does not pin the Authenticode subject or fingerprint, so rotating the cloud signing certificate leaves automatic updates working.
 
-Windows uses Authenticode to identify the publisher. The updater uses [its own keys](release.md#update-signing-keys) to verify the content and version with Minisign and, when configured, ML-DSA. Rotating the Windows certificate does not require an updater key change.
+On a fresh runner, the release workflow retrieves the signed installer and portable executable for the current run, architecture, and commit. It verifies both Authenticode signatures again. `argus-update-signer` generates `.sig` and `.pqsig` files for the final installer and release notes. The workflow verifies both update signatures and generates `SHA256SUMS.txt`. Any signing or verification failure stops publication. See [Update Signing Keys](release.md#update-signing-keys).
