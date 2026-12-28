@@ -21,6 +21,7 @@ import {
   heat,
   memory,
   noise,
+  npuLoad,
   percent,
   rate,
   sampleAt,
@@ -34,7 +35,7 @@ import type { MenuEntry } from "./Pages";
 import type { Row } from "./Processes";
 import { Button, Segments, useIsoLayoutEffect } from "./widgets";
 
-export type Category = "general" | "cpu" | "memory" | "io" | "network" | "gpu";
+export type Category = "general" | "cpu" | "memory" | "io" | "network" | "gpu" | "npu";
 /** "events": a count per second, in whole numbers (columns.rs `EventRate`). */
 type Format = "name" | "text" | "id" | "count" | "events" | "percent" | "memory" | "space" | "rate" | "duration" | "time" | "bool" | "power";
 export interface ColumnDef {
@@ -61,7 +62,7 @@ const col = (
   tint?: ColumnDef["heat"],
 ): ColumnDef => ({ key, category, format, width, aggregate, label, title, heat: tint });
 
-export const CATEGORIES: Category[] = ["general", "cpu", "memory", "io", "network", "gpu"];
+export const CATEGORIES: Category[] = ["general", "cpu", "memory", "io", "network", "gpu", "npu"];
 export const categoryLabel: Record<Category, string> = {
   general: "基本信息",
   cpu: "CPU",
@@ -69,6 +70,7 @@ export const categoryLabel: Record<Category, string> = {
   io: "磁盘与 I/O",
   network: "网络",
   gpu: "GPU",
+  npu: "NPU",
 };
 const categoryIcon: Record<Category, UiIcon> = {
   general: "processes",
@@ -77,12 +79,14 @@ const categoryIcon: Record<Category, UiIcon> = {
   io: "disk",
   network: "network",
   gpu: "gpu",
+  npu: "chip",
 };
 
 /** The name takes the room the others leave, never less than this. */
 export const NAME_MIN = 180;
 export const COLUMNS: ColumnDef[] = [
   col("name", "general", "name", 220, false, "名称", "应用名称或文件描述；次级文字显示可执行文件名。"),
+  col("userName", "general", "text", 148, false, "用户名", "运行此进程的 Windows 账户。"),
   col("imageName", "general", "text", 180, false, "映像名称", "可执行文件的名称。"),
   col("pid", "general", "id", 72, false, "PID", "进程 ID"),
   col("ppid", "general", "id", 82, false, "父进程 ID", "创建时记录的父进程 ID。"),
@@ -92,7 +96,7 @@ export const COLUMNS: ColumnDef[] = [
   col("version", "general", "text", 130, false, "文件版本", "可执行文件版本信息中的文件版本。"),
   col("signature", "general", "text", 180, false, "数字签名", "程序文件的签名者；未签名或签名未通过验证时标明。"),
   col("architecture", "general", "text", 110, false, "架构", "进程运行的处理器架构。"),
-  col("elevated", "general", "bool", 90, false, "已提升", "进程是否以管理员权限运行。"),
+  col("elevated", "general", "bool", 90, false, "已提升", "进程是否以管理员权限运行，对应任务管理器的“特权”列。"),
   col("commandLine", "general", "text", 360, false, "命令行", "启动进程时使用的完整命令行，包括参数。"),
   col("sessionId", "general", "id", 80, false, "会话 ID", "进程所属的 Windows 会话编号。"),
   col("createTime", "general", "time", 160, false, "启动时间", "进程创建时间，以本地时间显示。"),
@@ -108,6 +112,7 @@ export const COLUMNS: ColumnDef[] = [
   col("cpu", "cpu", "percent", 70, true, "CPU", "占全部处理器能力的百分比", "percent"),
   col("cpuKernel", "cpu", "percent", 90, true, "内核 CPU", "CPU 占用中的内核态部分。", "percent"),
   col("cpuUser", "cpu", "percent", 90, true, "用户 CPU", "CPU 占用中的用户态部分。", "percent"),
+  col("cores", "cpu", "text", 140, false, "CPU 核心", "进程可使用的核心，受 CPU 集或 CPU 相关性限制；没有限制时为全部核心。"),
   col("cpuTime", "cpu", "duration", 100, true, "CPU 时间", "累计用户态与内核态 CPU 时间。"),
   col("cpuUserTime", "cpu", "duration", 115, true, "用户 CPU 时间", "进程累计使用的用户态 CPU 时间。"),
   col("cpuKernelTime", "cpu", "duration", 115, true, "内核 CPU 时间", "进程累计使用的内核态 CPU 时间。"),
@@ -129,6 +134,7 @@ export const COLUMNS: ColumnDef[] = [
   col("hardFaults", "memory", "count", 110, true, "硬缺页次数", "累计硬缺页次数（需从磁盘读入页面）。"),
   col("hardFaultRate", "memory", "events", 130, true, "每秒硬缺页次数", "每秒硬缺页次数，持续偏高通常表示物理内存不足。"),
   col("memoryPriority", "memory", "text", 120, false, "内存优先级", "内存紧张时回收该进程内存页的先后，越低越先回收。"),
+  col("disk", "io", "rate", 104, true, "磁盘", "每秒磁盘读取和写入的字节数合计，不包含网络及其他设备 I/O", "rate"),
   col("diskRead", "io", "rate", 104, true, "磁盘读取", "每秒磁盘读取字节数，不包含网络及其他设备 I/O", "rate"),
   col("diskWrite", "io", "rate", 104, true, "磁盘写入", "每秒磁盘写入字节数，不包含网络及其他设备 I/O", "rate"),
   col("diskReadOps", "io", "events", 130, true, "每秒磁盘读取次数", "每秒向磁盘发出的读取请求数，不包含网络及其他设备 I/O。"),
@@ -157,6 +163,8 @@ export const COLUMNS: ColumnDef[] = [
   col("netLoopback", "network", "rate", 110, true, "本机回环", "进程与本机程序之间每秒收发的字节数，不经过网络适配器，也不计入网络列。", "rate"),
   col("gpu", "gpu", "percent", 70, true, "GPU", "进程在最忙的 GPU 引擎上占用的时间比例", "percent"),
   col("gpuEngine", "gpu", "text", 140, false, "GPU 引擎", "进程当前最忙的 GPU 引擎。"),
+  col("npu", "npu", "percent", 90, true, "NPU", "进程在最忙的 NPU 引擎上占用的时间比例", "percent"),
+  col("npuEngine", "npu", "text", 140, false, "NPU 引擎", "进程当前最忙的 NPU 引擎。"),
   col("gpuDedicated", "gpu", "memory", 130, true, "专用 GPU 内存", "进程当前的专用显存驻留量。", "memory"),
   col("gpuShared", "gpu", "memory", 130, true, "共享 GPU 内存", "进程当前的共享 GPU 内存驻留量。", "memory"),
 ];
@@ -433,6 +441,8 @@ export function cellOf(c: ColumnDef, row: Row, ctx: CellContext): Cell {
   let value: number | string | null;
   switch (c.key) {
     case "imageName": value = common((p) => p.exe); break;
+    case "userName": value = common((p) => p.user); break;
+    case "cores": value = instance(() => translate("全部核心")); break;
     case "pid": value = instance((p) => p.pid); break;
     case "ppid": value = instance((p) => p.ppid); break;
     case "path": value = common((p) => p.path); break;
@@ -495,6 +505,7 @@ export function cellOf(c: ColumnDef, row: Row, ctx: CellContext): Cell {
     case "pageFaultRate": value = total((p) => (p.suspended ? 0 : Math.round((p.cpu ?? 0) * 40 + 2))); break;
     case "hardFaults": value = total((p) => hardFaults(p, ctx.tick)); break;
     case "hardFaultRate": value = total((p) => hardFaultRate(p, ctx.tick)); break;
+    case "disk": value = v.read + v.write; break;
     case "diskRead": value = v.read; break;
     case "diskWrite": value = v.write; break;
     case "diskReadOps": value = v.read / (32 * 1024); break;
@@ -530,6 +541,9 @@ export function cellOf(c: ColumnDef, row: Row, ctx: CellContext): Cell {
     }
     case "gpu": value = v.gpu; break;
     case "gpuEngine": value = !heading && v.gpu >= 0.05 ? gpuEngine(row.pids) : null; break;
+    // The simulated video call is the only process using the NPU.
+    case "npu": value = row.pids.includes(16800) ? npuLoad(ctx.tick) : 0; break;
+    case "npuEngine": value = !heading && row.pids.includes(16800) ? "NPU 0 - Compute" : null; break;
     case "gpuDedicated": value = total(dedicated); break;
     case "gpuShared": value = total(sharedGpu); break;
     default: value = null;
