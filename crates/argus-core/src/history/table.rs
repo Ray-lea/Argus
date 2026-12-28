@@ -93,6 +93,8 @@ fn day_entry(dir: &Path, day: i64) -> Vec<DayEntry> {
     }]
 }
 
+const TABLE_LIMIT: usize = 500;
+
 pub fn table_sorted(
     dir: &Path,
     from: i64,
@@ -103,7 +105,21 @@ pub fn table_sorted(
 ) -> HistoryTable {
     let keys = [TrendKey::of(trend_key)];
     let q = TableQuery::new(from, to, &keys, trend_points);
-    read_tables(dir, q, sort, 500).swap_remove(0)
+    read_tables(dir, q, sort, TABLE_LIMIT).swap_remove(0)
+}
+
+/// Recorded processes matching an executable name, ranked before the table
+/// limit. Like `table_sorted` with no trend points when no name is given.
+pub fn ranked_processes(
+    dir: &Path,
+    from: i64,
+    to: i64,
+    sort: TableSort,
+    name: Option<&str>,
+) -> HistoryTable {
+    let mut q = TableQuery::new(from, to, &[TrendKey::Cpu], 0);
+    q.name = name.filter(|s| !s.is_empty()).map(str::to_lowercase);
+    read_tables(dir, q, sort, TABLE_LIMIT).swap_remove(0)
 }
 
 /// The instances of one process ID, however little they used and however many
@@ -249,6 +265,34 @@ fn read_tables(
 mod tests {
     use super::*;
     use crate::history::tests::{proc, snapshot, temp_dir};
+
+    #[test]
+    fn unrelated_instances_do_not_exhaust_a_filtered_table() {
+        let dir = temp_dir("name-high-churn");
+        let base = 20_737 * DAY_MS;
+        let mut rec = HistoryRecorder::new(dir.clone());
+        rec.configure(Recording {
+            processes: 0,
+            ..Default::default()
+        });
+        // More than MAX_INSTANCES across four days, which also exercises
+        // the parallel reader. Only one instance matches the query.
+        for day in 0..4 {
+            for frame in 0..41 {
+                let offset = (day * 41 + frame) * 400;
+                let mut rows: Vec<_> = (0..400)
+                    .map(|p| proc((1000 + p + offset) as u32, "busy.exe", 0.1, 4096))
+                    .collect();
+                rows.push(proc(7, "quiet.exe", 0., 1024));
+                rec.record(&snapshot(base + day * DAY_MS + frame * 5000, 1., rows));
+            }
+        }
+        drop(rec);
+        let quiet = ranked_processes(&dir, base, base + 4 * DAY_MS, TableSort::Cpu, Some("QUIET"));
+        fs::remove_dir_all(dir).unwrap();
+        assert_eq!(quiet.processes.len(), 1);
+        assert_eq!(quiet.processes[0].pid, 7);
+    }
 
     #[test]
     fn npu_history_preserves_gpu_usage_without_per_gpu_channels() {

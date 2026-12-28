@@ -93,7 +93,9 @@ pub use index::{Gap, index_memory, release_indexes_before, sweep_index_cache};
 pub use reading::{FrameProcess, HistoryFrame, ProgramCount, frame, range};
 pub use recorder::{HistoryRecorder, recent_memory, recent_size};
 pub use series::{Column, HistorySeries, SERIES_BUCKETS_MS, plot_series, series};
-pub use table::{HistoryTable, TableProcess, TableSort, table, table_sorted, tables_of_pid};
+pub use table::{
+    HistoryTable, TableProcess, TableSort, ranked_processes, table, table_sorted, tables_of_pid,
+};
 pub use usage::{Breakdown, HistoryEstimate, HistoryUsage, usage, usage_with};
 
 // The parts share their items with one another and with the modules above

@@ -11,7 +11,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-pub const PROTOCOL: u32 = 3;
+pub const PROTOCOL: u32 = 4;
 /// The longest request the instance reads.
 pub const MAX_REQUEST: usize = 64 * 1024;
 /// The longest reply the bridge reads.
@@ -66,6 +66,7 @@ pub enum Query {
         to: i64,
         sort: HistorySort,
         limit: usize,
+        name: Option<String>,
     },
     /// One process over time, whatever its rank.
     ProcessHistory {
@@ -78,6 +79,7 @@ pub enum Query {
     HistoryMoment {
         at: i64,
         limit: usize,
+        pid: Option<u32>,
     },
     Services {
         /// `running` or `stopped`; every state without it.

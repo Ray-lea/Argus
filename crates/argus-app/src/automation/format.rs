@@ -28,13 +28,22 @@ pub fn kibps(bytes_per_second: f64) -> f64 {
 /// Unix milliseconds as an ISO 8601 local time with its UTC offset (seconds
 /// east of UTC), to the second: `2026-12-04T14:32:05+08:00`.
 pub fn iso(ms: i64, offset: i32) -> String {
+    iso_time(ms, offset, "")
+}
+
+/// Two instances can share a PID and the same whole second of creation.
+pub fn iso_millis(ms: i64, offset: i32) -> String {
+    iso_time(ms, offset, &format!(".{:03}", ms.rem_euclid(1000)))
+}
+
+fn iso_time(ms: i64, offset: i32, fraction: &str) -> String {
     let seconds = ms.div_euclid(1000) + i64::from(offset);
     let (year, month, day) = civil(seconds.div_euclid(86_400));
     let time = seconds.rem_euclid(86_400);
     let sign = if offset < 0 { '-' } else { '+' };
     let offset = offset.unsigned_abs();
     format!(
-        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}{sign}{:02}:{:02}",
+        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}{fraction}{sign}{:02}:{:02}",
         time / 3600,
         time % 3600 / 60,
         time % 60,

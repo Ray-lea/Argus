@@ -728,7 +728,11 @@ fn what_is_not_there_yet_is_refused_as_unavailable() {
             to: NOW,
             limit: 5,
         },
-        Query::HistoryMoment { at: NOW, limit: 5 },
+        Query::HistoryMoment {
+            at: NOW,
+            limit: 5,
+            pid: None,
+        },
     ] {
         assert_eq!(ask(&fake, query).unwrap_err().0, Refusal::Unavailable);
     }
@@ -985,6 +989,7 @@ fn historical_memory_ranking_selects_before_the_500_row_limit() {
         from,
         to: NOW,
         sort: HistorySort::Memory,
+        name: None,
         limit: 1,
     };
     let result = recorded_answer("rank", query, |rec| {
@@ -1006,6 +1011,95 @@ fn historical_memory_ranking_selects_before_the_500_row_limit() {
     assert_eq!(result["listed"], 500);
     assert_eq!(result["processes"][0]["pid"], 501);
     assert_eq!(result["processes"][0]["memoryPeakMiB"], 800.);
+}
+
+#[test]
+fn history_filters_find_a_quiet_process_before_both_limits() {
+    use crate::automation::tools::query;
+
+    let record = |rec: &mut history::HistoryRecorder| {
+        rec.configure(history::Recording {
+            processes: 0,
+            ..Default::default()
+        });
+        let mut sample = Snapshot {
+            timestamp: NOW,
+            processes: (1..=500)
+                .map(|pid| row(pid, 0, "busy.exe", 0.1, 4))
+                .collect(),
+            ..Default::default()
+        };
+        sample.processes.push(row(501, 0, "Tichý.exe", 0., 1));
+        sample
+            .processes
+            .push(row(502, 0, "tichý-helper.exe", 0., 2));
+        sample.system.cpu = 50.;
+        rec.record(&sample);
+        rec.stop(false);
+    };
+    let call = |tool, args| query(tool, &args, NOW + 5000, &|_| 0).unwrap();
+    let list = call(
+        "get_history_processes",
+        json!({"nameContains": "ICHÝ", "sortBy": "memory", "limit": 1}),
+    );
+    let result = recorded_answer("find-name", list, record);
+    assert_eq!(result["listed"], 2);
+    assert_eq!(result["processes"].as_array().unwrap().len(), 1);
+    assert_eq!(result["processes"][0]["pid"], 502);
+
+    let moment = |pid| {
+        call(
+            "get_history_moment",
+            json!({"at": "now", "pid": pid, "limit": 1}),
+        )
+    };
+    let found = recorded_answer("find-pid", moment(502), record);
+    assert_eq!(found["processes"][0]["pid"], 502);
+    let absent = recorded_answer("missing-pid", moment(503), record);
+    assert_eq!(absent["processes"], json!([]));
+    assert_eq!(absent["system"]["cpu"], 50.);
+    assert_eq!(absent["system"], found["system"]);
+}
+
+#[test]
+fn filtered_history_distinguishes_a_pid_reused_in_the_same_second() {
+    let record = |rec: &mut history::HistoryRecorder| {
+        for offset in [0, 1000] {
+            let mut process = row(42, 0, "worker.exe", 20., 1);
+            process.create_time = ProcessBirthMs(NOW + offset / 2);
+            rec.record(&Snapshot {
+                timestamp: NOW + offset,
+                processes: vec![process],
+                ..Default::default()
+            });
+        }
+        rec.stop(false);
+    };
+    let frame = Query::HistoryMoment {
+        at: NOW,
+        limit: 5,
+        pid: Some(42),
+    };
+    let range = Query::HistoryProcesses {
+        from: NOW,
+        to: NOW + 5000,
+        limit: 5,
+        sort: HistorySort::Cpu,
+        name: Some("worker".into()),
+    };
+    for (tag, query) in [("reused-frame", frame), ("reused-range", range)] {
+        let result = recorded_answer(tag, query, record);
+        let instances = result["processes"].as_array().unwrap();
+        let mut starts: Vec<_> = instances
+            .iter()
+            .map(|p| {
+                crate::automation::format::parse_time(p["startedAt"].as_str().unwrap(), NOW, |_| 0)
+                    .unwrap()
+            })
+            .collect();
+        starts.sort_unstable();
+        assert_eq!(starts, [NOW, NOW + 500]);
+    }
 }
 
 fn follow(pid: u32, metrics: &[ProcessMetric], from: i64, points: usize) -> Query {
@@ -1180,15 +1274,23 @@ fn an_empty_history_folder_answers_with_nothing_recorded() {
             from: NOW - 3_600_000,
             to: NOW,
             sort: HistorySort::Cpu,
+            name: None,
             limit: 5,
         },
     )
     .unwrap();
     assert_eq!(processes["processes"], serde_json::json!([]));
     assert_eq!(
-        ask(&fake, Query::HistoryMoment { at: NOW, limit: 5 })
-            .unwrap_err()
-            .0,
+        ask(
+            &fake,
+            Query::HistoryMoment {
+                at: NOW,
+                limit: 5,
+                pid: None
+            }
+        )
+        .unwrap_err()
+        .0,
         Refusal::Unavailable
     );
     let _ = std::fs::remove_dir_all(dir);
@@ -1256,12 +1358,14 @@ fn fuzz_automation_messages() {
         request(Query::HistoryEvents { from, to, limit: 5 }),
         request(Query::HistoryMoment {
             at: from + 200_000,
+            pid: None,
             limit: 5,
         }),
         request(Query::HistoryProcesses {
             from,
             to,
             sort: HistorySort::CpuPeak,
+            name: None,
             limit: 5,
         }),
         request(Query::HistorySeries {
