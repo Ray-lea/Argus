@@ -106,8 +106,9 @@ Zen 4／Zen 5 的供电电压取自 SVI3 遥测字段。存在禁用核心的型
 | Intel Core Ultra 100、200 系列 | DDR5、LPDDR5 |
 | AMD Ryzen 1000 至 5000 系列 | DDR4 |
 | AMD Ryzen 6000 至 9000 系列、Ryzen AI 300 系列 | DDR5 |
+| AMD Ryzen 7 6800HS、Ryzen AI 9 HX 370 同型号的控制器 | LPDDR5 |
 
-第 10 代 Core 中的 Ice Lake、Intel HEDT 与服务器平台、Threadripper 3000 及之后的型号，以及 AMD 平台的 LPDDR 内存尚未适配。寄存器布局与依据见[内存控制器](../../architecture/core/hardware.md#内存控制器)。
+第 10 代 Core 中的 Ice Lake、Intel HEDT 与服务器平台、Threadripper 3000 及之后的型号，以及表外的 AMD LPDDR 组合尚未适配。寄存器布局与依据见[内存控制器](../../architecture/core/hardware.md#内存控制器)。
 
 内存温度支持装有温度传感器的 DDR4 与 DDR5 内存条，不含板载内存。Intel 服务器与 HEDT 平台不提供内存温度，原因见[内存条参数](../hardware-data.md#内存条参数)。
 
