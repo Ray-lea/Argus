@@ -18,7 +18,7 @@
 //! keep its unit, and a figure wider than the column is set smaller. All of
 //! it follows the widest value a reading may take, so that the column
 //! keeps its height as the values change. A value lies at the right of
-//! its format's width, centred in the column. A
+//! its recent width, centred in the column. A
 //! taskbar narrower than 32 px (at 100 %) shows nothing.
 use super::{
     Cell, Fonts, Group, Layout, Lit, Look, Mark, Paint, Pill, Reserve, Run, Shade, Shape, Spot,
@@ -30,7 +30,7 @@ use std::time::Instant;
 /// Lays out `groups` in `look` down a vertical taskbar `width` pixels wide
 /// at `scale`, its sizes following the width as a horizontal taskbar's
 /// follow its height (`size_scale`); labels, capsules and figures keep
-/// recent excess width in `reserve` when given one. Only the readings that
+/// recent widths in `reserve` when given one. Only the readings that
 /// fit in `room` pixels down the taskbar show, the first ones. Nothing to
 /// show, or a taskbar too narrow, leaves the layout empty (no width).
 pub fn lay_out_column(
@@ -1131,7 +1131,7 @@ mod tests {
     }
 
     #[test]
-    fn the_right_edge_is_fixed_before_and_after_the_reserve_expires() {
+    fn the_right_edge_tracks_the_recent_maximum_in_a_vertical_column() {
         let mut reserve = Reserve::default();
         let start = Instant::now();
         let mut lay = |cpu: &str, seconds: u64| {
@@ -1144,11 +1144,11 @@ mod tests {
                 Some((&mut reserve, start + Duration::from_secs(seconds))),
             )
         };
-        // Centre the 31 px slot for "100%" from the start.
-        assert_eq!(right(run(&lay("7%", 0), "%")), (48 + 31) / 2);
+        // The 14 px slot expands to 31 px, then shrinks after a minute.
+        assert_eq!(right(run(&lay("7%", 0), "%")), (48 + 14) / 2);
         assert_eq!(right(run(&lay("100%", 5), "%")), (48 + 31) / 2);
         assert_eq!(right(run(&lay("7%", 30), "%")), (48 + 31) / 2);
-        assert_eq!(right(run(&lay("7%", 66), "%")), (48 + 31) / 2);
+        assert_eq!(right(run(&lay("7%", 66), "%")), (48 + 14) / 2);
     }
 
     #[test]

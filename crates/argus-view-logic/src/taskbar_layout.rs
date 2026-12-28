@@ -2,7 +2,7 @@
 //! (`TaskbarStyle`):
 //!
 //! - labels: short readings in columns of two rows (one on a taskbar too low
-//!   for two), each value following its name;
+//!   for two), with names on the left and values aligned to the right;
 //! - graphs: the same two rows, each reading over its recent curve, faint
 //!   enough to read through;
 //! - curves: a tile per reading, its name and value over its recent curve in
@@ -11,9 +11,9 @@
 //!   device's colour before its name and value;
 //! - figures: a small name over a large figure.
 //!
-//! Both the taskbar and its previews reserve each format's width from
-//! the first sample (`Cell::widest`). The live taskbar also remembers
-//! unusually wide values for a minute (`Reserve`). The sizes follow the
+//! The live taskbar keeps the widest reading seen in the last minute
+//! (`Reserve`). Curve tiles and static previews use the sample for the
+//! selected format (`Cell::widest`). The sizes follow the
 //! taskbar's height (`size_scale`).
 //! Curves, capsules and figures need two rows of text; a lower taskbar
 //! shows labels.
@@ -813,42 +813,6 @@ fn figure(
     });
 }
 
-/// Lays out a value from `left`: its figure `size` pixels high, then its
-/// unit `unit` pixels high and quieter.
-#[allow(clippy::too_many_arguments)]
-fn figure_from(
-    runs: &mut Vec<Run>,
-    fonts: &impl Fonts,
-    cell: &Cell,
-    left: i32,
-    baseline: i32,
-    size: i32,
-    unit: i32,
-    paint: Paint,
-) {
-    let (figure, rest) = split(&cell.value);
-    runs.push(Run {
-        text: figure.into(),
-        x: left,
-        baseline,
-        size,
-        value: true,
-        paint,
-        shade: cell.value_shade(),
-    });
-    if !rest.is_empty() {
-        runs.push(Run {
-            text: rest.into(),
-            x: left + fonts.width(figure, size, true),
-            baseline,
-            size: unit,
-            value: true,
-            paint,
-            shade: Shade::Unit,
-        });
-    }
-}
-
 pub(super) fn label_paint(look: Look, tone: Tone) -> (Paint, Shade) {
     match look.label_color_mode {
         ColorMode::Monochrome => (Paint::Monochrome, Shade::Full),
@@ -884,7 +848,7 @@ pub(super) fn curve_paint(group: &Group) -> Paint {
         .unwrap_or(Paint::Tone(group.tone))
 }
 
-/// Width history for values that exceed their format's normal range.
+/// Recent widths of each reading, measured in device pixels.
 #[derive(Default)]
 pub struct Reserve {
     font: i32,
@@ -921,24 +885,23 @@ impl Reserve {
     }
 }
 
-/// Always keep at least the format's width, including after the last
-/// wide sample expires. Longer readings must still fit in full.
+/// Grow immediately and release unused space after a minute. Previews
+/// have no sample history and must also fit the format's width sample.
 fn held(
     reserve: &mut Option<(&mut Reserve, Instant)>,
     key: String,
     width: i32,
     widest: i32,
 ) -> i32 {
-    let room = width.max(widest);
     match reserve.as_mut() {
-        Some((reserve, now)) => reserve.room(key, room, *now),
-        None => room,
+        Some((reserve, now)) => reserve.room(key, width, *now),
+        None => width.max(widest),
     }
 }
 
 /// Lays out `groups` in `look` in a window `height` pixels high at
 /// `scale`, its sizes following the height (`size_scale`). Labels, capsules
-/// and figures also keep recent excess width in `reserve` when given one.
+/// and figures use the recent peak width in `reserve` when given one.
 pub fn lay_out(
     groups: &[Group],
     height: i32,
@@ -1275,7 +1238,7 @@ impl Mark {
     }
 }
 
-/// Keep the label next to the number. Measure the suffix separately so
+/// Keep the unit next to the number. Measure the suffix separately so
 /// a font's word space does not become part of every column's padding.
 struct LabelValue<'a> {
     number: &'a str,
@@ -1368,8 +1331,7 @@ fn labels(
         ((font as f32 * 4. / 3.).round() as i32).min((height - margin).max(font) / rows as i32);
     // The capitals' middle on the row's middle.
     let baseline = ((line as f32 + fonts.cap(font)) / 2.).round() as i32;
-    // Shorter values already leave the unused part of their column
-    // before the next label. Only add a separator for the widest case.
+    // Leave a separator after the right-aligned units.
     let pad = px(look.spacing(2., 1.));
     let inner = px(look.spacing(2., 1.));
     let gap = px(look.spacing(3., 1.)).max(1);
@@ -1432,8 +1394,7 @@ fn labels(
         }
         // A lone cell sits in the middle of the column's height.
         let top = (height - column.len() as i32 * line) / 2;
-        for (row, (((cell, place), tag), name)) in column.iter().zip(&tags).zip(&names).enumerate()
-        {
+        for (row, ((cell, place), tag)) in column.iter().zip(&tags).enumerate() {
             let group = &groups[*place];
             let line_top = top + row as i32 * line;
             // Under the pointer, the row's line lights up across the
@@ -1465,10 +1426,8 @@ fn labels(
                 });
             }
             let paint = value_paint(cell, group.tone, look);
-            // Keep each name and its value together. A shorter value leaves
-            // room before the next column, never inside the reading.
-            let left = x + if tag.is_empty() { 0 } else { name + inner };
             let value = &values[row].0;
+            let left = x + width - value.width;
             layout.runs.push(Run {
                 text: value.number.to_owned(),
                 x: left,
@@ -1622,9 +1581,8 @@ fn curves(
 }
 
 /// Capsules: a rounded capsule per reading, side by side: a dot in its
-/// device's colour, its name and its value right after it; a pair of rates
-/// share one, each right after its arrow. The
-/// layout's width.
+/// device's colour, its name and a right-aligned value. Two rates
+/// share one capsule with a separate slot for each direction.
 fn capsules(
     layout: &mut Layout,
     ends: &mut Ends,
@@ -1678,9 +1636,8 @@ fn capsules(
                     shade: tag_shade,
                 });
                 x += fonts.width(cell.tag(), name_size, false) + inner;
-                // The value right after its name, as rates follow their
-                // arrows: room held for a wider one lies after it.
-                figure_from(
+                x += room(cell.kept("capsules"), cell);
+                figure(
                     &mut layout.runs,
                     fonts,
                     cell,
@@ -1690,7 +1647,6 @@ fn capsules(
                     unit,
                     value_paint(cell, group.tone, look),
                 );
-                x += room(cell.kept("capsules"), cell);
                 Some((centre, dot as f32 / 2.))
             }
             cells => {
@@ -1709,9 +1665,8 @@ fn capsules(
                         shade: lbl_shade,
                     });
                     x += fonts.width(&cell.label, name_size, true) + inner;
-                    // The rate right after its arrow; room for a wider one
-                    // follows it, so the next arrow keeps its place.
-                    figure_from(
+                    x += room(cell.kept("capsules"), cell);
+                    figure(
                         &mut layout.runs,
                         fonts,
                         cell,
@@ -1721,7 +1676,6 @@ fn capsules(
                         unit,
                         value_paint(cell, group.tone, look),
                     );
-                    x += room(cell.kept("capsules"), cell);
                 }
                 None
             }
@@ -1739,10 +1693,7 @@ fn capsules(
     if layout.pills.is_empty() { 0 } else { x + pad }
 }
 
-/// Figures: a small name over a large figure, both
-/// from the column's left edge; a pair of rates in two rows. Each column
-/// keeps the room of its format, as capsules do. The layout's
-/// width.
+/// Figures: a small name above a right-aligned figure, or two rows of rates.
 fn figures(
     layout: &mut Layout,
     ends: &mut Ends,
@@ -1788,13 +1739,11 @@ fn figures(
                     paint: tag_paint,
                     shade: tag_shade,
                 });
-                // The figure starts under its name: room left over for a
-                // wider value lies after it, not between the columns' text.
-                figure_from(
+                figure(
                     &mut layout.runs,
                     fonts,
                     cell,
-                    x,
+                    x + width,
                     middle + px(14.),
                     large,
                     unit,
@@ -2481,15 +2430,15 @@ mod tests {
         assert!(layout.tiles.is_empty());
         // Two rows of 20 px in the middle of 48, the capitals centred.
         let shown = values(&layout.runs);
-        assert_eq!((shown[0].x, shown[0].baseline), (2 + 30 + 2, 4 + 15));
-        assert_eq!((shown[1].x, shown[1].baseline), (2 + 30 + 2, 24 + 15));
+        assert_eq!((shown[0].x, shown[0].baseline), (2 + 30 + 2 + 20, 4 + 15));
+        assert_eq!((shown[1].x, shown[1].baseline), (2 + 30 + 2 + 10, 24 + 15));
         // The same readings with other values keep the size.
         let busier = vec![single("CPU", "100%"), single("MEM", "99%")];
         assert_eq!(
             lay_out(&busier, 48, 1., look(Style::Labels), &Even, None).width,
             layout.width
         );
-        // A newly started taskbar uses the same widths as the preview.
+        // The live column needs only the width of "45%".
         let mut reserve = super::Reserve::default();
         let held = lay_out(
             &groups,
@@ -2499,7 +2448,7 @@ mod tests {
             &Even,
             Some((&mut reserve, std::time::Instant::now())),
         );
-        assert_eq!(held.width, layout.width);
+        assert_eq!(held.width, layout.width - 10);
         // A taskbar too low for two rows sets them side by side, everything
         // smaller: 13 px text, padding 2, gap 2, 3 between columns.
         let low = lay_out(&groups, 30, 1., look(Style::Labels), &Even, None);
@@ -2837,10 +2786,10 @@ mod tests {
             (figure.text.as_str(), figure.size, figure.baseline),
             ("41", 20, 24 + 14)
         );
-        // The figure starts under its name.
-        assert_eq!(figure.x, name.x);
+        // The figure ends at the right edge of the column.
+        assert_eq!(figure.x, name.x + 10);
         assert_eq!(layout.width, 5 + 40 + 5);
-        // Both columns keep room for three digits from the first sample.
+        // Each column fits both its name and its current reading.
         let mut reserve = super::Reserve::default();
         let now = std::time::Instant::now();
         let held = lay_out(
@@ -2851,7 +2800,7 @@ mod tests {
             &Even,
             Some((&mut reserve, now)),
         );
-        assert_eq!(held.width, 5 + 40 + 3 + 40 + 5);
+        assert_eq!(held.width, 5 + 30 + 3 + 30 + 5);
         // A taskbar too low for two rows shows labels instead.
         let low = lay_out(
             &[single("CPU", "41%")],
@@ -2985,7 +2934,7 @@ mod tests {
         assert_eq!(layout.pills[0].dot, Some(([13., 24.], 3.)));
         assert_eq!(layout.pills[0].paint, Paint::Tone(Tone::Cpu));
         let (name, value) = (&layout.runs[0], values(&layout.runs)[0]);
-        assert_eq!(value.x, name.x + 30 + 4);
+        assert_eq!(value.x, name.x + 30 + 4 + 20);
         // Rates share one: each arrow 10 and 4 before the widest
         // "999.9 MB/s" 100, 3 between them.
         assert_eq!(
@@ -3050,6 +2999,62 @@ mod tests {
     }
 
     #[test]
+    fn rate_units_keep_their_right_edges_while_the_peak_is_held() {
+        use super::Reserve;
+        use std::time::{Duration, Instant};
+        let start = Instant::now();
+        let edges = |layout: &Layout| {
+            let mut edges = layout
+                .runs
+                .iter()
+                .filter(|run| run.value && run.text.ends_with("/s"))
+                .map(|run| (run.x + Even.width(&run.text, run.size, true), run.baseline))
+                .collect::<Vec<_>>();
+            edges.sort_unstable();
+            edges
+        };
+        for style in [
+            Style::Labels,
+            Style::Graphs,
+            Style::Capsules,
+            Style::Figures,
+            Style::Curves,
+        ] {
+            for scale in [1., 1.25, 1.5] {
+                for compact_layout in [false, true] {
+                    let mut reserve = Reserve::default();
+                    let mut at = |text, seconds| {
+                        lay_out(
+                            &[rates(text, "1 KB/s")],
+                            (48. * scale) as i32,
+                            scale,
+                            Look {
+                                compact_layout,
+                                rows: 2,
+                                ..look(style)
+                            },
+                            &Even,
+                            Some((&mut reserve, start + Duration::from_secs(seconds))),
+                        )
+                    };
+                    let peak = at("999.9 MB/s", 0);
+                    let held = at("0 KB/s", 60);
+                    let narrow = at("0 KB/s", 61);
+                    let right = edges(&peak);
+                    assert_eq!(right.len(), 2, "{style:?}");
+                    assert_eq!(right, edges(&held), "{style:?}");
+                    if style != Style::Capsules {
+                        assert_eq!(right[0].0, right[1].0, "{style:?}");
+                    }
+                    if style != Style::Curves {
+                        assert!(narrow.width < peak.width, "{style:?}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
     fn changing_density_never_reuses_the_other_unit_gap() {
         use super::Reserve;
         use std::time::{Duration, Instant};
@@ -3075,17 +3080,20 @@ mod tests {
             };
             let now = start + Duration::from_secs(seconds);
             let live = lay_out(&groups, 48, 1., look, &Even, Some((&mut reserve, now)));
-            let fresh = lay_out(&groups, 48, 1., look, &Even, None);
-            assert_eq!(live.width, fresh.width);
             let (inner, spacing, margins) = if compact_layout { (1, 0, 3) } else { (2, 1, 7) };
-            let power_slot = 30 + inner + 30 + spacing + 10;
-            let rate_slot = 10 + inner + 50 + spacing + 40;
+            let power_slot = 30 + inner + watts.replace(' ', "").len() as i32 * 10 + spacing;
+            let rate_chars = if seconds == 2 {
+                8
+            } else {
+                rate.replace(' ', "").len() as i32
+            };
+            let rate_slot = 10 + inner + rate_chars * 10 + spacing;
             assert_eq!(live.width, power_slot + rate_slot + margins);
         }
     }
 
     #[test]
-    fn live_readings_keep_the_previews_columns_hit_targets_and_overflow() {
+    fn live_readings_keep_hit_targets_and_overflow_until_the_peak_expires() {
         use super::Reserve;
         use std::time::{Duration, Instant};
 
@@ -3123,9 +3131,24 @@ mod tests {
                 };
                 let full = lay_out(&busy, 48, 1., look, &Even, None);
                 for room in [full.width, full.width - 1] {
-                    let preview = lay_out_within(&busy, 48, 1., look, &Even, None, room);
                     let mut reserve = Reserve::default();
                     let start = Instant::now();
+                    let fresh = |sample: &[Group]| {
+                        lay_out_within(
+                            sample,
+                            48,
+                            1.,
+                            look,
+                            &Even,
+                            Some((&mut Reserve::default(), start)),
+                            room,
+                        )
+                    };
+                    let low = fresh(&idle);
+                    let peak = fresh(&busy);
+                    if room == full.width && style != Style::Curves {
+                        assert!(low.width < peak.width);
+                    }
                     for (seconds, sample) in [(0, &idle), (1, &busy), (2, &missing), (62, &idle)] {
                         let now = start + Duration::from_secs(seconds);
                         let live = lay_out_within(
@@ -3137,12 +3160,17 @@ mod tests {
                             Some((&mut reserve, now)),
                             room,
                         );
-                        assert_eq!(live.width, preview.width, "{style:?} {rows} {room}");
-                        assert_eq!(live.cut, preview.cut);
-                        assert_eq!(live.more, preview.more);
-                        assert_eq!(live.spots, preview.spots);
-                        assert_eq!(live.lit, preview.lit);
-                        assert_eq!(marks(&live), marks(&preview));
+                        let expected = if seconds == 1 || seconds == 2 {
+                            &peak
+                        } else {
+                            &low
+                        };
+                        assert_eq!(live.width, expected.width, "{style:?} {rows} {room}");
+                        assert_eq!(live.cut, expected.cut);
+                        assert_eq!(live.more, expected.more);
+                        assert_eq!(live.spots, expected.spots);
+                        assert_eq!(live.lit, expected.lit);
+                        assert_eq!(marks(&live), marks(expected));
                     }
                 }
             }
@@ -3231,7 +3259,7 @@ mod tests {
     }
 
     #[test]
-    fn capsules_hold_excess_width_for_a_minute_then_return_to_the_format_width() {
+    fn capsules_keep_the_peak_for_a_minute_and_drop_it_on_a_font_change() {
         use super::Reserve;
         use std::time::{Duration, Instant};
         let mut reserve = Reserve::default();
@@ -3247,14 +3275,12 @@ mod tests {
             );
             layout.pills[0].rect[2] - layout.pills[0].rect[0]
         };
-        // The format leaves room for "100%" even when showing "1%".
         let narrow = width("1%", 0);
-        assert_eq!(narrow, 94);
-        assert_eq!(width("100%", 1), narrow);
-        // A value wider than the format still gets the extra room.
-        assert_eq!(width("1000%", 5), narrow + 10);
-        assert_eq!(width("1%", 30), narrow + 10);
-        assert_eq!(width("1%", 64), narrow + 10);
+        assert_eq!(narrow, 74);
+        assert_eq!(width("100%", 1), narrow + 20);
+        assert_eq!(width("100%", 5), narrow + 20);
+        assert_eq!(width("1%", 30), narrow + 20);
+        assert_eq!(width("1%", 65), narrow + 20);
         assert_eq!(width("1%", 66), narrow);
         // Changing the text size drops widths measured for the old size at
         // once rather than holding them for a minute.
