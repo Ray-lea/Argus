@@ -329,11 +329,16 @@ fn fuzz_view_layout() {
             1 => {
                 let wide = s.list(40, Source::bool);
                 let width = s.f32();
-                let (columns, rows) = crate::desk_blocks::tile_rows(width, &wide);
+                let mut look = argus_core::monitors::DesktopMonitor::default();
+                for gap in argus_core::monitors::Gap::ALL {
+                    look.gaps.set(gap, s.bool().then(|| s.below(256) as u8));
+                }
+                let spaces = &crate::desk_spacing::Spaces::of(&look);
+                let (columns, rows) = crate::desk_blocks::tile_rows(width, spaces, &wide);
                 for row in &rows {
                     assert_eq!(row.iter().map(|(_, span)| span).sum::<usize>(), columns);
                 }
-                black_box(crate::desk_blocks::dragged_width(width));
+                black_box(crate::desk_blocks::dragged_width(width, spaces));
                 let widths = [DeskColumns::Full, DeskColumns::Brief, DeskColumns::Double];
                 let widths = widths.map(|form| (form, s.f32()));
                 crate::desk_blocks::dragged_columns(width, widths, widths[s.below(3)].0);

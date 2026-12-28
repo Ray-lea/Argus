@@ -11,14 +11,10 @@ use super::blocks::{
 use super::*;
 use crate::settings::DeskColumns;
 use argus_view_logic::desk_blocks::{Block, Cell as Value};
+use argus_view_logic::desk_spacing::Spaces;
 
-/// A line's height, and around the lines.
+/// A line's height with the usual gap between lines.
 const LINE: f32 = 22.;
-const SIDE: f32 = 9.;
-const EDGE: f32 = 6.;
-/// Between columns, and between the two halves of the double form.
-const GAP: f32 = 6.;
-const HALVES: f32 = 14.;
 /// A device's mark, and what lies between it and its name.
 const MARK: f32 = 8.;
 /// The names' column: as wide as the longest, within these. A name of one's
@@ -132,7 +128,13 @@ fn leading(block: &Block, window: &Window, cx: &App) -> (String, f32) {
     (text, mark_width(first, window, cx) + room)
 }
 
-fn columns(blocks: &[Block], form: DeskColumns, window: &Window, cx: &App) -> Columns {
+fn columns(
+    blocks: &[Block],
+    form: DeskColumns,
+    spaces: &Spaces,
+    window: &Window,
+    cx: &App,
+) -> Columns {
     let names = blocks
         .iter()
         .map(|block| text_width(&block.brief, TITLE, FontWeight::MEDIUM, false, window, cx))
@@ -174,10 +176,10 @@ fn columns(blocks: &[Block], form: DeskColumns, window: &Window, cx: &App) -> Co
         .map(|block| {
             let count = others(block, form).len();
             let after = columns.after(block)[..count].iter();
-            columns.leading(block) + after.map(|column| GAP + column).sum::<f32>()
+            columns.leading(block) + after.map(|column| spaces.within + column).sum::<f32>()
         })
         .fold(columns.width, f32::max);
-    columns.width = MARK + columns.names + GAP + values;
+    columns.width = MARK + columns.names + spaces.within + values;
     columns
 }
 
@@ -194,24 +196,31 @@ fn halves(blocks: &[Block], form: DeskColumns) -> Vec<&[Block]> {
 }
 
 /// How wide the matrix is in `form`.
-pub(super) fn width(blocks: &[Block], form: DeskColumns, window: &Window, cx: &App) -> f32 {
+pub(super) fn width(
+    blocks: &[Block],
+    form: DeskColumns,
+    spaces: &Spaces,
+    window: &Window,
+    cx: &App,
+) -> f32 {
     let halves = halves(blocks, form);
-    let gaps = HALVES * (halves.len() - 1) as f32;
+    let gaps = spaces.groups * (halves.len() - 1) as f32;
     let lines = halves
         .into_iter()
-        .map(|half| columns(half, form, window, cx).width)
+        .map(|half| columns(half, form, spaces, window, cx).width)
         .sum::<f32>();
-    whole_pixels(2. * SIDE + gaps + lines, window.scale_factor())
+    whole_pixels(2. * spaces.edge + gaps + lines, window.scale_factor())
 }
 
 /// How wide each form is, for an edge dragged from one to another.
 pub(in crate::frontend) fn widths(
     blocks: &[Block],
+    spaces: &Spaces,
     window: &Window,
     cx: &App,
 ) -> [(DeskColumns, f32); 3] {
     [DeskColumns::Brief, DeskColumns::Full, DeskColumns::Double]
-        .map(|form| (form, width(blocks, form, window, cx)))
+        .map(|form| (form, width(blocks, form, spaces, window, cx)))
 }
 
 /// A device's mark: a stroke in its colour, a ▲ once a reading of it is
@@ -262,17 +271,19 @@ fn first(value: &Value, text: &str, size: Face, i: &Inks) -> Div {
 pub(super) fn panel(shown: &Shown, p: &Palette, window: &Window, cx: &App) -> Div {
     let form = shown.look.columns;
     let i = &shown.inks;
+    let spaces = &Spaces::of(shown.look);
+    let tall = theme::font(LINE + spaces.more());
     let line = |block: &Block, columns: &Columns| {
         let (text, _) = leading(block, window, cx);
         div()
             .relative()
             .flex()
             .items_baseline()
-            .gap(px(GAP))
+            .gap(px(spaces.within))
             // The smaller unit has a different baseline. A missing rate
             // has no unit and must not shorten the row.
-            .h(theme::font(LINE))
-            .line_height(theme::font(LINE))
+            .h(tall)
+            .line_height(tall)
             .child(
                 div()
                     .flex()
@@ -328,14 +339,15 @@ pub(super) fn panel(shown: &Shown, p: &Palette, window: &Window, cx: &App) -> Di
     };
     let halves = halves(shown.blocks, form);
     div()
-        .w(px(width(shown.blocks, form, window, cx)))
+        .w(px(width(shown.blocks, form, spaces, window, cx)))
         .flex()
         .items_start()
-        .gap(px(HALVES))
-        .px(px(SIDE))
-        .py(px(EDGE))
+        .gap(px(spaces.groups))
+        .px(px(spaces.edge))
+        // The lines' own height leaves some room over them and under them.
+        .py(px((spaces.edge - 3.).max(0.)))
         .children(halves.into_iter().map(|half| {
-            let columns = columns(half, form, window, cx);
+            let columns = columns(half, form, spaces, window, cx);
             div()
                 .flex()
                 .flex_none()
@@ -356,6 +368,7 @@ pub(super) fn strip(
     cx: &App,
 ) -> Div {
     let i = &shown.inks;
+    let spaces = Spaces::of(shown.look);
     let small = REST;
     let upper = || {
         div()
@@ -369,7 +382,7 @@ pub(super) fn strip(
         div()
             .flex()
             .items_baseline()
-            .gap(px(GAP))
+            .gap(px(spaces.within))
             .h(theme::font(18.))
             .line_height(theme::font(18.))
     };
@@ -416,7 +429,7 @@ pub(super) fn strip(
                 .child(
                     div()
                         .flex()
-                        .gap(px(GAP))
+                        .gap(px(spaces.within))
                         .child(div().flex().flex_col().child(head).child(main))
                         .children(others),
                 )
@@ -425,5 +438,5 @@ pub(super) fn strip(
                 })
         })
         .collect();
-    flow(blocks, room, GAP, EDGE, extent)
+    flow(blocks, room, spaces.groups, spaces.edge, extent)
 }

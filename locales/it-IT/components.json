@@ -344,7 +344,6 @@
       "two": "Due righe",
       "one": "Una riga"
     },
-    "compactLayout": "Layout compatto",
     "color": {
       "title": "Colore valori",
       "desc": "Colore dei valori in stato normale; cambia in base alle soglie quando vengono superate.",
@@ -600,6 +599,39 @@
     "title": {
       "desktop": "Modifica monitor desktop",
       "taskbar": "Modifica monitor barra delle applicazioni"
+    }
+  },
+  "spacing": {
+    "title": "Spaziatura",
+    "overall": "Generale",
+    "desc": "La scelta ripristina anche gli spazi regolati singolarmente.",
+    "compact": "Compatta",
+    "standard": "Standard",
+    "loose": "Ampia",
+    "each": "Singoli spazi",
+    "eachBar": "Spazi, allineamento e separatori",
+    "adjust": "Regola",
+    "adjusted": "Regolati: {count}",
+    "edge": "Bordi",
+    "ends": "Estremità",
+    "groups": "Tra dispositivi",
+    "inside": "Nelle schede",
+    "within": "Tra letture",
+    "name": "Nome e valore",
+    "unit": "Valore e unità",
+    "rows": "Tra righe",
+    "align": {
+      "title": "Allineamento",
+      "auto": "Auto",
+      "left": "Sinistra",
+      "center": "Centro",
+      "right": "Destra"
+    },
+    "separator": {
+      "title": "Separatore",
+      "none": "Nessuno",
+      "line": "Linea",
+      "dot": "Punto"
     }
   }
 }

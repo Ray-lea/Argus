@@ -279,6 +279,40 @@ impl Desktop {
             .into_any_element()
     }
 
+    /// The head of a page that stands in place of the settings: the way
+    /// `back` to them, and its title.
+    pub(super) fn page_head(
+        &self,
+        id: &'static str,
+        title: String,
+        back: fn(&mut Desktop, &mut Context<Desktop>),
+        cx: &Context<Self>,
+    ) -> Div {
+        let name = label("components.editor.back");
+        let tip = name.clone();
+        div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(px(8.))
+            .child(
+                self.btn_small(id, "", Some("ChevronLeft"), Tone::Ghost)
+                    .relative()
+                    .accessibility_label(name)
+                    .tooltip(move |window, cx| widgets::tooltip(tip.clone(), window, cx))
+                    .children(self.editor_anchor(id))
+                    .on_click(cx.listener(move |this, _, _, cx| back(this, cx))),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .font_weight(theme::LABEL_WEIGHT)
+                    .child(title),
+            )
+    }
+
     /// A line of a card that only says something.
     pub(super) fn editor_note(&self, text: String) -> AnyElement {
         div()

@@ -225,13 +225,13 @@ pub struct TrayPatch {
 }
 
 pub use argus_core::monitors::{
-    ColorMode, DEFAULT_LABEL_COLOR, DEFAULT_TILES_WIDTH, DEFAULT_VALUE_COLOR, DESK_ZOOM, Decimals,
-    DeskColumns, DeskGraph, DeskGrouping, DeskLayout, DeskStyle, DesktopMonitor, LIMIT_HOLDS,
-    Limit, MAX_AVERAGE, MAX_TASKBAR_NAME, MAX_TASKBAR_OFFSET, MONITOR_OPACITIES, Metric, Reading,
-    TASKBAR_FONT_WEIGHTS, TILES_WIDTH, TaskbarMonitor, TaskbarOffsets, TaskbarPlace, TaskbarSize,
-    TaskbarStyle, Thresholds, ValueFormat, desk_name_of, font_family, lenient_metrics,
-    lenient_monitor, lenient_order, normalize_hex_color, parse_hex_color, taskbar_name,
-    taskbar_names, taskbar_swapped,
+    Align, ColorMode, DEFAULT_LABEL_COLOR, DEFAULT_TILES_WIDTH, DEFAULT_VALUE_COLOR, DESK_ZOOM,
+    Decimals, Density, DeskColumns, DeskGraph, DeskGrouping, DeskLayout, DeskStyle, DesktopMonitor,
+    Gap, Gaps, LIMIT_HOLDS, Limit, MAX_AVERAGE, MAX_TASKBAR_NAME, MAX_TASKBAR_OFFSET,
+    MONITOR_OPACITIES, Metric, Reading, Separator, TASKBAR_FONT_WEIGHTS, TILES_WIDTH,
+    TaskbarMonitor, TaskbarOffsets, TaskbarPlace, TaskbarSize, TaskbarStyle, Thresholds,
+    ValueFormat, desk_name_of, font_family, lenient_metrics, lenient_monitor, lenient_order,
+    normalize_hex_color, parse_hex_color, taskbar_name, taskbar_names, taskbar_swapped,
 };
 
 /// Which releases count as updates.
@@ -779,6 +779,71 @@ mod tests {
     }
 
     #[test]
+    fn a_monitors_density_goes_over_the_gaps_set_by_hand() {
+        // Compact as versions before the loose spacing saved it.
+        let mut settings: Settings =
+            serde_json::from_str(r#"{"taskbarMonitor":{"compactLayout":true}}"#).unwrap();
+        assert_eq!(settings.taskbar_monitor.density(), Density::Compact);
+        let gap = |gap: Gap, width| Some(Box::new([(gap.name().to_owned(), width)].into()));
+        let mut patch = TaskbarMonitorPatch::default();
+        for newer in [
+            TaskbarMonitorPatch {
+                gaps: gap(Gap::Groups, Some(20)),
+                ..Default::default()
+            },
+            TaskbarMonitorPatch {
+                density: Some(Density::Loose),
+                ..Default::default()
+            },
+            TaskbarMonitorPatch {
+                gaps: gap(Gap::Unit, Some(60)),
+                align: Some(Align::Center),
+                separator: Some(Separator::Line),
+                ..Default::default()
+            },
+        ] {
+            patch.merge(newer);
+        }
+        patch.apply(&mut settings.taskbar_monitor);
+        let monitor = &settings.taskbar_monitor;
+        assert_eq!(monitor.density(), Density::Loose);
+        assert_eq!(monitor.gaps.get(Gap::Groups), None);
+        assert_eq!(monitor.gaps.get(Gap::Unit), Some(*Gap::Unit.range().end()));
+        assert_eq!(monitor.align, Align::Center);
+        assert_eq!(monitor.separator, Separator::Line);
+
+        let mut patch = DesktopMonitorPatch {
+            density: Some(Density::Compact),
+            gaps: gap(Gap::Inside, Some(16)),
+            ..Default::default()
+        };
+        patch.merge(DesktopMonitorPatch {
+            gaps: Some(Box::new(
+                [("edge".to_owned(), Some(0)), ("newer".to_owned(), Some(1))].into(),
+            )),
+            ..Default::default()
+        });
+        patch.apply(&mut settings.desktop_monitor);
+        assert_eq!(settings.desktop_monitor.density, Density::Compact);
+        let saved = serde_json::to_value(&settings).unwrap();
+        assert_eq!(
+            saved["desktopMonitor"]["gaps"],
+            serde_json::json!({ "edge": 0, "inside": 16 })
+        );
+        let mut restored: Settings = serde_json::from_value(saved).unwrap();
+        assert_eq!(restored.taskbar_monitor, settings.taskbar_monitor);
+        assert_eq!(restored.desktop_monitor, settings.desktop_monitor);
+        // A gap put back follows the density again; the others stay.
+        DesktopMonitorPatch {
+            gaps: gap(Gap::Edge, None),
+            ..Default::default()
+        }
+        .apply(&mut restored.desktop_monitor);
+        assert_eq!(restored.desktop_monitor.gaps.get(Gap::Edge), None);
+        assert_eq!(restored.desktop_monitor.gaps.get(Gap::Inside), Some(16));
+    }
+
+    #[test]
     fn taskbar_compact_layout_is_independent_of_format_and_text_size() {
         let mut settings: Settings =
             serde_json::from_str(r#"{"taskbarMonitor":{"size":"large","format":{"brief":true}}}"#)
@@ -788,7 +853,7 @@ mod tests {
         let format = monitor.format;
         let mut patch = TaskbarMonitorPatch::default();
         patch.merge(TaskbarMonitorPatch {
-            compact_layout: Some(true),
+            density: Some(Density::Compact),
             ..Default::default()
         });
         patch.merge(TaskbarMonitorPatch {
@@ -1068,6 +1133,13 @@ mod tests {
         let restored: Settings = serde_json::from_slice(&saved(&sparse).unwrap()).unwrap();
         assert_eq!(restored.taskbar_monitor, sparse.taskbar_monitor);
         // Everything round-trips.
+        let gaps = |widths: [(Gap, u8); 2]| {
+            let mut gaps = Gaps::default();
+            for (gap, width) in widths {
+                gaps.set(gap, Some(width));
+            }
+            gaps
+        };
         let saved = Settings {
             desktop_monitor: DesktopMonitor {
                 enabled: true,
@@ -1087,6 +1159,8 @@ mod tests {
                 zoom: 120,
                 tiles_width: 500,
                 columns: DeskColumns::Double,
+                density: Density::Loose,
+                gaps: gaps([(Gap::Edge, 0), (Gap::Inside, 16)]),
                 graph: DeskGraph::Bar,
                 graphs: [("memory".into(), DeskGraph::None)].into(),
                 wide: ["cpu".into()].into(),
@@ -1113,7 +1187,11 @@ mod tests {
                 style: TaskbarStyle::Curves,
                 size: TaskbarSize::Large,
                 rows: 1,
-                compact_layout: true,
+                compact_layout: false,
+                loose_layout: true,
+                gaps: gaps([(Gap::Groups, 20), (Gap::Unit, 0)]),
+                align: Align::Center,
+                separator: Separator::Dot,
                 label_color_mode: ColorMode::Custom,
                 label_color: "#111111".into(),
                 value_color_mode: ColorMode::Custom,

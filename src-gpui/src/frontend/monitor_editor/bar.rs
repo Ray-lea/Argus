@@ -75,8 +75,9 @@ impl Desktop {
     ) -> (Vec<AnyElement>, Vec<AnyElement>) {
         let monitor = self.held.settings.taskbar_monitor.clone();
         let styles = self.bar_styles(&monitor, cx);
-        let layout = self.bar_layout_rows(&monitor, window, cx);
-        let layout = self.editor_card(Some(label("components.editor.look.layout")), layout);
+        let layout = self.bar_layout_rows(&monitor, cx);
+        let heading = Some(label("components.editor.look.layout"));
+        let layout = self.spacing_card(Monitor::Taskbar, layout, heading, cx);
         let text = self.bar_text_rows(&monitor, cx);
         let text = self.editor_card(Some(label("components.editor.look.text")), text);
         let mut colors = self.bar_color_rows(&monitor, cx);
@@ -102,12 +103,7 @@ impl Desktop {
         self.editor_card(Some(label("components.taskbar.style.title")), vec![choices])
     }
 
-    fn bar_layout_rows(
-        &self,
-        monitor: &TaskbarMonitor,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Vec<AnyElement> {
+    fn bar_layout_rows(&self, monitor: &TaskbarMonitor, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let mut rows = Vec::new();
         if monitor.style == TaskbarStyle::Labels {
             let lines = self.bar_segments(
@@ -126,21 +122,6 @@ impl Desktop {
             );
             rows.push(self.editor_row(label("components.taskbar.rows.title"), None, vec![lines]));
         }
-        let title = "components.taskbar.compactLayout";
-        let compact = self.setting_toggle(
-            "editor-taskbarCompactLayout",
-            title,
-            monitor.compact_layout,
-            |on| {
-                AppCommand::SetTaskbarMonitor(TaskbarMonitorPatch {
-                    compact_layout: Some(on),
-                    ..Default::default()
-                })
-            },
-            window,
-            cx,
-        );
-        rows.push(self.editor_row(label(title), None, vec![compact]));
         rows
     }
 

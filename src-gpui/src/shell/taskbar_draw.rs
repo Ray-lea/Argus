@@ -394,6 +394,9 @@ fn sparkline(
 /// text drawn over it stays the loudest thing in its row.
 const BEHIND: f32 = 0.62;
 
+/// How strong the marks between groups are, of the ink.
+const DIVIDER: f32 = 0.24;
+
 /// The weight of names and of values: values as the interface's emphasis
 /// (Medium, which Segoe UI Variable draws at exactly 500 on its weight axis);
 /// heavier weights fill in the digits at taskbar sizes.
@@ -772,6 +775,18 @@ impl Painter {
                     1.,
                 );
             }
+        }
+        for divider in &layout.dividers {
+            let [left, top, right, bottom] = divider.rect.map(|v| v as f32);
+            let radius = if divider.dot { (right - left) / 2. } else { 0. };
+            fill(
+                &mut scratch.pixels,
+                width,
+                [left, top, right, bottom],
+                radius,
+                colors.ink,
+                DIVIDER,
+            );
         }
         // The mark counting the readings with no room: a capsule's fill on
         // a button's corners, its text a name's.

@@ -4,6 +4,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
+mod spacing;
+pub use spacing::{Align, Density, Gap, Gaps, Separator};
+
 /// A reading the desktop and taskbar monitors can show.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -512,6 +515,12 @@ pub struct DesktopMonitor {
     #[serde(deserialize_with = "lenient_tiles_width")]
     pub tiles_width: u16,
     pub columns: DeskColumns,
+    /// How dense the tiles and the matrix are, and the gaps set by hand
+    /// over that.
+    #[serde(deserialize_with = "lenient_monitor")]
+    pub density: Density,
+    #[serde(deserialize_with = "lenient_monitor")]
+    pub gaps: Gaps,
     /// What the tiles show beside their values, and the devices that show
     /// another, by group (`desk_blocks::Block::key`).
     pub graph: DeskGraph,
@@ -564,6 +573,8 @@ impl Default for DesktopMonitor {
             zoom: 100,
             tiles_width: DEFAULT_TILES_WIDTH,
             columns: DeskColumns::default(),
+            density: Density::default(),
+            gaps: Gaps::default(),
             graph: DeskGraph::default(),
             graphs: BTreeMap::new(),
             wide: BTreeSet::new(),
@@ -994,6 +1005,18 @@ pub struct TaskbarMonitor {
     /// Tighter spacing, independent of type size and value format.
     #[serde(deserialize_with = "lenient_monitor")]
     pub compact_layout: bool,
+    /// Wider spacing, where it is not compact (`TaskbarMonitor::density`).
+    #[serde(deserialize_with = "lenient_monitor")]
+    pub loose_layout: bool,
+    /// The gaps set by hand over those of its density.
+    #[serde(deserialize_with = "lenient_monitor")]
+    pub gaps: Gaps,
+    /// Which side a column's text keeps to.
+    #[serde(deserialize_with = "lenient_monitor")]
+    pub align: Align,
+    /// What stands between two devices.
+    #[serde(deserialize_with = "lenient_monitor")]
+    pub separator: Separator,
     /// How taskbar labels are colored (`monochrome`, `colored`, `custom`).
     #[serde(deserialize_with = "lenient_monitor")]
     pub label_color_mode: ColorMode,
@@ -1035,6 +1058,25 @@ pub struct TaskbarMonitor {
     /// does not read (a hand edit) is empty, keeping the other settings.
     #[serde(deserialize_with = "lenient_monitor")]
     pub swapped: BTreeSet<String>,
+}
+
+impl TaskbarMonitor {
+    /// How dense it is: compact as versions before the loose spacing save
+    /// it, which reads the same in either.
+    pub fn density(&self) -> Density {
+        if self.compact_layout {
+            Density::Compact
+        } else if self.loose_layout {
+            Density::Loose
+        } else {
+            Density::Standard
+        }
+    }
+
+    pub fn set_density(&mut self, density: Density) {
+        self.compact_layout = density == Density::Compact;
+        self.loose_layout = density == Density::Loose;
+    }
 }
 
 /// The most characters a reading's own name on the taskbar takes.
@@ -1110,6 +1152,10 @@ impl Default for TaskbarMonitor {
             font_weight: 0,
             rows: 2,
             compact_layout: false,
+            loose_layout: false,
+            gaps: Gaps::default(),
+            align: Align::default(),
+            separator: Separator::default(),
             label_color_mode: ColorMode::Colored,
             label_color: DEFAULT_LABEL_COLOR.to_owned(),
             value_color_mode: ColorMode::Monochrome,

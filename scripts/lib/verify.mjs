@@ -52,12 +52,14 @@ export const STEP_RULES = [
   [/^src-gpui\/src\/frontend\/(pages\/settings\/fonts|theme|appearance)\.rs$|^src-gpui\/src\/platform\/fonts\.rs$|^crates\/argus-view-logic\/src\/fonts\.rs$/, ["font-family", "taskbar-font"]],
   [/^src-gpui\/src\/frontend\/pages\/components(?:\.rs$|\/(?!thresholds\.rs$))/, ["monitor-editor", "tray-icon", "tray-hide", "setting-folds", "section-rail", "tray-flyouts", "thresholds"]],
   // The window that edits a monitor: its frame and preview, then its tabs.
-  [/^src-gpui\/src\/frontend\/monitor_editor(\.rs$|\/(parts|stage)\.rs$)/, ["monitor-editor", "monitor-metrics", "monitor-order", "monitors", "monitor-display", "sensor-metrics", "desk-looks", "desk-tiles-settings", "taskbar-format", "taskbar-names", "taskbar-swap", "taskbar-font", "taskbar-offset"]],
+  [/^src-gpui\/src\/frontend\/monitor_editor(\.rs$|\/(parts|stage)\.rs$)/, ["monitor-editor", "monitor-spacing", "monitor-metrics", "monitor-order", "monitors", "monitor-display", "sensor-metrics", "desk-looks", "desk-tiles-settings", "taskbar-format", "taskbar-names", "taskbar-swap", "taskbar-font", "taskbar-offset"]],
   [/^src-gpui\/src\/frontend\/tool_window\.rs$/, ["rules-window", "monitor-editor"]],
   [/^src-gpui\/src\/frontend\/monitor_editor\/content\.rs$/, ["monitor-editor", "monitor-metrics", "monitor-order", "sensor-metrics", "desk-tiles-settings", "taskbar-names", "taskbar-swap"]],
   [/^src-gpui\/src\/frontend\/monitor_editor\/names\.rs$/, ["taskbar-names", "desk-tiles-settings"]],
-  [/^src-gpui\/src\/frontend\/monitor_editor\/look\.rs$/, ["monitor-editor", "desk-looks", "desk-tiles-settings"]],
-  [/^src-gpui\/src\/frontend\/monitor_editor\/bar\.rs$/, ["monitor-editor", "monitors", "monitor-display"]],
+  [/^src-gpui\/src\/frontend\/monitor_editor\/look\.rs$/, ["monitor-editor", "monitor-spacing", "desk-looks", "desk-tiles-settings"]],
+  // The page of a monitor's gaps, and how they are saved.
+  [/^src-gpui\/src\/frontend\/monitor_editor\/spacing\.rs$|^crates\/argus-core\/src\/monitors\/spacing\.rs$/, ["monitor-spacing"]],
+  [/^src-gpui\/src\/frontend\/monitor_editor\/bar\.rs$/, ["monitor-editor", "monitor-spacing", "monitors", "monitor-display"]],
   [/^src-gpui\/src\/frontend\/monitor_editor\/font\.rs$/, ["taskbar-font"]],
   [/^src-gpui\/src\/frontend\/monitor_editor\/color_picker\.rs$/, ["monitors", "desk-looks", "taskbar-font"]],
   // The taskbar monitor's offset: its row in the editor, and where the
@@ -88,7 +90,7 @@ export const STEP_RULES = [
   [/^src-gpui\/src\/frontend\/process_types\.rs$|^crates\/argus-view-logic\/src\/model\/type_grouping\.rs$/, ["process-type-groups"]],
   [/^src-gpui\/src\/frontend\/featured\.rs$|^crates\/argus-view-logic\/src\/(featured|search_fold)\.rs$/, ["process-featured"]],
   [/^src-gpui\/src\/frontend\/sensor_hint\.rs$|^crates\/argus-view-logic\/src\/sensor_gap\.rs$/, ["cpu-cores", "sensor-metrics", "taskbar-detail", "taskbar-format"]],
-  [/^src-gpui\/src\/frontend\/(monitors|tray\/monitor)|^src-gpui\/src\/shell\/((desk|displays|gdi_icon|pixels)\.rs$|taskbar(\.rs$|\/(?!(offset|classic|classic_tests|adjust)\.rs$))|taskbar_draw(\.rs$|\/))|^crates\/argus-view-logic\/src\/(taskbar_layout(\.rs$|\/)|(monitor_projection|desk_blocks)\.rs$)/, ["monitors", "monitor-display", "monitor-order", "monitor-metrics", "sensor-metrics", "monitor-vertical", "desk-looks", "desk-start", "desk-live", "desk-tiles", "desk-tiles-live", "desk-tiles-settings", "taskbar-format", "taskbar-names", "taskbar-swap", "taskbar-overflow", "taskbar-hover", "taskbar-font", "taskbar-offset", "taskbar-adjust"]],
+  [/^src-gpui\/src\/frontend\/(monitors|tray\/monitor)|^src-gpui\/src\/shell\/((desk|displays|gdi_icon|pixels)\.rs$|taskbar(\.rs$|\/(?!(offset|classic|classic_tests|adjust)\.rs$))|taskbar_draw(\.rs$|\/))|^crates\/argus-view-logic\/src\/(taskbar_layout(\.rs$|\/)|(monitor_projection|desk_blocks|desk_spacing)\.rs$)/, ["monitors", "monitor-display", "monitor-order", "monitor-metrics", "sensor-metrics", "monitor-vertical", "monitor-spacing", "desk-looks", "desk-start", "desk-live", "desk-tiles", "desk-tiles-live", "desk-tiles-settings", "taskbar-format", "taskbar-names", "taskbar-swap", "taskbar-overflow", "taskbar-hover", "taskbar-font", "taskbar-offset", "taskbar-adjust"]],
   // What lights up under the pointer on the taskbar monitor: only a reading
   // with a card, or the mark.
   [/^crates\/argus-view-logic\/src\/reading_card\.rs$/, ["taskbar-hover"]],

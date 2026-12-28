@@ -344,7 +344,6 @@
       "two": "Two rows",
       "one": "One row"
     },
-    "compactLayout": "Compact layout",
     "color": {
       "title": "Value color",
       "desc": "Value color in normal state; changes by thresholds when exceeded.",
@@ -595,6 +594,39 @@
     "title": {
       "desktop": "Edit desktop monitor",
       "taskbar": "Edit taskbar monitor"
+    }
+  },
+  "spacing": {
+    "title": "Spacing",
+    "overall": "Overall",
+    "desc": "Choosing one also resets the gaps you adjusted individually.",
+    "compact": "Compact",
+    "standard": "Standard",
+    "loose": "Loose",
+    "each": "Individual gaps",
+    "eachBar": "Gaps, alignment and separators",
+    "adjust": "Adjust",
+    "adjusted": "Adjusted: {count}",
+    "edge": "Edges",
+    "ends": "Both ends",
+    "groups": "Between devices",
+    "inside": "Inside cards",
+    "within": "Between readings",
+    "name": "Name to value",
+    "unit": "Value to unit",
+    "rows": "Between rows",
+    "align": {
+      "title": "Alignment",
+      "auto": "Auto",
+      "left": "Left",
+      "center": "Center",
+      "right": "Right"
+    },
+    "separator": {
+      "title": "Separator",
+      "none": "None",
+      "line": "Line",
+      "dot": "Dot"
     }
   }
 }

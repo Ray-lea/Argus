@@ -344,7 +344,6 @@
       "two": "Zwei Zeilen",
       "one": "Eine Zeile"
     },
-    "compactLayout": "Kompaktes Layout",
     "color": {
       "title": "Wertfarbe",
       "desc": "Farbe der Werte im Normalzustand; bei Überschreitung gelten die Schwellenwerte.",
@@ -595,6 +594,39 @@
     "title": {
       "desktop": "Desktopanzeige bearbeiten",
       "taskbar": "Taskleistenanzeige bearbeiten"
+    }
+  },
+  "spacing": {
+    "title": "Abstände",
+    "overall": "Insgesamt",
+    "desc": "Eine Auswahl setzt auch einzeln angepasste Abstände zurück.",
+    "compact": "Kompakt",
+    "standard": "Standard",
+    "loose": "Weit",
+    "each": "Einzelne Abstände",
+    "eachBar": "Abstände, Ausrichtung und Trennzeichen",
+    "adjust": "Anpassen",
+    "adjusted": "Angepasst: {count}",
+    "edge": "Rand",
+    "ends": "Beide Enden",
+    "groups": "Zwischen Geräten",
+    "inside": "In Karten",
+    "within": "Zwischen Messwerten",
+    "name": "Name zu Wert",
+    "unit": "Wert zu Einheit",
+    "rows": "Zeilenabstand",
+    "align": {
+      "title": "Ausrichtung",
+      "auto": "Auto",
+      "left": "Links",
+      "center": "Mitte",
+      "right": "Rechts"
+    },
+    "separator": {
+      "title": "Trennzeichen",
+      "none": "Keins",
+      "line": "Linie",
+      "dot": "Punkt"
     }
   }
 }

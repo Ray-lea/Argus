@@ -27,6 +27,7 @@ mod look;
 mod names;
 mod offset;
 mod parts;
+mod spacing;
 mod stage;
 mod value_format;
 
@@ -129,6 +130,8 @@ pub(in crate::frontend) struct Editor {
     format_open: bool,
     /// The families the taskbar's text can be set in are listed.
     fonts: font::Chooser,
+    /// The page of the gaps is over the look's (`spacing`).
+    spacing: bool,
     /// What glides as the window draws: the main window steps its own.
     motions: shift::LiveMotions,
     sliders: HashMap<look::Slide, Entity<SliderState>>,
@@ -239,6 +242,7 @@ impl Desktop {
             editor.subject = monitor;
             editor.device = None;
             editor.fonts.close();
+            editor.spacing = false;
             editor.stage_scroll.set_offset(Point::default());
             if tab.is_none() {
                 editor.tab = Tab::Content;
@@ -253,9 +257,11 @@ impl Desktop {
 
     fn show_editor_tab(&mut self, tab: Tab, cx: &mut Context<Self>) {
         let editor = &mut self.editor;
-        if editor.tab != tab {
+        // The tab a page is over leads back to it, as another would.
+        if editor.tab != tab || editor.spacing {
             editor.tab = tab;
             editor.fonts.close();
+            editor.spacing = false;
             editor.scroll.set_offset(Point::default());
         }
         self.notify_editor(cx);
@@ -559,7 +565,16 @@ impl Desktop {
         if self.editor.fonts.open {
             return self.font_chooser(window, cx);
         }
+        let head = self.editor.spacing.then(|| {
+            self.page_head(
+                "editor-gaps-back",
+                label("components.spacing.title"),
+                |this, cx| this.show_spacing(false, cx),
+                cx,
+            )
+        });
         let (first, second) = match (self.editor.tab, monitor) {
+            (Tab::Look, _) if self.editor.spacing => self.spacing_cards(two, window, cx),
             (Tab::Content, Monitor::Desktop) => self.device_list(monitor, two, window, cx),
             (Tab::Content, Monitor::Taskbar) => {
                 let (devices, _) = self.device_list(monitor, false, window, cx);
@@ -610,7 +625,17 @@ impl Desktop {
                     .size_full()
                     .overflow_y_scroll()
                     .track_scroll(&scroll)
-                    .child(cards.px(px(AROUND)).pt(px(18.)).pb(px(bottom))),
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .gap(px(12.))
+                            .px(px(AROUND))
+                            .pt(px(if head.is_some() { 14. } else { 18. }))
+                            .pb(px(bottom))
+                            .children(head)
+                            .child(cards),
+                    ),
             )
             .child(scrollbar::scrollbar(
                 "editor-settings-scrollbar",
@@ -636,6 +661,9 @@ impl Desktop {
             self.close_color_picker(false, window, cx);
         } else if self.editor.fonts.open {
             self.editor.fonts.close();
+        } else if self.editor.spacing {
+            self.editor.spacing = false;
+            self.editor.scroll.set_offset(Point::default());
         } else if self.editor.device.is_some() {
             self.editor.device = None;
         } else {
@@ -707,6 +735,7 @@ impl Desktop {
             "tab": editor.tab.key(),
             "device": editor.device,
             "fonts": editor.fonts.open,
+            "spacing": editor.spacing,
             "settingsScrolls": editor.open.is_some() && !editor.fonts.open
                 && editor.scroll.max_offset().y >= px(0.5),
             "names": editor.names.test_state(cx),

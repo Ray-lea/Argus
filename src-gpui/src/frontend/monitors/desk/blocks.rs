@@ -3,7 +3,8 @@
 //! curves of a block (`desk_blocks`). Colour is left to the bars and the
 //! curves; text is amber or red only past a limit, under a ▲ then.
 use super::*;
-use argus_view_logic::desk_blocks::{Block, Cell as Value, STEPS};
+use argus_view_logic::desk_blocks::{Block, Cell as Value, STEPS, tiles_width};
+use argus_view_logic::desk_spacing::Spaces;
 use gpui_kit::gpui::ContentMask;
 
 /// The blocks to draw and how; and, in the monitor's window, where each
@@ -34,9 +35,10 @@ pub(in crate::frontend) struct Inks {
 /// How wide the panel is, logical pixels: as chosen for the tiles, as wide
 /// as its readings at their widest for the matrix.
 pub(in crate::frontend) fn width(shown: &Shown, window: &Window, cx: &App) -> f32 {
+    let spaces = &Spaces::of(shown.look);
     match shown.look.style {
-        DeskStyle::Matrix => matrix::width(shown.blocks, shown.look.columns, window, cx),
-        _ => f32::from(shown.look.tiles_width),
+        DeskStyle::Matrix => matrix::width(shown.blocks, shown.look.columns, spaces, window, cx),
+        _ => tiles_width(shown.look.tiles_width, spaces),
     }
 }
 

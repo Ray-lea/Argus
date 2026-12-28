@@ -344,7 +344,6 @@
       "two": "两行",
       "one": "一行"
     },
-    "compactLayout": "紧凑布局",
     "color": {
       "title": "数值颜色",
       "desc": "正常状态的数值颜色，超限时按阈值变色。",
@@ -580,6 +579,39 @@
     "title": {
       "desktop": "编辑桌面监控",
       "taskbar": "编辑任务栏监控"
+    }
+  },
+  "spacing": {
+    "title": "间距",
+    "overall": "整体",
+    "desc": "选择一档会同时恢复单独调整过的间距。",
+    "compact": "紧凑",
+    "standard": "标准",
+    "loose": "宽松",
+    "each": "各处间距",
+    "eachBar": "各处间距、对齐与分隔",
+    "adjust": "调整",
+    "adjusted": "已调整 {count} 项",
+    "edge": "边缘留白",
+    "ends": "两端留白",
+    "groups": "设备之间",
+    "inside": "卡片内边距",
+    "within": "读数之间",
+    "name": "名称与数值",
+    "unit": "数值与单位",
+    "rows": "行距",
+    "align": {
+      "title": "对齐",
+      "auto": "自动",
+      "left": "左",
+      "center": "居中",
+      "right": "右"
+    },
+    "separator": {
+      "title": "设备分隔",
+      "none": "无",
+      "line": "细线",
+      "dot": "圆点"
     }
   }
 }

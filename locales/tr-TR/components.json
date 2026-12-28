@@ -344,7 +344,6 @@
       "two": "İki satır",
       "one": "Tek satır"
     },
-    "compactLayout": "Kompakt düzen",
     "color": {
       "title": "Değer rengi",
       "desc": "Normal durumdaki değer rengi; eşikler aşıldığında renklendirilir.",
@@ -595,6 +594,39 @@
     "title": {
       "desktop": "Masaüstü izleyicisini düzenle",
       "taskbar": "Görev çubuğu izleyicisini düzenle"
+    }
+  },
+  "spacing": {
+    "title": "Aralık",
+    "overall": "Genel",
+    "desc": "Bir seçim, ayrı ayrı ayarlanan boşlukları da sıfırlar.",
+    "compact": "Sıkı",
+    "standard": "Standart",
+    "loose": "Geniş",
+    "each": "Tek tek boşluklar",
+    "eachBar": "Boşluklar, hizalama ve ayırıcılar",
+    "adjust": "Ayarla",
+    "adjusted": "Ayarlanan: {count}",
+    "edge": "Kenarlar",
+    "ends": "İki uç",
+    "groups": "Aygıtlar arası",
+    "inside": "Kart içi",
+    "within": "Okumalar arası",
+    "name": "Ad ile değer",
+    "unit": "Değer ile birim",
+    "rows": "Satırlar arası",
+    "align": {
+      "title": "Hizalama",
+      "auto": "Otomatik",
+      "left": "Sol",
+      "center": "Orta",
+      "right": "Sağ"
+    },
+    "separator": {
+      "title": "Ayırıcı",
+      "none": "Yok",
+      "line": "Çizgi",
+      "dot": "Nokta"
     }
   }
 }

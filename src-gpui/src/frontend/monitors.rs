@@ -11,6 +11,7 @@ use crate::settings::{
     DeskLayout, DeskStyle, DesktopMonitor, Metric, Reading, TaskbarStyle, ValueFormat,
 };
 use argus_view_logic::desk_blocks::{Block, blocks, dragged_columns, dragged_width};
+use argus_view_logic::desk_spacing::{Spaces, panel_width};
 use argus_view_logic::units::ByteUnit;
 use desk::{Curve, Drawn, Inks, Shown};
 use std::collections::BTreeSet;
@@ -91,7 +92,7 @@ impl PartialEq for TaskbarPanel {
 
 /// One of the two monitors: which of them readings are chosen or arranged
 /// for.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub(in crate::frontend) enum Monitor {
     #[default]
     Desktop,
@@ -392,6 +393,7 @@ fn drawn<'a>(
         curves,
         style: look.style,
         grouping: look.grouping,
+        spaces: Spaces::of(look),
         value_color: (look.value_color_mode == crate::settings::ColorMode::Custom)
             .then(|| crate::settings::parse_hex_color(&look.value_color))
             .flatten(),
@@ -536,6 +538,7 @@ impl DeskMonitor {
             (
                 (s.layout, s.style, s.grouping, s.value_color_mode),
                 (s.background, s.zoom, s.tiles_width, s.columns),
+                (s.density, s.gaps),
             )
         };
         let relooked = look(&settings) != look(&self.settings)
@@ -575,8 +578,9 @@ impl DeskMonitor {
     ) -> Option<crate::settings::DesktopMonitorPatch> {
         let scale = window.scale_factor();
         let asked = stretch.width as f32 / scale;
+        let spaces = Spaces::of(&self.settings);
         let (width, changed) = if self.settings.style == DeskStyle::Matrix {
-            let widths = desk::matrix_widths(&self.content.blocks, window, cx);
+            let widths = desk::matrix_widths(&self.content.blocks, &spaces, window, cx);
             let columns = dragged_columns(asked, widths, self.settings.columns);
             let changed = std::mem::replace(&mut self.settings.columns, columns) != columns;
             let width = widths
@@ -585,7 +589,7 @@ impl DeskMonitor {
                 .map_or(asked, |(_, width)| width);
             (width, changed)
         } else {
-            let width = dragged_width(asked);
+            let width = dragged_width(asked, &spaces);
             let changed = std::mem::replace(&mut self.settings.tiles_width, width) != width;
             (f32::from(width), changed)
         };
@@ -734,8 +738,8 @@ impl Render for DeskMonitor {
                     desk::strip(&shown, room, extent.clone(), &p, window, cx),
                 )
             } else {
-                let width = desk::panel_width(settings.style);
-                (width, desk::panel(&shown, Some(width), &p, window, cx))
+                let width = panel_width(settings);
+                (width, desk::panel(&shown, width, &p, window, cx))
             }
         };
         let background = desk::background(settings);
@@ -1023,7 +1027,7 @@ impl Desktop {
         content: Content,
         cx: &mut Context<Self>,
     ) {
-        let width = desk::panel_width(settings.style);
+        let width = panel_width(&settings);
         let height = 120.;
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::centered(
@@ -1472,7 +1476,12 @@ impl Desktop {
             readings,
             String::from(monitor.size),
             monitor.rows,
-            monitor.compact_layout,
+            (
+                monitor.density(),
+                monitor.gaps,
+                monitor.align,
+                monitor.separator,
+            ),
             (
                 monitor.label_color_mode,
                 &monitor.label_color,
@@ -1731,8 +1740,8 @@ impl Desktop {
                 let width = extent.get().map_or(room, |(width, _)| width);
                 (width, desk::strip(&shown, room, extent, &p, window, cx))
             } else {
-                let width = desk::panel_width(look.style);
-                (width, desk::panel(&shown, Some(width), &p, window, cx))
+                let width = panel_width(look);
+                (width, desk::panel(&shown, width, &p, window, cx))
             }
         };
         let element = div()
@@ -1787,6 +1796,8 @@ impl Desktop {
                 "background": view.settings.background,
                 "zoom": view.settings.zoom,
                 "columns": view.settings.columns,
+                "density": view.settings.density,
+                "gaps": view.settings.gaps,
                 "groups": desk::groups(&view.content.gauges).len(),
                 "spots": crate::shell::desk::spot_count(),
                 "curves": view.content.curves.iter().map(Vec::len).collect::<Vec<_>>(),
@@ -1847,6 +1858,12 @@ impl Desktop {
             // The readings it has no room for, by their keys.
             "taskbarCut": crate::shell::taskbar_cut(),
             "taskbarOffsets": taskbar.offsets,
+            "taskbarSpacing": {
+                "density": taskbar.density(),
+                "gaps": taskbar.gaps,
+                "align": taskbar.align,
+                "separator": taskbar.separator,
+            },
             // The monitor being moved along the taskbar by hand.
             "taskbarAdjust": super::tray::inspect_adjusted(crate::shell::taskbar_adjusted()),
             // Where it lies, as the components page offers its offset

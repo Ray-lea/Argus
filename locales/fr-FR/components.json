@@ -344,7 +344,6 @@
       "two": "Deux lignes",
       "one": "Une ligne"
     },
-    "compactLayout": "Disposition compacte",
     "color": {
       "title": "Couleur des valeurs",
       "desc": "Couleur des valeurs à l’état normal ; change selon les seuils en cas de dépassement.",
@@ -600,6 +599,39 @@
     "title": {
       "desktop": "Modifier le moniteur de bureau",
       "taskbar": "Modifier le moniteur de barre des tâches"
+    }
+  },
+  "spacing": {
+    "title": "Espacement",
+    "overall": "Ensemble",
+    "desc": "Un choix rétablit aussi les espaces réglés séparément.",
+    "compact": "Compact",
+    "standard": "Standard",
+    "loose": "Aéré",
+    "each": "Espaces individuels",
+    "eachBar": "Espaces, alignement et séparateurs",
+    "adjust": "Régler",
+    "adjusted": "Réglés : {count}",
+    "edge": "Bords",
+    "ends": "Extrémités",
+    "groups": "Entre appareils",
+    "inside": "Dans les cartes",
+    "within": "Entre mesures",
+    "name": "Nom et valeur",
+    "unit": "Valeur et unité",
+    "rows": "Entre lignes",
+    "align": {
+      "title": "Alignement",
+      "auto": "Auto",
+      "left": "Gauche",
+      "center": "Centre",
+      "right": "Droite"
+    },
+    "separator": {
+      "title": "Séparateur",
+      "none": "Aucun",
+      "line": "Ligne",
+      "dot": "Point"
     }
   }
 }

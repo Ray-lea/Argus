@@ -344,7 +344,6 @@
       "two": "2 行",
       "one": "1 行"
     },
-    "compactLayout": "コンパクト表示",
     "color": {
       "title": "値の色",
       "desc": "通常時の数値の色です。しきい値を超えると設定色へ変化します。",
@@ -580,6 +579,39 @@
     "title": {
       "desktop": "デスクトップ モニターを編集",
       "taskbar": "タスク バー モニターを編集"
+    }
+  },
+  "spacing": {
+    "title": "間隔",
+    "overall": "全体",
+    "desc": "選択すると、個別に調整した間隔も元に戻ります。",
+    "compact": "コンパクト",
+    "standard": "標準",
+    "loose": "ゆったり",
+    "each": "個別の間隔",
+    "eachBar": "個別の間隔、配置、区切り",
+    "adjust": "調整",
+    "adjusted": "調整済み: {count}",
+    "edge": "外側の余白",
+    "ends": "両端の余白",
+    "groups": "デバイス間",
+    "inside": "カード内の余白",
+    "within": "測定値間",
+    "name": "名前と値",
+    "unit": "値と単位",
+    "rows": "行間",
+    "align": {
+      "title": "配置",
+      "auto": "自動",
+      "left": "左",
+      "center": "中央",
+      "right": "右"
+    },
+    "separator": {
+      "title": "区切り",
+      "none": "なし",
+      "line": "線",
+      "dot": "点"
     }
   }
 }

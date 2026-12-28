@@ -122,7 +122,7 @@ export const initialWidgets = {
     place: "任务栏左侧",
     size: "中",
     rows: "两行",
-    compactLayout: false,
+    density: "标准",
     color: "单色",
     opacity: 100,
   },

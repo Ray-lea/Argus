@@ -344,7 +344,6 @@
       "two": "Duas linhas",
       "one": "Uma linha"
     },
-    "compactLayout": "Layout compacto",
     "color": {
       "title": "Cor dos valores",
       "desc": "Cor dos valores no estado normal; muda conforme os limites quando excedidos.",
@@ -600,6 +599,39 @@
     "title": {
       "desktop": "Editar monitor da área de trabalho",
       "taskbar": "Editar monitor da barra de tarefas"
+    }
+  },
+  "spacing": {
+    "title": "Espaçamento",
+    "overall": "Geral",
+    "desc": "A escolha também redefine os espaços ajustados individualmente.",
+    "compact": "Compacto",
+    "standard": "Padrão",
+    "loose": "Amplo",
+    "each": "Espaços individuais",
+    "eachBar": "Espaços, alinhamento e separadores",
+    "adjust": "Ajustar",
+    "adjusted": "Ajustados: {count}",
+    "edge": "Bordas",
+    "ends": "Extremidades",
+    "groups": "Entre dispositivos",
+    "inside": "Dentro dos cartões",
+    "within": "Entre leituras",
+    "name": "Nome e valor",
+    "unit": "Valor e unidade",
+    "rows": "Entre linhas",
+    "align": {
+      "title": "Alinhamento",
+      "auto": "Auto",
+      "left": "Esquerda",
+      "center": "Centro",
+      "right": "Direita"
+    },
+    "separator": {
+      "title": "Separador",
+      "none": "Nenhum",
+      "line": "Linha",
+      "dot": "Ponto"
     }
   }
 }

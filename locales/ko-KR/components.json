@@ -344,7 +344,6 @@
       "two": "두 줄",
       "one": "한 줄"
     },
-    "compactLayout": "간결한 레이아웃",
     "color": {
       "title": "값 색상",
       "desc": "정상 상태의 수치 색상입니다. 임계값을 넘으면 설정에 따라 색이 바뀝니다.",
@@ -580,6 +579,39 @@
     "title": {
       "desktop": "데스크톱 모니터 편집",
       "taskbar": "작업 표시줄 모니터 편집"
+    }
+  },
+  "spacing": {
+    "title": "간격",
+    "overall": "전체",
+    "desc": "하나를 선택하면 개별적으로 조정한 간격도 초기화됩니다.",
+    "compact": "좁게",
+    "standard": "표준",
+    "loose": "넓게",
+    "each": "개별 간격",
+    "eachBar": "개별 간격, 정렬 및 구분",
+    "adjust": "조정",
+    "adjusted": "조정됨: {count}",
+    "edge": "가장자리",
+    "ends": "양 끝",
+    "groups": "장치 사이",
+    "inside": "카드 안쪽",
+    "within": "판독값 사이",
+    "name": "이름과 값",
+    "unit": "값과 단위",
+    "rows": "행 사이",
+    "align": {
+      "title": "정렬",
+      "auto": "자동",
+      "left": "왼쪽",
+      "center": "가운데",
+      "right": "오른쪽"
+    },
+    "separator": {
+      "title": "구분 표시",
+      "none": "없음",
+      "line": "선",
+      "dot": "점"
     }
   }
 }

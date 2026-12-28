@@ -16,6 +16,7 @@ pub mod collation;
 pub mod columns;
 pub mod cores;
 pub mod desk_blocks;
+pub mod desk_spacing;
 pub mod disk_health_sheet;
 pub mod featured;
 pub mod fonts;

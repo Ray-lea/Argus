@@ -46,7 +46,7 @@ const fn moved(
     }
 }
 
-const DESKTOP: [Moved; 10] = [
+const DESKTOP: [Moved; 11] = [
     moved(
         Tab::Content,
         "SortIcon",
@@ -110,6 +110,19 @@ const DESKTOP: [Moved; 10] = [
         &[],
     ),
     moved(
+        Tab::Look,
+        "FitWidthIcon",
+        "components.spacing.title",
+        &[
+            "components.spacing.compact",
+            "components.spacing.loose",
+            "components.spacing.edge",
+            "components.spacing.groups",
+            "components.spacing.inside",
+            "components.spacing.within",
+        ],
+    ),
+    moved(
         Tab::Place,
         "PointerIcon",
         "components.desktop.card.title",
@@ -163,8 +176,16 @@ const TASKBAR: [Moved; 14] = [
     moved(
         Tab::Look,
         "FitWidthIcon",
-        "components.taskbar.compactLayout",
-        &[],
+        "components.spacing.title",
+        &[
+            "components.spacing.compact",
+            "components.spacing.loose",
+            "components.spacing.ends",
+            "components.spacing.groups",
+            "components.spacing.within",
+            "components.spacing.align.title",
+            "components.spacing.separator.title",
+        ],
     ),
     moved(
         Tab::Look,

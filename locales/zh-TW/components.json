@@ -344,7 +344,6 @@
       "two": "兩列",
       "one": "一列"
     },
-    "compactLayout": "緊湊版面配置",
     "color": {
       "title": "數值顏色",
       "desc": "正常狀態的數值顏色，超限時依閾值變色。",
@@ -580,6 +579,39 @@
     "title": {
       "desktop": "編輯桌面監控",
       "taskbar": "編輯工作列監控"
+    }
+  },
+  "spacing": {
+    "title": "間距",
+    "overall": "整體",
+    "desc": "選擇一檔會同時還原單獨調整過的間距。",
+    "compact": "緊湊",
+    "standard": "標準",
+    "loose": "寬鬆",
+    "each": "各處間距",
+    "eachBar": "各處間距、對齊與分隔",
+    "adjust": "調整",
+    "adjusted": "已調整 {count} 項",
+    "edge": "邊緣留白",
+    "ends": "兩端留白",
+    "groups": "裝置之間",
+    "inside": "卡片內邊距",
+    "within": "讀數之間",
+    "name": "名稱與數值",
+    "unit": "數值與單位",
+    "rows": "行距",
+    "align": {
+      "title": "對齊",
+      "auto": "自動",
+      "left": "左",
+      "center": "置中",
+      "right": "右"
+    },
+    "separator": {
+      "title": "裝置分隔",
+      "none": "無",
+      "line": "細線",
+      "dot": "圓點"
     }
   }
 }

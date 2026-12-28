@@ -1,11 +1,11 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use argus_core::monitors::{
-    ColorMode, DEFAULT_LABEL_COLOR, DEFAULT_VALUE_COLOR, DESK_ZOOM, DeskColumns, DeskGraph,
-    DeskGrouping, DeskLayout, DeskStyle, DesktopMonitor, Limit, MAX_AVERAGE, MONITOR_OPACITIES,
-    Metric, Reading, TASKBAR_FONT_WEIGHTS, TILES_WIDTH, TaskbarMonitor, TaskbarPlace, TaskbarSize,
-    TaskbarStyle, Thresholds, ValueFormat, desk_name_key, font_family, normalize_hex_color,
-    taskbar_names, taskbar_swapped,
+    Align, ColorMode, DEFAULT_LABEL_COLOR, DEFAULT_VALUE_COLOR, DESK_ZOOM, Density, DeskColumns,
+    DeskGraph, DeskGrouping, DeskLayout, DeskStyle, DesktopMonitor, Gap, Gaps, Limit, MAX_AVERAGE,
+    MONITOR_OPACITIES, Metric, Reading, Separator, TASKBAR_FONT_WEIGHTS, TILES_WIDTH,
+    TaskbarMonitor, TaskbarPlace, TaskbarSize, TaskbarStyle, Thresholds, ValueFormat,
+    desk_name_key, font_family, normalize_hex_color, taskbar_names, taskbar_swapped,
 };
 use serde::{Deserialize, Serialize};
 
@@ -18,6 +18,30 @@ fn distinct<T: PartialEq>(items: Vec<T>) -> Vec<T> {
         }
     }
     kept
+}
+
+/// Changes to a monitor's gaps, by their names (`Gap::name`), one by one
+/// over those saved: a width, or none for the one of its density. Boxed, as
+/// the commands that carry a patch are as large as the largest.
+pub type GapChanges = Box<BTreeMap<String, Option<u8>>>;
+
+/// Changes `density` and the `gaps` over it: another density puts back
+/// those set by hand, and those changed with it go over that.
+fn space(
+    density: Option<Density>,
+    changes: Option<GapChanges>,
+    gaps: &mut Gaps,
+    set: impl FnOnce(Density),
+) {
+    if let Some(density) = density {
+        *gaps = Gaps::default();
+        set(density);
+    }
+    for (name, width) in *changes.unwrap_or_default() {
+        if let Some(gap) = Gap::parse(&name) {
+            gaps.set(gap, width);
+        }
+    }
 }
 
 /// Partial update to [`DesktopMonitor`].
@@ -41,6 +65,10 @@ pub struct DesktopMonitorPatch {
     pub zoom: Option<u8>,
     pub tiles_width: Option<u16>,
     pub columns: Option<DeskColumns>,
+    /// How dense it is, its gaps going back to those of that density; and
+    /// gaps changed over it.
+    pub density: Option<Density>,
+    pub gaps: Option<GapChanges>,
     /// What every tile shows beside its values; the devices that show
     /// another go back to it.
     pub graph: Option<DeskGraph>,
@@ -151,6 +179,14 @@ impl DesktopMonitorPatch {
         if newer.columns.is_some() {
             self.columns = newer.columns;
         }
+        if newer.density.is_some() {
+            self.density = newer.density;
+            // In place of the gaps changed before.
+            self.gaps = None;
+        }
+        if let Some(gaps) = newer.gaps {
+            self.gaps.get_or_insert_default().extend(*gaps);
+        }
         if newer.graph.is_some() {
             self.graph = newer.graph;
             // In place of the devices' own chosen before.
@@ -229,6 +265,9 @@ impl DesktopMonitorPatch {
         if let Some(columns) = self.columns {
             monitor.columns = columns;
         }
+        space(self.density, self.gaps, &mut monitor.gaps, |density| {
+            monitor.density = density;
+        });
         if let Some(graph) = self.graph {
             monitor.graph = graph;
             monitor.graphs.clear();
@@ -275,7 +314,12 @@ pub struct TaskbarMonitorPatch {
     pub style: Option<TaskbarStyle>,
     pub size: Option<TaskbarSize>,
     pub rows: Option<u8>,
-    pub compact_layout: Option<bool>,
+    /// How dense it is, its gaps going back to those of that density; and
+    /// gaps changed over it.
+    pub density: Option<Density>,
+    pub gaps: Option<GapChanges>,
+    pub align: Option<Align>,
+    pub separator: Option<Separator>,
     pub label_color_mode: Option<ColorMode>,
     pub label_color: Option<Box<str>>,
     pub value_color_mode: Option<ColorMode>,
@@ -354,8 +398,19 @@ impl TaskbarMonitorPatch {
         if newer.rows.is_some() {
             self.rows = newer.rows;
         }
-        if newer.compact_layout.is_some() {
-            self.compact_layout = newer.compact_layout;
+        if newer.density.is_some() {
+            self.density = newer.density;
+            // In place of the gaps changed before.
+            self.gaps = None;
+        }
+        if let Some(gaps) = newer.gaps {
+            self.gaps.get_or_insert_default().extend(*gaps);
+        }
+        if newer.align.is_some() {
+            self.align = newer.align;
+        }
+        if newer.separator.is_some() {
+            self.separator = newer.separator;
         }
         if newer.label_color_mode.is_some() {
             self.label_color_mode = newer.label_color_mode;
@@ -432,8 +487,16 @@ impl TaskbarMonitorPatch {
         if let Some(rows) = self.rows {
             monitor.rows = rows.clamp(1, 2);
         }
-        if let Some(compact) = self.compact_layout {
-            monitor.compact_layout = compact;
+        let mut gaps = monitor.gaps;
+        space(self.density, self.gaps, &mut gaps, |density| {
+            monitor.set_density(density);
+        });
+        monitor.gaps = gaps;
+        if let Some(align) = self.align {
+            monitor.align = align;
+        }
+        if let Some(separator) = self.separator {
+            monitor.separator = separator;
         }
         if let Some(mode) = self.label_color_mode {
             monitor.label_color_mode = mode;
