@@ -82,8 +82,11 @@ Zen 4／Zen 5 的供电电压取自 SVI3 遥测字段。存在禁用核心的型
 | --- | --- | --- |
 | Nuvoton | 5 | NCT6779D |
 | Nuvoton | 6 | NCT6791D、NCT6792D、NCT6792DA、NCT6793D、NCT6795D、NCT6796D |
-| Nuvoton | 7 | NCT6796DR、NCT6797D、NCT6798D、NCT6799D |
+| Nuvoton | 7 | NCT6701D、NCT6796DR、NCT6797D、NCT6798D、NCT6799D |
+| Nuvoton | 最多 16 | 微星主板上的 NCT6687D、NCT6687D-R，按固件启用的通道读取 |
+| ITE | 2 | IT8638E |
 | ITE | 5 | IT8728F |
+| ITE | 6 | IT8689E、IT8696E |
 
 主板的电压与温度按型号适配，目前仅支持 ASUS ROG STRIX X670E-A GAMING WIFI。Intel 平台另显示芯片组温度。读数的含义见[主板传感器](../hardware-data.md#主板传感器)。
 

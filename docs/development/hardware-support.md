@@ -123,6 +123,17 @@ node scripts/drivedb-upstream.mjs --model "<型号>" --firmware "<固件版本>"
 
 增加芯片时，以数据手册或 Linux 内核的 hwmon 驱动为依据，确认进入配置模式的方法、监测基址与寄存器。访问规则见[SMU 与主板传感器](../architecture/privileged-service/sensors.md#smu-与主板传感器)。主板电压的分压与接线因型号而异，未确认的不显示。
 
+主板适配集中在 [board 目录](../../crates/argus-service/src/sensors/cpu/board)。`board.rs` 统一处理总线锁、探测保护、失败重试与风扇通道编号。按芯片的访问方式选择修改位置。
+
+| 改动 | 文件 | 需要核对的内容 |
+| --- | --- | --- |
+| 复用现有计数器 | `ite.rs` 或 `nct67xx.rs` | 精确 ID、通道数、启用位、计数换算和停转值 |
+| 读取 NCT6687 系列 | `nct6687.rs` | EC 客户 ID、输入使能位和转速字节序 |
+| 增加访问协议 | `config.rs` 和独立的芯片模块 | 逻辑设备、基址、端口范围、退出和恢复顺序 |
+| 增加主板接线 | `wiring.rs` 与 `wiring/` 下的板型文件 | 同时匹配芯片、厂商和型号，核对分压及温度来源 |
+
+在芯片模块中用 `MonitorIo` 模拟读数，覆盖停转、未启用通道和读取中断。配置模式的测试放在 `config/tests.rs`，确认失败后仍恢复原状态。核对实机时保留硬件通道编号，分别对照风扇转动与停转时的读数。
+
 ## 增加处理器系列
 
 处理器的支持范围由 `crates/argus-service/src/sensors/cpu.rs` 的 `module_for` 决定。新系列需要已签名的 PawnIO 模块支持，并确认温度与能量寄存器的含义。Argus 只读取模块开放的寄存器，不自行编写或签名驱动模块。
