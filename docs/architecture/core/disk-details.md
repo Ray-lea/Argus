@@ -27,7 +27,7 @@
 
 宿主命令 `AppCommand::DiskDetails { index }` 调用 `commands::disk_details(index)`，在磁盘读取标记保护下执行 `argus_service::disk_details(index)`。它按 `PhysicalDrive` 编号返回 `DiskDetails`；上次会话在读取后异常结束时不再自动读取，见[原生宿主](../host.md)。
 
-读取先以本地零访问权限句柄调用 `hardware::disk_details::query(index)`。ATA、SATA、USB、SCSI、SAS、RAID 设备再通过已运行的特权服务补充读取。每次请求读取一份新的 SMART 数据，完成后关闭句柄。
+读取先以本地零访问权限句柄调用 `hardware::disk_details::query(index)`。ATA、SATA、USB、SCSI、SAS、RAID 设备再通过已运行的特权服务补充读取；RAID 总线上由厂商存储驱动（如 `iaStorVD`、`iaStorAC`，即非 Windows 自带驱动）管理的磁盘不补充，其 SCSI 与 ATA 应答来自驱动而非磁盘，与 NVMe 查询的限定一致。每次请求读取一份新的 SMART 数据，完成后关闭句柄。
 
 设备以零访问权限打开，通过 Windows 存储属性查询读取。PCIe 参数通过匹配物理磁盘编号的 PnP 设备树取得，只采用最近 PCI 控制器节点的属性。查询使用系统现有的权限，设备或驱动拒绝时返回对应的状态。
 

@@ -338,9 +338,15 @@ impl DiskDetails {
         .filter(|driver| !WINDOWS.iter().any(|own| own.eq_ignore_ascii_case(driver)))
     }
 
+    /// Whether the privileged service should send SCSI / ATA health queries.
+    /// A disk whose vendor driver keeps its health from being read is not
+    /// sent them: on a RAID bus, the SCSI LOG SENSE and failure-prediction
+    /// replies come back from the driver, not the drive, and read as 1 °C
+    /// with a false "good" status.
     pub fn needs_smart_supplement(&self) -> bool {
         self.nvme_identity.is_none()
             && self.nvme_health.is_none()
+            && self.unasked_driver().is_none()
             && self.identity.as_ref().is_some_and(|i| {
                 matches!(
                     i.bus.as_str(),
@@ -404,6 +410,36 @@ mod tests {
         );
         assert_eq!(answered.unasked_driver(), None);
         assert_eq!(DiskDetails::default().unasked_driver(), None);
+    }
+
+    #[test]
+    fn vendor_raid_disks_are_not_asked_for_scsi_or_ata_health() {
+        let disk = |bus: &str, driver: Option<&str>| -> DiskDetails {
+            serde_json::from_value(serde_json::json!({
+                "identity": {"model": "Contoso SSD", "bus": bus},
+                "driver": driver,
+            }))
+            .unwrap()
+        };
+        // A vendor RAID driver serves these disks; SCSI/ATA replies would come from it.
+        for (bus, driver) in [
+            ("raid", "iaStorVD"),
+            ("raid", "iaStorAC"),
+            ("nvme", "iaStorVD"),
+        ] {
+            let details = disk(bus, Some(driver));
+            assert!(!details.needs_smart_supplement(), "{bus} {driver}");
+            assert_eq!(details.unasked_driver(), Some(driver), "{bus} {driver}");
+        }
+        // Windows' own drivers, and disks whose driver PnP does not name, keep the supplement.
+        for (bus, driver) in [
+            ("raid", Some("storahci")),
+            ("raid", None),
+            ("sata", Some("iaStorAC")),
+        ] {
+            let details = disk(bus, driver);
+            assert!(details.needs_smart_supplement(), "{bus} {driver:?}");
+        }
     }
 }
 
