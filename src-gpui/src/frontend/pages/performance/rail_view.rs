@@ -71,7 +71,8 @@ fn wrapped_parts_height(parts: &[String], width: Pixels, window: &Window, cx: &A
         let part_width = window
             .text_system()
             .shape_line(SharedString::from(part.clone()), size, &[run], None)
-            .width;
+            .width
+            .ceil();
         if used > px(0.) && used + gap + part_width > width {
             lines += 1;
             used = part_width;
