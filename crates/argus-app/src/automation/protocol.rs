@@ -217,6 +217,42 @@ impl AccessStatus {
         });
         serde_json::to_string_pretty(&config).unwrap_or_default()
     }
+
+    /// The same entry as a TOML table, for clients that keep their servers
+    /// in `config.toml` (`[mcp_servers.argus]`). Strings are basic TOML
+    /// strings, so a path with backslashes or quotes stays valid.
+    pub fn client_config_toml(&self) -> String {
+        let args = self
+            .args
+            .iter()
+            .map(|arg| toml_string(arg))
+            .collect::<Vec<_>>()
+            .join(", ");
+        format!(
+            "[mcp_servers.argus]\ncommand = {}\nargs = [{args}]\n",
+            toml_string(&self.program)
+        )
+    }
+}
+
+/// `value` as a TOML basic string: quoted, with the characters TOML forbids
+/// raw written as escapes.
+fn toml_string(value: &str) -> String {
+    let mut out = String::with_capacity(value.len() + 2);
+    out.push('"');
+    for c in value.chars() {
+        match c {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c if c.is_control() => out.push_str(&format!("\\u{:04X}", c as u32)),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -275,6 +311,25 @@ mod tests {
             config,
             json!({"mcpServers": {"argus": {"command": r"C:\Program Files\Argus\argus.exe", "args": ["--mcp"]}}})
         );
+    }
+
+    #[test]
+    fn the_toml_entry_quotes_the_program_and_its_arguments() {
+        let status = AccessStatus {
+            program: r"C:\Program Files\Argus\argus.exe".into(),
+            args: vec!["--mcp".into()],
+            ..Default::default()
+        };
+        assert_eq!(
+            status.client_config_toml(),
+            "[mcp_servers.argus]\ncommand = \"C:\\\\Program Files\\\\Argus\\\\argus.exe\"\nargs = [\"--mcp\"]\n"
+        );
+    }
+
+    #[test]
+    fn toml_strings_escape_quotes_backslashes_and_control_characters() {
+        assert_eq!(toml_string("a\"b\\c\n\u{1}"), "\"a\\\"b\\\\c\\n\\u0001\"");
+        assert_eq!(toml_string(""), "\"\"");
     }
 
     #[test]
