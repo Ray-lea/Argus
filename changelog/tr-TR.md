@@ -4,7 +4,7 @@
 
 Her Argus sürümündeki kullanıcının görebileceği değişiklikler. Sürümler [Anlamsal Sürümleme](https://semver.org/) kurallarına uyar. Bu dosya, [Basitleştirilmiş Çince değişiklik günlüğünden](zh-CN.md) madde madde çevrilmiştir.
 
-## [0.10.0] - 2026-12-27
+## [0.10.0](https://github.com/Ray-lea/Argus/compare/v0.9.2...v0.10.0) - 2026-12-27
 
 v0.10.0 ile çekirdek haritasında bir işlemin kullanacağı CPU çekirdeklerini seçebilir ve program başladığında bu seçimi bir kuralla otomatik olarak uygulayabilirsiniz. İşlemler, Hizmetler, Başlangıç ve Bağlantılar sayfalarında alana göre arama yapabilirsiniz. Masaüstü izleyicisine “Kutucuklar” ve “Matris” stilleri, görev çubuğu izleyicisine kompakt düzen eklendi. Her iki izleyicinin de ayrı bir düzenleme penceresi ve canlı önizlemesi var.
 

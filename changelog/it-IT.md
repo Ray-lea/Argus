@@ -4,7 +4,7 @@
 
 Modifiche visibili agli utenti in ogni versione di Argus. Le versioni seguono il [Versionamento Semantico](https://semver.org/lang/it/). Questo file è tradotto voce per voce dal [registro delle modifiche in cinese semplificato](zh-CN.md).
 
-## [0.10.0] - 2026-12-27
+## [0.10.0](https://github.com/Ray-lea/Argus/compare/v0.9.2...v0.10.0) - 2026-12-27
 
 La versione v0.10.0 permette di scegliere i core CPU per un processo sulla mappa dei core e di applicare la scelta con una regola all'avvio del programma. Processi, Servizi, Avvio e Connessioni supportano la ricerca per campo. Il monitor desktop aggiunge gli stili «Riquadri» e «Matrice», quello della barra delle applicazioni offre un layout compatto. Entrambi hanno una finestra di modifica con anteprima in tempo reale.
 

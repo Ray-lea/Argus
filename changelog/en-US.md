@@ -4,7 +4,7 @@
 
 User-visible changes in each Argus release. Versions follow [Semantic Versioning](https://semver.org/). This file is translated from the [Simplified Chinese changelog](zh-CN.md), entry for entry.
 
-## [0.10.0] - 2026-12-27
+## [0.10.0](https://github.com/Ray-lea/Argus/compare/v0.9.2...v0.10.0) - 2026-12-27
 
 v0.10.0 lets you pick CPU cores for a process on a core map and apply the selection automatically when a program starts. You can search by field in Processes, Services, Startup and Connections. The desktop monitor adds “Tiles” and “Matrix” styles, and the taskbar monitor adds a compact layout. Each monitor now has its own editor with a live preview.
 

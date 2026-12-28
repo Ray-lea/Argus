@@ -4,7 +4,7 @@
 
 Für Benutzer sichtbare Änderungen der einzelnen Argus-Versionen. Die Versionsnummern folgen der [semantischen Versionierung](https://semver.org/lang/de/). Diese Datei ist eine Übersetzung des [vereinfachten chinesischen Änderungsprotokolls](zh-CN.md) und entspricht ihm Eintrag für Eintrag.
 
-## [0.10.0] - 2026-12-27
+## [0.10.0](https://github.com/Ray-lea/Argus/compare/v0.9.2...v0.10.0) - 2026-12-27
 
 In v0.10.0 können Sie CPU-Kerne für einen Prozess in der Kernübersicht auswählen und die Zuweisung beim Programmstart automatisch per Regel anwenden. In Prozesse, Dienste, Autostart und Verbindungen können Sie nach Feldern suchen. Die Desktopanzeige bietet die neuen Stile „Kacheln“ und „Matrix“, die Taskleistenanzeige ein kompaktes Layout. Beide Anzeigen haben ein eigenes Bearbeitungsfenster mit Livevorschau.
 

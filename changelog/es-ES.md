@@ -4,7 +4,7 @@
 
 Cambios visibles para el usuario en cada versión de Argus. La numeración sigue el [versionado semántico](https://semver.org/lang/es/). Este archivo es una traducción del [registro de cambios en chino simplificado](zh-CN.md), con correspondencia entrada por entrada.
 
-## [0.10.0] - 2026-12-27
+## [0.10.0](https://github.com/Ray-lea/Argus/compare/v0.9.2...v0.10.0) - 2026-12-27
 
 La versión v0.10.0 permite elegir los núcleos de CPU de un proceso en el mapa de núcleos y aplicar la selección mediante reglas al iniciar el programa. Procesos, Servicios, Inicio y Conexiones admiten búsquedas por campo. El monitor de escritorio incorpora los estilos «Mosaicos» y «Matriz», y el monitor en la barra de tareas ofrece un diseño compacto. Cada monitor tiene su propia ventana de edición con vista previa en directo.
 
