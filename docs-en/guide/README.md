@@ -74,7 +74,7 @@ Missing readings are omitted. In narrower cards, the numbers and secondary readi
 
 Hover over CPU temperature and power to see their sources. GPU power prefers watts and falls back to "% TDP" when only relative readings are available. Click any card to jump to the corresponding device on the **Performance** page.
 
-Drag the band's bottom edge to resize its cards (56–128 px). Double-click it to restore 128 px. As the cards shrink, secondary readings fade out, leaving the resource name, primary value, and curve. Drag below 28 px and release to hide the band. Drag down from the top of the process table to bring it back.
+Drag the band's bottom edge to resize its cards (56–128 px). Double-click it to restore 128 px, or the tallest height that fits in a short window. As the cards shrink, secondary readings fade out, leaving the resource name, primary value, and curve. Drag below 28 px and release to hide the band. Drag down from the top of the process table to bring it back.
 
 **Settings → Language and appearance → Process overview band** offers **Automatic** (default), **Always show**, and **Hidden**. Dragging the band closed selects **Hidden**. Dragging it back selects **Always show**. Showing it again from Settings restores the saved height. A temporary collapse for lack of space preserves the setting. Collection continues while hidden.
 
