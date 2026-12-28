@@ -6,59 +6,71 @@ Argus의 버전별 사용자 변경 사항입니다. 버전 번호는 [유의적
 
 ## [0.10.0] - 2026-12-27
 
-v0.7.0 이하를 사용 중이라면 새 버전 알림이 표시되더라도 먼저 [v0.9.2](https://github.com/Ray-lea/Argus/releases/tag/v0.9.2)를 직접 다운로드해 실행한 다음 v0.10.0으로 업데이트하세요. 설치형은 v0.9.2 설치를 마친 후 한 번 실행하세요.
+v0.10.0에서는 코어 배치도에서 프로세스가 사용할 CPU 코어를 선택하고 프로그램을 시작할 때 규칙으로 자동 적용할 수 있습니다. 프로세스, 서비스, 시작 프로그램, 연결 페이지에 필드별 검색이 추가되었습니다. 데스크톱 모니터에는 ‘타일’과 ‘행렬’ 스타일이, 작업 표시줄 모니터에는 간결한 레이아웃이 추가되었습니다. 두 모니터 모두 별도 창에서 미리 보며 편집할 수 있습니다.
+
+프로세스별 NPU 사용률 확인, 커뮤니티 언어 플러그인 시험 사용, 업데이트 설치 파일 이어받기도 지원합니다. 특권 서비스를 사용하거나 이전 버전에서 업데이트하는 경우 먼저 ‘호환성이 깨지는 변경’과 ‘업데이트 안내’를 읽어 주세요.
+
+### 호환성이 깨지는 변경
+
+- **이전 버전에서 업데이트**: v0.8.0 이상에서는 바로 업데이트할 수 있습니다. v0.7.0 이하에서는 새 버전 알림이 표시되더라도 먼저 [v0.9.2](https://github.com/Ray-lea/Argus/releases/tag/v0.9.2)를 직접 다운로드해 실행하세요. 설치 버전은 v0.9.2를 설치하고 한 번 실행한 뒤 이번 버전으로 업데이트하세요.
+- **특권 서비스 프로토콜**: 통신 프로토콜이 14에서 15로 변경되었습니다. 서비스가 허가된 계정과 실행 파일을 함께 확인합니다. 서비스를 업데이트하기 전까지 서비스에서 가져오는 수치는 표시되지 않으며 수동 작업과 규칙은 Argus 자체 권한으로 실행됩니다.
 
 ### 새 기능
 
-- 앱별 및 목록 보기에서 앱, 백그라운드 프로세스, Windows 프로세스를 항상 나누어 표시할 수 있습니다. ([@huxc573](https://github.com/huxc573) [#828](https://github.com/Ray-lea/Argus/pull/828), [#437](https://github.com/Ray-lea/Argus/issues/437))
-- 목록 검색에서 여러 필드를 조합할 수 있으며 필드 이름과 선택 가능한 값을 자동 완성합니다. ([@kkkklooooo](https://github.com/kkkklooooo) [#862](https://github.com/Ray-lea/Argus/pull/862))
-- 프로세스 목록에 사용자 이름, CPU 코어, 디스크 읽기·쓰기 합산 속도 열을 추가했습니다. 열 머리글을 마우스 오른쪽 단추로 클릭하면 리소스별로 백분율 또는 값을 선택할 수 있습니다. ([#282](https://github.com/Ray-lea/Argus/issues/282), [#286](https://github.com/Ray-lea/Argus/issues/286))
-- 프로세스 세부 정보에서 창 제목, 프로세스 이름, 회사 이름을 선택해 복사할 수 있습니다. ([@Xiasts](https://github.com/Xiasts) [#923](https://github.com/Ray-lea/Argus/pull/923), [#892](https://github.com/Ray-lea/Argus/issues/892))
-- 코어 배치도에서 프로세스의 CPU 집합 또는 CPU 선호도를 설정할 수 있습니다. 별도의 규칙 창에서는 프로그램 시작 시 코어와 I/O 및 메모리 우선순위를 자동으로 설정할 수 있습니다.
-- 프로세스의 네트워크 속도에서 로컬 루프백 트래픽을 제외했습니다. 루프백 수치는 따로 확인할 수 있습니다.
-- 프로세스, 기록, 데스크톱 모니터, 작업 표시줄 모니터에서 NPU 사용률을 표시할 수 있습니다.
-- 사이드바를 끌어 너비를 조절하거나 탐색 영역을 접을 수 있습니다. 프로세스 개요 표시줄의 아래쪽 가장자리를 끌어 높이를 조절하거나 숨길 수 있습니다. 상태 표시줄의 리소스 수치를 클릭하면 세부 정보가 열립니다.
-- 데스크톱 모니터에는 타일과 행렬을, 작업 표시줄 모니터에는 간결한 레이아웃을 추가했습니다. 두 모니터 모두 별도 창에서 미리 보고 편집할 수 있으며, 디스크별로 순서를 바꾸거나 마우스를 올릴 때 뜨는 카드를 끌 수 있습니다.
-- Windows 11에서 작업 표시줄 단추가 가운데 정렬되어 있으면 작업 표시줄 모니터가 기본적으로 왼쪽에 배치됩니다. ‘트레이 옆’을 직접 선택할 수도 있습니다. 트레이 아이콘에 메모리, GPU, GPU 메모리, 디스크 활성 시간 또는 NPU를 표시할 수 있습니다.
-- 성능 페이지에서 페이징 파일 사용량, 커밋 한도의 구성, 최대 커밋 사용량을 확인할 수 있습니다. 멀티코어 보기에서는 코어별 지표를 숨길 수 있습니다. 처음 열 때 멀티코어 그래프가 너무 좁게 표시되던 문제도 수정했습니다. ([@kamilmirza](https://github.com/kamilmirza) [#613](https://github.com/Ray-lea/Argus/pull/613), [#594](https://github.com/Ray-lea/Argus/issues/594), [#890](https://github.com/Ray-lea/Argus/issues/890))
-- 하드웨어 수치가 누락되면 지원 안내를 보고 보고서를 생성할 수 있습니다. 더 많은 SATA SSD에서 남은 수명과 누적 읽기·쓰기 양을 표시합니다. ([#622](https://github.com/Ray-lea/Argus/issues/622), [#739](https://github.com/Ray-lea/Argus/issues/739))
-- 이탈리아어 인터페이스와 설치 프로그램을 추가했습니다. 파일에서 커뮤니티 언어 플러그인을 시험해 보거나 기본 번역을 대체할 수 있습니다. ([@Andreito08](https://github.com/Andreito08) [#650](https://github.com/Ray-lea/Argus/pull/650), [#519](https://github.com/Ray-lea/Argus/issues/519))
-- AI 액세스에서 읽기 전용 MCP로 특정 기간 동안 개별 프로세스의 CPU, 메모리, 디스크, 네트워크, GPU, NPU 사용량 변화를 조회할 수 있습니다. ([@santoshtanugula](https://github.com/santoshtanugula) [#845](https://github.com/Ray-lea/Argus/pull/845), [#773](https://github.com/Ray-lea/Argus/issues/773))
-- 앱 내 업데이트는 기본적으로 다운로드 경로를 자동 선택합니다. 공식 미러만 사용하도록 설정할 수도 있습니다. 설치 파일을 이어받을 수 있으며 Minisign과 ML-DSA-65 서명을 모두 확인합니다.
-
-### 수정
-
-- 실행기, 숨겨진 창, 패키지 앱, 터미널 프로세스의 그룹화를 수정했습니다. WebView2 같은 보조 프로세스는 계속 해당 앱과 함께 표시됩니다. ([@YrFnS](https://github.com/YrFnS) [#904](https://github.com/Ray-lea/Argus/pull/904), [#875](https://github.com/Ray-lea/Argus/issues/875), [#840](https://github.com/Ray-lea/Argus/issues/840), [#909](https://github.com/Ray-lea/Argus/issues/909))
-- 마지막 그룹이 접혀 있을 때 Shift+↓로 선택 범위를 늘리면 마지막으로 보이는 항목에서 멈춥니다. ([@hayxe1](https://github.com/hayxe1) [#934](https://github.com/Ray-lea/Argus/pull/934))
-- 부분 새로 고침 후 글자와 아이콘이 점점 흐려지던 문제를 수정하고 누락된 앱 및 서비스 호스트 아이콘을 보완했습니다. ([#842](https://github.com/Ray-lea/Argus/issues/842))
-- 데스크톱 창 관리자 종료 중 발생하던 핸들 누수를 수정했습니다. 화면을 잠그거나 끄면 그리기를 일시 중지하며 원격 데스크톱 세션에서는 계속 샘플을 수집할 수 있습니다. ([@SuzumiyaHaruhi719](https://github.com/SuzumiyaHaruhi719) [#825](https://github.com/Ray-lea/Argus/pull/825), [#674](https://github.com/Ray-lea/Argus/issues/674), [#786](https://github.com/Ray-lea/Argus/issues/786))
-- 작업 관리자 실행 경로로 백그라운드에서 실행 중인 Argus를 바로 열 수 있습니다. 파일 탐색기를 다시 시작할 때 작업 표시줄이 준비된 뒤 성공을 알립니다. ([#929](https://github.com/Ray-lea/Argus/issues/929))
-- 해상도나 배율 변경 후 데스크톱 모니터의 일부가 잘리던 문제와 모니터 수치 위치가 흔들리던 문제를 수정했습니다. ([#846](https://github.com/Ray-lea/Argus/issues/846))
-- 프로세스 네트워크 수집 중 이벤트가 계속 손실되고 수치가 없으면 자동으로 재시도합니다. 여러 관리자 세션이 서로의 수집을 중단시키던 문제도 수정했습니다. 관리자 권한으로 실행 중 추적 세션 한도에 도달하면 기록 페이지에 이유를 표시합니다. ([@Renakoni](https://github.com/Renakoni) [#907](https://github.com/Ray-lea/Argus/pull/907), [#867](https://github.com/Ray-lea/Argus/issues/867))
-- 화면이 꺼져 샘플 수집이 중단된 구간을 기록 페이지에 ‘기록 없음’으로 표시합니다. 일광 절약 시간 전환일의 시간 입력을 수정했습니다. ([@Renakoni](https://github.com/Renakoni) [#910](https://github.com/Ray-lea/Argus/pull/910), [#870](https://github.com/Ray-lea/Argus/issues/870))
-- 기록 페이지의 실시간 프로세스 목록 위에 포인터가 있으면 정렬을 일시 중지합니다. ([@santoshtanugula](https://github.com/santoshtanugula) [#830](https://github.com/Ray-lea/Argus/pull/830), [#816](https://github.com/Ray-lea/Argus/issues/816))
-- Hyper-V 또는 VBS를 사용하는 x64 PC의 CPU 주파수 환산 오차와 백그라운드 새로 고침 간격이 길 때 코어별 수치가 누락되는 문제를 수정했습니다.
-- 일부 AMD NPU 수치 누락, 일부 Radeon PRO W 모델명의 불완전한 표시, 그래픽 카드 팬 정지 시 회전수가 0으로 표시되지 않던 문제를 수정했습니다. ([@luoshuijs](https://github.com/luoshuijs) [#811](https://github.com/Ray-lea/Argus/pull/811), [#752](https://github.com/Ray-lea/Argus/issues/752), [#524](https://github.com/Ray-lea/Argus/issues/524), [@Kiwi0-0iwiK](https://github.com/Kiwi0-0iwiK) [#798](https://github.com/Ray-lea/Argus/pull/798), [#797](https://github.com/Ray-lea/Argus/issues/797))
-- NVIDIA 드라이버 32.0.15.6624에서 절전 모드 해제 시 충돌을 일으킬 수 있는 NVML 조회를 건너뜁니다. 드라이버를 업데이트하고 Argus를 다시 시작하면 보드 전력 등의 수치를 다시 볼 수 있습니다. ([#765](https://github.com/Ray-lea/Argus/issues/765))
-- 일부 ADATA SU650의 남은 수명과 AMD SMU 센서 테이블 12종의 읽기 범위를 바로잡았습니다. ([@YrFnS](https://github.com/YrFnS) [#694](https://github.com/Ray-lea/Argus/pull/694), [#666](https://github.com/Ray-lea/Argus/issues/666))
-- 지나치게 긴 시작 명령 때문에 뒤의 항목이 표시되지 않던 문제를 수정했습니다. 대상 파일이 없어도 전체 경로를 유지합니다. ([@clemensjl](https://github.com/clemensjl) [#770](https://github.com/Ray-lea/Argus/pull/770), [#760](https://github.com/Ray-lea/Argus/issues/760))
-- 파일 대화 상자가 간혹 열리지 않던 문제를 수정했습니다. 파일을 사용 중인 프로세스를 종료한 직후 파일을 다시 확인합니다. ([#868](https://github.com/Ray-lea/Argus/issues/868), [#903](https://github.com/Ray-lea/Argus/issues/903))
-- 프로세스와 기록 페이지에서 설정을 열면 해당 옵션으로 자동으로 스크롤하여 강조 표시합니다. ([@Plastic-time](https://github.com/Plastic-time) [#886](https://github.com/Ray-lea/Argus/pull/886), [#747](https://github.com/Ray-lea/Argus/issues/747))
-- 입력기 조합을 취소할 때 선택한 글자가 사라지던 문제, 비정상적인 타임스탬프를 가져올 때 앱이 종료되던 문제, 설정 파일이 잠시 사용 중일 때 저장에 실패하던 문제를 수정했습니다.
-- AI 액세스는 아직 수집하지 않은 수치에 null을 반환하며 프로세스를 합칠 때 영어 이외의 이름에서도 대소문자를 구분하지 않습니다. ([@La2o](https://github.com/La2o) [#775](https://github.com/Ray-lea/Argus/pull/775) [#776](https://github.com/Ray-lea/Argus/pull/776))
+- **프로세스 그룹화**: ‘설정 → 언어 및 모양 → 유형별로 프로세스 그룹화’에 ‘항상 그룹화’와 ‘그룹화하지 않음’이 추가되었습니다. ‘앱별’ 및 ‘목록’ 보기에서 ‘항상 그룹화’를 선택하면 CPU나 메모리 등으로 정렬해도 ‘앱’, ‘백그라운드 프로세스’, ‘Windows 프로세스’ 그룹을 유지하고 각 그룹 안에서 정렬합니다. ([@huxc573](https://github.com/huxc573) [#828](https://github.com/Ray-lea/Argus/pull/828), [#437](https://github.com/Ray-lea/Argus/issues/437))
+- **필드별 검색**: 프로세스, 서비스, 시작 프로그램, 연결 페이지의 검색창에서 필드 이름과 값을 자동 완성할 수 있습니다. 여러 조건은 공백으로 연결하고, 어느 한 조건 묶음에 해당하는 항목을 찾으려면 `|` 로 구분하세요. 예를 들어 프로세스 페이지에 `user:system name:svchost` 를 입력하면 SYSTEM 계정으로 실행 중인 svchost 프로세스가 표시됩니다. ([@kkkklooooo](https://github.com/kkkklooooo) [#862](https://github.com/Ray-lea/Argus/pull/862))
+- **프로세스 열과 리소스 값**: ‘열 선택’에서 ‘사용자 이름’, ‘CPU 코어’, 읽기와 쓰기 속도를 합산한 ‘디스크’ 열을 표시할 수 있습니다. 열 머리글을 마우스 오른쪽 단추로 클릭해 ‘리소스 값’을 열면 리소스별로 ‘백분율’과 ‘값’ 중 하나를 선택할 수 있습니다. ([#282](https://github.com/Ray-lea/Argus/issues/282), [#286](https://github.com/Ray-lea/Argus/issues/286))
+- **프로세스 정보 복사**: 프로세스 세부 정보 패널 상단에서 창 제목, 프로세스 이름과 회사 이름을 선택해 복사할 수 있습니다. ([@Xiasts](https://github.com/Xiasts) [#923](https://github.com/Ray-lea/Argus/pull/923), [#892](https://github.com/Ray-lea/Argus/issues/892))
+- **선택 해제**: 서비스, 시작 프로그램, 연결, 기록 페이지에서 선택한 행을 다시 클릭하면 선택이 해제됩니다.
+- **CPU 코어와 프로세스 규칙**: 프로세스의 바로 가기 메뉴에서 ‘우선 순위 및 코어’를 열어 코어 배치도에서 논리 프로세서를 개별 선택할 수 있습니다. CPU 집합으로 우선 사용할 코어를 지정하거나 CPU 선호도로 사용 가능한 코어를 제한할 수 있습니다. ‘추가 작업 → 프로세스 규칙’은 별도 창에서 열리며 프로그램 시작 시 코어, I/O 우선 순위, 메모리 우선 순위를 자동으로 설정할 수 있습니다.
+- **루프백 트래픽**: 같은 PC의 프로그램 간 통신은 프로세스 네트워크 속도에서 제외합니다. ‘열 선택’에서 ‘루프백’을 선택해 이 트래픽을 따로 볼 수 있습니다.
+- **NPU 사용률**: 프로세스 페이지에서 프로세스별 NPU 사용률과 가장 바쁜 NPU 엔진을 확인할 수 있습니다. 기록 페이지에서 과거 사용률을 확인하거나 데스크톱 및 작업 표시줄 모니터에 추가할 수도 있습니다.
+- **탐색 모음과 개요 표시줄**: 측면 탐색 모음의 가장자리를 끌면 너비를 조절하거나 접을 수 있습니다. 프로세스 개요 표시줄의 아래쪽 가장자리를 끌면 높이를 바꾸거나 숨길 수 있습니다. 상태 표시줄의 수치를 클릭하면 해당 리소스의 세부 정보가 열립니다.
+- **모니터 편집 창**: ‘구성 요소’에서 데스크톱 모니터나 작업 표시줄 모니터를 편집할 때 별도 창 위쪽에 미리 보기가 고정됩니다. 각 디스크를 끌어서 순서를 바꾸거나 포인터를 올리면 표시되는 수치 카드를 끌 수 있습니다.
+- **데스크톱 및 작업 표시줄 모니터**: 데스크톱 모니터에 ‘타일’과 ‘행렬’ 스타일이 추가되어 너비, 배율, 배경 불투명도를 조절하고 장치와 측정 항목에 이름을 붙일 수 있습니다. 작업 표시줄 모니터의 ‘모양 → 레이아웃’에 추가된 ‘간결한 레이아웃’은 글꼴 크기를 유지하면서 간격과 안쪽 여백을 줄입니다. 가로 작업 표시줄에서는 ‘선 그래프’를 제외한 모든 스타일에서 숫자와 단위를 오른쪽에 맞추고 최근 60초간 가장 넓은 수치에 맞춰 열 너비를 자동으로 조정합니다.
+- **시스템 트레이 아이콘**: 처음 실행 안내 또는 ‘구성 요소 → 시스템 트레이 → 표시할 지표’에서 CPU 외에 메모리, GPU, 비디오 메모리, 디스크 활성 시간 또는 NPU도 선택할 수 있습니다. ‘추세’, ‘비율’, ‘숫자’, ‘달리기’ 아이콘은 선택한 지표에 따라 달라집니다.
+- **페이지 파일 사용량**: 성능 페이지의 메모리 보기에서 ‘커밋됨’ 아래에 페이지 파일 사용량이 표시됩니다. ‘커밋됨’에 포인터를 올리면 커밋 한도의 구성과 최대 커밋 사용량을 볼 수 있습니다. ([@kamilmirza](https://github.com/kamilmirza) [#613](https://github.com/Ray-lea/Argus/pull/613), [#594](https://github.com/Ray-lea/Argus/issues/594))
+- **다중 코어 보기**: CPU 그래프를 마우스 오른쪽 단추로 클릭하고 ‘코어별 지표 표시’를 해제하면 논리 프로세서별 번호, 주파수, 사용률을 숨길 수 있습니다. 처음 열 때 그래프가 너무 좁게 표시되던 문제도 수정했습니다. ([#890](https://github.com/Ray-lea/Argus/issues/890))
+- **하드웨어 지원**: 일부 프로세서, 메인보드, 메모리, SSD 및 USB 드라이브 케이스에서 수치가 표시되지 않을 때 해당 위치에서 이유를 확인하고 지원 보고서를 만들 수 있습니다. 더 많은 SATA SSD에서 남은 수명과 누적 읽기 및 쓰기 용량이 표시됩니다. ([#622](https://github.com/Ray-lea/Argus/issues/622), [#739](https://github.com/Ray-lea/Argus/issues/739))
+- **이탈리아어와 언어 플러그인**: 인터페이스, 설치 프로그램과 업데이트 기록에 이탈리아어를 추가했습니다. ‘설정 → 언어 및 모양 → 언어 플러그인’에서 커뮤니티의 `.argusplugin` 파일을 추가해 새 언어를 시험하거나 기본 번역을 바꿀 수 있습니다. 15초 안에 ‘유지’를 클릭하지 않으면 이전 언어로 돌아갑니다. ([@Andreito08](https://github.com/Andreito08) [#650](https://github.com/Ray-lea/Argus/pull/650), [#519](https://github.com/Ray-lea/Argus/issues/519))
+- **AI 액세스**: 읽기 전용 MCP에 `get_process_history` 도구가 추가되었습니다. 지정한 기간 동안 단일 프로세스의 CPU, 메모리, 디스크, 네트워크, GPU, NPU 수치를 조회할 수 있습니다. ([@santoshtanugula](https://github.com/santoshtanugula) [#845](https://github.com/Ray-lea/Argus/pull/845), [#773](https://github.com/Ray-lea/Argus/issues/773))
+- **업데이트 다운로드**: ‘설정 → 업데이트 → 다운로드 경로’는 기본적으로 경로를 자동 선택하며 ‘공식 미러만 사용’으로 제한할 수도 있습니다. 설치 파일 다운로드가 중단되면 업데이트를 다시 확인해 이어받을 수 있습니다. 설치 전마다 Minisign과 ML-DSA-65 서명을 모두 확인합니다.
 
 ### 성능
 
-- 기록 페이지에서 연속으로 확대하거나 축소할 때의 끊김과 페이지 전환 후 메모리 사용량을 줄였습니다. 개발 빌드로 90분간 여러 기능을 함께 사용한 비교 테스트에서 전용 작업 집합 중앙값이 96.5 MiB에서 88.8 MiB로 감소했습니다.
+- **기록 페이지와 메모리 사용량**: 기록 그래프를 연속으로 확대하거나 축소할 때 끊김을 줄이고 페이지 전환 후 사용하지 않는 메모리를 해제합니다. 개발 빌드에서 90분간 여러 기능을 사용해 비교한 결과 개인 작업 집합 중앙값이 96.5 MiB에서 88.8 MiB로 줄었습니다.
+
+### 수정
+
+- **앱별 그룹화**: 숨겨진 기본 창을 유지하는 독립 프로그램이 실행 프로그램과 합쳐지는 문제를 수정하고 패키지 앱과 터미널 프로세스의 그룹화를 바로잡았습니다. WebView2 등 보조 프로세스는 계속 해당 앱과 함께 표시됩니다. ([@YrFnS](https://github.com/YrFnS) [#904](https://github.com/Ray-lea/Argus/pull/904), [#875](https://github.com/Ray-lea/Argus/issues/875), [#840](https://github.com/Ray-lea/Argus/issues/840), [#909](https://github.com/Ray-lea/Argus/issues/909))
+- **프로세스 선택 확장**: 마지막 그룹이 접혀 있으면 Shift+↓로 선택을 확장해도 보이는 마지막 항목에서 멈춰 전체 목록이 잘못 선택되지 않습니다. ([@hayxe1](https://github.com/hayxe1) [#934](https://github.com/Ray-lea/Argus/pull/934))
+- **텍스트와 아이콘**: 부분 새로 고침 이후 움직이지 않는 텍스트와 아이콘이 점점 흐려지는 문제를 수정하고 누락된 앱 및 서비스 호스트 아이콘을 추가했습니다. ([#842](https://github.com/Ray-lea/Argus/issues/842))
+- **화면 잠금과 원격 데스크톱**: 데스크톱 창 관리자가 종료될 때 계속 발생하던 핸들 누수를 수정했습니다. 화면을 잠그거나 끄면 그리기를 일시 중지하고, 원격 데스크톱에서는 로컬 화면이 꺼져도 샘플링을 계속합니다. ([@SuzumiyaHaruhi719](https://github.com/SuzumiyaHaruhi719) [#825](https://github.com/Ray-lea/Argus/pull/825), [#674](https://github.com/Ray-lea/Argus/issues/674), [#786](https://github.com/Ray-lea/Argus/issues/786))
+- **작업 관리자와 파일 탐색기**: 작업 관리자를 여는 방법으로 상주 중인 Argus를 바로 표시할 수 있습니다. 파일 탐색기를 다시 시작하면 작업 표시줄이 준비된 뒤 성공을 알립니다. ([#929](https://github.com/Ray-lea/Argus/issues/929))
+- **데스크톱 모니터**: 해상도나 배율을 바꾸면 데스크톱 모니터가 잘리던 문제를 수정했습니다. 디스크와 네트워크 측정 항목의 긴 이름이 잘리지 않도록 현재 언어의 이름에 맞춰 공간을 확보합니다. ([#846](https://github.com/Ray-lea/Argus/issues/846))
+- **프로세스 네트워크 트래픽**: 네트워크 이벤트 손실이 계속되고 트래픽 수치가 없으면 자동으로 다시 시도하며, 여러 관리자 세션이 서로의 수집을 중단하지 않습니다. 관리자 권한으로 실행하면 기록 페이지에서 이벤트 추적 한도 부족을 설명합니다. ([@Renakoni](https://github.com/Renakoni) [#907](https://github.com/Ray-lea/Argus/pull/907), [#867](https://github.com/Ray-lea/Argus/issues/867))
+- **기록**: 화면이 꺼져 샘플링을 일시 중지한 구간을 ‘기록 없음’으로 표시합니다. 일광 절약 시간 전환일에 입력한 시각이 한 시간씩 어긋나는 문제를 수정했습니다. ([@Renakoni](https://github.com/Renakoni) [#910](https://github.com/Ray-lea/Argus/pull/910), [#870](https://github.com/Ray-lea/Argus/issues/870))
+- **기록 페이지의 프로세스 목록**: 실시간 프로세스 목록 위에 포인터를 올리면 원하는 프로세스를 선택하기 쉽도록 정렬을 일시 중지합니다. ([@santoshtanugula](https://github.com/santoshtanugula) [#830](https://github.com/Ray-lea/Argus/pull/830), [#816](https://github.com/Ray-lea/Argus/issues/816))
+- **CPU 주파수**: Hyper-V 또는 VBS를 사용하는 x64 PC에서 주파수 환산 오차와 백그라운드 새로 고침 간격이 길 때 코어별 수치가 누락되는 문제를 수정했습니다.
+- **그래픽 카드와 NPU**: 일부 AMD NPU의 수치가 없거나 일부 Radeon PRO W 그래픽 카드의 모델명이 잘리는 문제를 수정했습니다. 그래픽 카드 팬이 멈추면 0 RPM이 표시됩니다. ([@luoshuijs](https://github.com/luoshuijs) [#811](https://github.com/Ray-lea/Argus/pull/811), [#752](https://github.com/Ray-lea/Argus/issues/752), [#524](https://github.com/Ray-lea/Argus/issues/524), [@Kiwi0-0iwiK](https://github.com/Kiwi0-0iwiK) [#798](https://github.com/Ray-lea/Argus/pull/798), [#797](https://github.com/Ray-lea/Argus/issues/797))
+- **NVIDIA 드라이버**: 32.0.15.6624 드라이버에서 절전 모드 해제 시 충돌을 일으킬 수 있는 NVML 쿼리를 건너뜁니다. 드라이버를 업데이트하고 Argus를 다시 시작하면 보드 전력 등의 수치가 복원됩니다. ([#765](https://github.com/Ray-lea/Argus/issues/765))
+- **디스크 수명과 센서**: 일부 펌웨어 버전의 ADATA SU650 남은 수명 수치와 12개 AMD SMU 센서 테이블의 읽기 범위를 수정했습니다. ([@YrFnS](https://github.com/YrFnS) [#694](https://github.com/Ray-lea/Argus/pull/694), [#666](https://github.com/Ray-lea/Argus/issues/666))
+- **시작 프로그램**: 너무 긴 시작 명령 때문에 이후 항목이 표시되지 않던 문제를 수정했습니다. 대상 프로그램이 없어도 파일 이름 끝까지 전체 경로가 표시됩니다. ([@clemensjl](https://github.com/clemensjl) [#770](https://github.com/Ray-lea/Argus/pull/770), [#760](https://github.com/Ray-lea/Argus/issues/760))
+- **파일 대화 상자와 파일 사용**: 파일 대화 상자가 가끔 열리지 않고 기본 창이 응답하지 않는 문제를 수정했습니다. 파일을 사용하던 프로세스를 종료하면 즉시 파일을 다시 확인합니다. ([#868](https://github.com/Ray-lea/Argus/issues/868), [#903](https://github.com/Ray-lea/Argus/issues/903))
+- **설정 위치**: 프로세스나 기록 페이지에서 특정 설정을 열면 해당 카드로 자동 스크롤하고 강조 표시합니다. ([@Plastic-time](https://github.com/Plastic-time) [#886](https://github.com/Ray-lea/Argus/pull/886), [#747](https://github.com/Ray-lea/Argus/issues/747))
+- **텍스트 입력과 설정 저장**: 입력기 조합을 취소하면 원래 선택했던 텍스트가 복원됩니다. 잘못된 타임스탬프를 가져올 때 프로그램이 종료되거나 설정 파일을 다른 프로그램이 잠시 사용 중일 때 저장에 실패하는 문제를 수정했습니다.
+- **포터블 버전 정리**: 데이터 삭제를 선택하면 Argus를 종료할 때 설정 폴더가 다시 생성되지 않습니다.
+- **AI 액세스의 프로세스 수치**: 아직 수집되지 않은 값은 null로 반환합니다. 프로그램별로 프로세스를 병합할 때 영어 이외의 이름도 대소문자만 다르면 한 그룹으로 표시합니다. ([@La2o](https://github.com/La2o) [#775](https://github.com/Ray-lea/Argus/pull/775) [#776](https://github.com/Ray-lea/Argus/pull/776))
 
 ### 기타
 
-- GPUI Kit 구성 요소를 1.1.0으로, Rust를 1.101.0으로 업데이트했습니다. 추가 작업은 필요 없습니다.
+- **인터페이스 프레임워크와 빌드 도구**: GPUI Kit 구성 요소를 1.1.0으로, Rust를 1.101.0으로 업데이트했습니다. 별도 작업은 필요하지 않습니다.
 
 ### 업데이트 안내
 
-- 특권 서비스는 이제 승인된 계정과 프로그램 파일을 모두 확인합니다. 포터블 버전을 교체했거나 설치형과 함께 서비스가 업데이트되지 않았다면 로컬 디스크에서 새 버전을 실행하고 설정에서 ‘서비스 업데이트’를 클릭하세요. 실행 중인 이전 버전을 종료하고 서비스와 일치하는 새 버전을 사용하세요.
-- 업그레이드 전 네트워크 기록에는 루프백 트래픽이 포함됩니다. 다운그레이드 전에 설정과 기록 폴더를 백업하세요.
+- **특권 서비스**: 설치 버전을 업데이트하면 이미 설치된 서비스도 함께 업데이트됩니다. 포터블 버전을 교체했거나 설치 시 서비스가 업데이트되지 않았다면 로컬 디스크에서 새 버전을 실행하고 ‘설정 → 권한 → 특권 서비스’에서 ‘서비스 업데이트’를 클릭한 후 관리자 권한을 승인하세요. 실행 중인 이전 버전을 종료하고 서비스와 일치하는 새 버전을 사용하세요.
+- **작업 표시줄 모니터 위치**: Windows 11의 작업 표시줄 단추가 가운데 정렬된 경우 모니터는 기본적으로 왼쪽에 표시됩니다. 트레이 옆으로 되돌리려면 모니터 편집 창의 ‘모양 → 위치’에서 ‘트레이 옆’을 선택하세요.
+- **기록 데이터**: 업데이트 전에 기록한 네트워크 트래픽에는 로컬 루프백이 포함됩니다. 이전 버전은 새 버전에서 작성한 프로세스 관찰 기록을 읽지 못할 수 있으므로 다운그레이드 전에 설정 파일과 기록 폴더를 백업하세요.
 
 ## [0.9.2](https://github.com/Ray-lea/Argus/compare/v0.9.1...v0.9.2) - 2026-12-21
 
