@@ -119,16 +119,13 @@ impl ChartComposition {
             .is_some_and(|pool| area <= pool.largest_viewport / 2)
         {
             // The attached visuals retain their original surfaces until the next
-            // correct frame commits. Prevent the next tree from inheriting a
-            // bar sheet (and with it the whole factory) from the larger window.
-            self.bars.clear();
+            // correct frame commits. The next tree gets a factory of its own.
             self.release_surface_pool("resize");
         }
     }
 
     pub(in super::super) fn release_unused_surfaces(&mut self, scene: &Scene) {
         if self.surface_pool.is_some()
-            && scene.retained_bars.is_empty()
             && !scene.polychrome_sprites.iter().any(|s| {
                 matches!(
                     s.pad,

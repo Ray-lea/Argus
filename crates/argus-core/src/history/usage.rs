@@ -58,7 +58,7 @@ pub fn usage(dir: &Path) -> HistoryUsage {
     usage_with(dir, HistoryOptions::default())
 }
 pub fn usage_with(dir: &Path, options: HistoryOptions) -> HistoryUsage {
-    let _read = maintenance::PUBLICATION
+    let _read = publication::PUBLICATION
         .read()
         .unwrap_or_else(|e| e.into_inner());
     let mut measurement = live(dir).measurement;

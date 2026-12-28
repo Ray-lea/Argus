@@ -11,6 +11,11 @@ use std::collections::HashMap;
 /// this weight. Requesting 600 selects YaHei UI Bold for Chinese text.
 pub const LABEL_WEIGHT: FontWeight = FontWeight::MEDIUM;
 
+/// How much of the accent tints a selected row of a list on a page or in a
+/// dialog (`widgets::selection_mark`); the component tables' `table_active`
+/// too.
+pub(in crate::frontend) const SELECTED_TINT: f32 = 0.15;
+
 #[derive(Clone, Copy)]
 #[cfg_attr(test, derive(Default))]
 pub struct Palette {
@@ -271,7 +276,7 @@ pub fn apply(mode: ThemeMode, window: &mut Window, cx: &mut App) {
     theme.colors.table_row_border = color("stroke").opacity(0.);
     // Selected rows: the accent at 15%, with the mark drawn by the row itself
     // (`widgets::selection_mark`).
-    theme.colors.table_active = theme.colors.primary.opacity(super::widgets::SELECTED_TINT);
+    theme.colors.table_active = theme.colors.primary.opacity(SELECTED_TINT);
     theme.colors.table_active_border = theme.colors.primary.opacity(0.);
     theme.list.active_highlight = true;
     // The library's danger role colours the caption close button: Windows red, white glyph.
@@ -676,9 +681,9 @@ pub fn heat_alpha(field: &str, value: f64) -> f32 {
         return (level * heat["opacity"].as_f64().unwrap()) as f32;
     }
     let kind = match field {
-        "cpu" | "cpuKernel" | "cpuUser" | "gpu" => "percent",
+        "cpu" | "cpuKernel" | "cpuUser" | "gpu" | "npu" => "percent",
         "mem" | "workingSet" | "commit" | "gpuDedicated" | "gpuShared" => "memory",
-        "io" | "ioRead" | "ioWrite" | "ioOther" | "diskRead" | "diskWrite" | "net"
+        "io" | "ioRead" | "ioWrite" | "ioOther" | "disk" | "diskRead" | "diskWrite" | "net"
         | "netReceived" | "netSent" | "netLoopback" => "rate",
         _ => return 0.,
     };
@@ -799,6 +804,12 @@ pub(super) fn parse_color(css: &str) -> Hsla {
 /// A product icon in `color`: the Lucide icon named for it (`assets`), in
 /// the interface's stroke.
 pub fn icon(name: &str, color: Hsla) -> Icon {
+    if name == "ServiceHostIcon" {
+        return glyph(name)
+            .text_color(rgb(0xffffff))
+            .bg(rgb(0x266eb3))
+            .rounded(px(3.));
+    }
     glyph(name).text_color(color)
 }
 /// An icon in the text colour around it (`currentColor`), following hover.
@@ -904,6 +915,7 @@ mod tests {
             "gpuDedicated",
             "gpuShared",
             "net",
+            "disk",
             "io",
             "power",
             "powerTrend",

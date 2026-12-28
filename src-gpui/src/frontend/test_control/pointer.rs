@@ -26,18 +26,24 @@ impl Desktop {
             // A mouse-wheel notch at a point (test only): {"x":…,"y":…,"lines":…},
             // or {"pages":…} as from a wheel set to scroll one screen at a time,
             // or a touchpad packet: {"pixels":…,"pixelsX":…,"phase":"started|moved|ended"}.
-            let delta = if wheel.get("pages").is_some() {
-                ScrollDelta::Pages(point(0., number(wheel, "pages") as f32))
+            let input = if wheel.get("pages").is_some() {
+                ScrollEvent::page_wheel(point(0., number(wheel, "pages") as f32))
             } else if wheel.get("pixels").is_some() || wheel.get("pixelsX").is_some() {
-                ScrollDelta::Pixels(point(
-                    px(number(wheel, "pixelsX") as f32),
-                    px(number(wheel, "pixels") as f32),
-                ))
+                ScrollEvent {
+                    delta: ScrollDelta::Pixels(point(
+                        px(number(wheel, "pixelsX") as f32),
+                        px(number(wheel, "pixels") as f32),
+                    )),
+                    ..Default::default()
+                }
             } else {
-                ScrollDelta::Lines(point(
-                    number(wheel, "linesX") as f32,
-                    number(wheel, "lines") as f32,
-                ))
+                ScrollEvent {
+                    delta: ScrollDelta::Lines(point(
+                        number(wheel, "linesX") as f32,
+                        number(wheel, "lines") as f32,
+                    )),
+                    ..Default::default()
+                }
             };
             let touch_phase = match wheel["phase"].as_str() {
                 Some("started") => TouchPhase::Started,
@@ -46,13 +52,12 @@ impl Desktop {
             };
             let event = ScrollEvent {
                 position: point(px(number(wheel, "x") as f32), px(number(wheel, "y") as f32)),
-                delta,
                 modifiers: Modifiers {
                     shift: boolean(wheel, "shift"),
                     ..Default::default()
                 },
                 touch_phase,
-                source: ScrollSource::Pointer,
+                ..input
             };
             window.defer(cx, move |window, cx| {
                 if let Some(ms) = scrollbar::trace_ms() {

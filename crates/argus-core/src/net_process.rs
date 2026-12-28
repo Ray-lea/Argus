@@ -180,7 +180,7 @@ impl LocalTrace for NetworkTracker {
             return false;
         }
         self.apply_rates(processes);
-        true
+        self.is_active()
     }
 }
 
@@ -552,6 +552,51 @@ impl RateWindow {
     }
 }
 
+/// An active consumer can keep running long after a lossy provider has
+/// stopped delivering usable transfers. A quiet link or a single burst of
+/// loss is not a reason to restart a session.
+#[derive(Default)]
+struct LossWatch {
+    lost: (u32, u32),
+    received: bool,
+    empty_intervals: u8,
+}
+
+impl LossWatch {
+    fn observe(&mut self, deltas: &HashMap<u32, NetworkBytes>) {
+        if !self.received {
+            self.received = deltas
+                .values()
+                .any(|bytes| *bytes != NetworkBytes::default());
+        }
+    }
+
+    fn check_with_pending(&mut self, lost: (u32, u32), pending: &Totals) -> bool {
+        // ControlTraceW can take long enough for the consumer to publish
+        // transfers after the last drain. Leave them for the next sample.
+        if self.empty_intervals > 0 && !self.received {
+            self.observe(&pending.lock().unwrap());
+        }
+        self.check(lost)
+    }
+
+    fn check(&mut self, lost: (u32, u32)) -> bool {
+        let grew = lost.0 > self.lost.0 || lost.1 > self.lost.1;
+        if grew && !self.received {
+            self.empty_intervals = self.empty_intervals.saturating_add(1);
+        } else {
+            self.empty_intervals = 0;
+        }
+        self.received = false;
+        self.lost = lost;
+        grew
+    }
+
+    fn stalled(&self) -> bool {
+        self.empty_intervals >= 2
+    }
+}
+
 pub struct NetworkTracker {
     session: CONTROLTRACE_HANDLE,
     trace: PROCESSTRACE_HANDLE,
@@ -560,7 +605,7 @@ pub struct NetworkTracker {
     rates: RateWindow,
     source: Source,
     next_health: Instant,
-    lost: (u32, u32),
+    loss: LossWatch,
     flusher: flush::Flush,
 }
 
@@ -695,7 +740,7 @@ impl NetworkTracker {
             rates: RateWindow::default(),
             source,
             next_health: Instant::now() + Duration::from_secs(5),
-            lost: (0, 0),
+            loss: LossWatch::default(),
             flusher,
         })
     }
@@ -705,13 +750,21 @@ impl NetworkTracker {
     pub fn apply_rates(&mut self, processes: &mut [crate::process::ProcessRow]) {
         use crate::diagnostics::memory::{ETW_IDS, ETW_RATES, Estimate};
         self.flusher.observe_read();
-        self.report_health();
         let totals = &self.totals;
+        let loss = &mut self.loss;
         self.rates.sample(
             Instant::now(),
             processes.iter().map(|p| (p.pid, p.create_time)),
-            || std::mem::take(&mut *totals.lock().unwrap()),
+            || {
+                let bytes = std::mem::take(&mut *totals.lock().unwrap());
+                loss.observe(&bytes);
+                bytes
+            },
         );
+        self.report_health();
+        if self.loss.stalled() {
+            return;
+        }
         ETW_IDS.publish(Estimate::map(&self.rates.identities));
         ETW_RATES.publish(Estimate::map(&self.rates.values));
         for process in processes {
@@ -727,8 +780,10 @@ impl NetworkTracker {
     /// counters for multiple readers. Only the tracker owner drains these.
     pub fn take_bytes(&mut self) -> HashMap<u32, NetworkBytes> {
         self.flusher.observe_read();
+        let bytes = std::mem::take(&mut *self.totals.lock().unwrap());
+        self.loss.observe(&bytes);
         self.report_health();
-        std::mem::take(&mut *self.totals.lock().unwrap())
+        bytes
     }
 
     fn report_health(&mut self) {
@@ -755,7 +810,7 @@ impl NetworkTracker {
         }
         let properties = unsafe { &*properties.as_mut() };
         let lost = (properties.EventsLost, properties.RealTimeBuffersLost);
-        if lost != self.lost {
+        if self.loss.check_with_pending(lost, &self.totals) {
             crate::diagnostics::warn(
                 "network ETW event loss",
                 format!(
@@ -765,14 +820,21 @@ impl NetworkTracker {
                     lost.1,
                 ),
             );
-            self.lost = lost;
+            if self.loss.stalled() {
+                crate::diagnostics::warn(
+                    "network ETW stalled",
+                    "event loss without transfers; discarding session",
+                );
+            }
         }
     }
 
     pub fn is_active(&self) -> bool {
-        self.consumer
-            .as_ref()
-            .is_some_and(|thread| !thread.is_finished())
+        !self.loss.stalled()
+            && self
+                .consumer
+                .as_ref()
+                .is_some_and(|thread| !thread.is_finished())
     }
 }
 
@@ -951,6 +1013,63 @@ mod tests {
             sent,
             received,
             ..Default::default()
+        }
+    }
+
+    #[test]
+    fn transfers_arriving_during_the_health_query_prevent_a_false_restart() {
+        let mut health = LossWatch::default();
+        let pending = Totals::default();
+        assert!(health.check_with_pending((1, 0), &pending));
+        pending.lock().unwrap().insert(42, moved(123, 0));
+        assert!(health.check_with_pending((2, 0), &pending));
+        assert!(!health.stalled());
+        assert_eq!(pending.lock().unwrap().remove(&42), Some(moved(123, 0)));
+        assert!(health.check_with_pending((3, 0), &pending));
+        assert!(!health.stalled());
+        pending.lock().unwrap().insert(42, NetworkBytes::default());
+        assert!(health.check_with_pending((4, 0), &pending));
+        assert!(health.stalled());
+    }
+
+    #[test]
+    fn sustained_loss_without_transfers_stops_a_trace_but_idle_or_busy_links_survive() {
+        let mut health = LossWatch::default();
+        let empty = HashMap::new();
+        let traffic = HashMap::from([(42, moved(100, 20))]);
+        for _ in 0..3 {
+            health.observe(&empty);
+            assert!(!health.check((0, 0)));
+            assert!(!health.stalled());
+        }
+        assert!(health.check((15, 0)));
+        assert!(!health.stalled());
+        assert!(!health.check((15, 0)));
+        assert!(health.check((16, 0)));
+        assert!(!health.stalled());
+        health.observe(&traffic);
+        health.observe(&empty);
+        assert!(health.check((19, 0)));
+        assert!(health.check((9_883, 0)));
+        assert!(!health.stalled());
+        assert!(health.check((697_976, 0)));
+        assert!(health.stalled());
+        let mut replacement = LossWatch::default();
+        assert!(replacement.check((0, 1)));
+        replacement.observe(&HashMap::from([(42, NetworkBytes::default())]));
+        assert!(replacement.check((0, 2)));
+        assert!(replacement.stalled());
+        let mut local = LossWatch::default();
+        for count in 1..=3 {
+            local.observe(&HashMap::from([(
+                42,
+                NetworkBytes {
+                    loopback_received: 1,
+                    ..Default::default()
+                },
+            )]));
+            assert!(local.check((count, 0)));
+            assert!(!local.stalled());
         }
     }
 
@@ -1316,5 +1435,34 @@ mod tests {
         });
         assert_eq!(rates.value(42, b20), moved(1000, 2000));
         assert_eq!(rates.value(42, b10), moved(0, 0));
+    }
+}
+
+#[cfg(test)]
+mod fuzz {
+    use super::*;
+    use argus_fuzz::Fuzz;
+
+    /// Events of the network provider, and Windows's list of its sessions.
+    #[test]
+    fn fuzz_network_events() {
+        let mut event = 1234u32.to_le_bytes().to_vec();
+        event.extend(1500u32.to_le_bytes());
+        event.extend([192, 0, 2, 1, 192, 0, 2, 2, 1, 187, 200, 1]);
+        event.resize(64, 0);
+        let mut sessions = 2u32.to_ne_bytes().to_vec();
+        sessions.extend([0; 4]);
+        for next in [48u32, 0] {
+            for word in [next, 1, 7, 0] {
+                sessions.extend(word.to_ne_bytes());
+            }
+            sessions.extend([1, 0, 0, 0, 4, 0, 3, 0]);
+            sessions.extend([0; 24]);
+        }
+        Fuzz::new("core-network-events", [event, sessions]).run(|bytes| {
+            let _ = traffic::is_loopback(bytes, false);
+            let _ = traffic::is_loopback(bytes, true);
+            let _ = enabled_sessions(bytes);
+        });
     }
 }

@@ -59,11 +59,15 @@ test("release building retains both channels through serialization and verifies 
     const comment = `timestamp:0\tversion:${version}`;
     return Buffer.from(`untrusted comment: fixture\n${Buffer.concat([prefix, signed]).toString("base64")}\ntrusted comment: ${comment}\n${sign(null, Buffer.concat([signed, Buffer.from(comment)]), privateKey).toString("base64")}\n`).toString("base64");
   }
-  // The last run lists a throwaway post-quantum key and signs the beta with it;
-  // the stable release, signed before, has no such signature.
-  for (const [beta, hasArm64, pq] of [["1.1.0-beta.1", false, false], ["1.0.0", false, false], ["1.1.0-beta.1", true, false], ["1.1.0-beta.1", true, true]]) {
-    await writeFile(join(root, "resources/app.json"), JSON.stringify({ updater: { pubkey, ...(pq && { pqPubkeys: [pqFixture.publicKey] }) } }));
-    const pqSigned = (version, artifact, body) => (pq && version === beta ? { pqSignature: pqSign(artifact, version, body) } : {});
+  // During rollout only the beta has ML-DSA signatures. Once required, both channels have them.
+  for (const [beta, hasArm64, pq] of [
+    ["1.1.0-beta.1", false], ["1.0.0", false], ["1.1.0-beta.1", true],
+    ["1.1.0-beta.1", true, "optional"], ["1.1.0-beta.1", true, "required"],
+  ]) {
+    const pqRequired = pq === "required";
+    const updater = { pubkey, ...(pq && { pqPubkeys: [pqFixture.publicKey], pqRequired }) };
+    await writeFile(join(root, "resources/app.json"), JSON.stringify({ updater }));
+    const pqSigned = (version, artifact, body) => (pqRequired || (pq && version === beta) ? { pqSignature: pqSign(artifact, version, body) } : {});
     const f = fixture(beta, hasArm64), upstream = new Map();
     upstream.set("https://api.github.com/repos/Ray-lea/Argus/releases/latest", JSON.stringify({ tag_name: "v1.0.0", published_at: "2026-01-01T00:00:00Z" }));
     for (const { version, files } of f.release.downloads) {
@@ -83,7 +87,7 @@ test("release building retains both channels through serialization and verifies 
       }
       const pub_date = "2026-01-01T00:00:00Z";
       upstream.set(`${repo}/releases/download/v1.0.0/${channel}.json`, JSON.stringify({ version, pub_date, platforms }));
-      // The last run also publishes the manifests 0.9.0 and later read, with a notes file by language.
+      // Exercise the split manifests and their per-language notes as well.
       if (pq) {
         const releaseNotes = JSON.stringify({ version, locale: "en-US", releases: [] });
         const envelope = {
@@ -105,7 +109,7 @@ test("release building retains both channels through serialization and verifies 
       assert(upstream.has(url), `Unexpected upstream request: ${url}`);
       return response(upstream.get(url), url);
     });
-    const dist = join(root, `${beta}-${hasArm64 ? "dual" : "x64"}${pq ? "-pq" : ""}`);
+    const dist = join(root, `${beta}-${hasArm64 ? "dual" : "x64"}-${pq ?? "minisign"}`);
     const dir = Object.fromEntries(["downloads", "updates", "www", "packages"].map(name => [name, join(dist, name)]));
     await mkdir(dir.updates, { recursive: true });
     const built = JSON.parse(JSON.stringify(await buildRelease(root, join(dist, "cache"), dir.downloads, dir.updates)));
@@ -138,6 +142,19 @@ test("release building retains both channels through serialization and verifies 
       upstream.set(notesFile, JSON.stringify({ ...envelope, signature: JSON.parse(upstream.get(`${repo}/releases/download/v1.0.0/latest-v2.json`)).platforms["windows-x86_64"].signature }));
       await assert.rejects(buildRelease(root, join(dist, "cache"), dir.downloads, join(dist, "rejected-notes")), /check-signature/);
       upstream.set(notesFile, JSON.stringify(envelope));
+      if (pqRequired) {
+        // A previous successful build left signatures in the cache. The new
+        // manifest must carry its own, even when the files are unchanged.
+        const rebuild = () => buildRelease(root, join(dist, "cache"), dir.downloads, join(dist, "rejected"));
+        const missing = structuredClone(source);
+        delete missing.platforms["windows-x86_64"].pqSignature;
+        upstream.set(`${repo}/releases/download/v1.0.0/beta.json`, JSON.stringify(missing));
+        await assert.rejects(rebuild, /check-signature 1\.1\.0-beta\.1 .*_x64-setup\.exe/);
+        upstream.set(`${repo}/releases/download/v1.0.0/beta.json`, JSON.stringify(source));
+        upstream.set(notesFile, JSON.stringify({ ...envelope, pqSignature: undefined }));
+        await assert.rejects(rebuild, /check-signature 1\.1\.0-beta\.1 .*release-notes\.en-US\.json/);
+        upstream.set(notesFile, JSON.stringify(envelope));
+      }
     } else {
       assert(!existsSync(join(dir.updates, "beta-v2.json")));
     }

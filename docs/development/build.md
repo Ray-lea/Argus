@@ -1,10 +1,12 @@
 # 构建与缓存
 
-本页说明 Windows 构建的工具链与发行配置、构建脚本、程序资源与图标、开发配置与编译耗时、构建缓存、`quick` 构建与独立工作树。
+本页说明 Windows 构建的工具链与发行配置、构建脚本、程序资源与图标、开发配置与编译耗时、链接器、构建缓存、`quick` 构建与独立工作树。
 
 ## 工具链与发行配置
 
 Windows 构建使用 `stable-x86_64-pc-windows-msvc` 或 `stable-aarch64-pc-windows-msvc`。在 x64 开发机上，前者通过仓库目录的 rustup override 选择。
+
+GitHub Actions 使用 [`.rust-version`](../../.rust-version) 固定的版本，升级方法见[升级 Rust](release.md#升级-rust)。
 
 发行配置启用 LTO，静态链接 VC 运行库，使用系统的 Universal CRT。`build-support/windows-runtime.rs` 按目标架构（x64 或 ARM64）为应用、服务和测试配置运行库。
 
@@ -15,11 +17,13 @@ rustup target add aarch64-apple-darwin   # 仅首次需要
 pnpm check:portable
 ```
 
-CI 的 `check.yml` 运行同一项检查；`pnpm verify` 在这三个包有改动时运行它。
+CI 的 `check.yml` 运行同一项检查；`pnpm verify` 在这四个包有改动时运行它。
 
 ## 构建脚本
 
 `scripts/build.mjs` 先构建任务管理器启动器与恢复程序，再将它们嵌入 `argus.exe`。`scripts/bundle.mjs` 调用 NSIS 生成安装包，并校验主程序 PE 架构，以及主程序从 `comctl32.dll` 导入的函数在系统自带的 5.82 版中均存在（原因见[程序资源与图标](#程序资源与图标)）。
+
+`bundle.mjs` 最后列出主程序、安装包与主程序各节的大小，并与 `packaging/size-budget.json` 中该架构的预算比较。超出预算 5% 以上时给出提醒，不中止构建；在 GitHub Actions 中，结果同时写入作业摘要。体积按预期增长时，在同一提交中更新预算。
 
 两个脚本的参数：
 
@@ -27,6 +31,8 @@ CI 的 `check.yml` 运行同一项检查；`pnpm verify` 在这三个包有改�
 | --- | --- | --- |
 | `--arch x64`、`--arch arm64` | `build.mjs`、`bundle.mjs` | 指定目标架构，不指定时跟随当前 Windows 架构 |
 | `--skip-helpers` | `build.mjs` | 复用已签名的辅助程序，供签名流水线使用 |
+| `--helpers-only` | `build.mjs` | 只构建任务管理器启动器与恢复程序，供签名流水线使用 |
+| `--probe` | `build.mjs` | 只构建窗口探针 `target/release/argus-window-probe.exe` |
 | `--quick` | `build.mjs` | 以 `quick` 配置构建，见 [quick 构建](#quick-构建) |
 
 交叉指定其他架构时，`build.mjs` 输出到 `target/<triple>/release`。`bundle.mjs` 生成对应架构的安装包。
@@ -64,6 +70,18 @@ GPUI 提供应用的 Windows manifest，声明普通权限、PerMonitorV2 DPI �
 
 开发构建的 DirectX 着色器启用优化并保留调试信息。性能对照使用发行构建，统一窗口尺寸、画质和显示条件。
 
+## 链接器
+
+x64 的开发构建与测试使用 Rust 自带的 `rust-lld`，配置见 [`.cargo/config.toml`](../../.cargo/config.toml)。链接 `argus.exe` 由使用 `link.exe` 时的 11 至 36 秒降到 5 至 7 秒。
+
+发行、`quick` 与窗口探针的构建使用 MSVC 的 `link.exe`。Cargo 不能按配置选择链接器，由 `scripts/build.mjs` 通过环境变量指定。`bundle.mjs` 核对主程序由 `link.exe` 链接，否则中止打包。ARM64 始终使用 `link.exe`。
+
+直接运行 `cargo build --release` 或 `cargo run --release` 时使用 `rust-lld`，与 `build.mjs` 共用 `target/release`，交替使用会重编两者共有的依赖。`target/worktrees/` 中的工作树也读取主工作区的这份配置，其中较早提交的 `build.mjs` 不会指定 `link.exe`。遇到这两种情况时，先在当前终端指定链接器：
+
+```powershell
+$env:CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER = "link.exe"
+```
+
 ## 界面逻辑的编译耗时
 
 界面中不依赖 GPUI 的逻辑在 `argus-view-logic`（见[原生界面](../architecture/frontend.md)），它的测试不经过界面 crate。在 i5-13500HX 开发配置下改动单个函数体时，测试编译从约 22 秒（`argus`）降至约 4 秒（`argus-view-logic`），开发构建从约 68 秒降至约 15 秒；首次单独构建该 crate 的独立依赖约 2 分钟，之后复用。
@@ -73,7 +91,7 @@ GPUI 提供应用的 Windows manifest，声明普通权限、PerMonitorV2 DPI �
 开发脚本从 `target/native-dev/runs` 启动副本，编译器可继续更新构建产物。项目检查使用独立目录 `target/rust-analyzer`。
 
 > [!IMPORTANT]
-> 更改链接器、`RUSTFLAGS` 或工具链会触发依赖重编译。
+> 更改链接器、`RUSTFLAGS` 或工具链会触发依赖重编译。使用哪个链接器见[链接器](#链接器)。
 
 ## 依赖特性对齐
 

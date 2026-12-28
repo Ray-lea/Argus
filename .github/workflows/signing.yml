@@ -43,7 +43,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(inputs.arch == 'x64' && '[{"arch":"x64","runner":"windows-latest","toolchain":"stable-x86_64-pc-windows-msvc"}]' || inputs.arch == 'arm64' && '[{"arch":"arm64","runner":"windows-11-arm","toolchain":"stable-aarch64-pc-windows-msvc"}]' || '[{"arch":"x64","runner":"windows-latest","toolchain":"stable-x86_64-pc-windows-msvc"},{"arch":"arm64","runner":"windows-11-arm","toolchain":"stable-aarch64-pc-windows-msvc"}]') }}
+        include: ${{ fromJSON(inputs.arch == 'x64' && '[{"arch":"x64","runner":"windows-latest","host":"x86_64-pc-windows-msvc"}]' || inputs.arch == 'arm64' && '[{"arch":"arm64","runner":"windows-11-arm","host":"aarch64-pc-windows-msvc"}]' || '[{"arch":"x64","runner":"windows-latest","host":"x86_64-pc-windows-msvc"},{"arch":"arm64","runner":"windows-11-arm","host":"aarch64-pc-windows-msvc"}]') }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     defaults:
@@ -81,9 +81,6 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          version: 12.30.1
 
       - name: Download and verify evsign CLI
         env:
@@ -96,15 +93,15 @@ jobs:
 
       - name: Install Rust
         run: |
-          rustup toolchain install ${{ matrix.toolchain }} --profile minimal --no-self-update
+          $toolchain = "$(Get-Content .rust-version)-${{ matrix.host }}"
+          rustup toolchain install $toolchain --profile minimal --no-self-update
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          rustup default ${{ matrix.toolchain }}
-      - run: pnpm install --frozen-lockfile
+          rustup default $toolchain
 
       - name: Build and stage task manager helpers
         run: |
           $ErrorActionPreference = "Stop"
-          cargo build -p argus-service --bins --release --locked
+          node scripts/build.mjs --helpers-only --arch ${{ matrix.arch }}
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node scripts/evsign.mjs --arch ${{ matrix.arch }} prepare-helpers
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

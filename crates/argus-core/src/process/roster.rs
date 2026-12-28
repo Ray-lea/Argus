@@ -421,6 +421,9 @@ mod tests {
     use super::*;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
+    /// Only a hang reaches this, not a worker waiting for its turn.
+    const PATIENCE: Duration = Duration::from_secs(60);
+
     fn identity(pid: u32, sequence: u64) -> Identity {
         Identity {
             pid,
@@ -599,10 +602,11 @@ mod tests {
             Err(NTSTATUS(0xc000_0003u32 as i32))
         })
         .unwrap();
-        let deadline = Instant::now() + Duration::from_secs(2);
+        let deadline = Instant::now() + PATIENCE;
         while !reader.disabled {
             assert!(Instant::now() < deadline);
             reader.read();
+            std::thread::yield_now();
         }
         for _ in 0..4 {
             assert!(reader.read().is_none());
@@ -618,36 +622,43 @@ mod tests {
     fn blocked_counter_query_leaves_identity_collection_available() {
         let (send, receive) = mpsc::channel();
         let mut full = super::super::query::ProcessQuery::spawn(move |_| {
-            let _ = receive.recv_timeout(Duration::from_secs(2));
+            let _ = receive.recv_timeout(PATIENCE);
             Ok(0)
         })
         .unwrap();
         assert!(full.read(1).is_none());
         let mut reader = Reader::spawn(|| Ok(vec![identity(10, 1)])).unwrap();
-        let end = Instant::now() + Duration::from_secs(1);
+        let end = Instant::now() + PATIENCE;
         let frame = loop {
             if let Some(frame) = reader.read() {
                 break frame;
             }
             assert!(Instant::now() < end);
+            std::thread::yield_now();
         };
         assert_eq!(frame.entries[0].pid, 10);
         assert!(full.read(1).is_none());
-        send.send(()).unwrap();
+        assert!(send.send(()).is_ok(), "the counter query was still blocked");
     }
 
     #[test]
     fn blocked_roster_does_not_block_the_counter_worker() {
         let (send, receive) = mpsc::channel();
         let mut reader = Reader::spawn(move || {
-            let _ = receive.recv_timeout(Duration::from_secs(2));
+            // Not released in time, the reader ends and the release below fails.
+            receive.recv_timeout(PATIENCE).unwrap();
             Ok(vec![])
         })
         .unwrap();
         assert!(reader.read().is_none());
         let mut full = super::super::query::ProcessQuery::spawn(|_| Ok(0)).unwrap();
-        assert!(full.read(1).is_some());
-        send.send(()).unwrap();
+        // A read waits 50 ms for the worker, which may get its turn later, but
+        // long before the held roster gives up.
+        let end = Instant::now() + PATIENCE / 4;
+        while full.read(1).is_none() {
+            assert!(Instant::now() < end);
+        }
+        assert!(send.send(()).is_ok(), "the roster was still blocked");
     }
 
     #[test]

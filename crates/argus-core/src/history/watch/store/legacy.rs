@@ -12,7 +12,7 @@ use super::{
     arena::SegSlot,
     encode_ack_slot, validate_meta,
 };
-use crate::history::maintenance::{RenameMode, rename_file};
+use crate::history::publication::{RenameMode, rename_file};
 #[cfg(test)]
 use std::fs::OpenOptions;
 use std::{
@@ -88,7 +88,7 @@ impl Entry {
             || ts <= 0
             || bytes[125] != 0
             || bytes[132..136] != [0; 4]
-            || present & !PRESENT_MASK != 0
+            || present & !(PRESENT_MASK & !(1 << 14)) != 0
         {
             return None;
         }
@@ -132,6 +132,7 @@ impl Entry {
                 working_set: u64_at(2, 44..52),
                 cpu,
                 gpu,
+                npu: 0.,
                 gpu_memory: u64_at(5, 60..68),
                 disk_read: u64_at(6, 68..76),
                 disk_write: u64_at(7, 76..84),

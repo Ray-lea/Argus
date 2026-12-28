@@ -400,6 +400,16 @@ fn decode(layout: &Layout, table: &[f32], frame: &mut CpuSensors, cores: &[CoreS
         .or(frame.core_vid);
 }
 
+/// Every table layout, on a table of any length.
+#[cfg(test)]
+pub(super) fn fuzz(table: &[f32], cores: &[CoreSampler]) -> CpuSensors {
+    let mut frame = CpuSensors::default();
+    for layout in layouts().iter().chain(candidates()) {
+        decode(layout, table, &mut frame, cores);
+    }
+    frame
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

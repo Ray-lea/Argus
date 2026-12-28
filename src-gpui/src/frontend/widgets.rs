@@ -86,18 +86,6 @@ impl OpenSelect {
     }
 }
 
-impl super::state::OverlayModalState {
-    /// Drops the open drop-down, and one still rolling up, as its page goes
-    /// (`FrontendAction::Page`): its control is not on the page that comes,
-    /// where an option picked from it would make a choice out of view. What
-    /// is still being listed for it (`OpenSelect::listing`) then only
-    /// changes what the list shows the next time it opens.
-    pub(in crate::frontend) fn drop_select(&mut self) {
-        self.select = None;
-        self.select_leaving = None;
-    }
-}
-
 /// The show/hide hotkey card's recording session.
 #[derive(Default)]
 pub(in crate::frontend) struct HotkeyCard {
@@ -434,10 +422,6 @@ pub(in crate::frontend) fn focus_ring(color: Hsla, border: Pixels) -> Div {
         .rounded(px(7.))
 }
 
-/// How much of the accent tints a selected row of a list on a page or in a
-/// dialog (`selection_mark`); the component tables' `table_active` too.
-pub(in crate::frontend) const SELECTED_TINT: f32 = 0.15;
-
 /// The mark at the start of a selected row, option or current item: a 3 by
 /// 16 px bar in `color` (the accent), centred on the row, as Fluent's list
 /// selection indicator. The mark is what sets the selection apart, at over
@@ -546,12 +530,12 @@ const TOOLTIP_SIZE: f32 = 12.;
 const TOOLTIP_LINE_HEIGHT: f32 = 4. / 3.;
 
 /// A hover hint as it shows: not at all while a context menu is open
-/// (`menus::in_the_way`).
+/// (`menu_presence::in_the_way`).
 struct Hint(AnyView);
 
 impl Render for Hint {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        if menus::in_the_way(cx) {
+        if menu_presence::in_the_way(cx) {
             div().into_any_element()
         } else {
             self.0.clone().into_any_element()

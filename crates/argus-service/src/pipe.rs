@@ -19,12 +19,10 @@ use windows::Win32::System::Threading::{
 use windows::core::PCWSTR;
 
 use crate::protocol::{MAX_FRAME, MAX_REPLY, Operation, Reply, Request, RpcOperation};
-use crate::util::{Handle, INCOMPATIBLE, Result, wide, win};
+use crate::util::{CLIENT_MISMATCH, Handle, INCOMPATIBLE, Result, wide, win};
 
 pub(crate) const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 pub(crate) const READ_TIMEOUT: Duration = Duration::from_secs(5);
-/// For the Ping that asks a service which dropped a request for its protocol.
-const PROBE_TIMEOUT: Duration = Duration::from_secs(2);
 
 pub(crate) trait Frame: Serialize + DeserializeOwned {
     const LIMIT: usize;
@@ -164,9 +162,7 @@ pub fn request(name: &str, expected_pid: u32, operation: Operation) -> Result<Re
     request_with_timeout(name, expected_pid, operation, REQUEST_TIMEOUT)
 }
 
-/// `Err(INCOMPATIBLE)` for anything but Ping means the service speaks another
-/// protocol and did not run `operation`: services never run a request of
-/// another protocol (handle_client), so the caller may run it itself.
+/// A compatibility or client-image refusal occurs before dispatch.
 pub(crate) fn request_with_timeout(
     name: &str,
     expected_pid: u32,
@@ -175,8 +171,6 @@ pub(crate) fn request_with_timeout(
 ) -> Result<Reply> {
     // Keep the SCM-reported process alive as an object while authenticating the
     // pipe endpoint, so a recycled numeric PID cannot authenticate a fake server.
-    // Held across the probe below, it also makes both exchanges reach the same
-    // process.
     let process =
         Handle(unsafe { OpenProcess(PROCESS_SYNCHRONIZE, false, expected_pid) }.map_err(win)?);
     request_with_timeout_pinned(name, &process, expected_pid, operation, timeout)
@@ -186,78 +180,6 @@ pub(crate) fn request_with_timeout(
 /// verified service connections avoid reopening and re-verifying the process
 /// object on every request.
 pub(crate) fn request_with_timeout_pinned(
-    name: &str,
-    process: &Handle,
-    expected_pid: u32,
-    operation: Operation,
-    timeout: Duration,
-) -> Result<Reply> {
-    let probe = probed(&operation);
-    match exchange(name, process, expected_pid, operation, timeout) {
-        // A service of another protocol closes the pipe without a reply, and
-        // so may one that failed after running the request. Since the first
-        // protocol a service rejects every request but Ping of a protocol not
-        // its own before running it (handle_client), so a Ping in the
-        // version-one envelope tells the two apart.
-        Err(e @ (109 | 232 | 233)) if probe => {
-            match exchange(name, process, expected_pid, Operation::Ping, PROBE_TIMEOUT) {
-                Err(INCOMPATIBLE) => Err(INCOMPATIBLE),
-                _ => Err(e),
-            }
-        }
-        result => result,
-    }
-}
-
-/// Whether a request left without a reply is followed here by the Ping that
-/// tells an old service from a failed one. The periodic reads are not:
-/// probing each would double their traffic for as long as an old service
-/// runs. `VerifiedService` asks once for them and remembers the answer.
-pub(crate) fn probed(operation: &Operation) -> bool {
-    !matches!(
-        operation,
-        Operation::Ping
-            | Operation::NetworkSnapshot
-            | Operation::SensorSnapshot {}
-            | Operation::MemorySnapshot {}
-            | Operation::DiskSnapshot {}
-    )
-}
-
-/// Whether the service behind `process` answers a Ping in the version-one
-/// envelope with another protocol than this build's: such a service runs
-/// nothing but Ping for it. None when the Ping brings no answer, as when it
-/// times out or the pipe breaks.
-pub(crate) fn speaks_another_protocol(
-    name: &str,
-    process: &Handle,
-    expected_pid: u32,
-) -> Option<bool> {
-    match exchange(name, process, expected_pid, Operation::Ping, PROBE_TIMEOUT) {
-        Ok(Reply::Pong { .. }) => Some(false),
-        Err(INCOMPATIBLE) => Some(true),
-        _ => None,
-    }
-}
-
-pub(crate) fn call_pinned<O: RpcOperation>(
-    name: &str,
-    process: &Handle,
-    expected_pid: u32,
-    operation: O,
-    timeout: Duration,
-) -> Result<O::Output> {
-    let reply = request_with_timeout_pinned(
-        name,
-        process,
-        expected_pid,
-        operation.into_operation(),
-        timeout,
-    )?;
-    O::parse_reply(reply)
-}
-
-fn exchange(
     name: &str,
     process: &Handle,
     expected_pid: u32,
@@ -303,6 +225,16 @@ fn exchange(
             );
             return Err(INCOMPATIBLE);
         }
+        // The existing discovery envelope works with earlier builds of
+        // protocol 15 too. An equal protocol means a client image refusal,
+        // even for Ping (whose request envelope is version 1).
+        Reply::ProtocolMismatch { protocol } if *protocol == crate::PROTOCOL => {
+            argus_core::diagnostics::warn(
+                "service client image mismatch",
+                format!("protocol={protocol}"),
+            );
+            return Err(CLIENT_MISMATCH);
+        }
         Reply::ProtocolMismatch { protocol } => {
             argus_core::diagnostics::warn(
                 "service protocol mismatch",
@@ -320,6 +252,23 @@ fn exchange(
         crate::diagnostics::import(report, expected_pid);
     }
     Ok(reply)
+}
+
+pub(crate) fn call_pinned<O: RpcOperation>(
+    name: &str,
+    process: &Handle,
+    expected_pid: u32,
+    operation: O,
+    timeout: Duration,
+) -> Result<O::Output> {
+    let reply = request_with_timeout_pinned(
+        name,
+        process,
+        expected_pid,
+        operation.into_operation(),
+        timeout,
+    )?;
+    O::parse_reply(reply)
 }
 
 pub(crate) fn connect(name: &str) -> Result<Handle> {

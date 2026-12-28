@@ -2,7 +2,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { createReadStream, createWriteStream } from "node:fs";
-import { copyFile, mkdir, rename, rm, stat, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -83,7 +83,7 @@ async function smallText(url, { limit = 2 * 1024 * 1024, optional = false } = {}
   return Buffer.concat(parts).toString("utf8");
 }
 
-// The app's own limit on a notes file (MAX_NOTES_FILE_BYTES in src-gpui/src/updater.rs).
+// The app's own limit on a notes file (MAX_NOTES_FILE_BYTES in src-gpui/src/updater/notes.rs).
 const notesFileLimit = 8 * 1024 * 1024;
 const localePattern = /^[a-z]{2,3}-[A-Z]{2}$/;
 
@@ -125,9 +125,8 @@ async function artifact(url, path, expected) {
   }
 }
 
-// The ML-DSA signature, where the manifest has one, is checked from `${path}.pqsig`;
-// manifests of releases signed before it have none.
-function verify(root, version, path, signature) {
+// Mirror a channel only if its signatures meet the client's policy.
+function verify(root, version, path, signature, pqRequired) {
   execFileSync(
     process.execPath,
     [
@@ -136,7 +135,7 @@ function verify(root, version, path, signature) {
       version,
       path,
       signature,
-      "--pq-optional",
+      ...(pqRequired ? [] : ["--pq-optional"]),
     ],
     { cwd: root, stdio: ["ignore", "pipe", "inherit"] },
   );
@@ -167,6 +166,7 @@ export async function repositoryStats() {
 }
 
 export async function buildRelease(root, cache, downloads, feeds) {
+  const { updater } = JSON.parse(await readFile(join(root, "resources/app.json"), "utf8"));
   const release = JSON.parse(
     await smallText(
       "https://api.github.com/repos/Ray-lea/Argus/releases/latest",
@@ -274,7 +274,7 @@ export async function buildRelease(root, cache, downloads, feeds) {
       await writeFile(sigPath, signature);
       if (pqSignature === undefined) await rm(`${path}.pqsig`, { force: true });
       else await writeFile(`${path}.pqsig`, pqSignature);
-      verify(root, version, path, sigPath);
+      verify(root, version, path, sigPath, updater.pqRequired);
     };
     const distinct = (entries) => [
       ...new Map(entries.map((p) => [`${p.signature}\n${p.pqSignature}`, p])).values(),

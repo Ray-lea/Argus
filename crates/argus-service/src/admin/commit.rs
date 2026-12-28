@@ -4,10 +4,7 @@
 //! leaves.
 //!
 //! Two things hold throughout: the task starts a copy that is there, and the
-//! records the launcher reads (`located`) name a copy that is there. Argus 0.5
-//! and earlier kept the account's folder in `Program Files\Argus Runtime`:
-//! the first grant or maintenance of this version moves it into the protected
-//! folder, and only then deletes the old one.
+//! records the launcher reads name a copy that is there.
 
 use super::*;
 
@@ -32,30 +29,15 @@ pub(super) trait Steps {
     fn write_launch(&mut self) -> Result<()>;
     /// Commits the grant record (`enable`), or discards it.
     fn commit_grant(&mut self) -> Result<()>;
-    /// Deletes the grant record to commit, and with `moving` the launch
-    /// record written here.
-    fn discard(&mut self, moving: bool);
-    /// Whether Argus 0.5 or earlier left a folder of the account's.
-    fn legacy(&mut self) -> bool;
-    /// Writes the task's registration to disk.
-    fn flush(&mut self) -> Result<()>;
-    /// Points this account's shortcuts and sign-in entry at the launcher.
-    /// False when anything could not be changed.
-    fn links(&mut self) -> bool;
-    /// Deletes what Argus 0.5 or earlier left of the account; with
-    /// `forward`, all but its launcher (`retire_legacy`).
-    fn retire(&mut self, forward: bool);
+    /// Deletes the grant record to commit.
+    fn discard(&mut self);
+    /// Points this account's shortcuts at the launcher.
+    fn links(&mut self);
 }
 
 /// `enable`: the task starts the copy, as a grant does; otherwise only the
 /// standard launcher's records are kept up (a revoked grant's maintenance).
-/// `moving`: the records are still where Argus 0.5 or earlier kept them.
-pub(super) fn commit(
-    steps: &mut impl Steps,
-    enable: bool,
-    moving: bool,
-    same_account: bool,
-) -> Result<()> {
+pub(super) fn commit(steps: &mut impl Steps, enable: bool, same_account: bool) -> Result<()> {
     steps.put_image()?;
     let result = (|| {
         steps.prepare()?;
@@ -69,24 +51,16 @@ pub(super) fn commit(
     if result.is_err() {
         steps.restore_task();
         steps.undo_image();
-        // The records stay where the task names: a launch record written
-        // here would otherwise move them half way.
-        steps.discard(moving);
+        steps.discard();
         // Preserve a record that may already have committed; status exposes
         // any inconsistency and repair can complete it with explicit consent.
         return result;
     }
     steps.release_image();
-    // The task may have named a copy in the folder of Argus 0.5 or earlier:
-    // before that goes, the registration has to reach the disk, or a crash
-    // could bring back one that names a deleted copy.
-    let settled = !steps.legacy() || steps.flush().is_ok();
     // The grant is committed. Optional shortcut/compatibility migration
-    // failures must not report that the working authorization failed; what
-    // still starts the old launcher keeps it, as another account's does.
-    let followed = same_account && steps.links();
-    if settled {
-        steps.retire(!followed);
+    // failures must not report that the working authorization failed.
+    if same_account {
+        steps.links();
     }
     Ok(())
 }
@@ -99,8 +73,8 @@ pub(super) struct Runtime<'a> {
     /// This executable, which becomes the copy.
     pub current: PathBuf,
     pub record: Grant,
-    /// The grant record before this, with the folder it is in.
-    pub previous: Option<(PathBuf, Grant)>,
+    /// The grant record before this.
+    pub previous: Option<Grant>,
     pub scheduler: &'a task::Scheduler,
     pub enable: bool,
     /// The grant record to commit.
@@ -202,10 +176,9 @@ impl Steps for Runtime<'_> {
 
     fn restore_task(&mut self) {
         let _ = match &self.previous {
-            Some((old_dir, old)) => {
-                self.scheduler
-                    .register(self.id, self.sid, &old_dir.join(&old.image))
-            }
+            Some(old) => self
+                .scheduler
+                .register(self.id, self.sid, &self.dir.join(&old.image)),
             None => self.scheduler.remove(self.id, self.sid),
         };
     }
@@ -226,34 +199,12 @@ impl Steps for Runtime<'_> {
         }
     }
 
-    fn discard(&mut self, moving: bool) {
+    fn discard(&mut self) {
         let _ = fs::remove_file(&self.pending);
-        if moving {
-            let _ = fs::remove_file(self.dir.join("launch.json"));
-        }
     }
 
-    fn legacy(&mut self) -> bool {
-        legacy_directory(self.id, self.sid).is_ok_and(|legacy| legacy.exists())
-    }
-
-    fn flush(&mut self) -> Result<()> {
-        if flush_tasks() { Ok(()) } else { Err(1016) }
-    }
-
-    fn links(&mut self) -> bool {
-        let moved = legacy_directory(self.id, self.sid).map(|legacy| legacy.join(LAUNCHER));
-        let moved = moved.as_ref().ok().filter(|moved| moved.is_file());
-        links::retarget(
-            self.id,
-            &self.record.source,
-            &self.dir.join(LAUNCHER),
-            moved.map(PathBuf::as_path),
-        )
-    }
-
-    fn retire(&mut self, forward: bool) {
-        retire_legacy(self.id, self.sid, forward);
+    fn links(&mut self) {
+        links::retarget(self.id, &self.record.source, &self.dir.join(LAUNCHER));
     }
 }
 
@@ -261,7 +212,7 @@ impl Steps for Runtime<'_> {
 mod tests {
     use super::*;
     use crate::layout::test_files::{Scratch, running};
-    use std::collections::{BTreeMap, HashMap};
+    use std::collections::BTreeMap;
 
     fn put_copy(dir: &Path, source: &Path) -> Result<crate::layout::Swapped> {
         put_image_with(
@@ -305,14 +256,12 @@ mod tests {
         assert_eq!(dir.names(), [IMAGE]);
     }
 
-    /// A copy of Argus 0.5 or earlier, in the folder it kept.
-    const LEGACY: &str = "legacy/argus-admin-12345678-1234-1234-1234-123456789abc.exe";
-    const NEW: &str = "new/argus-admin.exe";
-    const ASIDE: &str = "new/argus-admin.old.exe";
+    const COPY: &str = "argus-admin.exe";
+    const ASIDE: &str = "argus-admin.old.exe";
     const REFUSED: u32 = 0x00c0_ffee;
 
-    /// The account's folders and task in memory. Each step is checked
-    /// against what a crash at that moment would leave.
+    /// The account's folder and task in memory. Each step is checked against
+    /// what a crash at that moment would leave.
     #[derive(Default)]
     struct World {
         /// Each file and which build it holds: "new" is this one.
@@ -320,121 +269,69 @@ mod tests {
         task: Option<&'static str>,
         /// Every registration of the task the disk may hold.
         disk: Vec<Option<&'static str>>,
-        /// The copy each folder's records name.
+        /// The copy the launcher's records name.
         records: Option<&'static str>,
-        legacy_records: Option<&'static str>,
         granted: bool,
-        legacy_granted: bool,
-        /// What `retire` left of the earlier folder: only its launcher.
-        forwarder: bool,
-        /// The model stands for a crash right after the step that fails:
-        /// nothing after it runs, `discard` included.
-        crash: bool,
         /// Whether the grant is on, as `commit` is told.
         enable: bool,
         pending: bool,
         /// What `put_image` did: None before, Some(true) when it kept a copy aside.
         swapped: Option<bool>,
         previous: Option<&'static str>,
-        refused: Vec<(&'static str, usize)>,
-        calls: HashMap<&'static str, usize>,
+        refused: Vec<&'static str>,
         steps: Vec<&'static str>,
     }
 
     impl World {
-        /// A grant of Argus 0.5 or earlier.
-        fn legacy() -> Self {
+        /// An account that never had a grant.
+        fn first() -> Self {
             Self {
-                files: [(LEGACY, "old")].into(),
-                task: Some(LEGACY),
-                disk: vec![Some(LEGACY)],
-                legacy_records: Some(LEGACY),
-                legacy_granted: true,
-                previous: Some(LEGACY),
                 enable: true,
                 ..Default::default()
             }
         }
-        /// A grant of this version, made by an earlier build.
+        /// A grant made by an earlier build.
         fn current() -> Self {
             Self {
-                files: [(NEW, "old")].into(),
-                task: Some(NEW),
-                disk: vec![Some(NEW)],
-                records: Some(NEW),
+                files: [(COPY, "old")].into(),
+                task: Some(COPY),
+                disk: vec![Some(COPY)],
+                records: Some(COPY),
                 granted: true,
-                previous: Some(NEW),
+                previous: Some(COPY),
                 enable: true,
                 ..Default::default()
             }
         }
-        /// A revoked grant of Argus 0.5 or earlier: only the standard
-        /// launcher's records, no task.
+        /// A revoked grant: only the standard launcher's records, no task.
         fn revoked() -> Self {
             Self {
-                files: [(LEGACY, "old")].into(),
-                legacy_records: Some(LEGACY),
+                files: [(COPY, "old")].into(),
+                records: Some(COPY),
                 ..Default::default()
             }
         }
 
-        fn refusing(mut self, step: &'static str, nth: usize) -> Self {
-            self.refused.push((step, nth));
+        fn refusing(mut self, step: &'static str) -> Self {
+            self.refused.push(step);
             self
         }
 
         fn step(&mut self, name: &'static str) -> Result<()> {
             self.steps.push(name);
-            let nth = self.calls.entry(name).or_default();
-            *nth += 1;
-            if self.refused.contains(&(name, *nth)) {
+            if self.refused.contains(&name) {
                 return Err(REFUSED);
             }
             Ok(())
         }
 
-        /// The copy the launcher's records name, where `located` reads them.
-        fn located(&self) -> Option<&'static str> {
-            if self.in_protected() {
-                self.records
-            } else {
-                self.legacy_records
-            }
-        }
-
-        /// Whether `located` reads the protected folder, as `located_in`
-        /// decides.
-        fn in_protected(&self) -> bool {
-            let moving = self.legacy_granted && !self.granted;
-            let protected = self.records.is_some() || self.granted;
-            let legacy = self.legacy_records.is_some() || self.legacy_granted;
-            (protected && !moving) || !legacy
-        }
-
-        /// Whether the folder `located` reads holds a grant.
-        fn authorized(&self) -> bool {
-            if self.in_protected() {
-                self.granted
-            } else {
-                self.legacy_granted
-            }
-        }
-
         /// After a crash now, the task starts one of `disk`, and the
-        /// launcher reads `located`: each must name a copy that is there.
+        /// launcher reads `records`: each must name a copy that is there.
         fn check(&self) {
-            for image in self.disk.iter().flatten().chain(self.located().as_ref()) {
+            for image in self.disk.iter().flatten().chain(self.records.as_ref()) {
                 assert!(
                     self.files.contains_key(image),
                     "a crash after {:?} leaves {image} named and missing",
-                    self.steps.last()
-                );
-            }
-            // A grant is never lost on the way: what reads the records finds it.
-            if self.enable {
-                assert!(
-                    self.authorized(),
-                    "a crash after {:?} leaves the grant unread",
                     self.steps.last()
                 );
             }
@@ -444,11 +341,11 @@ mod tests {
     impl Steps for World {
         fn put_image(&mut self) -> Result<()> {
             self.step("put_image")?;
-            let aside = self.files.get(NEW).copied();
+            let aside = self.files.get(COPY).copied();
             if let Some(build) = aside {
                 self.files.insert(ASIDE, build);
             }
-            self.files.insert(NEW, "new");
+            self.files.insert(COPY, "new");
             self.swapped = Some(aside.is_some());
             self.check();
             Ok(())
@@ -457,7 +354,7 @@ mod tests {
             self.steps.push("undo_image");
             if self.swapped.take() == Some(true) {
                 let build = self.files.remove(ASIDE).unwrap();
-                self.files.insert(NEW, build);
+                self.files.insert(COPY, build);
             }
             self.check();
         }
@@ -476,7 +373,7 @@ mod tests {
         }
         fn register(&mut self) -> Result<()> {
             self.step("register")?;
-            self.task = Some(NEW);
+            self.task = Some(COPY);
             self.disk.push(self.task);
             self.check();
             Ok(())
@@ -489,7 +386,7 @@ mod tests {
         }
         fn write_launch(&mut self) -> Result<()> {
             self.step("write_launch")?;
-            self.records = Some(NEW);
+            self.records = Some(COPY);
             self.check();
             Ok(())
         }
@@ -499,41 +396,20 @@ mod tests {
             self.granted |= self.enable;
             Ok(())
         }
-        fn discard(&mut self, moving: bool) {
+        fn discard(&mut self) {
             self.steps.push("discard");
             self.pending = false;
-            if moving && !self.crash {
-                self.records = None;
-            }
             self.check();
         }
-        fn legacy(&mut self) -> bool {
-            self.files.contains_key(LEGACY) || self.legacy_records.is_some()
-        }
-        fn flush(&mut self) -> Result<()> {
-            self.step("flush")?;
-            self.disk = vec![self.task];
-            Ok(())
-        }
-        fn links(&mut self) -> bool {
-            self.step("links").is_ok()
-        }
-        fn retire(&mut self, forward: bool) {
-            self.steps.push("retire");
-            if self.in_protected() && self.legacy() {
-                self.files.remove(LEGACY);
-                self.legacy_records = None;
-                self.legacy_granted = false;
-                self.forwarder = forward;
-            }
-            self.check();
+        fn links(&mut self) {
+            self.steps.push("links");
         }
     }
 
     #[test]
-    fn a_grant_of_an_earlier_version_moves_into_the_protected_folder() {
-        let mut world = World::legacy();
-        assert_eq!(commit(&mut world, true, true, true), Ok(()));
+    fn a_first_grant_commits_its_record_once_the_task_starts_the_copy() {
+        let mut world = World::first();
+        assert_eq!(commit(&mut world, true, true), Ok(()));
         assert_eq!(
             world.steps,
             [
@@ -544,139 +420,75 @@ mod tests {
                 "write_launch",
                 "commit_grant",
                 "release_image",
-                "flush",
                 "links",
-                "retire",
             ]
         );
-        assert_eq!(world.files, BTreeMap::from([(NEW, "new")]));
-        assert_eq!((world.task, world.located()), (Some(NEW), Some(NEW)));
+        assert_eq!(world.files, BTreeMap::from([(COPY, "new")]));
+        assert_eq!((world.task, world.records), (Some(COPY), Some(COPY)));
         assert!(world.granted && !world.pending);
-        assert!(world.legacy_records.is_none());
-    }
-
-    #[test]
-    fn what_could_not_follow_the_launcher_keeps_the_earlier_one_to_forward() {
-        // Another account's shortcuts, or this one's that could not change.
-        for (same_account, links) in [(false, None), (true, Some(1))] {
-            let mut world = World::legacy();
-            if let Some(nth) = links {
-                world = world.refusing("links", nth);
-            }
-            assert_eq!(commit(&mut world, true, true, same_account), Ok(()));
-            assert!(world.forwarder, "same account: {same_account}");
-            assert!(!world.files.contains_key(LEGACY));
-            assert_eq!(world.located(), Some(NEW));
-        }
-        let mut world = World::legacy();
-        assert_eq!(commit(&mut world, true, true, true), Ok(()));
-        assert!(!world.forwarder);
-    }
-
-    #[test]
-    fn a_move_cut_short_leaves_the_grant_where_it_is_read() {
-        // The launch record is written here, the grant not yet: the earlier
-        // folder's grant stays the one read (`check` asserts it each step).
-        let mut world = World::legacy().refusing("commit_grant", 1);
-        world.crash = true;
-        assert_eq!(commit(&mut world, true, true, true), Err(REFUSED));
-        assert_eq!(world.records, Some(NEW));
-        assert!(world.legacy_granted && !world.granted);
-        assert_eq!(world.located(), Some(LEGACY));
-        assert!(world.authorized());
     }
 
     #[test]
     fn a_grant_in_place_replaces_its_copy_and_keeps_the_task_as_it_is() {
         let mut world = World::current();
-        assert_eq!(commit(&mut world, true, false, true), Ok(()));
-        assert!(!world.steps.contains(&"flush"));
-        assert_eq!(world.files, BTreeMap::from([(NEW, "new")]));
-        assert_eq!(
-            world.disk.iter().flatten().collect::<Vec<_>>(),
-            [&NEW, &NEW]
-        );
+        assert_eq!(commit(&mut world, true, true), Ok(()));
+        assert_eq!(world.files, BTreeMap::from([(COPY, "new")]));
+        assert_eq!(world.disk, [Some(COPY), Some(COPY)]);
+        assert!(world.granted);
     }
 
+    /// An installer running as another account keeps the launcher's records
+    /// up without a task, and leaves the shortcuts alone.
     #[test]
-    fn a_revoked_grant_moves_without_a_task() {
+    fn a_revoked_grant_is_kept_up_without_a_task() {
         let mut world = World::revoked();
-        assert_eq!(commit(&mut world, false, true, false), Ok(()));
+        assert_eq!(commit(&mut world, false, false), Ok(()));
         assert!(!world.steps.contains(&"register") && !world.steps.contains(&"links"));
-        assert_eq!(world.task, None);
-        assert_eq!(world.located(), Some(NEW));
-        assert!(!world.granted);
-    }
-
-    #[test]
-    fn without_the_flush_the_earlier_folder_stays_for_the_next_time() {
-        let mut world = World::legacy().refusing("flush", 1);
-        assert_eq!(commit(&mut world, true, true, true), Ok(()));
-        assert!(!world.steps.contains(&"retire"));
-        assert!(world.files.contains_key(LEGACY));
-        assert_eq!(world.located(), Some(NEW));
-        // The next maintenance finds the records moved and the old folder
-        // still there: it writes the task to disk before deleting it.
-        world.refused.clear();
-        world.steps.clear();
-        assert_eq!(commit(&mut world, true, false, true), Ok(()));
-        assert!(world.steps.contains(&"flush") && world.steps.contains(&"retire"));
-        assert!(!world.files.contains_key(LEGACY));
+        assert_eq!((world.task, world.records), (None, Some(COPY)));
+        assert_eq!(world.files, BTreeMap::from([(COPY, "new")]));
+        assert!(!world.granted && !world.pending);
     }
 
     #[test]
     fn a_failed_grant_leaves_the_task_and_records_where_they_were() {
         type Make = fn() -> World;
-        let worlds: [(Make, bool, bool); 3] = [
-            (World::legacy, true, true),
-            (World::current, true, false),
-            (World::revoked, false, true),
-        ];
-        let steps = [
-            "put_image",
-            "prepare",
-            "follow",
-            "register",
-            "write_launch",
-            "commit_grant",
-            "restore_task",
-            "flush",
-            "links",
-        ];
-        for (index, (make, enable, moving)) in worlds.into_iter().enumerate() {
-            for step in steps {
-                let before = make();
-                let mut world = make().refusing(step, 1);
-                // `check` looked at each step on the way.
-                let result = commit(&mut world, enable, moving, true);
-                let case = format!("world {index}, {step}: {:?}", world.steps);
-                if result.is_ok() {
-                    assert_eq!(world.located(), Some(NEW), "{case}");
-                    assert_eq!(world.files.get(NEW), Some(&"new"), "{case}");
-                    if enable {
-                        assert_eq!(world.task, Some(NEW), "{case}");
-                    }
+        let worlds: [Make; 3] = [World::first, World::current, World::revoked];
+        for (index, make) in worlds.into_iter().enumerate() {
+            let before = make();
+            for step in [
+                "put_image",
+                "prepare",
+                "follow",
+                "register",
+                "write_launch",
+                "commit_grant",
+            ] {
+                if step == "register" && !before.enable {
                     continue;
                 }
-                assert_eq!(result, Err(REFUSED), "{case}");
-                // Back to what was there: the task, the records and the
-                // copy they name, holding the earlier build.
+                // `check` looks at each step on the way.
+                let mut world = make().refusing(step);
+                assert_eq!(commit(&mut world, before.enable, true), Err(REFUSED));
+                let case = format!("world {index}, {step}: {:?}", world.steps);
+                // Back to what was there: the task, the grant and the copy
+                // the records name, holding the earlier build.
                 assert_eq!(world.task, before.task, "{case}");
-                assert_eq!(world.located(), before.located(), "{case}");
-                if let Some(image) = before.located() {
-                    assert_eq!(world.files.get(image), Some(&"old"), "{case}");
+                assert_eq!(world.granted, before.granted, "{case}");
+                if before.records.is_some() {
+                    assert_eq!(world.records, before.records, "{case}");
+                    assert_eq!(world.files.get(COPY), Some(&"old"), "{case}");
                 }
                 assert!(!world.pending, "{case}");
                 assert!(!world.files.contains_key(ASIDE), "{case}");
             }
         }
 
-        // The task could not be put back: the new copy it may start stays.
-        let mut world = World::legacy()
-            .refusing("commit_grant", 1)
-            .refusing("restore_task", 1);
-        assert_eq!(commit(&mut world, true, true, true), Err(REFUSED));
-        assert_eq!(world.task, Some(NEW));
-        assert!(world.files.contains_key(NEW) && world.files.contains_key(LEGACY));
+        // The task could not be removed: the new copy it may start stays.
+        let mut world = World::first()
+            .refusing("commit_grant")
+            .refusing("restore_task");
+        assert_eq!(commit(&mut world, true, true), Err(REFUSED));
+        assert_eq!(world.task, Some(COPY));
+        assert!(world.files.contains_key(COPY));
     }
 }

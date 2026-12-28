@@ -46,7 +46,7 @@ GitHub Actions 从[签名脚本](../../scripts/lib/evsign.mjs)指定的版本地
 
 ## 验证工作流
 
-[`signing.yml`](../../.github/workflows/signing.yml) 供[正式发布](release.md#release)和手动验证共用。发布工作流在标签与代码检查通过后构建两个架构。手动验证在 `main` 上运行 **Code signing verification**，可选择 `all`、`x64` 或 `arm64`。手动验证的制品保留 14 天，包含文件名带提交短编号的免安装程序和安装包、SHA-256 校验值与签名报告。
+[`signing.yml`](../../.github/workflows/signing.yml) 供[正式发布](release.md#release)和手动验证共用。发布工作流在核对标签后构建两个架构，与代码检查同时进行；检查未通过时，已签名的程序不会进入更新签名与发布。手动验证在 `main` 上运行 **Code signing verification**，可选择 `all`、`x64` 或 `arm64`。手动验证的制品保留 14 天，包含文件名带提交短编号的免安装程序和安装包、SHA-256 校验值与签名报告。
 
 ### 签名顺序
 
@@ -76,6 +76,6 @@ GitHub Actions 从[签名脚本](../../scripts/lib/evsign.mjs)指定的版本地
 
 Windows Authenticode 向操作系统标识可执行文件的发布者；Minisign 与 ML-DSA 供已安装的 Argus 客户端校验更新安装包与更新说明。
 
-客户端应用内更新仅校验 `resources/app.json` 内置的更新公钥与版本号，不绑定 Authenticode 证书的主体名称或指纹。因此云端代码签名证书轮换不会影响存量客户端的自动更新。
+应用内更新使用 `resources/app.json` 内置的公钥，要求两种签名都通过校验并绑定目标版本。客户端不绑定 Authenticode 证书的主体名称或指纹，因此云端代码签名证书轮换不影响自动更新。
 
-正式发布在新的运行器上按本次运行、架构与提交编号取回已签名的安装包和免安装程序，再次验证两者的 Authenticode 签名。`argus-update-signer` 随后对最终安装包与更新说明生成 `.sig`，配置后量子密钥时还会生成 `.pqsig`。发布工作流核验更新签名并生成 `SHA256SUMS.txt`。任一签名或验证步骤失败都会中止发布。密钥配置见[更新签名密钥](release.md#更新签名密钥)。
+正式发布在新的运行器上按本次运行、架构与提交编号取回已签名的安装包和免安装程序，再次验证两者的 Authenticode 签名。`argus-update-signer` 随后为最终安装包与更新说明生成 `.sig` 和 `.pqsig`。发布工作流核验两种更新签名并生成 `SHA256SUMS.txt`。任一签名或验证步骤失败都会中止发布。密钥配置见[更新签名密钥](release.md#更新签名密钥)。

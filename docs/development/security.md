@@ -4,7 +4,7 @@
 
 ## 工具链与依赖
 
-`Cargo.toml`、`.node-version` 与 `package.json` 声明工具链版本，`Cargo.lock` 和 `pnpm-lock.yaml` 锁定依赖。`pnpm check:security` 检查依赖漏洞。
+`Cargo.toml`、`.rust-version`、`.node-version` 与 `package.json` 声明工具链版本，`Cargo.lock` 和 `pnpm-lock.yaml` 锁定依赖。`pnpm check:security` 检查依赖漏洞。
 
 升级依赖后，依次完成以下步骤：
 
@@ -25,7 +25,7 @@
 
 ### 更新签名
 
-客户端使用 `resources/app.json` 中的公钥（及可选后量子公钥）验证更新包和更新说明的签名与版本号，密钥管理与签名流程见[更新签名密钥](release.md#更新签名密钥)。
+客户端使用 `resources/app.json` 中的公钥，分别校验安装包和更新说明的 Minisign（Ed25519）与 ML-DSA-65 签名。两种签名都必须有效且绑定目标版本。安装包校验失败时拒绝安装，更新说明校验失败时隐藏该说明。密钥管理与签名流程见[更新签名密钥](release.md#更新签名密钥)。
 
 ### 语言插件
 
@@ -48,7 +48,7 @@
 
 ## 停维护依赖的后续迁移
 
-2026-11-06 核对了以下 Windows 构建中的间接依赖。v0.4.0 暂缓替换，保留常规审计中的维护提示；后续迁移需复核组件接口、文字与图标绘制、输入交互及资源开销。
+2026-11-06 核对了以下 Windows 构建中的间接依赖。当时暂缓替换，保留常规审计中的维护提示。后续迁移需复核组件接口、文字与图标绘制、输入交互及资源开销。
 
 | 依赖 | 当前引入路径 | 维护公告 | 后续方向 |
 | --- | --- | --- | --- |
@@ -59,7 +59,7 @@
 
 2026-12-05 升级到 GPUI Kit 0.12.0 后，GPUI Kit 仍引入 `instant` 与 `paste`，vendored GPUI 引入 `chrono` 与 `ttf-parser`。SVG 依赖 `usvg` 0.49 改用 HarfRust，`rustybuzz`（[RUSTSEC-2026-0206](https://rustsec.org/advisories/RUSTSEC-2026-0206.html)）已不在依赖树中。迁移需与现有的本地 GPUI 补丁一并评估。
 
-锁文件中的 `rustls-pemfile`、`zbus_names`、`zvariant`、`zvariant_derive` 另有停维护提示，当前 Windows 目标的依赖树未使用这些包。扩展平台时重新核对。
+GPUI Kit 1.1 的基础库通过 `ashpd` 0.14 使用 `zbus` 6.x。Windows 宿主[直接接入组件与平台层](gpui/vendor.md#升级上游)后，锁文件中仅保留 `zbus` 6.9.0，已修复 [RUSTSEC-2026-0724](https://rustsec.org/advisories/RUSTSEC-2026-0724.html)。重新引入跨平台启动器或增加平台时，需复核整个锁文件的审计结果。
 
 每次发版以最新的审计数据库与实际的目标依赖树为准，相关的检查命令如下，`<包名>` 为要核对的依赖：
 

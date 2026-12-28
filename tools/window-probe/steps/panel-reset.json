@@ -1,0 +1,23 @@
+{
+  "about": "拖动后双击分隔条，录制详细信息面板、设备列表和 GPU 图表的复位过程。通过表格可滚动距离、CPU 曲线左边缘和显存图上边缘核对复位后的实际布局，并检查关闭界面动画后的复位。",
+  "window": [1280, 900],
+  "steps": [
+    {"control":{"page":"processes","details":"open","uiMotion":"on","motion":"off","pointerOutside":true},"inspect":"columns","label":"details-default"},
+    {"drag":{"at":"details-splitter","dx":-152,"steps":7,"interval":35}},
+    {"inspect":"columns","label":"details-wide","capture":"details-wide"},
+    {"record":{"name":"details-reset","ms":1200,"crop":[880,345,440,195]},"wait":450,"settle":false},
+    {"control":{"pointer":{"at":"details-splitter","event":"double"}},"wait":800,"inspect":"columns","label":"details-restored","expectSame":{"state.scroll.maxX":"details-default"},"capture":"details-restored"},
+    {"control":{"page":"performance","device":"cpu","cpuMode":"overall","pointerOutside":true},"inspect":"layout","label":"rail-default"},
+    {"drag":{"at":"perf-sidebar-splitter","dx":130,"steps":7,"interval":35}},
+    {"inspect":"layout","label":"rail-wide","capture":"rail-wide"},
+    {"record":{"name":"rail-reset","ms":1200,"crop":[90,100,600,300]},"wait":450,"settle":false},
+    {"control":{"pointer":{"at":"perf-sidebar-splitter","event":"double"}},"wait":800,"inspect":"layout","label":"rail-restored","expectSame":{"cpuPlot.0":"rail-default"},"capture":"rail-restored"},
+    {"control":{"device":"gpu:7001","pointerOutside":true},"inspect":"charts","label":"gpu-default","expect":{"charts.11.chart":"gpu-memory-dedicated"}},
+    {"drag":{"at":"gpu-share-splitter","dy":-86,"steps":8,"interval":35}},
+    {"inspect":"charts","label":"gpu-smaller","capture":"gpu-smaller"},
+    {"record":{"name":"gpu-reset","ms":1200,"crop":[770,335,380,385]},"wait":450,"settle":false},
+    {"control":{"pointer":{"at":"gpu-share-splitter","event":"double"}},"wait":800,"inspect":"charts","label":"gpu-restored","expectSame":{"charts.11.clip.1":"gpu-default"},"capture":"gpu-restored"},
+    {"control":{"page":"processes","uiMotion":"off","detailsWidth":520,"pointerOutside":true}},
+    {"control":{"pointer":{"at":"details-splitter","event":"double"}},"inspect":"columns","label":"instant","expectSame":{"state.scroll.maxX":"details-default"}}
+  ]
+}

@@ -77,11 +77,13 @@
     },
     "cpu": {
       "label": "CPU",
-      "title": "Share of total processor capacity"
+      "title": "Share of total processor capacity",
+      "alternateTitle": "CPU time per second across all logical processors."
     },
     "mem": {
       "label": "Memory",
-      "title": "Private working set: physical memory used by this process alone"
+      "title": "Private working set: physical memory used by this process alone",
+      "alternateTitle": "The header shows system memory usage. Each row shows the private working set as a percentage of total physical memory."
     },
     "diskRead": {
       "label": "Disk read",
@@ -97,11 +99,13 @@
     },
     "gpu": {
       "label": "GPU",
-      "title": "Share of time the process uses its busiest GPU engine"
+      "title": "Share of time the process uses its busiest GPU engine",
+      "alternateTitle": "Time per second spent on the busiest GPU engine."
     },
     "net": {
       "label": "Network",
-      "title": "Bytes sent and received per second, excluding loopback"
+      "title": "Bytes sent and received per second, excluding loopback",
+      "alternateTitle": "Estimated from the process rate and the link speed of the busiest adapter, preferring physical adapters."
     },
     "threads": {
       "label": "Threads",
@@ -382,6 +386,24 @@
     "cores": {
       "label": "CPU cores",
       "title": "The cores the process may use, as limited by CPU Sets or CPU affinity; all cores when nothing limits it."
+    },
+    "disk": {
+      "label": "Disk",
+      "title": "Total bytes read from and written to disk per second, excluding network and other device I/O",
+      "alternateTitle": "Active time on the busiest disk, apportioned by bytes read and written. ≈ marks estimates."
+    },
+    "userName": {
+      "label": "User name",
+      "title": "The Windows account the process runs under."
+    },
+    "npuEngine": {
+      "title": "The busiest NPU engine of the process.",
+      "label": "NPU engine"
+    },
+    "npu": {
+      "label": "NPU",
+      "title": "Share of time the process uses its busiest NPU engine",
+      "alternateTitle": "Time per second spent on the busiest NPU engine."
     }
   },
   "noMatch": "No processes match “{query}”",
@@ -396,7 +418,11 @@
   "section": {
     "apps": "Apps",
     "background": "Background processes",
-    "windows": "Windows processes"
+    "windows": "Windows processes",
+    "entries": {
+      "one": "{count} item",
+      "other": "{count} items"
+    }
   },
   "user": {
     "system": "System",
@@ -478,7 +504,8 @@
     "open": "View {device} in Performance",
     "diskActive": "Active {value}%",
     "netTitle": "R: received, S: sent",
-    "netRates": "R: {received} S: {sent}"
+    "netRates": "R: {received} S: {sent}",
+    "resize": "Resize the process overview"
   },
   "memoryScope": {
     "vital": "System-wide physical memory usage is total minus available memory. It includes in-use and modified memory.",
@@ -486,6 +513,9 @@
     "section": "Sum of private working sets in this category. Shared and system memory are counted separately."
   },
   "columns": {
+    "resourceValues": "Resource values",
+    "percentages": "Percentages",
+    "values": "Values",
     "choose": "Select columns",
     "autoWidth": "Automatic widths",
     "fullWidth": "Full width",
@@ -501,7 +531,7 @@
     "hide": "Hide {name} column",
     "description": "Drag items in the right-hand list or drag column headers to reorder columns.",
     "networkUnavailable": "Selected network columns appear when traffic data is available.",
-    "networkSlotsFull": "Windows has no event tracing sessions left, so per-process network traffic cannot be measured for now. Argus retries automatically; sessions left behind by other programs also take up slots, and restarting the computer frees them.",
+    "networkSlotsFull": "Windows has no event tracing sessions left, so per-process network traffic cannot be measured for now. Sessions left behind by other programs also take up slots, and restarting the computer frees them.",
     "gpuUnavailable": "No GPU detected. Selected GPU columns are hidden.",
     "category": {
       "general": "General",
@@ -510,7 +540,8 @@
       "io": "Disk and I/O",
       "network": "Network",
       "gpu": "GPU",
-      "all": "All"
+      "all": "All",
+      "npu": "NPU"
     },
     "order": "Column order",
     "moveUp": "Move up",
@@ -522,7 +553,8 @@
     "noMatch": "No matching columns",
     "fixed": "Fixed",
     "selectionSummary": "{count} selected",
-    "virtualAliases": "virtual memory virtual bytes address reservation"
+    "virtualAliases": "virtual memory virtual bytes address reservation",
+    "npuUnavailable": "No NPU detected. Selected NPU columns are hidden."
   },
   "basePriorityBetween": "Base priority set by Windows, between {below} and {above}.",
   "basePriorityCustom": "Base priority set by Windows for this process.",

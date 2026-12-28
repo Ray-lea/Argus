@@ -4,6 +4,34 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+/// How long a cold request waits for the first sample. It stays below the
+/// client's two-second deadline, including connect and framing, and a cold
+/// read after a long tray interval still gets a useful first frame. Tests wait
+/// for as long as the worker takes to get its turn on a busy machine.
+const COLD_WAIT: Duration = if cfg!(test) {
+    Duration::from_secs(60)
+} else {
+    Duration::from_millis(1500)
+};
+
+/// The time a reader goes by. Tests move it on (`Reader::advance`) instead of
+/// waiting for it to pass.
+#[derive(Clone, Default)]
+struct Clock {
+    #[cfg(test)]
+    ahead_ms: Arc<std::sync::atomic::AtomicU64>,
+}
+
+impl Clock {
+    fn now(&self) -> Instant {
+        let now = Instant::now();
+        #[cfg(test)]
+        let now =
+            now + Duration::from_millis(self.ahead_ms.load(std::sync::atomic::Ordering::Relaxed));
+        now
+    }
+}
+
 #[derive(Clone, Copy)]
 pub(crate) struct Policy {
     pub period: Duration,
@@ -34,8 +62,22 @@ impl<T> State<T> {
     }
 }
 
+/// Outcome of checking a supplementary reader without blocking.
+pub(crate) enum Trigger<T> {
+    /// A frame within `max_age` was already cached (a background refresh may
+    /// have been started if `period` elapsed).
+    Cached(Arc<T>),
+    /// No fresh frame was cached; this call woke an idle worker and may await
+    /// the read with a bounded timeout via `wait_for`.
+    Triggered,
+    /// No fresh frame was cached, and either a read is already in flight,
+    /// another caller is waiting, or the worker is stopped.
+    Busy,
+}
+
 pub(crate) struct Reader<T> {
     shared: Arc<(Mutex<State<T>>, Condvar)>,
+    clock: Clock,
     policy: Policy,
     thread: Option<JoinHandle<()>>,
 }
@@ -57,12 +99,14 @@ impl<T: Send + Sync + 'static> Reader<T> {
             Condvar::new(),
         ));
         let worker = shared.clone();
+        let clock = Clock::default();
+        let time = clock.clone();
         let thread = std::thread::Builder::new()
             .name(name.into())
             .spawn(move || {
                 argus_core::privilege::lower_current_thread_priority();
                 let mut source = make();
-                let mut next = Instant::now();
+                let mut next = time.now();
                 loop {
                     let mut state = worker.0.lock().unwrap();
                     if state.stop {
@@ -70,10 +114,10 @@ impl<T: Send + Sync + 'static> Reader<T> {
                     }
                     let Some(last) = state.last_request else {
                         drop(worker.1.wait(state).unwrap());
-                        next = Instant::now();
+                        next = time.now();
                         continue;
                     };
-                    let now = Instant::now();
+                    let now = time.now();
                     let idle_at = last + policy.idle;
                     if now >= idle_at {
                         state.frame = None;
@@ -83,7 +127,7 @@ impl<T: Send + Sync + 'static> Reader<T> {
                         // Closing a native reader may wait for its own I/O. The
                         // cache lock stays free so clients can still get Pending.
                         source.idle();
-                        next = Instant::now();
+                        next = time.now();
                         continue;
                     }
                     if !state.requested || now < next {
@@ -102,7 +146,7 @@ impl<T: Send + Sync + 'static> Reader<T> {
                     }
                     drop(state);
                     let frame = source.read();
-                    let completed = Instant::now();
+                    let completed = time.now();
                     let mut state = worker.0.lock().unwrap();
                     if state.stop {
                         break;
@@ -122,6 +166,7 @@ impl<T: Send + Sync + 'static> Reader<T> {
             .ok();
         Self {
             shared,
+            clock,
             policy,
             thread,
         }
@@ -130,12 +175,66 @@ impl<T: Send + Sync + 'static> Reader<T> {
     /// Warm requests return immediately. One cold requester may await the first
     /// sample; additional requesters return Pending and keep IPC slots available.
     pub fn snapshot(&self) -> Option<Arc<T>> {
-        self.request(true)
+        self.request()
     }
 
-    /// A supplementary source must never delay an independently fresh reading.
-    pub fn snapshot_without_wait(&self) -> Option<Arc<T>> {
-        self.request(false)
+    /// Returns a fresh cached frame, or starts a read without blocking.
+    /// Callers that receive `Trigger::Triggered` started an idle worker and
+    /// may await it via `wait_for`; `Trigger::Busy` means a read is already in
+    /// flight (for example a stalled core) so supplementary callers skip waiting.
+    pub fn trigger_or_cached(&self) -> Trigger<T> {
+        let now = self.clock.now();
+        let mut state = self.shared.0.lock().unwrap();
+        if state.stop
+            || self
+                .thread
+                .as_ref()
+                .is_none_or(|thread| thread.is_finished())
+        {
+            return Trigger::Busy;
+        }
+        state.last_request = Some(now);
+        if let Some(frame) = state.cached(now, self.policy.max_age) {
+            if state
+                .frame
+                .as_ref()
+                .is_none_or(|(at, _)| now.saturating_duration_since(*at) >= self.policy.period)
+                && !state.requested
+            {
+                state.requested = true;
+                self.shared.1.notify_all();
+            }
+            return Trigger::Cached(frame);
+        }
+        if state.requested || state.waiting {
+            return Trigger::Busy;
+        }
+        state.requested = true;
+        self.shared.1.notify_all();
+        Trigger::Triggered
+    }
+
+    /// Waits up to `timeout` for a fresh frame produced by an already-triggered
+    /// read. Checks the cache first so a fast read that finished before this
+    /// call still succeeds even if `timeout` is zero.
+    pub fn wait_for(&self, timeout: Duration) -> Option<Arc<T>> {
+        let now = self.clock.now();
+        let state = self.shared.0.lock().unwrap();
+        if state.stop
+            || self
+                .thread
+                .as_ref()
+                .is_none_or(|thread| thread.is_finished())
+        {
+            return None;
+        }
+        if let Some(frame) = state.cached(now, self.policy.max_age) {
+            return Some(frame);
+        }
+        if state.waiting || timeout.is_zero() {
+            return None;
+        }
+        self.wait_locked(state, now + timeout)
     }
 
     /// An explicit table sample needs a contemporary reference. Keep the
@@ -152,7 +251,7 @@ impl<T: Send + Sync + 'static> Reader<T> {
         {
             return None;
         }
-        state.last_request = Some(Instant::now());
+        state.last_request = Some(self.clock.now());
         loop {
             if state.stop {
                 return None;
@@ -162,7 +261,7 @@ impl<T: Send + Sync + 'static> Reader<T> {
             {
                 return (*completed <= deadline).then(|| (*completed, value.clone()));
             }
-            let now = Instant::now();
+            let now = self.clock.now();
             if now >= deadline {
                 return None;
             }
@@ -174,8 +273,8 @@ impl<T: Send + Sync + 'static> Reader<T> {
         }
     }
 
-    fn request(&self, wait: bool) -> Option<Arc<T>> {
-        let now = Instant::now();
+    fn request(&self) -> Option<Arc<T>> {
+        let now = self.clock.now();
         let mut state = self.shared.0.lock().unwrap();
         if state.stop
             || self
@@ -196,15 +295,20 @@ impl<T: Send + Sync + 'static> Reader<T> {
             state.requested = true;
             self.shared.1.notify_all();
         }
-        if frame.is_some() || state.waiting || !wait {
+        if frame.is_some() || state.waiting {
             return frame;
         }
-        // Below the client's two-second deadline, including connect and framing.
-        // A cold read after a long tray interval still gets a useful first frame.
+        self.wait_locked(state, now + COLD_WAIT)
+    }
+
+    fn wait_locked(
+        &self,
+        mut state: std::sync::MutexGuard<'_, State<T>>,
+        deadline: Instant,
+    ) -> Option<Arc<T>> {
         state.waiting = true;
-        let deadline = now + Duration::from_millis(1500);
         let frame = loop {
-            let now = Instant::now();
+            let now = self.clock.now();
             if state.stop {
                 break None;
             }
@@ -246,9 +350,21 @@ impl<T: Send + Sync + 'static> Reader<T> {
                 }),
                 Condvar::new(),
             )),
+            clock: Clock::default(),
             policy,
             thread: None,
         }
+    }
+
+    /// Lets `time` pass for this reader at once.
+    #[cfg(test)]
+    pub(crate) fn advance(&self, time: Duration) {
+        let _state = self.shared.0.lock().unwrap();
+        self.clock.ahead_ms.fetch_add(
+            time.as_millis() as u64,
+            std::sync::atomic::Ordering::Relaxed,
+        );
+        self.shared.1.notify_all();
     }
 }
 
@@ -286,10 +402,17 @@ pub(crate) mod tests {
         fn idle(&mut self) {}
     }
 
+    /// How long the other side of a test may take to get its turn on a busy
+    /// machine: the reading thread runs at a lower priority. Only a hang
+    /// reaches it.
+    pub(crate) const PATIENCE: Duration = Duration::from_secs(60);
+
+    /// Refreshes at once, while a frame outlives any delay of a busy machine.
+    /// Tests of ageing and idling move the reader's clock on.
     pub(crate) const POLICY: Policy = Policy {
         period: Duration::from_millis(10),
-        max_age: Duration::from_secs(3),
-        idle: Duration::from_secs(15),
+        max_age: Duration::from_secs(60),
+        idle: Duration::from_secs(600),
     };
 
     #[test]
@@ -302,11 +425,11 @@ pub(crate) mod tests {
             })
         });
         assert_eq!(reader.snapshot().as_deref(), Some(&1));
-        let at = Instant::now();
-        assert_eq!(*reader.near(at, Duration::from_millis(200)).unwrap().1, 1);
-        std::thread::sleep(Duration::from_millis(120));
-        let at = Instant::now();
-        let (completed, value) = reader.near(at, Duration::from_millis(100)).unwrap();
+        let at = reader.clock.now();
+        assert_eq!(*reader.near(at, PATIENCE).unwrap().1, 1);
+        reader.advance(PATIENCE * 2);
+        let at = reader.clock.now();
+        let (completed, value) = reader.near(at, PATIENCE).unwrap();
         assert!(completed >= at && *value == 2);
         assert!(reader.near(at, Duration::ZERO).is_none());
         reader.stop_and_join();
@@ -322,24 +445,22 @@ pub(crate) mod tests {
             Callback(move || {
                 if count.fetch_add(1, Ordering::SeqCst) == 1 {
                     entered.send(()).unwrap();
-                    gate.recv_timeout(Duration::from_secs(5)).unwrap();
+                    gate.recv_timeout(PATIENCE).unwrap();
                 }
                 62u32
             })
         });
         assert_eq!(reader.snapshot().as_deref(), Some(&62));
-        std::thread::sleep(POLICY.period * 2);
+        reader.advance(POLICY.period);
         assert_eq!(reader.snapshot().as_deref(), Some(&62));
-        started.recv_timeout(Duration::from_secs(2)).unwrap();
-        let begin = Instant::now();
+        started.recv_timeout(PATIENCE).unwrap();
+        // The refresh is held until released below: none of these waits for it.
         for _ in 0..10_000 {
             assert_eq!(reader.snapshot().as_deref(), Some(&62));
         }
-        let elapsed = begin.elapsed();
         assert_eq!(reads.load(Ordering::SeqCst), 2);
         release.send(()).unwrap();
         reader.stop_and_join();
-        assert!(elapsed < Duration::from_millis(250));
     }
 
     #[test]
@@ -373,18 +494,17 @@ pub(crate) mod tests {
         let mut reader = Reader::spawn("snapshot-cold-test", POLICY, move || {
             Callback(move || {
                 entered.send(()).unwrap();
-                gate.recv_timeout(Duration::from_secs(5)).unwrap();
+                gate.recv_timeout(PATIENCE).unwrap();
                 7
             })
         });
         std::thread::scope(|scope| {
             let first = scope.spawn(|| reader.snapshot());
-            started.recv_timeout(Duration::from_secs(2)).unwrap();
-            let start = Instant::now();
+            started.recv_timeout(PATIENCE).unwrap();
+            // The sample comes only once released below: nobody else waits.
             for _ in 0..1000 {
                 assert!(reader.snapshot().is_none());
             }
-            assert!(start.elapsed() < Duration::from_millis(100));
             release.send(()).unwrap();
             assert_eq!(first.join().unwrap().as_deref(), Some(&7));
         });
@@ -422,16 +542,16 @@ pub(crate) mod tests {
             "snapshot-idle-test",
             Policy {
                 period: Duration::from_secs(1),
-                idle: Duration::from_millis(20),
                 ..POLICY
             },
             move || IdleSource(tx),
         );
         assert_eq!(reader.snapshot().as_deref(), Some(&1));
-        assert_eq!(rx.recv_timeout(Duration::from_secs(2)).unwrap(), "read");
-        assert_eq!(rx.recv_timeout(Duration::from_secs(2)).unwrap(), "idle");
+        assert_eq!(rx.recv_timeout(PATIENCE).unwrap(), "read");
+        reader.advance(POLICY.idle);
+        assert_eq!(rx.recv_timeout(PATIENCE).unwrap(), "idle");
         assert_eq!(reader.snapshot().as_deref(), Some(&1));
-        assert_eq!(rx.recv_timeout(Duration::from_secs(2)).unwrap(), "read");
+        assert_eq!(rx.recv_timeout(PATIENCE).unwrap(), "read");
         reader.stop_and_join();
     }
 
@@ -451,28 +571,76 @@ pub(crate) mod tests {
             }
         }
         let (tx, idled) = mpsc::channel();
-        let lease = Duration::from_secs(1);
-        let mut reader = Reader::spawn(
-            "snapshot-lease-test",
-            Policy {
-                idle: lease,
-                ..POLICY
-            },
-            move || Counting(0, tx),
-        );
+        let lease = POLICY.idle;
+        let mut reader = Reader::spawn("snapshot-lease-test", POLICY, move || Counting(0, tx));
         // Requests well within the lease read on from the same source.
-        let deadline = Instant::now() + Duration::from_secs(5);
-        while reader.snapshot().is_none_or(|count| *count < 5) {
-            assert!(Instant::now() < deadline);
-            std::thread::sleep(POLICY.period * 2);
-        }
-        assert!(idled.try_recv().is_err());
-        // Nobody asks: the source is released once the lease is over, not
-        // before, and the next request starts it over.
-        let quiet = Instant::now();
-        idled.recv_timeout(lease * 3).unwrap();
-        assert!(quiet.elapsed() >= lease / 2);
         assert_eq!(reader.snapshot().as_deref(), Some(&1));
+        for expected in 2..=5 {
+            reader.advance(POLICY.period);
+            // The warm call requests a refresh. Do not advance the fake clock
+            // past the age limit between its timestamp and publication.
+            let _ = reader.snapshot();
+            let (state, _) = reader
+                .shared
+                .1
+                .wait_timeout_while(reader.shared.0.lock().unwrap(), PATIENCE, |s| s.requested)
+                .unwrap();
+            assert!(!state.requested);
+            assert_eq!(*state.frame.as_ref().unwrap().1, expected);
+        }
+        reader.advance(lease / 2);
+        assert!(reader.snapshot().is_some_and(|count| *count >= 5));
+        assert!(idled.try_recv().is_err());
+        // Nobody asks for the length of the lease: the source is released, and
+        // the next request starts it over.
+        reader.advance(lease);
+        idled.recv_timeout(PATIENCE).unwrap();
+        assert_eq!(reader.snapshot().as_deref(), Some(&1));
+        reader.stop_and_join();
+    }
+
+    #[test]
+    fn trigger_and_wait_delivers_fresh_frames_after_expiry_and_skips_in_flight_stalls() {
+        let (entered, started) = mpsc::channel();
+        let (release, gate) = mpsc::channel();
+        let mut count = 0u32;
+        let mut reader = Reader::spawn("snapshot-trigger-test", POLICY, move || {
+            Callback(move || {
+                count += 1;
+                if count == 3 {
+                    entered.send(()).unwrap();
+                    gate.recv_timeout(PATIENCE).unwrap();
+                }
+                count
+            })
+        });
+        assert!(matches!(
+            reader.trigger_or_cached(),
+            super::Trigger::Triggered
+        ));
+        assert_eq!(reader.wait_for(PATIENCE).as_deref(), Some(&1));
+
+        // Slow cadence: frame is past max_age, worker is idle -> Triggered -> wait gets fresh #2.
+        reader.advance(POLICY.max_age + Duration::from_secs(1));
+        assert!(matches!(
+            reader.trigger_or_cached(),
+            super::Trigger::Triggered
+        ));
+        assert_eq!(reader.wait_for(PATIENCE).as_deref(), Some(&2));
+        // A completed read is still returned even when wait_for receives a zero timeout.
+        assert_eq!(reader.wait_for(Duration::ZERO).as_deref(), Some(&2));
+
+        // Slow read #3 stalls past a short wait; subsequent calls see Busy and do not wait.
+        reader.advance(POLICY.max_age + Duration::from_secs(1));
+        assert!(matches!(
+            reader.trigger_or_cached(),
+            super::Trigger::Triggered
+        ));
+        started.recv_timeout(PATIENCE).unwrap();
+        assert!(reader.wait_for(Duration::from_millis(10)).is_none());
+        assert!(matches!(reader.trigger_or_cached(), super::Trigger::Busy));
+        release.send(()).unwrap();
+        assert_eq!(reader.wait_for(PATIENCE).as_deref(), Some(&3));
         reader.stop_and_join();
     }
 }

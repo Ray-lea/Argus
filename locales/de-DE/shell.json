@@ -68,7 +68,19 @@
   "search": {
     "processes": "Nach Name, PID, Pfad oder Dienst suchen",
     "short": "Suchen",
-    "clear": "Suche löschen"
+    "clear": "Suche löschen",
+    "suggest": {
+      "fields": "Filterfelder",
+      "values": "Werte für {field}:",
+      "hint": "Leerzeichen für UND, | für ODER · Tab zum Vervollständigen",
+      "window": "Fenstertitel",
+      "user": "Benutzer",
+      "port": "Lokaler oder Remote-Port",
+      "address": "Lokale oder Remote-Adresse",
+      "account": "Anmeldekonto",
+      "entry": "Eintragsname",
+      "frozen": "Eingefroren"
+    }
   },
   "viewMode": {
     "apps": {
@@ -90,6 +102,10 @@
     "cached": "Im Cache",
     "pagedPool": "Ausgelagerter Pool",
     "uptime": "Betriebszeit",
+    "boot": "Systemstart",
+    "availableMemory": "Verfügbarer RAM",
+    "dedicated": "Dedizierter Grafikspeicher",
+    "runtime": "Restlaufzeit",
     "orderHeld": "Sortierung angehalten",
     "orderHeldHint": "Der Zeiger befindet sich über der Prozessliste: Die Zeilen bleiben an ihrem Platz, die Werte werden weiter aktualisiert. Sobald der Zeiger die Liste verlässt, werden die Zeilen neu sortiert.",
     "paused": "Aktualisierung angehalten",
@@ -103,7 +119,6 @@
     "body": "Argus ist kostenlos und quelloffen. Ein Stern auf GitHub hilft anderen, Argus zu finden, und motiviert die Weiterentwicklung.",
     "open": "Stern auf GitHub vergeben",
     "quiet": "Nicht erneut erinnern",
-    "off": "Die Stern-Erinnerung wurde deaktiviert. Sie lässt sich in den Einstellungen wieder aktivieren.",
     "settings": "Einstellungen öffnen"
   },
   "portable": {

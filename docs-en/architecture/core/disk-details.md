@@ -120,7 +120,7 @@ Bridge commands are sent only to USB devices listed in the model table, matched 
 - Samsung SD card readers and T9 portable SSDs share `04e8:61fd`, and the card reader disconnects upon receiving an ASMedia command. Devices with revision `0005` receive no pass-through commands at all.
 - Sending NVMe commands first to JMS581 (`152d:0581`) can hang until timeout, so SAT is tried first; dual-protocol bridges such as RTL9211/9220 and JMS581 `a581`/`b581` (which can host either NVMe or SATA drives) try the bridge NVMe command first and fall back to SAT if rejected.
 
-USB devices outside the model table receive only SAT and SCSI commands as before.
+USB devices outside the model table receive only SAT and SCSI commands. Argus flags an unsupported bridge when a device with nonremovable media explicitly rejects ATA identification and provides no other health information. Access denial, timeouts and skipped queries leave support undetermined.
 
 ### Failure tracking
 
@@ -142,15 +142,29 @@ When failure prediction is unavailable, the UI (`argus-view-logic::disk_health_s
 
 `ata_health` parses remaining life, temperature, cumulative host reads/writes, power-on hours, power cycles, unsafe shutdowns, and uncorrectable errors from raw attributes by model and firmware; recognized Intel models also provide available spare percentage and threshold.
 
-Unrecognized models keep their raw attributes while life and cumulative reads/writes remain unknown. The client runs the same parser when receiving raw attributes from an older service. Vendor-specific USB/RAID commands and mappings for additional models are tracked in the [Roadmap](../../roadmap.md).
+Unrecognized models retain their raw attributes. Remaining life and cumulative read and write totals stay unknown. For SSDs, `DiskDetails::unsupported` also identifies the missing support. See [Adding a SATA SSD](../../development/hardware-support.md#adding-a-sata-ssd). The client runs the same parser on raw attributes from older services. The [roadmap](../../roadmap.md) covers vendor-specific USB and RAID commands and other model mappings.
 
 ### Supported scope and conversion rules
 
-`ata_health.rs` and `ata_health/hdd.rs` parse readings by vendor family and confirmed attribute layouts, leaving unrecognized models with raw attributes rather than guessing units:
+`ata_health.rs`, `ata_health/hdd.rs` and `ata_health/oem.rs` parse readings by vendor family and confirmed attribute layout. Unrecognized models retain their raw attributes without a unit conversion.
 
 - **SSD families**: covers Samsung, Crucial/Micron, Intel/Solidigm, Kingston, WD/SanDisk, SMI controllers, Plextor, Toshiba/Kioxia, Seagate, and SK hynix (life only). Models using the SMI mapping (ADATA, HP, and select Crucial drives) must report attributes 160, 161, and 169 together to prevent misidentifying drives that switched controllers under the same product name.
+- `oem.rs` covers [brands sharing controllers](#brands-sharing-controllers) from Maxio and Phison.
 - **Host read/write units and life**: host reads and writes are converted in 512-byte, 32 MiB, or GiB units by vendor/controller family; remaining life is parsed from either the normalized value or raw bytes of confirmed attributes, preserving zero life as 0% and keeping missing or invalid fields as `null`. For exact model and firmware exception mappings, see `crates/argus-core/src/hardware/disk_details/ata_health.rs`.
 - **HDD families**: covers Seagate ST, WD/HGST/Ultrastar, Toshiba, and select legacy Samsung/Maxtor/Fujitsu/Hitachi ATA series, displaying runtime and sector counts. Displays "Caution" when reallocated, pending, or offline uncorrectable sectors are present; for model-specific time, temperature, and sector conversions on legacy drives, see `ata_health/hdd.rs`.
+
+### Brands sharing controllers
+
+Some ZHITAI, Fanxiang, SPCC and PNY models share a controller. Manufacturers can also change controllers without changing the model name. `oem.rs` requires both a model match and matching controller-specific attribute IDs. Generic model names such as “SPCC Solid State Disk” also require a firmware match. The mapping is rejected if either SMI attribute 160 or 161 is present.
+
+| Controller | Remaining life | Host read and write unit |
+| --- | --- | --- |
+| Maxio, ZHITAI SC001 | Normalized attribute 231 | 512 bytes |
+| Maxio, most MAS0902 and MAS1102 models | Normalized attribute 231 | GiB |
+| Maxio, Lexar NS100 | Unavailable | 32 MiB |
+| Phison S10 and S11 | Raw attribute 231 | GiB |
+
+When smartmontools and CrystalDiskInfo disagree on units, totals stay unknown. This includes Phison models with firmware starting with `S9`. Other rebranded SMI models remain undecoded because the two sources disagree on units and the meaning of the life attribute.
 
 ### Mapping references
 

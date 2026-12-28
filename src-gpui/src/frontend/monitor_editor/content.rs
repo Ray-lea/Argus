@@ -2,14 +2,13 @@
 //! readings shown of it, and under the list the devices that can be added.
 //! A click on a device opens its settings in the list, one device's at a
 //! time: its readings, what it and they are called, and for a tile what it
-//! draws. Devices are dragged into another order by kind, and a device's
-//! readings among themselves; the monitor shows them in that order
-//! (`DesktopMonitor::order`, `TaskbarMonitor::order`).
+//! draws. Each disk moves independently, the other devices by kind. A
+//! device's readings can also be dragged among themselves.
 use super::names::{Name, Named};
 use super::*;
 use crate::frontend::layout::anchor_probe;
 use crate::frontend::monitors::{
-    Kind, arrange, arranged, metric_color, metric_key, sensor_backed, with_kinds, with_metrics,
+    DeviceOrder, Kind, arranged, metric_color, metric_key, sensor_backed, with_metrics,
 };
 use crate::frontend::pages::components::{OptionRow, metrics_named};
 use crate::frontend::reorder::{Flow, Lift, Lifted, Unseen};
@@ -17,7 +16,7 @@ use crate::frontend::shift;
 use crate::settings::{DeskGraph, DeskStyle, DesktopMonitor};
 use argus_view_logic::desk_blocks::{Block, Cell as BlockValue, block_key};
 
-/// The list the devices are dragged in, by their kinds; a device's readings
+/// The list the devices are dragged in; a device's readings
 /// are in `LIST/<kind>`.
 const LIST: &str = "editor-devices";
 /// A device's line in the list.
@@ -52,7 +51,7 @@ impl Choice {
 struct Device {
     /// What its settings are kept under (`desk_blocks::block_key`).
     key: String,
-    /// The kind it is dragged with.
+    /// The kind that supplies its choices and their order.
     kind: &'static str,
     title: String,
     /// What tells it apart, for its tip.
@@ -62,6 +61,14 @@ struct Device {
 }
 
 impl Device {
+    fn drag_key(&self) -> &str {
+        if self.kind == "disk" {
+            &self.key
+        } else {
+            self.kind
+        }
+    }
+
     fn shown(&self) -> bool {
         self.choices.iter().any(|choice| choice.on)
     }
@@ -145,17 +152,6 @@ fn named_values<'a>(block: &'a Block, usual: &'a Block) -> Vec<(&'a BlockValue, 
         .collect()
 }
 
-/// `saved` (a monitor's order) as `lift` arranged it: its kinds, or one
-/// kind's metrics, in `keys`' order.
-fn arranged_order(lift: &Lift, saved: &[Metric], keys: &[String]) -> Vec<Metric> {
-    if lift.list == LIST {
-        let keys = keys.iter().map(String::as_str).collect::<Vec<_>>();
-        with_kinds(saved, &keys)
-    } else {
-        with_metrics(saved, &metrics_named(keys))
-    }
-}
-
 /// What leads the chip of a reading that could show, and of one that does.
 const READING: [&str; 2] = ["PlusIcon", "CheckIcon"];
 
@@ -164,18 +160,24 @@ impl Desktop {
     /// has arranged them so far.
     fn editor_devices(&self, monitor: Monitor) -> Vec<Device> {
         let (chosen, order) = self.monitor_readings(monitor);
-        let mut kinds = arranged(order);
-        if let Some(lift) = self.perf.readings_order.lifted(LIST) {
-            let order = arranged_order(&lift, order, &lift.order);
-            kinds = arranged(&order);
-        }
-        kinds
+        let lift = self.perf.readings_order.lifted(LIST);
+        let positions = match &lift {
+            Some(lift) if lift.list == LIST => DeviceOrder::from_keys(order, &lift.order),
+            _ => DeviceOrder::saved(order, chosen),
+        };
+        let kinds = match &lift {
+            Some(lift) if lift.list != LIST => {
+                arranged(&with_metrics(order, &metrics_named(&lift.order)))
+            }
+            _ => arranged(order),
+        };
+        let mut devices = kinds
             .iter()
             .flat_map(|kind: &Kind| {
                 let rows = self.option_rows(kind, chosen);
                 let rows_differ = rows.len() > 1 && kind.key == "board";
                 gathered(kind.key, &rows, |row, metric| {
-                    let (reading, on, next) = self.toggled(chosen, order, row, metric);
+                    let (reading, on, next) = self.toggled(chosen, order, &positions, row, metric);
                     Choice {
                         metric,
                         reading,
@@ -194,7 +196,9 @@ impl Desktop {
                     }
                 })
             })
-            .collect()
+            .collect::<Vec<_>>();
+        devices.sort_by_key(|device| positions.rank(device.drag_key()));
+        devices
     }
 
     /// What `monitor` shows, in its order, each kind of device named once,
@@ -328,8 +332,8 @@ impl Desktop {
         (parts, Vec::new())
     }
 
-    /// The list: a line for each device, those of a kind dragged together by
-    /// any of their lines. The settings under a line are not part of what is
+    /// The list: a line for each device. Lines with the same drag key move
+    /// together. The settings under a line are not part of what is
     /// dragged: a press in a name's box selects its text.
     fn device_card(
         &self,
@@ -349,16 +353,9 @@ impl Desktop {
                 .absolute()
                 .inset_0()
         };
-        let mut kinds: Vec<(&'static str, Vec<&Device>)> = Vec::new();
-        for device in listed {
-            match kinds.last_mut() {
-                Some((kind, devices)) if *kind == device.kind => devices.push(device),
-                _ => kinds.push((device.kind, vec![device])),
-            }
-        }
-        let keys = kinds
-            .iter()
-            .map(|(kind, _)| (*kind).to_owned())
+        let groups = || listed.chunk_by(|a, b| a.drag_key() == b.drag_key());
+        let keys = groups()
+            .map(|devices| devices[0].drag_key().to_owned())
             .collect::<Vec<_>>();
         let line_between = || {
             div()
@@ -375,15 +372,15 @@ impl Desktop {
         let mut details = details;
         let mut raised = None;
         let mut blocks = Vec::new();
-        for (at, (kind, devices)) in kinds.iter().enumerate() {
-            let kind: &'static str = kind;
+        for (at, devices) in groups().enumerate() {
+            let key = devices[0].drag_key();
             let block = div()
-                .id(SharedString::from(format!("device-kind-{kind}")))
+                .id(SharedString::from(format!("device-group-{key}")))
                 .relative()
-                .child(record(kind));
+                .child(record(key));
             if let Some(lift) = lift
                 .as_ref()
-                .filter(|lift| lift.list == LIST && lift.key == kind)
+                .filter(|lift| lift.list == LIST && lift.key == key)
             {
                 // Its place, tinted, to drop it into; its lines rise under
                 // the pointer.
@@ -421,6 +418,7 @@ impl Desktop {
                 let details = opened.then(|| details.take()).flatten();
                 let desktop = cx.entity().downgrade();
                 let keys = keys.clone();
+                let key = key.to_owned();
                 let line = div()
                     .id(SharedString::from(format!("device-line-{}", device.key)))
                     .child(self.device_row(monitor, device, opened, (&remove, remove_width), cx))
@@ -435,7 +433,7 @@ impl Desktop {
                         let _ = desktop.update(cx, |this, cx| {
                             let flow = Flow::Stack { gap: 0. };
                             let order = &this.perf.readings_order;
-                            order.take(LIST, "", kind, flow, keys.clone(), pointer);
+                            order.take(LIST, "", &key, flow, keys.clone(), pointer);
                             this.notify_editor(cx);
                         });
                         cx.new(|_| Unseen)
@@ -449,7 +447,7 @@ impl Desktop {
             });
             let rows = rows.collect::<Vec<_>>();
             let block = block.children(rows);
-            let offset = reorder.offset(LIST, "", kind, now);
+            let offset = reorder.offset(LIST, "", key, now);
             blocks.push(shift::shifted(block, offset, 1.).into_any_element());
         }
         let raised = raised.or_else(|| self.raised_chip(listed, lift.as_ref()?));
@@ -621,14 +619,10 @@ impl Desktop {
                 this.editor.device = (!open).then(|| key.clone());
                 this.notify_editor(cx);
             }));
-        let (chosen, order) = self.monitor_readings(monitor);
+        let (chosen, _) = self.monitor_readings(monitor);
         let left = chosen
             .iter()
             .filter(|reading| !device.choices.iter().any(|choice| choice.is(reading)))
-            .cloned()
-            .collect::<Vec<_>>();
-        let left = arrange(self.snapshot.as_deref(), order, left)
-            .iter()
             .map(Reading::text)
             .collect::<Vec<_>>();
         let removing = SharedString::from(format!("{id}-remove"));
@@ -1153,11 +1147,20 @@ impl Desktop {
         }
         let released = reorder.release(!cx.reduce_motion(), Instant::now());
         if let Some(lift) = released
-            && let Some(order) = lift.moved()
+            && let Some(keys) = lift.moved()
         {
-            let (_, saved) = self.monitor_readings(monitor);
-            let arranged = arranged_order(&lift, saved, order);
-            self.arrange_readings(monitor, arranged, window, cx);
+            let (chosen, saved) = self.monitor_readings(monitor);
+            let (order, positions) = if lift.list == LIST {
+                let order = DeviceOrder::kinds(saved, keys);
+                let positions = DeviceOrder::from_keys(&order, keys);
+                (order, positions)
+            } else {
+                (
+                    with_metrics(saved, &metrics_named(keys)),
+                    DeviceOrder::saved(saved, chosen),
+                )
+            };
+            self.arrange_readings(monitor, order, positions, window, cx);
         }
         self.notify_editor(cx);
     }

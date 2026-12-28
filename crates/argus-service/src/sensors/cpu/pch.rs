@@ -68,6 +68,13 @@ fn celsius(raw: u64, route: u64) -> Option<f32> {
 }
 
 #[cfg(test)]
+pub(super) fn fuzz(raw: u64) {
+    for route in [ROUTE_THERMAL_BAR, ROUTE_PWRM, raw] {
+        std::hint::black_box(celsius(raw, route));
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 

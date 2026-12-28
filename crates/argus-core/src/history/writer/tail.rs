@@ -10,7 +10,7 @@ pub(super) fn create_tail_file(path: &Path) -> io::Result<File> {
     let mut tf = open_writable_create_new(path)?;
     if let Err(e) = tf.write_all(v5::V5_TAIL_MAGIC) {
         drop(tf);
-        let _ = maintenance::remove_if_exists(path);
+        let _ = publication::remove_if_exists(path);
         return Err(e);
     }
     Ok(tf)
@@ -56,7 +56,6 @@ impl V5DayWriter {
             return Ok(true);
         }
         let path = self.active_tail_path();
-        let t0 = DiagClock::start();
         // A `.tail` left at the name is appended to, never truncated: it may hold frames that
         // only a reopen can replay.
         let (tf, len) = match create_tail_file(&path) {
@@ -82,9 +81,6 @@ impl V5DayWriter {
             }
             Err(e) => return Err(e),
         };
-        let open_ns = t0.ns();
-        diag_add(Diag::TailRotateNs, open_ns);
-        diag_max(Diag::SamplerMaxTailOpenNs, open_ns);
         self.tail_file = Some(tf);
         self.tail_len = len;
         Ok(true)
@@ -116,13 +112,11 @@ impl V5DayWriter {
         let Some(tf) = self.tail_file.as_mut() else {
             return Err(invalid());
         };
-        let tw0 = DiagClock::start();
         if !self.tail_backlog.is_empty() {
             tf.write_all(&self.tail_backlog)?;
         }
         tf.write_all(pkt)?;
         tf.flush()?;
-        diag_max(Diag::SamplerMaxTailWriteNs, tw0.ns());
         self.tail_len = self.tail_len.saturating_add(add);
         if !self.tail_backlog.is_empty() {
             self.tail_backlog = Vec::new();
@@ -199,7 +193,6 @@ impl V5DayWriter {
         if !self.shared.gen_released[next_gen].load(Ordering::Acquire) {
             return (None, None);
         }
-        let t0 = DiagClock::start();
         let standby = {
             let mut slot = lock(&self.shared.standby_tails[next_gen]);
             if slot.preparing {
@@ -237,7 +230,6 @@ impl V5DayWriter {
         self.shared.gen_released[old_gen].store(false, Ordering::Release);
         lock(&self.shared.standby_tails[old_gen]).active_on_sampler = false;
         self.tail_gen = next_gen;
-        diag_add(Diag::TailRotateNs, t0.ns());
         (old_file, Some((old_gen, old_path)))
     }
 }

@@ -142,7 +142,7 @@ fn reopen_while_the_replayed_tail_is_still_being_deleted_records_into_the_other_
     // it, on a volume that deletes without POSIX semantics: the name stays taken.
     let tail = day_path(&dir, SEG_DAY).with_extension("tail");
     let holder = fs::File::open(&tail).unwrap();
-    maintenance::delete_without_posix_semantics_for_test(tail.clone());
+    publication::delete_without_posix_semantics_for_test(tail.clone());
     let mut rec = HistoryRecorder::new(dir.clone());
     segment(&mut rec, seg(1), 6, 601);
     assert!(

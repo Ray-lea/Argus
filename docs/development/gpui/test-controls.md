@@ -211,6 +211,7 @@
 各控制的取值与限制：
 
 - `desktopMonitor`、`taskbarMonitor`：经组件页使用的 `set_desktop_monitor`、`set_taskbar_monitor` 修改设置。值如 `{ "enabled": true }`、`{ "metrics": ["cpu", "network"] }`、`{ "opacity": 70 }`。模拟快照下同样执行，只改变测试实例自身的设置与窗口。
+- `taskbarMonitor` 的 `compactLayout` 控制紧凑布局，独立于数值格式。编辑窗口的开关锚点为 `editor-taskbarCompactLayout`。
 - `taskbarMonitor` 的 `format` 整体替换任务栏监控的数值格式，未写的项取默认值，如 `{ "format": { "brief": true, "average": 3 } }`。
 - `taskbarMonitor` 的 `names` 整体替换各读数在任务栏上的名称，按读数的保存写法为键，如 `{ "names": { "cpuTemperature": "核心" } }`。名称与在名称框中输入时同样整理：去掉首尾空白，最多 12 个字符；空名称与无法识别的读数被舍去。
 - `taskbarMonitor` 的 `place` 为 `tray`（托盘旁）或 `start`（任务栏左侧）。未设定时，替身任务栏如同按钮居中的 Windows 11 任务栏，监控位于任务栏左侧；核对托盘旁的画面时须写明 `tray`。
@@ -352,7 +353,7 @@
 | `pageBar` | 页面栏的紧凑等级、顶部选项卡是否只显示图标、窗口拾取是否进行中、准星按钮是否在**更多操作**左侧、视图按钮的左边缘 `viewsLeft`，以及侧栏的 `sideMarker` |
 | `caption` | **置顶显示**是否开启、置顶按钮是否属于客户区，以及标题栏按钮下方能否拖动窗口 |
 | `device` | 性能页选中的设备标识 |
-| `performance` | 性能页列出与隐藏的设备、显示名称的设备（`named`）及顺序、CPU 图表的视图与核心网格、内核时间与磁盘详情 |
+| `performance` | 性能页列出与隐藏的设备、显示名称的设备（`named`）及顺序、CPU 图表的视图与核心网格、内核时间、传感器表格滚动位置与磁盘详情 |
 | `cpuPlot` | CPU 概览曲线区的边界数组，依次为左、上、宽、高；未绘制时为 `null` |
 | `performanceScrollY` | 性能页详情卡片的纵向滚动范围，为 0 时内容无需滚动 |
 | `performanceCardHeight` | 性能页详情卡片的内容高度，首次布局前为 `null` |
@@ -360,7 +361,7 @@
 | `history` | 历史页的范围、视图、选区、曲线、数据点与悬停处，进程表选中行与焦点（`tableSelected`、`tableFocused`），范围对话框（`pickerState`） |
 | `watch` | 进程观察的 PID、状态、运行次数、数据点与缺测数，以及历史页上的曲线 |
 | `watchAction` | 仅模拟快照：最近一次发出的进程观察操作 |
-| `sections` | 两页列表中标出的分组、卡片的左侧位置与宽度，搜索后可见的分组与卡片数（`search`），收起的卡片（`folded`）与视野顶部的分组（`atTop`） |
+| `sections` | 两页列表中标出的分组、卡片的左侧位置与宽度，搜索后可见的分组与卡片数（`search`），收起与标出的卡片（`folded`、`located`），顶部的分组（`atTop`） |
 | `settingsScrollY` | 设置页的纵向滚动范围 |
 | `settingsTop` | 设置页视口顶部的分组序号，从 0 起 |
 | `aboutScroll` | 关于页的滚动范围、当前偏移、能否滚动与是否已到底 |
@@ -394,20 +395,25 @@
 
 分数缩放下元素边界按设备像素取整，逻辑像素的读数可与目标相差不到一个物理像素，例如 125% 下 138 读作 137.6。因此 `vitals.settled` 表示概况带高度与目标相差不到一个物理像素。`pageBar.sideMarker.fullWidth` 同样按一个物理像素判断：侧栏选中项和可视区域的右边缘相差不到一个物理像素时为 `true`。
 
+CPU 详情页的 `performance.sensorScroll` 以逻辑像素记录每核读数（`core`）、封装限制状态（`limits`）、每核空闲状态（`idle`）的横向偏移和页面的纵向偏移（`top`）。
+
 模拟快照下的复制操作（菜单、快捷键与详细信息面板的复制按钮）不写入系统剪贴板，文字记在 `lastCopy`。`tableCsv` 供核对文件名、表头、筛选与行顺序。
 
 `sections.folded` 的 `settings` 与 `components` 按页面顺序列出因功能关闭而收起的卡片的键（`SectionCard::folded`），如 `aiAccessStatus`。收起动画进行中的卡片已列入，搜索时为空。
 
 `sections.atTop` 为两页视野顶部所在的分组（`key`）及其顶边高出视野顶边的距离（`above`，保留一位小数），首个分组滚到顶时为负值。视野上方的内容变高或变矮时，页面保持该分组的位置，两项不变。
 
+`sections.located` 记录从别处打开设置页或组件页时标出的卡片（`item`），以及卡片是否完整显示在视野内（`shown`）。搜索结果中没有该卡片时，`shown` 为 `false`。离开页面或标出约 2 秒后，`sections.located` 为 `null`。
+
 ### 规则窗口、监控、托盘与历史页字段
 
-`rules`、`editor`、`monitors`、`tray` 与 `history.pickerState` 导出规则窗口、监控的编辑窗口、监控、托盘浮层与历史范围对话框的诊断状态。完整字段定义见 `src-gpui/src/frontend/inspect.rs`（以及 `shell/taskbar.rs` 的投影），常用组摘要如下：
+`rules`、`editor`、`monitors`、`tray` 与 `history.pickerState` 导出规则窗口、监控的编辑窗口、监控、托盘浮层与历史范围对话框的诊断状态。报告由 `src-gpui/src/frontend/test_control/report.rs` 汇总，各组的完整字段见其中调用的函数。常用组摘要如下：
 
 | 组 | 主要字段 |
 | --- | --- |
 | `rules` | 是否打开（`open`）、添加视图（`adding`）、所示规则（`shown`）、核心（`chosen`/`cores`/`map`）与刚删除的规则（`removed`） |
 | `editor` | `open`、所编辑的监控（`monitor`）、`tab`、展开的设备（`device`）、`names`、`devices` 与预览区域（`stage`） |
+| `editor.settingsScrolls` | 当前设置区是否可纵向滚动。字体列表打开时（`editor.fonts` 为 `true`）返回 `false` |
 | `monitors` | 格式、读数、溢出、偏移、调整、悬停高亮、名称与 `desktop.spots` |
 | `tray` | 浮层状态（`adjust`/`cut`/`detail`）、滑移位置（`gliding`/`rect`）与工作区滚动 |
 | `history.pickerState` | 自定义范围对话框状态：`range`、`column`、`picking` 与 `overview` |

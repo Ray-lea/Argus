@@ -67,7 +67,7 @@ const kindHeading = (kind, locale) => CHANGELOG_CONF.sections[kind][locale][0];
 const NOTES_RELEASES = 15;
 /** The largest notes in the manifest the copies released before 0.9 accept. */
 const MAX_MANIFEST_NOTES_BYTES = 512 * 1024;
-/** The largest release notes the app accepts (MAX_NOTES_BYTES in src-gpui/src/updater.rs). */
+/** The largest release notes the app accepts (MAX_NOTES_BYTES in src-gpui/src/updater/notes.rs). */
 const MAX_NOTES_BYTES = 4 * 1024 * 1024;
 /** The sections a summarized translation keeps besides the introduction (summarized in release-notes.ts). */
 const SUMMARY_KINDS = ["breaking", "upgrade", "known"];
@@ -433,7 +433,7 @@ function escapeRegExp(text) {
  * else reads entries with changelogEntries, which needs that date.
  */
 const headingPattern = (version) =>
-  new RegExp(`^## \\[?${escapeRegExp(version)}\\]?(?:\\([^)]*\\))? - .*$`, "m");
+  new RegExp(`^## \\[?${escapeRegExp(version)}\\]?(?:\\([^)\\r\\n]*\\))? - .*$`, "m");
 
 /** The text of `locale`'s changelog, or null when it has none. */
 function readChangelog(locale) {

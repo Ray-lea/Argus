@@ -40,15 +40,18 @@ const PRESETS: [(&str, Preset); 10] = [
 ];
 
 /// What the 30-day map can show, and the readings each needs.
-const HEATS: [(&str, &[&str]); 5] = [
+const HEATS: [(&str, &[&str]); 6] = [
     ("cpu", &["cpu"]),
     ("gpu", &["gpu"]),
+    ("npu", &["npu"]),
     ("mem", &["memUsed", "memTotal"]),
     ("temp", &["cpuTemp"]),
     ("net", &["netReceive"]),
 ];
 /// The event kinds to list, "all" first.
-const FILTERS: [&str; 8] = ["all", "cpu", "temp", "mem", "gpu", "net", "disk", "gap"];
+const FILTERS: [&str; 9] = [
+    "all", "cpu", "temp", "mem", "gpu", "npu", "net", "disk", "gap",
+];
 /// Days the map and the events cover, today included.
 const OVERVIEW_DAYS: usize = 30;
 /// The map's height, the room for the hours beside it and the days under it.
@@ -240,25 +243,28 @@ fn date_of(ts: i64) -> Option<time::Date> {
 
 /// The first instant of a local date. Some time zones skip or repeat midnight.
 fn midnight(date: time::Date) -> i64 {
-    midnight_with(date, local)
+    moment_with(date.midnight(), local)
 }
 
-fn midnight_with(date: time::Date, clock: impl Fn(i64) -> Option<time::OffsetDateTime>) -> i64 {
-    let utc = date.midnight().assume_utc().unix_timestamp();
-    let offset = clock(utc * 1000).map_or(0, |t| t.offset().whole_seconds());
-    let candidate = utc - i64::from(offset);
-    let reached = |sec: i64| clock(sec * 1000).map_or(sec >= utc, |t| t.date() >= date);
-    let (mut lo, mut hi) = if reached(candidate) {
-        if !reached(candidate - 1) {
-            return candidate * 1000;
-        }
-        (utc - 86_400, candidate)
-    } else {
-        (candidate, utc + 86_400)
-    };
+/// The moment `clock` shows `wall`: the first of the two where the clocks
+/// were put back over it, and the moment they went forward where they skipped
+/// it. A day is not always 24 hours, so `wall` is no fixed time from midnight.
+fn moment_with(
+    wall: time::PrimitiveDateTime,
+    clock: impl Fn(i64) -> Option<time::OffsetDateTime>,
+) -> i64 {
+    let utc = wall.assume_utc().unix_timestamp();
+    let offset = |sec: i64| clock(sec * 1000).map_or(0, |t| i64::from(t.offset().whole_seconds()));
+    // The offsets in force a day either side: no zone changes twice in between.
+    let [before, after] = [-86_400, 86_400].map(|by| utc - offset(utc + by));
+    let shown = |sec: i64| sec + offset(sec);
+    if let Some(sec) = [before, after].into_iter().find(|&sec| shown(sec) == utc) {
+        return sec * 1000;
+    }
+    let (mut lo, mut hi) = (after.min(before), after.max(before));
     while hi - lo > 1 {
         let mid = lo + (hi - lo) / 2;
-        if reached(mid) {
+        if shown(mid) >= utc {
             hi = mid;
         } else {
             lo = mid;
@@ -300,6 +306,13 @@ fn format_local(ts: i64) -> String {
 /// A local time typed as year, month, day and, optionally, hour and minute,
 /// with any separators between them.
 fn parse_local(text: &str) -> Option<i64> {
+    parse_local_with(text, local)
+}
+
+fn parse_local_with(
+    text: &str,
+    clock: impl Fn(i64) -> Option<time::OffsetDateTime>,
+) -> Option<i64> {
     let numbers = text
         .split(|c: char| !c.is_ascii_digit())
         .filter(|part| !part.is_empty())
@@ -316,10 +329,14 @@ fn parse_local(text: &str) -> Option<i64> {
         u8::try_from(day).ok()?,
     )
     .ok()?;
-    if hour > 24 || minute > 59 || (hour == 24 && minute > 0) {
-        return None;
-    }
-    Some(midnight(date) + i64::from(hour) * HOUR + i64::from(minute) * MINUTE)
+    // 24:00 ends the day.
+    let wall = if (hour, minute) == (24, 0) {
+        date.next_day()?.midnight()
+    } else {
+        date.with_hms(u8::try_from(hour).ok()?, u8::try_from(minute).ok()?, 0)
+            .ok()?
+    };
+    Some(moment_with(wall, clock))
 }
 
 impl Picker {
@@ -503,7 +520,7 @@ impl Desktop {
         HEATS
             .iter()
             .map(|(key, _)| *key)
-            .find(|key| *key == saved)
+            .find(|key| *key == saved && (*key != "npu" || self.history_has_npu()))
             .unwrap_or("cpu")
     }
 
@@ -687,6 +704,7 @@ impl Desktop {
                     .filter(|(_, total)| *total > 0.)
                     .map(|(used, total)| used / total * 100.),
                 "gpu" => points.value("gpu", Part::Mean, i),
+                "npu" => points.value("npu", Part::Mean, i),
                 "temp" => points.value("cpuTemp", Part::Mean, i),
                 "net" => points.value("netReceive", Part::Mean, i),
                 _ => points.value("cpu", Part::Mean, i),
@@ -1271,17 +1289,21 @@ impl Desktop {
     fn history_overview(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let p = self.nav.palette;
         let heat = self.history_heat();
+        let heats = HEATS
+            .into_iter()
+            .filter(|(key, _)| *key != "npu" || self.history_has_npu())
+            .collect::<Vec<_>>();
         let select = self.select(
             "history-heat",
             label("history.picker.heatTitle"),
-            HEATS
+            heats
                 .iter()
                 .map(|(key, _)| label(&format!("history.picker.heat.{key}")))
                 .collect(),
-            HEATS.iter().position(|(key, _)| *key == heat),
+            heats.iter().position(|(key, _)| *key == heat),
             false,
-            |this, index, window, cx| {
-                this.prefs.set("history.heat", HEATS[index].0);
+            move |this, index, window, cx| {
+                this.prefs.set("history.heat", heats[index].0);
                 this.history_picker_load(window, cx);
                 cx.notify();
             },
@@ -1360,6 +1382,7 @@ impl Desktop {
             .unwrap_or((picker.from, picker.to));
         let color = match heat {
             "gpu" => p.gpu,
+            "npu" => p.npu,
             "mem" => p.memory,
             "temp" => p.temperature,
             "net" => p.network,
@@ -1380,7 +1403,7 @@ impl Desktop {
             .fold((f64::MAX, f64::MIN), |(lo, hi), v| {
                 (lo.min(scale(v)), hi.max(scale(v)))
             });
-        let low = if matches!(heat, "cpu" | "gpu" | "mem" | "net") {
+        let low = if matches!(heat, "cpu" | "gpu" | "npu" | "mem" | "net") {
             0.
         } else {
             low
@@ -1606,39 +1629,40 @@ impl Desktop {
             })
             .take(EVENTS_SHOWN)
             .collect::<Vec<_>>();
-        let chips = div()
-            .flex()
-            .flex_wrap()
-            .gap(px(4.))
-            .children(FILTERS.iter().map(|key| {
-                let on = filter == *key;
-                div()
-                    .id(SharedString::from(format!("history-filter-{key}")))
-                    .h(px(22.))
-                    .px(px(8.))
-                    .flex()
-                    .items_center()
-                    .rounded_full()
-                    .border_1()
-                    .border_color(if on {
-                        gpui_kit::gpui::transparent_black()
-                    } else {
-                        p.stroke
-                    })
-                    .when(on, |d| d.bg(p.accent).text_color(p.on_accent))
-                    .when(!on, |d| {
-                        d.text_color(p.muted).hover(move |s| s.bg(p.hover_strong))
-                    })
-                    .text_size(theme::font(12.))
-                    .cursor_pointer()
-                    .child(label(&format!("history.picker.filter.{key}")))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        if let Some(picker) = &mut this.perf.history.picker {
-                            picker.filter = key;
-                        }
-                        cx.notify();
-                    }))
-            }));
+        let chips = div().flex().flex_wrap().gap(px(4.)).children(
+            FILTERS
+                .iter()
+                .filter(|&&key| key != "npu" || self.history_has_npu() || filter == "npu")
+                .map(|key| {
+                    let on = filter == *key;
+                    div()
+                        .id(SharedString::from(format!("history-filter-{key}")))
+                        .h(px(22.))
+                        .px(px(8.))
+                        .flex()
+                        .items_center()
+                        .rounded_full()
+                        .border_1()
+                        .border_color(if on {
+                            gpui_kit::gpui::transparent_black()
+                        } else {
+                            p.stroke
+                        })
+                        .when(on, |d| d.bg(p.accent).text_color(p.on_accent))
+                        .when(!on, |d| {
+                            d.text_color(p.muted).hover(move |s| s.bg(p.hover_strong))
+                        })
+                        .text_size(theme::font(12.))
+                        .cursor_pointer()
+                        .child(label(&format!("history.picker.filter.{key}")))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            if let Some(picker) = &mut this.perf.history.picker {
+                                picker.filter = key;
+                            }
+                            cx.notify();
+                        }))
+                }),
+        );
         let rows = shown.iter().enumerate().map(|(index, event)| {
             let kind = event_kind(event);
             let (from, to) = event_span(event);
@@ -1658,6 +1682,7 @@ impl Desktop {
                         ResourceKind::Temp => ("ThermometerIcon", p.temperature),
                         ResourceKind::Mem => ("MemoryIcon", p.memory),
                         ResourceKind::Gpu => ("GpuIcon", p.gpu),
+                        ResourceKind::Npu => ("CpuIcon", p.npu),
                         ResourceKind::Net => ("DownloadIcon", p.network),
                         ResourceKind::Disk => ("DiskIcon", p.io),
                         ResourceKind::Cpu => ("CpuIcon", p.cpu),
@@ -1726,7 +1751,7 @@ impl Desktop {
                                         .flex_shrink_0()
                                         .text_size(theme::font(11.5))
                                         .text_color(p.faint)
-                                        .child(duration_label(to - from)),
+                                        .child(units::duration_label(to - from)),
                                 ),
                         )
                         .child(
@@ -1825,6 +1850,7 @@ fn event_kind(event: &HistoryEvent) -> &'static str {
             ResourceKind::Temp => "temp",
             ResourceKind::Mem => "mem",
             ResourceKind::Gpu => "gpu",
+            ResourceKind::Npu => "npu",
             ResourceKind::Net => "net",
             ResourceKind::Disk => "disk",
         },
@@ -1846,6 +1872,7 @@ fn event_heat(kind: &str) -> &'static str {
         "temp" => "temp",
         "mem" => "mem",
         "gpu" => "gpu",
+        "npu" => "npu",
         "net" | "disk" => "net",
         _ => "cpu",
     }
@@ -1864,7 +1891,7 @@ fn heat_text(heat: &str, value: f64) -> String {
 mod tests {
     use super::{
         CELL_W, DIALOG_MARGIN, HOUR, MAIN_PAD, MonthFit, STACKED_MARGIN, day_hours, format_local,
-        heat_hit, heat_range, parse_local, shift_month,
+        heat_hit, heat_range, parse_local, parse_local_with, shift_month,
     };
 
     #[test]
@@ -1962,8 +1989,8 @@ mod tests {
                         .to_offset(offset),
                 )
             };
-            let start = super::midnight_with(date, clock);
-            let end = super::midnight_with(date.next_day().unwrap(), clock);
+            let start = super::moment_with(date.midnight(), clock);
+            let end = super::moment_with(date.next_day().unwrap().midnight(), clock);
             assert_eq!(
                 clock(start - 1).unwrap().date(),
                 date.previous_day().unwrap()
@@ -2000,5 +2027,95 @@ mod tests {
         assert_eq!(parse_local("2026/13/01 00:00"), None);
         assert_eq!(parse_local("2026/11/19 25:00"), None);
         assert_eq!(parse_local("tomorrow"), None);
+        assert_eq!(parse_local("2026/11/19 24:01"), None);
+        assert_eq!(parse_local("2026/11/19 24:00"), parse_local("2026/11/20"));
+    }
+
+    /// US Pacific time in 2026: an hour is skipped on 8 March at 2:00 and
+    /// repeated on 1 November at 1:00.
+    #[test]
+    fn typed_times_are_what_the_clock_shows_on_days_when_it_changes() {
+        const SPRING: i64 = 1_772_964_000_000;
+        const AUTUMN: i64 = 1_793_523_600_000;
+        let clock = |ts: i64| {
+            let offset = if (SPRING..AUTUMN).contains(&ts) {
+                -7
+            } else {
+                -8
+            };
+            Some(
+                time::OffsetDateTime::from_unix_timestamp(ts.div_euclid(1000))
+                    .ok()?
+                    .to_offset(time::UtcOffset::from_hms(offset, 0, 0).ok()?),
+            )
+        };
+        let typed = |text: &str| parse_local_with(text, clock).unwrap();
+        let hour = |ts: i64| clock(ts).map(|t| (t.day(), t.hour(), t.minute())).unwrap();
+        assert_eq!((hour(SPRING - 1), hour(SPRING)), ((8, 1, 59), (8, 3, 0)));
+        assert_eq!((hour(AUTUMN - 1), hour(AUTUMN)), ((1, 1, 59), (1, 1, 0)));
+
+        // Before and after the change on both days.
+        for (text, shown) in [
+            ("2026/03/08 00:00", (8, 0, 0)),
+            ("2026/03/08 01:59", (8, 1, 59)),
+            ("2026/03/08 03:00", (8, 3, 0)),
+            ("2026/03/08 15:40", (8, 15, 40)),
+            ("2026/03/08 24:00", (9, 0, 0)),
+            ("2026/11/01 00:59", (1, 0, 59)),
+            ("2026/11/01 02:00", (1, 2, 0)),
+            ("2026/11/01 15:40", (1, 15, 40)),
+            ("2026/11/01 24:00", (2, 0, 0)),
+        ] {
+            assert_eq!(hour(typed(text)), shown, "{text}");
+        }
+        assert_eq!(typed("2026/03/09") - typed("2026/03/08"), 23 * HOUR);
+        assert_eq!(typed("2026/11/02") - typed("2026/11/01"), 25 * HOUR);
+        // A time the clock skips is the moment it went forward.
+        assert_eq!(typed("2026/03/08 02:00"), SPRING);
+        assert_eq!(typed("2026/03/08 02:30"), SPRING);
+        // Of a time it shows twice, the first is meant.
+        assert_eq!(typed("2026/11/01 01:00"), AUTUMN - HOUR);
+        assert_eq!(typed("2026/11/01 01:30"), AUTUMN - HOUR / 2);
+    }
+}
+
+#[cfg(test)]
+mod fuzz {
+    use super::{date_of, day_start, format_local, month_days, parse_local, shift_month};
+
+    /// What is typed into the picker's boxes, and any time a record holds.
+    #[test]
+    fn fuzz_history_times() {
+        argus_fuzz::Fuzz::new(
+            "host-history-times",
+            [
+                "2026/11/19 16:40",
+                "9999/12/31 23:59",
+                "0/1/1 0:0",
+                "9999-12-31 24:00",
+                "1601.01.01",
+            ],
+        )
+        .words(&["9999", "12", "31", "24:00", "/", " ", "0", "4294967296"])
+        .longest(64)
+        .run(|input| {
+            let text = String::from_utf8_lossy(input);
+            if let Some(ts) = parse_local(&text) {
+                std::hint::black_box(day_start(ts));
+                let shown = format_local(ts);
+                if ts % 60_000 == 0 && !shown.is_empty() {
+                    assert_eq!(parse_local(&shown).map(format_local), Some(shown));
+                }
+                if let Some(date) = date_of(ts) {
+                    let mut month = (date.year(), u8::from(date.month()));
+                    for by in [1, 1, -1, -12, 14] {
+                        month = shift_month(month, by);
+                        std::hint::black_box(month_days(month.0, month.1));
+                    }
+                }
+            }
+            let mut s = argus_fuzz::Source::new(input);
+            std::hint::black_box(format_local(s.i64()));
+        });
     }
 }

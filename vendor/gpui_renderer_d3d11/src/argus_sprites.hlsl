@@ -293,7 +293,7 @@ static const uint SPRITE_STATIC_AREA_FILTER = 4u;
 // one texel, so a magnified raster interpolates linearly instead of showing
 // blocks, and at most three. Texels outside the tile count as transparent.
 // The color and alpha remain premultiplied through filtering and composition.
-float4 sample_area(float2 position, Bounds bounds, AtlasTile tile, bool premultiplied) {
+float4 sample_area(float2 position, Bounds bounds, AtlasTile tile) {
     float2 texels = float2(tile.bounds.size) / bounds.size;
     float2 footprint = clamp(texels, 1.0, 3.0);
     float2 tile_lo = float2(tile.bounds.origin);
@@ -312,7 +312,7 @@ float4 sample_area(float2 position, Bounds bounds, AtlasTile tile, bool premulti
             float weight = wx * wy;
             if (weight > 0.0 && x >= tile_lo.x && x < tile_hi.x && y >= tile_lo.y && y < tile_hi.y) {
                 float4 texel = t_sprite.Load(int3(int(x), int(y), 0));
-                sum += (premultiplied ? texel : float4(texel.rgb * texel.a, texel.a)) * weight;
+                sum += float4(texel.rgb * texel.a, texel.a) * weight;
             }
         }
     }
@@ -390,15 +390,9 @@ float4 polychrome_sprite_fragment(PolychromeSpriteFragmentInput input): SV_Targe
     // Use the same pixel-space mapping for ordinary and background-restoring draws.
     float4 sample;
     if (sprite.pad == SPRITE_AREA_FILTER || sprite.pad == SPRITE_STATIC_AREA_FILTER) {
-        sample = sample_area(input.position.xy, sprite.bounds, sprite.tile, false);
+        sample = sample_area(input.position.xy, sprite.bounds, sprite.tile);
     } else if (sprite.pad == SPRITE_PREMULTIPLIED_AREA_FILTER || sprite.pad == SPRITE_IN_SCENE_AREA_FILTER) {
-        // Keep the reference sampler out of the optimized draw. FXC flattens
-        // a conditional expression here and evaluates both texture paths.
-        [branch] if (linear_area_filter != 0u) {
-            sample = sample_area_linear(input.position.xy, sprite.bounds, sprite.tile, input.atlas_size);
-        } else {
-            sample = sample_area(input.position.xy, sprite.bounds, sprite.tile, true);
-        }
+        sample = sample_area_linear(input.position.xy, sprite.bounds, sprite.tile, input.atlas_size);
     } else {
         float2 unit = (input.position.xy - sprite.bounds.origin) / sprite.bounds.size;
         float2 tile_origin = float2(sprite.tile.bounds.origin);

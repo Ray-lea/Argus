@@ -24,11 +24,29 @@ A value of `0x40` indicates a P-core and `0x20` indicates an E-core. This result
 
 On Intel processors, E-cores and low-power E-cores (LP E-cores) can share the same efficiency class. Using the L3 cache topology reported by Windows, when P-cores have an L3 cache, Intel E-cores outside L3 cache coverage are marked as LP E-cores. This follows Intel's guidance for Meteor Lake; compact cores from other vendors are shown as E-cores. See [Intel's note on detecting LP E-cores](https://community.intel.com/t/detecting-lp-e-cores-on-meteor-lake-in-software/121766).
 
+`cpu/caches.rs` records the L3 cache of each logical processor and checks whether a group of cores sharing a cache corresponds to an AMD CCD. When CPUID reports a die ID, Argus labels the group as a CCD if each die has exactly one L3 group. Without die IDs, it applies that label only to Zen 3 models known to have one L3 group per CCD. Processors with two L3 groups per CCD, such as Zen 2, and processors of unknown topology display “Cache group”.
+
 CPU virtualization status prefers Windows availability flags. When Hyper-V or VBS claims virtualization extensions, the `CreatePartitions` privilege on the `Hv#1` interface identifies the host; regular VM guests continue to be evaluated by their available virtualization extensions. See [Hyper-V partition privilege mask](https://learn.microsoft.com/en-us/virtualization/hyper-v-on-windows/tlfs/datatypes/hv_partition_privilege_mask).
 
 ## CPU frequency
 
-Once an Intel hybrid processor receives a ready kernel-sensor frame, `sensors/hybrid.rs` cross-checks readings by processor group, within-group index, physical core, and core type. Dividing each physical core's effective frequency by its C0 active ratio yields its operating frequency, shared across sibling threads on the same core; cores with an active ratio below 0.5% or an invalid result use the actual frequency converted from `IA32_PERF_STATUS` in the same frame instead. Overall speed is weighted by active ratio, and when all cores are idle it takes the thread average. When both readings are missing or the topology does not match, the existing path is kept and `hybrid clocks fallback` is logged with rate limiting. The first time a comparison including active cores is obtained, the diagnostic log records average frequencies from both sources by core type.
+Argus prefers kernel sensors, followed by Hyper-V cycle counts and Windows performance counters. Resume and invalid readings can trigger a fallback to the next source.
+
+### Kernel sensors and Hyper-V cycle counts
+
+On Intel hybrid processors, `sensors/hybrid.rs` checks a ready kernel sensor frame against processor group, index in the group, physical core and core type. A physical core's operating frequency is its effective frequency divided by its C0 active ratio. Sibling threads share that frequency. When the ratio is below 0.5% or the result is invalid, the reading comes from `IA32_PERF_STATUS` in the same frame. Overall speed is weighted by active ratio. With all cores idle, it is the average across threads.
+
+Package-only frames with no cores keep the previous source without warning. Missing readings or a topology mismatch trigger a fallback and a rate-limited `hybrid clocks fallback` log entry. The first comparison with active cores logs average frequencies from both sources by core type.
+
+On an x64 Hyper-V or VBS host (the `Hv#1` root partition), `sensors/hv_clock.rs` can sample cycles at standard privilege on Intel and AMD Family 17h or later processors with an invariant TSC. A dedicated background thread, `argus-hv-clock`, reads raw PDH counters from `\Hyper-V Hypervisor Logical Processor(*)` in parallel with PCW and other PDH queries.
+
+Sampling reads `Root Vp Index`, `Global TSC Count`, `Reference Cycle Count 0`, `Actual Cycle Count 0` and `Counter Refresh Reference Time`. The counters reflect hardware `APERF`/`MPERF` deltas before nominal-frequency scaling. The first valid result logs a comparison with PCW.
+
+`Root Vp Index` maps logical processors across groups to `CpuInfo::threads`. The sampler skips `_Total` and unbound instances, and rejects an entire frame on duplicate mappings. TSC frequency comes from `CPUID.15H` when available. Otherwise the sampler checks the consistency of `ΔGlobal TSC / ΔRefresh` across valid logical processors and uses the median.
+
+Each thread's operating frequency is `TSC × ΔActual / ΔReference`. Overall speed is weighted by active reference cycles. Idle threads retain zero without Windows performance percentage estimates. A new wake epoch resets baselines after suspend. Gaps longer than 65 seconds, regressing counters or out-of-range ratios trigger a fallback to Windows PCW.
+
+### Windows performance counters and base speed
 
 `clock.rs` reads raw overall and per-logical-processor frequency counters via Windows PCW with standard permissions. It pairs consecutive samples by instance and handles 32-bit base wraparound and instance replacement. `sensors.rs` merges these frequency readings, keeping PCW and PDH queries independent. When kernel sensors are enabled, physical core clocks can fill in their corresponding threads. During a cold start via a Task Manager entry point, the first snapshot uses PCW frequencies as usual; if the background PDH query is not yet ready, frequencies, idle-state residency, and power readings that depend on it are filled in on subsequent samples.
 
@@ -52,7 +70,7 @@ For structure definitions, see [phnt performance domain query structures](https:
 
 Energy-meter PDH queries run on a background thread, waiting at most 50 ms per sample and leaving late readings for the next sample. While the provider is slow, the UI keeps the last reading for up to 10 seconds from when it was obtained. History assigns readings to the 5-second frame in which the request was issued and accepts only readings delivered for the first time in that frame. CPU power and meter-reported integrated GPU power that arrive in a later frame or are merely repeated are recorded as missing in history; power filled in by kernel sensors is recorded normally.
 
-While the system is suspended, the host [pauses periodic sampling](../host.md#sampling-scheduling). On Modern Standby systems it also pauses while the console display is turned off (dimming screen brightness does not trigger a pause). Already-issued calls return on their thread. Upon resuming, the energy-meter worker thread rebuilds the query, establishes a baseline on its first pass, and discards pre-pause caches and late results.
+The host [pauses periodic sampling](../host.md#sampling-scheduling) during system suspend. On Modern Standby devices, turning off the console display also pauses sampling unless a Remote Desktop session is connected. Dimming has no effect. Outstanding calls finish on their original threads. On resume, the energy meter worker rebuilds its query, establishes a baseline on the first pass and discards pre-pause caches and late results.
 
 Core power source selection follows these rules:
 
@@ -78,7 +96,7 @@ Integrated GPU fields and PP1 power are merged once during `SnapshotBuilder::sea
 
 ## Memory controller
 
-When kernel sensors are enabled, the sampler periodically fetches live timings and temperatures via [MemorySnapshot](../privileged-service.md#memory-sensors), and Memory details displays the latest valid snapshot directly. Hardware controller indices, temperature sensor bus addresses, and SMBIOS slot labels are preserved independently. Single-socket x64 platforms select register layouts by processor family, model, and firmware-reported DDR generation; exact combinations are listed in the [Intel support table](../../../crates/argus-service/src/sensors/cpu/memory/intel.rs) and [AMD support table](../../../crates/argus-service/src/sensors/cpu/memory/amd.rs).
+When kernel sensors are enabled, the sampler periodically fetches live timings and temperatures via [MemorySnapshot](../privileged-service/sensors.md#memory-sensors), and Memory details displays the latest valid snapshot directly. Hardware controller indices, temperature sensor bus addresses, and SMBIOS slot labels are preserved independently. Single-socket x64 platforms select register layouts by processor family, model, and firmware-reported DDR generation; exact combinations are listed in the [Intel support table](../../../crates/argus-service/src/sensors/cpu/memory/intel.rs) and [AMD support table](../../../crates/argus-service/src/sensors/cpu/memory/amd.rs).
 
 | Controller | Read method and fields |
 | --- | --- |
@@ -87,7 +105,7 @@ When kernel sensors are enabled, the sampler periodically fetches live timings a
 | Intel Alder Lake, Raptor Lake, and select Core Ultra models | Reads two controllers independently, distinguishing activate, precharge, and refresh fields by generation; see [Intel 12th Gen Datasheet Vol. 2](https://cdrdv2-public.intel.com/742459/742459-001.pdf#page=81) and [CoreFreq controller layouts](https://github.com/cyring/CoreFreq/blob/94e1fb699b44a31a44a1cb480eaa5982c0e20d0a/x86_64/intel_reg.h) |
 | Select AMD Family 17h, 19h, and 1Ah Ryzen client models | Checks disable bits and chip selects across two UMCs on node 0; see [CoreFreq UMC definitions](https://github.com/cyring/CoreFreq/blob/94e1fb699b44a31a44a1cb480eaa5982c0e20d0a/x86_64/amd_reg.h), [ZenStates DDR4 definitions](https://github.com/irusanov/ZenStates-Core/blob/aeeabc00b48456e0bf4013667a542c2352ffec58/Dictionaries/DDR4Dictionary.cs), and [DDR5 state selection](https://github.com/irusanov/ZenStates-Core/blob/aeeabc00b48456e0bf4013667a542c2352ffec58/Hardware/DRAM/Ddr5Timings.cs) |
 
-Intel cross-checks channel capacity and precharge registers before and after reading. AMD selects the timing set matching the active memory P-state and re-verifies the state and primary timings afterward. Refresh parameters are read across enabled chip selects, omitting tRFC if values disagree across ranks. Out-of-range fields or mid-read state transitions discard the affected reading, and unknown layouts remain unreported. For bus coordination and timing budgets, see [Memory Sensors](../privileged-service.md#memory-sensors).
+Intel cross-checks channel capacity and precharge registers before and after reading. AMD selects the timing set matching the active memory P-state and re-verifies the state and primary timings afterward. Refresh parameters are read across enabled chip selects, omitting tRFC if values disagree across ranks. Out-of-range fields or mid-read state transitions discard the affected reading, and unknown layouts remain unreported. For bus coordination and timing budgets, see [Memory Sensors](../privileged-service/sensors.md#memory-sensors).
 
 DDR4 TSE2004-class sensors decode from a big-endian temperature word in 1/16 °C steps, while DDR5 SPD5118 sensors decode from MR49 and MR50 in 1/4 °C steps. Device type, capability, and operating-state checks follow the [STTS2004 datasheet](https://www.st.com/resource/en/datasheet/stts2004.pdf) and the Linux [JC42](https://github.com/torvalds/linux/blob/master/drivers/hwmon/jc42.c) and [SPD5118](https://github.com/torvalds/linux/blob/master/drivers/hwmon/spd5118.c) drivers.
 
@@ -127,7 +145,7 @@ The bus type reported by a disk cannot distinguish these drives: an NVMe drive p
 - **Temperature queries**: sent only to NVMe, SATA, and ATA disks on `stornvme`, `storahci`, and `atapi`.
 - **NVMe protocol queries**: sent only to disks on `stornvme`, and to bridged devices on USB storage drivers (`USBSTOR`, `UASPStor`).
 
-For disks on other drivers or whose driver name cannot be read, temperature and NVMe health remain unknown. Each disk's bus, driver name, and whether temperature is queried are written to the diagnostic log when first discovered.
+For disks on other drivers or whose driver name cannot be read, temperature and NVMe health remain unknown. Each disk's bus, driver name, and whether temperature is queried are written to the diagnostic log when first discovered. Disk information also includes the driver name (`driver`) for diagnostics. When these restrictions prevent health queries on NVMe or RAID buses, disk details show the driver name and reason (`DiskDetails::unasked_driver`).
 
 ## Device removal
 
@@ -166,7 +184,7 @@ Enumeration records unlisted adapters (software renderers, display-only, compute
 
 Utilization combines valid per-process engine readings with NVIDIA core utilization and records the source. Adapter max temperature recognizes both tenths of a degree Celsius and whole degrees Celsius, and fan speed filters out unconnected sentinel values such as `0xFFFF`. PCI addresses are used to match vendor devices.
 
-`gpu/metadata.rs` reads driver version, INF driver date, and PnP location flags at enumeration time and stores them in shared `GpuInfo` for periodic sampling to reuse. Both PnP properties and DXGI adapters are matched by full LUID.
+`gpu/metadata.rs` reads the driver version, INF driver date and PnP location flags used for sorting during enumeration. PnP properties and DXGI adapters match by full LUID. The GPU name comes from D3DKMT's `AdapterString`. For generic AMD names such as “AMD Radeon(TM) Graphics” with exactly one matching device, Argus checks the device description, device name and driver description in that order. It uses the first Radeon PRO W series model name found, otherwise it keeps the original. Shared `GpuInfo` stores the name and driver information for periodic sampling.
 
 At startup, the collector queries DirectX capabilities on the first GPU driver read after the initial snapshot. While a discrete GPU remains asleep, the DirectX version row stays unknown until the GPU wakes, avoiding waking the adapter just to read its version. Probing checks the highest feature level using a Direct3D 12 null device output, falling back to Direct3D 11 on failure. Results are stored in `GpuInfo`, with missing fields kept unknown.
 
@@ -213,11 +231,15 @@ IGCL temperature, frequency, voltage, and chip energy do not depend on power-dom
 
 `nvml.rs` reads NVIDIA board power, power limit, and optional GPU core utilization. It loads only the driver-shipped `nvml.dll` from System32, matches by PCI location, and excludes unsupported or invalid readings.
 
+When the driver reports zero RPM and the fan has yet to spin during this run, the collector asks NVML for the board's fan count to distinguish a stopped fan from a missing reading. A zero count or an “unsupported” reply indicates a fanless board. A conclusive response ends the queries. Other failures retry after 5 seconds.
+
 GPU details uses regular sampling results directly and continues updating across page switches. AMD and Intel reuse existing telemetry responses. Whenever GPU power state permits reading, NVML combines VRAM temperature, average power, and instant power into a single query pass while reading clock policies, PCIe link generation and width, and replay count in the same pass, validating return code and value type for each field individually.
 
 PCIe TX/RX throughput queries wait for the driver's observation window. A dedicated worker thread is created on demand per GPU, handling at most one request at a time spaced at least 2 seconds apart and re-verifying that the device is still in D0 before reading. The sampling thread consumes only already-arrived results, expires readings older than 6 seconds, and discards pending requests and caches on power-down or re-enumeration.
 
 Because NVML initialization wakes all NVIDIA adapters, loading is deferred until the first NVIDIA adapter is permitted to be queried. Core utilization covers workloads such as CUDA that some drivers omit from native node timings, without replacing individual Windows engine charts.
+
+To avoid an access violation on wake, Argus checks for NVIDIA driver 32.0.15.6624 on every adapter enumeration, including adapters without a PCI address. It also checks the System32 NVML file for version 8.17.15.6624 before the first load. Either match disables NVML initialization and queries while keeping native Windows readings. Once detected, the driver keeps NVML disabled for the lifetime of the collector, even if the device temporarily disappears.
 
 The driver-store `nvml.dll` contains a 20 MiB data section that is written in full during initialization, of which only ~0.3 MiB is non-zero; subsequent power and utilization queries touch only tens of KiB. After initialization completes, `nvml.rs` trims writable pages of the NVML image from the working set, reducing the process's private working set by ~20 MiB. Any pages accessed again are paged back in by Windows.
 
@@ -225,4 +247,6 @@ The driver-store `nvml.dll` contains a 20 MiB data section that is written in fu
 
 `npu.rs` loads `dxcore.dll` from System32 and enumerates hardware NPU adapters using `DXCORE_HARDWARE_TYPE_ATTRIBUTE_NPU`. Enumeration excludes software and GPU adapters and subtracts matching LUIDs from `gpu.rs`'s GPU list.
 
-Utilization takes the busiest node, computed from D3DKMT node running time. When the adapter list becomes stale, it re-enumerates while preserving timing baselines for adapters that remain present.
+Utilization is the highest node utilization computed from D3DKMT cumulative running time deltas, capped at 100%. The counter is a monotonically increasing signed 64-bit value. Some AMD NPUs report negative readings, so only the difference between consecutive samples matters. Counter regression, query failure, a zero interval or an interval over 35 seconds resets the baseline.
+
+A stale adapter list triggers re-enumeration while preserving timing baselines for devices still present.

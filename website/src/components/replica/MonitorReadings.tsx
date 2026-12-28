@@ -2,7 +2,7 @@
 "use client";
 import { Icon } from "./icons";
 import { useId, useState, type CSSProperties, type DragEvent, type ReactNode } from "react";
-import { adapterAt, adapters, diskAt, disks, gpuAt, gpus, sampleAt } from "./model";
+import { adapterAt, adapters, diskAt, disks, gpuAt, gpus, npuLoad, sampleAt } from "./model";
 import { byMetric } from "./metrics";
 import { fill } from "./historyTime";
 import { translate } from "./i18n";
@@ -42,8 +42,9 @@ const metric: Record<string, { name: string; short: string; option: string; tag?
   net: { name: "网络", short: "", option: "收发速率", family: 4 },
   battery: { name: "电池", short: "电池", option: "电量", family: 5 },
   uptime: { name: "正常运行时间", short: "运行", option: "正常运行时间", family: 6 },
+  npu: { name: "NPU", short: "NPU", option: "利用率", tag: "利用率", family: 7 },
 };
-const tones = ["cpu", "mem", "gpu", "io", "net", "bat", "ink"];
+const tones = ["cpu", "mem", "gpu", "io", "net", "bat", "ink", "npu"];
 type Part = { mark: string; text: string; widest: string };
 export type Gauge = {
   id: string;
@@ -79,10 +80,11 @@ const nicOf = (device: string | undefined, t: number) => {
   return { rx: sum(list.map((a) => a.rx)), tx: sum(list.map((a) => a.tx)) };
 };
 const gpuOf = (device: string | undefined) => gpus.find((g) => g.id === device) ?? [...gpus].sort((x, y) => y.dedicated - x.dedicated)[0];
-const reader = (id: string, device?: string): ((t: number) => number) => {
+export const reader = (id: string, device?: string): ((t: number) => number) => {
   const g = gpuOf(device);
   const read: Record<string, (t: number) => number> = {
     cpu: (t) => sampleAt(t).cpu,
+    npu: npuLoad,
     temp: (t) => 62 + sampleAt(t).cpu * 0.32,
     clock: (t) => 2.5 + sampleAt(t).cpu * 0.035,
     power: (t) => 28 + sampleAt(t).cpu * 0.82,
@@ -105,9 +107,9 @@ const reader = (id: string, device?: string): ((t: number) => number) => {
 const second = (id: string, device?: string) => (t: number) => (id === "disk" ? diskOf(device, t).write : nicOf(device, t).tx);
 // A GPU's name without its maker's marks where a model number stays (monitors.rs `gpu_name`).
 const gpuName = (name: string) => {
-  let out = name.replace(/((R|TM|tm))/g, "").split(/s+/).filter(Boolean).join(" ");
+  let out = name.replace(/\((R|TM|tm)\)/g, "").split(/\s+/).filter(Boolean).join(" ");
   for (const maker of ["NVIDIA ", "GeForce ", "AMD ", "Radeon ", "Intel "])
-    if (out.startsWith(maker) && /d/.test(out.slice(maker.length))) out = out.slice(maker.length);
+    if (out.startsWith(maker) && /\d/.test(out.slice(maker.length))) out = out.slice(maker.length);
   return out;
 };
 // What a device is called before its readings on the desktop monitor, and on the taskbar.
@@ -155,6 +157,7 @@ export function gauge(key: string, tick: number, needTrend = true, limits: Recor
     case "memoryPercent":
     case "gpu":
     case "gpuMem":
+    case "npu":
     case "diskActive":
     case "battery":
       return { ...one(Math.round(v) + "%", "100%", v / 100), trend: needTrend ? [history(get, (x) => x / 100)] : null };
@@ -211,7 +214,38 @@ export function groupsOf(list: Gauge[]) {
 }
 const tone = (g: Gauge) => "var(--" + (g.family === 6 ? "a-ink" : "w-" + tones[g.family]) + ")";
 const meterTone = (g: Gauge) => g.high === "critical" ? "var(--a-danger, #ff6a5c)" : g.high ? "var(--w-high)" : tone(g);
-// A value: figures, then its unit smaller and quieter, on one baseline (desk.rs `value`).
+// Track the natural text width, independent of the room held by the grid.
+// A width is current until it changes. Retain it for another minute.
+function reserveReading(text: HTMLSpanElement | null) {
+  const slot = text?.parentElement;
+  if (!text || !slot) return;
+  const peaks: { width: number; until: number }[] = [];
+  let current = 0;
+  let timer: number | undefined;
+  const fit = () => {
+    window.clearTimeout(timer);
+    const now = performance.now();
+    while (peaks.length && peaks[0].until <= now) peaks.shift();
+    slot.style.minWidth = peaks.length ? peaks[0].width + "px" : "";
+    if (peaks.length) timer = window.setTimeout(fit, Math.ceil(peaks[0].until - now));
+  };
+  const observer = new ResizeObserver(([entry]) => {
+    const width = Math.ceil(entry.contentRect.width);
+    if (!width || width === current) return;
+    if (current > width) peaks.push({ width: current, until: performance.now() + 60_000 });
+    while (peaks.length && peaks[peaks.length - 1].width <= width) peaks.pop();
+    current = width;
+    fit();
+  });
+  observer.observe(text);
+  return () => {
+    observer.disconnect();
+    window.clearTimeout(timer);
+    slot.style.minWidth = "";
+  };
+}
+
+// A value: figures, then its unit smaller and quieter, on one baseline.
 function pieces(text: string) {
   const out: [string, boolean][] = [];
   for (const run of text.match(/[\d.,:\-—]+|[^\d\s.,:\-—]+(?: [^\d\s]+)*/g) ?? []) out.push([run, !/^[\d.,:\-—]+$/.test(run)]);
@@ -226,7 +260,7 @@ function Value({ text, size, high, widest, whole }: { text: string; size: [numbe
     ));
   return (
     <span className="w-value" data-high={high || undefined}>
-      <span>{draw(text)}</span>
+      <span ref={widest === "" ? reserveReading : undefined}>{draw(text)}</span>
       {widest && <span aria-hidden="true">{draw(widest)}</span>}
     </span>
   );
@@ -474,7 +508,7 @@ type TaskGroup = { cells: Cell[]; tone: string; plain: boolean; history: number[
 // The taskbar's cells: a single value under its short name, a pair of rates
 // under their marks; a CPU or GPU reading after another of its device also
 // has its parameter's name (monitors.rs `taskbar_groups`).
-function taskGroups(list: Gauge[]): TaskGroup[] {
+function taskGroups(list: Gauge[], fixed: boolean): TaskGroup[] {
   let run = 0;
   return list.map((g, index) => {
     const before = list[index - 1];
@@ -482,8 +516,8 @@ function taskGroups(list: Gauge[]): TaskGroup[] {
     if (!follows) run = index + 1;
     const cells =
       g.parts.length === 1
-        ? [{ label: g.short, name: follows ? (metric[g.id].tag ?? "") : "", run, value: g.parts[0].text, widest: g.parts[0].widest, high: g.high }]
-        : g.parts.map((p) => ({ label: g.short + p.mark, name: "", run, value: p.text, widest: p.widest, high: g.high }));
+        ? [{ label: g.short, name: follows ? (metric[g.id.split("@")[0]].tag ?? "") : "", run, value: g.parts[0].text, widest: fixed ? g.parts[0].widest : "", high: g.high }]
+        : g.parts.map((p) => ({ label: g.short + p.mark, name: "", run, value: p.text, widest: fixed ? p.widest : "", high: g.high }));
     return { tone: tone(g), plain: g.family === 6, history: g.trend?.[0] ?? [], histories: g.trend ?? [], cells };
   });
 }
@@ -662,7 +696,7 @@ export function MonitorFace({
 }) {
   const { widgets } = useShared();
   const cfg = widgets[kind];
-  let ids = cfg.order.filter((id) => cfg.keys.includes(id) && metric[id]);
+  let ids = cfg.order.filter((id) => cfg.keys.includes(id) && metric[id.split("@")[0]]);
   // The taskbar's previews show its first two readings (monitors.rs `taskbar_previews`).
   if (preview && kind === "taskbar") ids = ids.length ? ids.slice(0, 2) : ["cpu", "memoryPercent"];
   const needTrend = style === "曲线" || style === "双排曲线";
@@ -681,14 +715,16 @@ export function MonitorFace({
     <div
       className="w-face"
       data-kind={kind}
+      data-compact={(kind === "taskbar" && widgets.taskbar.compactLayout) || undefined}
       data-style={styleKeys[style]}
       data-grouping={kind === "desktop" ? grouping : undefined}
       style={faceStyle}
     >
       {kind === "taskbar" ? (
         <TaskFace
+          key={[style, taskbarFactor, ...ids].join("|")}
           style={style}
-          groups={taskGroups(list)}
+          groups={taskGroups(list, preview || style === "曲线")}
           rows={widgets.taskbar.rows === "一行" ? 1 : 2}
           colored={widgets.taskbar.color === "彩色"}
           factor={taskbarFactor}
@@ -728,7 +764,7 @@ export function Styles({ kind, tick = 0 }: { kind: MonitorKind; tick?: number })
 // The readings checklist (components.rs `metric_card`): a block per kind, a row
 // per device where there are several; in the taskbar monitor's panel, a kind's
 // devices as tabs, or as its options when each has one reading.
-const groupTones: Record<string, string> = { CPU: "cpu", 内存: "mem", GPU: "gpu", 磁盘: "io", 网络: "net", 其他: "bat" };
+const groupTones: Record<string, string> = { CPU: "cpu", 内存: "mem", GPU: "gpu", NPU: "npu", 磁盘: "io", 网络: "net", 其他: "bat" };
 export function Readings({ kind, compact = false }: { kind: MonitorKind; compact?: boolean }) {
   const cfg = useShared().widgets[kind];
   const [lifted, setLifted] = useState<string | null>(null);

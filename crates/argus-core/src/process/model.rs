@@ -41,6 +41,9 @@ pub struct ProcessRow {
     /// Unix ms. Together with `pid` this identifies a process instance.
     pub create_time: ProcessBirthMs,
     pub name: Arc<str>,
+    /// Account running this instance, when the user name column is enabled.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub user_name: Option<Arc<str>>,
     pub path: Option<Arc<str>>,
     /// A packaged app's display name for its own executable, otherwise the
     /// executable's file description.
@@ -54,6 +57,9 @@ pub struct ProcessRow {
     #[serde(flatten)]
     pub facts: Facts,
     pub icon: Option<u32>,
+    /// Live, context-specific alternatives to the executable's own icon.
+    #[serde(skip)]
+    pub artwork: Option<Arc<crate::artwork::Artwork>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub web_view: Option<Arc<WebViewInfo>>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -82,6 +88,8 @@ pub struct ProcessRow {
     pub gpu_engine: Option<Arc<str>>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub gpu_engines: Vec<crate::gpu_process::GpuEngineUsage>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub npu: Option<Arc<crate::gpu_process::NpuUsage>>,
     /// Resident GPU memory, bytes; absent while the provider cannot report it.
     pub gpu_dedicated: Option<u64>,
     pub gpu_shared: Option<u64>,
@@ -121,8 +129,8 @@ pub struct ProcessRow {
     /// Detaches from a different-named parent in the apps view without
     /// promoting the process into "Apps": set once the instance has owned a
     /// taskbar window (sticky after minimizing to tray) or while it owns a
-    /// visible, uncloaked, non-zero-area top-level window (such as a tray
-    /// app's auxiliary window).
+    /// qualifying visible top-level window or a hidden main window belonging
+    /// to a separate application.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub window_detached: bool,
     /// PID of the terminal host owning this process's visible
@@ -229,6 +237,7 @@ impl Clone for ProcessRow {
             ppid: self.ppid,
             create_time: self.create_time,
             name: self.name.clone(),
+            user_name: self.user_name.clone(),
             path: self.path.clone(),
             description: self.description.clone(),
             company: self.company.clone(),
@@ -236,6 +245,7 @@ impl Clone for ProcessRow {
             signature: self.signature.clone(),
             facts: self.facts.clone(),
             icon: self.icon,
+            artwork: self.artwork.clone(),
             web_view: self.web_view.clone(),
             subprocess: self.subprocess.clone(),
             cpu: self.cpu,
@@ -252,6 +262,7 @@ impl Clone for ProcessRow {
             gpu: self.gpu,
             gpu_engine: self.gpu_engine.clone(),
             gpu_engines: self.gpu_engines.clone(),
+            npu: self.npu.clone(),
             gpu_dedicated: self.gpu_dedicated,
             gpu_shared: self.gpu_shared,
             net_sent: self.net_sent,
@@ -301,6 +312,7 @@ impl Clone for ProcessRow {
             ppid,
             create_time,
             name,
+            user_name,
             path,
             description,
             company,
@@ -313,6 +325,7 @@ impl Clone for ProcessRow {
                     elevated,
                 },
             icon,
+            artwork,
             web_view,
             subprocess,
             cpu,
@@ -329,6 +342,7 @@ impl Clone for ProcessRow {
             gpu,
             gpu_engine,
             gpu_engines,
+            npu,
             gpu_dedicated,
             gpu_shared,
             net_sent,
@@ -371,6 +385,7 @@ impl Clone for ProcessRow {
         if !Arc::ptr_eq(&self.name, name) {
             self.name = name.clone();
         }
+        clone_arc_opt(&mut self.user_name, user_name);
         clone_arc_opt(&mut self.path, path);
         clone_arc_opt(&mut self.description, description);
         clone_arc_opt(&mut self.company, company);
@@ -380,6 +395,7 @@ impl Clone for ProcessRow {
         self.facts.architecture = *architecture;
         self.facts.elevated = *elevated;
         self.icon = *icon;
+        clone_arc_opt(&mut self.artwork, artwork);
         clone_arc_opt(&mut self.web_view, web_view);
         clone_arc_opt(&mut self.subprocess, subprocess);
         self.cpu = *cpu;
@@ -396,6 +412,7 @@ impl Clone for ProcessRow {
         self.gpu = *gpu;
         clone_arc_opt(&mut self.gpu_engine, gpu_engine);
         self.gpu_engines.clone_from(gpu_engines);
+        self.npu.clone_from(npu);
         self.gpu_dedicated = *gpu_dedicated;
         self.gpu_shared = *gpu_shared;
         self.net_sent = *net_sent;
@@ -447,6 +464,7 @@ struct ProcessRowWire {
     ppid: u32,
     create_time: ProcessBirthMs,
     name: Arc<str>,
+    user_name: Option<Arc<str>>,
     path: Option<Arc<str>>,
     description: Option<Arc<str>>,
     company: Option<Arc<str>>,
@@ -481,6 +499,7 @@ struct ProcessRowWire {
     gpu: f32,
     gpu_engine: Option<Arc<str>>,
     gpu_engines: Vec<crate::gpu_process::GpuEngineUsage>,
+    npu: Option<Arc<crate::gpu_process::NpuUsage>>,
     #[serde(deserialize_with = "crate::serde_intern::flex_opt_u64")]
     gpu_dedicated: Option<u64>,
     #[serde(deserialize_with = "crate::serde_intern::flex_opt_u64")]
@@ -617,6 +636,7 @@ impl<'de> Deserialize<'de> for ProcessRow {
             ppid: w.ppid,
             create_time: w.create_time,
             name: w.name,
+            user_name: w.user_name,
             path: w.path,
             description: w.description,
             company: w.company,
@@ -624,6 +644,7 @@ impl<'de> Deserialize<'de> for ProcessRow {
             signature: w.signature,
             facts: w.facts,
             icon: w.icon,
+            artwork: None,
             web_view: w.web_view,
             subprocess: w.subprocess,
             cpu: w.cpu,
@@ -640,6 +661,7 @@ impl<'de> Deserialize<'de> for ProcessRow {
             gpu: w.gpu,
             gpu_engine: w.gpu_engine,
             gpu_engines: w.gpu_engines,
+            npu: w.npu,
             gpu_dedicated: w.gpu_dedicated,
             gpu_shared: w.gpu_shared,
             net_sent: w.net_sent,
@@ -873,6 +895,7 @@ mod tests {
             ppid: 4,
             create_time: ProcessBirthMs(1_700_000_000_000),
             name: "contoso.exe".into(),
+            user_name: Some("Contoso".into()),
             path: Some(r"C:\Program Files\Contoso\contoso.exe".into()),
             description: Some("Contoso".into()),
             company: Some("Contoso Ltd.".into()),
@@ -887,6 +910,7 @@ mod tests {
                 elevated: Some(true),
             },
             icon: Some(3),
+            artwork: None,
             web_view: Some(Arc::new(WebViewInfo {
                 browser_pid: 400,
                 host_pid: Some(300),
@@ -928,6 +952,10 @@ mod tests {
                 util: 6.5,
             }],
             gpu_dedicated: Some(7),
+            npu: Some(Arc::new(crate::gpu_process::NpuUsage {
+                util: 14.,
+                ..Default::default()
+            })),
             gpu_shared: Some(8),
             net_sent: 9,
             net_received: 10,
@@ -1019,6 +1047,10 @@ mod tests {
         target.clone_from(&source);
 
         assert!(Arc::ptr_eq(&target.name, &source.name));
+        assert!(Arc::ptr_eq(
+            target.user_name.as_ref().unwrap(),
+            source.user_name.as_ref().unwrap()
+        ));
         assert!(Arc::ptr_eq(
             target.path.as_ref().unwrap(),
             source.path.as_ref().unwrap()

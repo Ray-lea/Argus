@@ -1,5 +1,6 @@
 //! Time-series adapter for GPUI's native plot primitives. Unknown samples remain gaps.
 use super::*;
+mod composition;
 mod geometry;
 mod hatch;
 mod raster;
@@ -154,6 +155,8 @@ pub(in crate::frontend) struct Look {
     pub legend: Vec<(String, bool)>,
     /// A legend entry drawn part way in or out, by index, with its opacity.
     pub legend_fade: Option<(usize, f32)>,
+    /// Animate the secondary curve independently of the base curve.
+    pub layer_opacity: Option<Rc<Cell<f32>>>,
     /// What the chart layer draws over the curve.
     pub overlay: Option<Rc<Overlay>>,
 }
@@ -162,6 +165,9 @@ pub(in crate::frontend) struct Look {
 /// curve passes under is drawn here, after it. Painted when the layer draws
 /// in full; the frames that only move curves keep it as painted.
 pub(in crate::frontend) struct Overlay {
+    /// Follow the enclosing card through a partial reveal, even when its
+    /// layout and chart placement are replayed from the previous frame.
+    pub opacity: Rc<Cell<f32>>,
     /// Where the plot's edges sit inside the box.
     pub inset: Edges<Pixels>,
     /// Fractions of the plot where ink starts to appear and reaches full opacity.
@@ -307,27 +313,10 @@ impl MetricFormat {
                 value = net_rate(value, bits),
                 alt = net_rate(value, !bits)
             ),
-            Self::Watts => format!("{} W", watts(value)),
+            Self::Watts => format!("{} W", units::watts(value)),
             Self::Celsius => format!("{} °C", value.round()),
             Self::Unit(unit, digits) => crate::regional::number!("{value:.digits$} {unit}"),
         }
-    }
-}
-/// Watts with sensible precision: 7.4, 78, and the sub-watt readings of an
-/// idle integrated GPU kept: 0.012.
-pub(in crate::frontend) fn watts(value: f64) -> String {
-    if value > 0. && value < 1. {
-        crate::regional::number!("{value:.3}")
-    } else {
-        watts_tenths(value)
-    }
-}
-/// Watts to a tenth below 10 W, as the history page shows them: 7.4, 78.
-pub(in crate::frontend) fn watts_tenths(value: f64) -> String {
-    if value < 10. {
-        crate::regional::number!("{value:.1}")
-    } else {
-        format!("{}", value.round())
     }
 }
 /// A byte rate with its unit always shown: "0 KB/s", "312 KB/s", "1.2 MB/s".
@@ -541,7 +530,7 @@ fn content(series: &[Series]) -> u64 {
     count.hash(&mut hasher);
     hasher.finish()
 }
-/// How long a chart takes to ease to a new top.
+/// How long a chart takes to ease to a new range or composition.
 const RESCALE: Duration = Duration::from_millis(420);
 #[derive(Clone, Copy, Default)]
 pub(in crate::frontend) struct Rescale {
@@ -608,6 +597,7 @@ pub(super) struct Placement {
     /// Captions the chart layer draws inside the frame.
     captions: Option<Rc<FrameCaptions>>,
     overlay: Option<Rc<Overlay>>,
+    fade: Option<Rc<LayerFade>>,
     /// The live transforms the page draws the chart and its surroundings
     /// inside, outermost first (`shift::live`): the chart layer draws the
     /// curve inside the same ones, so that it moves, scales and fades with
@@ -617,7 +607,51 @@ pub(super) struct Placement {
 impl Placement {
     /// Whether the chart layer draws this chart other than at its laid-out place.
     fn transformed(&self) -> bool {
-        self.slide.is_some() || !self.lives.is_empty()
+        self.slide.is_some() || !self.lives.is_empty() || self.fade.is_some()
+    }
+}
+
+/// Two temporary curve textures share a plot's clock, scale and clip. Their
+/// distinct plot IDs keep the combined texture out of both raster caches.
+/// The next page render after the fade returns to the single ordinary plot.
+struct LayerFade {
+    opacity: Rc<Cell<f32>>,
+    base_id: SharedString,
+    layer_id: SharedString,
+    base: Arc<Vec<Series>>,
+    layer: Arc<Vec<Series>>,
+    surface: Rc<RefCell<raster::Surface>>,
+}
+
+impl LayerFade {
+    fn new(plot: &TimePlot, opacity: Rc<Cell<f32>>) -> Self {
+        let (layer, base) = plot.series.iter().cloned().partition(|s| s.layer);
+        Self {
+            opacity,
+            base_id: format!("{}-base", plot.id).into(),
+            layer_id: format!("{}-layer", plot.id).into(),
+            base: Arc::new(base),
+            layer: Arc::new(layer),
+            surface: Default::default(),
+        }
+    }
+
+    fn curves(&self, mut base: TimePlot) -> Div {
+        let mut layer = base.clone();
+        base.id = self.base_id.clone();
+        base.series = self.base.clone();
+        layer.id = self.layer_id.clone();
+        layer.series = self.layer.clone();
+        layer.image_surface = self.surface.clone();
+        layer.interactive = false;
+        layer.captions = None;
+        div().relative().size_full().child(base).child(
+            div()
+                .absolute()
+                .inset_0()
+                .opacity(self.opacity.get())
+                .child(layer),
+        )
     }
 }
 
@@ -690,6 +724,7 @@ pub(super) struct ChartLayer {
     pixel_ends: HashMap<String, f64>,
     pixel_timer: Option<(Instant, Task<()>)>,
     last_balanced_at: Option<Instant>,
+    composition: Option<WeakEntity<composition::Bar>>,
     pub(super) fast_frames: u64,
     pub(super) frozen_groups: HashSet<String>,
 }
@@ -734,6 +769,7 @@ impl ChartLayer {
             pixel_ends: HashMap::new(),
             pixel_timer: None,
             last_balanced_at: None,
+            composition: None,
             fast_frames: 0,
             frozen_groups: HashSet::new(),
         }
@@ -809,6 +845,13 @@ impl ChartLayer {
         };
         self.last_end = now;
         if changed {
+            if let Some(bar) = &self.composition
+                && !bar
+                    .upgrade()
+                    .is_some_and(|bar| bar.read(cx).advance(bar.entity_id(), window))
+            {
+                self.composition = None;
+            }
             // Fast texture updates use layout coordinates. Repaint while the entire page moves.
             if self.shift.get() != Point::default() {
                 cx.notify();
@@ -865,10 +908,10 @@ fn layered_text<R>(cx: &mut App, paint: impl FnOnce(&mut App) -> R) -> R {
 /// `child` painted with [`layered_text`]: for text over the curves that the
 /// chart layer does not paint itself. The hover readout is a deferred draw,
 /// and its translucent box lets the curves through.
-fn layered(child: impl IntoElement) -> Layered {
+pub(in crate::frontend) fn layered(child: impl IntoElement) -> Layered {
     Layered(child.into_any_element())
 }
-struct Layered(AnyElement);
+pub(in crate::frontend) struct Layered(AnyElement);
 impl Element for Layered {
     type RequestLayoutState = ();
     type PrepaintState = ();
@@ -1009,9 +1052,11 @@ impl Render for ChartLayer {
                         } else {
                             (placement.bounds, placement.mask)
                         };
-                        // The details pane's curves fade with what is around them.
+                        // Curves and their overlaid text fade with their own container.
                         let alpha = if pane_charts.contains(key) {
                             pane.opacity()
+                        } else if let Some(overlay) = &placement.overlay {
+                            overlay.opacity.get()
                         } else {
                             1.
                         };
@@ -1048,11 +1093,12 @@ impl Render for ChartLayer {
                         plot.large_chart_layer = large_chart_layer || placement.overlay.is_some();
                         plot.dense_grid = dense_grid;
                         let background = plot.clone();
-                        let mut element = div()
-                            .size_full()
-                            .opacity(alpha)
-                            .child(plot)
-                            .into_any_element();
+                        let frame = div().size_full().opacity(alpha);
+                        let mut element = match &placement.fade {
+                            Some(fade) => frame.child(fade.curves(plot)),
+                            None => frame.child(plot),
+                        }
+                        .into_any_element();
                         window.with_content_mask(Some(ContentMask { bounds: clip }), |window| {
                             element.layout_as_root(plot_bounds.size.into(), window, cx);
                             element.prepaint_at(plot_bounds.origin, window, cx);
@@ -1342,11 +1388,12 @@ impl Plot for TimePlot {
         // The dots sit on the curve as drawn this frame; the text reads it on
         // the readout's own clock (see `readout_end`).
         let dots = read(at);
-        let mut end_read = self.readout_end(x, end, false);
+        let now = Instant::now();
+        let mut end_read = self.readout_end(x, end, false, now);
         let mut rows = read(at + (end_read - end));
         if rows.is_empty() && end_read != end {
             // The curve under the cursor only just began: read it now.
-            end_read = self.readout_end(x, end, true);
+            end_read = self.readout_end(x, end, true, now);
             rows = read(at);
         }
         if rows.is_empty() || dots.is_empty() {
@@ -1477,7 +1524,7 @@ impl TimePlot {
     /// unless the pointer moves, a sample arrives or the mode changes.
     /// Pixel and off modes move the curve a pixel or a sample at a time, so the
     /// text follows each step, as there. `fresh` reads anew regardless.
-    fn readout_end(&self, x: Pixels, end: f64, fresh: bool) -> f64 {
+    fn readout_end(&self, x: Pixels, end: f64, fresh: bool, now: Instant) -> f64 {
         let Some(clock) = &self.live_clock else {
             return end;
         };
@@ -1485,7 +1532,6 @@ impl TimePlot {
         // The layer moves `start` and `end` on every frame; the drawing's
         // first time changes only with the data.
         let key = (f32::from(x).to_bits(), self.geometry_start.to_bits(), mode);
-        let now = Instant::now();
         let shown = self.readout.get();
         let held = !fresh
             && matches!(mode, motion::Mode::Fluid | motion::Mode::Balanced)
@@ -1623,6 +1669,10 @@ impl Desktop {
         let slide = self.charts.slide.clone();
         let lives = self.charts.lives.borrow().clone();
         let overlay = look.overlay.clone();
+        let fade = look
+            .layer_opacity
+            .as_ref()
+            .map(|opacity| Rc::new(LayerFade::new(&plot, opacity.clone())));
         // The name and top above the frame, the span and zero below it; in a
         // short performance card, inside the frame (drawn by the chart layer).
         let captions = look.caption.as_ref().map(|caption| {
@@ -1659,6 +1709,7 @@ impl Desktop {
                         slide: slide.clone(),
                         captions: inside.clone(),
                         overlay: overlay.clone(),
+                        fade: fade.clone(),
                         lives: lives.clone(),
                     },
                 );
@@ -2353,7 +2404,7 @@ pub(super) fn series_format(key: &str) -> MetricFormat {
         || key.contains(".cores.")
         || matches!(
             field,
-            "cpu" | "cpuKernel" | "util" | "percent" | "active" | "battery" | "gpu"
+            "cpu" | "cpuKernel" | "util" | "percent" | "active" | "battery" | "gpu" | "npu"
         )
     {
         MetricFormat::Percent
@@ -2432,6 +2483,7 @@ mod tests {
         cell::{Cell, RefCell},
         collections::{HashMap, HashSet},
         rc::Rc,
+        time::{Duration, Instant},
     };
     fn live_plot(clock: Rc<RefCell<motion::Clock>>) -> TimePlot {
         TimePlot {
@@ -2475,20 +2527,23 @@ mod tests {
     fn readout_text_reads_a_gliding_curve_ten_times_a_second() {
         let clock = Rc::new(RefCell::new(motion::Clock::new(motion::Mode::Fluid)));
         let mut plot = live_plot(clock.clone());
-        assert_eq!(plot.readout_end(px(40.), 1000., false), 1000.);
+        let start = Instant::now();
+        let after = |ms| start + Duration::from_millis(ms);
+        assert_eq!(plot.readout_end(px(40.), 1000., false, start), 1000.);
         // The next frames: the text still reads where it did.
-        assert_eq!(plot.readout_end(px(40.), 1006., false), 1000.);
+        assert_eq!(plot.readout_end(px(40.), 1006., false, after(6)), 1000.);
+        assert_eq!(plot.readout_end(px(40.), 1099., false, after(99)), 1000.);
         // The pointer moves, or a sample arrives: it reads at once.
-        assert_eq!(plot.readout_end(px(41.), 1012., false), 1012.);
+        assert_eq!(plot.readout_end(px(41.), 1012., false, after(12)), 1012.);
         plot.geometry_start += 1000.;
-        assert_eq!(plot.readout_end(px(41.), 1018., false), 1018.);
-        assert_eq!(plot.readout_end(px(41.), 1024., true), 1024.);
-        std::thread::sleep(READOUT_EVERY);
-        assert_eq!(plot.readout_end(px(41.), 1130., false), 1130.);
+        assert_eq!(plot.readout_end(px(41.), 1018., false, after(18)), 1018.);
+        assert_eq!(plot.readout_end(px(41.), 1024., true, after(24)), 1024.);
+        let next = start + Duration::from_millis(24) + READOUT_EVERY;
+        assert_eq!(plot.readout_end(px(41.), 1130., false, next), 1130.);
         // A curve moving a pixel (or a sample) at a time is read at each step.
         clock.borrow_mut().mode = motion::Mode::Pixel;
-        assert_eq!(plot.readout_end(px(41.), 1131., false), 1131.);
-        assert_eq!(plot.readout_end(px(41.), 1132., false), 1132.);
+        assert_eq!(plot.readout_end(px(41.), 1131., false, next), 1131.);
+        assert_eq!(plot.readout_end(px(41.), 1132., false, next), 1132.);
     }
     #[test]
     fn smoothing_preserves_peaks_and_uneven_sample_times() {

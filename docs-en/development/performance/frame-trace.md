@@ -58,8 +58,24 @@ Each entry in `gpu-frame-trace` is `[stage, qpc_100ns, extra]`, with stages defi
 | 18 | Renderer resize begins; extra value packs `(width << 16) + height` |
 | 19, 20 | Swap-chain `ResizeBuffers` start, end |
 | 21 | Render-target view recreated; extra value `1` indicates the outputless-adapter resize policy |
+| 22 | Cached frame restoration plan, with reason bits described below |
+| 23 | Microseconds spent waiting for the GPU to finish a submitted frame while handing off the composition root or binding a swap chain |
+| 24 | Pixels in the restoration plan before subtracting regions that will be redrawn |
+| 25 | Tile allocation completed, with the texture index |
+| 26 | Texture writes submitted, with the byte count |
+| 27, 28 | Atlas texture creation starts and ends. At stage 27 the upper 32 bits hold the width and the lower 32 bits hold the height. |
+| 29, 30 | Full frame write to the composition bitmap starts and ends. Stage 29 gives the update rectangle count, with zero for the whole window. |
+| 31 | After two consecutive busy presents in an animation, attempt to submit the latest complete frame with sync interval 0. See stage 4 for the result. |
 
 For sync entries, the extra value is wait duration in microseconds multiplied by two, with the lowest bit indicating whether sleep fallback was used.
+
+For a successful upload from stage 10 to 11, the interval from 10 to 25 covers page lookup, allocation, and resource view creation. New textures also produce stages 27 and 28. The interval from 25 to 26 measures UI thread time spent submitting writes. From 26 to 11 the renderer finds valid pixel rows and registers the tile. Asynchronous timestamps measure GPU execution.
+
+For a full frame presented through a composition bitmap, stages 29 to 30 cover bitmap updates and copy command submission. Stages 30 to 8 cover the composition commit and, on the first handoff, removal of the old layer and visual reclamation. After switching back to the swap chain, use stages 3, 4, and 23 to distinguish the present call, a busy queue, and GPU waits before switching roots.
+
+At stage 22, bits 0–4 indicate whole-window handling, a flip buffer missing a complete frame, full-window changes, disabled partial updates, and a required backdrop redraw. Bits 5–8 indicate a previous path or base color mismatch, no suitable single repair rectangle, a rectangle larger than half the window, and unknown animated suffix bounds. Bits 9–12 indicate prefix repair, suffix drawing, a matching prefix key, and changed partition records. Whole-window restoration from cache requires bit 0 set and bit 4 clear. See `copyPixels` in `gpu-timing` for actual pixels copied.
+
+During continuous animation, estimate wake latency from stage 0 to the next stage 1. Forced draws, draws spanning refresh cycles, and separate windows may share one sync entry. Stages 3 to 4 measure the present call. Stage 23 isolates the handoff wait.
 
 ## Display sync and window surface
 
@@ -117,7 +133,7 @@ Set `ARGUS_GPUI_DISABLE_CHART_BACKDROP_CACHE=1` to compare per-frame in-window c
 
 ## Chart composition diagnostic switches
 
-To compare chart backdrop composition and texture sampling on the same executable, use `ARGUS_GPUI_DISABLE_PREFIX_COMPOSITION`, `ARGUS_GPUI_DISABLE_LINEAR_AREA`, and `ARGUS_GPUI_DIAGNOSTICS` (which logs fallback reasons via `gpu-composition-reject`); see [Environment Variables](../environment.md#rendering-and-frame-diagnostics) for switch definitions.
+To compare chart backdrop composition with the same executable, use `ARGUS_GPUI_DISABLE_PREFIX_COMPOSITION` and `ARGUS_GPUI_DIAGNOSTICS`. The latter logs fallback reasons through `gpu-composition-reject`. See [Environment Variables](../environment.md#rendering-and-frame-diagnostics).
 
 ## GPU timestamps
 
@@ -149,9 +165,9 @@ The first segment includes render-target and pipeline-state preparation. Timesta
 `gpu-timing.path` distinguishes two rendering paths:
 
 - `whole`: used on pages without an animated suffix; diffs all primitives against the previous frame and clears/redraws only changed rectangles.
-- `cached`: used on pages with curves or animated bars; caches the static prefix in a texture and patches it locally.
+- `cached` stores the static prefix of pages with curves in a texture and patches it locally.
 
-Both paths also replay changes missed by the current swap-chain buffer since its last paint; for comparing full static redraws or disabling caching, see `ARGUS_GPUI_DISABLE_PREFIX_REPAIR` and `ARGUS_GPUI_DISABLE_SCENE_CACHE` in [Environment Variables](../environment.md#rendering-and-frame-diagnostics).
+Both paths replay changes missed by the current swap-chain buffer since its previous paint. To compare full redraws on every frame, see `ARGUS_GPUI_DISABLE_SCENE_CACHE` in [Environment Variables](../environment.md#rendering-and-frame-diagnostics).
 
 Process selection changes, continuous pointer movement across the list, header, and details pane, details scrolling, and chart scale transitions are measured separately. When a fixed snapshot updates readings via `sample.set`, keep the one-second sampling cadence. Scale-transition tests include the steady phase after the transition ends to verify composition-layer recovery, actual presented frame rate, and memory.
 
@@ -166,4 +182,4 @@ Interpret recorded frames by these signs:
 - Frame width is already the new size, while the close button's distance from the right edge differs from steady state: new size with stale content.
 - Frame width is still the old size, while button positions have moved: new content shown ahead of the new size.
 
-Frame-trace stage 16 records client dimensions pre-painted in `WM_NCCALCSIZE`, and stage 17 records `WM_SIZE`. Set `ARGUS_GPUI_DEFER_RESIZE_PAINT=1` on the same executable to defer painting the new size until after `WM_SIZE` for comparison.
+Stage 16 records the client dimensions painted in advance during `WM_NCCALCSIZE`. Stage 17 records `WM_SIZE`.

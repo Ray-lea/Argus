@@ -83,6 +83,7 @@ pub fn execute(operation: Operation, context: &Context, client_pid: u32) -> Repl
             return Reply::Handles(crate::handles::scan_local(paths));
         }
         Operation::NetworkSnapshot => return Reply::Network(context.network.snapshot()),
+        Operation::ProcessUsers { keys } => return crate::process_users::read(&keys),
         Operation::MemorySnapshot {} => return Reply::Memory(context.sensors.memory()),
         Operation::SmuTableSample {} => {
             return Reply::SmuTable(Box::new(crate::sensors::sample_smu_table(

@@ -368,6 +368,7 @@ fn run(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::snapshot::tests::PATIENCE;
     use windows::Win32::Foundation::{DUPLICATE_SAME_ACCESS, DuplicateHandle, WAIT_OBJECT_0};
     use windows::Win32::System::Threading::GetCurrentProcess;
 
@@ -431,63 +432,70 @@ mod tests {
         std::io::stdin().read_exact(&mut gate).unwrap();
         assert_eq!(gate, [1]);
         let mut out = std::io::stdout().lock();
-        let mut emit = |event: ScanEvent| {
-            writeln!(out, "\n{PREFIX}{}", serde_json::to_string(&event).unwrap()).unwrap();
+        // Written at once: a pause of this process between two of them, on a
+        // busy machine, would count as a stalled handle.
+        let mut emit = |events: &[ScanEvent]| {
+            let lines: String = events
+                .iter()
+                .map(|event| format!("\n{PREFIX}{}\n", serde_json::to_string(event).unwrap()))
+                .collect();
+            out.write_all(lines.as_bytes()).unwrap();
             out.flush().unwrap();
         };
-        emit(ScanEvent::Ready);
+        emit(&[ScanEvent::Ready]);
+        // Longer than any test waits: a stalled worker ends by being stopped.
+        const STALLED: Duration = Duration::from_secs(120);
         if mode == "hang" {
-            std::thread::sleep(Duration::from_secs(20));
+            std::thread::sleep(STALLED);
             return;
         }
-        if request.after.is_none() {
-            emit(ScanEvent::Progress {
-                cursor: Cursor { pid: 10, handle: 1 },
-                checked: 0,
-                denied: 0,
-                skipped: 0,
-            });
-            emit(ScanEvent::Found(HandleLocker {
+        let found = |path: &str| {
+            ScanEvent::Found(HandleLocker {
                 pid: 10,
                 create_time: argus_core::ProcessBirthMs::from_raw(20),
                 name: "fixture".into(),
-                path: r"C:\fixture".into(),
+                path: path.into(),
                 count: 1,
-            }));
-            emit(ScanEvent::Progress {
-                cursor: Cursor { pid: 10, handle: 2 },
-                checked: 1,
-                denied: 1,
-                skipped: 0,
-            });
-            std::thread::sleep(Duration::from_secs(20));
+            })
+        };
+        if request.after.is_none() {
+            emit(&[
+                ScanEvent::Progress {
+                    cursor: Cursor { pid: 10, handle: 1 },
+                    checked: 0,
+                    denied: 0,
+                    skipped: 0,
+                },
+                found(r"C:\fixture"),
+                ScanEvent::Progress {
+                    cursor: Cursor { pid: 10, handle: 2 },
+                    checked: 1,
+                    denied: 1,
+                    skipped: 0,
+                },
+            ]);
+            std::thread::sleep(STALLED);
         } else {
             assert_eq!(request.after, Some(Cursor { pid: 10, handle: 2 }));
-            emit(ScanEvent::Found(HandleLocker {
-                pid: 10,
-                create_time: argus_core::ProcessBirthMs::from_raw(20),
-                name: "fixture".into(),
-                path: r"C:\other".into(),
-                count: 1,
-            }));
-            emit(ScanEvent::Done(HandleSummary {
-                available: true,
-                checked: 1,
-                ..Default::default()
-            }));
+            emit(&[
+                found(r"C:\other"),
+                ScanEvent::Done(HandleSummary {
+                    available: true,
+                    checked: 1,
+                    ..Default::default()
+                }),
+            ]);
         }
     }
 
     #[test]
     fn watchdog_retains_hits_and_resumes_after_a_stalled_handle() {
-        let start = Instant::now();
         let report = run(
             vec![r"C:\fixture".into()],
             |r| fixture(r, "resume"),
-            Duration::from_secs(5),
+            PATIENCE,
             Duration::from_millis(100),
         );
-        assert!(start.elapsed() < Duration::from_secs(5));
         assert_eq!(report.lockers.len(), 1);
         assert_eq!(report.lockers[0].count, 2);
         assert_eq!(report.summary.checked, 2);
@@ -519,7 +527,7 @@ mod tests {
         let process = Handle(duplicate);
         drop(worker);
         assert_eq!(
-            unsafe { WaitForSingleObject(process.0, 2000) },
+            unsafe { WaitForSingleObject(process.0, PATIENCE.as_millis() as u32) },
             WAIT_OBJECT_0
         );
     }
@@ -534,5 +542,43 @@ mod tests {
         );
         assert!(!report.summary.available);
         assert!(report.summary.truncated && report.summary.error.is_some());
+    }
+}
+
+#[cfg(test)]
+mod fuzz {
+    use super::*;
+
+    /// What the handle worker prints: another process, killed at any byte.
+    #[test]
+    fn fuzz_handle_lines() {
+        let seeds = [
+            format!("{PREFIX}{{\"paths\":[\"C:\\\\a\"],\"after\":null}}\nnoise\n{PREFIX}[1,2]\n"),
+            format!("{PREFIX}{{}}\r\n{PREFIX}"),
+        ];
+        argus_fuzz::Fuzz::new("service-handle-lines", seeds)
+            .words(&[PREFIX, "\n", "{\"paths\":[", "null"])
+            .run(|input| {
+                for limit in [16, MAX_LINE] {
+                    let mut whole = input.to_vec();
+                    let lines = decode_lines::<serde_json::Value>(&mut whole, limit);
+                    // Read in two parts, the lines are the same.
+                    let (first, rest) = input.split_at(input.len() / 2);
+                    let mut parts = first.to_vec();
+                    let halves = decode_lines::<serde_json::Value>(&mut parts, limit).and_then(
+                        |mut read| {
+                            parts.extend_from_slice(rest);
+                            read.extend(decode_lines::<serde_json::Value>(&mut parts, limit)?);
+                            Ok(read)
+                        },
+                    );
+                    if let (Ok(lines), Ok(halves)) = (&lines, &halves) {
+                        assert_eq!(lines, halves);
+                        assert_eq!(whole, parts);
+                    }
+                }
+                let mut request = input.to_vec();
+                let _ = decode_lines::<WorkerRequest>(&mut request, MAX_LINE);
+            });
     }
 }

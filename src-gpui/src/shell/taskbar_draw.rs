@@ -12,6 +12,7 @@
 //! replaced, had few levels of coverage, hinted curves into steps and left
 //! the coverage uncorrected: light text on a dark taskbar looked ragged and
 //! soft.
+use super::pixels::{Rgb, blend, hex, rounded};
 pub(crate) use argus_view_logic::taskbar_layout::*;
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -45,16 +46,6 @@ impl PaintScratch {
         self.backdrop = Vec::new();
         self.samples = Vec::new();
     }
-}
-
-pub(super) type Rgb = [f32; 3];
-
-pub(super) fn hex(value: u32) -> Rgb {
-    [
-        ((value >> 16) & 255) as f32 / 255.,
-        ((value >> 8) & 255) as f32 / 255.,
-        (value & 255) as f32 / 255.,
-    ]
 }
 
 /// The taskbar's colours: text as the system's own (`tray_icon`), names a
@@ -114,6 +105,7 @@ impl Colors {
             Tone::Cpu => [0x46cff4, 0x0a8bbd],
             Tone::Memory => [0x9b8cff, 0x6a52ec],
             Tone::Gpu => [0xff7aa8, 0xd6336c],
+            Tone::Npu => [0x8eb2ff, 0x3a6fd6],
             Tone::Disk => [0xf4b446, 0xc27a00],
             Tone::Network => [0x4fd18b, 0x1f9d55],
             Tone::Battery => [0xa3d65c, 0x4f8a10],
@@ -143,21 +135,6 @@ impl Colors {
             Shade::Unit => self.unit,
         }
     }
-}
-
-/// How much of the pixel at (x, y) a rounded rectangle covers.
-pub(super) fn rounded(x: f32, y: f32, rect: [f32; 4], radius: f32) -> f32 {
-    let [left, top, right, bottom] = rect;
-    let (hw, hh) = ((right - left) / 2., (bottom - top) / 2.);
-    let radius = radius.min(hw).min(hh).max(0.);
-    let qx = (x - (left + hw)).abs() - (hw - radius);
-    let qy = (y - (top + hh)).abs() - (hh - radius);
-    let distance = if qx > 0. && qy > 0. {
-        (qx * qx + qy * qy).sqrt()
-    } else {
-        qx.max(qy)
-    } - radius;
-    (0.5 - distance).clamp(0., 1.)
 }
 
 /// Fills `rect` of premultiplied `pixels`, `width` wide, rounded.
@@ -895,17 +872,6 @@ impl Fonts for Painter {
     }
 }
 
-/// Paints `color` at `a` over a premultiplied pixel.
-pub(super) fn blend(pixel: &mut [f32; 4], color: Rgb, a: f32) {
-    if a <= 0. {
-        return;
-    }
-    for channel in 0..3 {
-        pixel[channel] = color[channel] * a + pixel[channel] * (1. - a);
-    }
-    pixel[3] = a + pixel[3] * (1. - a);
-}
-
 // The interface's alpha correction (`gpui_platform_windows` `direct_write.rs`,
 // after `gpui_renderer_d3d11` `shaders.hlsl`): grey-scale coverage looks right only once
 // corrected for the display's gamma and, for dark text, its contrast.
@@ -1307,9 +1273,14 @@ mod tests {
         assert_eq!(lit, lit_dim);
         let hover_opaque = painter.paint(&layout, false, Some(&lit), 1.25).unwrap();
         let hover_dim = painter.paint(&dim, false, Some(&lit_dim), 1.25).unwrap();
-        // Before the text, halfway down the line.
-        let [left, top, _, bottom] = lit.bounds();
-        let sample = (((top + bottom) / 2 * layout.width + left + 1) * 4) as usize;
+        // Sample the hover background away from ink. A glyph's left
+        // bearing can put text on the first pixel even inside the padding.
+        let [left, top, right, bottom] = lit.bounds();
+        let y = (top + bottom) / 2;
+        let x = (left + 1..right - 1)
+            .find(|&x| at(x, y)[3] == 1 && faded_at(x, y)[3] == 1)
+            .expect("unpainted background between text runs");
+        let sample = ((y * layout.width + x) * 4) as usize;
         assert_eq!(
             &hover_opaque[sample..sample + 4],
             &hover_dim[sample..sample + 4]

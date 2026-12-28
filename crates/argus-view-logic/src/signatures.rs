@@ -121,6 +121,7 @@ mod tests {
 
     #[test]
     fn only_a_verified_signature_names_its_signer() {
+        crate::catalog::register();
         let contoso = Some("Contoso Ltd.");
         for state in [State::Embedded, State::Catalog, State::Package] {
             let signed = signature(state, contoso);

@@ -308,10 +308,12 @@ fn window_placement_survives_hiding_and_reopening() {
     use crate::window_state;
     use argus_app::preferences::{WindowPlacement, save_window, window};
 
-    let file = std::env::temp_dir().join(format!(
-        "argus-window-placement-{}.json",
-        std::process::id()
-    ));
+    // A save renames the file into place, which other programs' use of the
+    // shared %TEMP% can refuse: the file has a folder of its own.
+    let folder =
+        std::env::temp_dir().join(format!("argus-window-placement-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let file = folder.join("preferences.json");
     let rect = [90, 80, 890, 680];
     save_window(
         &file,
@@ -374,5 +376,5 @@ fn window_placement_survives_hiding_and_reopening() {
             );
         });
     }
-    std::fs::remove_file(file).unwrap();
+    std::fs::remove_dir_all(folder).unwrap();
 }

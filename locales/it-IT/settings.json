@@ -215,9 +215,10 @@
     },
     "outdated": "La versione del servizio {service} non corrisponde ad Argus {app}. Fare clic su «Aggiorna servizio».",
     "incompatible": "Fare clic su «Aggiorna servizio» per installare la versione corrispondente ad Argus; Argus si connetterà poi automaticamente.",
+    "devClientMismatch": "Il servizio di sviluppo non ha potuto verificare questa build. Se viene richiesto un aggiornamento dopo ogni compilazione, riavviare start.bat e aggiornare il servizio una volta nella nuova finestra.",
     "install": {
       "title": "Abilitare il servizio privilegiato?",
-      "body": "Il servizio in background si avvia con Windows e consente all'account Windows corrente, senza richiedere nuovamente l'autorizzazione:\n· di terminare, sospendere o riprendere i processi di qualsiasi utente (eccetto i processi critici di sistema) e di modificarne priorità, core CPU e modalità efficienza;\n· di avviare, arrestare ed eliminare qualsiasi servizio di Windows e di modificarne il tipo di avvio, inclusi i servizi di software di sicurezza e Windows Update;\n· di chiudere qualsiasi connessione TCP IPv4 e di visualizzare i file bloccati, il traffico di rete e le letture e scritture su disco di ogni processo;\n· di leggere i dati SMART dei dischi e i sensori del kernel, in sola lettura.\n\nAnche altri programmi in esecuzione in questo account possono richiamare il servizio, ottenendo di fatto diritti parziali di amministratore. Installarlo solo su un account personale. L'installazione richiede autorizzazioni di amministratore e può essere disinstallata in qualsiasi momento in Impostazioni.",
+      "body": "Il servizio si avvia con Windows e consente ad Argus, senza altre conferme, di:\n· di terminare, sospendere o riprendere i processi di qualsiasi utente (eccetto i processi critici di sistema) e di modificarne priorità, core CPU e modalità efficienza;\n· di avviare, arrestare ed eliminare qualsiasi servizio di Windows e di modificarne il tipo di avvio, inclusi i servizi di software di sicurezza e Windows Update;\n· di chiudere qualsiasi connessione TCP IPv4 e di visualizzare il nome utente, i file bloccati, il traffico di rete e le letture e scritture su disco di ogni processo;\n· di leggere i dati SMART dei dischi e i sensori del kernel, in sola lettura.\n\nSolo le copie verificate di Argus in questo account possono usare il servizio. Installarlo solo su un account personale. L'installazione richiede diritti di amministratore. Il servizio può essere rimosso in Impostazioni.",
       "portableWarning": "È in esecuzione la versione portatile, che non ha una voce di disinstallazione in Windows. L'installazione registra un servizio ad avvio automatico in Program Files\\Argus Privileged; prima di eliminare questo file, disinstallare il servizio o usare «Pulisci componenti di sistema» in Impostazioni. Per l'uso quotidiano si consiglia la versione installata.",
       "action": "Installa e abilita"
     },
@@ -233,6 +234,7 @@
     },
     "start": "Avvia servizio",
     "update": "Aggiorna servizio",
+    "manualUpdate": "Aggiorna manualmente",
     "ready": "Il servizio privilegiato è pronto.",
     "uninstalled": "Il servizio privilegiato è stato disinstallato.",
     "broken": {
@@ -245,7 +247,7 @@
     "deletePending": "Il servizio è stato disinstallato. Windows ne completa la rimozione alla chiusura dei programmi che lo mostrano, come la console Servizi; aggiornare lo stato per verificare. Anche il riavvio di Windows completa la rimozione.",
     "repair": {
       "title": "Riparare il servizio privilegiato?",
-      "body": "Il record di autorizzazione è mancante, quindi non è possibile verificare l'account autorizzato in precedenza. La riparazione reinstalla i file del servizio e autorizza l'account Windows corrente (anche altri programmi in questo account potranno richiamarlo; procedere solo su un account personale). L'eventuale sostituzione attiva di Gestione attività viene prima ripristinata. Richiede autorizzazioni di amministratore.",
+      "body": "Il record di autorizzazione è mancante, quindi non è possibile verificare l'account autorizzato in precedenza. La riparazione reinstalla i file del servizio e autorizza l'account Windows corrente (solo per le copie verificate di Argus). L'eventuale sostituzione attiva di Gestione attività viene prima ripristinata. Richiede autorizzazioni di amministratore.",
       "confirm": "Ripara e abilita",
       "action": "Ripara servizio"
     }
@@ -383,6 +385,8 @@
         "nicsDesc": "Velocità di ricezione e invio",
         "gpus": "Ogni GPU",
         "gpusDesc": "Utilizzo, memoria GPU dedicata, potenza",
+        "npus": "NPU",
+        "npusDesc": "Utilizzo della NPU per dispositivo e processo",
         "batteryDetail": "Dettagli batteria",
         "batteryDetailDesc": "Tensione e temperatura",
         "processDisk": "Processi: disco",
@@ -586,8 +590,10 @@
     "route": {
       "label": "Origine di download",
       "desc": "I proxy GitHub sono gestiti da terze parti e possono vedere l'indirizzo IP di questo PC e i file scaricati. I programmi di installazione devono comunque superare i controlli di firma e versione.",
+      "mirrorOnly": "Scarica gli aggiornamenti solo dal mirror ufficiale di Argus. Se non è disponibile, riprova più tardi o cambia origine.",
       "auto": "Automatica (GitHub, mirror ufficiale, poi proxy)",
       "direct": "Solo GitHub",
+      "official": "Solo mirror ufficiale",
       "proxy": "Solo proxy GitHub"
     },
     "proxy": {
@@ -601,10 +607,6 @@
       "desc": "Prefisso aggiunto prima degli URL di GitHub. Deve usare https, ad es. https://example.com/.",
       "label": "URL proxy personalizzato",
       "save": "Salva"
-    },
-    "star": {
-      "title": "Promemoria stella",
-      "desc": "Mostra una scheda nell'angolo in basso a destra della finestra una volta al giorno, invitando a lasciare una stella su GitHub."
     },
     "notify": {
       "title": "Notifica quando è disponibile un aggiornamento",
@@ -932,6 +934,10 @@
   "plugins": {
     "title": "Plugin di lingua",
     "desc": "Traduzioni dell'interfaccia di terze parti, non verificate da Argus. Un plugin sostituisce solo il testo dell'interfaccia e non può eseguire nulla. I messaggi importanti, come quelli per concedere autorizzazioni o eliminare dati, mostrano sempre il testo di Argus.",
+    "browse": "Sfoglia i plugin della community",
+    "browseHint": "Trova e condividi plugin di lingua nella categoria Language Plugins su GitHub.",
+    "guide": "Guida ai plugin di lingua",
+    "guideHint": "Visita il sito di Argus per scoprire come trovare, aggiungere e condividere i plugin di lingua.",
     "add": "Aggiungi…",
     "template": "Esporta modello…",
     "follow": "Anteprima in tempo reale…",

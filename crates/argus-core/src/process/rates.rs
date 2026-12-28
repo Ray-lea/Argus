@@ -241,6 +241,7 @@ struct Package {
     app_id: Option<Arc<str>>,
     /// The app's name if this process is the app's own executable.
     own_name: Option<Arc<str>>,
+    own_artwork: Option<Arc<crate::artwork::Artwork>>,
     /// Cached count of Start-listed apps in the package's `AppxManifest.xml`.
     package_apps: Option<u16>,
     /// While the app's name is pending, the process shows its executable's
@@ -280,6 +281,7 @@ pub struct ProcessTracker {
     /// `SignatureStore::told` as of the last sample.
     signatures_told: u64,
     facts: Option<facts::Reader>,
+    users: Option<super::users::Reader>,
     work_units: WorkUnitTracker,
     last_instant: Option<Instant>,
     last_aligned: bool,
@@ -315,6 +317,7 @@ impl ProcessTracker {
             signatures: None,
             signatures_told: 0,
             facts: facts::Reader::new(),
+            users: None,
             work_units: WorkUnitTracker::new(),
             last_instant: None,
             last_aligned: false,
@@ -338,6 +341,19 @@ impl ProcessTracker {
     /// pane show (`ProcessRow::extra`), from the next sample on.
     pub fn set_extra_counters(&mut self, rows: ExtraCounters) {
         self.extra = rows;
+    }
+
+    pub(crate) fn set_user_names(&mut self, enabled: bool, fallback: Option<super::users::Lookup>) {
+        if !enabled {
+            self.users = None;
+        } else if self.users.is_none() {
+            let keys = self
+                .tracked
+                .iter()
+                .map(|(&(pid, _), p)| (pid, p.session))
+                .collect();
+            self.users = super::users::Reader::new(fallback, keys);
+        }
     }
 
     /// Where the signatures of the files processes run come from; without a
@@ -492,6 +508,9 @@ impl ProcessTracker {
         self.kernel_shares.clear();
         self.webviews.clear();
         let core_map = super::cores::core_map();
+        if let Some(users) = &mut self.users {
+            users.poll(observed.started);
+        }
 
         for ProcessEntry { info: p, threads } in ProcessIter::new(buf) {
             let pid = p.unique_process_id.0 as usize as u32;
@@ -560,6 +579,7 @@ impl ProcessTracker {
                                 identity,
                                 app: None,
                                 own_name: None,
+                                own_artwork: None,
                                 package_apps,
                                 since: now,
                             })
@@ -670,6 +690,7 @@ impl ProcessTracker {
                         app: None,
                         app_id: None,
                         own_name: None,
+                        own_artwork: None,
                         package_apps,
                         since: now,
                     }));
@@ -698,10 +719,11 @@ impl ProcessTracker {
                 entry.fact_reads += 1;
                 entry.fact_pending = true;
             }
-            if entry.meta.is_none()
+            if entry.meta.as_ref().is_none_or(|m| m.needs_refresh(now))
                 && let Some(path) = &entry.path
+                && let Some(meta) = self.meta.get_or_request(path)
             {
-                entry.meta = self.meta.get_or_request(path);
+                entry.meta = Some(meta);
             }
             if entry.signature.is_none()
                 && (signatures_told || !entry.signature_asked)
@@ -711,13 +733,18 @@ impl ProcessTracker {
                 entry.signature_asked = true;
             }
             if let Some(package) = entry.package.as_mut()
-                && package.app.is_none()
+                && package
+                    .app
+                    .as_ref()
+                    .is_none_or(|a| a.retry_at.is_some_and(|t| now >= t))
             {
                 if package.package_apps.is_none() {
                     package.package_apps = self.meta.cached_package_apps(&package.full_name);
                 }
                 if let Some(app) = self.meta.app_or_request(&package.identity) {
-                    package.own_name = app.name_for(entry.path.as_deref());
+                    let own = app.for_executable(entry.path.as_deref());
+                    package.own_name = own.and_then(|a| a.name.clone());
+                    package.own_artwork = own.and_then(|a| a.artwork.clone());
                     if app.name.is_none() {
                         package.app_id = None;
                     }
@@ -764,6 +791,10 @@ impl ProcessTracker {
                 ppid: p.inherited_from_unique_process_id.0 as usize as u32,
                 create_time: key.1.to_birth_ms(),
                 name: entry.name.clone(),
+                user_name: self
+                    .users
+                    .as_mut()
+                    .and_then(|users| users.name(pid, p.session_id, entry.first_seen)),
                 path: entry.path.clone(),
                 description: match entry.package.as_deref() {
                     Some(p)
@@ -784,6 +815,11 @@ impl ProcessTracker {
                 signature: entry.signature.clone(),
                 facts: entry.facts.clone(),
                 icon: meta.and_then(|m| m.icon),
+                artwork: entry
+                    .package
+                    .as_ref()
+                    .and_then(|p| p.own_artwork.clone())
+                    .or_else(|| meta.and_then(|m| m.artwork.clone())),
                 web_view: None,
                 subprocess: None,
                 cpu,
@@ -801,6 +837,7 @@ impl ProcessTracker {
                 gpu: 0.0,
                 gpu_engine: None,
                 gpu_engines: Vec::new(),
+                npu: None,
                 gpu_dedicated: None,
                 gpu_shared: None,
                 net_sent: 0,
@@ -849,6 +886,9 @@ impl ProcessTracker {
             };
             super::disk::fill(&mut row, disk, disk_rates);
             rows.push(row);
+        }
+        if let Some(users) = &mut self.users {
+            users.refresh(self.background, rows.iter().map(|p| (p.pid, p.session_id)));
         }
         // A retained handle keeps the old instance queryable after exit and PID
         // reuse. Include its last interval before releasing the handle. Never

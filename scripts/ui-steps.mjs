@@ -4,14 +4,14 @@
 //
 //   node scripts/ui-steps.mjs [NAME…] [--release | --executable PATH] [--probe PATH]
 //     [--language TAG] [--theme dark|light] [--skip-recordings] [--parity-tolerance N]
-//     [--no-audit] [--audit-report-only] [--list]
+//     [--no-audit] [--audit-report-only] [--shard K/N] [--list]
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import assert from "node:assert/strict";
 import { parityDifferences } from "./lib/capture-pixels.mjs";
 import { formatStaleAllowFailure, loadAllowlist, scanLogFile, staleGlobalAllowEntries } from "./lib/ui-audit.mjs";
-import { aboutOf, parseSteps, runOptions, runSeconds, verdict } from "./lib/ui-shots.mjs";
+import { aboutOf, expectedSeconds, parseShard, parseSteps, runOptions, runSeconds, shard, verdict } from "./lib/ui-shots.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 process.chdir(root);
@@ -22,6 +22,7 @@ const passed = [];
 const names = [];
 let language = "zh-CN";
 let parityTolerance = 0;
+let part = null;
 for (let i = 0; i < argv.length; i++) {
   if (FLAGS.includes(argv[i])) passed.push(argv[i]);
   else if (PASSED.includes(argv[i])) {
@@ -30,6 +31,7 @@ for (let i = 0; i < argv.length; i++) {
     if (flagName === "--language" && value) language = value;
     passed.push(flagName, value);
   } else if (argv[i] === "--parity-tolerance") parityTolerance = Number(argv[++i]);
+  else if (argv[i] === "--shard") part = parseShard(argv[++i]);
   else if (argv[i] !== "--list" && argv[i] !== "--skip-recordings") names.push(argv[i]);
 }
 assert(Number.isInteger(parityTolerance) && parityTolerance >= 0 && parityTolerance < 255, "--parity-tolerance is a whole channel difference");
@@ -37,14 +39,27 @@ const skipRecordings = argv.includes("--skip-recordings");
 const directory = "tools/window-probe/steps";
 const all = readdirSync(directory).filter((name) => name.endsWith(".json")).map((name) => name.slice(0, -5)).sort();
 for (const name of names) assert(all.includes(name), `${name}: no such step file in ${directory}`);
-const chosen = names.length ? names : all;
+const readPlan = (name) => JSON.parse(readFileSync(`${directory}/${name}.json`, "utf8"));
+const stepsOf = (plan) => parseSteps(Array.isArray(plan) ? plan : plan.steps);
+
+/** What a step file adds to a part of the run: nothing when it is skipped, both runs when it has a parity run. */
+function share(name) {
+  const plan = readPlan(name);
+  const steps = stepsOf(plan);
+  if (skipRecordings && steps.some((step) => step.record)) return 0;
+  return expectedSeconds(steps) * (Object.keys(runOptions(plan).parity).length ? 2 : 1);
+}
+const selected = names.length ? names : all;
+const chosen = part ? shard(Object.fromEntries(selected.map((name) => [name, share(name)])), ...part) : selected;
+// Only a run of every file can tell which allowlist entries under `*` are stale.
+const complete = names.length === 0 && !part;
 const known = JSON.parse(readFileSync("tools/window-probe/known-failures.json", "utf8"));
 for (const name of Object.keys(known)) assert(all.includes(name), `known-failures.json: ${name} is not a step file`);
 const allowlist = loadAllowlist("tools/window-probe/audit-allow.json", { stepFiles: all });
 
 if (argv.includes("--list")) {
   for (const name of chosen) {
-    const about = aboutOf(JSON.parse(readFileSync(`${directory}/${name}.json`, "utf8")));
+    const about = aboutOf(readPlan(name));
     console.log(`${name}${known[name] ? `  (known failure: ${known[name]})` : ""}\n    ${about || "(no description)"}`);
   }
   process.exit(0);
@@ -114,8 +129,8 @@ const outcomes = [];
 const collectedReports = [];
 for (const name of chosen) {
   const file = `${directory}/${name}.json`;
-  const plan = JSON.parse(readFileSync(file, "utf8"));
-  const steps = parseSteps(Array.isArray(plan) ? plan : plan.steps);
+  const plan = readPlan(name);
+  const steps = stepsOf(plan);
   if (skipRecordings && steps.some((step) => step.record)) {
     outcomes.push({ name, result: "skipped", unexpected: false, reason: "records frames" });
     console.log(`${"skipped".padEnd(14)} ${name} (records frames)`);
@@ -162,13 +177,13 @@ const totals = collectedReports.reduce(
   }),
   { errors: 0, allowed: 0, notes: 0, stale: 0 },
 );
-const staleGlobal = names.length === 0 ? staleGlobalAllowEntries(allowlist, collectedReports, { language }) : [];
+const staleGlobal = complete ? staleGlobalAllowEntries(allowlist, collectedReports, { language }) : [];
 
 const output = resolve("target/native-validation/steps");
 mkdirSync(output, { recursive: true });
 writeFileSync(
   resolve(output, "summary.json"),
-  JSON.stringify({ arguments: argv, outcomes, findings: totals, ...(names.length === 0 ? { stale: staleGlobal } : {}) }, null, 2),
+  JSON.stringify({ arguments: argv, ...(part ? { shard: part.join("/") } : {}), outcomes, findings: totals, ...(complete ? { stale: staleGlobal } : {}) }, null, 2),
 );
 const count = (result) => outcomes.filter((outcome) => outcome.result === result).length;
 console.log(`${outcomes.length} step files: ${count("passed")} passed, ${count("failed")} failed, ${count("known failure")} known failures, ${count("fixed")} listed as failing but passed${count("skipped") ? `, ${count("skipped")} skipped` : ""}`);
@@ -178,9 +193,14 @@ for (const outcome of withFindings) {
   console.log(`findings       ${outcome.name}: ${f.errors} errors, ${f.allowed} allowed, ${f.notes} notes`);
 }
 console.log(`findings total: ${totals.errors} errors, ${totals.allowed} allowed, ${totals.notes} notes (${withFindings.length}/${collectedReports.length} files)`);
-if (names.length === 0) {
+if (complete) {
   console.log(`global allowlist (*): ${(allowlist["*"] ?? []).length} entries, ${staleGlobal.length} stale`);
   for (const entry of staleGlobal) console.error(formatStaleAllowFailure(entry));
+}
+// No part sees every file, so nothing says when such an entry is out of date.
+if (part && allowlist["*"]?.length) {
+  const text = "audit-allow.json has entries under *, which a run in parts does not judge: run node scripts/ui-steps.mjs without a name or --shard to find those out of date";
+  console.log(process.env.GITHUB_ACTIONS ? `::warning::${text}` : text);
 }
 if (existsSync(resolve(output, "summary.json"))) console.log(`summary: ${resolve(output, "summary.json")}`);
 process.exit(outcomes.some((outcome) => outcome.unexpected) || staleGlobal.length > 0 ? 1 : 0);
