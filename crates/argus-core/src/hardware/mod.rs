@@ -45,6 +45,8 @@ pub use board::board_identity;
 pub use cpu::cpu_info;
 pub use cpu::{CpuInfo, CpuThread, L3Cache};
 pub use disk::{DiskInfo, DiskStats};
+#[cfg(windows)]
+pub use disk::{POOL_HELPER_ARG, print_storage_pools};
 pub use gpu::{DirectXInfo, GpuInfo, GpuStats, GpuUtilSource};
 pub use gpu_details::{GpuDetails, GpuPolicy, GpuSlowdown};
 pub use kernel_sensors::{

@@ -20,7 +20,10 @@
       "custom": "自定义（拖动调整）"
     },
     "resetOrder": "恢复默认顺序",
-    "restore": "恢复默认显示"
+    "restore": "恢复默认显示",
+    "pool": {
+      "count": "{count} 块硬盘"
+    }
   },
   "cpu": {
     "coreKind": {

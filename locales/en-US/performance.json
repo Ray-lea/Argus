@@ -26,7 +26,10 @@
       "custom": "Custom (drag to arrange)"
     },
     "resetOrder": "Restore default order",
-    "restore": "Restore default view"
+    "restore": "Restore default view",
+    "pool": {
+      "count": "{count} drives"
+    }
   },
   "cpu": {
     "coreKind": {

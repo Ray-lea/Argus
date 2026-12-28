@@ -28,7 +28,10 @@
       "custom": "Personnalisé (glisser pour réorganiser)"
     },
     "resetOrder": "Rétablir l’ordre par défaut",
-    "restore": "Rétablir l’affichage par défaut"
+    "restore": "Rétablir l’affichage par défaut",
+    "pool": {
+      "count": "{count} lecteurs"
+    }
   },
   "cpu": {
     "coreKind": {

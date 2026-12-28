@@ -26,7 +26,10 @@
       "custom": "Benutzerdefiniert (per Ziehen anordnen)"
     },
     "resetOrder": "Standardreihenfolge wiederherstellen",
-    "restore": "Standardansicht wiederherstellen"
+    "restore": "Standardansicht wiederherstellen",
+    "pool": {
+      "count": "{count} Laufwerke"
+    }
   },
   "cpu": {
     "coreKind": {

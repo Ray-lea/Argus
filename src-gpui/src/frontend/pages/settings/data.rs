@@ -120,6 +120,58 @@ impl Desktop {
             "settings.data.byteUnit.desc",
             vec![byte_units],
         ));
+        let display = self.disk_display();
+        let displays = self.segments(
+            "setting-diskDisplay",
+            super::super::performance::rail::DiskDisplay::ALL
+                .iter()
+                .map(|choice| {
+                    (
+                        label(&format!("settings.data.diskDisplay.{}", choice.key())),
+                        None,
+                        FrontendAction::Preference(
+                            super::super::performance::rail::DISK_DISPLAY.into(),
+                            json!(choice.key()),
+                        ),
+                        *choice == display,
+                    )
+                })
+                .collect(),
+            cx,
+        );
+        cards.push(self.setting_text(
+            "diskDisplay",
+            "DiskIcon",
+            "settings.data.diskDisplay.title",
+            "settings.data.diskDisplay.desc",
+            vec![displays],
+        ));
+        let pools = self.pool_display();
+        let pool_displays = self.segments(
+            "setting-poolDisplay",
+            super::super::performance::rail::PoolDisplay::ALL
+                .iter()
+                .map(|choice| {
+                    (
+                        label(&format!("settings.data.poolDisplay.{}", choice.key())),
+                        None,
+                        FrontendAction::Preference(
+                            super::super::performance::rail::POOL_DISPLAY.into(),
+                            json!(choice.key()),
+                        ),
+                        *choice == pools,
+                    )
+                })
+                .collect(),
+            cx,
+        );
+        cards.push(self.setting_text(
+            "poolDisplay",
+            "StorageIcon",
+            "settings.data.poolDisplay.title",
+            "settings.data.poolDisplay.desc",
+            vec![pool_displays],
+        ));
         let unit = self.prefs.get::<String>("netUnit", "bytes".into());
         let units = self.segments(
             "setting-netUnit",

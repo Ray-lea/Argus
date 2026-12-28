@@ -363,15 +363,23 @@ impl DiskWorkerOps for NativeDiskOps {
         );
         if self.capacity.due()
             && let Some(handle) = &disk.handle
-            && let Ok(result) = handle.read(|raw, _| {
-                Ok(self
-                    .capacity
-                    .query(super::ops::power_state(raw), || super::ops::geometry(raw)))
+            && let Ok((capacity, pool)) = handle.read(|raw, _| {
+                let awake = super::ops::power_state(raw);
+                let capacity = self.capacity.query(awake, || super::ops::geometry(raw));
+                // A disk that was asleep at discovery was not asked for its
+                // layout then: catch its pool membership now.
+                let pool = awake
+                    .unwrap_or(true)
+                    .then(|| super::ops::storage_pool_member(raw));
+                Ok((capacity, pool))
             })
         {
-            output.capacity = result;
-            if let Some(Ok(size)) = result {
+            output.capacity = capacity;
+            if let Some(Ok(size)) = capacity {
                 std::sync::Arc::make_mut(&mut disk.info).size = size;
+            }
+            if let Some(pool) = pool {
+                std::sync::Arc::make_mut(&mut disk.info).storage_pool = pool;
             }
         }
         output

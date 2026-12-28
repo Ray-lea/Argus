@@ -470,6 +470,18 @@
       "desktop": "O monitor da área de trabalho está ativado: este intervalo não se aplica e a amostragem ocorre a cada {seconds} s.",
       "taskbar": "O monitor da barra de tarefas está ativado: este intervalo não se aplica e a amostragem ocorre a cada {seconds} s.",
       "both": "Os monitores da área de trabalho e da barra de tarefas estão ativados: este intervalo não se aplica e a amostragem ocorre a cada {seconds} s."
+    },
+    "diskDisplay": {
+      "title": "Exibição dos discos",
+      "desc": "Como os discos aparecem na lista de dispositivos da página de desempenho. Por disco físico, clicar em um disco de espaço de armazenamento expande ou recolhe as unidades membros do pool dele; por letra da unidade, cada letra da unidade (volume) ocupa uma linha própria.",
+      "physical": "Por disco físico",
+      "letter": "Por letra da unidade"
+    },
+    "poolDisplay": {
+      "title": "Exibição dos pools de armazenamento",
+      "desc": "Como as unidades membros dos pools de armazenamento aparecem na lista de dispositivos da página de desempenho. Recolhido, cada membro fica sob o disco de espaço de armazenamento ao qual pertence e é expandido ao clicar; expandido é o estilo original, com cada unidade em sua própria linha.",
+      "folded": "Recolhido",
+      "expanded": "Expandido"
     }
   },
   "rules": {

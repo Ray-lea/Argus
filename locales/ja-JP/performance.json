@@ -24,7 +24,10 @@
       "custom": "カスタム（ドラッグで並べ替え）"
     },
     "resetOrder": "既定の順序に戻す",
-    "restore": "既定の表示に戻す"
+    "restore": "既定の表示に戻す",
+    "pool": {
+      "count": "{count} 台のドライブ"
+    }
   },
   "cpu": {
     "coreKind": {

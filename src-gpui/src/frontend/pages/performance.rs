@@ -201,7 +201,7 @@ impl Desktop {
     /// `inspectLayout`).
     pub(in crate::frontend) fn performance_test_state(&self) -> Value {
         let devices = self.listed_devices();
-        let shown = self.shown_devices(&devices);
+        let shown = self.visible_devices(&devices);
         let selected = rail_view::selected_device(&devices, &shown, &self.perf.device);
         let mut hidden = self.hidden_devices().into_iter().collect::<Vec<_>>();
         hidden.sort();
@@ -229,6 +229,9 @@ impl Desktop {
             "hidden": hidden,
             "named": named,
             "diskOrder": self.disk_order().key(),
+            "diskDisplay": self.disk_display().key(),
+            "poolDisplay": self.pool_display().key(),
+            "expandedPools": self.expanded_pools(),
             "arranged": self.prefs.get::<Vec<String>>(rail::ORDER, Vec::new()),
             "selected": devices.get(selected).map(|device| device.id.as_str()),
             "kernelTime": self.prefs.get(KERNEL_TIME, true),
@@ -877,7 +880,12 @@ mod tests {
                 },
                 ..Default::default()
             };
-            available_devices(Some(&snapshot), Palette::default())
+            let listed = available_devices(
+                Some(&snapshot),
+                Palette::default(),
+                super::rail::DiskDisplay::Physical,
+            );
+            listed
         };
         let listed = list(vec![adapter("a"), adapter("b")]);
         let npus: Vec<_> = listed.iter().filter(|d| d.kind == "npu").collect();

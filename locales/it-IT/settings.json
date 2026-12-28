@@ -470,6 +470,18 @@
       "desktop": "Il monitor del desktop è attivo: questo intervallo non si applica e il campionamento avviene ogni {seconds} s.",
       "taskbar": "Il monitor sulla barra delle applicazioni è attivo: questo intervallo non si applica e il campionamento avviene ogni {seconds} s.",
       "both": "I monitor del desktop e della barra delle applicazioni sono attivi: questo intervallo non si applica e il campionamento avviene ogni {seconds} s."
+    },
+    "diskDisplay": {
+      "title": "Visualizzazione dischi",
+      "desc": "Come vengono mostrati i dischi nell'elenco dispositivi della pagina Prestazioni. Per disco fisico, facendo clic su un disco di Spazi di archiviazione si espandono o comprimono i dischi membri del relativo pool; per lettera di unità, ogni lettera di unità (volume) occupa una riga.",
+      "physical": "Per disco fisico",
+      "letter": "Per lettera di unità"
+    },
+    "poolDisplay": {
+      "title": "Visualizzazione pool di archiviazione",
+      "desc": "Come vengono mostrati i dischi membri dei pool di archiviazione nell'elenco dispositivi della pagina Prestazioni. Compresso, ogni membro resta sotto il disco di Spazi di archiviazione a cui appartiene e si espande con un clic; espanso è lo stile originale, con ogni disco su una riga propria.",
+      "folded": "Compresso",
+      "expanded": "Espanso"
     }
   },
   "rules": {

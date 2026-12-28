@@ -466,6 +466,18 @@
       "desktop": "Masaüstü izleyicisi açık: bu aralık uygulanmaz ve örnekleme her {seconds} sn'de bir yapılır.",
       "taskbar": "Görev çubuğu izleyicisi açık: bu aralık uygulanmaz ve örnekleme her {seconds} sn'de bir yapılır.",
       "both": "Masaüstü ve görev çubuğu izleyicileri açık: bu aralık uygulanmaz ve örnekleme her {seconds} sn'de bir yapılır."
+    },
+    "diskDisplay": {
+      "title": "Disk görünümü",
+      "desc": "Disklerin performans sayfasındaki aygıt listesinde nasıl görüneceği. Fiziksel diske göre, bir depolama alanı diskine tıklandığında havuzunun üye diskleri genişletilir veya daraltılır; sürücü harfine göre ise her sürücü harfi (birim) kendi satırını alır.",
+      "physical": "Fiziksel diske göre",
+      "letter": "Sürücü harfine göre"
+    },
+    "poolDisplay": {
+      "title": "Depolama havuzu görünümü",
+      "desc": "Depolama havuzu üye disklerinin performans sayfasındaki aygıt listesinde nasıl görüneceği. Daraltılmış görünümde üyeler ait oldukları depolama alanı diskinin altında durur ve tıklandığında açılır; genişletilmiş görünüm özgün stildir ve her disk kendi satırında yer alır.",
+      "folded": "Daraltılmış",
+      "expanded": "Genişletilmiş"
     }
   },
   "rules": {

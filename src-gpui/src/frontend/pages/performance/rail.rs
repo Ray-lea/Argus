@@ -23,6 +23,17 @@ pub(in crate::frontend) const ORDER: &str = "perfDeviceOrder";
 /// How the disks are ordered among themselves (`DiskOrder`); set from the
 /// menu as a preference of the same name.
 pub(in crate::frontend) const DISK_ORDER: &str = "perfDiskOrder";
+/// How the disks are listed (`DiskDisplay`): as physical disks, or one row
+/// per drive letter. Chosen in Settings, as a preference of the same name.
+pub(in crate::frontend) const DISK_DISPLAY: &str = "diskDisplay";
+/// The storage pools whose member disks are unfolded, by pool id (empty
+/// until the user opens one: the members are folded by default).
+pub(in crate::frontend) const EXPANDED_POOLS: &str = "perfExpandedPools";
+/// How storage pool member disks are listed in the physical disk display
+/// (`PoolDisplay`): folded under the storage space that owns them, or
+/// every disk on its own row as before. Chosen in Settings, as a preference
+/// of the same name.
+pub(in crate::frontend) const POOL_DISPLAY: &str = "poolDisplay";
 /// Puts every device back in the collector's order.
 pub(in crate::frontend) const RESET_ORDER: &str = "perfDeviceOrderReset";
 
@@ -60,6 +71,66 @@ impl DiskOrder {
             Self::Number => "number",
             Self::Letter => "letter",
             Self::Custom => "custom",
+        }
+    }
+}
+
+/// How the disks are listed in the device list.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(in crate::frontend) enum DiskDisplay {
+    /// Every physical disk; a Storage Spaces disk can unfold the member
+    /// drives of its pool below itself.
+    #[default]
+    Physical,
+    /// One row per drive letter, showing the disk that carries the volume.
+    Letter,
+}
+
+impl DiskDisplay {
+    pub(in crate::frontend) const ALL: [Self; 2] = [Self::Physical, Self::Letter];
+
+    pub(in crate::frontend) fn parse(value: &str) -> Self {
+        match value {
+            "letter" => Self::Letter,
+            _ => Self::Physical,
+        }
+    }
+
+    pub(in crate::frontend) fn key(self) -> &'static str {
+        match self {
+            Self::Physical => "physical",
+            Self::Letter => "letter",
+        }
+    }
+}
+
+/// How the member disks of storage pools are listed in the physical disk
+/// display.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(in crate::frontend) enum PoolDisplay {
+    /// Members are folded under the storage space that owns them and
+    /// unfold when it is clicked (the default).
+    #[default]
+    Folded,
+    /// Every disk is listed on its own row, as before storage pools were
+    /// grouped: no folding, no indentation.
+    Expanded,
+}
+
+impl PoolDisplay {
+    pub(in crate::frontend) const ALL: [Self; 2] = [Self::Folded, Self::Expanded];
+
+    pub(in crate::frontend) fn parse(value: &str) -> Self {
+        match value {
+            "expanded" => Self::Expanded,
+            _ => Self::Folded,
+        }
+    }
+
+    pub(in crate::frontend) fn key(self) -> &'static str {
+        match self {
+            Self::Folded => "folded",
+            Self::Expanded => "expanded",
         }
     }
 }
@@ -370,9 +441,46 @@ pub(super) struct RailMotion {
     /// Each row's height and presence as last drawn, by id: where the rows
     /// are in another order (`tops`).
     sizes: HashMap<String, (Pixels, f32)>,
+    /// Rows that move as one block: a group's header id and the member ids
+    /// that follow it.
+    blocks: HashMap<String, Vec<String>>,
 }
 
 impl RailMotion {
+    /// Sets the row groups that move together: each header's id and the ids
+    /// of its members, in order. A member is passed over when another row is
+    /// dragged across the group, and always stays right after its header.
+    pub(super) fn set_blocks(&mut self, blocks: HashMap<String, Vec<String>>) {
+        self.blocks = blocks;
+    }
+
+    fn follower(&self, id: &str) -> bool {
+        self.blocks
+            .values()
+            .any(|members| members.iter().any(|member| member == id))
+    }
+
+    /// `order` with each group's members directly after its header, in the
+    /// group's order.
+    fn keep_blocks(&self, mut order: Vec<String>) -> Vec<String> {
+        for (header, members) in &self.blocks {
+            let present = members
+                .iter()
+                .filter(|member| order.contains(member))
+                .cloned()
+                .collect::<Vec<_>>();
+            if present.is_empty() {
+                continue;
+            }
+            order.retain(|id| !present.contains(id));
+            if let Some(at) = order.iter().position(|id| id == header) {
+                for (offset, member) in present.into_iter().enumerate() {
+                    order.insert(at + 1 + offset, member);
+                }
+            }
+        }
+        order
+    }
     /// Where each row is laid out in `order` (ids, top to bottom), `gap`
     /// apart, at the heights and presences last drawn: its top and height.
     pub(super) fn tops(&self, order: &[String], gap: Pixels) -> HashMap<String, (f32, f32)> {
@@ -484,12 +592,15 @@ impl RailMotion {
             let height = tops.get(&id).map_or(0., |(_, height)| *height);
             let middles = tops
                 .iter()
-                .filter(|(other, (_, height))| **other != id && *height > 0.)
+                .filter(|(other, (_, height))| {
+                    **other != id && *height > 0. && !self.follower(other)
+                })
                 .map(|(other, (top, height))| (other.clone(), top + height / 2.))
                 .collect::<HashMap<_, _>>();
             let Some(order) = reordered(&drag.order, &id, drag.at() + height / 2., &middles) else {
                 return;
             };
+            let order = self.keep_blocks(order);
             if let Some(drag) = self.drag.as_mut() {
                 drag.order = order;
             }
@@ -641,8 +752,8 @@ pub(super) fn opacity(presence: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::{
-        DiskOrder, Entry, MOVE, Place, RailMotion, arrange, keeps, layout, merged_order, opacity,
-        reordered, shown, successor, with_hidden,
+        DiskDisplay, DiskOrder, Entry, MOVE, Place, PoolDisplay, RailMotion, arrange, keeps,
+        layout, merged_order, opacity, reordered, shown, successor, with_hidden,
     };
     use gpui_kit::px;
     use std::collections::{HashMap, HashSet};
@@ -1026,6 +1137,63 @@ mod tests {
         assert_eq!(drag.order, drag.initial);
         // It glides from where it was drawn back to the top.
         assert_eq!(rail.offset("a", start), 70.);
+    }
+
+    #[test]
+    fn display_modes_round_trip_through_their_keys() {
+        assert_eq!(DiskDisplay::parse("letter"), DiskDisplay::Letter);
+        assert_eq!(DiskDisplay::parse("physical"), DiskDisplay::Physical);
+        assert_eq!(DiskDisplay::parse("unknown"), DiskDisplay::Physical);
+        for display in DiskDisplay::ALL {
+            assert_eq!(DiskDisplay::parse(display.key()), display);
+        }
+        assert_eq!(PoolDisplay::parse("expanded"), PoolDisplay::Expanded);
+        assert_eq!(PoolDisplay::parse("folded"), PoolDisplay::Folded);
+        assert_eq!(PoolDisplay::parse("unknown"), PoolDisplay::Folded);
+        for display in PoolDisplay::ALL {
+            assert_eq!(PoolDisplay::parse(display.key()), display);
+        }
+    }
+
+    #[test]
+    fn a_group_moves_as_one_block_when_dragged_or_passed() {
+        let start = Instant::now();
+        let gap = px(4.);
+        let mut rail = RailMotion::default();
+        rail.set_blocks(HashMap::from([(
+            "pool".to_owned(),
+            vec!["m1".to_owned(), "m2".to_owned()],
+        )]));
+        let ids = ["a", "pool", "m1", "m2", "b", "c"];
+        rail.arranged(
+            ids.iter().map(|id| (*id).to_owned()).collect(),
+            ids.iter()
+                .map(|id| ((*id).to_owned(), (px(58.), 1.)))
+                .collect(),
+            gap,
+            true,
+            start,
+        );
+        // Dragging the header down past b takes its members along.
+        rail.take("pool", 62., 100., 0., 0);
+        rail.follow(300., gap);
+        assert_eq!(
+            rail.drag.as_ref().unwrap().order,
+            ["a", "b", "pool", "m1", "m2", "c"]
+        );
+        // A row dragged up across the group jumps over all of it.
+        rail.release(gap, false, start, 0);
+        rail.take("b", 248., 300., 0., 0);
+        rail.follow(60., gap);
+        assert_eq!(
+            rail.drag.as_ref().unwrap().order,
+            ["a", "b", "pool", "m1", "m2", "c"]
+        );
+        rail.follow(20., gap);
+        assert_eq!(
+            rail.drag.as_ref().unwrap().order,
+            ["b", "a", "pool", "m1", "m2", "c"]
+        );
     }
 
     #[test]

@@ -28,7 +28,10 @@
       "custom": "Personalizada (arraste para organizar)"
     },
     "resetOrder": "Restaurar ordem padrão",
-    "restore": "Restaurar exibição padrão"
+    "restore": "Restaurar exibição padrão",
+    "pool": {
+      "count": "{count} unidades"
+    }
   },
   "cpu": {
     "coreKind": {

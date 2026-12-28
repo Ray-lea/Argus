@@ -1586,8 +1586,10 @@ impl Desktop {
                 );
             }
             FrontendAction::Device(device) => {
-                // A device opened while hidden from the list returns to it.
+                // A device opened while hidden from the list returns to it,
+                // and a storage pool member opens its group.
                 self.reveal_device(&device);
+                self.expand_pool_for(&device);
                 self.perf.device = device;
                 self.prefs.set("perfDevice", &self.perf.device);
                 if self.nav.page != Page::Performance {

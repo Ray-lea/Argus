@@ -711,6 +711,13 @@ impl Desktop {
             "diskPage" => {
                 self.perf.disk_page = DevicePage::saved(value.as_str().unwrap_or_default());
             }
+            performance::rail::DISK_DISPLAY => {
+                self.set_disk_display(performance::rail::DiskDisplay::parse(
+                    value.as_str().unwrap_or_default(),
+                ));
+                cx.notify();
+                return;
+            }
             "historyPage" => {
                 let page = history::Source::named(value.as_str().unwrap_or_default());
                 self.set_history_page_and_load(page, window, cx);

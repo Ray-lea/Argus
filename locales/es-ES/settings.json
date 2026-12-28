@@ -470,6 +470,18 @@
       "desktop": "El monitor de escritorio está activado: este intervalo no se aplica y el muestreo se realiza cada {seconds} s.",
       "taskbar": "El monitor en la barra de tareas está activado: este intervalo no se aplica y el muestreo se realiza cada {seconds} s.",
       "both": "El monitor de escritorio y el de la barra de tareas están activados: este intervalo no se aplica y el muestreo se realiza cada {seconds} s."
+    },
+    "diskDisplay": {
+      "title": "Visualización de discos",
+      "desc": "Cómo aparecen los discos en la lista de dispositivos de la página de rendimiento. Por disco físico, al hacer clic en un disco de espacio de almacenamiento se expanden o contraen las unidades miembro de su grupo; por letra de unidad, cada letra de unidad (volumen) ocupa su propia fila.",
+      "physical": "Por disco físico",
+      "letter": "Por letra de unidad"
+    },
+    "poolDisplay": {
+      "title": "Visualización de grupos de almacenamiento",
+      "desc": "Cómo aparecen las unidades miembro de los grupos de almacenamiento en la lista de dispositivos de la página de rendimiento. Contraído, quedan bajo el disco de espacio de almacenamiento al que pertenecen y se despliegan al hacer clic; expandido es el estilo original, con cada unidad en su propia fila.",
+      "folded": "Contraído",
+      "expanded": "Expandido"
     }
   },
   "rules": {

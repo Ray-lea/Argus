@@ -20,7 +20,10 @@
       "custom": "사용자 지정(끌어서 정렬)"
     },
     "resetOrder": "기본 순서로 복원",
-    "restore": "기본 표시 설정으로 복원"
+    "restore": "기본 표시 설정으로 복원",
+    "pool": {
+      "count": "드라이브 {count}개"
+    }
   },
   "cpu": {
     "coreKind": {

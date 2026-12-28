@@ -466,6 +466,18 @@
       "desktop": "The desktop monitor is on: this interval does not apply, and sampling runs every {seconds} s.",
       "taskbar": "The taskbar monitor is on: this interval does not apply, and sampling runs every {seconds} s.",
       "both": "The desktop and taskbar monitors are on: this interval does not apply, and sampling runs every {seconds} s."
+    },
+    "diskDisplay": {
+      "title": "Disk display",
+      "desc": "How disks appear in the performance page's device list. By physical disk, clicking a storage space disk expands or collapses the member drives of its pool; by drive letter, each drive letter (volume) gets its own row.",
+      "physical": "By physical disk",
+      "letter": "By drive letter"
+    },
+    "poolDisplay": {
+      "title": "Storage pool display",
+      "desc": "How storage pool member drives appear in the performance page's device list. Folded keeps them under the storage space disk that owns them, unfolding when it is clicked; expanded is the original style, with every drive on its own row.",
+      "folded": "Folded",
+      "expanded": "Expanded"
     }
   },
   "rules": {

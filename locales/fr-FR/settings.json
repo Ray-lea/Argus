@@ -470,6 +470,18 @@
       "desktop": "Le moniteur de bureau est activé : cet intervalle ne s’applique pas, l’échantillonnage a lieu toutes les {seconds} s.",
       "taskbar": "Le moniteur de barre des tâches est activé : cet intervalle ne s’applique pas, l’échantillonnage a lieu toutes les {seconds} s.",
       "both": "Les moniteurs de bureau et de barre des tâches sont activés : cet intervalle ne s’applique pas, l’échantillonnage a lieu toutes les {seconds} s."
+    },
+    "diskDisplay": {
+      "title": "Affichage des disques",
+      "desc": "Mode d’affichage des disques dans la liste des périphériques de la page Performances. Par disque physique, un clic sur un disque d’espaces de stockage développe ou réduit les lecteurs membres de son pool ; par lettre de lecteur, chaque lettre de lecteur (volume) occupe sa propre ligne.",
+      "physical": "Par disque physique",
+      "letter": "Par lettre de lecteur"
+    },
+    "poolDisplay": {
+      "title": "Affichage des pools de stockage",
+      "desc": "Mode d’affichage des lecteurs membres des pools de stockage dans la liste des périphériques de la page Performances. Replié, chaque lecteur reste sous le disque d’espaces de stockage auquel il appartient et se déploie au clic ; déployé, c’est le style d’origine, avec chaque lecteur sur sa propre ligne.",
+      "folded": "Replié",
+      "expanded": "Déployé"
     }
   },
   "rules": {

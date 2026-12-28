@@ -20,7 +20,10 @@
       "custom": "自訂（拖曳調整）"
     },
     "resetOrder": "還原預設順序",
-    "restore": "還原預設顯示"
+    "restore": "還原預設顯示",
+    "pool": {
+      "count": "{count} 部硬碟"
+    }
   },
   "cpu": {
     "coreKind": {

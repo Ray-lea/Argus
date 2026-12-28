@@ -26,7 +26,10 @@
       "custom": "Özel (düzenlemek için sürükleyin)"
     },
     "resetOrder": "Varsayılan sırayı geri yükle",
-    "restore": "Varsayılan görünümü geri yükle"
+    "restore": "Varsayılan görünümü geri yükle",
+    "pool": {
+      "count": "{count} disk"
+    }
   },
   "cpu": {
     "coreKind": {

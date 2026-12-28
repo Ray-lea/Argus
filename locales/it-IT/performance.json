@@ -28,7 +28,10 @@
       "custom": "Personalizzato (trascina per ordinare)"
     },
     "resetOrder": "Ripristina ordine predefinito",
-    "restore": "Ripristina vista predefinita"
+    "restore": "Ripristina vista predefinita",
+    "pool": {
+      "count": "{count} dischi"
+    }
   },
   "cpu": {
     "coreKind": {

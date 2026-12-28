@@ -117,6 +117,9 @@ fn wrapped_height(
     height
 }
 
+/// How far a storage pool member's row is indented under its storage space.
+const MEMBER_INDENT: f32 = 16.;
+
 #[derive(Clone)]
 pub(in crate::frontend::pages::performance) struct Device {
     pub(in crate::frontend::pages::performance) id: String,
@@ -129,6 +132,15 @@ pub(in crate::frontend::pages::performance) struct Device {
     pub(in crate::frontend::pages::performance) stable: String,
     /// A disk's number and first drive letter, which the list can order disks by.
     pub(in crate::frontend::pages::performance) disk: Option<(u64, Option<String>)>,
+    /// A physical disk that is a member of a Storage Spaces pool: listed
+    /// under the storage space that owns it, folded away until opened.
+    pub(in crate::frontend::pages::performance) pool: bool,
+    /// The Storage Spaces pool this disk belongs to, shared by its members
+    /// and the virtual disk created from it.
+    pub(in crate::frontend::pages::performance) pool_id: String,
+    /// The physical disk's row id (`disk:<number>`) for a disk row or a
+    /// drive letter's row: what the two display modes share.
+    pub(in crate::frontend::pages::performance) disk_id: Option<String>,
 }
 
 impl Device {
@@ -146,6 +158,7 @@ impl Device {
 pub(in crate::frontend::pages::performance) fn available_devices(
     snapshot: Option<&argus_core::Snapshot>,
     p: Palette,
+    display: rail::DiskDisplay,
 ) -> Vec<Device> {
     let empty;
     let snapshot = match snapshot {
@@ -166,6 +179,9 @@ pub(in crate::frontend::pages::performance) fn available_devices(
             index: 0,
             stable: "cpu".into(),
             disk: None,
+            pool: false,
+            pool_id: String::new(),
+            disk_id: None,
         },
         Device {
             id: "memory".into(),
@@ -176,11 +192,14 @@ pub(in crate::frontend::pages::performance) fn available_devices(
             index: 0,
             stable: "memory".into(),
             disk: None,
+            pool: false,
+            pool_id: String::new(),
+            disk_id: None,
         },
     ];
-    for (index, disk) in hw.disks.iter().enumerate() {
+    let disk_device = |index: usize, disk: &argus_core::hardware::DiskStats| {
         let info = &disk.info;
-        out.push(Device {
+        Device {
             id: format!("disk:{}", info.index),
             title: disk_title(info),
             model: info.model.clone(),
@@ -188,8 +207,53 @@ pub(in crate::frontend::pages::performance) fn available_devices(
             kind: "disk",
             index,
             stable: rail::disk_key(info),
-            disk: Some((u64::from(info.index), info.volumes.iter().min().cloned())),
-        });
+            // Pool members are listed in their group, in the collector's
+            // order, rather than sorted among the disks that stand alone.
+            disk: (!info.storage_pool)
+                .then(|| (u64::from(info.index), info.volumes.iter().min().cloned())),
+            pool: info.storage_pool,
+            pool_id: info.pool_id.clone(),
+            disk_id: Some(format!("disk:{}", info.index)),
+        }
+    };
+    match display {
+        rail::DiskDisplay::Physical => {
+            for (index, disk) in hw.disks.iter().enumerate() {
+                out.push(disk_device(index, disk));
+            }
+        }
+        rail::DiskDisplay::Letter => {
+            let mut volumes = Vec::new();
+            for (index, disk) in hw.disks.iter().enumerate() {
+                let info = &disk.info;
+                for letter in &info.volumes {
+                    let rank = letter.as_bytes().first().copied().unwrap_or(0);
+                    let volume = volume_label(letter);
+                    volumes.push((
+                        rank,
+                        Device {
+                            id: format!("volume:{letter}"),
+                            title: letter.clone(),
+                            model: if volume.is_empty() {
+                                info.model.clone()
+                            } else {
+                                volume
+                            },
+                            color: p.io,
+                            kind: "disk",
+                            index,
+                            stable: format!("volume:{letter}"),
+                            disk: Some((u64::from(rank), Some(letter.clone()))),
+                            pool: false,
+                            pool_id: String::new(),
+                            disk_id: Some(format!("disk:{}", info.index)),
+                        },
+                    ));
+                }
+            }
+            volumes.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.id.cmp(&b.1.id)));
+            out.extend(volumes.into_iter().map(|(_, device)| device));
+        }
     }
     for (index, nic) in hw.nics.iter().enumerate() {
         let info = &nic.info;
@@ -202,6 +266,9 @@ pub(in crate::frontend::pages::performance) fn available_devices(
             index,
             stable: rail::nic_key(info),
             disk: None,
+            pool: false,
+            pool_id: String::new(),
+            disk_id: None,
         });
     }
     for (index, gpu) in hw.gpus.iter().enumerate() {
@@ -215,6 +282,9 @@ pub(in crate::frontend::pages::performance) fn available_devices(
             index,
             stable: rail::gpu_key(info),
             disk: None,
+            pool: false,
+            pool_id: String::new(),
+            disk_id: None,
         });
     }
     for (index, npu) in hw.npus.iter().enumerate() {
@@ -227,6 +297,9 @@ pub(in crate::frontend::pages::performance) fn available_devices(
             index,
             stable: rail::npu_key(npu),
             disk: None,
+            pool: false,
+            pool_id: String::new(),
+            disk_id: None,
         });
     }
     let batteries = hw.batteries.len();
@@ -245,6 +318,9 @@ pub(in crate::frontend::pages::performance) fn available_devices(
             index,
             stable: rail::battery_key(info),
             disk: None,
+            pool: false,
+            pool_id: String::new(),
+            disk_id: None,
         });
     }
     let stable = rail::distinct(
@@ -256,6 +332,58 @@ pub(in crate::frontend::pages::performance) fn available_devices(
         device.stable = stable;
     }
     out
+}
+
+/// A local volume's label (`C:` → its name), cached briefly: the rail asks
+/// for it on every frame. Empty when the volume has none or cannot be read.
+fn volume_label(letter: &str) -> String {
+    use windows::Win32::Storage::FileSystem::GetVolumeInformationW;
+    use windows::core::PCWSTR;
+    const TTL: std::time::Duration = std::time::Duration::from_secs(10);
+    thread_local! {
+        static LABELS: RefCell<HashMap<String, (String, Instant)>> = RefCell::new(HashMap::new());
+    }
+    let now = Instant::now();
+    let cached = LABELS.with(|labels| {
+        labels
+            .borrow()
+            .get(letter)
+            .filter(|(_, at)| now.saturating_duration_since(*at) < TTL)
+            .map(|(label, _)| label.clone())
+    });
+    if let Some(label) = cached {
+        return label;
+    }
+    let root = format!("{letter}\\")
+        .encode_utf16()
+        .chain([0])
+        .collect::<Vec<_>>();
+    let mut name = [0u16; 261];
+    let label = if unsafe {
+        GetVolumeInformationW(
+            PCWSTR(root.as_ptr()),
+            Some(&mut name),
+            None,
+            None,
+            None,
+            None,
+        )
+    }
+    .is_ok()
+    {
+        let end = name.iter().position(|&c| c == 0).unwrap_or(0);
+        String::from_utf16_lossy(&name[..end])
+    } else {
+        String::new()
+    };
+    LABELS.with(|labels| {
+        let mut labels = labels.borrow_mut();
+        if labels.len() >= 64 {
+            labels.clear();
+        }
+        labels.insert(letter.to_owned(), (label.clone(), now));
+    });
+    label
 }
 
 /// What the list orders `devices` by (`rail::arrange`).
@@ -270,6 +398,48 @@ fn order_entries(devices: &[Device]) -> Vec<rail::Entry<'_>> {
                 .map(|(number, letter)| (*number, letter.as_deref())),
         })
         .collect()
+}
+
+/// `devices` with each storage pool's member disks directly below the
+/// storage space that owns them, in the collector's order. Members whose
+/// pool has no virtual disk here stay where they are.
+fn grouped(devices: Vec<Device>) -> Vec<Device> {
+    let mut parents = Vec::new();
+    let mut members = Vec::new();
+    let mut rest = Vec::new();
+    for device in devices {
+        if device.pool && !device.pool_id.is_empty() {
+            members.push(device);
+        } else {
+            if !device.pool && !device.pool_id.is_empty() {
+                parents.push(device.clone());
+            }
+            rest.push(device);
+        }
+    }
+    if members.is_empty() || parents.is_empty() {
+        return rest;
+    }
+    for parent in parents {
+        let at = rest.iter().position(|device| device.id == parent.id);
+        let mut owned: Vec<Device> = members
+            .iter()
+            .filter(|device| device.pool_id == parent.pool_id)
+            .cloned()
+            .collect();
+        if owned.is_empty() {
+            continue;
+        }
+        members.retain(|device| device.pool_id != parent.pool_id);
+        owned.sort_by(|a, b| a.index.cmp(&b.index));
+        if let Some(at) = at {
+            rest.splice(at + 1..at + 1, owned);
+        } else {
+            rest.extend(owned);
+        }
+    }
+    rest.extend(members);
+    rest
 }
 
 /// The row the list marks: the chosen device while the list shows it, else
@@ -391,26 +561,124 @@ impl Desktop {
         rail::DiskOrder::parse(&self.prefs.get::<String>(rail::DISK_ORDER, String::new()))
     }
 
-    /// The devices in the order the list shows them (`rail::arrange`).
+    /// How the disks are listed: as physical disks or one row per drive letter.
+    pub(in crate::frontend) fn disk_display(&self) -> rail::DiskDisplay {
+        rail::DiskDisplay::parse(&self.prefs.get::<String>(rail::DISK_DISPLAY, String::new()))
+    }
+
+    /// How storage pool member disks are listed in the physical disk display:
+    /// folded under their storage space, or on their own rows as before.
+    pub(in crate::frontend) fn pool_display(&self) -> rail::PoolDisplay {
+        rail::PoolDisplay::parse(&self.prefs.get::<String>(rail::POOL_DISPLAY, String::new()))
+    }
+
+    /// Whether storage pools are shown folded (the default): member disks
+    /// sit under the storage space that owns them and stay hidden until it
+    /// is clicked. False in the drive letter display and in the expanded
+    /// pool display, where every disk is a row of its own.
+    pub(in crate::frontend) fn pools_folded(&self) -> bool {
+        self.disk_display() == rail::DiskDisplay::Physical
+            && self.pool_display() == rail::PoolDisplay::Folded
+    }
+
+    /// The storage pools whose member disks are unfolded.
+    pub(super) fn expanded_pools(&self) -> HashSet<String> {
+        self.prefs
+            .get::<Vec<String>>(rail::EXPANDED_POOLS, Vec::new())
+            .into_iter()
+            .collect()
+    }
+
+    /// Whether pool `id` shows its member disks.
+    fn pool_unfolded(&self, id: &str) -> bool {
+        self.expanded_pools().contains(id)
+    }
+
+    /// Folds or unfolds the member disks of pool `id`.
+    fn toggle_pool(&mut self, id: &str) {
+        let mut pools = self.expanded_pools();
+        if !pools.remove(id) {
+            pools.insert(id.to_owned());
+        }
+        self.prefs
+            .set(rail::EXPANDED_POOLS, pools.into_iter().collect::<Vec<_>>());
+    }
+
+    /// Lists the disks in `display`, keeping the chosen device on the same
+    /// disk: its row or one of its drive letters.
+    pub(in crate::frontend) fn set_disk_display(&mut self, display: rail::DiskDisplay) {
+        let previous = self.disk_display();
+        if previous == display {
+            return;
+        }
+        let old = available_devices(self.snapshot.as_deref(), self.nav.palette, previous);
+        let new = available_devices(self.snapshot.as_deref(), self.nav.palette, display);
+        if !new.iter().any(|device| device.id == self.perf.device)
+            && let Some(current) = old.iter().find(|device| device.id == self.perf.device)
+            && let Some(disk) = current.disk_id.as_deref()
+            && let Some(next) = new
+                .iter()
+                .find(|device| device.disk_id.as_deref() == Some(disk))
+        {
+            self.perf.device = next.id.clone();
+            self.prefs.set("perfDevice", &self.perf.device);
+        }
+        self.prefs.set(rail::DISK_DISPLAY, display.key());
+    }
+
+    /// The devices in the order the list shows them (`rail::arrange`), with
+    /// each storage pool's member disks right after the storage space that
+    /// owns them while pools are folded; in the expanded pool display the
+    /// member disks keep their own places among the disks.
     pub(super) fn listed_devices(&self) -> Vec<Device> {
-        let devices = available_devices(self.snapshot.as_deref(), self.nav.palette);
+        let mut devices = available_devices(
+            self.snapshot.as_deref(),
+            self.nav.palette,
+            self.disk_display(),
+        );
+        if !self.pools_folded() && self.disk_display() == rail::DiskDisplay::Physical {
+            let disks = self
+                .snapshot
+                .as_deref()
+                .map(|snapshot| &snapshot.hardware.disks);
+            for device in &mut devices {
+                if device.pool && device.kind == "disk" && device.disk.is_none() {
+                    if let Some(info) = disks
+                        .and_then(|disks| disks.get(device.index))
+                        .map(|disk| &disk.info)
+                    {
+                        device.disk =
+                            Some((u64::from(info.index), info.volumes.iter().min().cloned()));
+                    }
+                }
+            }
+        }
         let order = rail::arrange(
             &order_entries(&devices),
             &self.prefs.get::<Vec<String>>(rail::ORDER, Vec::new()),
             self.disk_order(),
         );
         let mut slots = devices.into_iter().map(Some).collect::<Vec<_>>();
-        order
+        let listed = order
             .into_iter()
             .filter_map(|index| slots.get_mut(index)?.take())
-            .collect()
+            .collect();
+        if self.pools_folded() {
+            grouped(listed)
+        } else {
+            listed
+        }
     }
 
     /// Whether the device `id` is on this machine now, listed or hidden.
     pub(in crate::frontend) fn device_exists(&self, id: &str) -> bool {
-        available_devices(self.snapshot.as_deref(), self.nav.palette)
-            .iter()
-            .any(|device| device.id.as_str() == id)
+        available_devices(
+            self.snapshot.as_deref(),
+            self.nav.palette,
+            self.disk_display(),
+        )
+        .iter()
+        .any(|device| device.id.as_str() == id)
     }
 
     /// Rebuilds the open device picker when a sample adds or removes a
@@ -422,8 +690,9 @@ impl Desktop {
         if !self.device_picker_is_open() {
             return;
         }
+        let display = self.disk_display();
         let device_ids = |snapshot| {
-            available_devices(snapshot, self.nav.palette)
+            available_devices(snapshot, self.nav.palette, display)
                 .into_iter()
                 .map(|device| device.id)
         };
@@ -485,7 +754,11 @@ impl Desktop {
     /// keep the order chosen for them only while the drag kept it too;
     /// otherwise they stay where they were dragged.
     fn keep_device_order(&mut self, order: &[String]) {
-        let devices = available_devices(self.snapshot.as_deref(), self.nav.palette);
+        let devices = available_devices(
+            self.snapshot.as_deref(),
+            self.nav.palette,
+            self.disk_display(),
+        );
         let indices = order
             .iter()
             .filter_map(|id| devices.iter().position(|device| &device.id == id))
@@ -501,13 +774,59 @@ impl Desktop {
         self.save_device_order(&keys);
     }
 
-    /// Which of `devices` the list shows.
+    /// Which of `devices` the list shows: those not hidden. Menus and the
+    /// hiding of devices follow this, whether or not a group is folded.
     pub(super) fn shown_devices(&self, devices: &[Device]) -> Vec<bool> {
         let keys = devices
             .iter()
             .map(|device| device.stable.as_str())
             .collect::<Vec<_>>();
         rail::shown(&keys, &self.hidden_devices())
+    }
+
+    /// Which of `devices` the list draws: those not hidden, and a storage
+    /// pool's member disks only while their storage space is unfolded.
+    pub(super) fn visible_devices(&self, devices: &[Device]) -> Vec<bool> {
+        self.visible_with(devices, &self.hidden_devices())
+    }
+
+    fn visible_with(&self, devices: &[Device], hidden: &HashSet<String>) -> Vec<bool> {
+        let keys = devices
+            .iter()
+            .map(|device| device.stable.as_str())
+            .collect::<Vec<_>>();
+        let shown = rail::shown(&keys, hidden);
+        // With pools expanded (or listed by drive letter) every disk is a
+        // row of its own: only hidden devices are left out.
+        if !self.pools_folded() {
+            return shown;
+        }
+        let unfolded = self.expanded_pools();
+        // A member whose storage space is not listed stays visible: there is
+        // no row to unfold it from.
+        let orphaned = devices
+            .iter()
+            .filter(|device| device.pool && !device.pool_id.is_empty())
+            .map(|device| device.pool_id.as_str())
+            .filter(|id| {
+                !devices
+                    .iter()
+                    .any(|parent| !parent.pool && &parent.pool_id == id)
+            })
+            .collect::<HashSet<_>>();
+        devices
+            .iter()
+            .zip(&shown)
+            .map(|(device, shown)| {
+                if device.pool && !device.pool_id.is_empty() {
+                    *shown
+                        && (unfolded.contains(&device.pool_id)
+                            || orphaned.contains(device.pool_id.as_str()))
+                } else {
+                    *shown
+                }
+            })
+            .collect()
     }
 
     /// Hides a device from the list or shows it again (`rail::HIDE`). A
@@ -524,14 +843,14 @@ impl Desktop {
             .collect::<Vec<_>>();
         let hidden = self.hidden_devices();
         if let Some(next) = rail::with_hidden(&keys, &hidden, key, hide) {
-            let selected =
-                selected_device(&devices, &rail::shown(&keys, &hidden), &self.perf.device);
-            if hide
-                && devices[selected].stable == key
-                && let Some(successor) = rail::successor(&rail::shown(&keys, &next), selected)
-            {
-                self.perf.device = devices[successor].id.clone();
-                self.prefs.set("perfDevice", &self.perf.device);
+            let visible = self.visible_devices(&devices);
+            let selected = selected_device(&devices, &visible, &self.perf.device);
+            if hide && devices[selected].stable == key {
+                let after = self.visible_with(&devices, &next);
+                if let Some(successor) = rail::successor(&after, selected) {
+                    self.perf.device = devices[successor].id.clone();
+                    self.prefs.set("perfDevice", &self.perf.device);
+                }
             }
             self.save_hidden_devices(&next);
         }
@@ -564,11 +883,34 @@ impl Desktop {
         if hidden.is_empty() {
             return;
         }
-        let devices = available_devices(self.snapshot.as_deref(), self.nav.palette);
+        let devices = available_devices(
+            self.snapshot.as_deref(),
+            self.nav.palette,
+            self.disk_display(),
+        );
         if let Some(device) = devices.iter().find(|device| device.id == id)
             && hidden.remove(&device.stable)
         {
             self.save_hidden_devices(&hidden);
+        }
+    }
+
+    /// Unfolds a storage pool when one of its member disks is opened from
+    /// elsewhere (the overview's parts, a vitals card), so its row shows.
+    pub(in crate::frontend) fn expand_pool_for(&mut self, id: &str) {
+        if !self.pools_folded() {
+            return;
+        }
+        let devices = available_devices(
+            self.snapshot.as_deref(),
+            self.nav.palette,
+            rail::DiskDisplay::Physical,
+        );
+        if let Some(member) = devices.iter().find(|device| device.id == id && device.pool)
+            && !member.pool_id.is_empty()
+            && !self.pool_unfolded(&member.pool_id)
+        {
+            self.toggle_pool(&member.pool_id);
         }
     }
 
@@ -597,7 +939,14 @@ impl Desktop {
     fn device_menu_items(&self, target: Option<&str>, picker: bool) -> Vec<MenuItem> {
         let devices = self.listed_devices();
         let shown = self.shown_devices(&devices);
-        let visible = shown.iter().filter(|shown| **shown).count();
+        // The pool's group row only folds its members: it is not a device
+        // of its own to hide or name.
+        let listed = devices
+            .iter()
+            .zip(&shown)
+            .filter(|(device, _)| device.kind != "pool")
+            .collect::<Vec<_>>();
+        let visible = listed.iter().filter(|(_, shown)| **shown).count();
         let change = |device: &Device, hide: bool, staying: bool| {
             let mut change = json!({"key": device.stable, "hidden": hide});
             if staying {
@@ -606,9 +955,8 @@ impl Desktop {
             FrontendAction::SetDeviceHidden(change)
         };
         let mut items = Vec::new();
-        if let Some((device, shown)) = devices
+        if let Some((device, shown)) = listed
             .iter()
-            .zip(&shown)
             .find(|(device, _)| Some(device.id.as_str()) == target)
         {
             items.push(
@@ -618,17 +966,16 @@ impl Desktop {
                 )
                 .icon("EyeOffIcon")
                 // The list keeps its last row.
-                .disabled(!*shown || visible <= 1),
+                .disabled(!**shown || visible <= 1),
             );
             items.push(MenuItem::separator());
         }
-        let children = devices
+        let children = listed
             .iter()
-            .zip(&shown)
             .map(|(device, shown)| {
-                MenuItem::new(device.title.clone(), change(device, *shown, true))
-                    .checked(*shown)
-                    .disabled(*shown && visible <= 1)
+                MenuItem::new(device.title.clone(), change(device, **shown, true))
+                    .checked(**shown)
+                    .disabled(**shown && visible <= 1)
                     .stay()
             })
             .collect::<Vec<_>>();
@@ -640,15 +987,16 @@ impl Desktop {
                 FrontendAction::CloseOverlay,
             )
             .icon("EyeIcon")
-            .detail(format!("{visible}/{}", devices.len()))
+            .detail(format!("{visible}/{}", listed.len()))
             .submenu(children)
             .scrollable(),
         );
         // Every device with a name, to show it under the title or leave it
         // out; all shown until turned off.
         let nameless = self.nameless_devices();
-        let named = devices
+        let named = listed
             .iter()
+            .map(|(device, _)| *device)
             .filter(|device| device.model_line().is_some())
             .collect::<Vec<_>>();
         let names = named
@@ -749,11 +1097,11 @@ impl Desktop {
     /// then the device list's own menu.
     fn device_picker_items(&self) -> Vec<MenuItem> {
         let devices = self.listed_devices();
-        let shown = self.shown_devices(&devices);
+        let visible = self.visible_devices(&devices);
         let mut items: Vec<_> = devices
             .iter()
-            .zip(&shown)
-            .filter(|(_, is_shown)| **is_shown)
+            .zip(&visible)
+            .filter(|(device, is_visible)| **is_visible && device.kind != "pool")
             .map(|(device, _)| {
                 MenuItem::new(
                     device.title.clone(),
@@ -809,10 +1157,10 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let devices = self.listed_devices();
-        let shown = self.shown_devices(&devices);
+        let visible = self.visible_devices(&devices);
         let mut controls = div().flex().items_center().gap_1().flex_shrink_0();
-        for (device, is_shown) in devices.iter().zip(&shown) {
-            if !is_shown || !matches!(device.kind, "cpu" | "memory") {
+        for (device, is_visible) in devices.iter().zip(&visible) {
+            if !is_visible || !matches!(device.kind, "cpu" | "memory") {
                 continue;
             }
             let title = device.title.clone();
@@ -835,8 +1183,8 @@ impl Desktop {
         }
         let other_devices_shown = devices
             .iter()
-            .zip(&shown)
-            .any(|(device, is_shown)| *is_shown && !matches!(device.kind, "cpu" | "memory"));
+            .zip(&visible)
+            .any(|(device, visible)| *visible && !matches!(device.kind, "cpu" | "memory" | "pool"));
         if other_devices_shown || !self.hidden_devices().is_empty() {
             controls = controls.child(self.device_picker(cx));
         }
@@ -926,6 +1274,20 @@ impl Desktop {
                 }
                 if let Some(celsius) = disk.temperature.map(f64::from) {
                     parts.push(format!("{} °C", celsius.round()));
+                }
+                if self.pools_folded()
+                    && !device.pool
+                    && !device.pool_id.is_empty()
+                    && let count = hw
+                        .disks
+                        .iter()
+                        .filter(|member| {
+                            member.info.storage_pool && member.info.pool_id == device.pool_id
+                        })
+                        .count()
+                    && count > 0
+                {
+                    parts.insert(0, tr!("performance.devices.pool.count", count = count));
                 }
                 parts.join("  ")
             }
@@ -1064,9 +1426,9 @@ impl Desktop {
                     .unwrap_or(usize::MAX)
             });
         }
-        let shown = self.shown_devices(&devices);
+        let visible = self.visible_devices(&devices);
         let nameless = self.nameless_devices();
-        let selected_index = selected_device(&devices, &shown, &self.perf.device);
+        let selected_index = selected_device(&devices, &visible, &self.perf.device);
         let selected = devices.get(selected_index).cloned();
         self.open_disk_details(selected.as_ref(), window, cx);
         let p = self.nav.palette;
@@ -1080,17 +1442,50 @@ impl Desktop {
             - ROW_PADDING
             - PREVIEW_GAP
             - PREVIEW_WIDTH);
+        let expanded_pools = self.expanded_pools();
+        let folded = self.pools_folded();
+        // A storage space and the member disks it unfolds move as one block.
+        let blocks = if folded {
+            devices
+                .iter()
+                .filter(|device| {
+                    !device.pool
+                        && !device.pool_id.is_empty()
+                        && devices
+                            .iter()
+                            .any(|member| member.pool && member.pool_id == device.pool_id)
+                })
+                .map(|parent| {
+                    let members = devices
+                        .iter()
+                        .filter(|device| device.pool && device.pool_id == parent.pool_id)
+                        .map(|device| device.id.clone())
+                        .collect::<Vec<_>>();
+                    (parent.id.clone(), members)
+                })
+                .collect::<HashMap<_, _>>()
+        } else {
+            HashMap::new()
+        };
         let presence = rail.update(cx, |rail, _| {
+            rail.set_blocks(blocks);
             rail.presence(
                 &devices
                     .iter()
-                    .zip(&shown)
-                    .map(|(device, shown)| (device.id.as_str(), *shown))
+                    .zip(&visible)
+                    .map(|(device, visible)| (device.id.as_str(), *visible))
                     .collect::<Vec<_>>(),
                 animate,
                 now,
             )
         });
+        let indent = |device: &Device| {
+            if folded && device.pool {
+                px(MEMBER_INDENT)
+            } else {
+                px(0.)
+            }
+        };
         let heights: Vec<_> = devices
             .iter()
             .zip(&presence)
@@ -1099,7 +1494,7 @@ impl Desktop {
                     row_height(
                         &device.title,
                         Self::shown_model(device, &nameless),
-                        title_width,
+                        title_width - indent(device),
                         window,
                         cx,
                     )
@@ -1255,29 +1650,38 @@ impl Desktop {
                 }),
                 anchor: Rc::new(Cell::new(Point::default())),
             });
-            let graph = {
-                let _lives = fading.as_ref().map(|live| {
-                    crate::frontend::state::ChartLivesGuard::push(&self.charts.lives, live.clone())
-                });
-                let (lines, scale) = self.device_lines(device);
-                self.chart_view(
-                    &charts::device_preview(&device.id),
-                    &lines,
-                    Some(scale),
-                    px(38.),
-                    charts::Look::default(),
-                    cx,
-                )
-            };
+            let has_pool = folded
+                && !device.pool
+                && !device.pool_id.is_empty()
+                && devices
+                    .iter()
+                    .any(|member| member.pool && member.pool_id == device.pool_id);
+            let pool_open = has_pool && expanded_pools.contains(&device.pool_id);
             let current = selected_index == index;
             let text = div()
-                .w(title_width)
+                .w(title_width - indent(device))
                 .flex_shrink_0()
                 .flex()
                 .flex_col()
                 .child(
                     div()
+                        .flex()
+                        .items_center()
+                        .gap(px(4.))
                         .font_weight(theme::LABEL_WEIGHT)
+                        .when(has_pool, |line| {
+                            line.child(
+                                icon(
+                                    if pool_open {
+                                        "ChevronDown"
+                                    } else {
+                                        "ChevronRight"
+                                    },
+                                    p.muted,
+                                )
+                                .size(px(11.)),
+                            )
+                        })
                         .child(device.title.clone()),
                 )
                 // A name too long for the row wraps (`row_height`): the end
@@ -1301,6 +1705,20 @@ impl Desktop {
                                 .join(" "),
                         ),
                 );
+            let graph = {
+                let _lives = fading.as_ref().map(|live| {
+                    crate::frontend::state::ChartLivesGuard::push(&self.charts.lives, live.clone())
+                });
+                let (lines, scale) = self.device_lines(device);
+                self.chart_view(
+                    &charts::device_preview(&device.id),
+                    &lines,
+                    Some(scale),
+                    px(38.),
+                    charts::Look::default(),
+                    cx,
+                )
+            };
             let preview = div()
                 .w(px(PREVIEW_WIDTH))
                 .h(px(40.))
@@ -1309,7 +1727,8 @@ impl Desktop {
                 .border_color(device.color.opacity(0.45))
                 .rounded(px(3.))
                 .overflow_hidden()
-                .child(div().size_full().bg(p.chart_surface).child(graph));
+                .child(div().size_full().bg(p.chart_surface).child(graph))
+                .into_any_element();
             // The dragged row rises over the list under the pointer; its
             // place stays as a tinted slot for it to drop into.
             if let Some(top) = lifted {
@@ -1319,6 +1738,7 @@ impl Desktop {
                         .left_0()
                         .top(px(top))
                         .w(px(side_width - scrollbar::SIZE))
+                        .pl(px(ROW_PADDING_LEFT) + indent(device))
                         .bg(p.raised)
                         .border_color(p.accent.opacity(0.55))
                         .cursor_grabbing()
@@ -1348,35 +1768,50 @@ impl Desktop {
                 );
                 continue;
             }
-            let row = if shown[index] {
+            let row = if visible[index] {
                 device_row(
                     Button::new(SharedString::from(format!("device-{}", device.id)))
                         .accessibility_label(device.title.clone()),
                     p,
                     height,
                 )
+                .pl(px(ROW_PADDING_LEFT) + indent(device))
                 .when(!current, |row| row.hover(move |style| style.bg(p.hover)))
                 .on_click(cx.listener({
                     let id = device.id.clone();
+                    let pool = has_pool.then(|| device.pool_id.clone());
                     move |this, _, window, cx| {
-                        this.act(FrontendAction::Device(id.clone()), window, cx)
+                        this.act(FrontendAction::Device(id.clone()), window, cx);
+                        // Clicking a storage space also folds or unfolds the
+                        // member disks of the pool it comes from.
+                        if let Some(pool) = &pool {
+                            if this.disk_display() == rail::DiskDisplay::Physical {
+                                this.toggle_pool(pool);
+                            }
+                        }
                     }
                 }))
-                // Dragged up or down, the row takes another place in the list.
-                .on_drag(DevicePayload, {
-                    let rail = rail.clone();
-                    let id = device.id.clone();
-                    let top = f32::from(drawn_top(index));
-                    let desktop = cx.entity().downgrade();
-                    let device_list = device_list.clone();
-                    move |_, _, window, cx| {
-                        let pointer = f32::from(window.mouse_position().y);
-                        let scroll = f32::from(device_list.offset().y);
-                        let cancels = cx.cancelled_drags();
-                        rail.update(cx, |rail, _| rail.take(&id, top, pointer, scroll, cancels));
-                        let _ = desktop.update(cx, |_, cx| cx.notify());
-                        cx.new(|_| DeviceGhost)
-                    }
+                // Dragged up or down, the row takes another place in the
+                // list. While pools are folded, members stay under their
+                // storage space, which moves as a whole by its own row.
+                .when(!device.pool || !folded, |row| {
+                    row.on_drag(DevicePayload, {
+                        let rail = rail.clone();
+                        let id = device.id.clone();
+                        let top = f32::from(drawn_top(index));
+                        let desktop = cx.entity().downgrade();
+                        let device_list = device_list.clone();
+                        move |_, _, window, cx| {
+                            let pointer = f32::from(window.mouse_position().y);
+                            let scroll = f32::from(device_list.offset().y);
+                            let cancels = cx.cancelled_drags();
+                            rail.update(cx, |rail, _| {
+                                rail.take(&id, top, pointer, scroll, cancels)
+                            });
+                            let _ = desktop.update(cx, |_, cx| cx.notify());
+                            cx.new(|_| DeviceGhost)
+                        }
+                    })
                 })
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .on_mouse_down(
@@ -1395,6 +1830,7 @@ impl Desktop {
             } else {
                 // On its way out: drawn as it was, taking no input or focus.
                 device_row(div(), p, height)
+                    .pl(px(ROW_PADDING_LEFT) + indent(device))
                     .child(text)
                     .child(preview)
                     .into_any_element()
