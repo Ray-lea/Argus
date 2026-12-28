@@ -53,9 +53,10 @@
 | 依赖 | 当前引入路径 | 维护公告 | 后续方向 |
 | --- | --- | --- | --- |
 | `paste 1.0.15` | `gpui-component` | [RUSTSEC-2024-0436](https://rustsec.org/advisories/RUSTSEC-2024-0436.html) | 评估维护中的 `pastey`，复核宏展开 |
-| `ttf-parser 0.25.1` | `gpui` | [RUSTSEC-2026-0192](https://rustsec.org/advisories/RUSTSEC-2026-0192.html) | 跟进上游迁移直接字体查询，评估 Skrifa／Fontations，保留字体覆盖检查 |
 
-2026-12-18 迁移到 GPUI Kit 1.0 与官方 `gpui` 0.3.0 后，`instant 0.1.13`（[RUSTSEC-2024-0384](https://rustsec.org/advisories/RUSTSEC-2024-0384.html)）与 `chrono 0.4.45`（[RUSTSEC-2026-0543](https://rustsec.org/advisories/RUSTSEC-2026-0543.html)）已不在依赖树中。上表只余 GPUI Kit 引入的 `paste` 与 vendored GPUI 引入的 `ttf-parser`。
+vendored GPUI 的 SVG 字体覆盖检查改用 `usvg` 已引入的 `skrifa 0.44.0`。`Cargo.lock` 已移除 `ttf-parser 0.25.1`（[RUSTSEC-2026-0192](https://rustsec.org/advisories/RUSTSEC-2026-0192.html)）。升级 GPUI 时需复核字体集合索引、缺字处理与表情符号回退。
+
+2026-12-18 迁移到 GPUI Kit 1.0 与官方 `gpui` 0.3.0 后，`instant 0.1.13`（[RUSTSEC-2024-0384](https://rustsec.org/advisories/RUSTSEC-2024-0384.html)）与 `chrono 0.4.45`（[RUSTSEC-2026-0543](https://rustsec.org/advisories/RUSTSEC-2026-0543.html)）已不在依赖树中。
 
 2026-12-05 升级到 GPUI Kit 0.12.0 后，GPUI Kit 仍引入 `instant` 与 `paste`，vendored GPUI 引入 `chrono` 与 `ttf-parser`。SVG 依赖 `usvg` 0.49 改用 HarfRust，`rustybuzz`（[RUSTSEC-2026-0206](https://rustsec.org/advisories/RUSTSEC-2026-0206.html)）已不在依赖树中。迁移需与现有的本地 GPUI 补丁一并评估。
 
