@@ -821,13 +821,14 @@ where
             self.console_hosts.shrink_to(reserve);
         }
 
-        // The process query has already gone through every process; asking
-        // Windows for the totals makes it do so again.
-        if let Some((threads, handles)) = self
-            .processes
-            .thread_and_handle_counts()
-            .or_else(|| self.system.thread_and_handle_counts())
-        {
+        // Asking Windows for the totals takes longer than the process query
+        // that has just counted them: only without either reading.
+        let counts = self.processes.thread_and_handle_counts().or_else(|| {
+            (system.thread_count == 0)
+                .then(|| self.system.thread_and_handle_counts())
+                .flatten()
+        });
+        if let Some((threads, handles)) = counts {
             system.thread_count = threads;
             system.handle_count = handles;
         }
@@ -1303,6 +1304,8 @@ mod tests {
         logical: u32,
         sessions: Vec<LogonSession>,
         compression: Option<CompressionStore>,
+        /// Thread and handle totals the sample itself brings; zero for none.
+        sampled_counts: (u32, u32),
     }
 
     impl SystemSource for FakeSystem {
@@ -1310,6 +1313,8 @@ mod tests {
             SystemStats {
                 cpu: 12.5,
                 mem_total: 16_000,
+                thread_count: self.sampled_counts.0,
+                handle_count: self.sampled_counts.1,
                 ..Default::default()
             }
         }
@@ -1470,6 +1475,7 @@ mod tests {
                 data: 4096,
                 compressed: 2048,
             }),
+            sampled_counts: (0, 0),
         };
         let processes = FakeProcesses {
             started: Some(started),
@@ -1573,6 +1579,11 @@ mod tests {
         // No reading for this sample: the system is asked instead.
         collector.processes.counts = None;
         assert_eq!(totals(collector.sample()), (3_000, 90_000));
+        // The system sample had to read them already: not asked a second time.
+        collector.system.sampled_counts = (2_900, 85_000);
+        assert_eq!(totals(collector.sample()), (2_900, 85_000));
+        collector.processes.counts = Some((2_500, 80_000));
+        assert_eq!(totals(collector.sample()), (2_500, 80_000));
     }
 
     #[test]
@@ -1834,6 +1845,7 @@ mod tests {
             logical: 8,
             sessions: Vec::new(),
             compression: None,
+            sampled_counts: (0, 0),
         };
         CollectorWith::with_sources(system, processes, hardware, Some(gpu))
     }

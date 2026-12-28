@@ -503,8 +503,12 @@ mod native {
                         // Cached memory includes modified pages, while available
                         // memory includes only standby, free and zeroed pages.
                         Some(lists) => lists.standby.saturating_add(lists.modified),
-                        None => performance_info()
-                            .map_or(0, |pi| (pi.SystemCache as u64).saturating_mul(page)),
+                        None => performance_info().map_or(0, |pi| {
+                            // Kept so that the collector need not ask again.
+                            s.thread_count = pi.ThreadCount;
+                            s.handle_count = pi.HandleCount;
+                            (pi.SystemCache as u64).saturating_mul(page)
+                        }),
                     };
                     s.kernel_paged = u64::from(memory.paged_pool) * page;
                     s.kernel_nonpaged = u64::from(memory.nonpaged_pool) * page;
