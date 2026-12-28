@@ -21,13 +21,13 @@
     { "control": { "pointer": { "at": "toast-action-2-0", "dx": 200, "event": "up" } }, "inspect": "layout", "label": "notice-pressed",
       "expect": { "dialog.kind": "filelock" } },
     { "control": { "clickAnchor": "toast-action-2-0" }, "inspect": "layout", "label": "action-run",
-      "expect": { "dialog.kind": "filelock", "skippedRequest.command": "reveal_in_explorer" } },
+      "expect": { "dialog.kind": "filelock", "skippedRequest.command": "reveal_in_explorer", "skippedRequest.args.path": "C:\\Example\\Review.DMP" } },
     { "note": "The same over a second dialog on top of the first." },
     { "control": { "dialog": "restartExplorer", "args": { "pid": 10002, "createTime": 200, "locker": true } }, "wait": 400 },
     { "control": { "resolve": { "command": "create_dump", "args": { "pid": 10003, "createTime": 300, "name": "Pair" },
         "ok": true, "value": "C:\\Example\\Pair.DMP" } }, "wait": 400, "inspect": "layout", "label": "stacked",
       "expect": { "dialog.kind": "restartExplorer" }, "capture": "stacked" },
     { "control": { "clickAnchor": "toast-action-3-0" }, "inspect": "layout", "label": "stacked-action-run",
-      "expect": { "dialog.kind": "restartExplorer", "skippedRequest.command": "reveal_in_explorer" } }
+      "expect": { "dialog.kind": "restartExplorer", "skippedRequest.command": "reveal_in_explorer", "skippedRequest.args.path": "C:\\Example\\Pair.DMP" } }
   ]
 }
