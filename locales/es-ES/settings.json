@@ -473,13 +473,13 @@
     },
     "diskDisplay": {
       "title": "Visualización de discos",
-      "desc": "Cómo aparecen los discos en la lista de dispositivos de la página de rendimiento. Por disco físico, al hacer clic en un disco de espacio de almacenamiento se expanden o contraen las unidades miembro de su grupo; por letra de unidad, cada letra de unidad (volumen) ocupa su propia fila.",
+      "desc": "Cómo aparecen los discos en la lista de dispositivos de la página de rendimiento. Por disco físico, cada disco físico ocupa una fila; por letra de unidad, cada letra de unidad (volumen) ocupa una fila con su etiqueta y el modelo del disco en que reside.",
       "physical": "Por disco físico",
       "letter": "Por letra de unidad"
     },
     "poolDisplay": {
       "title": "Visualización de grupos de almacenamiento",
-      "desc": "Cómo aparecen las unidades miembro de los grupos de almacenamiento en la lista de dispositivos de la página de rendimiento. Contraído, quedan bajo el disco de espacio de almacenamiento al que pertenecen y se despliegan al hacer clic; expandido es el estilo original, con cada unidad en su propia fila.",
+      "desc": "Cómo aparecen las unidades miembro de los grupos de almacenamiento en la lista de dispositivos de la página de rendimiento. Contraído, quedan bajo el espacio de almacenamiento al que pertenecen (o bajo la letra de unidad correspondiente) y se despliegan al hacer clic; expandido, los miembros se listan directamente, cada uno en su propia fila.",
       "folded": "Contraído",
       "expanded": "Expandido"
     }

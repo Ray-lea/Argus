@@ -229,23 +229,30 @@ pub(in crate::frontend::pages::performance) fn available_devices(
                 for letter in &info.volumes {
                     let rank = letter.as_bytes().first().copied().unwrap_or(0);
                     let volume = volume_label(letter);
+                    // The volume's label, then the disk's own name: a row
+                    // names both the volume and the drive it lives on.
+                    let model = match (volume.is_empty(), info.model.trim().is_empty()) {
+                        (true, _) => info.model.clone(),
+                        (false, true) => volume,
+                        (false, false) if volume == info.model.trim() => volume,
+                        (false, false) => format!("{volume} · {}", info.model.trim()),
+                    };
                     volumes.push((
                         rank,
                         Device {
                             id: format!("volume:{letter}"),
                             title: letter.clone(),
-                            model: if volume.is_empty() {
-                                info.model.clone()
-                            } else {
-                                volume
-                            },
+                            model,
                             color: p.io,
                             kind: "disk",
                             index,
                             stable: format!("volume:{letter}"),
                             disk: Some((u64::from(rank), Some(letter.clone()))),
                             pool: false,
-                            pool_id: String::new(),
+                            // A volume of a storage space carries the pool,
+                            // so its member disks nest under it like they do
+                            // under the storage space disk.
+                            pool_id: info.pool_id.clone(),
                             disk_id: Some(format!("disk:{}", info.index)),
                         },
                     ));
@@ -253,6 +260,13 @@ pub(in crate::frontend::pages::performance) fn available_devices(
             }
             volumes.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.id.cmp(&b.1.id)));
             out.extend(volumes.into_iter().map(|(_, device)| device));
+            // The pool members themselves: folded under their volume row in
+            // the folded pool display, or listed there in the expanded one.
+            for (index, disk) in hw.disks.iter().enumerate() {
+                if disk.info.storage_pool {
+                    out.push(disk_device(index, disk));
+                }
+            }
         }
     }
     for (index, nic) in hw.nics.iter().enumerate() {
@@ -401,45 +415,40 @@ fn order_entries(devices: &[Device]) -> Vec<rail::Entry<'_>> {
 }
 
 /// `devices` with each storage pool's member disks directly below the
-/// storage space that owns them, in the collector's order. Members whose
-/// pool has no virtual disk here stay where they are.
+/// storage space (or volume) that owns them, in the collector's order.
+/// Members whose pool has no parent row here stay where they are.
 fn grouped(devices: Vec<Device>) -> Vec<Device> {
-    let mut parents = Vec::new();
-    let mut members = Vec::new();
-    let mut rest = Vec::new();
-    for device in devices {
-        if device.pool && !device.pool_id.is_empty() {
-            members.push(device);
-        } else {
-            if !device.pool && !device.pool_id.is_empty() {
-                parents.push(device.clone());
-            }
-            rest.push(device);
+    let parents = devices
+        .iter()
+        .filter(|device| !device.pool && !device.pool_id.is_empty())
+        .map(|device| device.pool_id.clone())
+        .collect::<HashSet<_>>();
+    let mut attached: HashMap<String, Vec<Device>> = HashMap::new();
+    let mut member_ids = HashSet::new();
+    for device in &devices {
+        if device.pool && !device.pool_id.is_empty() && parents.contains(&device.pool_id) {
+            attached
+                .entry(device.pool_id.clone())
+                .or_default()
+                .push(device.clone());
+            member_ids.insert(device.id.clone());
         }
     }
-    if members.is_empty() || parents.is_empty() {
-        return rest;
-    }
-    for parent in parents {
-        let at = rest.iter().position(|device| device.id == parent.id);
-        let mut owned: Vec<Device> = members
-            .iter()
-            .filter(|device| device.pool_id == parent.pool_id)
-            .cloned()
-            .collect();
-        if owned.is_empty() {
+    let mut out = Vec::with_capacity(devices.len());
+    for device in devices {
+        if member_ids.contains(&device.id) {
             continue;
         }
-        members.retain(|device| device.pool_id != parent.pool_id);
-        owned.sort_by(|a, b| a.index.cmp(&b.index));
-        if let Some(at) = at {
-            rest.splice(at + 1..at + 1, owned);
-        } else {
-            rest.extend(owned);
+        let pool_id = (!device.pool).then(|| device.pool_id.clone());
+        out.push(device);
+        if let Some(pool_id) = pool_id
+            && let Some(mut members) = attached.remove(&pool_id)
+        {
+            members.sort_by(|a, b| a.index.cmp(&b.index));
+            out.extend(members);
         }
     }
-    rest.extend(members);
-    rest
+    out
 }
 
 /// The row the list marks: the chosen device while the list shows it, else
@@ -573,12 +582,18 @@ impl Desktop {
     }
 
     /// Whether storage pools are shown folded (the default): member disks
-    /// sit under the storage space that owns them and stay hidden until it
-    /// is clicked. False in the drive letter display and in the expanded
-    /// pool display, where every disk is a row of its own.
+    /// sit under the storage space (or drive letter) that owns them and stay
+    /// hidden until it is clicked.
     pub(in crate::frontend) fn pools_folded(&self) -> bool {
-        self.disk_display() == rail::DiskDisplay::Physical
-            && self.pool_display() == rail::PoolDisplay::Folded
+        self.pool_display() == rail::PoolDisplay::Folded
+    }
+
+    /// Whether member disks are nested under their parent row: folded pools
+    /// in either display, and every pool in the drive letter display (where
+    /// a storage space is one volume row). Only the expanded physical disk
+    /// display lists every disk flat.
+    fn pools_nested(&self) -> bool {
+        self.pools_folded() || self.disk_display() == rail::DiskDisplay::Letter
     }
 
     /// The storage pools whose member disks are unfolded.
@@ -624,6 +639,10 @@ impl Desktop {
             self.prefs.set("perfDevice", &self.perf.device);
         }
         self.prefs.set(rail::DISK_DISPLAY, display.key());
+        // A selected member disk stays visible: its pool unfolds in the
+        // folded pool display.
+        let selected = self.perf.device.clone();
+        self.expand_pool_for(&selected);
     }
 
     /// The devices in the order the list shows them (`rail::arrange`), with
@@ -663,7 +682,7 @@ impl Desktop {
             .into_iter()
             .filter_map(|index| slots.get_mut(index)?.take())
             .collect();
-        if self.pools_folded() {
+        if self.pools_nested() {
             grouped(listed)
         } else {
             listed
@@ -904,7 +923,7 @@ impl Desktop {
         let devices = available_devices(
             self.snapshot.as_deref(),
             self.nav.palette,
-            rail::DiskDisplay::Physical,
+            self.disk_display(),
         );
         if let Some(member) = devices.iter().find(|device| device.id == id && device.pool)
             && !member.pool_id.is_empty()
@@ -1444,8 +1463,10 @@ impl Desktop {
             - PREVIEW_WIDTH);
         let expanded_pools = self.expanded_pools();
         let folded = self.pools_folded();
-        // A storage space and the member disks it unfolds move as one block.
-        let blocks = if folded {
+        let nested = self.pools_nested();
+        // A storage space (or volume) and the member disks it unfolds move
+        // as one block.
+        let blocks = if nested {
             devices
                 .iter()
                 .filter(|device| {
@@ -1480,7 +1501,7 @@ impl Desktop {
             )
         });
         let indent = |device: &Device| {
-            if folded && device.pool {
+            if nested && device.pool {
                 px(MEMBER_INDENT)
             } else {
                 px(0.)
@@ -1782,19 +1803,18 @@ impl Desktop {
                     let pool = has_pool.then(|| device.pool_id.clone());
                     move |this, _, window, cx| {
                         this.act(FrontendAction::Device(id.clone()), window, cx);
-                        // Clicking a storage space also folds or unfolds the
-                        // member disks of the pool it comes from.
+                        // Clicking a storage space (or its volume) also folds
+                        // or unfolds the member disks of the pool it comes from.
                         if let Some(pool) = &pool {
-                            if this.disk_display() == rail::DiskDisplay::Physical {
-                                this.toggle_pool(pool);
-                            }
+                            this.toggle_pool(pool);
                         }
                     }
                 }))
                 // Dragged up or down, the row takes another place in the
-                // list. While pools are folded, members stay under their
-                // storage space, which moves as a whole by its own row.
-                .when(!device.pool || !folded, |row| {
+                // list. While members are nested, they stay under their
+                // storage space (or volume), which moves as a whole by its
+                // own row.
+                .when(!device.pool || !nested, |row| {
                     row.on_drag(DevicePayload, {
                         let rail = rail.clone();
                         let id = device.id.clone();

@@ -469,13 +469,13 @@
     },
     "diskDisplay": {
       "title": "Datenträgeranzeige",
-      "desc": "Wie Datenträger in der Geräteliste der Leistungsseite erscheinen. Nach physischem Datenträger klappt ein Speicherplatz-Datenträger per Klick die Laufwerke seines Pools auf oder zu; nach Laufwerksbuchstabe erhält jeder Laufwerksbuchstabe (Datenträgervolume) eine eigene Zeile.",
+      "desc": "Wie Datenträger in der Geräteliste der Leistungsseite erscheinen. Nach physischem Datenträger erhält jeder Datenträger eine Zeile; nach Laufwerksbuchstabe erhält jeder Laufwerksbuchstabe (Datenträgervolume) eine Zeile mit Volume-Bezeichnung und Modell des Datenträgers.",
       "physical": "Nach physischem Datenträger",
       "letter": "Nach Laufwerksbuchstabe"
     },
     "poolDisplay": {
       "title": "Speicherpool-Anzeige",
-      "desc": "Wie die Laufwerke eines Speicherpools in der Geräteliste der Leistungsseite erscheinen. Zugeklappt bleiben sie unter dem Speicherplatz-Datenträger, zu dem sie gehören, und klappen per Klick auf; aufgeklappt ist der ursprüngliche Stil, in dem jedes Laufwerk eine eigene Zeile hat.",
+      "desc": "Wie die Laufwerke eines Speicherpools in der Geräteliste der Leistungsseite erscheinen. Zugeklappt bleiben sie unter dem Speicherplatz, zu dem sie gehören (bei Laufwerksbuchstaben unter dem zugehörigen Buchstaben), und klappen per Klick auf; aufgeklappt werden die Mitglieder direkt in eigenen Zeilen aufgeführt.",
       "folded": "Zugeklappt",
       "expanded": "Aufgeklappt"
     }

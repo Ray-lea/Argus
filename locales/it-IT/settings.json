@@ -473,13 +473,13 @@
     },
     "diskDisplay": {
       "title": "Visualizzazione dischi",
-      "desc": "Come vengono mostrati i dischi nell'elenco dispositivi della pagina Prestazioni. Per disco fisico, facendo clic su un disco di Spazi di archiviazione si espandono o comprimono i dischi membri del relativo pool; per lettera di unità, ogni lettera di unità (volume) occupa una riga.",
+      "desc": "Come vengono mostrati i dischi nell'elenco dispositivi della pagina Prestazioni. Per disco fisico, ogni disco fisico occupa una riga; per lettera di unità, ogni lettera di unità (volume) occupa una riga con l'etichetta e il modello del disco su cui si trova.",
       "physical": "Per disco fisico",
       "letter": "Per lettera di unità"
     },
     "poolDisplay": {
       "title": "Visualizzazione pool di archiviazione",
-      "desc": "Come vengono mostrati i dischi membri dei pool di archiviazione nell'elenco dispositivi della pagina Prestazioni. Compresso, ogni membro resta sotto il disco di Spazi di archiviazione a cui appartiene e si espande con un clic; espanso è lo stile originale, con ogni disco su una riga propria.",
+      "desc": "Come vengono mostrati i dischi membri dei pool di archiviazione nell'elenco dispositivi della pagina Prestazioni. Compresso, ogni membro resta sotto lo spazio di archiviazione a cui appartiene (o sotto la lettera di unità corrispondente nella visualizzazione per lettera) e si espande con un clic; espanso, i membri vengono elencati direttamente, ciascuno sulla propria riga.",
       "folded": "Compresso",
       "expanded": "Espanso"
     }
