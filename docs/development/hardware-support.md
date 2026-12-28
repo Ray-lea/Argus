@@ -148,12 +148,13 @@ node scripts/drivedb-upstream.mjs --model "<型号>" --firmware "<固件版本>"
 
 ## 增加 SATA 固态硬盘
 
-特征码 `disk:` 后为型号，空格等字符改为连字符。型号与 SMART 属性的对应关系在 `crates/argus-core/src/hardware/disk_details/ata_health.rs` 的 `profile` 中，已适配的型号与单位见[ATA 健康数据](../architecture/core/disk-details.md#ata-健康数据)。
+特征码 `disk:` 后为型号，空格等字符改为连字符。[ATA 健康数据目录](../../crates/argus-core/src/hardware/disk_details/ata_health)中的 `ssd.rs` 规定匹配顺序，`ssd/` 按厂商或主控返回 `Profile`。已有型号与单位见[ATA 健康数据](../architecture/core/disk-details.md#ata-健康数据)。
 
 1. 查找该型号所属的产品系列与主控。厂商文档或 smartmontools 的 `drivedb.h` 有说明时，以其为依据，后者可用[核对脚本](#核对-smartmontools-数据库)查询。
 2. 用报告中 `smart` 的原始值，与厂商工具显示的剩余寿命和累计读写核对，确定属性编号与单位。
-3. 同名型号可能使用不同主控。仅凭型号无法区分时，另以固件版本或特有的属性编号限定范围。多个品牌共用主控的型号写在 `ata_health/oem.rs` 中，同时核对型号、固件与属性编号。
-4. 用报告中的属性值增加测试，不写入报告者的其他信息。
+3. 按厂商选用 `ssd/samsung.rs`、`ssd/wd_sandisk.rs` 或 `ssd/retail.rs`。多品牌共用的慧荣主控放在 `ssd/smi.rs`，联芸和群联放在 `ssd/oem.rs`。同名型号混用主控时，另以固件和特有属性限定范围。
+4. 在同一个 `Profile` 中指定属性编号、寿命算法和读写单位。属性编号按优先顺序排列，空列表跳过该项。单位未知时将 `unit` 设为 `None`。
+5. 在 `tests/reports.rs` 用报告中的型号、固件和属性值增加测试。覆盖同名不同固件、特征属性缺失与无效数值。省略报告者的其他信息。
 
 无法确认单位的属性不解析，界面仍显示原始属性表。
 

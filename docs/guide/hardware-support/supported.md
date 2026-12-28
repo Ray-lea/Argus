@@ -120,12 +120,12 @@ NVMe 硬盘使用标准接口，不需要按型号适配。SATA 硬盘与 USB �
 
 | 品牌 | 支持的系列 |
 | --- | --- |
-| 三星 | 750、830 至 870 系列；883 DCT、PM863、PM883、PM893、SM863、SM883；部分 OEM 型号 |
+| 三星 | 750、830 至 870 系列、883 DCT、PM863、PM883、PM893、SM863、SM883、PM851a mSATA 1 TB 及部分 OEM 型号 |
 | Crucial | MX100、MX200、MX300、MX500；BX100、BX200、BX300、BX500；M500、M550 |
 | 美光 | 1100、1300、M600、5100、5200、5210、5300、5400 |
 | Intel／Solidigm | X25-M、320、330、335、510、520、525、530、535、545s、730；DC S3500 至 S4620 |
 | 金士顿 | A400、KC310、KC400、KC600、UV400、UV500、DC500、HyperX Savage |
-| 西部数据／闪迪 | WD Blue、Green、Red 的 SATA 型号；SanDisk Ultra II、Ultra 3D |
+| 西部数据／闪迪 | WD Blue、Green、Red 的 SATA 型号，以及 SanDisk Ultra II、Ultra 3D、SSD PLUS 240 GB 的部分版本 |
 | 希捷 | BarraCuda SSD、IronWolf 110、IronWolf 125 与 IronWolf Pro 125 |
 | 东芝／铠侠 | TR150、TR200、TL100、EXCERIA SATA；THNSNC、THNSNJ、THNSNK、KSG60 |
 | SK hynix | Gold S31、SC311、SC313、SC401 |
@@ -137,9 +137,13 @@ NVMe 硬盘使用标准接口，不需要按型号适配。SATA 硬盘与 USB �
 | Patriot | Blast、Blaze、Burst、Burst Elite、Flare、Ignite |
 | Goodram | CX400、Iridium Pro、IRDM |
 | 惠普 | S600、S700 |
+| ROMSIA | A400128G |
+| 通用型号 | 部分标为“SSD 1TB”或“SATA SSD”的慧荣主控硬盘 |
 | 其他品牌 | 梵想 S101、海康威视 E100、宏碁 SA100、微星 S270、Verbatim Vi550 与 Vi560、Corsair Force LE 等 |
 
 同一型号可能先后使用不同主控。威刚、惠普、致态、Lexar、PNY、Patriot、Goodram、“其他品牌”中的型号，以及 Crucial BX100 与 BX200，另须 SMART 属性或固件版本相符，不符时仍按未适配处理。
+
+PM851a mSATA 还需提供寿命和累计读写属性。SanDisk SSD PLUS、ROMSIA 与上述通用型号须同时匹配固件版本与 SMART 属性。经 USB 连接时，以硬盘报告的 ATA 型号为准。
 
 部分型号缺少个别读数：
 

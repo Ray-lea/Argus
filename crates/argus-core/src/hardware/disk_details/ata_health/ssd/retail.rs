@@ -1,0 +1,170 @@
+//! SATA families identified by the manufacturer's model string.
+use super::{GIB, MIB_32, Profile, normalized, raw_life};
+
+pub(super) fn micron(model: &str) -> Option<Profile> {
+    let crucial = model.strip_prefix("CRUCIAL_").unwrap_or(model);
+    if crucial.strip_prefix("CT").is_some_and(|part| {
+        let series = part.trim_start_matches(|c: char| c.is_ascii_digit());
+        [
+            "MX100SSD", "MX200SSD", "MX300SSD", "MX500SSD", "BX300SSD", "BX500SSD", "M500SSD",
+            "M550SSD",
+        ]
+        .iter()
+        .any(|prefix| series.starts_with(prefix))
+    }) || [
+        "MICRON_1100_",
+        "MICRON 1100 SATA ",
+        "MICRON_1300_",
+        "MICRON_M600_",
+        "MICRON_5100_",
+        "MICRON_5200_",
+        "MICRON_5210_",
+        "MICRON_5300_",
+        "MICRON_5300HC_",
+        "MICRON_5400_",
+    ]
+    .iter()
+    .any(|prefix| model.starts_with(prefix))
+    {
+        // These Micron families expose host writes but no total host reads.
+        return Some(Profile {
+            life_ids: &[202],
+            shutdown_ids: &[174],
+            write_ids: &[246],
+            read_ids: &[],
+            ..Profile::standard(Some(512))
+        });
+    }
+    None
+}
+
+pub(super) fn intel(model: &str) -> Option<Profile> {
+    if model
+        .strip_prefix("INTEL ")
+        .or_else(|| model.strip_prefix("SOLIDIGM "))
+        .is_some_and(|part| {
+            [
+                "SSDSC2BB", "SSDSC2BP", "SSDSC2BX", "SSDSC2BA", "SSDSC2BW", "SSDSC2CW", "SSDSC2CT",
+                "SSDSC2KB", "SSDSC2KG", "SSDSCKKB", "SSDSCKKG", "SSDSC2KW", "SSDSCKKW", "SSDSA2MH",
+                "SSDSA2M", "SSDSA2CT", "SSDSC2MH", "SSDMCEAC", "SSDMCEAW",
+            ]
+            .iter()
+            .any(|prefix| part.starts_with(prefix))
+        })
+    {
+        return Some(Profile {
+            life_ids: &[233],
+            shutdown_ids: &[174, 192],
+            spare_id: Some(232),
+            write_ids: &[241, 225],
+            ..Profile::standard(Some(MIB_32))
+        });
+    }
+    None
+}
+
+pub(super) fn kingston(model: &str, firmware: &str) -> Option<Profile> {
+    let part = model.strip_prefix("KINGSTON ")?;
+    if part.starts_with("SA400S37") || part.starts_with("SA400M8") {
+        return Some(Profile {
+            life: if firmware.starts_with("03070009") {
+                normalized
+            } else {
+                raw_life
+            },
+            ..Profile::standard(Some(GIB))
+        });
+    }
+    if part.starts_with("SKC600") {
+        return Some(Profile {
+            error_id: 160,
+            ..Profile::standard(Some(MIB_32))
+        });
+    }
+    if ["SKC400", "SKC310", "SHSS", "SEDC500"]
+        .iter()
+        .any(|prefix| part.starts_with(prefix))
+    {
+        return Some(Profile::standard(Some(GIB)));
+    }
+    if part.starts_with("SUV400") || part.starts_with("SUV500") {
+        return Some(Profile {
+            shutdown_ids: &[174],
+            ..Profile::standard(Some(GIB))
+        });
+    }
+    None
+}
+
+pub(super) fn other_brands(model: &str) -> Option<Profile> {
+    if model.strip_prefix("PLEXTOR PX-").is_some_and(|part| {
+        let series = part.trim_start_matches(|c: char| c.is_ascii_digit());
+        ["M3", "M5", "M6", "M7VC", "M8VC", "S2G"]
+            .iter()
+            .any(|prefix| series.starts_with(prefix))
+    }) {
+        return Some(Profile {
+            life_ids: &[232],
+            shutdown_ids: &[],
+            ..Profile::standard(Some(MIB_32))
+        });
+    }
+    if [
+        "TOSHIBA-TR150",
+        "TOSHIBA-TR200",
+        "TOSHIBA TR150",
+        "TOSHIBA TR200",
+        "TOSHIBA TL100",
+        "TOSHIBA THNSNC",
+        "TOSHIBA THNSNJ",
+        "TOSHIBA THNSNK",
+        "TOSHIBA KSG60",
+        "KIOXIA-EXCERIA SATA SSD",
+    ]
+    .iter()
+    .any(|prefix| model.starts_with(prefix))
+    {
+        return Some(Profile {
+            life_ids: &[173],
+            // Toshiba/Kioxia encode remaining life as 100..200.
+            life: |a| a.current.checked_sub(100).filter(|v| *v <= 100),
+            ..Profile::standard(Some(MIB_32))
+        });
+    }
+    // Hynix generations use different host-counter units.
+    let hynix = || Profile {
+        life_ids: &[233, 231],
+        shutdown_ids: &[174],
+        ..Profile::standard(None)
+    };
+    if model.starts_with("SHGS31-") || model.starts_with("SK HYNIX GOLD S31 ") {
+        return Some(hynix());
+    }
+    if [
+        "SK HYNIX SC311 ",
+        "SK HYNIX SC401 ",
+        "SKHYNIX SC311 ",
+        "SKHYNIX SC401 ",
+    ]
+    .iter()
+    .any(|prefix| model.starts_with(prefix))
+        || model.starts_with("HFS") && model.contains("G32TNF-N3A0A")
+    {
+        return Some(Profile {
+            life: raw_life,
+            ..hynix()
+        });
+    }
+    if model.starts_with("SEAGATE BARRACUDA ") && model.contains("SSD ZA")
+        || model.starts_with("SEAGATE IRONWOLF ZA")
+        || model.starts_with("SEAGATE IRONWOLFPRO ZA")
+        || model.starts_with("ZA") && (model.ends_with("CM10002") || model.ends_with("CM10003"))
+    {
+        return Some(Profile {
+            life: raw_life,
+            shutdown_ids: &[192, 174],
+            ..Profile::standard(Some(GIB))
+        });
+    }
+    None
+}
