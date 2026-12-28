@@ -56,6 +56,7 @@ Family 17h–1Ah 均可读取 SMN 温度、每核及封装能量与 APERF／MPER
 | Ryzen 5000 系列 APU | Cezanne |
 | Ryzen 6000 与 7035 系列移动版 | Rembrandt |
 | Ryzen 7000 桌面版 | Raphael，仅部分表版本 |
+| Ryzen 7045HX、8040HX 系列移动版 | Dragon Range，部分表版本的封装读数 |
 | Ryzen 8000G 系列 | Phoenix 桌面版 |
 | Ryzen 9000 桌面版，含 Ryzen 9 9950X | Granite Ridge |
 | Ryzen AI 300 系列 | Strix Point |

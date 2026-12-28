@@ -16,12 +16,22 @@
     "https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/cd60f10f3290ff9b706e0f489b27ba9a50c1f9fa/LibreHardwareMonitorLib/Hardware/Motherboard/SuperIOHardware.cs",
     "https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/cd60f10f3290ff9b706e0f489b27ba9a50c1f9fa/LibreHardwareMonitorLib/Hardware/Motherboard/Lpc/Nct677X.cs",
     "https://github.com/FlyGoat/RyzenAdj/blob/44438e1ba2bd5882b7ce68b6d2cfae9599fcf2b8/lib/api.c",
-    "https://github.com/Death4two/TuxTimings/blob/ffd12bf1ec5e9c2fbd31bde5a0208b9b4a9fd816/Linux/src/pm_table.c"
+    "https://github.com/Death4two/TuxTimings/blob/ffd12bf1ec5e9c2fbd31bde5a0208b9b4a9fd816/Linux/src/pm_table.c",
+    "https://github.com/Ray-lea/Argus/issues/1023",
+    "https://github.com/irusanov/ZenTimings/issues/57#issuecomment-2507152441",
+    "https://github.com/irusanov/ZenStates-Core/blob/66af5ae4871a478e492cef1f65db83c0ce2c41f6/Hardware/PowerTable.cs#L330",
+    "https://github.com/brauliobo/zensmu/blob/fcd3de4d42fdd683957270088903a93608862113/crates/zensmu-core/src/ops/pm_table/layouts.rs#L239",
+    "https://github.com/brauliobo/zensmu/issues/44"
   ],
+  "dragonRange": "Family 19h model 61h only. The 7745HX frames (#1023) and 7945HX dump (ZenTimings #57) agree on the 0xBC SVI3 block and 0x11C/12C/13C clock fields. The 0x540108 entry in ZenStates-Core is one word early. The 0x540208 header is also documented by RyzenAdj and corroborated by zensmu #44. No mobile per-core fields are inferred from the desktop tables.",
   "notes": "Exact table versions and bounded named fields only. GNR-SMU 0x620205/0x620105 mappings override the earlier unverified ZenStates candidates, and Raphael single-CCD 0x540104 adds corroborated SVI3, clock, limit and 8-lane per-core fields. Their package fields require the family/model; per-core blocks also require a verified lane for every core (CoreId on full CCDs, the ZenStates-Core topology fuses on partial CCDs). APU and Raphael Tctl limits follow RyzenAdj write-back-verified table versions only (Strix Point untested limits and unverified desktop constant pools remain excluded). EDC-live, FIT-as-frequency, ambiguous SVI3/VRM and L3 candidates are excluded. NCT6799D X670E-A board rails and temperature source routing follow the pinned motherboard profile; known-wrong Vcore/termination labels and unknown fan connector names are excluded. Granite Ridge d[83] is a SoC voltage setpoint, and unconfirmed d[18] is not exposed as a VID limit. amd-smu-candidates.json lists versions whose table size is known but whose offsets have no confirmed readings: the size bounds a sample taken for a hardware support report, the offsets are decoded only into that report, and neither reaches the normal readings. In both files, sizes that differ between ZenStates-Core, RyzenAdj and ryzen_smu use the smallest, except 0x1E0004: its size (0x608 and a second table of 0xA4), UCLK and MCLK follow LibreHardwareMonitor. Versions whose upstream size is a placeholder (0x4C0001, 0x650008) are left out, and so is the engineering-sample table 0x000400, which only ryzen_smu lists.",
   "sha256": {
-    "amd-smu.json": "48fb32e8c537fa559318169edc0db1cef22efae4b090f6b9adb5d97814ceaea3",
-    "amd-smu-candidates.json": "6950a2cf1342db200c8560a40b08272ed3748c16bb5af4413be718f5d2d82270",
+    "amd-smu.json": "bd6b80c8f8be74fe6830b63ec11b252789ac0c51e0ddf0cb1e5fed33f18ec5c5",
+    "amd-smu-candidates.json": "9214c634ec92de0a119bbd57fc3189bc4aa7d4483375ecfbcdda3f890c72dbf0",
+    "fixtures/smu-540108-first.bin": "6010c15fc1bd46d12e7e89cd2436533c2fc8cbb1c39774fcfb6087b5bcad029e",
+    "fixtures/smu-540108-first.json": "4f38e0e4bb5c42cb9152409206fee63f4a6aad9be50f3fa75e851b0edd19b94f",
+    "fixtures/smu-540108-last.bin": "f9dba9b2bc83ae02583be62809ba5d0cf7a9bfeaa33571bf79fa8353827ac197",
+    "fixtures/smu-540108-last.json": "61feb386c755718ac133a414d92227b90c70df04972645ad932d3c98b1ffced1",
     "fixtures/vermeer-idle_01.bin": "1dedcfa0408fbc4d885b8ece44ac9f7b8059b2e309ba2a425d6599fe473d7fa1",
     "fixtures/vermeer-core0_load.bin": "eff7a0fd6b272a965c9b8f94c77c5d79ff7ebe744cce0ef9d49cd51b22765f75"
   }

@@ -83,6 +83,13 @@
     "reason": "Placeholder: upstream copied the size and the offsets from 0x4C0003 (manifest.json)."
   },
   {
+    "kind": "offsets",
+    "version": "0x540108",
+    "local": { "fclk": "0x11C", "uclk": "0x12C", "mclk": "0x13C", "soc_voltage": "0xD4", "vddp": "0x434", "misc_voltage": "0xE8", "svi3": "0xBC" },
+    "upstream": { "fclk": "0x118", "uclk": "0x128", "mclk": "0x138", "soc_voltage": "0xD0", "vddp": "0x430", "misc_voltage": "0xE4", "svi3": "0xB8" },
+    "reason": "All six 7745HX frames in Argus #1023 place this block one word later. The upstream offsets return three zero clocks and 55 V for VDDP."
+  },
+  {
     "kind": "sources",
     "version": "0x5D0009",
     "local": "0xD54",

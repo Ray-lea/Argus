@@ -1,5 +1,7 @@
 //! Fixed SMU telemetry calls only. Table layouts are exact-version matches;
 //! no arbitrary mailbox command, address or physical-memory access is exposed.
+mod dragon_range;
+
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
@@ -290,6 +292,7 @@ fn decode(layout: &Layout, table: &[f32], frame: &mut CpuSensors, cores: &[CoreS
     }
     // Named fields corroborated by the pinned LibreHardwareMonitor and RyzenAdj decoders.
     let fields: &[(Kind, usize, f64, f64)] = match layout.version {
+        0x540108 | 0x540208 => dragon_range::FIELDS,
         0x621202 => &[
             (Kind::PptLimitWatts, 0, 1.0, 2000.0),
             (Kind::PptWatts, 1, 0.0, 2000.0),
