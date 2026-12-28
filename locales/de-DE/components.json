@@ -526,6 +526,10 @@
       "none": "Keiner",
       "card": "Karte",
       "capsule": "Kapsel"
+    },
+    "textShadow": {
+      "title": "Textschatten",
+      "desc": "Fügt einen engen Kontrastschatten hinter dem Text hinzu, um die Lesbarkeit auf transparenten oder hellen Taskleisten zu verbessern."
     }
   },
   "planned": {

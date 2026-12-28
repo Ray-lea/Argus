@@ -526,6 +526,10 @@
       "none": "None",
       "card": "Card",
       "capsule": "Capsule"
+    },
+    "textShadow": {
+      "title": "Text shadow",
+      "desc": "Adds a tight contrasting shadow behind text for legibility on transparent or bright taskbars."
     }
   },
   "planned": {

@@ -530,6 +530,10 @@
       "none": "Nessuno",
       "card": "Scheda",
       "capsule": "Capsula"
+    },
+    "textShadow": {
+      "title": "Ombra testo",
+      "desc": "Aggiunge un'ombra a contrasto compatta dietro il testo per migliorarne la leggibilità sulle barre delle applicazioni trasparenti o chiare."
     }
   },
   "planned": {

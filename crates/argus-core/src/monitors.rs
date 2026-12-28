@@ -1283,6 +1283,9 @@ pub struct TaskbarMonitor {
     /// Text weight, with zero keeping the default weights for names and values.
     #[serde(deserialize_with = "lenient_monitor")]
     pub font_weight: u16,
+    /// Soft tight shadow behind taskbar monitor text for contrast over transparent or bright taskbars.
+    #[serde(deserialize_with = "lenient_monitor")]
+    pub text_shadow: bool,
     /// One row of labels or two on a horizontal taskbar; the other styles
     /// need two rows and ignore it.
     pub rows: u8,
@@ -1496,6 +1499,7 @@ impl Default for TaskbarMonitor {
             size: TaskbarSize::default(),
             font: String::new(),
             font_weight: 0,
+            text_shadow: false,
             rows: 2,
             compact_layout: false,
             loose_layout: false,

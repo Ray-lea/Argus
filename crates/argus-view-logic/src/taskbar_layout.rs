@@ -503,6 +503,9 @@ pub struct Layout {
     /// How much of the text and tiles shows, percent; the taskbar's own
     /// background shows through the rest.
     pub opacity: u8,
+    /// Draw a tight contrasting shadow behind text runs for legibility on
+    /// transparent or bright taskbars.
+    pub text_shadow: bool,
     /// Laid out down a vertical taskbar (`lay_out_column`), its width the
     /// taskbar's, rather than along a horizontal one.
     pub vertical: bool,
@@ -535,6 +538,7 @@ impl Default for Layout {
             seams: Vec::new(),
             font: 0,
             opacity: 100,
+            text_shadow: false,
             vertical: false,
             cut: Vec::new(),
             more: None,
@@ -851,6 +855,8 @@ pub struct Look {
     /// interface's monitor opacities.
     pub opacity: u8,
     pub font_weight: u16,
+    /// Draw a tight contrasting shadow behind taskbar text runs.
+    pub text_shadow: bool,
     /// What the pointer is on lights up, as resting there opens its card.
     pub card: bool,
 }
@@ -874,6 +880,7 @@ impl Default for Look {
             value_color: [0x1F, 0x9D, 0x55],
             opacity: 100,
             font_weight: 0,
+            text_shadow: false,
             card: true,
         }
     }
@@ -898,6 +905,7 @@ impl From<&TaskbarMonitor> for Look {
             value_color: parse_hex_color(&monitor.value_color).unwrap_or([0x1F, 0x9D, 0x55]),
             opacity: monitor.opacity,
             font_weight: monitor.font_weight,
+            text_shadow: monitor.text_shadow,
             card: monitor.card,
         }
     }
@@ -1154,6 +1162,7 @@ pub fn lay_out_within(
             height,
             font: font_size(scale),
             opacity: look.opacity.clamp(60, 100),
+            text_shadow: look.text_shadow,
             ..Layout::default()
         };
         if let Some((reserve, now)) = reserve.as_mut() {

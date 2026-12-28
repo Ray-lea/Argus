@@ -22,7 +22,9 @@ use windows::Win32::Graphics::DirectWrite::*;
 use windows::core::{BOOL, HSTRING, IUnknown, Interface, Ref, implement};
 
 mod masks;
+mod shadow;
 use masks::{Mask, RunMasks};
+use shadow::ShadowScratch;
 
 const MAX_PAINTER_WIDTHS: usize = 512;
 
@@ -39,6 +41,7 @@ pub(crate) struct PaintScratch {
     pixels: Vec<[f32; 4]>,
     backdrop: Vec<[f32; 4]>,
     samples: Vec<u8>,
+    shadow: ShadowScratch,
 }
 
 impl PaintScratch {
@@ -46,6 +49,7 @@ impl PaintScratch {
         self.pixels = Vec::new();
         self.backdrop = Vec::new();
         self.samples = Vec::new();
+        self.shadow.clear();
     }
 }
 
@@ -886,6 +890,7 @@ impl Painter {
             scratch,
             width,
             &colors,
+            layout.text_shadow.then_some(scale),
         );
         // The monitor's opacity scales its premultiplied text and tiles in
         // step; the hover fill underneath keeps the taskbar's own strength,
@@ -1495,6 +1500,82 @@ mod tests {
         let band = &graphs.bands[0];
         let band_bl = pixel_at(&pixels, graphs.width, band.curve[0], band.curve[3] - 1);
         assert!(band_bl[0] > band_bl[2], "band_bl={band_bl:?}");
+    }
+
+    #[test]
+    fn text_shadow_adds_premultiplied_contrast_without_altering_default_path() {
+        let Some(painter) = Painter::new(16, "", 0) else {
+            return;
+        };
+        let groups = vec![Group {
+            cells: vec![Cell {
+                label: "CPU".into(),
+                value: "88%".into(),
+                widest: "100%".into(),
+                level: Level::Normal,
+                ..Cell::default()
+            }],
+            tone: Tone::Cpu,
+            ..Group::default()
+        }];
+
+        let plain = lay_out(&groups, 48, 1.25, look(Style::Labels), &painter, None);
+        let shadowed = lay_out(
+            &groups,
+            48,
+            1.25,
+            Look {
+                text_shadow: true,
+                ..look(Style::Labels)
+            },
+            &painter,
+            None,
+        );
+        assert!(!plain.text_shadow && shadowed.text_shadow);
+        assert_eq!(
+            (plain.width, plain.height),
+            (shadowed.width, shadowed.height)
+        );
+
+        for light in [false, true] {
+            let base = painter.paint(&plain, light, None, 1.25).unwrap();
+            let with_shadow = painter.paint(&shadowed, light, None, 1.25).unwrap();
+            assert_ne!(base, with_shadow);
+            // Fresh painter matches cached RunMasks output bit-for-bit.
+            let fresh = Painter::new(16, "", 0)
+                .unwrap()
+                .paint(&shadowed, light, None, 1.25)
+                .unwrap();
+            assert_eq!(with_shadow, fresh);
+            // Toggling back off yields exact baseline bytes.
+            assert_eq!(painter.paint(&plain, light, None, 1.25).unwrap(), base);
+
+            let mut shadow_only_pixels = 0usize;
+            for (&before, &after) in base
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .zip(with_shadow.as_chunks::<4>().0)
+            {
+                let [b, g, r, a] = after;
+                // Every pixel stays strictly valid premultiplied BGRA.
+                assert!(b <= a && g <= a && r <= a, "invalid premul {after:?}");
+                // Pixels that had no glyph ink before and gained shadow now
+                // carry pure black on dark taskbar or pure white halo on light.
+                if before == [0, 0, 0, 1] && a > 20 {
+                    shadow_only_pixels += 1;
+                    if light {
+                        assert_eq!((b, g, r), (a, a, a), "expected white halo, got {after:?}");
+                    } else {
+                        assert_eq!((b, g, r), (0, 0, 0), "expected black shadow, got {after:?}");
+                    }
+                }
+            }
+            assert!(
+                shadow_only_pixels > 20,
+                "expected crisp halo around glyphs (light={light}), got {shadow_only_pixels}"
+            );
+        }
     }
 
     /// Readings as the taskbar shows them, for looking at the text and the

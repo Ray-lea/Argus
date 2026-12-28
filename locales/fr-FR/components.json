@@ -530,6 +530,10 @@
       "none": "Aucun",
       "card": "Carte",
       "capsule": "Pastille"
+    },
+    "textShadow": {
+      "title": "Ombre du texte",
+      "desc": "Ajoute une ombre contrastée discrète derrière le texte pour une meilleure lisibilité sur une barre des tâches transparente ou claire."
     }
   },
   "planned": {

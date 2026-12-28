@@ -530,6 +530,10 @@
       "none": "Nenhum",
       "card": "Cartão",
       "capsule": "Cápsula"
+    },
+    "textShadow": {
+      "title": "Sombra do texto",
+      "desc": "Adiciona uma sombra compacta de contraste atrás do texto para melhorar a legibilidade em barras de tarefas transparentes ou claras."
     }
   },
   "planned": {

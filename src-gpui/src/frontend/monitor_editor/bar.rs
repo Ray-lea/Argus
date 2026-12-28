@@ -64,7 +64,7 @@ impl Desktop {
     ) -> (Vec<AnyElement>, Vec<AnyElement>) {
         let monitor = self.held.settings.taskbar_monitor.clone();
         let mut text = vec![self.font_part(window, cx)];
-        text.extend(self.bar_text_rows(&monitor, cx));
+        text.extend(self.bar_text_rows(&monitor, window, cx));
         let text = self.editor_card(Some(label("components.editor.look.text")), text);
         let mut first = vec![text];
         first.push(self.format_card(Monitor::Taskbar, cx));
@@ -88,7 +88,12 @@ impl Desktop {
         vec![self.editor_card(None, rows)]
     }
 
-    fn bar_text_rows(&self, monitor: &TaskbarMonitor, cx: &mut Context<Self>) -> Vec<AnyElement> {
+    fn bar_text_rows(
+        &self,
+        monitor: &TaskbarMonitor,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
         let size = self.bar_segments(
             "setting-taskbarSize",
             [
@@ -125,12 +130,31 @@ impl Desktop {
             .collect(),
             cx,
         );
+        let shadow_title = "components.taskbar.textShadow.title";
+        let shadow = self.setting_toggle(
+            "editor-taskbarTextShadow",
+            shadow_title,
+            monitor.text_shadow,
+            |on| {
+                AppCommand::SetTaskbarMonitor(TaskbarMonitorPatch {
+                    text_shadow: Some(on),
+                    ..Default::default()
+                })
+            },
+            window,
+            cx,
+        );
         vec![
             self.editor_row(label("components.taskbar.size.title"), None, vec![size]),
             self.editor_row(
                 label("components.taskbar.fontWeight.title"),
                 None,
                 vec![weight],
+            ),
+            self.editor_row(
+                label(shadow_title),
+                Some(label("components.taskbar.textShadow.desc")),
+                vec![shadow],
             ),
         ]
     }

@@ -530,6 +530,10 @@
       "none": "Ninguno",
       "card": "Tarjeta",
       "capsule": "Cápsula"
+    },
+    "textShadow": {
+      "title": "Sombra de texto",
+      "desc": "Añade una sombra contrastada y ajustada detrás del texto para mejorar la legibilidad en barras de tareas transparentes o claras."
     }
   },
   "planned": {

@@ -1606,7 +1606,7 @@ impl Desktop {
                 &monitor.value_color,
             ),
             monitor.opacity,
-            (&monitor.font, monitor.font_weight),
+            (&monitor.font, monitor.font_weight, monitor.text_shadow),
             format!(
                 "{:?}{:?}{:?}",
                 monitor.graphs, monitor.plates, monitor.aligns

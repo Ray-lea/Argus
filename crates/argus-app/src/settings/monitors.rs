@@ -578,6 +578,7 @@ pub struct TaskbarMonitorPatch {
     /// The family to set the text in; empty for the default.
     pub font: Option<String>,
     pub font_weight: Option<u16>,
+    pub text_shadow: Option<bool>,
 }
 
 impl TaskbarMonitorPatch {
@@ -627,6 +628,7 @@ impl TaskbarMonitorPatch {
             separator: Some(look.separator),
             font: Some(look.font),
             font_weight: Some(look.font_weight),
+            text_shadow: Some(look.text_shadow),
             label_color_mode: Some(look.label_color_mode),
             label_color: Some(look.label_color.into()),
             value_color_mode: Some(look.value_color_mode),
@@ -779,6 +781,9 @@ impl TaskbarMonitorPatch {
         if newer.font_weight.is_some() {
             self.font_weight = newer.font_weight;
         }
+        if newer.text_shadow.is_some() {
+            self.text_shadow = newer.text_shadow;
+        }
     }
 
     pub fn apply(self, monitor: &mut TaskbarMonitor) {
@@ -901,6 +906,9 @@ impl TaskbarMonitorPatch {
         }
         if let Some(weight) = self.font_weight {
             monitor.font_weight = weight;
+        }
+        if let Some(text_shadow) = self.text_shadow {
+            monitor.text_shadow = text_shadow;
         }
         monitor.sanitize();
     }
@@ -1141,6 +1149,7 @@ mod tests {
             size: TaskbarSize::Large,
             font: "Consolas".into(),
             font_weight: 700,
+            text_shadow: !usual.text_shadow,
             rows: 1,
             compact_layout: false,
             loose_layout: true,

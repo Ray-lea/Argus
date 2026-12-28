@@ -53,6 +53,7 @@ pub fn lay_out_column(
         width,
         font: font_size(scale),
         opacity: look.opacity.clamp(60, 100),
+        text_shadow: look.text_shadow,
         vertical: true,
         ..Layout::default()
     };
@@ -1470,6 +1471,7 @@ mod tests {
                 size: TaskbarSize::Large,
                 value_color_mode: argus_core::monitors::ColorMode::Colored,
                 opacity: 70,
+                text_shadow: true,
                 ..look(Style::Labels)
             },
             &Scaled,
@@ -1478,6 +1480,8 @@ mod tests {
         );
         assert!(large.font > medium.font);
         assert_eq!(large.opacity, 70);
+        assert!(!medium.text_shadow);
+        assert!(large.text_shadow);
         assert_eq!(run(&medium, "41").paint, Paint::Monochrome);
         assert_eq!(run(&large, "41").paint, Paint::Tone(Tone::Cpu));
         assert_eq!(run(&large, "12.4").paint, Paint::Tone(Tone::Network));

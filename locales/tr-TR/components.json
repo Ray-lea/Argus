@@ -526,6 +526,10 @@
       "none": "Yok",
       "card": "Kart",
       "capsule": "Kapsül"
+    },
+    "textShadow": {
+      "title": "Metin gölgesi",
+      "desc": "Saydam veya açık renkli görev çubuklarında okunabilirliği artırmak için metnin arkasına sıkı bir kontrast gölgesi ekler."
     }
   },
   "planned": {

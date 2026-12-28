@@ -876,6 +876,46 @@ mod tests {
     }
 
     #[test]
+    fn taskbar_text_shadow_defaults_off_and_accepts_partial_updates() {
+        let default_settings: Settings = serde_json::from_str("{}").unwrap();
+        assert!(!default_settings.taskbar_monitor.text_shadow);
+
+        // Invalid values fall back leniently without dropping sibling settings.
+        let mut settings: Settings =
+            serde_json::from_str(r#"{"taskbarMonitor":{"rows":1,"textShadow":"yes"}}"#).unwrap();
+        assert!(!settings.taskbar_monitor.text_shadow);
+        assert_eq!(settings.taskbar_monitor.rows, 1);
+
+        let mut patch = TaskbarMonitorPatch::default();
+        patch.merge(TaskbarMonitorPatch {
+            text_shadow: Some(true),
+            ..Default::default()
+        });
+        patch.merge(TaskbarMonitorPatch {
+            opacity: Some(90),
+            ..Default::default()
+        });
+        assert!(patch.valid());
+        patch.apply(&mut settings.taskbar_monitor);
+        assert!(settings.taskbar_monitor.text_shadow);
+        assert_eq!(settings.taskbar_monitor.opacity, 90);
+
+        let saved = serde_json::to_value(&settings).unwrap();
+        assert_eq!(saved["taskbarMonitor"]["textShadow"], true);
+        let restored: Settings = serde_json::from_value(saved).unwrap();
+        assert_eq!(restored.taskbar_monitor, settings.taskbar_monitor);
+
+        // Saved custom looks preserve textShadow and apply cleanly via patch.
+        let look = TaskbarLook::from(&settings.taskbar_monitor);
+        assert!(look.text_shadow);
+        let mut target = TaskbarMonitor::default();
+        TaskbarMonitorPatch::look(look).apply(&mut target);
+        assert!(target.text_shadow);
+        TaskbarMonitorPatch::plain(&target).apply(&mut target);
+        assert!(!target.text_shadow);
+    }
+
+    #[test]
     fn taskbar_font_weight_defaults_and_accepts_partial_updates() {
         let mut settings: Settings =
             serde_json::from_str(r#"{"taskbarMonitor":{"fontWeight":350}}"#).unwrap();
@@ -1230,6 +1270,7 @@ mod tests {
                 gaps: gaps([(Gap::Groups, 20), (Gap::Unit, 0)]),
                 align: Align::Center,
                 separator: Separator::Dot,
+                text_shadow: true,
                 label_color_mode: ColorMode::Custom,
                 label_color: "#111111".into(),
                 value_color_mode: ColorMode::Custom,

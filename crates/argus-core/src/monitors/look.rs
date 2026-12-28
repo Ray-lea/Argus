@@ -206,6 +206,7 @@ look! {
         separator: Separator,
         font: String,
         font_weight: u16,
+        text_shadow: bool,
         label_color_mode: ColorMode,
         label_color: String,
         value_color_mode: ColorMode,
@@ -489,8 +490,27 @@ mod tests {
         assert_eq!(monitor.looks[0].look.style, TaskbarStyle::Figures);
         assert_eq!(monitor.looks[0].look.graph, Some(BarGraph::Bar));
         assert_eq!(monitor.looks[0].look.rows, TaskbarMonitor::default().rows);
+        assert!(!monitor.looks[0].look.text_shadow);
         assert!(monitor.tones.is_empty());
         assert_eq!(monitor.graph, None);
         assert_eq!(monitor.graphs, [("cpu".to_owned(), BarGraph::Bar)].into());
+    }
+
+    #[test]
+    fn taskbar_look_tracks_and_resets_text_shadow() {
+        let mut monitor = TaskbarMonitor::default();
+        assert!(!monitor.adjusted());
+        monitor.text_shadow = true;
+        assert!(monitor.adjusted());
+        let saved = TaskbarLook::from(&monitor);
+        assert!(saved.text_shadow);
+
+        let mut target = TaskbarMonitor::default();
+        saved.put(&mut target);
+        assert!(target.text_shadow);
+
+        target.plain();
+        assert!(!target.text_shadow);
+        assert!(!target.adjusted());
     }
 }

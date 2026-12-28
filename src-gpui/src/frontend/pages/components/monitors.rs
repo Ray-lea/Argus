@@ -165,7 +165,7 @@ const DESKTOP: [Moved; 16] = [
     ),
 ];
 
-const TASKBAR: [Moved; 18] = [
+const TASKBAR: [Moved; 19] = [
     moved(
         Sheet::Order,
         "SortIcon",
@@ -264,6 +264,12 @@ const TASKBAR: [Moved; 18] = [
         "FontSizeIcon",
         "components.taskbar.fontWeight.title",
         &[],
+    ),
+    moved(
+        Sheet::Text,
+        "FontSizeIcon",
+        "components.taskbar.textShadow.title",
+        &["components.taskbar.textShadow.desc"],
     ),
     moved(
         Sheet::Text,
