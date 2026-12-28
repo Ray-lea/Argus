@@ -551,6 +551,7 @@
     "device": {
       "readings": "读数",
       "names": "名称",
+      "hidden": "不显示",
       "graph": "图形",
       "device": "设备",
       "single": "标准",

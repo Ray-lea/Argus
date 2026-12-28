@@ -18,8 +18,9 @@
 //! keep its unit, and a figure wider than the column is set smaller. All of
 //! it follows the widest value a reading may take, so that the column
 //! keeps its height as the values change. A value lies at the right of
-//! its recent width, centred in the column. A
-//! taskbar narrower than 32 px (at 100 %) shows nothing.
+//! its recent width, centred in the column; a large figure, itself in the
+//! column's middle under its name. A taskbar narrower than 32 px (at
+//! 100 %) shows nothing.
 use super::{
     Cell, Fonts, Group, Layout, Lit, Look, Mark, Paint, Pill, Reserve, Run, Shade, Shape, Spot,
     Style, Target, Tile, curve_paint, figure, figure_width, font_size, held, keys, label_paint,
@@ -184,6 +185,9 @@ struct Sizes {
     value: i32,
     unit: i32,
     least: i32,
+    /// Its value lies in the middle of the column under its name, rather
+    /// than at the right of the room it keeps.
+    centred: bool,
 }
 
 /// A reading's name line: its text, set in a value's weight (a rate's
@@ -269,6 +273,7 @@ impl<F: Fonts> Column<'_, F> {
             value: self.px(value),
             unit: self.px(unit),
             least: self.px(least),
+            centred: false,
         }
     }
 
@@ -458,7 +463,8 @@ impl<F: Fonts> Column<'_, F> {
     }
 
     /// A value's line: its figure, with its unit unless that has a line of
-    /// its own, at the right of the room the value keeps, which is centred.
+    /// its own, at the right of the room the value keeps, which is centred;
+    /// or itself centred (`Sizes::centred`).
     fn value_line(&mut self, cell: &Cell, fit: &Fit, paint: Paint, sizes: Sizes) {
         let height = line(sizes.value);
         let fonts = self.fonts;
@@ -471,8 +477,12 @@ impl<F: Fonts> Column<'_, F> {
             }
         };
         let (now, widest) = (shown(&cell.value), shown(&cell.widest));
-        let room =
-            held(&mut self.reserve, cell.kept(self.key), now, widest).min(self.right - self.left);
+        let room = if sizes.centred {
+            now
+        } else {
+            let room = held(&mut self.reserve, cell.kept(self.key), now, widest);
+            room.kept.min(self.right - self.left)
+        };
         let right = (self.left + self.right + room) / 2;
         let baseline = self.baseline(height, fit.size);
         if alone {
@@ -611,7 +621,10 @@ impl<F: Fonts> Column<'_, F> {
     fn figures(&mut self, groups: &[Group]) -> i32 {
         // A large figure is set up to a fifth smaller to keep its unit
         // beside it.
-        let large = self.sizes(11., 20., 12., 16.);
+        let large = Sizes {
+            centred: true,
+            ..self.sizes(11., 20., 12., 16.)
+        };
         let body = self.sizes(12., 14., 11., 14.);
         let (side, pad, gap) = (self.px(4.), self.gap(6., 2.), self.gap(4., 2.));
         self.gap = gap;

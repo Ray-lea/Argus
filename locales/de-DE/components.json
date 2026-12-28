@@ -566,6 +566,7 @@
     "device": {
       "readings": "Werte",
       "names": "Namen",
+      "hidden": "Nicht angezeigt",
       "graph": "Grafik",
       "device": "Gerät",
       "single": "Standard",

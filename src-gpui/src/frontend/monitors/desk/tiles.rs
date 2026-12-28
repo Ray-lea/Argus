@@ -52,6 +52,12 @@ const HEAD_GAP: f32 = 7.;
 const HALVES_GAP: f32 = 8.;
 const RATE_GAP: f32 = 8.;
 
+/// The room of a mark `mark` wide and of what lies between it and its
+/// value; none for a value whose mark is hidden.
+fn marked(mark: f32) -> f32 {
+    if mark > 0. { mark + MARK_GAP } else { 0. }
+}
+
 /// What every tile is drawn with.
 struct Tiles<'a> {
     i: Inks,
@@ -142,6 +148,21 @@ impl Tiles<'_> {
             .cut(self.i.write(title.clone(), TITLE, weight, self.i.title()))
     }
 
+    /// The line over a tile's value: its name, in `room`, and the reading
+    /// `beside` it; none where the name is hidden and nothing stands beside.
+    fn head(&self, block: &Block, room: f32, beside: Option<&Value>) -> Option<Div> {
+        (!block.title.is_empty() || beside.is_some()).then(|| {
+            div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap(px(HEAD_GAP))
+                .h(theme::font(17.))
+                .child(self.title(block, room))
+                .children(beside.map(|value| rest(value, REST, &self.i)))
+        })
+    }
+
     /// A tile `width` wide; `spans` more than one column.
     fn tile(&self, block: &Block, width: f32, spans: bool) -> Div {
         let inner = width - 2. * (SIDE + 1.);
@@ -178,12 +199,14 @@ impl Tiles<'_> {
             .flex()
             .flex_none()
             .items_baseline()
-            .child(
-                self.i
-                    .write(value.mark.clone(), 11.5, FontWeight::NORMAL, self.i.title())
-                    .min_w(px(mark))
-                    .mr(px(MARK_GAP)),
-            )
+            .when(mark > 0., |half| {
+                half.child(
+                    self.i
+                        .write(value.mark.clone(), 11.5, FontWeight::NORMAL, self.i.title())
+                        .min_w(px(mark))
+                        .mr(px(MARK_GAP)),
+                )
+            })
             .child(written(text, value, size, FontWeight::SEMIBOLD, &self.i))
             .children(trailing_warning(value, &self.i))
     }
@@ -291,7 +314,7 @@ impl Tiles<'_> {
             .iter()
             .map(|value| {
                 let (size, mark) = if pair {
-                    (PAIR, marks + MARK_GAP + rate_warning_width(value))
+                    (PAIR, marked(marks) + rate_warning_width(value))
                 } else {
                     (size, 0.)
                 };
@@ -336,14 +359,11 @@ impl Tiles<'_> {
             .map(|value| rest_width(value, REST, self.window, self.cx))
             .sum::<f32>()
             + 7. * under.len().saturating_sub(1) as f32;
-        let head = div()
-            .flex()
-            .items_center()
-            .justify_between()
-            .gap(px(HEAD_GAP))
-            .h(theme::font(17.))
-            .child(self.title(block, inner - columns_width - self.beside_width(beside)))
-            .children(beside.map(|value| rest(value, REST, &self.i)));
+        let head = self.head(
+            block,
+            inner - columns_width - self.beside_width(beside),
+            beside,
+        );
         let has_columns = columns.is_some();
         let text = div()
             .relative()
@@ -358,7 +378,7 @@ impl Tiles<'_> {
                     .flex_col()
                     .flex_1()
                     .min_w_0()
-                    .child(head)
+                    .children(head)
                     .child(values)
                     .children(self.foot(&under)),
             )
@@ -400,12 +420,11 @@ impl Tiles<'_> {
             return (None, Vec::new());
         }
         let mut rest = block.rest.iter().collect::<Vec<_>>();
-        // The temperatures come first; one without a name says enough by
-        // its unit.
+        // The first temperature without a name: its unit says enough.
         let beside = rest
-            .first()
-            .is_some_and(|value| value.mark.is_empty() && value.text.contains('°'))
-            .then(|| rest.remove(0));
+            .iter()
+            .position(|value| value.mark.is_empty() && value.text.contains('°'))
+            .map(|at| rest.remove(at));
         (beside, rest)
     }
 
@@ -559,7 +578,11 @@ impl Tiles<'_> {
             .gap(px(4.))
             .px(px(SIDE))
             .py(px(EDGE))
-            .child(head)
+            // A pair's name may be hidden, with nothing beside it.
+            .when(
+                !pair || !block.title.is_empty() || unit.is_some() || beside.is_some(),
+                |tile| tile.child(head),
+            )
             .child(bars)
             .children(foot)
     }
@@ -642,7 +665,7 @@ impl Tiles<'_> {
                     );
                     (
                         self.half(value, &value.text, PAIR, mark),
-                        mark + MARK_GAP + room(value, PAIR) + rate_warning_width(value),
+                        marked(mark) + room(value, PAIR) + rate_warning_width(value),
                     )
                 } else {
                     (self.single(value, VALUE_STRIP), room(value, VALUE_STRIP))
@@ -667,16 +690,7 @@ impl Tiles<'_> {
             .justify_center()
             .px(px(8.))
             .py(px(7.))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .gap(px(HEAD_GAP))
-                    .h(theme::font(17.))
-                    .child(self.title(block, f32::MAX))
-                    .children(beside.map(|value| rest(value, REST, &self.i))),
-            )
+            .children(self.head(block, f32::MAX, beside))
             .child(values)
             // A single value's goes under all the tile holds.
             .when(bars && !pair, |tile| {

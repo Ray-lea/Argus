@@ -1,12 +1,17 @@
 //! Names of one's own on the monitors: a text box each for the desktop
 //! monitor's devices and their values, and for the readings the taskbar's
-//! shows, in the settings of the device open in the list. What is typed shows
-//! on the monitor and on the stage at once; an empty box gives back the usual
-//! name, which it shows meanwhile and which follows the language.
+//! shows, in the settings of the device open in the list. A box holds the
+//! name as the monitor shows it, the usual one until another is typed. What
+//! is typed shows on the monitor and on the stage at once, and an empty box
+//! hides the name; the button after it gives back the usual one, which
+//! follows the language.
 use super::*;
 use crate::settings::taskbar_name;
 use gpui_kit::EntityInputHandler as _;
 use std::collections::BTreeMap;
+
+/// The room of the button that gives back a usual name.
+const RESTORE: f32 = 32.;
 
 /// What a name of one's own is given to.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -25,8 +30,7 @@ pub(super) struct Name {
     pub of: Named,
     /// What it is kept under.
     pub key: String,
-    /// What it names, before the box's text; empty where the usual name says
-    /// it.
+    /// What it names, before the box.
     pub caption: String,
     /// What that goes by without a name of its own.
     pub usual: String,
@@ -35,6 +39,7 @@ pub(super) struct Name {
 struct Field {
     of: Named,
     key: String,
+    usual: String,
     input: Entity<InputState>,
     _listening: Subscription,
 }
@@ -44,11 +49,10 @@ struct Field {
 pub(super) struct Fields(Vec<Field>);
 
 impl Fields {
-    fn find(&self, of: Named, key: &str) -> Option<&Entity<InputState>> {
+    fn find(&self, of: Named, key: &str) -> Option<&Field> {
         self.0
             .iter()
             .find(|field| field.of == of && field.key == key)
-            .map(|field| &field.input)
     }
 
     /// `name-<key>`, a device's `name-<key>-device`: as tests know the box.
@@ -78,21 +82,29 @@ fn box_id(of: Named, key: &str) -> String {
 }
 
 /// What saves `typed` as the name `of` has under `key`, over `names`, the
-/// names shown: nothing when it is that name already. It carries that name
-/// alone, so that another changed just before and not saved (its save
-/// failed) is not saved with it.
+/// names shown: nothing when it is that name already, or the `usual` one
+/// where there is none of its own.
 fn rename(
     of: Named,
     names: &BTreeMap<String, String>,
     key: &str,
+    usual: &str,
     typed: &str,
 ) -> Option<MonitorPatch> {
+    let own = names.get(key);
     let name = taskbar_name(typed);
-    if names.get(key) == name.as_ref() {
-        return None;
-    }
+    // Nothing hides a name there is not.
+    let name = (!name.is_empty() || !usual.is_empty()).then_some(name);
+    let same = own == name.as_ref() || (own.is_none() && typed.trim() == usual.trim());
+    (!same).then(|| named(of, key, name))
+}
+
+/// What gives `of` under `key` the name `name`, or its usual one for none.
+/// It carries that name alone, so that another changed just before and not
+/// saved (its save failed) is not saved with it.
+fn named(of: Named, key: &str, name: Option<String>) -> MonitorPatch {
     let change = Some([(key.to_owned(), name)].into());
-    Some(match of {
+    match of {
         Named::Taskbar => MonitorPatch::Taskbar(TaskbarMonitorPatch {
             rename: change,
             ..Default::default()
@@ -105,7 +117,7 @@ fn rename(
             rename: change,
             ..Default::default()
         }),
-    })
+    }
 }
 
 impl Desktop {
@@ -133,22 +145,27 @@ impl Desktop {
                 .any(|name| name.of == field.of && name.key == field.key)
         });
         for name in names {
-            let own = self
-                .own_names(name.of)
-                .get(&name.key)
-                .cloned()
-                .unwrap_or_default();
-            if let Some(input) = self.editor.names.find(name.of, &name.key).cloned() {
+            let own = self.own_names(name.of).get(&name.key);
+            let shown = own.unwrap_or(&name.usual).clone();
+            let field = self
+                .editor
+                .names
+                .0
+                .iter_mut()
+                .find(|field| field.of == name.of && field.key == name.key);
+            if let Some(field) = field {
+                field.usual.clone_from(&name.usual);
+                let input = field.input.clone();
                 let state = input.read(cx);
                 let typing = state.focus_handle(cx).is_focused(window);
-                if !typing && state.value() != own {
-                    input.update(cx, |state, cx| state.set_value(own, window, cx));
+                if !typing && state.value() != shown {
+                    input.update(cx, |state, cx| state.set_value(shown, window, cx));
                 }
                 continue;
             }
             let input = cx.new(|cx| {
                 let mut state = InputState::new(window, cx);
-                state.set_value(own, window, cx);
+                state.set_value(shown, window, cx);
                 state
             });
             let (of, key) = (name.of, name.key.clone());
@@ -162,7 +179,13 @@ impl Desktop {
                             });
                             if !composing {
                                 let typed = input.read(cx).value().to_string();
-                                if let Some(patch) = rename(of, this.own_names(of), &key, &typed) {
+                                let usual = this
+                                    .editor
+                                    .names
+                                    .find(of, &key)
+                                    .map_or("", |field| field.usual.as_str());
+                                let patch = rename(of, this.own_names(of), &key, usual, &typed);
+                                if let Some(patch) = patch {
                                     this.change_monitor(patch, window, cx);
                                 }
                             }
@@ -176,13 +199,26 @@ impl Desktop {
             self.editor.names.0.push(Field {
                 of: name.of,
                 key: name.key.clone(),
+                usual: name.usual.clone(),
                 input,
                 _listening: listening,
             });
         }
     }
 
-    /// The text box of `name`, once `sync_names` has made it.
+    /// Gives back the usual name of what `of` says under `key`.
+    fn restore_name(&mut self, of: Named, key: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.change_monitor(named(of, key, None), window, cx);
+        // The box may still hold the focus, and what was typed with it.
+        if let Some(field) = self.editor.names.find(of, key) {
+            let (input, usual) = (field.input.clone(), field.usual.clone());
+            input.update(cx, |state, cx| state.set_value(usual, window, cx));
+        }
+        self.notify_editor(cx);
+    }
+
+    /// The text box of `name`, once `sync_names` has made it, and what gives
+    /// back its usual one.
     pub(super) fn name_field(
         &self,
         name: &Name,
@@ -190,16 +226,30 @@ impl Desktop {
         cx: &Context<Self>,
     ) -> Option<AnyElement> {
         let p = self.nav.palette;
-        let input = self.editor.names.find(name.of, &name.key)?;
+        let input = &self.editor.names.find(name.of, &name.key)?.input;
         let id = SharedString::from(box_id(name.of, &name.key));
-        let field = self.text_field(
+        let field = self.labelled_text_field(
             input,
             widgets::input(input),
-            name.usual.clone().into(),
+            label("components.editor.device.hidden").into(),
+            name.caption.clone().into(),
             true,
             window,
             cx,
         );
+        let restore = self.own_names(name.of).contains_key(&name.key).then(|| {
+            let tip = label("components.taskbar.offset.reset");
+            let anchor = SharedString::from(format!("{id}-reset"));
+            let (of, key) = (name.of, name.key.clone());
+            self.btn_small(anchor.clone(), "", Some("ResetIcon"), Tone::Ghost)
+                .relative()
+                .accessibility_label(format!("{}: {tip}", name.caption))
+                .tooltip(move |window, cx| widgets::tooltip(tip.clone(), window, cx))
+                .children(self.editor_anchor(anchor))
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.restore_name(of, &key, window, cx);
+                }))
+        });
         Some(
             div()
                 .id(id.clone())
@@ -216,6 +266,8 @@ impl Desktop {
                         .child(name.caption.clone())
                 }))
                 .child(div().w(px(116.)).child(field))
+                // Its place is kept, so that the boxes after it stay put.
+                .child(div().flex_none().w(px(RESTORE)).children(restore))
                 .children(self.editor_anchor(id))
                 .into_any_element(),
         )
@@ -226,7 +278,7 @@ impl Desktop {
 mod tests {
     use std::collections::BTreeMap;
 
-    use super::{Named, rename};
+    use super::{Named, named, rename};
     use crate::frontend::monitors::MonitorPatch;
     use crate::settings::{DesktopMonitor, TaskbarMonitor};
 
@@ -268,13 +320,36 @@ mod tests {
     fn a_name_that_failed_to_save_is_not_saved_with_the_next() {
         let shown: BTreeMap<String, String> = [("cpu".to_owned(), "Processor".to_owned())].into();
         for of in [Named::Taskbar, Named::DeskDevice, Named::DeskValue] {
-            let next = rename(of, &shown, "memory", " RAM ").unwrap();
+            let next = rename(of, &shown, "memory", "Memory", " RAM ").unwrap();
             assert_eq!(applied(next, of, &BTreeMap::new()), ["memory", "RAM"]);
-            // A name typed as it is shown saves nothing; an empty one gives
-            // back the usual name.
-            assert!(rename(of, &shown, "cpu", "Processor ").is_none());
-            let usual = rename(of, &shown, "cpu", "").unwrap();
-            assert!(applied(usual, of, &shown).is_empty());
+            // A name typed as it is shown saves nothing.
+            assert!(rename(of, &shown, "cpu", "CPU", "Processor ").is_none());
+        }
+    }
+
+    #[test]
+    fn an_emptied_box_hides_the_name_and_the_usual_one_is_given_back_apart() {
+        let shown: BTreeMap<String, String> = [("cpu".to_owned(), "Processor".to_owned())].into();
+        let none = BTreeMap::new();
+        for of in [Named::Taskbar, Named::DeskDevice, Named::DeskValue] {
+            let hidden = rename(of, &shown, "cpu", "CPU", " ").unwrap();
+            let hidden = applied(hidden, of, &shown);
+            assert_eq!(hidden, ["cpu", ""]);
+            let hidden = BTreeMap::from([(hidden[0].clone(), hidden[1].clone())]);
+            assert!(rename(of, &hidden, "cpu", "CPU", "").is_none());
+            // Given back, no name is saved, and the box that then shows the
+            // usual one saves none either, however long it is.
+            assert!(applied(named(of, "cpu", None), of, &hidden).is_empty());
+            assert!(rename(of, &none, "cpu", "CPU", "CPU").is_none());
+            let long = "Local Area Connection 2";
+            assert!(rename(of, &none, "network", long, long).is_none());
+            // The same name typed over another is one's own.
+            let typed = rename(of, &shown, "cpu", "CPU", "CPU").unwrap();
+            assert_eq!(applied(typed, of, &shown), ["cpu", "CPU"]);
+            // What shows no name of itself has none to hide.
+            assert!(rename(of, &none, "network", "", "").is_none());
+            let cleared = rename(of, &shown, "cpu", "", "").unwrap();
+            assert!(applied(cleared, of, &shown).is_empty());
         }
     }
 }

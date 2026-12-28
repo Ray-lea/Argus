@@ -1,5 +1,5 @@
-//! The desktop monitor's matrix: a line a device, its name and its first
-//! value in aligned columns, its other readings right after; no
+//! The desktop monitor's matrix: a line a device, its name and its values
+//! in columns, those of single values apart from those of pairs; no
 //! curves and no bars. It is as wide as its readings at their widest: with
 //! the first two of each device, with all of them, or with all in two
 //! columns; in a strip each device takes two lines. A device's mark turns
@@ -42,12 +42,16 @@ const STRIP: Face = Face {
     display: false,
 };
 
-/// The columns of some of the devices: how wide the names and the first
-/// values are, and what the lines take in all.
+/// The columns of some of the devices: how wide the names, the first values
+/// and each of those after them are, and what the lines take in all. A pair
+/// has columns apart from the single values', which would else all take a
+/// rate's width.
 struct Columns {
     names: f32,
     single: f32,
     pair: f32,
+    after_single: Vec<f32>,
+    after_pair: Vec<f32>,
     width: f32,
 }
 
@@ -61,6 +65,15 @@ impl Columns {
             0.
         } else {
             self.single
+        }
+    }
+
+    /// How wide the columns after the first are for `block`.
+    fn after(&self, block: &Block) -> &[f32] {
+        if block.main.len() > 1 {
+            &self.after_pair
+        } else {
+            &self.after_single
         }
     }
 }
@@ -130,9 +143,23 @@ fn columns(blocks: &[Block], form: DeskColumns, window: &Window, cx: &App) -> Co
         names: whole_pixels(names, scale),
         single: 0.,
         pair: 0.,
+        after_single: Vec::new(),
+        after_pair: Vec::new(),
         width: 0.,
     };
     for block in blocks {
+        let after = if block.main.len() > 1 {
+            &mut columns.after_pair
+        } else {
+            &mut columns.after_single
+        };
+        for (at, value) in others(block, form).into_iter().enumerate() {
+            let room = whole_pixels(other_width(block, value, window, cx), scale);
+            match after.get_mut(at) {
+                Some(column) => *column = column.max(room),
+                None => after.push(room),
+            }
+        }
         let room = whole_pixels(leading(block, window, cx).1, scale);
         if block.main.len() > 1 {
             columns.pair = columns.pair.max(room);
@@ -145,11 +172,9 @@ fn columns(blocks: &[Block], form: DeskColumns, window: &Window, cx: &App) -> Co
     let values = blocks
         .iter()
         .map(|block| {
-            let after = others(block, form)
-                .into_iter()
-                .map(|value| GAP + other_width(block, value, window, cx))
-                .sum::<f32>();
-            columns.leading(block) + after
+            let count = others(block, form).len();
+            let after = columns.after(block)[..count].iter();
+            columns.leading(block) + after.map(|column| GAP + column).sum::<f32>()
         })
         .fold(columns.width, f32::max);
     columns.width = MARK + columns.names + GAP + values;
@@ -272,23 +297,31 @@ pub(super) fn panel(shown: &Shown, p: &Palette, window: &Window, cx: &App) -> Di
                     .min_w(px(columns.leading(block)))
                     .child(first(&block.main[0], &text, MAIN, i)),
             )
-            .children(others(block, form).into_iter().map(|value| {
-                let room = other_width(block, value, window, cx);
-                if block.main.iter().any(|main| main.key == value.key) {
-                    first(value, &value.text, MAIN, i).min_w(px(room))
-                } else {
-                    // Its ▲ is the device's: here the colour is enough.
-                    let plain = Value {
-                        level: Level::Normal,
-                        ..value.clone()
-                    };
-                    match i.level(value.level) {
-                        Some(_) => first(value, &value.text, SMALL, i),
-                        None => rest(&plain, SMALL, i),
-                    }
-                    .min_w(px(room))
-                }
-            }))
+            .children(
+                others(block, form)
+                    .into_iter()
+                    .enumerate()
+                    .map(|(at, value)| {
+                        let room = columns.after(block)[at];
+                        if block.main.iter().any(|main| main.key == value.key) {
+                            // A pair's second value starts its column with its mark,
+                            // as the first does; any other ends it.
+                            first(value, &value.text, MAIN, i).min_w(px(room))
+                        } else {
+                            // Its ▲ is the device's: here the colour is enough.
+                            let plain = Value {
+                                level: Level::Normal,
+                                ..value.clone()
+                            };
+                            match i.level(value.level) {
+                                Some(_) => first(value, &value.text, SMALL, i),
+                                None => rest(&plain, SMALL, i),
+                            }
+                            .justify_end()
+                            .min_w(px(room))
+                        }
+                    }),
+            )
             .when_some(shown.spots.as_ref(), |line, spots| {
                 line.child(spot_probe(spots, block.first.clone()))
             })

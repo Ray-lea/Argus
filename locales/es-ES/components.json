@@ -571,6 +571,7 @@
     "device": {
       "readings": "Lecturas",
       "names": "Nombres",
+      "hidden": "No se muestra",
       "graph": "Gráfico",
       "device": "Dispositivo",
       "single": "Estándar",

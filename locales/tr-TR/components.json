@@ -566,6 +566,7 @@
     "device": {
       "readings": "Değerler",
       "names": "Adlar",
+      "hidden": "Gösterilmez",
       "graph": "Grafik",
       "device": "Cihaz",
       "single": "Standart",

@@ -551,6 +551,7 @@
     "device": {
       "readings": "지표",
       "names": "이름",
+      "hidden": "표시 안 함",
       "graph": "그래프",
       "device": "장치",
       "single": "표준",

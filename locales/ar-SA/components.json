@@ -586,6 +586,7 @@
     "device": {
       "readings": "القراءات",
       "names": "الأسماء",
+      "hidden": "لا يظهر",
       "graph": "الرسم",
       "device": "الجهاز",
       "single": "قياسي",

@@ -1852,7 +1852,8 @@ pub fn taskbar_groups(gauges: &[Gauge], timeline: Option<&model::Timeline>) -> V
 /// `groups`, as `taskbar_groups` makes them of `gauges`, under the
 /// readings' own names (`TaskbarMonitor::names`): a single value's name
 /// stands for its device's and its parameter's wherever it shows, a pair's
-/// goes before each rate's mark.
+/// goes before each rate's mark. An empty one leaves a value alone, or a
+/// rate with its mark.
 pub fn with_names(
     mut groups: Vec<TaskbarGroup>,
     gauges: &[Gauge],
@@ -2805,6 +2806,14 @@ mod tests {
         assert_eq!(cells(3), [(text("memory.short").as_str(), "")]);
         // The reading keeps its run: still one device with the CPU's.
         assert_eq!(groups[0].cells[0].run, groups[1].cells[0].run);
+        // An empty name hides the usual one, in every place; a pair keeps
+        // its marks.
+        let names = ["cpu", "cpuTemperature", "network"].map(|key| (key.to_owned(), String::new()));
+        let groups = with_names(taskbar_groups(&shown, None), &shown, &names.into());
+        let tags = crate::taskbar_layout::label_tags(&groups, 2);
+        assert_eq!(tags[..2], [Some(String::new()), Some(String::new())]);
+        let marks = groups[2].cells.iter().map(|cell| cell.label.as_str());
+        assert_eq!(marks.collect::<Vec<_>>(), ["↓", "↑"]);
     }
 
     #[test]
@@ -2813,7 +2822,7 @@ mod tests {
         // On two rows the GPU's power opens a column of its own (issue #553).
         let shown = gauges(
             Some(&snap),
-            &plain(&[Metric::Memory, Metric::Gpu, Metric::GpuPower]),
+            &plain(&[Metric::Gpu, Metric::GpuTemperature, Metric::GpuPower]),
             false,
         );
         let text = |key: &str| argus_core::i18n::text(&format!("components.metric.{key}"));

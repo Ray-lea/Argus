@@ -30,7 +30,8 @@ pub struct Cell {
     /// What its own name is kept under (`DesktopMonitor::names`).
     pub key: String,
     pub metric: Metric,
-    /// What it is called in full: its own name, or its usual one.
+    /// What it is called in full: its own name, or its usual one; empty
+    /// where its own hides it.
     pub name: String,
     /// Before its value: a rate's mark, a name of its own, or what it is
     /// where its unit does not tell; empty otherwise.
@@ -64,7 +65,7 @@ pub struct Block {
     pub brief: String,
     /// Its first value, or a pair: two rates, two fans.
     pub main: Vec<Cell>,
-    /// The others, temperatures first.
+    /// The others, in their order.
     pub rest: Vec<Cell>,
     pub graph: DeskGraph,
     /// Its tile takes the room of two.
@@ -76,18 +77,6 @@ pub struct Block {
 
 fn text(key: &str) -> String {
     argus_core::i18n::text(key)
-}
-
-fn temperature(metric: Metric) -> bool {
-    matches!(
-        metric,
-        Metric::CpuTemperature
-            | Metric::MemoryTemperature
-            | Metric::GpuTemperature
-            | Metric::GpuHotspot
-            | Metric::GpuMemoryTemperature
-            | Metric::DiskTemperature
-    )
 }
 
 /// The unit of `metric` does not say what it is of its device: another
@@ -332,12 +321,11 @@ pub fn blocks(gauges: &[Gauge], timeline: Option<&Timeline>, look: &DesktopMonit
                     })
                     .collect()
             };
-            let mut rest = gauges[leading..]
+            let rest = gauges[leading..]
                 .iter()
                 .flat_map(|gauge| (0..gauge.parts.len()).map(move |at| (gauge, at)))
                 .map(|(gauge, at)| cell(gauge, at, false, gauge.fraction))
                 .collect::<Vec<_>>();
-            rest.sort_by_key(|cell| !temperature(cell.metric));
             if graph != DeskGraph::Curve {
                 curve.clear();
             }
@@ -502,7 +490,7 @@ mod tests {
     }
 
     #[test]
-    fn a_device_is_a_block_with_its_temperature_before_its_other_readings() {
+    fn a_device_is_a_block_with_its_other_readings_in_their_order() {
         let look = DesktopMonitor::default();
         let shown = shown(
             &["cpu", "cpuClock", "cpuTemperature", "memory", "network"],
@@ -517,11 +505,11 @@ mod tests {
         assert_eq!(cpu.main[0].fill, Some(67));
         assert_eq!(
             cpu.rest.iter().map(|cell| cell.metric).collect::<Vec<_>>(),
-            [Metric::CpuTemperature, Metric::CpuClock]
+            [Metric::CpuClock, Metric::CpuTemperature]
         );
         // Their units say what they are; a clock has no limit to fill to.
         assert!(cpu.rest.iter().all(|cell| cell.mark.is_empty()));
-        assert!(cpu.rest[0].bar && !cpu.rest[1].bar);
+        assert!(!cpu.rest[0].bar && cpu.rest[1].bar);
         assert_eq!(shown[2].main.len(), 2);
         assert_eq!(shown[2].main[0].mark, "↓");
     }
@@ -591,6 +579,23 @@ mod tests {
         let marks = shown[1].main.iter().map(|cell| cell.mark.as_str());
         assert_eq!(marks.collect::<Vec<_>>(), ["Up", "↓"]);
         assert_eq!(shown[1].first, "network");
+    }
+
+    #[test]
+    fn an_empty_name_hides_a_devices_a_values_or_a_mark() {
+        let mut look = DesktopMonitor::default();
+        look.titles.insert("network".into(), String::new());
+        look.names.insert("network".into(), String::new());
+        look.names.insert("gpuTemperature".into(), String::new());
+        let shown = shown(&["network", "gpu", "gpuTemperature"], &look);
+        let network = &shown[0];
+        assert_eq!((network.title.as_str(), network.brief.as_str()), ("", ""));
+        let marks = network.main.iter().map(|cell| cell.mark.as_str());
+        assert_eq!(marks.collect::<Vec<_>>(), ["", "↑"]);
+        // Without a value too, where it would say what is missing.
+        let temperature = &shown[1].rest[0];
+        assert_eq!(temperature.text, argus_core::i18n::text("format.missing"));
+        assert!(temperature.name.is_empty() && temperature.mark.is_empty());
     }
 
     #[test]

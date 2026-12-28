@@ -159,11 +159,22 @@ impl Group {
         let device = reading.and_then(|reading| reading.device);
         Some((self.tone, device, memory))
     }
+
+    /// `self` and `other` each show one value, both of the same device.
+    fn beside(&self, other: &Group) -> bool {
+        let device = |group: &Group| match group.cells.as_slice() {
+            [cell] => Reading::parse(&cell.key).map(|reading| (group.tone, reading.device)),
+            _ => None,
+        };
+        device(self).is_some_and(|of| device(other) == Some(of))
+    }
 }
 
 /// Arranges the groups in columns of `rows` cells, each cell with the group
 /// it is of: a group's cells stay together, and single cells share a column
-/// in order.
+/// in order. A device's single values next to one another start a column of
+/// their own rather than be parted by one already open; only what is left
+/// over of them shares its column with the next device's.
 fn columns(groups: &[Group], rows: usize) -> Vec<Vec<(&Cell, usize)>> {
     let mut columns: Vec<Vec<(&Cell, usize)>> = Vec::new();
     // The column a single cell opened, which the next single cell fills.
@@ -183,13 +194,20 @@ fn columns(groups: &[Group], rows: usize) -> Vec<Vec<(&Cell, usize)>> {
         }
         match group.cells.as_slice() {
             [] => {}
-            [cell] => match open.take() {
-                Some(index) => columns[index].push((cell, place)),
-                None => {
-                    open = Some(columns.len());
-                    columns.push(vec![(cell, place)]);
+            [cell] => {
+                let follows = place > 0 && groups[place - 1].beside(group);
+                let leads = groups.get(place + 1).is_some_and(|next| group.beside(next));
+                if leads && !follows {
+                    open = None;
                 }
-            },
+                match open.take() {
+                    Some(index) => columns[index].push((cell, place)),
+                    None => {
+                        open = Some(columns.len());
+                        columns.push(vec![(cell, place)]);
+                    }
+                }
+            }
             cells => columns.extend(
                 cells
                     .chunks(rows)
@@ -858,6 +876,20 @@ pub struct Reserve {
 /// How long a value's width holds its room.
 const KEEP: Duration = Duration::from_secs(60);
 
+/// How long it holds the mark before it (a rate's arrow) away: long enough
+/// that the mark does not move with every sample, short enough that a peak
+/// soon leaves no gap between the two.
+const NEAR: Duration = Duration::from_secs(5);
+
+/// What a value takes, in device pixels.
+#[derive(Clone, Copy, Default)]
+struct Room {
+    /// The room it keeps: its recent peak.
+    kept: i32,
+    /// How far from its right edge the mark before it stands.
+    near: i32,
+}
+
 impl Reserve {
     /// Drops widths measured at another font size (a change of text size,
     /// DPI or taskbar thickness), and those of values no longer shown for a
@@ -874,14 +906,24 @@ impl Reserve {
     }
 
     /// The room for the value `key` names, `width` wide `now`.
-    fn room(&mut self, key: String, width: i32, now: Instant) -> i32 {
+    fn room(&mut self, key: String, width: i32, now: Instant) -> Room {
         let seen = self.widths.entry(key).or_default();
         match seen.back_mut() {
             Some(last) if last.1 == width => last.0 = now,
             _ => seen.push_back((now, width)),
         }
         seen.retain(|(at, _)| now.saturating_duration_since(*at) <= KEEP);
-        seen.iter().map(|(_, width)| *width).max().unwrap_or(width)
+        let peak = |within: Duration| {
+            seen.iter()
+                .filter(|(at, _)| now.saturating_duration_since(*at) <= within)
+                .map(|(_, width)| *width)
+                .max()
+                .unwrap_or(width)
+        };
+        Room {
+            kept: peak(KEEP),
+            near: peak(NEAR),
+        }
     }
 }
 
@@ -892,10 +934,13 @@ fn held(
     key: String,
     width: i32,
     widest: i32,
-) -> i32 {
+) -> Room {
     match reserve.as_mut() {
         Some((reserve, now)) => reserve.room(key, width, *now),
-        None => width.max(widest),
+        None => Room {
+            kept: width.max(widest),
+            near: width,
+        },
     }
 }
 
@@ -929,9 +974,10 @@ pub fn lay_out_within(
     let style = if low { Style::Labels } else { look.style };
     let bar_scale = scale;
     let scale = size_scale(height, scale) * look.size.factor();
-    // Lays out `laid`, noting where each reading (each column of labels)
-    // ends.
-    let mut pass = |laid: &[Group]| {
+    // Lays out the first `shown` groups, noting where each reading (each
+    // column of labels) ends.
+    let mut pass = |shown: usize| {
+        let laid = &groups[..shown];
         let mut layout = Layout {
             height,
             font: font_size(scale),
@@ -949,7 +995,8 @@ pub fn lay_out_within(
             Style::Labels => labels(
                 &mut layout,
                 &mut ends,
-                laid,
+                groups,
+                shown,
                 scale,
                 bar_scale,
                 low,
@@ -961,7 +1008,8 @@ pub fn lay_out_within(
             Style::Graphs => labels(
                 &mut layout,
                 &mut ends,
-                laid,
+                groups,
+                shown,
                 scale,
                 bar_scale,
                 low,
@@ -970,13 +1018,13 @@ pub fn lay_out_within(
                 reserve,
                 true,
             ),
-            Style::Curves => curves(&mut layout, &mut ends, laid, scale, look, fonts),
+            Style::Curves => curves(&mut layout, &mut ends, laid, scale, look, fonts, reserve),
             Style::Capsules => capsules(&mut layout, &mut ends, laid, scale, look, fonts, reserve),
             Style::Figures => figures(&mut layout, &mut ends, laid, scale, look, fonts, reserve),
         };
         (layout, ends)
     };
-    let (mut layout, ends) = pass(groups);
+    let (mut layout, ends) = pass(groups.len());
     // The padding after the last reading, as after any.
     let Some(last) = ends.list.last() else {
         return layout;
@@ -1027,7 +1075,7 @@ pub fn lay_out_within(
             return nothing_fits(layout, groups);
         };
         let laid = &groups[..shown];
-        let (layout, ends) = pass(laid);
+        let (layout, ends) = pass(shown);
         return cut_after(layout, &ends, laid, ends.list.len() - 1, Vec::new(), more);
     }
     // Elsewhere a reading ends where it ends among all of them: the ends of
@@ -1303,12 +1351,15 @@ impl<'a> LabelValue<'a> {
 }
 
 /// Labels: names and values in columns of two rows (or one); with
-/// `behind`, each reading over its recent curve. The layout's width.
+/// `behind`, each reading over its recent curve. Only the first `shown` of
+/// `groups` are laid out, in the columns all of them make, so that cutting
+/// the others moves none of these. The layout's width.
 #[allow(clippy::too_many_arguments)]
 fn labels(
     layout: &mut Layout,
     ends: &mut Ends,
     groups: &[Group],
+    shown: usize,
     scale: f32,
     bar_scale: f32,
     low: bool,
@@ -1349,7 +1400,11 @@ fn labels(
     let around = px(2.).min((gap / 2 - 1).max(0));
     ends.gap = gap;
     let mut x = pad;
-    let columns = columns(groups, rows);
+    let mut columns = columns(groups, rows);
+    for column in &mut columns {
+        column.retain(|(_, place)| *place < shown);
+    }
+    columns.retain(|column| !column.is_empty());
     if rows == 2 {
         ends.label_growth.resize(groups.len(), 0);
     }
@@ -1374,14 +1429,16 @@ fn labels(
             })
             .collect::<Vec<_>>();
         let mut width = 0;
+        let mut near = 0;
         for (row, (((cell, place), name), (value, widest))) in
             column.iter().zip(&names).zip(&values).enumerate()
         {
             let room = held(&mut reserve, cell.kept(reserve_key), value.width, *widest);
+            near = near.max(room.near);
             let row_width = if tags[row].is_empty() {
-                room
+                room.kept
             } else {
-                name + inner + room
+                name + inner + room.kept
             };
             if rows == 2 {
                 // The second row can widen an earlier column without opening a new one.
@@ -1392,6 +1449,10 @@ fn labels(
             }
             width = width.max(row_width);
         }
+        // A name starts the column; a pair's marks stand one over the other
+        // right before its values.
+        let marks = names.iter().copied().max().unwrap_or(0);
+        let marked = (x + width - near - inner - marks).max(x);
         // A lone cell sits in the middle of the column's height.
         let top = (height - column.len() as i32 * line) / 2;
         for (row, ((cell, place), tag)) in column.iter().zip(&tags).enumerate() {
@@ -1417,7 +1478,7 @@ fn labels(
                 let (paint, shade) = label_paint(look, group.tone);
                 layout.runs.push(Run {
                     text: tag.clone(),
-                    x,
+                    x: if group.cells.len() > 1 { marked } else { x },
                     baseline: y,
                     size: font,
                     value: false,
@@ -1466,6 +1527,7 @@ fn curves(
     scale: f32,
     look: Look,
     fonts: &impl Fonts,
+    mut reserve: Option<(&mut Reserve, Instant)>,
 ) -> i32 {
     let px = |logical: f32| (logical * scale).round() as i32;
     let (small, body) = (px(12.), px(14.));
@@ -1487,25 +1549,27 @@ fn curves(
         let paint = curve_paint(group);
         let (width, curve) = match group.cells.as_slice() {
             [cell] => {
-                let name = fonts.width(cell.tag(), small, false);
                 let room = figure_width(fonts, &cell.widest, body, small).max(figure_width(
                     fonts,
                     &cell.value,
                     body,
                     small,
                 ));
-                let width = inside + name + px(look.spacing(5., 3.)) + room + inside;
+                let mut width = inside + room + inside;
                 let baseline = top + px(15.);
                 let (tag_paint, tag_shade) = label_paint(look, group.tone);
-                layout.runs.push(Run {
-                    text: cell.tag().to_owned(),
-                    x: x + inside,
-                    baseline,
-                    size: small,
-                    value: false,
-                    paint: tag_paint,
-                    shade: tag_shade,
-                });
+                if !cell.tag().is_empty() {
+                    width += fonts.width(cell.tag(), small, false) + px(look.spacing(5., 3.));
+                    layout.runs.push(Run {
+                        text: cell.tag().to_owned(),
+                        x: x + inside,
+                        baseline,
+                        size: small,
+                        value: false,
+                        paint: tag_paint,
+                        shade: tag_shade,
+                    });
+                }
                 figure(
                     &mut layout.runs,
                     fonts,
@@ -1536,13 +1600,23 @@ fn curves(
                     })
                     .max()
                     .unwrap_or(0);
+                // The tile keeps the room of its widest values; the marks
+                // stand right before the present ones.
+                let near = cells
+                    .iter()
+                    .map(|cell| {
+                        let now = figure_width(fonts, &cell.value, small, small);
+                        held(&mut reserve, cell.kept("curves"), now, now).near
+                    })
+                    .max()
+                    .unwrap_or(0);
                 let width = inside + marks + px(look.spacing(4., 2.)) + room + inside;
                 for (row, cell) in cells.iter().take(2).enumerate() {
                     let baseline = top + [px(13.), px(26.)][row];
                     let (lbl_paint, lbl_shade) = label_paint(look, group.tone);
                     layout.runs.push(Run {
                         text: cell.label.clone(),
-                        x: x + inside,
+                        x: x + inside + (room - near).max(0),
                         baseline,
                         size: small,
                         value: true,
@@ -1626,17 +1700,19 @@ fn capsules(
                 let centre = [x as f32 + dot as f32 / 2., y as f32 + tall as f32 / 2.];
                 x += dot + inner;
                 let (tag_paint, tag_shade) = label_paint(look, group.tone);
-                layout.runs.push(Run {
-                    text: cell.tag().to_owned(),
-                    x,
-                    baseline,
-                    size: name_size,
-                    value: false,
-                    paint: tag_paint,
-                    shade: tag_shade,
-                });
-                x += fonts.width(cell.tag(), name_size, false) + inner;
-                x += room(cell.kept("capsules"), cell);
+                if !cell.tag().is_empty() {
+                    layout.runs.push(Run {
+                        text: cell.tag().to_owned(),
+                        x,
+                        baseline,
+                        size: name_size,
+                        value: false,
+                        paint: tag_paint,
+                        shade: tag_shade,
+                    });
+                    x += fonts.width(cell.tag(), name_size, false) + inner;
+                }
+                x += room(cell.kept("capsules"), cell).kept;
                 figure(
                     &mut layout.runs,
                     fonts,
@@ -1655,9 +1731,12 @@ fn capsules(
                         x += px(look.spacing(3., 2.));
                     }
                     let (lbl_paint, lbl_shade) = label_paint(look, group.tone);
+                    let room = room(cell.kept("capsules"), cell);
                     layout.runs.push(Run {
                         text: cell.label.clone(),
-                        x,
+                        // Right before the value: what is left of its room
+                        // comes before the mark.
+                        x: x + room.kept - room.near,
                         baseline,
                         size: name_size,
                         value: true,
@@ -1665,7 +1744,7 @@ fn capsules(
                         shade: lbl_shade,
                     });
                     x += fonts.width(&cell.label, name_size, true) + inner;
-                    x += room(cell.kept("capsules"), cell);
+                    x += room.kept;
                     figure(
                         &mut layout.runs,
                         fonts,
@@ -1693,7 +1772,9 @@ fn capsules(
     if layout.pills.is_empty() { 0 } else { x + pad }
 }
 
-/// Figures: a small name above a right-aligned figure, or two rows of rates.
+/// Figures: a small name above a large figure, each in the middle of the
+/// room the reading keeps, or two rows of rates. A figure without a name
+/// takes the middle of the height.
 fn figures(
     layout: &mut Layout,
     ends: &mut Ends,
@@ -1722,29 +1803,32 @@ fn figures(
         let start = x;
         match group.cells.as_slice() {
             [cell] => {
-                let room = held(
-                    &mut reserve,
-                    cell.kept("figures"),
-                    figure_width(fonts, &cell.value, large, unit),
-                    figure_width(fonts, &cell.widest, large, unit),
-                );
-                let width = fonts.width(cell.tag(), name_size, false).max(room);
+                let now = figure_width(fonts, &cell.value, large, unit);
+                let widest = figure_width(fonts, &cell.widest, large, unit);
+                let room = held(&mut reserve, cell.kept("figures"), now, widest);
+                let name = fonts.width(cell.tag(), name_size, false);
+                let width = name.max(room.kept);
                 let (tag_paint, tag_shade) = label_paint(look, group.tone);
-                layout.runs.push(Run {
-                    text: cell.tag().to_owned(),
-                    x,
-                    baseline: middle - px(5.),
-                    size: name_size,
-                    value: false,
-                    paint: tag_paint,
-                    shade: tag_shade,
-                });
+                let baseline = if cell.tag().is_empty() {
+                    middle + (fonts.cap(large) / 2.).round() as i32
+                } else {
+                    layout.runs.push(Run {
+                        text: cell.tag().to_owned(),
+                        x: x + (width - name) / 2,
+                        baseline: middle - px(5.),
+                        size: name_size,
+                        value: false,
+                        paint: tag_paint,
+                        shade: tag_shade,
+                    });
+                    middle + px(14.)
+                };
                 figure(
                     &mut layout.runs,
                     fonts,
                     cell,
-                    x + width,
-                    middle + px(14.),
+                    x + (width + now) / 2,
+                    baseline,
                     large,
                     unit,
                     value_paint(cell, group.tone, look),
@@ -1757,25 +1841,25 @@ fn figures(
                     .map(|cell| fonts.width(&cell.label, body, true))
                     .max()
                     .unwrap_or(0);
-                let room = cells
-                    .iter()
-                    .map(|cell| {
-                        held(
-                            &mut reserve,
-                            cell.kept("figures"),
-                            figure_width(fonts, &cell.value, body, unit),
-                            figure_width(fonts, &cell.widest, body, unit),
-                        )
-                    })
-                    .max()
-                    .unwrap_or(0);
-                let width = marks + px(look.spacing(4., 2.)) + room;
+                let mut room = Room::default();
+                for cell in cells {
+                    let one = held(
+                        &mut reserve,
+                        cell.kept("figures"),
+                        figure_width(fonts, &cell.value, body, unit),
+                        figure_width(fonts, &cell.widest, body, unit),
+                    );
+                    room.kept = room.kept.max(one.kept);
+                    room.near = room.near.max(one.near);
+                }
+                let width = marks + px(look.spacing(4., 2.)) + room.kept;
                 for (row, cell) in cells.iter().take(2).enumerate() {
                     let baseline = middle + [-px(3.), px(14.)][row];
                     let (lbl_paint, lbl_shade) = label_paint(look, group.tone);
                     layout.runs.push(Run {
                         text: cell.label.clone(),
-                        x,
+                        // One over the other right before the values.
+                        x: x + room.kept - room.near,
                         baseline,
                         size: body,
                         value: true,
@@ -2401,6 +2485,153 @@ mod tests {
     }
 
     #[test]
+    fn a_device_is_not_parted_by_a_column_already_open() {
+        let of = |keys: &[&str]| {
+            keys.iter()
+                .map(|key| match *key {
+                    "network" => keyed(rates("1 KB/s", "2 KB/s"), key),
+                    _ => keyed(single(key, "1%"), key),
+                })
+                .collect::<Vec<_>>()
+        };
+        let positions = |keys: &[&str]| {
+            columns(&of(keys), 2)
+                .iter()
+                .map(|column| column.iter().map(|(_, place)| *place).collect::<Vec<_>>())
+                .collect::<Vec<_>>()
+        };
+        // The memory alone, then the GPU over its temperature.
+        assert_eq!(
+            positions(&["cpu", "cpuTemperature", "memory", "gpu", "gpuTemperature"]),
+            [vec![0, 1], vec![2], vec![3, 4]]
+        );
+        // What is left over of a device shares its column.
+        assert_eq!(
+            positions(&["cpu", "cpuTemperature", "cpuPower", "memory", "gpu"]),
+            [vec![0, 1], vec![2, 3], vec![4]]
+        );
+        // Two GPUs are two devices; a reading apart from its device's
+        // others is on its own.
+        assert_eq!(
+            positions(&["memory", "gpu@1", "gpu@2", "gpuTemperature@2"]),
+            [vec![0, 1], vec![2, 3]]
+        );
+        assert_eq!(
+            positions(&["cpu", "memory", "cpuTemperature", "network", "gpu"]),
+            [vec![0, 1], vec![2, 4], vec![3, 3]]
+        );
+        assert_eq!(
+            positions(&["cpu", "network", "gpu", "gpuTemperature"]),
+            [vec![0], vec![1, 1], vec![2, 3]]
+        );
+        // Cut short in the middle of a device, the readings left stay
+        // where they are among all of them.
+        let groups = of(&["memory", "gpu", "gpuTemperature", "network"]);
+        for style in [Style::Labels, Style::Graphs] {
+            let whole = lay_out(&groups, 48, 1., look(style), &Even, None);
+            let gpu = whole.runs.iter().find(|run| run.text == "gpu").unwrap();
+            let short = lay_out_within(&groups, 48, 1., look(style), &Even, None, gpu.x + 110);
+            assert_eq!(short.cut, ["gpuTemperature", "network"], "{style:?}");
+            let kept = short.runs.iter().find(|run| run.text == "gpu").unwrap();
+            assert_eq!(kept.x, gpu.x, "{style:?}");
+            assert!(short.width <= gpu.x + 110, "{style:?}");
+        }
+    }
+
+    #[test]
+    fn a_rates_mark_stands_right_before_its_value() {
+        use std::time::{Duration, Instant};
+        let start = Instant::now();
+        // The room from the mark to the present value, less the gap both
+        // styles keep there.
+        let apart = |layout: &Layout| {
+            let mark = layout.runs.iter().find(|run| run.text == "↓").unwrap();
+            let value = layout.runs.iter().find(|run| run.text == "1").unwrap();
+            value.x - mark.x - 10
+        };
+        for style in [
+            Style::Labels,
+            Style::Graphs,
+            Style::Curves,
+            Style::Capsules,
+            Style::Figures,
+        ] {
+            let mut reserve = super::Reserve::default();
+            let mut at = |down: &str, up: &str, seconds: u64| {
+                let groups = [keyed(rates(down, up), "network")];
+                let now = start + Duration::from_secs(seconds);
+                let reserve = Some((&mut reserve, now));
+                lay_out(&groups, 48, 1., look(style), &Even, reserve)
+            };
+            let close = apart(&at("1 KB/s", "1 KB/s", 0));
+            assert!((0..=5).contains(&close), "{style:?} {close}");
+            // A peak holds the mark for a moment, so that it does not move
+            // with every sample, then lets it go; the width stays.
+            let peak = at("250.5 KB/s", "1 KB/s", 1);
+            let after = at("1 KB/s", "1 KB/s", 2);
+            assert_eq!(after.width, peak.width, "{style:?}");
+            assert_eq!(apart(&after), close + 40, "{style:?}");
+            let later = at("1 KB/s", "1 KB/s", 9);
+            assert_eq!(later.width, peak.width, "{style:?}");
+            assert_eq!(apart(&later), close, "{style:?}");
+        }
+    }
+
+    #[test]
+    fn a_reading_without_a_name_takes_no_room_for_one() {
+        let named = keyed(single("CPU", "41%"), "cpu");
+        let mut bare = named.clone();
+        bare.cells[0].label.clear();
+        for style in [
+            Style::Labels,
+            Style::Graphs,
+            Style::Curves,
+            Style::Capsules,
+            Style::Figures,
+        ] {
+            let of = |group: &Group| {
+                lay_out(
+                    std::slice::from_ref(group),
+                    48,
+                    1.,
+                    look(style),
+                    &Even,
+                    None,
+                )
+            };
+            let (named, bare) = (of(&named), of(&bare));
+            assert!(bare.runs.iter().all(|run| !run.text.is_empty()));
+            assert_eq!(bare.runs.len(), named.runs.len() - 1, "{style:?}");
+            // The name and the gap after it go; a figure is no wider than
+            // its value anyway.
+            if style == Style::Figures {
+                assert_eq!(bare.width, named.width);
+                // Its capitals in the middle of the height.
+                assert_eq!(values(&bare.runs)[0].baseline, 24 + 7);
+            } else {
+                assert!(bare.width < named.width - 30, "{style:?}");
+            }
+            let column = super::lay_out_column(
+                std::slice::from_ref(&keyed(
+                    {
+                        let mut group = single("CPU", "41%");
+                        group.cells[0].label.clear();
+                        group
+                    },
+                    "cpu",
+                )),
+                48,
+                1.,
+                look(style),
+                &Even,
+                None,
+                480,
+            );
+            assert!(column.runs.iter().all(|run| !run.text.is_empty()));
+        }
+    }
+
+    #[test]
     fn single_readings_pair_up_and_rates_keep_their_own_column() {
         let groups = vec![
             single("CPU", "1%"),
@@ -2786,9 +3017,19 @@ mod tests {
             (figure.text.as_str(), figure.size, figure.baseline),
             ("41", 20, 24 + 14)
         );
-        // The figure ends at the right edge of the column.
-        assert_eq!(figure.x, name.x + 10);
+        // Both lie in the middle of the 40 px the widest value takes, the
+        // figure with its unit.
         assert_eq!(layout.width, 5 + 40 + 5);
+        assert_eq!((name.x, figure.x), (5 + 5, 5 + 5));
+        let one = lay_out(
+            &[single("CPU", "7%")],
+            48,
+            1.,
+            look(Style::Figures),
+            &Even,
+            None,
+        );
+        assert_eq!((one.runs[0].x, values(&one.runs)[0].x), (5 + 5, 5 + 10));
         // Each column fits both its name and its current reading.
         let mut reserve = super::Reserve::default();
         let now = std::time::Instant::now();

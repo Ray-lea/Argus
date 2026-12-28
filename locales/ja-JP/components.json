@@ -551,6 +551,7 @@
     "device": {
       "readings": "項目",
       "names": "名前",
+      "hidden": "表示しない",
       "graph": "グラフ",
       "device": "デバイス",
       "single": "標準",

@@ -551,6 +551,7 @@
     "device": {
       "readings": "讀數",
       "names": "名稱",
+      "hidden": "不顯示",
       "graph": "圖形",
       "device": "裝置",
       "single": "標準",

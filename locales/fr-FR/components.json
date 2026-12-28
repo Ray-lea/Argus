@@ -571,6 +571,7 @@
     "device": {
       "readings": "Mesures",
       "names": "Noms",
+      "hidden": "Non affiché",
       "graph": "Graphique",
       "device": "Appareil",
       "single": "Standard",

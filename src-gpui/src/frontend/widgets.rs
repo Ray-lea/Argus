@@ -891,6 +891,23 @@ impl Desktop {
         window: &Window,
         cx: &App,
     ) -> Div {
+        let name = placeholder_text.clone();
+        self.labelled_text_field(state, input, placeholder_text, name, enabled, window, cx)
+    }
+
+    /// [`Self::text_field`] whose placeholder does not say what goes in it:
+    /// a screen reader reads `name`.
+    #[allow(clippy::too_many_arguments)]
+    pub(in crate::frontend) fn labelled_text_field(
+        &self,
+        state: &Entity<InputState>,
+        input: Input,
+        placeholder_text: SharedString,
+        name: SharedString,
+        enabled: bool,
+        window: &Window,
+        cx: &App,
+    ) -> Div {
         let p = self.nav.palette;
         let state = state.read(cx);
         let focused = enabled && state.focus_handle(cx).is_focused(window);
@@ -908,7 +925,7 @@ impl Desktop {
             .bg(p.control_face)
             .when(!focused, |d| d.child(control_edge(&p)))
             .when(empty, |d| {
-                d.child(placeholder(placeholder_text.clone(), pad, pad, &p))
+                d.child(placeholder(placeholder_text, pad, pad, &p))
             })
             .child(
                 input
@@ -916,7 +933,7 @@ impl Desktop {
                     .px_0()
                     .py_0()
                     .text_size(theme::font(13.))
-                    .aria_label(placeholder_text),
+                    .aria_label(name),
             );
         div()
             .relative()

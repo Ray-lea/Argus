@@ -287,8 +287,8 @@ pub struct TaskbarMonitorPatch {
     /// Every reading's own name, in place of those saved.
     pub names: Option<BTreeMap<String, String>>,
     /// Readings' own names changed one by one over those saved, by reading:
-    /// a name, or none for the usual one. A change that failed to save is
-    /// then not saved with the next.
+    /// a name (an empty one to show none), or none for the usual one. A
+    /// change that failed to save is then not saved with the next.
     pub rename: Option<BTreeMap<String, Option<String>>>,
     /// Every pair of rates shown the other way up, in place of those saved.
     pub swapped: Option<BTreeSet<String>>,
@@ -606,6 +606,15 @@ mod tests {
         assert!(monitor.titles.is_empty() && monitor.swapped.is_empty());
         assert!(monitor.wide.is_empty());
         assert_eq!(monitor.names.len(), 1);
+        // An empty name is kept: it shows none, not the usual one.
+        let hidden = DesktopMonitorPatch {
+            retitle: named("network", Some(" ")),
+            rename: named("network", Some("")),
+            ..Default::default()
+        };
+        let monitor = changed(hidden, &monitor);
+        assert_eq!(monitor.titles["network"], "");
+        assert_eq!(monitor.names["network"], "");
     }
 
     #[test]
