@@ -295,6 +295,8 @@ pub struct ProcessTracker {
     /// Total and per-processor usage from idle cycles over the latest
     /// interval, where the processor clock checked out.
     cycle_usage: Option<CycleUsage>,
+    /// Threads and handles of every process in the latest sample's own query.
+    counts: Option<(u32, u32)>,
 }
 
 #[cfg(windows)]
@@ -328,6 +330,7 @@ impl ProcessTracker {
             previous_cycles: None,
             cycle_clock: CycleClock::new(),
             cycle_usage: None,
+            counts: None,
         }
     }
 
@@ -335,6 +338,12 @@ impl ProcessTracker {
     /// processor clock checked out for it (`cpu::cycle_usage`).
     pub fn cycle_usage(&self) -> Option<&CycleUsage> {
         self.cycle_usage.as_ref()
+    }
+
+    /// Threads and handles of the whole system; none when the latest sample
+    /// had no reading, or only one from a query started before it.
+    pub fn thread_and_handle_counts(&self) -> Option<(u32, u32)> {
+        self.counts
     }
 
     /// Which rows carry the counters only optional columns and the details
@@ -434,6 +443,7 @@ impl ProcessTracker {
         precise_idle_fraction: Option<f64>,
     ) -> Vec<ProcessRow> {
         self.cycle_usage = None;
+        self.counts = None;
         if let Some(reader) = &self.facts {
             for (key, facts) in reader.answers() {
                 if let Some(entry) = self.tracked.get_mut(&key) {
@@ -512,7 +522,10 @@ impl ProcessTracker {
             users.poll(observed.started);
         }
 
+        let (mut thread_count, mut handle_count) = (0_u32, 0_u32);
         for ProcessEntry { info: p, threads } in ProcessIter::new(buf) {
+            thread_count = thread_count.saturating_add(p.number_of_threads);
+            handle_count = handle_count.saturating_add(p.handle_count);
             let pid = p.unique_process_id.0 as usize as u32;
             if pid == 0 {
                 continue; // System Idle Process: it is the absence of load, not a process.
@@ -887,6 +900,7 @@ impl ProcessTracker {
             super::disk::fill(&mut row, disk, disk_rates);
             rows.push(row);
         }
+        self.counts = aligned.then_some((thread_count, handle_count));
         if let Some(users) = &mut self.users {
             users.refresh(self.background, rows.iter().map(|p| (p.pid, p.session_id)));
         }
