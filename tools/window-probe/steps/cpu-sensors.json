@@ -1,5 +1,5 @@
 {
-  "about": "CPU 详情用 sample 模拟读数数量不同的四组传感器。缩窄窗口后，用触控板、Shift+滚轮和横向滚轮分别滚动三张表，通过 inspectLayout 的 performance.sensorScroll 核对各表与页面的偏移。再放宽窗口，核对暂时缺失的读数与表格复位。",
+  "about": "CPU 详情用 sample 模拟读数数量不同的四组传感器。缩窄窗口后，用触控板、Shift+滚轮和横向滚轮分别滚动三张表，通过 inspectLayout 的 performance.sensorScroll 核对各表与页面的偏移。再放宽窗口，核对暂时缺失的读数与表格复位。最后核对双路封装温度、核心所属插槽和单路缺测。",
   "window": [1664, 950],
   "steps": [
     {"control":{"page":"performance","device":"cpu","cpuMode":"details","motion":"off","uiMotion":"off","theme":"dark","pointerOutside":true,
@@ -27,6 +27,14 @@
     {"control":{"wheel":{"x":550,"y":440,"pixels":-3000}},"inspect":"layout","label":"restored","expect":{"performance.sensorScroll.core":0,"performance.sensorScroll.idle":0},"capture":"missing"},
     {"control":{"theme":"light","preference":{"uiScale":125},"sample":{"set":{"/hardware/cpu/model":180,"/hardware/cpuIdle":[],"/hardware/cpuSensors":{"state":"ready","coreVid":1.1,"limits":[{"reason":"criticalTemperature","active":true},{"reason":"powerLimit1"}]}}}},"probe":"size 660 920"},
     {"control":{"wheel":{"x":420,"y":400,"pixels":-3000}},"inspect":"layout","label":"limits","capture":"limits"},
-    {"control":{"wheel":{"x":420,"y":620,"linesX":-50}},"inspect":"layout","label":"limits-end","expectNot":{"performance.sensorScroll.limits":0},"expectSame":{"performance.sensorScroll.top":"limits"},"capture":"limits-end"}
+    {"control":{"wheel":{"x":420,"y":620,"linesX":-50}},"inspect":"layout","label":"limits-end","expectNot":{"performance.sensorScroll.limits":0},"expectSame":{"performance.sensorScroll.top":"limits"},"capture":"limits-end"},
+    {"probe":"size 1140 890","control":{"pointerOutside":true,"preference":{"uiScale":100},"sample":{"set":{
+      "/hardware/cpu/name":"Contoso Dual Processor","/hardware/cpu/vendor":"GenuineIntel","/hardware/cpu/family":6,"/hardware/cpu/model":63,
+      "/hardware/cpu/sockets":2,"/hardware/cpu/cores":4,"/hardware/cpu/logical":8,"/hardware/cpu/coreSockets":[0,0,1,1],
+      "/hardware/power/package":105,"/hardware/cpuSensors":{"state":"ready","packageCelsius":71,"socketCelsius":[71,57],"packageWatts":105,
+        "cores":[{"core":0,"celsius":69,"clockMhz":3200},{"core":1,"celsius":67,"clockMhz":3180},{"core":2,"celsius":53,"clockMhz":2400},{"core":3,"celsius":56,"clockMhz":2470}]}
+    }}}},
+    {"control":{"wheel":{"x":650,"y":440,"pixels":-3000}},"capture":"dual"},
+    {"control":{"sample":{"set":{"/hardware/cpuSensors/socketCelsius":[null,57],"/hardware/cpuSensors/packageCelsius":57,"/hardware/power/package":null,"/hardware/cpuSensors/packageWatts":null}}},"capture":"dual-missing"}
   ]
 }

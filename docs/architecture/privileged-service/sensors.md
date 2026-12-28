@@ -64,9 +64,17 @@ Intel 服务器与 HEDT 平台（X99、X299、W790 及对应的至强）不扫�
 
 两种处理器单次最多读取 256 个逻辑处理器。AMD 的采集线程按处理器组逐个设置并恢复亲和性，循环预算为 500 ms；仅在单插槽配置读取节点 0，未知的 CCD / 电压布局不猜测。
 
-Intel 封装温度、功耗、功耗限制及 Ring 指标由独立线程固定在组 0 的逻辑处理器 0 读取。每个逻辑处理器使用独立工作线程，在首次读取时绑定对应处理器，后续读取保持亲和性；最多覆盖 256 个逻辑处理器。各线程按请求刷新，65 秒无请求释放模块与亲和性，失效读数在 3 秒后清空。当后台采样间隔超过 3 秒缓存期时，服务并行唤醒已过期的空闲核心线程并在有界时间内等待完整每核读数，已在运行中停滞的线程直接跳过。
+单插槽 Intel 的封装温度、功耗、功耗限制及 Ring 指标由独立线程固定在组 0 的逻辑处理器 0 读取。每个逻辑处理器使用独立工作线程，在首次读取时绑定对应处理器，后续读取保持亲和性。各线程按请求刷新，65 秒无请求释放模块与亲和性，失效读数在 3 秒后清空。当后台采样间隔超过 3 秒缓存期时，服务并行唤醒已过期的空闲核心线程并在有界时间内等待完整每核读数，已在运行中停滞的线程直接跳过。
 
 合并时按物理核心组织数据，SMT 有效频率与 C0 活动率仅在全部兄弟线程都有有效读数时求均值。某个线程的初次迁移或读取发生延迟时，其余核心与封装读数继续刷新。
+
+## 双路至强
+
+Family 6 的 Haswell-EP（3Fh）与 Broadwell-EP（4Fh）支持两个插槽。`cpu/packages.rs` 读取 Windows [物理封装关系](https://learn.microsoft.com/windows/win32/api/winnt/ns-winnt-processor_relationship)的所有处理器组掩码，按首个逻辑处理器的组号和组内编号排序。每个逻辑处理器须恰好属于一个封装，同一物理核心的全部线程须属于同一封装。拓扑不完整时保留未适配状态。
+
+`intel_packages.rs` 逐个绑定到各插槽的首个逻辑处理器，分别读取温度目标 `0x1A2` 和封装热状态 `0x1B1`。每核工作线程读取 `0x19C`。读数范围参照 [LibreHardwareMonitor 的处理器分组](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/c511dc8cae1714c4f81bfb87f2997e5fd47acf51/LibreHardwareMonitorLib/Hardware/Cpu/CpuGroup.cs#L152)、[封装读取](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/c511dc8cae1714c4f81bfb87f2997e5fd47acf51/LibreHardwareMonitorLib/Hardware/Cpu/IntelCpu.cs#L624)与 [Linux coretemp](https://github.com/torvalds/linux/blob/db6b008457e987e362b61ad7770d1bccda300904/drivers/hwmon/coretemp.c#L498)。单插槽的 Ring、封装限制和主板探测路径在双路系统上跳过。
+
+`CpuInfo.coreSockets` 按物理核心编号记录所属插槽，`CpuSensors.socketCelsius` 按插槽编号记录温度。旧快照缺少这两个字段时按空列表处理。封装温度摘要取最高有效值。两个插槽分别读取 RAPL 单位和能量，独立维护差分基线，两路有效时才合计功耗。
 
 ## 宿主的轮询
 

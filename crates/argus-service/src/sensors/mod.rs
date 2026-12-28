@@ -157,6 +157,7 @@ fn combine_package(
         .unwrap_or_default();
     frame.state = SensorState::Ready;
     frame.package_celsius = package.package_celsius;
+    frame.socket_celsius.clone_from(&package.socket_celsius);
     frame.package_watts = package.package_watts;
     frame.core_vid = frame.core_vid.or(package.core_vid);
     frame.limits = package.limits.clone();
@@ -655,6 +656,7 @@ mod tests {
         let mut detail = CpuSensors {
             state: SensorState::Ready,
             package_celsius: Some(40.),
+            socket_celsius: vec![Some(40.), Some(33.)],
             cores: vec![CpuCoreSensors {
                 celsius: Some(63.),
                 ..Default::default()
@@ -666,11 +668,13 @@ mod tests {
         let mut package = CpuSensors {
             state: SensorState::Ready,
             package_celsius: Some(64.),
+            socket_celsius: vec![None, Some(64.)],
             ..Default::default()
         };
         package.metric(Kind::Pl1Watts, Some(80.), CpuSensorSource::Msr);
         let frame = combine_package(Some(Arc::new(package)), Some(Arc::new(detail)));
         assert_eq!(frame.package_celsius, Some(64.));
+        assert_eq!(frame.socket_celsius, [None, Some(64.)]);
         assert_eq!(frame.cores[0].celsius, Some(63.));
         assert_eq!(frame.value(Kind::Pl1Watts), Some(80.));
         assert_eq!(

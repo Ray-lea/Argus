@@ -441,6 +441,10 @@ pub struct CpuSensors {
     /// Older builds sharing this development protocol have no memory operation.
     pub memory_snapshot_available: bool,
     pub package_celsius: Option<f32>,
+    /// One entry per physical package in CpuInfo::core_sockets order.
+    /// A missed reading keeps its position. Single-socket replies omit it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub socket_celsius: Vec<Option<f32>>,
     /// AMD control temperature; do not silently present Tctl as Tdie.
     pub control_celsius: Option<f32>,
     pub core_temperatures: Vec<CoreTemperature>,
