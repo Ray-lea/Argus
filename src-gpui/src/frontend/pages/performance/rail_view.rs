@@ -1,7 +1,9 @@
 //! Performance device rail layout, drag reorder, hide/restore, and host view shell.
 use super::super::super::*;
 use super::disk::disk_title;
-use super::{battery_state, duration, gb, gb_symbol, ghz, missing, npu_percent, rail};
+use super::{
+    battery_state, cpu_temperature, duration, gb, gb_symbol, ghz, missing, npu_percent, rail,
+};
 use crate::frontend::layout::{PERFORMANCE_DEVICE_PICKER, Side};
 use argus_view_logic::disk_health_sheet::disk_kind;
 use charts::{Line, RateScale, Scale};
@@ -898,11 +900,14 @@ impl Desktop {
         let sys = &snapshot.system;
         match device.kind {
             "cpu" => {
-                let load = format!("{}%", f64::from(sys.cpu).round());
-                match hw.cpu_mhz.map(f64::from).filter(|v| *v > 0.) {
-                    Some(mhz) => format!("{load}  {}", ghz(mhz)),
-                    None => load,
+                let mut parts = vec![format!("{}%", f64::from(sys.cpu).round())];
+                if let Some(mhz) = hw.cpu_mhz.map(f64::from).filter(|v| *v > 0.) {
+                    parts.push(ghz(mhz));
                 }
+                if let Some(celsius) = cpu_temperature(hw) {
+                    parts.push(format!("{} °C", celsius.round()));
+                }
+                parts.join("  ")
             }
             "memory" => tr!(
                 "performance.memory.sub",
