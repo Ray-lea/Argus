@@ -398,13 +398,20 @@ impl Desktop {
         if animating {
             window.request_animation_frame();
         }
+        // Under the page's menus and lists; with a dialog open, over every
+        // dialog, whose backdrop would otherwise take the clicks too.
+        let priority = if self.overlay.modal.is_some() {
+            gpui_kit::base::TOP_PRIORITY - 1
+        } else {
+            50
+        };
         Some(
             deferred(
                 anchored()
                     .position(point(px(0.), px(0.)))
                     .child(div().w(viewport.width).h(viewport.height).child(stack)),
             )
-            .with_priority(50)
+            .with_priority(priority)
             .into_any_element(),
         )
     }

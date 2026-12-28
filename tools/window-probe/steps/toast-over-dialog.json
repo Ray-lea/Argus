@@ -1,0 +1,33 @@
+{
+  "about": "检查对话框打开时出现的通知：“谁在占用文件”中结束进程失败的原因只由通知给出，通知须显示在对话框上方；单击通知的空白处不关闭对话框，单击通知中的按钮执行其操作，在两层对话框上方同样如此。用 `resolve` 给出结束进程与创建转储的结果，用 `skippedRequest` 核对按钮发出的命令。",
+  "window": [1000, 680],
+  "steps": [
+    { "control": { "page": "processes", "details": "closed", "motion": "off", "theme": "light", "pointerOutside": true } },
+    { "control": { "dialog": "filelock" } },
+    { "control": { "resolve": { "command": "pick_path", "ok": true, "value": "C:\\Example\\Report.docx" } }, "wait": 100 },
+    { "control": { "resolve": { "command": "find_lockers", "cache": "lockers", "args": { "generation": 1 }, "ok": true,
+        "value": { "lockers": [{ "pid": 1234, "createTime": 123456, "appName": "Contoso Writer", "kind": "app" }], "filesChecked": 1,
+          "handles": { "available": true, "viaService": true, "checked": 1000 } } } }, "wait": 500,
+      "inspect": "layout", "label": "lockers", "expect": { "dialog.kind": "filelock", "dialog.settled": true, "toasts": [] } },
+    { "note": "Ending the process fails: the dialog stays as it is and only the notice says why." },
+    { "control": { "resolve": { "command": "kill_process", "args": { "pid": 1234, "name": "Contoso Writer", "locker": true, "generation": 1 },
+        "ok": false, "value": { "kind": "accessDenied" } } }, "wait": 400,
+      "inspect": "layout", "label": "end-failed", "expect": { "dialog.kind": "filelock", "dialog.hasError": false, "toasts.length": 1 }, "capture": "end-failed" },
+    { "note": "A notice with a button: a press beside the button stays on the notice, the button runs its action, and the dialog stays open." },
+    { "control": { "resolve": { "command": "create_dump", "args": { "pid": 10001, "createTime": 100, "name": "Review" },
+        "ok": true, "value": "C:\\Example\\Review.DMP" } }, "wait": 400, "inspect": "layout", "label": "dump-done",
+      "expect": { "dialog.kind": "filelock" }, "capture": "dump-done" },
+    { "control": { "pointer": { "at": "toast-action-2-0", "dx": 200, "event": "down" } } },
+    { "control": { "pointer": { "at": "toast-action-2-0", "dx": 200, "event": "up" } }, "inspect": "layout", "label": "notice-pressed",
+      "expect": { "dialog.kind": "filelock" } },
+    { "control": { "clickAnchor": "toast-action-2-0" }, "inspect": "layout", "label": "action-run",
+      "expect": { "dialog.kind": "filelock", "skippedRequest.command": "reveal_in_explorer" } },
+    { "note": "The same over a second dialog on top of the first." },
+    { "control": { "dialog": "restartExplorer", "args": { "pid": 10002, "createTime": 200, "locker": true } }, "wait": 400 },
+    { "control": { "resolve": { "command": "create_dump", "args": { "pid": 10003, "createTime": 300, "name": "Pair" },
+        "ok": true, "value": "C:\\Example\\Pair.DMP" } }, "wait": 400, "inspect": "layout", "label": "stacked",
+      "expect": { "dialog.kind": "restartExplorer" }, "capture": "stacked" },
+    { "control": { "clickAnchor": "toast-action-3-0" }, "inspect": "layout", "label": "stacked-action-run",
+      "expect": { "dialog.kind": "restartExplorer", "skippedRequest.command": "reveal_in_explorer" } }
+  ]
+}
