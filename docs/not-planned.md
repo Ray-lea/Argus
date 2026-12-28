@@ -44,12 +44,16 @@ macOS 支持已列入[路线图](roadmap.md)。社区的 macOS 分支稳定之�
 
 ### 系统操作与安全防护
 
-下表列出需要新驱动，或属于安全软件与系统配置工具的需求：
+下表列出需要新驱动、操作风险较高，或属于安全软件与系统配置工具的需求：
 
 | 需求 | 原因 | 替代做法 | 讨论 |
 | --- | --- | --- | --- |
 | 强制结束受保护进程、修改 PPL 等操作 | 需要新的内核驱动，Argus 只使用现有的特权服务与 PawnIO | 无 | [#376](https://github.com/Ray-lea/Argus/issues/376) |
+| 关闭其他进程的句柄，或按规则自动关闭 | 无法撤销，可能使目标程序崩溃或丢失数据；用户态无法消除句柄复用的竞态 | 在[进程检查](guide/processes.md#进程检查)中只读查看句柄与文件 | [#943](https://github.com/Ray-lea/Argus/pull/943) |
 | 实时监视并拦截新增的启动项 | 属于主机安全防护软件的功能 | 在**启动**页查看与禁用已有的启动项 | [#599](https://github.com/Ray-lea/Argus/issues/599) |
+| 管理浏览器辅助对象、Winlogon 等全部自动运行项 | 各类项目格式不同，误禁用可能影响系统正常工作 | 使用 [Autoruns](https://learn.microsoft.com/zh-cn/sysinternals/downloads/autoruns)；**启动**页的范围见[启动页](guide/services.md#启动页) | [#252](https://github.com/Ray-lea/Argus/issues/252) |
+| 在 VirusTotal 上查询运行中的程序 | 需要向外部服务发送程序的哈希，并维护 API 密钥与结果缓存 | 使用 [Process Explorer](https://learn.microsoft.com/zh-cn/sysinternals/downloads/process-explorer) | [#882](https://github.com/Ray-lea/Argus/issues/882) |
+| 设置笔记本的充电上限 | 属于厂商专用的固件设置，接口因品牌而异，写入须在对应机型上验证 | 使用厂商的管理软件 | [#647](https://github.com/Ray-lea/Argus/issues/647) |
 | 网络防火墙 | 超出任务管理器的功能范围 | 无 | [#585](https://github.com/Ray-lea/Argus/issues/585) |
 | 创建开机启动项 | **启动**页只管理系统中已有的启动项 | 使用“启动”文件夹或任务计划程序 | [#579](https://github.com/Ray-lea/Argus/issues/579) |
 
@@ -60,6 +64,8 @@ macOS 支持已列入[路线图](roadmap.md)。社区的 macOS 分支稳定之�
 | 需求 | 原因 | 替代做法 | 讨论 |
 | --- | --- | --- | --- |
 | 独立的硬件配置详情页 | 硬件规格已列在**性能**页的各设备中 | 查看**性能**页，或在**关于**页单击**复制诊断信息** | [#631](https://github.com/Ray-lea/Argus/issues/631) |
+| 端口、插槽与连接速度的硬件清单 | 属于硬件检测工具的功能 | 单独提出**性能**页缺少的读数；USB 连接速率在 [#920](https://github.com/Ray-lea/Argus/issues/920) 跟踪 | [#965](https://github.com/Ray-lea/Argus/issues/965) |
+| 线程调用栈、符号解析与 Wait Chain | 属于调试工具的功能 | 使用 WinDbg 或 Process Explorer | [#835](https://github.com/Ray-lea/Argus/issues/835) |
 | 监控游戏的帧率与 1% Low 帧 | 需要持续采集各程序的逐帧呈现事件，属于性能测试工具的功能 | 使用 [PresentMon](https://github.com/GameTechDev/PresentMon) 等性能测试工具 | [#949](https://github.com/Ray-lea/Argus/issues/949)、[#954](https://github.com/Ray-lea/Argus/issues/954) |
 | 持续 Ping 指定的地址 | 监控只读取本机数据，不向外部主机持续发送探测 | 无 | [#179](https://github.com/Ray-lea/Argus/issues/179) |
 | AI 服务的剩余额度 | 数据由服务商提供，本机没有可靠的来源 | 在对应的 AI 客户端中查看 | [#460](https://github.com/Ray-lea/Argus/issues/460) |
@@ -80,24 +86,26 @@ macOS 支持已列入[路线图](roadmap.md)。社区的 macOS 分支稳定之�
 
 ### 硬件读数
 
-下表列出缺少可靠来源或已拆分跟踪的读数：
+下表列出缺少可靠来源、适用面较窄或已拆分跟踪的读数：
 
 | 需求 | 原因 | 替代做法 | 讨论 |
 | --- | --- | --- | --- |
 | 整机总功率 | 外接电源时没有通用的测量接口，CPU 与显卡功耗之和易被当作整机实测值 | 笔记本使用电池时查看**电池功率** | [#194](https://github.com/Ray-lea/Argus/issues/194)、[#510](https://github.com/Ray-lea/Argus/pull/510) |
 | 笔记本 EC 控制的风扇与温度 | 寄存器因机型而异且未公开，直接读取可能与固件冲突 | 无 | [#384](https://github.com/Ray-lea/Argus/issues/384)、[#219](https://github.com/Ray-lea/Argus/issues/219)、[#604](https://github.com/Ray-lea/Argus/pull/604) |
+| 电源的 12V-2×6 逐针电流 | 依赖单一型号电源的 USB 协议，只能在同型号硬件上验证 | 无 | [#957](https://github.com/Ray-lea/Argus/issues/957) |
 | 独立的磁盘守护组件 | 其中的需求已分别跟踪 | 关注 [#144](https://github.com/Ray-lea/Argus/issues/144)、[#458](https://github.com/Ray-lea/Argus/issues/458) 与 [#222](https://github.com/Ray-lea/Argus/issues/222) | [#531](https://github.com/Ray-lea/Argus/issues/531) |
 
 找到可靠的整机功耗测量来源后，可重新评估整机总功率。
 
 ### 界面与操作
 
-下表列出已有替代入口，或需要长期维护 GPUI 补丁的界面需求：
+下表列出已有替代入口、需要扩大权限，或需要长期维护 GPUI 补丁的界面需求：
 
 | 需求 | 原因 | 替代做法 | 讨论 |
 | --- | --- | --- | --- |
 | 主窗口的帧率上限与自动降帧 | 需要长期维护 GPUI 帧时钟的补丁，适用面较窄 | 调整[曲线动画](guide/settings/animation.md#曲线动画)，或附测量数据报告具体的卡顿 | [#515](https://github.com/Ray-lea/Argus/issues/515)、[#521](https://github.com/Ray-lea/Argus/pull/521) |
 | 鼠标中键自动滚动 | 需要长期维护 GPUI 鼠标捕获与光标的补丁 | 使用滚轮、Shift+滚轮或拖动滚动条 | [#508](https://github.com/Ray-lea/Argus/issues/508) |
+| 使窗口高于其他置顶窗口 | 需要 UIAccess 权限，会扩大权限边界，且须处理各版本 Windows 的差异 | 使用标题栏的**置顶显示** | [#325](https://github.com/Ray-lea/Argus/issues/325) |
 | 双击性能曲线收起为小窗 | 常驻读数由桌面监控提供 | 使用[桌面监控](guide/resident-mode.md#桌面监控) | [#492](https://github.com/Ray-lea/Argus/issues/492) |
 | 进程页内的概况带折叠按钮 | 设置中已有显示选项 | 更改**设置 → 语言与外观 → 进程概况带** | [#186](https://github.com/Ray-lea/Argus/issues/186) |
 | 在 Argus 中再按 Ctrl+Shift+Esc 打开系统任务管理器 | 设置中已有入口 | 使用[临时打开系统任务管理器](guide/settings/task-manager.md#临时打开与恢复) | [#310](https://github.com/Ray-lea/Argus/issues/310) |
@@ -108,7 +116,10 @@ macOS 支持已列入[路线图](roadmap.md)。社区的 macOS 分支稳定之�
 
 | 需求 | 原因 | 替代做法 | 讨论 |
 | --- | --- | --- | --- |
-| 自定义主题与可运行代码的插件 | 需要长期稳定的扩展接口与权限边界，属于远期规划 | 界面翻译可使用[语言插件](guide/settings/language-plugins.md)；其他需求单独提出所需的读数或组件 | [#493](https://github.com/Ray-lea/Argus/issues/493)、[#649](https://github.com/Ray-lea/Argus/issues/649) |
+| 自定义主题与可运行代码的插件 | 需要长期稳定的扩展接口与权限边界，属于远期规划 | 界面翻译可使用[语言插件](guide/settings/language-plugins.md)；其他需求单独提出所需的读数或组件 | [#493](https://github.com/Ray-lea/Argus/issues/493)、[#649](https://github.com/Ray-lea/Argus/issues/649)、[#570](https://github.com/Ray-lea/Argus/issues/570)、[#763](https://github.com/Ray-lea/Argus/issues/763) |
+| 登录 Windows 之前采集历史 | 需要特权服务常驻采样，并处理多个用户的数据归属与权限 | 使用 Windows 性能监视器的数据收集器集 | [#682](https://github.com/Ray-lea/Argus/issues/682) |
+| 在 Argus 中回退到旧版本 | 旧版无法读取新版的历史文件，保存设置时会丢弃新增的配置项 | 备份数据后手动安装旧版，见[旧版升级与数据](guide/settings/updates.md#旧版升级与数据) | [#643](https://github.com/Ray-lea/Argus/issues/643) |
+| 不退出 Argus 完成更新 | 需要在新旧版本之间移交窗口、采样与历史写入，并长期保持兼容 | 在合适的时间再单击**重启并更新** | [#695](https://github.com/Ray-lea/Argus/issues/695) |
 | 仅提供传感器读数的特权服务 | 收窄[服务权限](guide/settings/permissions.md#特权服务)无法防范已取得管理员权限的程序，且需要不兼容的协议升级 | 无 | [#198](https://github.com/Ray-lea/Argus/issues/198) |
 | 应用使用时长统计 | 暂无规划 | 无 | [#265](https://github.com/Ray-lea/Argus/issues/265) |
 | 列出其他程序注册的全局快捷键 | Windows 没有公开的用户态接口 | 无 | [#247](https://github.com/Ray-lea/Argus/issues/247) |
@@ -120,7 +131,10 @@ macOS 支持已列入[路线图](roadmap.md)。社区的 macOS 分支稳定之�
 | 需求 | 原因 | 替代做法 | 讨论 |
 | --- | --- | --- | --- |
 | 图表时间轴随阿拉伯文、希伯来文界面镜像 | 时间轴与绘制的曲线方向一致，见[从右到左](development/i18n.md#从右到左) | 造成误解时，附示例开 Issue 讨论 | [#520](https://github.com/Ray-lea/Argus/pull/520) |
-| 将页面控件并入标题栏 | 会切碎拖动区域，窄窗口时控件需要分行，见[标题栏与页面栏](design/window.md#标题栏与页面栏) | 无 | [#477](https://github.com/Ray-lea/Argus/pull/477) |
+| 将页面控件或导航按钮并入标题栏 | 会切碎拖动区域，窄窗口时控件需要分行，见[标题栏与页面栏](design/window.md#标题栏与页面栏) | 不需要侧边导航栏时，将**导航栏位置**设为**顶部** | [#477](https://github.com/Ray-lea/Argus/pull/477)、[#887](https://github.com/Ray-lea/Argus/issues/887) |
+| 将应用图标改为 Windows 系统应用的风格 | 现有图标是 Argus 的标识 | 在某个尺寸或背景下看不清时，附截图提交 Issue | [#885](https://github.com/Ray-lea/Argus/issues/885) |
+| 选择 CPU 温度的来源 | 优先采用封装温度；切换来源会使历史曲线与温度阈值的含义前后不一致 | 与其他工具对照时，比较同为“CPU 封装”的读数 | [#721](https://github.com/Ray-lea/Argus/pull/721)、[#226](https://github.com/Ray-lea/Argus/issues/226) |
+| `Program Files` 为目录联接时使用特权功能 | 无法确认实际目录的权限，放宽检查会留下提权风险 | 还原为真实目录，见[目录是符号链接或目录联接](guide/troubleshooting.md#目录是符号链接或目录联接) | [#815](https://github.com/Ray-lea/Argus/issues/815) |
 | 关闭 NVML 对 GPU 利用率的补充 | Windows 会少报 CUDA 等计算负载，需要驱动读数补足 | 在 GPU 详情中对照两种来源，见[GPU 统计口径](guide/metrics.md#gpu-统计口径) | [#612](https://github.com/Ray-lea/Argus/issues/612) |
 | 独立显卡休眠时仍显示温度与功耗 | 查询驱动会唤醒显卡并增加耗电，见[低功耗状态的显卡](guide/hardware-data.md#低功耗状态的显卡) | 无 | [#219](https://github.com/Ray-lea/Argus/issues/219) |
 
@@ -130,7 +144,7 @@ macOS 支持已列入[路线图](roadmap.md)。社区的 macOS 分支稳定之�
 
 ### 界面语言
 
-界面语言以现有的 15 种为限，最后加入的是意大利语，见 [#519](https://github.com/Ray-lea/Argus/issues/519)。此后不再新增语言，包括已附完整译文的拉取请求。每种语言都包含界面、安装程序与更新日志的译文，需要随各版本持续更新。
+界面语言以现有的 15 种为限，最后加入的是意大利语，见 [#519](https://github.com/Ray-lea/Argus/issues/519)。此后不再新增语言，包括已附完整译文的拉取请求，例如 [#933](https://github.com/Ray-lea/Argus/pull/933)。每种语言都包含界面、安装程序与更新日志的译文，需要随各版本持续更新。
 
 其他语言可由第三方以[语言插件](guide/settings/language-plugins.md)提供，译文由插件作者维护，不收入本仓库。制作方法见[编写语言插件](development/plugins.md)。
 
