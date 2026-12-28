@@ -2004,7 +2004,8 @@ pub fn groups(gauges: &[Gauge]) -> Vec<Range<usize>> {
 
 /// `text` as runs of figures and of units, the spaces between them left
 /// out: "3.94 GHz" is "3.94" and "GHz"; a space between digits (a
-/// thousands separator) and one inside a unit ("% TDP") stay.
+/// thousands separator) and one inside a unit ("% TDP") stay, as does the
+/// full stop of a shortened word ("Выкл.").
 pub fn pieces(text: &str) -> Vec<(String, bool)> {
     let chars = text.chars().collect::<Vec<_>>();
     let mut pieces: Vec<(String, bool)> = Vec::new();
@@ -2025,8 +2026,13 @@ pub fn pieces(text: &str) -> Vec<(String, bool)> {
             }
             continue;
         }
-        let unit =
-            !(c.is_ascii_digit() || matches!(c, '.' | ',' | ':' | '+' | '-' | '−' | '–' | '—'));
+        let word_stop = c == '.'
+            && !digit(chars.get(index + 1))
+            && index
+                .checked_sub(1)
+                .is_some_and(|i| chars[i].is_alphabetic());
+        let unit = word_stop
+            || !(c.is_ascii_digit() || matches!(c, '.' | ',' | ':' | '+' | '-' | '−' | '–' | '—'));
         match pieces.last_mut() {
             Some((piece, kind)) if *kind == unit => piece.push(c),
             _ => pieces.push((c.to_string(), unit)),
@@ -3605,5 +3611,11 @@ mod tests {
         assert!(!tb[1].history.is_empty());
         assert_eq!(pieces("+45 W"), [("+45".into(), false), ("W".into(), true)]);
         assert_eq!(pieces("-15 W"), [("-15".into(), false), ("W".into(), true)]);
+        // A shortened word keeps its full stop.
+        assert_eq!(pieces("Выкл."), [("Выкл.".into(), true)]);
+        assert_eq!(
+            pieces("12 об."),
+            [("12".into(), false), ("об.".into(), true)]
+        );
     }
 }
