@@ -49,7 +49,7 @@
     {"inspect":"layout","label":"figures","expect":{"monitors.taskbarLit.target":"memory"}},
     {"note":"on a short stand-in, the mark after the readings that fit lights up its own fill"},
     {"control":{"taskbarMonitor":{"style":"labels"}},"wait":600},
-    {"control":{"taskbarLength":600},"wait":1500},
+    {"control":{"taskbarLength":540},"wait":1500},
     {"control":{"taskbarHover":true},"wait":400,"captureWindow":{"name":"mark","class":"ArgusTestTaskbar"}},
     {"inspect":"layout","label":"mark","expect":{"monitors.taskbarLit.target":true}},
     {"control":{"taskbarLength":null},"wait":1500},
