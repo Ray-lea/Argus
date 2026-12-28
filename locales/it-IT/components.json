@@ -9,7 +9,7 @@
   "tray": {
     "icon": {
       "title": "Icona area di notifica",
-      "desc": "Ogni stile tranne Icona app mostra l'utilizzo della CPU in tempo reale. Tendenza, Quota e Numero cambiano colore in base alla riga dell'utilizzo CPU in Soglie; il colore di Corridore indica l'uso della memoria: ambra dal 70%, rosso dal 90%.",
+      "desc": "L'icona dell'app rimane statica. Gli altri stili mostrano in tempo reale la metrica scelta sotto.",
       "logo": "Icona app",
       "load": "Tendenza",
       "share": "Quota",
@@ -18,7 +18,7 @@
     },
     "card": {
       "title": "Scheda al passaggio",
-      "desc": "Mostra le letture in tempo reale di CPU, memoria, GPU e rete mentre il puntatore sosta sull'icona dell'area di notifica. Quando è disattivata, viene mostrato il suggerimento di sistema.",
+      "desc": "Mostra le letture in tempo reale di CPU, memoria, GPU, NPU e rete mentre il puntatore sosta sull'icona dell'area di notifica. Quando è disattivata, viene mostrato il suggerimento di sistema.",
       "hints": {
         "title": "Indicazioni della scheda al passaggio",
         "desc": "Mostra in fondo alla scheda le indicazioni per il clic e il clic destro."
@@ -57,6 +57,11 @@
       "keep": "Lascia in esecuzione",
       "quit": "Esci comunque",
       "dontAsk": "Non chiedere più"
+    },
+    "metric": {
+      "title": "Metrica visualizzata",
+      "desc": "Tendenza, Quota e Numero cambiano colore in base alle soglie di questa metrica.",
+      "runner": "Più alto è il valore, più veloce è il corridore. Diventa color ambra al 70% di utilizzo della memoria e rosso al 90%."
     }
   },
   "metrics": {
@@ -68,7 +73,8 @@
       "disk": "Disco",
       "network": "Rete",
       "board": "Scheda madre",
-      "other": "Altro"
+      "other": "Altro",
+      "npu": "NPU"
     },
     "all": {
       "disk": "Visualizzazione intelligente dischi",
@@ -214,6 +220,12 @@
       "numbered": "Vent. {index}",
       "short": "Vent.",
       "option": "Ventola"
+    },
+    "npu": {
+      "short": "NPU",
+      "option": "Utilizzo",
+      "tag": "Carico",
+      "name": "NPU"
     }
   },
   "desktop": {
@@ -336,6 +348,7 @@
       "two": "Due righe",
       "one": "Una riga"
     },
+    "compactLayout": "Layout compatto",
     "color": {
       "title": "Colore valori",
       "desc": "Colore dei valori in stato normale; cambia in base alle soglie quando vengono superate.",
@@ -452,6 +465,7 @@
       "allDiskRates": "Le velocità delle applicazioni sono totali su tutti i dischi.",
       "allNetworkRates": "Le velocità delle applicazioni sono totali su tutte le schede di rete.",
       "networkUnavailable": "I dati sul traffico di rete per processo non sono disponibili.",
+      "npuUnavailable": "Utilizzo della NPU per processo non disponibile.",
       "more": "Altre azioni",
       "performance": "Apri in Prestazioni",
       "history": "Visualizza cronologia"
@@ -523,7 +537,7 @@
   },
   "thresholds": {
     "title": "Alto e critico",
-    "desc": "Condivise dai monitor desktop e della barra delle applicazioni; l'icona dell'area di notifica segue la riga dell'utilizzo CPU, tranne Corridore. I valori diventano ambra su Alto e rossi su Critico; Durata imposta per quanto tempo un valore deve superare la soglia prima del cambio.",
+    "desc": "I monitor del desktop e della barra delle applicazioni e l'icona dell'area di notifica, tranne Corridore, condividono queste soglie. I valori diventano color ambra su Alto e rossi su Critico. Durata imposta per quanto tempo devono superare la soglia prima del cambio di colore.",
     "reading": "Lettura",
     "now": "Attuale",
     "high": "Alto",
@@ -569,7 +583,8 @@
     "look": {
       "size": "Dimensioni",
       "colors": "Colore e opacità",
-      "text": "Testo"
+      "text": "Testo",
+      "layout": "Disposizione"
     },
     "place": {
       "end": "Lato",

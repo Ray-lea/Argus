@@ -32,16 +32,18 @@ For how tray CPU, GPU, and memory overhead is measured, see [Performance measure
 
 ## Tray Icon
 
-The tray icon defaults to **App icon** and can be switched from the **Tray icon** dropdown on the Components page:
+The tray defaults to the static **App icon**. In the welcome guide or **Components → System tray**, use **Metric to show** below **Tray icon** to select CPU (default), memory, GPU, GPU memory, disk active time, or NPU. NPU appears when detected and uses the busiest device. GPU and GPU memory use the card with the largest dedicated memory. Disk active time uses the busiest disk.
 
-- **Trend**: Each column of dots in the Argus emblem represents one sample, lighting from bottom to top according to CPU usage. The rightmost column is newest in the accent color, shifting left on each update.
-- **Share**: Lights a proportionate number of dots for current CPU usage—25 dots (4% each) at 16–24 px, or 100 dots (1% each) at 32 px.
-- **Number**: Displays the CPU usage percentage as digits.
-- **Runner**: Cycles a 5-frame cat silhouette at a frame interval between 25 ms and 500 ms based on CPU usage, colored by memory usage (taskbar text color below 70%, amber from 70%, red from 90%).
+Dynamic styles show the selected metric in real time. Switching metrics starts with the latest sample of the new metric.
 
-Trend, Share, and Number follow the CPU utilization row in [Thresholds](#thresholds): by default, the newest column, lit dots, or digits turn amber at 80% CPU and red at the Critical threshold if one is set. The emblem and digits switch between white and black to match the taskbar's light or dark theme, matching system icons.
+- **Trend** lights a column of dots from bottom to top for each percentage sample. The newest column uses the accent color at the right and shifts left on the next update.
+- **Share** lights a proportionate number of dots. At 16–24 px each of 25 dots represents 4%. At 32 px each of 100 dots represents 1%.
+- **Number** displays the current percentage.
+- **Runner** loops a five-frame cat silhouette. Higher values speed up the animation, with 25–500 ms between frames. Memory usage controls its color. Below 70% it matches taskbar text, at 70% it turns amber, and at 90% it turns red.
 
-Trend, Share, and Number update at the active refresh interval (**Refresh rate** while visible, or **Refresh rate in the tray** while hidden). Runner animates independently of sampling, updating its pace and color from the latest reading; when no reading is available, it runs at minimum speed in the taskbar text color, and switching styles stops the animation loop.
+Trend, Share, and Number follow the selected metric's [thresholds](#thresholds). By default the newest column, lit dots, and digits turn amber at 80%. A configured Critical threshold turns them red. The emblem and digits switch between white and black with the taskbar theme, like system icons.
+
+Trend, Share, and Number follow **Refresh rate** while visible and **Refresh rate in the tray** while hidden. Runner animates independently of sampling. A missing selected metric gives minimum speed, and missing memory usage gives the taskbar text color. Switching styles stops the animation.
 
 When a new version is ready, an accent dot appears on the icon: right of the emblem's title bar for Trend, replacing the top-right dot for Share, at top-right for Number and Runner, and at bottom-right for App icon.
 
@@ -56,7 +58,7 @@ Turn off **Show tray icon** on the Components page to hide the tray icon while A
 
 When at least one of the global shortcut, Taskbar monitor, or Desktop monitor is available, the icon hides immediately with a confirmation toast in the bottom-right corner. When all three are off, closing the window leaves relaunching Argus as the only way to reopen it: Argus asks for confirmation before hiding and shows an amber note on the Components page afterward.
 
-While the icon is hidden, icon-dependent settings in the System tray section (**Tray icon**, **Hover card**, **Hover card hints**, **Right-clicking the tray icon**) collapse and expand again once shown. New versions are announced inside the window when opened instead; see [Updates](settings/updates.md).
+While the icon is hidden, icon-dependent settings in the System tray section (**Tray icon**, **Metric to show**, **Hover card**, **Hover card hints**, **Right-clicking the tray icon**) collapse and expand again once shown. New versions are announced inside the window when opened instead; see [Updates](settings/updates.md).
 
 Turning **Show tray icon** back on takes effect immediately without confirmation using the current style and live reading; notifications skipped while hidden are not replayed.
 
@@ -66,7 +68,7 @@ While the hover card or quick panel is open, sampling switches to the foreground
 
 ### Hover Card
 
-Resting the pointer over the tray icon opens the hover card (waiting 0.4 s after Windows registers hover so passing over the icon does not trigger it). It shows live CPU, memory, and GPU usage, network receive/send rates, and click / right-click hints.
+Resting the pointer over the tray icon opens the hover card (waiting 0.4 s after Windows registers hover so passing over the icon does not trigger it). It shows live CPU, memory, GPU, and available NPU usage, network receive/send rates, and click / right-click hints.
 
 Turning off **Hover card hints** hides the click and right-click hints at the bottom of the card while keeping its readings; it is on by default. Turning off **Hover card** falls back to the standard system tooltip showing CPU and memory usage.
 
@@ -75,7 +77,7 @@ Turning off **Hover card hints** hides the click and right-click hints at the bo
 Right-clicking the tray icon (or pressing the Menu key while it has focus) opens the quick panel by default above the taskbar next to the tray icon:
 
 - Version number at the top; when an update is ready, an **Update** button opens the update dialog.
-- Four live cards for CPU, memory, GPU, and network, each with a 60-sample curve; click any card to jump to that device on the Performance page.
+- Live CPU, memory, GPU, network, and available NPU readings each include a curve for the last 60 samples. Click a card to open the corresponding device on Performance.
 - The three busiest processes by CPU; click any process to locate it on the Processes page.
 - Footer actions for **Open Argus**, Pause/Resume updates, **Tray settings** (opens Components), and **Exit Argus**.
 
@@ -94,7 +96,7 @@ When the tray icon is inside the **Show hidden icons** overflow flyout, the hove
 
 ## Desktop Monitor
 
-The Desktop monitor shows selected readings in a compact window on the desktop. It is off by default and enabled on the [Components page](#components-page).
+The Desktop monitor shows selected readings in a compact window on the desktop. It is off by default and enabled on the [Components page](#components-page). Choose readings and appearance in the [monitor editor](#monitor-editor).
 
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="../../docs/images/guide/desktop-monitor-en-dark.png">
@@ -103,11 +105,12 @@ The Desktop monitor shows selected readings in a compact window on the desktop. 
 
 ### Readings Shown
 
-**Readings shown** on the Components page is laid out like a table grouped by device category, with the device and identifying details on the left and its selectable readings on the right. Both the Desktop monitor and Taskbar monitor follow this table's order; the default order and available readings are:
+The editor's **Content** tab lists displayed devices and readings, one device per row. Click a device to expand its settings. Click a reading to show or hide it. **Add a device** lists devices still available to add with a click. The monitor follows the order below by default.
 
 - **CPU**: Utilization (default), Temperature, Clock, Power.
 - **Memory**: Percentage (default), In use (GB), Temperature.
 - **GPU**: Utilization (default), Temperature, Hotspot, VRAM temperature, Memory (VRAM %), Clock, Power, Fan.
+- **NPU** shows utilization. Once detected, each NPU can be selected under **Add a device**.
 - **Disk**: Read & write (default), Active time, Temperature.
 - **Network**: Receive & send (default).
 - **Motherboard**: Fan.
@@ -115,45 +118,77 @@ The Desktop monitor shows selected readings in a compact window on the desktop. 
 
 Hotspot, VRAM temperature, Memory temperature, and Motherboard fan appear only when provided on this PC, while already-selected items stay visible. Memory temperature and Motherboard fan require [Kernel sensors](settings/kernel-sensors.md). When a GPU is powered down and reports no telemetry, its Hotspot and VRAM temperature options remain selectable.
 
-When multiple GPUs, disks, network adapters, or motherboard fans are detected, each device appears on its own row so you can pick readings per device:
+GPUs, NPUs, disks, and network adapters each have separate entries. Motherboard fans share a single entry with a reading for each fan.
 
-- Disks show drive letters (or "Disk N" when unmounted), model, and capacity; network adapters show connection name and adapter model; GPUs show name and dedicated VRAM.
-- The first row under Disk and Network is **Smart disk display** and **All network adapters**: rates are totals, while disk active time and temperature use the highest disk. With only one disk or network adapter, only this row appears.
-- The first row under Motherboard is **All motherboard fans** (taking the highest speed), followed by individual hardware channel numbers matching the **Performance** page. Stopped fans report no reading.
-- The first GPU row is the default GPU (the one with the most dedicated VRAM), used by unspecified GPU readings.
-- Chosen devices are remembered by model and name across restarts and reconnects. Disconnected devices display a dash and keep a "Not connected" row in the table so you can deselect them. When only one device of that kind remains after a disconnect, readings assigned to it show as selected on that row and can be deselected directly.
+- Disks show drive letters or “Disk N”, network adapters use connection names, and GPUs use device names. Hover for model, disk capacity, or dedicated GPU memory.
+- **Smart disk display** and **All network adapters** show total disk or network rates. Disk activity and temperature use the highest values. With one disk or adapter, the aggregate is the only entry shown by default.
+- **All motherboard fans** uses the fastest fan. Individual fans follow hardware channel numbers on **Performance**. Stopped fans have no reading.
+- The first GPU has the largest dedicated memory and supplies readings without a specified GPU.
+- NPUs follow **Performance** numbering and show the model to distinguish devices. Idle shows 0% and missing data shows “—”.
+- Argus remembers selected devices by model and name across restarts and reconnections. Disconnected readings show a dash and the device stays listed as “Not connected” for removal. An individually selected disk stays separate from **Smart disk display** even when it is the only disk left.
 - Per-device readings prefix the device name on the Desktop monitor (such as "C: Temperature" or "UHD Graphics 770 Utilization") and use the device name as the rate heading; on the Taskbar monitor, they use drive letter, connection name, or GPU index. Multi-GPU numbering matches the **Performance** page, starting at `GPU0`.
 
 Reading order is configured independently for each monitor and saves immediately on drop:
 
-- Drag a category handle or device name up or down to reorder categories (for example, placing Disk ahead of CPU). The dragged category follows the pointer while leaving a tinted placeholder and shifting other categories aside.
-- Drag a reading to reorder it within its category (shared across devices in that category); clicking still toggles selection. The first reading in each group is displayed as the primary large figure on the Desktop monitor (and as the curve in Curves style)—for example, moving Power before Utilization makes Power the CPU group's lead metric.
-- Device order within a category stays fixed: the default device first, followed by remaining devices in OS-reported order.
+- Drag a device row up or down. Each disk and **Smart disk display** move independently. For instance, move drive D before drive C or put Network between two disks. Read/write speed, activity, and temperature move with the disk.
+- Expand a device and drag a reading to reorder it for every device in that category. Clicking still toggles it. The desktop monitor shows the first reading as the large value, or the curve in Curves style. Moving Power before Utilization makes power the main CPU reading.
+- Other categories move as a unit, with the default device first and the rest in Windows order.
 
 ### Layout and Styles
 
-Consecutive readings from the same device combine into one group with a single heading, labeling additional readings by their option name (Temperature, Clock, Power, In use, and so on).
+Adjacent readings from the same device share a heading. Additional readings use their editor names, such as Temperature, Clock, Power, or In use.
 
-Choose **Layout** on the Components page:
+Choose the layout at the top right of the editor.
 
-- **Panel** (default): Stacks device groups vertically with List, Curves, and Gauges styles.
-- **Strip**: Lines all readings horizontally for placement along a screen edge, separated by vertical dividers and wrapping between groups if wider than the monitor's work area.
+- **Panel** (default) groups devices and offers Tiles, Matrix, List, Curves, and Gauges.
+- **Strip** arranges readings along a screen edge and wraps between groups when wider than the work area. Choose Tiles, Matrix, or Classic. Classic separates groups with vertical lines.
 
-Panel styles preview your chosen readings as clickable cards under **Style**:
+Choose a style under **Appearance** to update the preview.
+
+- **Tiles** gives each device a tile with a one-minute background curve or bars below the values. The number of tiles per row depends on width. See [Tiles and matrix](#tiles-and-matrix).
+- **Matrix** gives each device one row of text. Single readings and paired rates align in their own columns. Up time has a separate row.
 
 - **List** (default): Each group's first row shows the group name, progress bar, and value. Additional bounded readings (percentages, temperatures, memory in use) each get an aligned progress bar row, while unbounded readings (clocks, power, and so on) arrange below in three columns.
 - **Curves**: Group name and value on the left, with a 1-minute curve for the group's first reading filling the full group height on the right (0 at bottom, max at top; dual lines for disk and network).
 - **Gauges**: Two-column tiles per group; bounded lead readings render as a ring gauge beside the name and value with extra readings below, and a lone tile on the last row spans full width.
 
-In List and Curves styles, **Grouping** sets how groups separate from each other: **Cards** (default), **Color strips**, or **Dividers**.
+List and Curves offer three **Grouping** choices. These are **Cards** (default), **Color strips**, and **Dividers**.
+
+Disk read and write rates and network receive and send rates each have a fixed position and their own unit. The list reserves space for the device name in the current language and shortens long names with an ellipsis. Tiles with bars use the available width to place pairs side by side or vertically. Rate and unit changes preserve that arrangement.
+
+### Tiles and matrix
+
+In **Content**, click a device or its tile in the preview to expand the device settings.
+
+- **Names** accepts up to 12 characters for the device and each reading. Changes appear immediately on the desktop monitor only. Clear a name to restore its default.
+- **Swap the two readings** (⇅) changes the order of read and write or receive and send.
+- **Graph** in Tiles selects a curve, bar, or no graphic for that device.
+- **Width** in a Tiles panel offers **Standard** or **Double**. A double tile spans two columns. Wider tiles show additional readings in labeled columns.
+
+For Tiles, changing **Graph** under **Appearance** overrides all individual selections.
+
+- **Curve** (default) fills each tile from zero at the bottom to the upper limit at the top. Disk and network use two lines with read and receive more prominent.
+- **Bar** places bars below values with the same limit as curves.
+- **None** displays values only.
+
+Tiles and Matrix omit names when the unit identifies a reading, such as `52 °C` for temperature or `3.94 GHz` for frequency. Names appear before ambiguous readings such as GPU memory or hotspot temperature, custom names, and missing values.
+
+### Tile and matrix width
+
+The panel's **Width** determines the contents of each row.
+
+- **Tiles** ranges from 164 to 1,000 px. The default 336 px fits two tiles. Wider panels fit more tiles per row. Each row fills the width, including the last.
+- **Matrix** offers **Brief** for the first two readings per device, **Full** (default) for all readings, and **Two columns** for devices in two columns.
+
+Drag either side of the unlocked monitor window or the handle on the right of the tile panel in the editor preview. The opposite edge stays in place. On release, the width snaps to a whole number of tiles or the closest matrix layout.
 
 ### Progress Bars and Colors
 
-Percentages, temperatures, and battery charge include progress bars (rings in Gauges, mini vertical bars in Strip), while clocks, power, fan speed, and up time display numbers only. Unavailable readings show a dash; readings provided exclusively by kernel sensors instead state the reason (such as "Off"); see [Hints when readings are missing](settings/kernel-sensors.md#hints-when-readings-are-missing).
+In List, Curves, and Gauges, percentages, temperatures, and battery charge include progress indicators. Gauges uses rings and Classic strips use short vertical bars. Frequency, power, fan speed, and uptime show numbers only. Missing readings show a dash. Kernel-only readings give a reason such as “Off”. See [Hints when readings are missing](settings/kernel-sensors.md#hints-when-readings-are-missing).
 
 **Battery power** shows net charge/discharge power summed across all batteries: negative while discharging, positive while charging, and absolute value on curves. When running solely on battery, the magnitude of discharge power reflects whole-system DC power draw. If any battery lacks a power reading, the total shows a dash.
 
-Values and bars turn amber at the High threshold and red at the Critical threshold; see [Thresholds](#thresholds). By default, no Critical threshold is set, and amber triggers on:
+Values and bars turn amber at High and red at Critical. Adjust these under [Thresholds](#thresholds). Tiles and Matrix also mark readings over the threshold with ▲. By default, Critical is unset and the following conditions turn readings amber.
 
 - Percentages and CPU, GPU, or Memory temperatures reaching 80% (80 °C).
 - GPU hotspot or VRAM temperature reaching 95 °C.
@@ -166,7 +201,7 @@ Default metric sources:
 
 - Unspecified GPU readings use the GPU with the largest dedicated VRAM, falling back to "% TDP" when measured watts are unavailable.
 - Disk active time uses the busiest disk, disk temperature uses the hottest disk, and memory temperature uses the hottest module.
-- CPU power prefers package power and falls back to core power.
+- CPU power prefers package power and falls back to core power. Desktop and taskbar monitors round measured CPU and GPU power to whole watts. Thresholds use the unrounded reading.
 
 ### Window Position and Controls
 
@@ -174,42 +209,53 @@ When first enabled—or if its previous display is disconnected when enabled—t
 
 When layout, style, or readings change, the window resizes while anchoring its right edge if positioned on the right half of the display (or its left edge otherwise), staying within the work area.
 
-Clicking does not steal focus from the active window. Double-click to open Argus, or right-click to open its menu: **Open Argus**, **Layout** (List panel, Curves panel, Gauges panel, or Strip), **Always on top**, **Lock position**, **Component settings…** (opens Components), and **Turn off desktop monitor**.
+A click leaves the active window focused. Double-click to open Argus. Right-click for **Open Argus**, **Layout** (panel or strip styles), **Always on top**, **Lock position**, [**Edit desktop monitor**](#monitor-editor), and **Turn off desktop monitor**.
 
 Hovering briefly over a device group opens that device's [Detail card](#detail-cards) beside the window—to the right of a panel (or left if space is tight) aligned with the group top, or below a strip or wide short panel (above if space is tight) centered on the group.
 
 Once open, moving to another group switches the card immediately (Battery and Up time have no card). You can move the pointer onto the card to interact with it; moving off both the window and card closes it after a brief delay, and pressing a mouse button on the monitor closes it immediately.
 
-Window options:
+### Monitor window options
+
+The editor's **Appearance** and **Window** tabs provide these settings. The first three also appear on the Components card.
 
 - **Always on top**: On by default; turning it off lets other windows cover it normally.
-- **Lock position**: Prevents dragging.
-- **Click-through**: Passes clicks and drags to windows underneath, disabling hover and detail cards; can only be turned off again on the Components page.
-- **Opacity**: 100% (default), 90%, 80%, 70%, or 60% across the whole window.
+- **Lock position** disables dragging and edge resizing.
+- **Click-through** passes clicks and drags to windows underneath. The monitor ignores pointer input and shows no detail cards. Turn it off on Components or in the editor.
+- **Reading card on hover** is on by default. Turn it off to suppress [detail cards](#detail-cards) while keeping clicks, dragging, and the context menu.
+- **Zoom** scales text and graphics in every style from 75% to 160%, default 100%.
+- **Background opacity** ranges from 0% to 100%, default 100%. It affects only the background, tiles, and border in every style. Below 60%, text gains a thin contrasting outline for readability.
+- **Opacity** affects the entire window including text and graphics. Choose 100% (default), 90%, 80%, 70%, or 60%.
+
+Starting with `--opaque-window` disables transparency, so **Background opacity** has no effect.
 
 The Desktop monitor follows the app theme and language.
 
 ## Taskbar Monitor
 
-The Taskbar monitor displays selected readings directly on the Windows taskbar. It is off by default and enabled on the [Components page](#components-page), defaulting to CPU, Memory, and Network with the same selectable metrics as the Desktop monitor.
+The taskbar monitor shows readings on the Windows taskbar. Turn it on from the [Components page](#components-page). It is off by default. Select readings, appearance, and position in the [monitor editor](#monitor-editor). CPU, Memory, and Network are selected initially. The same metrics are available as on the desktop monitor.
 
 Monochrome text adapts to the taskbar's light or dark theme. Values turn amber at High and red at Critical using the shared [Thresholds](#thresholds) (curves in the Curves and Two-row curves styles change color too, while capsule dots keep their device colors). Text scales with taskbar height, filling most of the height on Windows 11.
 
 ### Taskbar Styles
 
-Under **Style** on the Components page, five cards preview your first two chosen readings as they will appear on the taskbar, always arranged in two rows (two cards above, three below):
+Choose one of five styles on the editor's **Appearance** tab. The preview above shows the selected readings as they will appear on the taskbar.
 
 - **Labels** (default): Device-colored name on the left and value on the right, arranged in two rows by default (or one row). Single-value readings pair into two-row columns while disk and network rates each occupy a column; in one-row mode, readings line up horizontally. A taskbar too short for two rows always uses one row.
 - **Two-row curves**: The same two rows of names and values as Labels, with each reading that has history drawing its last 40 samples as a curve behind the text (uptime has no trend and draws no curve). Curves use the device color as in the Curves style, but at about 60% of its opacity, so the text always stands out more than the curve; disk and network draw one curve each for their two rates, above and below. On a low taskbar it shows as Labels.
-- **Curves**: A tinted mini-tile per item with name and value above a 40-sample sparkline in the device color (CPU cyan, Memory purple, GPU pink, Disk amber, Network green), shifting to amber or red on threshold alerts.
-- **Capsules**: Rounded pills in a single row showing a device-colored dot, name, and value; disk and network pair both rates in one capsule behind device-colored arrows.
-- **Large figures**: One column per item with a small device-colored label above a large left-aligned figure and smaller dimmed unit; disk and network stack their two rates in two rows.
+- **Curves**: A tinted mini-tile per item with name and value above a 40-sample sparkline in the device color (CPU cyan, Memory purple, GPU pink, NPU blue, Disk amber, Network green), shifting to amber or red on threshold alerts.
+- **Capsules**: Rounded pills in a single row showing a device-colored dot, a name, and a right-aligned value. Disk and network pair both rates in one capsule, each right-aligned in the width reserved after its device-colored arrow.
+- **Large figures**: Each column has a small device-colored label at the top left. The large figure and its smaller, dimmed unit align to the right below it. Disk and network each show two rates on separate rows.
 
 In the Curves and Two-row curves styles, percentages and temperatures scale to 100; rates scale to the window peak (at least 1 MB/s so idle stays near the bottom); clocks, power, and fan speed scale between their window min and max so changes stand out.
 
-Two-row curves, Curves, Capsules, and Large figures require two-row height and fall back to Labels on a low taskbar; every style reserves stable value widths to minimize horizontal jitter as readings change.
+Two-row curves, Curves, Capsules, and Large figures require two rows of height and fall back to Labels on a short taskbar. Labels, Two-row curves, Capsules, and Large figures expand immediately to fit wider readings. They shrink once the wider readings fall outside the last 60 seconds.
 
-Appearance options under **Taskbar monitor** apply immediately and update the style previews:
+Under **Appearance → Layout**, set **Rows** for Labels or enable **Compact layout** to reduce spacing and padding while preserving text sizes for labels, values, and units. Compact layout defaults to off and works with all five styles and vertical taskbars. For consistently abbreviated rate units, select **Compact** in [Number format](#number-format) under **Content**.
+
+Values and units align together at the right edge. Horizontal **Labels** and **Two-row curves** keep all digits of long byte rates and shorten the unit to its initial, for example `1023.99G`.
+
+The remaining **Appearance** settings take effect immediately and update the preview.
 
 - **Rows**: **Two rows** (default) or **One row**, applying only to Labels on a horizontal taskbar (low taskbars always use one row).
 - **Label color**: **Monochrome** uses black on a light taskbar and white on a dark taskbar, **Colored** (default) colors labels by device, and **Custom** lets you pick from a palette or enter a hex code.
@@ -221,19 +267,19 @@ Appearance options under **Taskbar monitor** apply immediately and update the st
 
 ### Taskbar Monitor Font
 
-Click the font name on the **Font** card to open the font picker, which shares the list, search, and keyboard controls of the [Interface font](settings/appearance.md#interface-font-and-monospaced-font) dialog. The right side previews the first two Taskbar monitor readings using your current style, text size, font weight, value color, and opacity, and warns if the font lacks characters for the current language or has proportional digits that cause jitter. Selecting **Default** at the top or clicking **Reset** on the card resets to Segoe UI Variable.
+Under **Appearance**, click the name next to **Font** to replace the settings area with installed fonts. The list and search match [Interface font](settings/appearance.md#interface-font-and-monospaced-font). Click a font to apply it and update the preview. The list flags missing characters and variable-width digits that could shift as numbers change. Click **Back** or press Esc to return. The first entry, **Default**, or **Reset** beside the font name restores Segoe UI Variable.
 
-Numbers render with tabular digits, and fallback rules for missing fonts and saving by English family name match [Interface font and monospaced font](settings/appearance.md#interface-font-and-monospaced-font).
+The font button and list use the current display language for font names. Numbers render with tabular digits, and fallback rules for missing fonts and saving by English family name match [Interface font and monospaced font](settings/appearance.md#interface-font-and-monospaced-font).
 
 ### Number Format
 
-**Number format** on the Components page controls how percentages, temperatures, and rates are formatted across all five Taskbar monitor styles without affecting the Desktop monitor, hover card, tray icon, or clocks/power/fan/memory-in-use/up-time formatting. Three preview cards (rendered as two-row Labels with your current text size, value color, and opacity) switch presets on click:
+**Number format** on the editor's **Content** tab controls percentages, temperatures, and rates for all five taskbar styles. It leaves the desktop monitor, hover card, tray icon, and formatting for clocks, power, fans, memory in use, and uptime unchanged. Each choice updates the preview immediately.
 
 - **Standard** (default): Matches the Desktop monitor, e.g., `74%`, `1.3 MB/s`, `86 KB/s`.
 - **Compact**: Drops `B` and `/s` on rates to keep only the unit's first letter (starting at `K`), drops decimals at 10 and above, and promotes to the next unit at 1000, e.g., `1.3M`, `12M`, `86K`. Percentages and temperatures stay unchanged.
 - **Steady**: Shows the average of the latest 3 samples using Standard formatting.
 
-Click **Show options** to customize individual controls; any combination differing from the three presets selects **Custom** and summarizes non-default options:
+Choose **Custom** for individual options. A summary below the selected format shows differences from the standard format.
 
 - **Rate style**: Standard (default) or Brief (same as Compact).
 - **Smallest rate unit**: **Auto** (default) or `MB/s` (`MiB/s` under IEC units), forcing rates below 1 MB/s to show in MB/s (e.g., `0.1 MB/s`), or at least `Mbps` when using [bits per second](metrics.md#network-rate-units).
@@ -245,7 +291,7 @@ Click **Show options** to customize individual controls; any combination differi
 
 Readings are labeled by device name by default, switching subsequent adjacent readings of the same CPU or GPU to parameter names (such as `CPU 74%` followed by `Temp 75 °C`).
 
-Under **Readings shown** on the Components page, hover over a selected Taskbar monitor reading and click `⋯` to set a custom taskbar name (up to 12 characters; leave empty to restore default), or click `⇅` on a selected disk or network rate to swap the top/bottom (or left/right) order of the two rates. Custom names and swapped rate order apply only to the Taskbar monitor. Two-row curves takes default names by position like Labels and is always arranged in two rows regardless of the **Rows** setting.
+Expand a device under **Content** in the editor to name each visible reading. Names accept up to 12 characters and apply immediately. Clear the name for the default. Click ⇅ to swap paired disk or network rates vertically or horizontally. These changes affect the taskbar monitor only. Two-row curves uses the same positional default names as Labels and always shows two rows regardless of **Rows**.
 
 ### Vertical Taskbar
 
@@ -253,7 +299,7 @@ When the taskbar is docked on the left or right edge of the screen, readings sta
 
 ### Display
 
-By default, the Taskbar monitor appears on the primary display's taskbar. On multi-monitor setups, switch to another display under **Display** on the Components page or from the taskbar monitor's right-click panel. Displays are remembered by hardware identity across restarts and same-port reconnects, while **Main display** always follows Windows' primary display setting.
+The taskbar monitor starts on the primary display. Choose another display under **Position** in the editor or in the taskbar monitor panel. Argus remembers the device across restarts and reconnections to the same port. **Main display** always follows the Windows primary display.
 
 If the chosen display disconnects or has no taskbar (when Windows' **Show my taskbar on all displays** is off), the monitor temporarily falls back to the main display and moves back within ~2 seconds once the chosen taskbar returns. The same applies when switching projection modes (Win+P): returning to Extend restores the monitor to your chosen display automatically.
 
@@ -261,7 +307,9 @@ Secondary taskbars have no notification area, so readings appear beside the cloc
 
 ### Position
 
-By default, the Taskbar monitor sits **Next to tray**, and can be switched to **Left side** (top on a vertical taskbar). On the native Windows 11 taskbar, **Left side** requires centered taskbar buttons (when buttons are left-aligned, the monitor stays next to the tray); when the Widgets button is visible on the primary or secondary taskbar, the monitor yields space inward for it (unless Widgets is disabled via Group Policy).
+Choose **Next to tray** or **Left side** (top on a vertical taskbar). The native Windows 11 taskbar with centered buttons defaults to **Left side**. Other taskbars default to **Next to tray**. Button alignment changes update the default but preserve an explicit choice.
+
+On the native Windows 11 taskbar, **Left side** requires centered buttons. With left-aligned buttons, the monitor stays next to the tray. On primary and secondary taskbars, the monitor leaves space for a visible Widgets button unless Group Policy disables it.
 
 Whenever space cannot fit every reading, all styles display only complete readings (showing or omitting both disk rates or both network rates together), followed by `+N` (below on vertical taskbars) for hidden items, omitting `+N` too if it cannot fit. Hidden readings remain viewable in the card and panel; see [Clicking and panel](#clicking-and-panel).
 
@@ -283,45 +331,79 @@ On Windows 10 and classic taskbars (StartIsBack, StartAllBack, and similar), the
 
 ### Offset
 
-**Offset** below **Position** sets the gap (in pixels at 100% scale, defaulting to 0 and saved separately for **Next to tray** and **Left side**) between the monitor and the tray (or the taskbar's left/top edge) to leave room for other taskbar widgets. You can also right-click the Taskbar monitor and choose **Adjust position** to drag it directly along the taskbar or nudge it with the arrow keys (hold Shift for 10 px steps), pressing Enter to save or Esc to cancel.
+The editor's **Position → Offset** sets the gap to the tray or the left or top edge, in pixels at 100% scaling. It defaults to 0 and saves separate values for **Next to tray** and **Left side**. Use it to leave room for other widgets. Click **Adjust position** in the editor or the taskbar monitor's right-click panel. Drag along the taskbar or use arrow keys (Shift for 10 px). Press Enter to save or Esc to cancel.
 
 ### Clicking and Panel
 
 Click the Taskbar monitor to show or hide the Argus window, just like clicking the tray icon. Resting the pointer on a reading opens that device's [Detail card](#detail-cards) (adjacent readings of the same device share one card, while VRAM readings open a separate card sorted by dedicated GPU memory; Motherboard fan, Battery, and Up time have no card); resting on `+N` lists readings hidden for lack of space. Moving the pointer away briefly or clicking the monitor closes the card.
 
+Turn off **Reading card on hover** (on by default) under **Content** to suppress cards for readings and “+N” and remove hover highlighting. Click and right-click actions still work.
+
 Right-clicking opens the Taskbar monitor panel above the monitor (beside it on vertical taskbars):
 
 - **Style**: Five live preview cards of your first two readings; click to switch.
 - **Display**: Lists Main display and all connected displays on multi-monitor setups; clicking moves the monitor and closes the panel.
-- **Readings shown**: Rows for CPU, Memory, GPU, Disk, Network, Motherboard, and Other in Taskbar monitor order, matching the Components page. Selected readings highlight in their taskbar color; readings hidden for lack of space show a dashed outline labeled "Not shown" with a count above the list.
+- **Readings shown** lists CPU, Memory, GPU, NPU, Disk, Network, Motherboard, and Other rows in taskbar order, with the same options as the editor. Selected readings use their device color. Those hidden for lack of space have a dashed outline and “Not shown” label, with a count above the list.
 
-Drag category names or readings inside the panel to reorder them just like on the Components page. Multiple GPUs or disks switch via tabs (a dot marks tabs with selected readings, and hovering shows the model); network adapters appear individually.
+Drag category names to reorder categories or drag individual readings within a category. Dragging **Disk** moves all disks together in their existing order. For a single disk, open **Edit taskbar monitor → Content** and drag that disk's row.
 
-The bottom of the panel provides **Component settings…**, **Adjust position**, and **Turn off taskbar monitor**. When the screen cannot fit the entire panel, the style and readings area scrolls while keeping the footer buttons visible. Switching styles or toggling readings keeps the panel open and saves immediately; click outside, press Esc, or right-click the monitor again to close.
+Tabs switch between GPUs or disks. A dot marks tabs with selected readings. Hover for the model. Each NPU and network adapter has a separate entry.
+
+The bottom of the panel provides [**Edit taskbar monitor**](#monitor-editor), **Adjust position**, and **Turn off taskbar monitor**. When the screen cannot fit the entire panel, the style and readings area scrolls while keeping the footer buttons visible. Switching styles or toggling readings keeps the panel open and saves immediately; click outside, press Esc, or right-click the monitor again to close.
 
 ### Detail Cards
 
 Detail cards appear when hovering a reading on the Taskbar monitor or a device group on the [Desktop monitor](#window-position-and-controls), updating live with each sample:
 
 - **Device**: Name and model ("All network adapters" when unspecified, busiest disk when unspecified, or "Not connected" with blank values for a disconnected specific adapter).
-- **Primary reading**: Utilization for CPU/GPU, percentage for Memory, active time for Disk, receive/send rates for Network, beside a 60-sample curve.
-- **Three stats**: Temperature, Clock, Power for CPU; In use, Available, Committed for Memory; Temperature, Memory, Power for GPU; Read, Write, Temperature for Disk; Connection, Type, Link speed for Network.
-- **Busiest**: Top 5 apps summed across all their processes (matching **Apps** rows on the Processes page, with process count after each name) plus a combined row for remaining processes. GPU cards count only that GPU's engines and label each app's busiest engine. Disk and network app rates are totals across all disks or adapters (noted when viewing a specific device); when per-process disk requires the privileged service or per-process network is unavailable, the card explains why.
+- The primary reading shows CPU, GPU, or NPU usage, memory percentage, disk active time, or network receive and send rates, next to the last 60 samples.
+- Additional readings include CPU temperature, clock, and power, memory in use, available and committed, GPU temperature, memory and power, disk read and write speeds and temperature, and network connection, type and link speed.
+- The busiest apps list groups processes as on **Apps** and gives each name a process count. It reserves six rows for the top five apps and the remaining total to avoid changes in height. GPU and NPU cards use only the selected device and show each app's busiest engine and usage. Process rates span all disks or adapters, as noted on cards for specific devices. Cards explain when disk readings need the service or per-process network data is unavailable.
 - **GPU memory reading**: Cards opened from a GPU memory reading rank busiest apps by dedicated GPU memory instead, summed across all GPUs.
 
 Click an app to locate it on the Processes page. Hovering reveals `⋯`; click `⋯` or right-click to **Go to process**, **Open file location**, or end the process (**End all N processes** for multi-process apps, confirmed in the main window, or executed immediately when [**Confirm before ending a task**](settings/appearance.md) is off).
 
 Footer links **Open in Performance** (hidden for disconnected adapters) and **View history** jump to those pages. Hiding the Taskbar or Desktop monitor closes any open card.
 
+The two monitors have independent **Reading card on hover** settings in their editors.
+
+## Monitor editor
+
+The desktop and taskbar monitors share an editor window. Changes take effect and save immediately. Open it from any of these places.
+
+- Click **Edit** on a monitor card in Components.
+- Choose **Edit desktop monitor** in the desktop monitor context menu or **Edit taskbar monitor** at the bottom of the taskbar panel.
+- Search Components for a setting that moved to the editor. Click **Open in editor** to go directly to its tab.
+
+Choosing the other monitor switches the same window in place. Use **Show** at the top right to enable or disable the monitor. Editing remains available while disabled.
+
+### Preview
+
+The preview shows current readings at actual size. The desktop panel appears on the left. A strip or taskbar monitor appears above the settings. Changing settings preserves the preview area's size and position. Scroll to see overflow.
+
+Click a device in the desktop preview to expand it under **Content**. Use dark, light, or white preview backgrounds to check opacity and text contrast without affecting the actual window.
+
+### Editor tabs
+
+Each tab lists only options supported by the current style.
+
+| Tab | Desktop monitor | Taskbar monitor |
+| --- | --- | --- |
+| Content | Devices, readings, order, names, tile graphs and widths | Devices, readings, order, names, number format, reading card on hover |
+| Appearance | Style, graph or grouping, width, zoom, value color, opacity | Style, rows, compact layout, font, text size, weight, colors, opacity |
+| Window or Position | Always on top, lock position, click-through, reading card on hover | Display, side, offset |
+
+After selecting **Custom** for a color, click its swatch. Use the palette or enter a six-digit hex value. Enter or leaving the field saves a valid value.
+
+Press Esc to collapse an expanded device. Minimizing the main window leaves the editor open. Hiding it in the tray closes the editor, which can still be reopened from a monitor's menu while the main window is hidden.
+
 ## Components Page
 
-The Components page centralizes settings for the System tray, Desktop monitor, Taskbar monitor, and Thresholds, plus a preview of the planned Crow's nest component. A search box at the top of the left sidebar filters settings on the page in real time (press Ctrl+F to focus, Esc to clear). The sidebar lists five sections—System tray, Desktop monitor, Taskbar monitor, Thresholds, and More components—behaving like [Settings](settings.md): highlighting follows scroll, clicking jumps directly, content caps at 960 px wide, and the sidebar hides in narrow windows.
+Components brings together desktop and taskbar monitors, tray settings, thresholds, and a preview of the planned Crow's nest. The search box above the sidebar filters the page as text is entered. Press Ctrl+F to focus and Esc to clear. As on [Settings](settings.md), the sidebar highlights the current section while scrolling. Click Desktop monitor, Taskbar monitor, System tray, Thresholds, or More components to jump there. Content expands up to 960 px. Narrow windows hide the sidebar.
 
-Opening Components from **Tray settings** in the quick panel or **Component settings…** in the Desktop or Taskbar monitor jumps straight to the matching section. The **Tray and components** card under **Settings → Startup and tray** also links here.
+Each monitor card previews the current display on the right. The left lists its style and devices, a switch, and **Edit**. Device types appear once. Narrow cards omit trailing names and show a total count. Click **Edit** to open the [editor](#monitor-editor). An enabled desktop monitor also offers **Always on top**, **Lock position**, and **Click-through** on the card.
 
-When the Desktop monitor or Taskbar monitor is off, its section shows only the toggle and collapses the remaining settings, expanding them once turned on. **Rows** under Taskbar monitor applies only to Labels style and collapses under other styles, while **Label color** and **Value color** apply across all five styles. Collapsing and search behavior match [Settings](settings.md).
-
-Selecting **Custom** on a color option lets you click the color swatch to open the color picker, where you can choose from the palette or type a 6-digit hex color (saved on Enter or blur, and closed automatically on page switch).
+**Tray settings** in the quick panel and **Tray and components** under **Settings → Startup and tray** both open the tray section.
 
 Settings in the System tray section:
 
@@ -329,6 +411,7 @@ Settings in the System tray section:
 | --- | --- | --- |
 | Show tray icon | On (default), Off | When off, only the icon is hidden and Argus keeps running; see [Hiding the tray icon](#hiding-the-tray-icon) |
 | Tray icon | App icon (default), Trend, Share, Number, Runner | Visual style of the tray icon; see [Tray icon](#tray-icon) |
+| Metric to show | CPU (default), memory, GPU, GPU memory, disk active time, NPU | Drives the percentage in Trend, Share, and Number and the speed in Runner |
 | Hover card | On (default), Off | See [Hover card and quick panel](#hover-card-and-quick-panel) |
 | Hover card hints | On (default), Off | Whether the click and right-click hints show at the bottom of the hover card; collapses when Hover card is off |
 | Right-clicking the tray icon | Quick panel (default), Menu | Action when right-clicking the tray icon |
@@ -349,13 +432,13 @@ When **Keep running in the background when closed** is off, **Refresh rate in th
 
 ### Reopen From Tray
 
-**Reopen from tray** applies only after the window was hidden to the tray—when reopened via the global shortcut, tray icon, quick panel, tray menu, or launching Argus again. Restoring from minimized or focusing an already-visible window always keeps the current page.
+**Reopen from tray** applies only after the window was hidden to the tray—when reopened via the global shortcut, tray icon, quick panel, tray menu, or launching Argus again. Restoring from minimized or focusing an already-visible window always keeps the current page. Opening a specific page from the quick panel, detail cards, or monitor menus always shows the requested page.
 
 If an open dialog is pending, Argus keeps that page so you can finish your action. In-page filters and sort orders are also preserved.
 
 ### Thresholds
 
-The **Thresholds** section lists every threshold-capable reading in a table shared by the Desktop monitor and Taskbar monitor; the tray icon follows the CPU utilization row, except Runner whose color always reflects memory usage (see [Tray icon](#tray-icon)). The **Now** column shows the live value colored by the active thresholds:
+The **Thresholds** table is shared by the desktop and taskbar monitors. The [tray icon](#tray-icon) uses the row for the selected metric. Runner always uses memory for color. **Now** shows the current reading in its threshold color. Other columns control when the color changes.
 
 - **High**: Turns amber when reached; leave blank to use the default.
 - **Critical**: Off by default; check and enter a value to turn red when reached.
@@ -369,7 +452,7 @@ Default High thresholds:
 
 | Reading | Default High threshold | Notes |
 | --- | --- | --- |
-| CPU utilization, GPU utilization, Memory percentage, GPU memory, Disk active time | 80% | Memory in use follows Memory percentage |
+| CPU utilization, GPU utilization, NPU utilization, Memory percentage, GPU memory, Disk active time | 80% | Memory in use follows Memory percentage |
 | CPU temperature, GPU temperature, Memory temperature | 80 °C | Memory temperature is listed only when provided on this PC |
 | GPU hotspot temperature, VRAM temperature | 95 °C | Listed only when reported by the driver |
 | Disk temperature | Drive-reported warning temperature, or 70 °C if unreported | Shows "Auto" when left blank |

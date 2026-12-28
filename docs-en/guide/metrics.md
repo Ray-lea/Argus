@@ -1,6 +1,15 @@
 # Metrics
 
-This page explains how key readings are calculated: Memory, GPU, per-process disk reads and writes, power usage estimation, and network rate units. For how these appear in the interface, see [Processes](processes.md) and [Performance](performance.md).
+This page explains how Argus calculates memory, GPU, NPU, disk, power, and network readings. See [Processes](processes.md) and [Performance](performance.md) for how they appear.
+
+## Process resource percentages
+
+Switching units in the [Resource values](processes.md#resource-values) header menu uses the same samples for processes, app groups, and category totals. Searching, collapsing, or hiding rows keeps the system-wide reference. Sorting uses raw readings.
+
+- **Disk** shows the busiest disk's active time in the header. Process counters supply bytes, without actual busy time per drive and process. Argus distributes the active time by each process's share of all bytes read and written. The read and write columns also divide by this combined total. If the busiest disk is 80% active and one process reads a quarter of all transferred bytes, its read column shows ≈20%. Concurrent drives, random access, and cached writes can skew the estimate.
+- **Network** divides a process's combined bits per second by link speed, capped at 100%. Argus chooses the physical adapter with the highest combined throughput, or the busiest virtual one if all are virtual. Receive and send use the corresponding link speed. The combined column uses the higher speed. Process counters lack adapter attribution, so multiple adapters and full-duplex transfers may skew the estimate either way.
+
+Missing disk active time or link speed produces “—” for the percentage. Switch to values to see available rates.
 
 ## Memory Metrics
 
@@ -28,6 +37,10 @@ Overall GPU utilization is based on Windows engine timing and is never lower tha
 
 When comparing against other tools, verify the adapter, engine, and sampling window, comparing video, 3D, and compute metrics separately.
 
+## NPU metrics
+
+Each NPU uses the busiest scheduling node. The overview band, status bar, and tray use the highest value across devices. Argus tracks process usage by device and engine. For an app, it sums processes on each engine before choosing the busiest. Missing per-process counters leave a gap. See [NPU column](processes.md#npu-column).
+
 ## Disk Read and Write Attribution
 
 Per-process **Disk read** and **Disk write** use the per-process disk byte counters accumulated by Windows, which differ from physical disk activity in several ways:
@@ -50,6 +63,23 @@ Windows Search Indexer (`SearchIndexer.exe`) also accumulates significant reads 
 **Power usage** and **Power usage trend** estimate power draw from each process's CPU, GPU, and disk activity. Because Windows does not document its exact formula for these columns, Argus computes its own estimate; weights and thresholds are documented under `power.rs` in [Power usage](../architecture/core/process.md#power-usage).
 
 Estimated levels represent relative consumption rather than measured wattage and may differ from Windows Task Manager.
+
+## Per-process network traffic
+
+The **Network**, **Network receive**, and **Network send** columns count TCP and UDP traffic with other devices. They exclude local loopback, as do Windows Task Manager's Network column and [Performance network adapters](performance.md#network). History and monitor rankings use the same scope.
+
+Loopback is communication between programs on the same computer that bypasses the network adapter. It includes both kinds of traffic below.
+
+- Connections to `127.0.0.0/8` or `::1`, such as a browser using a local proxy or a client connecting to a local development server.
+- Communication using the computer's own IP address.
+
+The **Loopback** column, Network tooltip, and details pane show this traffic separately. Both sender and receiver count the same data, so the column total is about twice the transferred amount.
+
+With a local proxy, browser traffic appears under **Loopback** and traffic to the external server appears under **Network** for the proxy process.
+
+Process totals can differ slightly from Performance. Process counters count payload bytes. Network adapters include protocol headers, other overhead, and traffic without an assigned process.
+
+Traffic between two different IP addresses on the same computer still appears under **Network**. If the privileged service is still at 0.9.2 or earlier after an upgrade, Argus can display only the per-process network readings it collects directly. Click **Update service** under **Settings → Permissions → Privileged service** to restore readings from the service. History written by 0.9.2 and earlier still includes loopback.
 
 ## Network Rate Units
 

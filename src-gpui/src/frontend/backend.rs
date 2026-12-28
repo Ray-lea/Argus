@@ -25,21 +25,27 @@ fn navigation_row<'a>(
     let last = rows.len().checked_sub(1)?;
     let index = match (key, selected) {
         ("up", Some(i)) => i.saturating_sub(1),
-        ("down", Some(i)) => (i + 1).min(last),
+        ("down", Some(i)) => i.saturating_add(1),
         ("pageup", Some(i)) => i.saturating_sub(page()),
-        ("pagedown", Some(i)) => (i + page()).min(last),
+        ("pagedown", Some(i)) => i.saturating_add(page()),
         ("end", _) => last,
         _ => 0,
-    };
-    // Step past category headings in the direction of travel.
-    let index = if matches!(key, "down" | "pagedown" | "home") {
-        (index..rows.len()).find(|&i| rows[i].section.is_none())
-    } else {
-        (0..=index).rev().find(|&i| rows[i].section.is_none())
     }
-    .or_else(|| rows.iter().position(|row| row.section.is_none()))
-    .unwrap_or(index);
-    rows.get(index)
+    .min(last);
+    // At a folded edge, stay at the last selectable row in that direction.
+    // Wrapping to the other end would extend a Shift selection across the list.
+    let selectable = |row: &&Row| row.section.is_none();
+    if matches!(key, "down" | "pagedown" | "home") {
+        rows[index..]
+            .iter()
+            .find(selectable)
+            .or_else(|| rows[..index].iter().rfind(selectable))
+    } else {
+        rows[..=index]
+            .iter()
+            .rfind(selectable)
+            .or_else(|| rows[index + 1..].iter().find(selectable))
+    }
 }
 
 /// The name a service's notices give it: the display name the menu passed
@@ -268,6 +274,16 @@ impl Desktop {
         let Some(pending) = self.pending.remove(&id) else {
             return;
         };
+        // A poll already in flight at write completion cannot confirm the change.
+        // Admission coalesced the post-write poll, so replace that older read now.
+        if pending.cache == Some(Answer::Startup)
+            && !self.table_chrome.startup_order.accept_read(id)
+        {
+            if self.nav.page == Page::Startup {
+                self.poll_page(window, cx);
+            }
+            return;
+        }
         if pending.cache == Some(Answer::SmuSample)
             && pending
                 .meta
@@ -342,7 +358,9 @@ impl Desktop {
                 if !self.set_startup(list) {
                     return;
                 }
-                self.rebuild_rows(self.holds_order(), cx);
+                if self.nav.page == Page::Startup {
+                    self.rebuild_rows(true, cx);
+                }
             }
             Ok(AppReply::Connections(list)) => {
                 // The rows are built off the UI thread from the shared list
@@ -403,6 +421,13 @@ impl Desktop {
                         .apply_monitor_patches(&mut self.held.settings.settings);
                     self.send_queued_monitor_changes(window, cx);
                     self.sync_monitors(Some(window), cx);
+                }
+                if cmd_name == "set_startup_enabled"
+                    && let Some(key) = &pending.meta.startup_id
+                {
+                    self.table_chrome
+                        .startup_order
+                        .written(key, self.next_request);
                 }
                 self.command_completed(&pending.command, &pending.meta, &reply, window, cx);
                 if self.nav.page == Page::Network {
@@ -609,7 +634,7 @@ impl Desktop {
                     let start = Instant::now();
                     let rows = options.map(|options| {
                         let users = model::UserGroups::grouping(&snapshot.sessions, options.9);
-                        model::process_rows(
+                        model::process_listing(
                             &snapshot,
                             model::ProcessOptions {
                                 mode: options.0,
@@ -708,8 +733,9 @@ impl Desktop {
     ) {
         let leaks = super::leaks::LeakAnnotations::compute(&snapshot, &self.leak_filter());
         self.accept_snapshot_prepared(snapshot, leaks, None, None, window, cx);
-        // Fixture samples feed the monitors as live ones do.
+        // Fixture samples feed the monitors and open flyout in the same order as live ones.
         self.refresh_monitors(cx);
+        self.refresh_tray(cx);
     }
 
     /// List data arrives through its own command/row notifications. A sample
@@ -769,7 +795,7 @@ impl Desktop {
         &mut self,
         snapshot: Arc<argus_core::Snapshot>,
         leaks: super::leaks::LeakAnnotations,
-        rows: Option<Vec<Row>>,
+        rows: Option<model::ProcessListing>,
         open: Option<tables::WidthRows>,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -799,6 +825,7 @@ impl Desktop {
                 ]
                 .into_iter()
                 .flatten()
+                .chain(process.artwork.iter().flat_map(|a| a.ids()))
             })
             .collect();
         self.process
@@ -1249,8 +1276,11 @@ impl Desktop {
     /// Never trim the working set of a visible window.
     fn schedule_page_reclaim(&mut self, cx: &mut Context<Self>) {
         self.charts.page_reclaim = None;
-        let left_history = (self.nav.page == Page::History).then(Instant::now);
-        if left_history.is_none() && self.nav.page != Page::Performance {
+        // Settings reads the same day indexes to estimate storage. A query
+        // on the destination page keeps any index it uses after this cutoff.
+        let index_cutoff =
+            matches!(self.nav.page, Page::History | Page::Settings).then(Instant::now);
+        if index_cutoff.is_none() && self.nav.page != Page::Performance {
             return;
         }
         self.charts.page_reclaim = Some(cx.spawn(async move |this, cx| {
@@ -1267,7 +1297,7 @@ impl Desktop {
             }
             cx.background_executor()
                 .spawn(async move {
-                    if let Some(cutoff) = left_history {
+                    if let Some(cutoff) = index_cutoff {
                         argus_core::history::release_indexes_before(cutoff);
                     }
                     crate::memory_pressure::decommit_unused_heaps();
@@ -1309,6 +1339,11 @@ impl Desktop {
                 self.process.details_hold = None;
                 self.process.treemap_hovered.take();
                 if self.nav.page != page {
+                    if self.nav.page == Page::Startup {
+                        self.table_chrome.startup_order.reset();
+                        self.table_chrome.held_order = false;
+                    }
+                    self.nav.located = None;
                     // The history page's list is another element than the
                     // other pages': the one left never says the pointer left it.
                     if page == Page::History || self.nav.page == Page::History {
@@ -1367,6 +1402,7 @@ impl Desktop {
                 self.process.search.update(cx, |s, cx| {
                     s.set_value(self.process.query.clone(), window, cx)
                 });
+                self.process.search_suggest.reset();
                 self.table_chrome.horizontal = 0.;
                 self.drop_menu(cx);
                 // The network page shows its last rows when they were built for
@@ -1434,7 +1470,7 @@ impl Desktop {
                     let Some(app) = key.strip_prefix(lists::APP_PREFIX) else {
                         return;
                     };
-                    if self.process.searching() {
+                    if self.process.searching_in(self.nav.page) {
                         return;
                     }
                     if !self.net_lists.connection_folds.remove(app) {
@@ -1580,6 +1616,11 @@ impl Desktop {
                     cx,
                 ),
                 other => {
+                    if let UiCommand::SetStartupEnabled { id, enabled, .. } = &other
+                        && !self.begin_startup_toggle(id, *enabled, window, cx)
+                    {
+                        return;
+                    }
                     let (cmd, meta) = other.into_request();
                     self.request(cmd, None, meta, window, cx);
                 }
@@ -1593,6 +1634,14 @@ impl Desktop {
             FrontendAction::FitProcessColumn(key) => self.fit_process_column_now(&key, cx),
             FrontendAction::ProcessColumnsReset => {
                 self.set_process_columns(columns::Preferences::default(), cx);
+            }
+            FrontendAction::ResourcePercentage(column, percent) => {
+                let mut prefs = columns::Preferences::load(&self.prefs);
+                let previous = prefs.resources;
+                prefs.resources.set_percentage(column, percent);
+                if prefs.resources != previous {
+                    self.set_process_columns(prefs, cx);
+                }
             }
             FrontendAction::ProcessSort { column, desc } => self.sort_processes(column, desc, cx),
             FrontendAction::ToggleProcessColumn(key) => self.toggle_process_column(&key, cx),
@@ -1621,6 +1670,9 @@ impl Desktop {
             FrontendAction::Pin(id) => self.toggle_pin(id.as_deref().unwrap_or_default(), cx),
             FrontendAction::SettingsSection(section) => {
                 self.set_settings_section(&section, window, cx);
+            }
+            FrontendAction::LocateSetting(section, item) => {
+                self.locate_setting(section, item, window, cx);
             }
             FrontendAction::SetDeviceHidden(value) => self.set_device_hidden(&value),
             FrontendAction::SetDeviceNameHidden(value) => self.set_device_name_hidden(&value),
@@ -1701,6 +1753,9 @@ impl Desktop {
             }
             if self.overlay.popup.is_some() || self.overlay.modal.is_some() {
                 self.act(FrontendAction::CloseOverlay, window, cx);
+            } else if self.nav.page == Page::Startup && self.table_chrome.held_order {
+                self.finish_startup_input(cx);
+                cx.stop_propagation();
             } else if let Some(page) = self.section_search_page()
                 && (section_searching || !self.section_search_query(page, cx).is_empty())
             {
@@ -1829,6 +1884,11 @@ impl Desktop {
             let glide = matches!(key, "home" | "end" | "pageup" | "pagedown");
             if let Some(row) = navigation_row(&self.process.rows, key, selected, page) {
                 let key = row.key.clone();
+                if self.nav.page == Page::Startup
+                    && let Some(table) = &self.table_chrome.table
+                {
+                    table.read(cx).focus_handle(cx).focus(window, cx);
+                }
                 // Keyboard moves select; they never toggle the selection off.
                 // With Shift they take the rows from the anchor on the process
                 // list, with Ctrl too besides those picked; in the
@@ -1857,7 +1917,10 @@ impl Desktop {
         {
             if let Some(index) = selected {
                 let row = self.process.rows[index].clone();
-                if row.expandable && row.expanded == (key == "left") && !self.process.searching() {
+                if row.expandable
+                    && row.expanded == (key == "left")
+                    && !self.process.searching_in(self.nav.page)
+                {
                     self.act(FrontendAction::Fold(row.key), window, cx);
                 } else {
                     let next = if key == "right" && row.expanded {
@@ -1888,10 +1951,22 @@ impl Desktop {
         if matches!(key, "enter" | "space")
             && let Some(index) = selected
         {
+            // Focused switches and header buttons handle their own activation.
+            // Never also toggle the selected row underneath a focused control.
+            if self.nav.page == Page::Startup
+                && (event.is_held
+                    || m.modified()
+                    || !(self.nav.focus.is_focused(window)
+                        || self.table_chrome.table.as_ref().is_some_and(|table| {
+                            table.read(cx).focus_handle(cx).is_focused(window)
+                        })))
+            {
+                return;
+            }
             let row = self.process.rows[index].clone();
             if row.section.is_some() {
                 self.act(FrontendAction::Fold(row.key), window, cx);
-            } else if key == "enter" {
+            } else if key == "enter" || self.nav.page == Page::Startup {
                 self.activate_row(&row, window, cx);
             }
             cx.stop_propagation();
@@ -2118,6 +2193,9 @@ impl Desktop {
         use argus_view_logic::page::SearchTarget;
         match self.nav.page.search_target(self.history_has_search()) {
             SearchTarget::TitleBar => {
+                // The page itself may own the keyboard, outside the table's
+                // focus path. End its hold when handing off to search.
+                self.leave_startup_keyboard(cx);
                 Self::focus_search_input(&self.process.search.clone(), window, cx);
                 cx.notify();
             }
@@ -2327,7 +2405,43 @@ fn startup_failure_kind(scheduled_task: bool, elevated: bool, kind: &'static str
 
 #[cfg(test)]
 mod navigation_tests {
-    use super::navigation_row;
+    use super::{Row, navigation_row};
+
+    #[test]
+    fn arrows_and_pages_never_wrap_a_selection_across_collapsed_groups() {
+        for mask in 0u16..256 {
+            let rows: Vec<_> = (0..8)
+                .map(|i| {
+                    let mut row = Row::service(Default::default(), i.to_string(), String::new());
+                    row.section = (mask & (1 << i) == 0).then_some("folded");
+                    row
+                })
+                .collect();
+            let items: Vec<_> = (0..rows.len())
+                .filter(|&i| rows[i].section.is_none())
+                .collect();
+            let target = |key, pos| navigation_row(&rows, key, pos, || 10).map(|r| r.key.as_str());
+            for key in ["home", "up", "pageup", "end", "down", "pagedown"] {
+                if items.is_empty() {
+                    assert_eq!(target(key, None), None);
+                    continue;
+                }
+                for (n, &i) in items.iter().enumerate() {
+                    let expected = match key {
+                        "up" => items[n.saturating_sub(1)],
+                        "down" => items[(n + 1).min(items.len() - 1)],
+                        "home" | "pageup" => items[0],
+                        _ => *items.last().unwrap(),
+                    };
+                    assert_eq!(
+                        target(key, Some(i)),
+                        Some(rows[expected].key.as_str()),
+                        "{mask} {key} {i}"
+                    );
+                }
+            }
+        }
+    }
 
     #[test]
     fn all_six_navigation_keys_leave_an_empty_list_unselected() {

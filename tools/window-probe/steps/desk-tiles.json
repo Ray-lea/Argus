@@ -1,5 +1,5 @@
 {
-  "about": "以全部读数逐一捕获桌面监控的磁贴（条与无图形、双倍宽度、单列与四列、自定义名称、交换上下位置、缩放、半透明与全透明背景）、矩阵（精简、完整、双列）及两者的横条，经 `desktopMonitorStretch` 如同拖动左右边缘，核对对侧边缘不动、宽度贴合整数个磁贴及矩阵切换形式，锁定位置后不可拖动由 `stretches` 判断，不在此处核对。模拟快照没有历史采样，曲线用 `desk-tiles-live.json` 查看。",
+  "about": "以全部读数逐一捕获桌面监控的磁贴（条与无图形、双倍宽度、单列与四列、自定义名称、交换上下位置、缩放、半透明与全透明背景）、矩阵（精简、完整、双列）及两者的横条，经 `desktopMonitorStretch` 如同拖动左右边缘，核对对侧边缘不动、宽度贴合整数个磁贴及矩阵切换形式，锁定位置后不可拖动由 `stretches` 判断，不在此处核对。用 `sample` 改变磁盘读写与网络收发速率，核对切换单位、读数缺失和超过阈值时 `monitors.desktop.size` 保持不变，对照截图检查方向标记的位置。实时曲线见 `desk-tiles-live.json`。",
   "window": [1100, 900],
   "steps": [
     {"control":{"page":"components"}},
@@ -35,6 +35,22 @@
     {"control":{"desktopMonitor":{"style":"tiles"}},"wait":1000,"captureWindow":{"name":"tiles-bar-light","class":"Zed::Window","title":"桌面监控"}},
     {"control":{"desktopMonitor":{"background":0}},"wait":1000,"captureWindow":{"name":"tiles-clear-light","class":"Zed::Window","title":"桌面监控"}},
     {"control":{"desktopMonitor":{"style":"list"}},"wait":1000,"captureWindow":{"name":"list-clear-light","class":"Zed::Window","title":"桌面监控"}},
+    {"control":{"desktopMonitor":{"style":"tiles","background":100,"tilesWidth":172,"metrics":["disk","network"]}}},
+    {"control":{"sample":{"at":1000,"set":{"/hardware/disks/0/read":0,"/hardware/disks/0/write":0,"/hardware/disks/1/read":0,"/hardware/nics/0/rx":0,"/hardware/nics/0/tx":0,"/hardware/nics/1/rx":0,"/hardware/nics/1/tx":0}}},"inspect":"layout","label":"idle","expect":{"monitors.desktop.style":"tiles","monitors.desktop.groups":2,"monitors.desktop.rows.0.values.0":"0 KB/s"}},
+    {"captureWindow":{"name":"rates-idle","class":"Zed::Window","title":"桌面监控"}},
+    {"control":{"sample":{"at":2000,"set":{"/hardware/disks/0/read":444416,"/hardware/disks/0/write":15204352,"/hardware/disks/1/read":0,"/hardware/nics/0/rx":1073741824,"/hardware/nics/0/tx":1024}}},"inspect":"layout","label":"mixed","expect":{"monitors.desktop.rows.0.values.0":"434 KB/s","monitors.desktop.rows.0.values.1":"14.5 MB/s"},"expectSame":{"monitors.desktop.size.1":"idle"}},
+    {"captureWindow":{"name":"rates-mixed","class":"Zed::Window","title":"桌面监控"}},
+    {"control":{"desktopMonitor":{"style":"matrix"}},"inspect":"layout","label":"matrix-mixed"},
+    {"captureWindow":{"name":"matrix-mixed","class":"Zed::Window","title":"桌面监控"}},
+    {"control":{"sample":{"at":3000,"set":{"/hardware/disks/0/read":0,"/hardware/disks/0/write":0,"/hardware/disks/1/read":0}}},"inspect":"layout","label":"matrix-idle","expectSame":{"monitors.desktop.size.0":"matrix-mixed"}},
+    {"captureWindow":{"name":"matrix-idle","class":"Zed::Window","title":"桌面监控"}},
+    {"control":{"sample":{"at":3500,"set":{"/hardware/disks/0/read":null,"/hardware/disks/0/write":null,"/hardware/disks/1/read":null,"/hardware/disks/1/write":null}}},"inspect":"layout","label":"matrix-missing","expectSame":{"monitors.desktop.size.0":"matrix-idle","monitors.desktop.size.1":"matrix-idle"}},
+    {"control":{"desktopMonitor":{"layout":"strip"}},"inspect":"layout","label":"strip-idle"},
+    {"control":{"sample":{"at":4000,"set":{"/hardware/disks/0/read":1073636966,"/hardware/disks/0/write":1073741824,"/hardware/disks/1/read":0}}},"inspect":"layout","label":"strip-busy","expectSame":{"monitors.desktop.size.0":"strip-idle","monitors.desktop.size.1":"strip-idle"}},
+    {"captureWindow":{"name":"rates-strip","class":"Zed::Window","title":"桌面监控"}},
+    {"control":{"thresholds":{"limits":{"disk":{"high":1048576}}}}},
+    {"control":{"desktopMonitor":{"style":"tiles"}},"inspect":"layout","label":"strip-warning","expect":{"monitors.desktop.rows.0.level":"high","monitors.desktop.layout":"strip"}},
+    {"control":{"sample":{"at":5000,"set":{"/hardware/disks/0/read":0,"/hardware/disks/0/write":0,"/hardware/disks/1/read":0}}},"inspect":"layout","label":"strip-normal","expect":{"monitors.desktop.rows.0.level":"normal"},"expectSame":{"monitors.desktop.size.0":"strip-warning"}},
     {"control":{"desktopMonitor":{"enabled":false}},"wait":900},
     {"inspect":"layout","label":"off","expect":{"monitors.desktop":null}}
   ]

@@ -11,9 +11,6 @@
     "systemTask": "Tâche planifiée (SYSTEM)",
     "otherTask": "Tâche planifiée (autre utilisateur)"
   },
-  "menu": {
-    "copyCommand": "Copier la commande"
-  },
   "delete": {
     "title": "Supprimer l’application de démarrage {name} ?",
     "registry": "« {entry} » sera supprimé de {location}. Cette action est irréversible ; le programme lui-même est conservé.",

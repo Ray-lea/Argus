@@ -26,11 +26,11 @@ The launcher and standalone recovery tool are extracted from the Argus release b
 
 At entry, the launcher raises its own process priority to `HIGH_PRIORITY_CLASS` so it responds promptly under high CPU load. When Windows is running in Safe Mode (`GetSystemMetrics(SM_CLEANBOOT) != 0`), the launcher does not invoke Argus and falls back directly to native Task Manager.
 
-The sign-in startup entry continues pointing to the installed `argus.exe`.
+The sign-in startup entry continues pointing to the installed `argus.exe`. When Argus is running in the background, the launcher first asks that instance to show its main window. This avoids starting `argus-taskmgr-ui.exe` to forward the request. The self-test when enabling replacement still launches the UI copy.
 
 ### UI Process Token
 
-The launcher attempts to start Argus only for the authorized account; all other accounts go straight to native Windows Task Manager. The launch entry point first runs in the caller's session with standard permissions. When [Run as administrator](administrator-startup.md) is enabled, it hands off to the same-account, same-session administrator task before creating the single-instance lock and main window.
+The launcher attempts to start Argus only for the authorized account. For other accounts it tries Windows Task Manager directly. When a new UI process is needed, the entry point starts in the caller's session with standard permissions. If [Run as administrator](administrator-startup.md) is enabled, it hands off to the administrator task for the same account and session before creating the single-instance lock and main window.
 
 When **Run as administrator** is off, standard permissions are preserved:
 
@@ -49,7 +49,11 @@ The UI self-test verifies the initiating process by PID, creation time, account,
 
 ### Readiness Handshake and Single-Instance Handoff
 
-After receiving the first snapshot, the UI verifies the launcher's identity in the background and waits for permission to display. The launcher waits up to 7 seconds for a directly started UI to become ready, or up to 10 seconds for the enable-time self-test and after a handoff process exits cleanly—measured from UI process creation in all cases. After granting display permission, the launcher waits another 2 seconds. The handshake uses a random name, account ACL, parent creation time, and fixed launcher path. If the parent process exits, a late request does not show the window.
+The launcher finds the single-instance message window, checks that another thread still holds the lock and verifies the receiving process's account, session and privileges. It sends the handshake parameters via `WM_COPYDATA`. After the receiver acknowledges delivery, the launcher allows up to 10 seconds for the running instance to complete its readiness check.
+
+The launcher starts a UI copy when no instance is available, a standard instance needs elevation, the window disappears before delivery, the receiver refuses the request during shutdown or Windows rejects delivery. A timed-out message may still arrive, so the launcher avoids sending it again.
+
+After receiving its first snapshot, the UI verifies the launcher's identity in the background and waits for permission to display. For a new UI process the readiness timeout is 7 seconds. The enable-time self-test and a successful handoff process exit allow 10 seconds, measured from UI process creation. Both paths wait another 2 seconds after granting display permission. The handshake uses a random name, an account ACL, the launcher process creation time and a fixed launcher path. Late requests cannot show the window after the launcher exits.
 
 On an actual activation, the UI by default shows the main window opaque immediately, interrupting any in-progress fade transition. When the `motion.taskManager` preference (**Fade in from Task Manager shortcuts**) is on and window transition animations are enabled, the main window instead fades in from transparent; if the fade clock is blocked and the fade does not finish within 500 ms, a timer on the window thread ends the fade directly so the window is fully shown.
 
@@ -90,7 +94,7 @@ When the recovery record is still `Active` yet the actual registry state has ret
 
 ### Self-Test Temporary Files
 
-Before running the self-test, the test binary's name is recorded in a separate file `taskmgr-probe.txt`; recovery, the next self-test, or service startup cleans up leftover temporary files from interrupted runs (including test binaries left by v0.5.0 and earlier). The self-test creates only a file—never temporary IFEO entries—and never touches `taskmgr.exe`'s value during testing.
+Before the self-test, Argus records the test binary's name in `taskmgr-probe.txt`. Recovery, the next self-test, or service startup removes temporary files left by interrupted runs. The self-test creates only a file and leaves IFEO entries and the replacement value for `taskmgr.exe` unchanged.
 
 ### Registry Access Permissions
 
@@ -175,8 +179,7 @@ Replacement updates to the new version in this order:
 
 1. Write the initiating `argus.exe` to `argus-taskmgr-ui.exe` (during an installer upgrade, this is the newly installed binary).
 2. Replace the launcher and recovery tool in place.
-3. If the recovery record still points to a 0.5 or earlier copy (`argus-taskmgr-ui-<GUID>.exe`), update it to `argus-taskmgr-ui.exe`.
-4. Update the emergency guide and delete unused copies.
+3. Update the emergency guide and delete unused copies.
 
 Because the IFEO value points only to the launcher, it stays unchanged—neither touching the system entry point nor re-running the self-test. The UI readiness check is not re-run either: if the new UI fails to become ready, the launcher falls back to Windows Task Manager as usual and logs the reason in `taskmgr.log`.
 
@@ -205,10 +208,11 @@ The hook detects in-place uninstalls during upgrades and keeps replacement files
 - `entrypoints.rs`: `manage`, `restore`, `open_native`, `reconcile`, `launcher_main`, and `recover_main`.
 - `errors.rs`: `TaskmgrState`, `ManageTaskmgrAction`, `TaskmgrDetail`, and `TaskmgrError`, translated to UI copy by `src-gpui/src/errors.rs`.
 - `state.rs`, `registry.rs`, `probe.rs`, `launch.rs`, `ready.rs`: recovery record state machine, registry adapter, self-test, launcher, and UI handshake.
+- `ready/resident.rs` forwards display requests to a resident instance. It shares the [single-instance messages and sender](../../crates/argus-service/src/instance.rs) with the host.
 
 Release builds compile the two `argus-taskmgr-*` helper binaries first and embed them into Argus. Replacement entry points are enabled in release builds only.
 
-The service protocol (currently `PROTOCOL = 14`, introduced in version 4) exposes only the parameterless `RestoreTaskManager` action—no generic registry writes, arbitrary commands, or paths. Enabling always goes through the explicitly authorized administrator maintenance helper. If restoration fails, the standalone helper can re-verify and retry; restoration is idempotent against the record.
+The service protocol (currently `PROTOCOL = 15`) exposes a single parameterless action for this feature, `RestoreTaskManager`, introduced in version 4. It accepts no general registry writes, commands or paths. Enabling replacement always requires the explicitly authorized administrator maintenance helper. If restoration fails, the standalone helper can repeat verification and retry. Restoration is idempotent for a given record.
 
 Regular unit tests use an in-memory registry double, self-spawned child processes, and temporary registry keys under `HKCU`—without touching real IFEO keys or running Windows Task Manager—to cover the recovery state machine, conflicts and rollbacks, binary replacement, debug detaching, native-launch handoff events and token inheritance, and self-test and permission-check logic.
 

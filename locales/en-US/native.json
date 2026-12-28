@@ -128,6 +128,7 @@
     "busy": "Another service operation is in progress",
     "otherOwner": "The privileged service is authorized for another Windows account; uninstall it before installing",
     "incompatible": "The privileged service version is incompatible; update the service in Settings",
+    "clientMismatch": "The privileged service could not verify this copy of Argus. Update the service from this copy.",
     "foreignService": "A service with the same name isn't configured by Argus; the operation was stopped",
     "taskManagerActive": "The Task Manager replacement hasn't been reliably undone, so the service update or uninstall was stopped; restore Windows Task Manager in Settings first",
     "taskManagerConflict": "Another program's replacement or path filter is in the IFEO key of taskmgr.exe. Argus won't overwrite it, so the service update or uninstall was stopped; turn it off in the tool that wrote it, then try again",

@@ -60,24 +60,6 @@ pub fn wide(value: &str) -> Vec<u16> {
     value.encode_utf16().chain(Some(0)).collect()
 }
 
-/// Windows quoting for the private helper's arguments, not a shell command.
-pub fn quote(value: &str) -> String {
-    let mut result = String::from("\"");
-    let mut slashes = 0;
-    for ch in value.chars() {
-        if ch == '\\' {
-            slashes += 1;
-            continue;
-        }
-        result.push_str(&"\\".repeat(if ch == '"' { slashes * 2 + 1 } else { slashes }));
-        slashes = 0;
-        result.push(ch);
-    }
-    result.push_str(&"\\".repeat(slashes * 2));
-    result.push('"');
-    result
-}
-
 #[cfg(windows)]
 #[link(name = "kernel32")]
 unsafe extern "system" {

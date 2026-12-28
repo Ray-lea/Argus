@@ -1,14 +1,15 @@
 // The ignored tests that need a real machine and may change it: live
 // collectors, scheduled tasks, the Recycle Bin, owned helper processes,
-// windows on an inactive desktop. They are marked #[ignore] so that
-// `cargo test` on a development machine leaves them out; the nightly workflow
-// runs them on a disposable runner (scripts/live-tests.mjs). Tests that are
-// only child processes of another test are not listed: run on their own they
-// fail by design.
+// windows on an inactive desktop; and a test too long for every run. They are
+// marked #[ignore] so that `cargo test` on a development machine leaves them
+// out; the nightly workflow runs them on a disposable runner
+// (scripts/live-tests.mjs). Tests that are only child processes of another
+// test are not listed: run on their own they fail by design.
 //
 // Values in braces are filled in by the runner: {argus} the development
 // build of argus.exe, {account} the current account, {secondVolume} a
 // writable folder on another volume than %TEMP%.
+
 export const GROUPS = [
   {
     name: "collectors",
@@ -50,6 +51,12 @@ export const GROUPS = [
     about: "GDI objects of the process while icons are extracted again and again",
     cargo: ["-p", "argus-core", "--lib"],
     tests: ["meta::category_tests::resource_soak_icon_extraction"],
+  },
+  {
+    name: "watch file soak",
+    about: "the size of a program watch file recorded over ten times its capacity",
+    cargo: ["-p", "argus-core", "--lib"],
+    tests: ["history::watch::store::tests_budget_compaction::ten_times_capacity_random_segment_sizes_keep_file_bounded"],
   },
   {
     name: "history across volumes",
@@ -173,9 +180,41 @@ export function placeholders(groups) {
   return names;
 }
 
-/** `cargo test` arguments for one group: only its ignored tests, exactly, one at a time. */
-export function cargoArgs(group) {
-  return ["test", "--locked", ...group.cargo, "--", "--ignored", "--exact", "--test-threads=1", ...group.tests];
+/** The test program a group runs: its package and its target, `lib` or the name of an integration test. */
+export function programOf(group) {
+  const test = group.cargo.indexOf("--test");
+  return { package: group.cargo[group.cargo.indexOf("-p") + 1], target: test === -1 ? "lib" : group.cargo[test + 1] };
+}
+
+/**
+ * `cargo test` arguments that build the groups' programs, all in one call:
+ * cargo unifies the dependencies' features over the packages of a call, so a
+ * call per group compiled the same crates again and again. With all groups the
+ * features are those of `cargo test --workspace`, whose crates serve here too.
+ */
+export function buildArgs(groups) {
+  const programs = groups.map(programOf);
+  const packages = [...new Set(programs.map((program) => program.package))];
+  const tests = [...new Set(programs.map((program) => program.target))].filter((target) => target !== "lib");
+  return [
+    "test", "--locked", "--no-run", "--message-format=json-render-diagnostics",
+    ...packages.flatMap((name) => ["-p", name]),
+    ...(programs.some((program) => program.target === "lib") ? ["--lib"] : []),
+    ...tests.flatMap((name) => ["--test", name]),
+  ];
+}
+
+/** The built program of a group; throws when the build made none. */
+export function builtProgram(group, programs) {
+  const { package: name, target } = programOf(group);
+  const program = programs.find((built) => built.package === name && built.target === target);
+  if (!program) throw new Error(`${group.name}: no program was built for ${name} (${target})`);
+  return program;
+}
+
+/** What a group's program is run with: only its ignored tests, exactly, one at a time. */
+export function testArgs(group) {
+  return ["--ignored", "--exact", "--test-threads=1", ...group.tests];
 }
 
 /**

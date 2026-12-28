@@ -79,15 +79,15 @@ Argus는 Rust에서 Windows 네이티브 API를 직접 호출하고 GPUI Kit 네
 
 <table>
 <tr>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-ko-dark.svg"><img src="../docs/images/features/processes-ko-light.svg" width="390" alt="프로세스 페이지에서 앱별 보기를 프로세스 트리로 전환한 뒤 code를 검색해 Visual Studio Code와 자식 프로세스만 남깁니다"></picture><br><b>프로세스</b>: 앱별, 프로세스 트리, 목록 또는 분포로 보기, 검색·정렬 및 프로세스 트리 끝내기 지원. 여러 프로세스 일괄 끝내기 및 우선 순위 변경, CPU 코어 선택, 프로세스 검사(핸들·모듈·스레드)를 지원하며, 32비트·서명 없음·응답 없음 프로그램과 리소스 누수 의심을 이름 옆에 표시합니다.</td>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/performance-ko-dark.svg"><img src="../docs/images/features/performance-ko-light.svg" width="390" alt="성능 페이지에서 CPU 사용률, 속도, 온도, 소비 전력과 각 P 코어 및 E 코어별 그래프를 표시합니다"></picture><br><b>성능</b>: CPU 코어별 부하, 클럭, 온도, 소비 전력, 네트워크 처리량과 메모리, 디스크(SMART), GPU 세부 정보</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-ko-dark.svg"><img src="../docs/images/features/processes-ko-light.svg" width="390" alt="프로세스 페이지에서 앱별 보기를 프로세스 트리로 전환한 뒤 code를 검색해 Visual Studio Code와 자식 프로세스만 남깁니다"></picture><br><b>프로세스</b>: 앱별, 프로세스 트리, 목록 또는 분포로 보기, 여러 필드를 조합한 검색과 사용자 이름 등 열별 정렬 및 프로세스 트리 끝내기 지원. 여러 프로세스 일괄 끝내기 및 우선 순위 변경, CPU 코어 선택, 프로세스 검사(핸들·모듈·스레드)를 지원하며, 32비트·서명 없음·응답 없음 프로그램과 리소스 누수 의심을 이름 옆에 표시합니다.</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/performance-ko-dark.svg"><img src="../docs/images/features/performance-ko-light.svg" width="390" alt="성능 페이지에서 CPU 사용률, 속도, 온도, 소비 전력과 각 P 코어 및 E 코어별 그래프를 표시합니다"></picture><br><b>성능</b>: CPU 코어별 부하, 클럭, 온도, 소비 전력, 네트워크 처리량과 메모리, 디스크(SMART), GPU 세부 정보 및 NPU 사용률</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/history-ko-dark.svg"><img src="../docs/images/features/history-ko-light.svg" width="390" alt="기록 페이지의 시간 범위 목록에서 3일을 선택한 뒤 그래프 위의 두 구간을 차례로 클릭해 각 구간에서 가장 바빴던 프로세스를 아래에 표시합니다"></picture><br><b>기록 조회</b>: 시간 범위를 고른 뒤 그래프의 원하는 시점을 클릭해 당시 리소스를 가장 많이 사용한 프로세스 확인</td>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/files-ko-dark.svg"><img src="../docs/images/features/files-ko-light.svg" width="390" alt="스프레드시트 파일을 창에 끌어다 놓으면 Excel과 Windows 탐색기가 사용 중임을 대화 상자에 표시하고 그중 하나를 끝냅니다"></picture><br><b>파일 사용 확인</b>: 파일이나 폴더를 창에 끌어다 놓아 해당 경로를 사용 중인 프로세스 조회</td>
 </tr>
 <tr>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/rules-ko-dark.svg"><img src="../docs/images/features/rules-ko-light.svg" width="390" alt="HandBrake를 오른쪽 클릭해 우선 순위를 낮음으로 설정한 뒤 효율성 모드를 켭니다"></picture><br><b>바로 가기 메뉴</b>: 우선 순위 설정, 효율성 모드 켜기, 시작할 때마다 자동 적용되는 규칙 추가</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/rules-ko-dark.svg"><img src="../docs/images/features/rules-ko-light.svg" width="390" alt="HandBrake를 오른쪽 클릭해 우선 순위를 낮음으로 설정한 뒤 효율성 모드를 켭니다"></picture><br><b>바로 가기 메뉴</b>: 우선 순위 설정과 효율성 모드 켜기. <a href="../docs-en/guide/settings/rules.md">프로세스 규칙</a>으로 시작 시 CPU 코어와 CPU, I/O 및 메모리 우선 순위를 자동으로 적용합니다</td>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/ports-ko-dark.svg"><img src="../docs/images/features/ports-ko-light.svg" width="390" alt="연결 페이지에서 8080을 검색해 포트를 수신 대기 중인 프로세스와 연결된 프로세스를 찾고 연결을 끊습니다"></picture><br><b>연결 및 포트</b>: 포트 번호로 연결과 소유 프로세스를 찾고 바로 연결 끊기</td>
 </tr>
 <tr>
@@ -98,14 +98,14 @@ Argus는 Rust에서 Windows 네이티브 API를 직접 호출하고 GPUI Kit 네
 <table>
 <tr>
 <td width="50%" valign="top"><b>서비스 및 시작 프로그램</b><br>서비스 시작·중지·삭제 및 시작 유형 변경, 시작 프로그램 사용·사용 안 함·삭제. 시작 프로그램에는 시스템 작업을 제외한 예약 작업도 표시되며 위치별로 필터링할 수 있습니다.</td>
-<td width="50%" valign="top"><b>시스템 트레이 및 모니터</b><br>트레이 아이콘에 실시간 CPU 사용률을 표시하고 데스크톱·작업 표시줄 모니터에 측정값을 상시 표시. <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd>로 언제든 창 표시·숨기기</td>
+<td width="50%" valign="top"><b>시스템 트레이 및 모니터</b><br>트레이 아이콘에 CPU, 메모리, GPU, GPU 메모리, 디스크 활성 시간 또는 NPU를 표시합니다. 데스크톱 모니터는 타일과 행렬을, 작업 표시줄 모니터는 간결한 레이아웃을 지원합니다. <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd>로 언제든 창 표시·숨기기</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><b>작업 관리자 대체</b><br><a href="../docs-en/architecture/task-manager.md">Windows 작업 관리자 대체</a>(문서는 영어) 후 <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd>로 열기, 새 작업 실행 및 Windows 탐색기 다시 시작. ‘새 작업 실행’에서 다섯 가지 실행 계정 옵션 중 하나를 선택할 수 있습니다.</td>
-<td width="50%" valign="top"><b>모양 및 언어</b><br>Mica 배경, 시스템 강조색과 밝은·어두운 테마 연동, 15개 인터페이스 언어 지원</td>
+<td width="50%" valign="top"><b>모양 및 언어</b><br>Mica 배경이 Windows 강조색과 밝은 테마 또는 어두운 테마를 따릅니다. 15개 기본 언어를 제공하며 파일에서 <a href="../docs-en/guide/settings/language-plugins.md">언어 플러그인</a>을 불러올 수 있습니다.</td>
 </tr>
 <tr>
-<td width="50%" valign="top"><b>앱 내 업데이트</b><br>안정 버전과 베타 채널, 백그라운드 다운로드, 앱 내 업데이트 내역 확인</td>
+<td width="50%" valign="top"><b>앱 내 업데이트</b><br>안정 버전과 베타 채널에서 업데이트 내역을 확인할 수 있습니다. 백그라운드 다운로드를 재개하고 다운로드 경로를 자동으로 선택하거나 공식 미러만 사용할 수 있습니다.</td>
 <td width="50%" valign="top"><b>권한과 개인 정보</b><br>표준 사용자 권한으로 모든 프로세스 확인 가능, 특권 서비스와 관리자 권한 실행은 선택 사항. 사용 원격 분석과 자동 충돌 보고 없음(<a href="../PRIVACY.md#english">개인정보 처리방침</a>, 영어)</td>
 </tr>
 </table>
@@ -116,7 +116,12 @@ Argus는 Rust에서 Windows 네이티브 API를 직접 호출하고 GPUI Kit 네
 
 ## 📦 다운로드
 
+> [!IMPORTANT]
+> v0.7.0 이하 버전에서는 먼저 [v0.9.2](https://github.com/Ray-lea/Argus/releases/tag/v0.9.2) 버전을 수동으로 다운로드해 실행한 다음 최신 버전으로 업데이트하세요. 설치 버전은 v0.9.2 설치를 마친 후 한 번 실행하세요.
+
 최신 버전은 [GitHub Releases](https://github.com/Ray-lea/Argus/releases/latest) 또는 [공식 다운로드 페이지](https://argustask.com/ko/download/)에서 받을 수 있습니다.
+
+공식 웹 사이트는 [**argustask.com**](https://argustask.com/ko/)뿐입니다. 다른 도메인이나 제휴 배포처는 없습니다.
 
 설치 버전과 포터블 버전의 차이, 다운로드 확인 및 업데이트 방법은 [설치 및 업데이트](../docs-en/start/install.md)(영어)를 참고하세요.
 
@@ -143,7 +148,8 @@ Argus는 프로세스, 하드웨어, 네트워크 연결 및 리소스 사용량
 | --- | --- |
 | 페이지 전환 | <kbd>Ctrl</kbd>+<kbd>1</kbd> … <kbd>Ctrl</kbd>+<kbd>9</kbd> |
 | 다음 / 이전 페이지 | <kbd>Ctrl</kbd>+<kbd>Tab</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Tab</kbd> |
-| 현재 페이지 검색 | <kbd>Ctrl</kbd>+<kbd>F</kbd> |
+| 검색 | <kbd>Ctrl</kbd>+<kbd>F</kbd> 또는 <kbd>/</kbd> |
+| 새 작업 실행 | <kbd>Ctrl</kbd>+<kbd>N</kbd> (텍스트 입력 중에는 사용 불가) |
 | 새로 고침 일시 중지 | <kbd>Ctrl</kbd> 키를 누르는 동안 일시 중지, 떼면 재개(프로세스·성능 페이지) |
 | 세부 정보 열기 | <kbd>Enter</kbd> |
 | 작업 끝내기 | <kbd>Alt</kbd>+<kbd>E</kbd> 또는 <kbd>Delete</kbd>(<kbd>Shift</kbd>+<kbd>Delete</kbd>는 확인 생략) |
@@ -165,13 +171,14 @@ Argus는 프로세스, 하드웨어, 네트워크 연결 및 리소스 사용량
 | [아키텍처](../docs-en/architecture/README.md) | 시스템 계층과 데이터 흐름, 기술 스택 선택, 모듈별 역할 |
 | [디자인](../docs-en/design/README.md) | 디자인 원칙, 그래프 애니메이션 구현, 창 모양과 재질 |
 | [알려진 문제](../docs-en/known-issues.md) | 현재 버전의 알려진 제한 사항 |
+| [개발 계획에서 제외된 기능](../docs-en/not-planned.md) | 검토 후 개발 계획에서 제외한 요청 |
 | [업데이트 기록](../changelog/ko-KR.md) | 버전별 상세 변경 사항 |
 
 <a id="community"></a>
 
 ## 💬 커뮤니티
 
-[![GitHub Discussions](https://img.shields.io/badge/GitHub-Discussions-181717?logo=github&logoColor=white)](https://github.com/Ray-lea/Argus/discussions) [![공식 Discord 서버](https://img.shields.io/badge/Discord-Argus-5865F2?logo=discord&logoColor=white)](https://discord.gg/DUJzvrTNDq) [![QQ 그룹 453803497](https://img.shields.io/badge/QQ-453803497-12B7F5?logo=qq&logoColor=white)](https://qm.qq.com/q/97YqJAQRNK) [![Telegram 채널 @argustask](https://img.shields.io/badge/Telegram-%40argustask-26A5E4?logo=telegram&logoColor=white)](https://t.me/argustask)
+[![GitHub Discussions](https://img.shields.io/badge/GitHub-Discussions-181717?logo=github&logoColor=white)](https://github.com/Ray-lea/Argus/discussions) [![공식 Discord 서버](https://img.shields.io/badge/Discord-Argus-5865F2?logo=discord&logoColor=white)](https://discord.gg/DUJzvrTNDq) [![QQ 그룹 1102367945](https://img.shields.io/badge/QQ-1102367945-12B7F5?logo=qq&logoColor=white)](https://qm.qq.com/q/vDZcqepGZU) [![Telegram 채널 @argustask](https://img.shields.io/badge/Telegram-%40argustask-26A5E4?logo=telegram&logoColor=white)](https://t.me/argustask)
 
 사용 방법에 관한 질문은 [GitHub Discussions](https://github.com/Ray-lea/Argus/discussions/categories/q-a)에서 할 수 있습니다. [공식 Discord 서버](https://discord.gg/DUJzvrTNDq)나 중국어 QQ 그룹에서 문제를 제보하거나 기능을 제안하고 사용 경험을 나눌 수 있으며, Telegram 채널에서 새 버전과 프로젝트 소식을 받아 볼 수 있습니다. 앱 안의 **앱 정보**(**서버 참여**, **QQ 그룹 참여**, **채널 참여**)에서도 열 수 있습니다.
 
@@ -204,9 +211,9 @@ Argus는 프로세스, 하드웨어, 네트워크 연결 및 리소스 사용량
 
 ## 🧭 로드맵
 
-출시된 변경 사항은 [업데이트 기록](../changelog/ko-KR.md)에서, 향후 계획은 [로드맵](../docs-en/roadmap.md)(영어)에서 확인할 수 있습니다. 현재 주요 계획은 다음과 같습니다.
+출시된 변경 사항은 [업데이트 기록](../changelog/ko-KR.md)에서 확인할 수 있습니다. 앞으로의 계획은 [로드맵](../docs-en/roadmap.md)(영어)을, 검토 후 제외한 요청은 [개발 계획에서 제외된 기능](../docs-en/not-planned.md)(영어)을 참고하세요. 현재 두 가지 작업을 진행하고 있습니다.
 
-- [ ] **하드웨어 센서 확장**: 공식 PawnIO 드라이버를 바탕으로 일반 소비자용 하드웨어의 센서 지원 범위 확대([현재 지원 범위](../docs-en/guide/hardware-data.md)(영어) 참고)
+- [ ] **하드웨어 센서 지원 확대** — 공식 PawnIO 드라이버로 더 많은 소비자용 기기의 센서를 지원합니다. [지원 하드웨어](../docs-en/guide/hardware-support/supported.md)(영어)를 참고하세요.
 - [ ] **바로 가기 키 확장**: 왼쪽·오른쪽 보조 키 구분, 보조 키만으로 이루어진 조합 또는 일반 키 두 개 조합 지원
 
 <a id="acknowledgements"></a>

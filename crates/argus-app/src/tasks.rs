@@ -9,8 +9,9 @@ mod tokens;
 #[cfg(windows)]
 mod uac_pipe;
 
+pub use argus_core::command_line::quote;
 pub use options::{SecretString, TaskIdentity, TaskOptions, requires_danger_warning};
-pub use tokens::{quote, wide};
+pub use tokens::wide;
 #[cfg(windows)]
 pub use uac_pipe::launch_with;
 #[cfg(not(windows))]
@@ -924,11 +925,6 @@ mod tests {
             split_command(command, |p| (p == command).then_some(Existing::File)).unwrap(),
             (command, "")
         );
-        assert_eq!(
-            quote(r#"C:\path with spaces\"#),
-            "\"C:\\path with spaces\\\\\""
-        );
-        assert_eq!(quote("a\"b"), "\"a\\\"b\"");
     }
     #[test]
     fn trailing_dots_and_spaces_stay_arguments() {

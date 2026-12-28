@@ -595,7 +595,10 @@ impl Desktop {
             UpdatePhase::Available => {
                 let version = status.version.clone().unwrap_or_default();
                 self.request(
-                    crate::app_command::AppCommand::OpenReleasePage { version },
+                    crate::app_command::AppCommand::OpenReleasePage {
+                        version,
+                        portable_download: true,
+                    },
                     None,
                     crate::app_command::RequestMeta::default(),
                     window,
@@ -747,6 +750,7 @@ impl Desktop {
                 this.request(
                     crate::app_command::AppCommand::OpenReleasePage {
                         version: target_open.clone(),
+                        portable_download: false,
                     },
                     None,
                     crate::app_command::RequestMeta::default(),

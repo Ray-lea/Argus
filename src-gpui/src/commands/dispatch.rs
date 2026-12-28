@@ -364,8 +364,11 @@ pub fn execute(host: &Host, command: AppCommand) -> Result<AppReply, HostActionE
         } => Ok(AppReply::Settings(commands::set_update_settings(
             host, check, channel, route, proxy,
         )?)),
-        AppCommand::OpenReleasePage { version } => {
-            commands::open_release_page(version)?;
+        AppCommand::OpenReleasePage {
+            version,
+            portable_download,
+        } => {
+            commands::open_release_page(host, version, portable_download)?;
             Ok(AppReply::Unit)
         }
         AppCommand::OpenSensorDriverPage => {

@@ -131,8 +131,11 @@ fn full_name_like(name: &str) -> bool {
 }
 
 /// What the shell calls a packaged app, and which of its processes go by it.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub struct AppMeta {
+    pub artwork: Option<Arc<crate::artwork::Artwork>>,
+    pub(crate) retry_at: Option<std::time::Instant>,
+    pub(crate) retries: u8,
     /// The display name, in the Windows display language.
     pub name: Option<Arc<str>>,
     /// The manifest's `Executable`, lowercase with backslashes, relative to the package.
@@ -147,25 +150,39 @@ pub struct AppMeta {
 }
 
 impl AppMeta {
-    /// The name for this app's process running `path`. Only the app's own
-    /// executable goes by it; helpers that inherit the identity (a terminal's
-    /// console host, a background task host) keep their descriptions.
-    pub fn name_for(&self, path: Option<&str>) -> Option<Arc<str>> {
-        let (name, executable) = (self.name.as_ref()?, self.executable.as_deref()?);
-        let path = path?.replace('/', "\\").to_lowercase();
-        let own = path == executable
+    pub(crate) fn has_executable(&self) -> bool {
+        self.executable.is_some()
+    }
+
+    /// Only the app's own executable gets the application's name and
+    /// artwork. Helpers can inherit its AUMID but have their own identity.
+    pub(crate) fn for_executable(&self, path: Option<&str>) -> Option<&Self> {
+        self.owns(path).then_some(self)
+    }
+
+    fn owns(&self, path: Option<&str>) -> bool {
+        let (Some(path), Some(executable)) = (path, self.executable.as_deref()) else {
+            return false;
+        };
+        let path = path.replace('/', "\\").to_lowercase();
+        path == executable
             || path
                 .strip_suffix(executable)
-                .is_some_and(|rest| rest.ends_with('\\'));
-        own.then(|| name.clone())
+                .is_some_and(|rest| rest.ends_with('\\'))
     }
 }
 
 /// Resolves an app's name, executable, and its package's listed app count;
 /// needs COM on the calling thread.
-pub(crate) fn resolve(identity: &Identity) -> AppMeta {
-    let name = identity.aumid.as_deref().and_then(display_name);
-    let app = name.as_ref().and_then(|_| {
+pub(crate) fn resolve_with(
+    identity: &Identity,
+    artwork: impl FnOnce(&IShellItem) -> Option<Arc<crate::artwork::Artwork>>,
+) -> AppMeta {
+    let item = identity.aumid.as_deref().and_then(shell_item);
+    let name = item
+        .as_ref()
+        .and_then(|i| display_name(i, identity.aumid.as_deref()?));
+    let app = item.as_ref().and_then(|_| {
         identity
             .aumid
             .as_deref()?
@@ -178,6 +195,13 @@ pub(crate) fn resolve(identity: &Identity) -> AppMeta {
         None => (None, Application::default()),
     };
     AppMeta {
+        retry_at: None,
+        retries: 0,
+        artwork: entry
+            .executable
+            .as_ref()
+            .and(item.as_ref())
+            .and_then(artwork),
         executable: entry.executable,
         listed: entry.listed,
         name: name.map(Into::into),
@@ -187,10 +211,12 @@ pub(crate) fn resolve(identity: &Identity) -> AppMeta {
 
 /// The app's name in the shell's Applications folder, where Start lists apps.
 /// It also knows apps hidden from Start (Search, the lock screen).
-fn display_name(aumid: &str) -> Option<String> {
+pub(crate) fn shell_item(aumid: &str) -> Option<IShellItem> {
     let path = wide(&format!(r"shell:AppsFolder\{aumid}"));
-    let item: IShellItem =
-        unsafe { SHCreateItemFromParsingName(PCWSTR(path.as_ptr()), None) }.ok()?;
+    unsafe { SHCreateItemFromParsingName(PCWSTR(path.as_ptr()), None) }.ok()
+}
+
+fn display_name(item: &IShellItem, aumid: &str) -> Option<String> {
     let raw = unsafe { item.GetDisplayName(SIGDN_NORMALDISPLAY) }.ok()?;
     let name = unsafe { raw.to_string() };
     unsafe { CoTaskMemFree(Some(raw.0.cast_const().cast())) };
@@ -202,9 +228,15 @@ fn display_name(aumid: &str) -> Option<String> {
 /// registered in `shell:AppsFolder` (for example `File Explorer` for
 /// `%SystemRoot%\explorer.exe` or a Start Menu shortcut's display name);
 /// needs COM on the calling thread.
+#[cfg(test)]
 pub(crate) fn desktop_display_name(path: &str, roots: &DesktopRoots) -> Option<String> {
+    desktop_item(path, roots).map(|(name, _)| name)
+}
+
+pub(crate) fn desktop_item(path: &str, roots: &DesktopRoots) -> Option<(String, IShellItem)> {
     let aumid = desktop_aumid(path, roots)?;
-    display_name(&aumid)
+    let item = shell_item(&aumid)?;
+    Some((display_name(&item, &aumid)?, item))
 }
 
 /// Maps a local unpackaged `.exe` path to the AppUserModelID under which
@@ -419,26 +451,38 @@ mod tests {
     #[test]
     fn only_the_apps_own_executable_goes_by_its_name() {
         let app = AppMeta {
+            artwork: None,
+            retry_at: None,
+            retries: 0,
             name: Some("App".into()),
             executable: Some(r"app\main.exe".into()),
             listed: true,
             package_apps: Some(1),
         };
         let root = r"C:\Program Files\WindowsApps\Example_1.0.0.0_x64__abc";
-        let named = |path: &str| app.name_for(Some(path)).is_some();
+        let named = |path: &str| {
+            app.for_executable(Some(path))
+                .and_then(|a| a.name.as_ref())
+                .is_some()
+        };
         assert!(named(&format!(r"{root}\app\main.exe")));
         assert!(named(&format!(r"{root}/APP/Main.exe")));
         assert!(!named(&format!(r"{root}\app\helper.exe")));
         assert!(!named(&format!(r"{root}\app\notmain.exe")));
         assert!(!named(&format!(r"{root}\main.exe")));
-        assert!(app.name_for(None).is_none());
+        assert!(app.for_executable(None).is_none());
         let unnamed = AppMeta {
+            artwork: None,
+            retry_at: None,
+            retries: 0,
             name: None,
             executable: Some("main.exe".into()),
             listed: true,
             package_apps: Some(1),
         };
-        assert!(unnamed.name_for(Some(r"C:\main.exe")).is_none());
+        let own = unnamed.for_executable(Some(r"C:\main.exe")).unwrap();
+        assert!(own.name.is_none());
+        assert!(unnamed.for_executable(Some(r"C:\helper.exe")).is_none());
     }
 
     #[test]

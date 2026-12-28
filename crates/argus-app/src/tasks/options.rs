@@ -94,16 +94,6 @@ impl TaskOptions {
         }
         self.identity
     }
-
-    pub fn requires_elevation(&self) -> bool {
-        match self.effective_identity() {
-            TaskIdentity::Standard => false,
-            TaskIdentity::Administrator | TaskIdentity::System | TaskIdentity::TrustedInstaller => {
-                true
-            }
-            TaskIdentity::OtherUser => self.other_elevated || self.all_privileges,
-        }
-    }
 }
 
 /// Whether launching `options` requires the high-risk `sudo`-style warning.

@@ -101,6 +101,26 @@ pub(super) fn gpu_id(
     }
 }
 
+/// Model and occurrence match monitor keys across restarts. A runtime LUID
+/// is not a persistent identity.
+pub(super) fn npu_id(hw: &crate::hardware::Hardware, index: usize) -> String {
+    let name = &hw.npus[index].name;
+    let ordinal = hw.npus[..index]
+        .iter()
+        .filter(|n| n.name.eq_ignore_ascii_case(name))
+        .count();
+    let bytes = hardware_id_bytes(
+        name.bytes()
+            .chain([0])
+            .chain((ordinal as u32).to_le_bytes()),
+    );
+    String::from_utf8(bytes.to_vec()).expect("hex digits")
+}
+
+pub fn npu_index(hw: &crate::hardware::Hardware, id: &str) -> Option<usize> {
+    (0..hw.npus.len()).find(|&i| npu_id(hw, i) == id)
+}
+
 /// The CPU power history records: the package power, or the cores' without
 /// a package reading, as shown; missing while it only repeats an Energy
 /// Meter observation an earlier sample delivered, so that one observation
@@ -364,6 +384,32 @@ pub(super) fn readings(catalog: &mut Catalog, s: &Snapshot, groups: RecordGroups
             }
         }
     }
+    if !hw.npus.is_empty() {
+        let load = |n: &crate::hardware::NpuStats| {
+            n.util
+                .filter(|v| v.is_finite())
+                .map(|v| f64::from(v.clamp(0., 100.)))
+        };
+        set(
+            "npu",
+            "percent",
+            "npu",
+            "",
+            None,
+            hw.npus.iter().filter_map(load).reduce(f64::max),
+        );
+        for (i, npu) in hw.npus.iter().enumerate() {
+            let id = npu_id(hw, i);
+            set(
+                &format!("npu.{id}.util"),
+                "percent",
+                "npu",
+                &npu.name,
+                Some(&id),
+                load(npu),
+            );
+        }
+    }
     let bs = &hw.batteries;
     for (key, unit, v) in [
         (
@@ -398,7 +444,7 @@ pub(super) fn readings(catalog: &mut Catalog, s: &Snapshot, groups: RecordGroups
 }
 
 pub fn channels(dir: &Path, from: i64, to: i64) -> Vec<HistoryChannel> {
-    let _read = maintenance::PUBLICATION
+    let _read = publication::PUBLICATION
         .read()
         .unwrap_or_else(|e| e.into_inner());
     if from > to {

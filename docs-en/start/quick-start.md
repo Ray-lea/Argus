@@ -15,12 +15,12 @@ Argus can also be used without installing: the portable version is a single exec
 
 ## 2. Complete the welcome guide
 
-On first launch, Argus opens the welcome guide to configure the essentials:
+On first launch, the welcome guide lists the official website and GitHub repository as download sources, then walks through these settings.
 
-1. Display language and theme.
+1. Display language and theme. Click **Browse community plugins** to find more languages on GitHub. See [Community language plugins](../guide/community-language-plugins.md) for installation steps.
 2. Navigation position, interface animations, chart animations, and refresh rate.
 3. Starting when signing in to Windows, keeping Argus running in the background when closed, and the shortcut to show or hide the window.
-4. Tray icon style, plus whether to enable the taskbar monitor and desktop monitor.
+4. Tray icon style and metric, and whether to turn on the taskbar and desktop monitors.
 5. Automatic update checks, release notifications, update channel, and download source.
 6. Optional running as administrator, privileged service, and kernel sensors.
 7. Whether to replace Windows Task Manager with Argus.
@@ -76,7 +76,7 @@ While running, Argus records a frame of readings every 5 seconds and keeps 30 da
 
 ## 7. Keep running in the background
 
-By default, closing the window leaves Argus in the notification area (system tray) so sampling, history recording, and rules keep working. The tray icon defaults to the app icon; changing it to **Trend**, **Share**, **Number**, or **Runner** in the welcome guide or on the **Components** page displays live CPU usage in the tray. Press Ctrl+Alt+Esc anytime to show or hide the window.
+By default, closing the window keeps Argus in the system tray. Sampling, history, and rules continue to run. The tray uses the app icon by default. In the welcome guide or on the **Components** page, select **Trend**, **Share**, **Number**, or **Runner**. Under **Metric to show**, choose CPU, memory, GPU, GPU memory, or disk active time. NPU is also available when detected. Press Ctrl+Alt+Esc to show or hide the window.
 
 ## Frequently asked questions
 

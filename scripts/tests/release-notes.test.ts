@@ -111,7 +111,7 @@ test("changelog entries split at their headings", () => {
   assert.deepEqual(strayHeadings(changelog), []);
 });
 
-// scripts/release.mjs reads CHANGELOG.md with these functions and refuses stray
+// scripts/release.mjs reads changelog/<locale>.md with these functions and refuses stray
 // headings before the tag is pushed.
 test("a reworded entry heading is no entry and is reported", () => {
   const link = "## [0.2.0](https://github.com/o/r/compare/v0.1.0...v0.2.0)";
@@ -151,6 +151,15 @@ test("a reworded entry heading is no entry and is reported", () => {
   }
   // A heading of another version: release.mjs finds no entry for 0.2.0.
   assert.deepEqual(versions("## [v0.2.0](link) - 2026-10-20"), ["v0.2.0", "0.1.0"]);
+});
+
+test("an unfinished comparison link cannot swallow the next release", () => {
+  const broken = "## [0.2.0](compare - 2026-10-20";
+  const previous = "## [0.1.0](https://github.com/o/r/releases/tag/v0.1.0) - 2026-10-16";
+  const changelog = [broken, "", "Draft.", "", previous, "", "First."].join("\r\n");
+
+  assert.deepEqual(changelogEntries(changelog), [{ version: "0.1.0", date: "2026-10-16", notes: "First." }]);
+  assert.deepEqual(strayHeadings(changelog), [{ line: 1, text: broken }]);
 });
 
 test("a second-level heading inside an entry is reported", () => {

@@ -15,7 +15,7 @@ pub(super) enum ListEntries<'a> {
 pub(super) struct TableLayout<'a> {
     pub(super) available: Pixels,
     pub(super) columns: &'a columns::Preferences,
-    pub(super) totals: HashMap<String, String>,
+    pub(super) totals: HashMap<String, totals::Total>,
     pub(super) bits: bool,
     pub(super) scope: (&'a str, &'a str),
     /// The process list the automatic column widths measure (`WidthRows`).
@@ -163,6 +163,7 @@ impl NativeTable {
         self.cell_values
             .configure(&rows, page, bits, leaks, marks, cx);
         if rows_changed || self.page != page {
+            self.group_view.app_widths = None;
             self.group_view.groups = Rc::new(if page == Page::Processes {
                 groups::groups(&rows)
             } else {
@@ -172,7 +173,23 @@ impl NativeTable {
         self.rows = rows;
         self.totals = totals;
         self.bits = bits;
+        // Keep conversions current even when a drag or scroll defers layout.
+        let assign_scales = |fields: &mut [Field]| {
+            for field in fields {
+                field.scale = self.totals.get(field.key).and_then(|total| total.scale);
+            }
+        };
+        if page == Page::Processes && preferences.resources != self.process_columns.resources {
+            self.cell_values.clear_values();
+            self.auto_widths.natural.retain(|key, _| {
+                columns::ProcessColumn::from_key(key).is_none_or(|column| {
+                    self.process_columns.resources.percentage(column)
+                        == preferences.resources.percentage(column)
+                })
+            });
+        }
         if self.page == page && !self.fields.is_empty() && cx.has_active_drag() {
+            assign_scales(&mut self.fields);
             return false;
         }
         let mut fields = if page == Page::Processes {
@@ -210,8 +227,10 @@ impl NativeTable {
         if same_layout
             && (!contents || (!rows_changed && !totals_changed && !measured_changed) || gliding)
         {
+            assign_scales(&mut self.fields);
             return false;
         }
+        assign_scales(&mut fields);
         // A column whose contents or settings ask for another width eases
         // there; a new window size, text size or family, language or byte unit takes
         // effect at once, as do a list's first rows.
@@ -236,6 +255,7 @@ impl NativeTable {
         // them anew.
         if restyled {
             self.auto_widths.reset();
+            self.group_view.app_widths = None;
             self.fitted.clear();
         }
         self.language = language;
@@ -523,7 +543,7 @@ impl NativeTable {
     fn share(&self, field: &Field) -> widths::Share {
         let natural = self.auto_widths.natural.get(field.key).copied();
         match field.track {
-            Track::Fit(minimum, _) if matches!(field.kind, CellKind::Name | CellKind::Dim) => {
+            Track::Fit(minimum, _) if matches!(field.kind, CellKind::Name | CellKind::Text) => {
                 widths::Share::Text {
                     natural: natural.unwrap_or(widths::Natural::fixed(minimum)),
                     min: minimum,
@@ -750,7 +770,7 @@ impl Desktop {
                 .iter()
                 .filter_map(|field| {
                     let total = delegate.totals.get(field.key)?;
-                    Some((field.key.to_string(), json!(total)))
+                    Some((field.key.to_string(), json!(total.full_text())))
                 })
                 .collect::<serde_json::Map<_, _>>()
         });

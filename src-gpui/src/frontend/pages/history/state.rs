@@ -105,9 +105,8 @@ pub(super) const PRESETS: [(&str, i64); 8] = [
 ];
 
 impl Range {
-    /// The saved preference (`historyRange`); earlier versions saved `24h`.
+    /// The saved preference (`historyRange`).
     pub(super) fn parse(saved: &str) -> Self {
-        let saved = if saved == "24h" { "1d" } else { saved };
         if saved == "all" {
             return Self::All;
         }
@@ -483,6 +482,7 @@ pub(in crate::frontend) struct HistoryState {
     pub(super) catalogue_key: (bool, argus_core::i18n::Revision),
     /// The sampler shares each adapter's immutable info across snapshots.
     pub(super) catalogue_gpus: Vec<std::sync::Arc<argus_core::hardware::GpuInfo>>,
+    pub(super) catalogue_npus: Vec<String>,
     /// When each query was last sent, and what the table's answer is for.
     pub(super) channels_asked: Option<Instant>,
     pub(super) range_asked: Option<Instant>,
@@ -961,6 +961,7 @@ impl Default for HistoryState {
             restored: false,
             catalogue_key: (false, argus_core::i18n::Revision::default()),
             catalogue_gpus: Vec::new(),
+            catalogue_npus: Vec::new(),
             channels_asked: None,
             range_asked: None,
             points_asked: None,
@@ -2099,7 +2100,7 @@ mod tests {
 
     #[test]
     fn saved_ranges_read_back_and_unknown_ones_fall_back() {
-        assert_eq!(Range::parse("24h"), Range::Last(24 * HOUR));
+        assert_eq!(Range::parse("1d"), Range::Last(24 * HOUR));
         assert_eq!(Range::parse("all"), Range::All);
         assert_eq!(Range::parse("nonsense"), Range::Last(5 * MINUTE));
     }

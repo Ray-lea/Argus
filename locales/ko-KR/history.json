@@ -128,7 +128,8 @@
       "batteryTemp": "배터리 온도",
       "processes": "프로세스 수",
       "threads": "스레드 수",
-      "handles": "핸들 수"
+      "handles": "핸들 수",
+      "npu": "NPU 사용률"
     },
     "short": {
       "cpuKernel": "커널 시간",
@@ -262,7 +263,8 @@
       "gpuMem": "전용 GPU 메모리",
       "power": "전력 사용량",
       "threads": "스레드",
-      "handles": "핸들"
+      "handles": "핸들",
+      "npu": "NPU"
     },
     "range": {
       "cpu": "평균 CPU 사용률",
@@ -278,7 +280,8 @@
       "power": "전력 사용량",
       "seen": "기록 시간",
       "threads": "스레드",
-      "handles": "핸들"
+      "handles": "핸들",
+      "npu": "평균 NPU 사용률"
     },
     "trend": "추세 · {name}",
     "trendTitle": "맨 위 트랙에 표시된 지표가 선택 구간에서 어떻게 변했는지 보여 줍니다."
@@ -288,7 +291,8 @@
     "mem": "메모리",
     "disk": "디스크",
     "net": "네트워크",
-    "gpu": "GPU"
+    "gpu": "GPU",
+    "npu": "NPU"
   },
   "clearCursor": "커서 지우기(Esc)",
   "selection": {
@@ -339,7 +343,8 @@
       "gpu": "GPU 사용률",
       "mem": "메모리 사용률",
       "temp": "CPU 온도",
-      "net": "네트워크 수신"
+      "net": "네트워크 수신",
+      "npu": "NPU 사용률"
     },
     "eventsTitle": "이벤트",
     "eventsCount": "{range} · {count}건",
@@ -353,7 +358,8 @@
       "gpu": "GPU",
       "net": "네트워크",
       "disk": "디스크",
-      "gap": "기록 없음"
+      "gap": "기록 없음",
+      "npu": "NPU"
     },
     "event": {
       "cpu": "CPU 부하 높음",
@@ -361,7 +367,8 @@
       "mem": "메모리 부족",
       "gpu": "GPU 고부하 지속",
       "net": "다운로드 트래픽 급증",
-      "disk": "디스크 사용률 높음"
+      "disk": "디스크 사용률 높음",
+      "npu": "NPU 고부하 지속"
     },
     "eventPeak": "{time} · 최대 {peak}"
   },

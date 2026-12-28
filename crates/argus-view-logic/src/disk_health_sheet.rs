@@ -1,6 +1,7 @@
 //! Disk details SMART/health assessment, attribute table formatting, and
 //! responsive multi-table [`Sheet`] layout solver.
 
+use argus_core::hardware::DiskInfo;
 use argus_core::hardware::disk_details::{
     AtaHealth, AtaMetric, DiskCounter, DiskDetails, NvmeHealth, PcieLinkRate, SmartHealth,
     SmartSource, UsbLink, UsbSpeed,
@@ -272,15 +273,47 @@ pub fn interface(bus: &str) -> String {
     }
 }
 
+/// A disk's medium and bus where they are known: "SSD (NVMe)". A bus without
+/// a name here is left out, where `interface` calls it another kind.
+pub fn disk_kind(info: &DiskInfo) -> String {
+    let bus = match info.bus {
+        "nvme" => "NVMe",
+        "iscsi" => "iSCSI",
+        "usb" => "USB",
+        "sata" => "SATA",
+        "ata" => "ATA",
+        "scsi" => "SCSI",
+        "sas" => "SAS",
+        "raid" => "RAID",
+        _ => "",
+    };
+    let media = match info.ssd {
+        Some(true) => "SSD".into(),
+        Some(false) => "HDD".into(),
+        None if info.removable => argus_core::i18n::text("performance.disk.removableMedia"),
+        None => String::new(),
+    };
+    [
+        media,
+        if bus.is_empty() {
+            String::new()
+        } else {
+            format!("({bus})")
+        },
+    ]
+    .into_iter()
+    .filter(|part| !part.is_empty())
+    .collect::<Vec<_>>()
+    .join(" ")
+}
+
 /// The local time of day of a Unix millisecond timestamp.
 pub fn time_of_day(ms: u64) -> String {
-    let offset = time::UtcOffset::current_local_offset().unwrap_or(time::UtcOffset::UTC);
     time::OffsetDateTime::from_unix_timestamp((ms / 1000) as i64)
-        .map(|t| {
-            let t = t.to_offset(offset);
-            format!("{:02}:{:02}:{:02}", t.hour(), t.minute(), t.second())
-        })
-        .unwrap_or_else(|_| missing())
+        .ok()
+        .and_then(crate::regional::local_time)
+        .map(|t| format!("{:02}:{:02}:{:02}", t.hour(), t.minute(), t.second()))
+        .unwrap_or_else(missing)
 }
 
 /// The drive's condition and the reasons for it, as keys under
@@ -423,22 +456,6 @@ impl Sheet {
             cells: cells.iter().map(|cell| (cell + spare).floor()).collect(),
             stacked: each < figures + name * NAME_SQUEEZE,
         }
-    }
-
-    /// Computes a [`Sheet`] given a text-width measurement callback.
-    pub fn solve<'a>(
-        width: f32,
-        names: impl IntoIterator<Item = &'a str>,
-        cell_columns: &[Vec<&'a str>],
-        most: usize,
-        mut measure: impl FnMut(&str) -> f32,
-    ) -> Self {
-        let name = Self::widest(names, &mut measure);
-        let cells: Vec<f32> = cell_columns
-            .iter()
-            .map(|col| Self::widest(col.iter().copied(), &mut measure))
-            .collect();
-        Self::fit(width, name, &cells, most)
     }
 
     /// The widest of `texts` as measured by `measure`, with a pixel to spare.
@@ -807,7 +824,25 @@ mod tests {
     }
 
     #[test]
+    fn iscsi_bus_is_shown_without_inventing_an_unknown_media_kind() {
+        let mut disk = DiskInfo::default();
+        disk.bus = "nvme";
+        disk.ssd = Some(true);
+        assert_eq!(disk_kind(&disk), "SSD (NVMe)");
+        disk.bus = "iscsi";
+        assert_eq!(disk_kind(&disk), "SSD (iSCSI)");
+        disk.ssd = Some(false);
+        assert_eq!(disk_kind(&disk), "HDD (iSCSI)");
+        disk.ssd = None;
+        assert_eq!(disk_kind(&disk), "(iSCSI)");
+        // Neither known: nothing, rather than empty brackets.
+        disk.bus = "";
+        assert_eq!(disk_kind(&disk), "");
+    }
+
+    #[test]
     fn a_usb_link_names_the_fastest_only_when_running_slower() {
+        crate::catalog::register();
         let link = |speed, capable| UsbLink {
             speed,
             super_speed_capable: capable,
@@ -1068,17 +1103,16 @@ mod tests {
     }
 
     #[test]
-    fn solve_injects_text_width_measurement() {
-        // 10 px per character (+ 1 px margin in Sheet::widest).
-        let solved = Sheet::solve(
-            500.,
-            ["short", "twelve_chars"],
-            &[vec!["1234567"], vec!["1234567"]],
-            3,
-            |text| text.len() as f32 * 10.,
-        );
-        assert_eq!(solved.tables, 1);
-        assert!(!solved.stacked);
+    fn columns_are_as_wide_as_their_measured_text() {
+        // 10 px per character, and a pixel to spare.
+        let widest =
+            |texts: &[&str]| Sheet::widest(texts.iter().copied(), |text| text.len() as f32 * 10.);
+        assert_eq!(widest(&["short", "twelve_chars"]), 121.);
+        assert_eq!(widest(&[]), 0.);
+        let figures = widest(&["1234567"]);
+        let sheet = Sheet::fit(500., 121., &[figures, figures], 3);
+        assert_eq!(sheet.tables, 1);
+        assert!(!sheet.stacked);
     }
 
     #[test]

@@ -96,8 +96,8 @@ impl Files for Folder<'_> {
 /// Brings an enabled replacement to this build without turning it off, before
 /// an update of the service (`install::run_helper`, which holds install.lock):
 /// the interface copy, the launcher, recovery program and instructions in
-/// place. A copy that is running keeps another name until it exits; a record
-/// that names a copy of Argus 0.5 or earlier names `INTERFACE` from then on. taskmgr.exe's entry names the launcher and stays as it is, and the
+/// place. A copy that is running keeps another name until it exits.
+/// taskmgr.exe's entry names the launcher and stays as it is, and the
 /// launcher does not need the service, so the service can change under it.
 /// False when the replacement is not whole (off, half way or overwritten by
 /// someone else): nothing changed, and the caller restores as before.
@@ -107,77 +107,54 @@ pub(crate) fn follow_update(dir: &Path) -> Result<bool> {
         return Ok(false);
     };
     let mut machine = registry::Machine::new(dir.into());
-    let Some(mut journal) = machine.load()? else {
+    let Some(journal) = machine.load()? else {
         return Ok(false);
     };
     // Source code and embedded helper bytes are from the installed, elevated
     // executable, as for an enable.
     let interface = fs::read(std::env::current_exe()?)?;
-    if !follow(
-        &mut machine,
-        &mut Folder(dir),
-        &mut journal,
-        &interface,
-        assets,
-    )? {
+    if !follow(&mut machine, &mut Folder(dir), &journal, &interface, assets)? {
         return Ok(false);
     }
-    // The copy the record named until now goes, unless it is running.
+    // Copies replaced earlier go, unless they still run.
     sweep_images(&machine);
     Ok(true)
 }
 
-/// The order of `follow_update`: the interface copy first, at `INTERFACE`;
-/// then the launcher and recovery program; then the record, when it named a
-/// copy of an earlier version. A failure on the way puts back the copy the
-/// record names, so the record and that copy stay as they were. False,
+/// The order of `follow_update`: the interface copy first, then the launcher
+/// and recovery program. A failure on the way puts back the copy that was
+/// there. The record names `INTERFACE` all along and is not written. False,
 /// touching nothing, when not `whole`.
 pub(super) fn follow(
     store: &mut impl Store,
     files: &mut impl Files,
-    journal: &mut Journal,
+    journal: &Journal,
     interface: &[u8],
     (launcher, recover): Assets,
 ) -> Result<bool> {
     if !whole(journal, &store.observe()?) {
         return Ok(false);
     }
-    // Otherwise the record names a copy of Argus 0.5 or earlier, under a name
-    // of its own: it stays as it is until the record moves on.
-    let in_place = journal.image.eq_ignore_ascii_case(INTERFACE);
-    let swapped = if in_place && files.holds(INTERFACE, interface) {
+    let swapped = if files.holds(INTERFACE, interface) {
         None
     } else {
         Some(files.swap_in(INTERFACE, interface)?)
     };
-    let result: Result<()> = (|| {
-        for (name, bytes) in [(LAUNCHER, launcher), (RECOVER, recover)] {
-            if !files.holds(name, bytes) {
-                files.put(name, bytes)?;
+    let result = [(LAUNCHER, launcher), (RECOVER, recover)]
+        .into_iter()
+        .try_for_each(|(name, bytes)| {
+            if files.holds(name, bytes) {
+                Ok(())
+            } else {
+                files.put(name, bytes)
             }
-        }
-        if !in_place {
-            let next = Journal {
-                image: INTERFACE.into(),
-                ..journal.clone()
-            };
-            store.save(&next)?;
-            *journal = next;
-        }
-        Ok(())
-    })();
+        });
     match (&result, swapped) {
-        // The copy the record names comes back.
-        (Err(_), Some(Some(aside))) if in_place => {
+        // The copy that was there comes back, or none if there was none.
+        (Err(_), Some(Some(aside))) => {
             let _ = files.swap_back(&aside, INTERFACE);
         }
-        // Nothing names the new copy, nor what it replaced.
-        (Err(_), Some(aside)) => {
-            files.remove(INTERFACE);
-            if let Some(aside) = aside {
-                files.remove(&aside);
-            }
-        }
+        (Err(_), Some(None)) => files.remove(INTERFACE),
         // The replaced copy goes, unless it still runs: a later sweep then.
         (Ok(()), Some(Some(aside))) => files.remove(&aside),
         _ => {}

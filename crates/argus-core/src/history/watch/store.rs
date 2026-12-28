@@ -115,33 +115,6 @@ pub(crate) struct Entry {
     pub point: CompactPoint,
 }
 
-pub(super) fn empty_store_entry() -> Entry {
-    Entry {
-        seq: 0,
-        created: 0,
-        pid: 0,
-        point: CompactPoint {
-            ts: 0,
-            memory: 0,
-            commit: 0,
-            working_set: 0,
-            gpu_memory: 0,
-            disk_read: 0,
-            disk_write: 0,
-            io_read: 0,
-            io_write: 0,
-            net_received: 0,
-            net_sent: 0,
-            cpu: 0.0,
-            gpu: 0.0,
-            threads: 0,
-            handles: 0,
-            present: 0,
-            state: WatchState::Recording,
-        },
-    }
-}
-
 pub(crate) struct Store {
     file: File,
     path: PathBuf,
@@ -804,6 +777,9 @@ impl Store {
             || (point.state != WatchState::Recording && point.has_any_metric())
             || point.cpu.is_some_and(|v| !v.is_finite() || v < 0.)
             || point.gpu.is_some_and(|v| !v.is_finite() || v < 0.)
+            || point.npu.is_some_and(|v| {
+                !(0.0..=100.).contains(&v) || point.gpu.is_some_and(|gpu| gpu > 100.)
+            })
         {
             return Err(WatchError::Invalid);
         }
@@ -856,6 +832,9 @@ impl Store {
                 || (point.state != WatchState::Recording && point.has_any_metric())
                 || point.cpu.is_some_and(|v| !v.is_finite() || v < 0.)
                 || point.gpu.is_some_and(|v| !v.is_finite() || v < 0.)
+                || point.npu.is_some_and(|v| {
+                    !(0.0..=100.).contains(&v) || point.gpu.is_some_and(|gpu| gpu > 100.)
+                })
             {
                 return Err(WatchError::Invalid);
             }

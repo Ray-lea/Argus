@@ -353,3 +353,47 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod fuzz {
+    use super::*;
+    use argus_fuzz::Fuzz;
+
+    #[test]
+    fn fuzz_clock_counters() {
+        let block = |head: &[u32], body: Vec<u8>| {
+            let mut out = ((4 + head.len() * 4 + body.len()) as u32)
+                .to_le_bytes()
+                .to_vec();
+            head.iter().for_each(|w| out.extend(w.to_le_bytes()));
+            out.extend(body);
+            out
+        };
+        let field = |id: u16, data: &[u8]| {
+            let mut out = ((8 + data.len()) as u32).to_le_bytes().to_vec();
+            out.extend(id.to_le_bytes());
+            out.extend((data.len() as u16).to_le_bytes());
+            out.extend(data);
+            out
+        };
+        let mut rows = Vec::new();
+        for name in ["0,0", "0,1", "_Total"] {
+            let mut wide: Vec<u8> = name.encode_utf16().flat_map(u16::to_le_bytes).collect();
+            wide.extend([0, 0]);
+            let at = 16 + wide.len() as u32;
+            wide.extend(field(FREQUENCY, &1000u64.to_le_bytes()));
+            wide.extend(field(BASE, &10u32.to_le_bytes()));
+            rows.extend(block(&[0, at, 2], wide));
+        }
+        let set = block(&[12, 3], rows);
+        let root = block(&[12, 1], set);
+        let mut seen = 0;
+        decode(&root, |_, _| seen += 1);
+        assert_eq!(seen, 3, "the seed reads as rows");
+        Fuzz::new("core-clock-counters", [root]).run(|bytes| {
+            decode(bytes, |name, count| {
+                std::hint::black_box((name.len(), count));
+            });
+        });
+    }
+}

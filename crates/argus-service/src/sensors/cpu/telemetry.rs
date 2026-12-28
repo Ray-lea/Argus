@@ -547,6 +547,11 @@ fn intel_limit(value: u64, power: f64, time: f64) -> (Option<f32>, Option<f32>) 
 }
 
 #[cfg(test)]
+pub(super) fn fuzz(value: u64, power: f64, time: f64) {
+    std::hint::black_box(intel_limit(value, power, time));
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 

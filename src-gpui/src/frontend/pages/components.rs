@@ -12,11 +12,26 @@ mod thresholds;
 use super::section_rail::{RailEntry, RailSection, SectionCard};
 use super::*;
 use crate::frontend::monitors::{
-    Kind, Monitor, absent_name, arrange, arranged, device_kind, devices, main_gpu_key,
+    DeviceOrder, Kind, Monitor, absent_name, arranged, device_kind, devices, main_gpu_key,
     metric_color, metric_key, offered,
 };
 use crate::frontend::widgets::Tone;
-use crate::settings::{Metric, Reading, TrayIcon, TrayMenu, TrayPatch};
+use crate::settings::{Metric, Reading, TrayIcon, TrayMenu, TrayMetric, TrayPatch};
+
+const TRAY_LOOKS: [(&str, TrayIcon); 5] = [
+    ("logo", TrayIcon::Logo),
+    ("load", TrayIcon::Load),
+    ("share", TrayIcon::Share),
+    ("number", TrayIcon::Number),
+    ("runner", TrayIcon::Runner),
+];
+
+fn tray_metric_name(metric: TrayMetric) -> String {
+    label(&format!(
+        "components.metric.{}.name",
+        metric_key(metric.metric())
+    ))
+}
 
 /// A component of the page: its key (`components.*` texts), its icon and
 /// whether it is available yet. Settings of a component that ships go in a
@@ -84,7 +99,7 @@ pub(in crate::frontend) enum TaskbarChoice {
     /// The readings with one added or taken away, as saved.
     Readings(Vec<String>),
     /// The kinds of reading in another order, by key (`monitors::KINDS`).
-    Kinds(Vec<String>),
+    Kinds(Vec<String>, Option<String>),
     /// A kind's metrics in another order, by name (`metric_key`).
     Metrics(Vec<String>),
     /// The display whose taskbar it sits on, by its key; empty for the
@@ -117,6 +132,8 @@ pub(in crate::frontend) struct PanelKind {
 /// A device's options, or all of a kind's when it has no tabs.
 #[derive(Clone, Debug, PartialEq)]
 pub(in crate::frontend) struct PanelDevice {
+    /// The device the tab follows when the disks change order.
+    pub device: Option<String>,
     pub tab: String,
     pub tip: String,
     /// Some of its readings are chosen: its tab carries a dot.
@@ -212,6 +229,7 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) {
         self.clear_section_search("components", window, cx);
+        self.nav.located = None;
         if let Some(index) = SECTIONS.iter().position(|key| *key == section) {
             self.nav.components_rail.open_at(index);
         }
@@ -221,13 +239,81 @@ impl Desktop {
         cx.notify();
     }
 
-    /// Whether the tray icon shows, its look, its hover card and hints,
+    /// The same choices are offered in onboarding and on the components page.
+    pub(in crate::frontend) fn tray_selects(
+        &self,
+        prefix: &str,
+        cx: &mut Context<Self>,
+    ) -> (AnyElement, AnyElement) {
+        let settings = &self.held.settings;
+        let icon = self.select(
+            format!("{prefix}-trayIcon"),
+            label("components.tray.icon.title"),
+            TRAY_LOOKS
+                .iter()
+                .map(|(name, _)| label(&format!("components.tray.icon.{name}")))
+                .collect(),
+            TRAY_LOOKS
+                .iter()
+                .position(|(_, value)| *value == settings.tray_icon),
+            false,
+            |this, index, window, cx| {
+                this.request(
+                    crate::app_command::AppCommand::SetTray(TrayPatch {
+                        icon: Some(TRAY_LOOKS[index].1),
+                        ..TrayPatch::default()
+                    }),
+                    Some(Answer::Settings),
+                    crate::app_command::RequestMeta::default(),
+                    window,
+                    cx,
+                );
+            },
+            cx,
+        );
+        let metrics = TrayMetric::ALL
+            .into_iter()
+            .filter(|m| {
+                *m != TrayMetric::Npu
+                    || *m == settings.tray_metric
+                    || self
+                        .snapshot
+                        .as_ref()
+                        .is_some_and(|s| !s.hardware.npus.is_empty())
+            })
+            .collect::<Vec<_>>();
+        let metric = self.select_superseded(
+            format!("{prefix}-trayMetric"),
+            label("components.tray.metric.title"),
+            metrics.iter().copied().map(tray_metric_name).collect(),
+            metrics
+                .iter()
+                .position(|value| *value == settings.tray_metric),
+            settings.tray_icon == TrayIcon::Logo,
+            move |this, index, window, cx| {
+                this.request(
+                    crate::app_command::AppCommand::SetTray(TrayPatch {
+                        metric: Some(metrics[index]),
+                        ..TrayPatch::default()
+                    }),
+                    Some(Answer::Settings),
+                    crate::app_command::RequestMeta::default(),
+                    window,
+                    cx,
+                );
+            },
+            cx,
+        );
+        (icon, metric)
+    }
+
+    /// Whether the tray icon shows, its look, reading, hover card and hints,
     /// what a right click opens, and whether closing the window keeps Argus
     /// running in the background. Hiding the icon asks first (`hideTray`)
     /// only when nothing but starting Argus again would open the window;
-    /// while it is hidden the settings that go with it fold away. The
-    /// hover card's hints fold away while it is off. The descriptions of
-    /// the icon and of closing the window say what closing does as set.
+    /// while it is hidden the settings that go with it fold away. The hover
+    /// card's hints fold away while it is off. The descriptions of the icon
+    /// and of closing the window say what closing does as set.
     fn tray_cards(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Vec<SectionCard> {
         let settings = &self.held.settings;
         let (visible, look, menu, card_on, hints, resident) = (
@@ -277,36 +363,7 @@ impl Desktop {
             window,
             cx,
         );
-        let looks = [
-            ("logo", TrayIcon::Logo),
-            ("load", TrayIcon::Load),
-            ("share", TrayIcon::Share),
-            ("number", TrayIcon::Number),
-            ("runner", TrayIcon::Runner),
-        ];
-        let icon = self.select(
-            "setting-trayIcon",
-            label("components.tray.icon.title"),
-            looks
-                .iter()
-                .map(|(name, _)| label(&format!("components.tray.icon.{name}")))
-                .collect(),
-            looks.iter().position(|(_, value)| *value == look),
-            false,
-            move |this, index, window, cx| {
-                this.request(
-                    crate::app_command::AppCommand::SetTray(TrayPatch {
-                        icon: Some(looks[index].1),
-                        ..TrayPatch::default()
-                    }),
-                    Some(Answer::Settings),
-                    crate::app_command::RequestMeta::default(),
-                    window,
-                    cx,
-                );
-            },
-            cx,
-        );
+        let (icon, metric) = self.tray_selects("setting", cx);
         let menu = self.segments(
             "setting-trayMenu",
             [("panel", TrayMenu::Panel), ("menu", TrayMenu::Menu)]
@@ -367,9 +424,16 @@ impl Desktop {
             window,
             cx,
         );
-        let icon_terms = looks
+        // Keep both controls in reach when searching for a style or a metric.
+        let icon_terms: Vec<_> = TRAY_LOOKS
             .iter()
-            .map(|(name, _)| label(&format!("components.tray.icon.{name}")));
+            .map(|(name, _)| label(&format!("components.tray.icon.{name}")))
+            .chain(TrayMetric::ALL.into_iter().map(tray_metric_name))
+            .chain([
+                label("components.tray.icon.title"),
+                label("components.tray.metric.title"),
+            ])
+            .collect();
         let shown_title = label("components.tray.show.title");
         // Argus runs on without the icon, though in the background only
         // while closing the window keeps it running.
@@ -394,8 +458,7 @@ impl Desktop {
             ),
             [shown_title, shown_desc],
         );
-        // The icon's look, its hover card and its right click fold away
-        // with it.
+        // The settings that need a visible icon fold away with it.
         vec![
             shown,
             self.setting_text(
@@ -405,8 +468,21 @@ impl Desktop {
                 "components.tray.icon.desc",
                 vec![icon],
             )
-            .with_terms(icon_terms)
+            .with_terms(icon_terms.iter().cloned())
             .folded("trayIcon", visible),
+            self.setting_text(
+                "trayMetric",
+                "PulseIcon",
+                "components.tray.metric.title",
+                if look == TrayIcon::Runner {
+                    "components.tray.metric.runner"
+                } else {
+                    "components.tray.metric.desc"
+                },
+                vec![metric],
+            )
+            .with_terms(icon_terms)
+            .folded("trayMetric", visible),
             self.setting_text(
                 "trayCard",
                 "PointerIcon",
@@ -511,7 +587,33 @@ impl Desktop {
         let devices = devices(snapshot, kind);
         let mut rows = match devices.as_slice() {
             [] => vec![row(group.into(), group_title, String::new(), None)],
-            [only] => {
+            many if kind == "npu" => {
+                let mut rows = Vec::new();
+                if chosen
+                    .iter()
+                    .any(|r| r.metric == Metric::Npu && r.device.is_none())
+                {
+                    rows.push(row(group.into(), group_title, String::new(), None));
+                }
+                rows.extend(many.iter().enumerate().map(|(index, d)| {
+                    row(
+                        format!("npu-{index}"),
+                        d.detail.clone(),
+                        d.title.clone(),
+                        Some(d.key.clone()),
+                    )
+                }));
+                rows
+            }
+            // A disk selected by key stays distinct from the smart entry
+            // when the remaining drives are unplugged.
+            [only]
+                if kind != "disk"
+                    || !chosen.iter().any(|reading| {
+                        device_kind(reading.metric) == Some("disk")
+                            && reading.device.as_deref() == Some(only.key.as_str())
+                    }) =>
+            {
                 let detail = if kind == "gpu" {
                     only.title.clone()
                 } else {
@@ -599,6 +701,7 @@ impl Desktop {
         &self,
         chosen: &[Reading],
         order: &[Metric],
+        positions: &DeviceOrder,
         row: &OptionRow,
         metric: Metric,
     ) -> (Reading, bool, Vec<String>) {
@@ -620,7 +723,8 @@ impl Desktop {
         if !on {
             next.push(reading.clone());
         }
-        let next = arrange(self.snapshot.as_deref(), order, next)
+        let next = positions
+            .readings(self.snapshot.as_deref(), order, next)
             .iter()
             .map(Reading::text)
             .collect::<Vec<_>>();
@@ -634,9 +738,10 @@ impl Desktop {
     /// options of their own.
     pub(in crate::frontend) fn taskbar_panel_kinds(&self) -> Vec<PanelKind> {
         let (chosen, order) = self.monitor_readings(Monitor::Taskbar);
+        let positions = DeviceOrder::saved(order, chosen);
         let cut = crate::shell::taskbar_cut();
         let option = |row: &OptionRow, metric: Metric, text: String, tip: String| {
-            let (reading, on, readings) = self.toggled(chosen, order, row, metric);
+            let (reading, on, readings) = self.toggled(chosen, order, &positions, row, metric);
             // Chosen under its device's other key, it is cut under that.
             let alias = row.alias.clone().map(|device| {
                 Reading {
@@ -663,11 +768,15 @@ impl Desktop {
         let mut kinds = Vec::new();
         for kind in arranged(order) {
             let group = kind.key;
-            let rows = self.option_rows(&kind, chosen);
+            let mut rows = self.option_rows(&kind, chosen);
+            if group == "disk" {
+                rows.sort_by_cached_key(|row| positions.disk_rank(row.device.as_deref()));
+            }
             let sortable = !(rows.len() > 1 && rows.iter().all(|row| row.metrics.len() == 1));
             let devices = match rows.as_slice() {
                 [] => continue,
                 [row] => vec![PanelDevice {
+                    device: row.device.clone(),
                     tab: String::new(),
                     tip: String::new(),
                     chosen: false,
@@ -678,6 +787,7 @@ impl Desktop {
                         .collect(),
                 }],
                 rows if rows.iter().all(|row| row.metrics.len() == 1) => vec![PanelDevice {
+                    device: None,
                     tab: String::new(),
                     tip: String::new(),
                     chosen: false,
@@ -697,6 +807,7 @@ impl Desktop {
                             .map(|metric| option(row, *metric, metric_name(*metric), String::new()))
                             .collect::<Vec<_>>();
                         PanelDevice {
+                            device: row.device.clone(),
                             tab: row.title.clone(),
                             tip: row.detail.clone(),
                             chosen: options.iter().any(|option| option.on),
@@ -728,7 +839,7 @@ impl Desktop {
     pub(in crate::frontend) fn taskbar_panel_choice(&self, key: &str) -> Option<TaskbarChoice> {
         let list = |keys: &str| keys.split(',').map(str::to_owned).collect::<Vec<_>>();
         if let Some(keys) = key.strip_prefix("kinds:") {
-            return Some(TaskbarChoice::Kinds(list(keys)));
+            return Some(TaskbarChoice::Kinds(list(keys), None));
         }
         if let Some(keys) = key.strip_prefix("metrics:") {
             return Some(TaskbarChoice::Metrics(list(keys)));

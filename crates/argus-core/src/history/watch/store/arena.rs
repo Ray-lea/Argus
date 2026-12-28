@@ -4,10 +4,9 @@
 use super::{
     super::{
         WatchError,
-        v2::{SEG_POINTS, WAL_SLOT_BYTES, WatchSegment},
+        v2::{SEG_POINTS, WAL_SLOT_BYTES, WatchSegment, empty_entry},
     },
     Entry, MAX_BYTES, MAX_WSEG_SLOT_BYTES, SEG_HEADER_BYTES, SEG_MAGIC, Store, align_up_8,
-    empty_store_entry,
     wal_sync::WalSlotState,
 };
 use crate::history::quant::crc32c;
@@ -290,7 +289,7 @@ impl Store {
         if skip == 0 || self.entries.sealed_segments().is_empty() {
             return Ok(false);
         }
-        let mut buf = [empty_store_entry(); SEG_POINTS];
+        let mut buf = [empty_entry(); SEG_POINTS];
         let n = self.entries.sealed_segments()[0].decode_entries_into(skip, &mut buf);
         if n == 0 {
             self.evict_front_segment_strict()?;

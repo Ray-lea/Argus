@@ -32,13 +32,17 @@ The roster detects PID reuse by sequence number. Counters from a full snapshot a
 
 ### Query handles and on-demand reads
 
-`process/handles.rs` caches one lightweight query handle per running instance, verifying `GetProcessTimes` against `NtBirthTicks` when opening to guard against PID reuse. Handles are used to read efficiency mode, I/O and memory priorities, CPU sets on hybrid processors, and final cycle counts after a process exits; suspended processes are queried for the frozen flag (`frozen`) only when all of their threads are suspended. While the window is minimized or hidden to the system tray (`Collector::set_background(true)`), running instances whose priority and efficiency mode have already been read reuse their cached attributes, skipping per-process kernel queries during background polling.
+`process/handles.rs` caches one lightweight query handle per running instance. On opening it, Argus checks `GetProcessTimes` against `NtBirthTicks` to guard against PID reuse. The handle supplies efficiency mode, I/O and memory priorities, CPU Sets, affinity and the final cycle count after exit. Argus queries `frozen` only when every thread is suspended. When minimized or hidden to the tray (`Collector::set_background(true)`), instances whose priority and efficiency mode have already been read reuse cached attributes, avoiding per-process kernel queries during background polling.
 
-On every process sample and whenever CPU sets are changed, the cache is checked against the active logical processor count. When the count changes, CPU sets are re-matched to core types by processor group and within-group index. If topology reads are incomplete or CPU set enumeration or matching fails, the stale mapping is disabled and retried after 5 seconds. Confirmed homogeneous processors skip per-process CPU set queries.
+Each process sample and each change to available cores checks the cached count of active logical processors. A changed count triggers CPU Set enumeration and remapping by processor group and index within that group. Failed enumeration disables the old mapping and allows a retry after 5 seconds. Snapshot field `coreLimits` records both restrictions. A selection containing every logical processor counts as unrestricted. Read failure returns null.
 
 When the thread count in a full snapshot reaches zero, the handle is released immediately; a zero-thread record seen for the first time does not create a cached handle either. This ensures references held by the collector do not keep exited processes resident. The final slice of CPU and I/O counters before exit is still computed from that snapshot. Suspended processes retain their threads and query handles.
 
 The command line, architecture, and elevation status needed by optional columns and the marks beside names (`argus_view_logic::name_marks`) are read on a separate thread in `process/facts.rs` by reopening the instance by `(pid, NtBirthTicks)`, keeping the sampling thread unblocked. Incomplete reads are retried up to twice, results are cached per instance, and queue capacity shrinks automatically after spikes.
+
+With the **User name** column enabled, `process/users.rs` uses `WTSEnumerateProcessesW` in the background to read the user SIDs of primary process tokens in batches. Each batch resolves each SID once. The host queries the [privileged service](../privileged-service.md#process-user-names) for missing accounts. After combining results it determines which duplicate names need a domain. Grouping by user still uses the session's signed-in account.
+
+The collector matches results by PID and session ID. Each instance is identified by PID and NT creation time. It must have been observed before the local query began, and the next snapshot used to confirm it must start after the service query ends. If a PID is reused during the query, the new process cannot inherit the old account.
 
 ### Program file digital signatures
 
@@ -181,25 +185,41 @@ For processes that the current account cannot open (protected or access-denied) 
 
 ### File descriptions and icons
 
-`meta.rs` resolves display names, company names, and icons (PNG) on a background thread and caches them by path, avoiding repeated file reads on the sampling thread. For local unpackaged programs, it first looks up the Start menu display name in `shell:AppsFolder` through the known-folder mapping (including `Microsoft.Windows.Explorer` for `explorer.exe`), falling back to the executable's `FileDescription` when there is no match. Regular paths use shell icons; extended paths such as `GLOBALROOT` extract resources from the executable via `SHDefExtractIconW`. Windows components are identified by combining system component directories with version resources.
+`meta.rs` resolves display names, company names and PNG icons on a background thread and caches them by path, avoiding repeated file reads on the sampling thread. For local unpackaged programs it first looks up the Start menu name in `shell:AppsFolder` through the known-folder mapping (including `Microsoft.Windows.Explorer` for `explorer.exe`). If the lookup fails, Argus uses the executable's `FileDescription` and removes a trailing `.exe` when the description consists only of the program name.
+
+Ordinary paths use shell icons. When no visible shell icon is available for an absolute EXE path with a drive letter, `SHDefExtractIconW` reads the executable's resources. Extended paths such as `GLOBALROOT` use resources directly. Registered local desktop programs reuse the app entry found during name lookup to retrieve the associated shortcut icon.
+
+System component directories and version resources identify Windows components. `svchost.exe` in the Windows `System32` and `SysWOW64` directories uses the gear icon from `services.msc`. Programs of the same name elsewhere keep their own icons.
+
+`meta/icons.rs` retrieves app icons with `IShellItemImageFactory` and rejects blank images, generic program icons and crossed-box placeholders. For light monochrome icons with transparency it prefers the registered background color. Mid-gray monochrome strokes darken in light mode and brighten in dark mode. Color icons and icons with an opaque background keep their original colors. Temporarily unavailable file and package icons retry on demand after 3, 30 and 180 seconds. Explicit access denial when reading file attributes retains the fallback icon.
 
 The cache checks for idle entries once a minute, reclaiming paths and package versions unused for more than 10 minutes along with their exclusive icons. Icons with identical content share a single PNG. Displayed snapshots hold references to their PNGs, so original icons remain visible while paused or hidden. Reclaimed icon IDs are never reused.
+
+### Window icons
+
+`collector/window_icons.rs` queries taskbar windows on a dedicated thread. Its queue holds up to 32 requests. The collector checks each result against the PID, raw creation time, window handle and sequence number for this appearance of the window. The worker retains a verified process handle and checks both the visible window and the child that actually answers before and after reading, including for system-hosted apps.
+
+The worker requests both small icons with `WM_GETICON`, then checks the window class's small icon. A missing small icon or one no wider than 32 pixels also triggers a lookup of the window and class large icons. Each message has a 50 ms timeout. The worker copies the borrowed icon and releases the copy after use. If it rejects a default system window icon, it can still look up a registered icon by the window's explicit app ID.
+
+When both sizes are available, the worker reduces both to 6 × 6 pixels and compares premultiplied colors and coverage. If the designs match closely and the large icon has more pixels, Argus keeps it for the details pane and high-scale lists. Icons larger than 64 pixels are downscaled in the background before caching. A transient message failure allows one refresh cycle of reuse for the same instance and window. Repeated failure, explicit icon removal or a change of identity clears the old icon.
+
+The collector tracks up to 128 taskbar windows. Each result expires after 15 seconds for asynchronous refresh and is removed when its window disappears. Background sampling and unresponsive windows pause new requests. Window child rows can each use their own icon. A desktop process row adopts the shared icon when its valid window icons agree. Otherwise it keeps the program icon. A confirmed main process of a packaged app prefers the app logo.
 
 ### Packaged apps
 
 `package.rs` reads the AUMID, package full name, and localized display name of MSIX packages, uses the manifest's `Executable` entry to identify the app's main process, and checks `AppListEntry` under `VisualElements` to determine whether the app is listed in the Start menu; other processes keep their own file descriptions. When a new process appears, `process.rs` reads its package identity using the cached query handle (~5 µs each).
 
-A process row's `app_id` is its AUMID, which the By app view uses to merge processes of the same app (`argus_view_logic::model::AppKeys`). AUMIDs unrecognized by the shell (dedicated identifiers used by per-package Runtime Brokers) are cleared after resolution so the process retains only `package`; until resolution completes, rows are grouped by AUMID. `listed_app` marks the main process of a Start-menu-listed app so it stays in the **Apps** section even after Windows freezes it.
+A process row's `app_id` is its AUMID. The By app view uses it to merge processes of the same app (`argus_view_logic::model::AppKeys`). During resolution rows group by AUMID. Afterward, identifiers unknown to the shell, such as dedicated IDs for per-package Runtime Brokers, are cleared and only `package` remains. `listed_app` marks a main process listed in the Start menu and gives it priority when choosing a group representative.
 
 Processes that cannot be opened with standard permissions—such as packaged services running as LocalSystem—cannot have their package identity read directly. When such a process's image lies under `WindowsApps\<PackageFullName>\`, that package full name is used as `package`, allowing the By app view to merge it into the sole running app of that package.
 
-Packaged app names are resolved on a separate background thread in `meta.rs`, cached per package version and app. Shell resolution takes ~10–50 ms per app, so isolating it on its own thread keeps it from slowing down icon loading. Name resolution waits at most 3 seconds.
+Another background thread in `meta.rs` resolves packaged app names and logos, caching them by package full name and AUMID. Shell resolution takes about 10–50 ms per app. A separate thread keeps file icons loading. Name resolution waits up to 3 seconds. Main executables hidden from the Start menu can still have a logo. Helpers inheriting an app ID keep their own icons. WebView2 shares the host's icon after verification of the host PID and creation time.
 
 ### WebView2 processes
 
-`webview.rs` identifies WebView2 processes launched by other apps, grouping them by parent process, creation time, session, and runtime path, with results cached per instance. Failed launch-argument reads are retried up to three times. Snapshots carry only the host name, icon, and process role. WebView2 processes reuse the command line already read during resolution.
+`webview.rs` identifies WebView2 processes started by other apps and groups them by parent, creation time, session and runtime path. Results are cached per instance. Reading launch arguments gets up to three attempts. The snapshot contains host identity, name, icon and process role, and reuses the command line read during parsing. If launcher exit or COM activation breaks the parent chain, a verified live host in the same session reported by PerfLib `Work Unit` (`App Owner PID`) can supply attribution and the icon.
 
-In the By app view, while the host is still running and is not `windows_core`, embedded WebView2 processes merge into the host app along the parent process chain, and when expanded, the child rows keep their page titles and role labels. When the host has exited or was launched by a core system host such as `explorer.exe`, WebView2 processes sharing a runtime instance are grouped into their own row. WebView2 processes hosted by a packaged app inherit the host's AUMID and merge under that package.
+In the By app view, embedded WebView2 processes join a live host outside the fixed isolation rules through their parent chain or verified `Work Unit` host. Expanded rows retain page titles and role labels. If the host exited or a core system host such as `explorer.exe` launched them, WebView2 processes from the same runtime instance share a separate row. WebView2 inherits a packaged host's package identity for grouping.
 
 ### Browser subprocesses
 
@@ -218,11 +238,14 @@ The process table displays subprocess descriptions and matches them in search ac
 
 `app_windows.rs` uses `EnumWindows` to find processes that own taskbar windows, which the UI uses to decide whether a process belongs in the **Apps** group (~0.3–0.7 ms per call). A window counts as a taskbar window under the following rules:
 
-- Visible and unowned, excluding tool windows, the desktop, and the taskbar.
+- A window must be visible and have no visible owner. A hidden `GW_OWNER` is allowed. Tool windows (`WS_EX_TOOLWINDOW`), nonactivating overlays (`WS_EX_NOACTIVATE`), the desktop and taskbar are excluded. An explicit `WS_EX_APPWINDOW` is an exception.
 - Excludes DWM-cloaked windows, while including windows on other virtual desktops.
-- Packaged app frame windows are attributed to the process owning their core window.
+- Packaged app frames (`ApplicationFrameWindow`) belong to the process owning the inner core window, identified by a child window or the `0xA91B` property. A shell-cloaked frame counts only if `WCA_VISIBLE_FOR_SWITCHING` is true, as for a frozen minimized app or one on another virtual desktop. Prelaunched and closed suspended UWP apps do not count.
+- The same pass records processes with visible, uncloaked, nonzero-area top-level windows. It excludes the desktop, taskbar, zero-size `PseudoConsoleWindow` instances and popups owned by other processes. This result combines with the persistent per-instance record of previous taskbar window ownership in `window_detached`. A process can separate from a differently named parent without having to appear in **Apps**.
+- For programs that start minimized to the tray, the scan also considers unowned hidden windows with a title, main window styles and a nonempty client area. Once both processes have an executable path and a file description or company, `collector/hidden_apps.rs` checks session, creation time and directories. Programs in the same or nested directories, programs from the same company, embedded WebView2, known helpers and terminal-hosted processes keep their existing attribution. A hidden window affects only the current sample's `window_detached` and stays out of the taskbar window list.
+- For a visible `PseudoConsoleWindow`, the process owning `GW_OWNER` supplies `console_host_pid`. The collector retains this association for the instance while the host lives. An external host's exit leaves the process detached so that it cannot rejoin its original launcher.
 
-On each sample, `app_windows::windows` also records these taskbar windows in front-to-back enumeration order—along with their owning PID, top-level window handle, and title—into `Snapshot::windows`. Titles are read into a fixed stack buffer (up to 512 UTF-16 code units) using `InternalGetWindowText`. `GetWindowTextW` and `GetWindowTextLengthW` are avoided because they send `WM_GETTEXT` to the window, which could deadlock the sampling thread against Argus's own UI thread or block on an unresponsive window.
+Each sample uses `app_windows::scan` to record taskbar windows in front-to-back order in `Snapshot::windows`, with the owning PID, top-level window handle and title. `InternalGetWindowText` reads titles into a fixed stack buffer of up to 512 UTF-16 code units. For hidden windows the scan checks only whether a title exists. The sampling thread avoids `GetWindowTextW` and `GetWindowTextLengthW` because sending `WM_GETTEXT` could deadlock with Argus's UI thread or block on an unresponsive window.
 
 The **Window** submenu in the process context menu reuses the same rules to locate the process's topmost taskbar window. When the menu opens, `app_windows::window` returns that window's handle and its normal, minimized, or maximized state from `GetWindowPlacement`, and each command carries that handle.
 
@@ -244,30 +267,48 @@ The system may replace a window that stopped responding with a ghost window (cla
 
 ### Classification
 
-When sorting by name, the three-section grouping follows Windows Task Manager's rules (verified on Windows 11 26300 using the list from `Taskmgr.exe`). Each process row carries two Windows flags:
+The three sections follow Windows Task Manager's rules, checked against `TaskManagerDataLayer.dll` and `Taskmgr.exe` on Windows 11 build 26100. By default they appear when sorting by name. **Always group** (`model::TypeGrouping`) also shows them when sorting by other columns. Three flags govern classification and grouping.
 
-- `windows_core`: membership in the **Windows processes** section, evaluated by `process/category.rs`. A process must be critical (`IsProcessCritical`), a kernel pseudo-process, or an executable on Task Manager's fixed system-program list.
+- `windows_core` identifies **Windows processes** in `process/category.rs`. It covers kernel pseudo-processes, core system paths and critical unpackaged processes (`IsProcessCritical`).
+- `non_aggregatable` implements fixed isolation (`AggregateEntitiesByFixedRules`) for kernel pseudo-processes, core system paths and `System32\WerFault.exe`. Runtime critical status has no effect. Serialization omits the flag when it matches `windows_core` for compatibility with older snapshots.
 - `windows_process`: executables inside system directories carrying Windows component version info plus kernel pseudo-processes—a broader set used by **Hide system processes**, leak detection, and automation interfaces.
 
-The fixed system-program list includes `explorer.exe` under the Windows directory, session and service binaries such as `svchost.exe`, `csrss.exe`, `lsass.exe`, `dwm.exe`, `conhost.exe`, and `sihost.exe` under `System32`, background task hosts, `WerFault.exe`, and binaries under the Internet Explorer and legacy Defender directories (see source code for the full list). Paths are compared case-insensitively against the Windows and Program Files directories.
+Core system paths include `explorer.exe` in the Windows directory, two entries in the legacy Defender directory and session and service hosts under `System32` such as `svchost.exe`, `csrss.exe`, `lsass.exe`, `dwm.exe`, `conhost.exe` and `sihost.exe`. Neither core paths nor fixed isolation include `backgroundTaskHost.exe`, `backgroundTransferHost.exe` or `iexplore.exe`.
 
-The critical flag is read via the cached query handle (~0.3 µs per call). Because service hosts mark themselves critical only once they start their service, each instance is re-checked across its first 10 samples and cached once observed. Processes that the current account cannot open are classified solely by path and kernel pseudo-process status.
+The critical flag uses the cached query handle at about 0.3 µs per call. Packaged processes skip this query. Service hosts mark themselves critical only when starting their service, so each instance is checked for its first 10 samples or until the flag is set. Inaccessible processes rely on path and kernel pseudo-process status.
 
-Row merging in the By app view (`model::AppKeys`) follows the priority rules of Windows Task Manager's `SemanticAggregationManager`. A `windows_core` process neither merges into its parent nor absorbs child processes (except one carrying its own package AUMID); packaged processes merge by AUMID or by the full name of a package running a single app.
+The UI classifies all members of a row together (`model::SectionKind::of`). Any member with a taskbar window, including a suspended minimized UWP app still in the switcher, or a `pwahelper.exe` process (`ProcessRow::in_apps`) places the row in **Apps**. Prelaunched or closed suspended UWP apps without taskbar windows remain in **Background processes**.
 
-Any other process whose visible parent is not `windows_core` and started earlier merges along the parent chain to the root ancestor when the parent and child have the same executable name, or when the child itself does not belong to Apps (`!ProcessRow::in_apps`). A child with a different name that owns its own taskbar window splits into its own row, and when the top of the chain is an orphaned WebView2 process, it merges by runtime instance. Whenever processes start or exit, or their path, package identity, window, or core flag changes, the UI timeline recomputes row membership across all processes.
+If all members other than WebView2 are `windows_core`, the row belongs to **Windows processes**. All remaining rows belong to **Background processes**. Live classification on the **History** page uses the same flags. The **Type** column (`Row::column_text`) and the app indicator below the icon (`Row::app_mark`) follow the same rules regardless of sort order and section headers.
 
-The UI determines section placement from all members of a row (`model::SectionKind::of`). If any member owns a taskbar window or is a frozen Start-menu app main process (`ProcessRow::in_apps`), the entire row is placed in **Apps**. If all non-WebView2 members are `windows_core`, it is placed in **Windows processes**; all remaining rows go into **Background processes**. Live classification on the **History** page uses the same flags. The process table's **Type** column (`Row::column_text`) and the app indicator beneath the icon (`Row::app_mark`) evaluate each row by the same rule independently of the sort column and section headers.
+### Grouping by app
+
+The By app view (`model::AppKeys`) follows the priority order of Windows Task Manager's `SemanticAggregationManager`.
+
+1. A `non_aggregatable` process remains separate even with a package identity, as for `conhost.exe` or `WerFault.exe` launched by a packaged app. It neither joins its parent nor absorbs children. First-sample placeholders in `roster.merge` anticipate fixed core host names to avoid briefly entering the parent group.
+2. Image names containing `pwahelper.exe` become independent top-level roots in **Apps** and can absorb their own windowless children.
+3. Package grouping keeps each MSIX `Notepad.exe` instance separate and includes packaged processes without an AUMID. The collector counts apps in `AppxManifest.xml` without `AppListEntry="none"` and caches `package_apps` by package full name.
+4. A process with `console_host_pid` that has not detached joins its terminal host first. An unavailable external host leaves the process separate from the launcher. Other processes merge up the chain through older live parents outside fixed isolation. Equal image names always merge. Different names merge if `!detaches_from_parent`. Independent tray apps and nonzero visible windows can detach through `window_detached`. A broken WebView2 chain can fall back to the verified `Work Unit` host.
+
+Visibility filters allow a chain to pass through hidden intermediates to the highest visible ancestor. Only when the whole chain is invisible does each visible child get its own row.
+
+When `package_apps <= 1`, `PackageFamilyName` groups the whole family, including Runtime Brokers, background task hosts and packaged services. With multiple apps, AUMIDs distinguish groups and brokers without an AUMID stay outside individual apps. While the manifest is pending, Argus uses AUMIDs and the sole running app when available.
+
+`lead_order` prefers main apps and window owners as group representatives, keeping WebView2, hosted console children, Runtime Brokers and background task hosts from taking the group name. The UI timeline recalculates membership for all processes on process creation or exit, or a change to paths, package identities, manifest counts, windows, console hosts, fixed isolation or core flags.
 
 ## Per-process resources
 
-Per-process GPU, VRAM, disk, network, and power readings are computed by the modules below, and leak detection reuses the same process snapshot.
+The modules below compute per-process GPU, NPU, VRAM, disk, network and power readings. Leak detection reuses the same process snapshot.
 
 ### GPU usage
 
 `gpu_process.rs` executes a single PDH query per sample, covering only adapters listed on the **Performance** page and excluding software renderers such as Microsoft Basic Render Driver; no query is created if no adapters are listed on the **Performance** page. During a cold start via a Task Manager entry point, if the PDH query is not yet ready when the first snapshot is produced, per-process GPU usage and GPU memory are filled in on subsequent samples while overall GPU readings on the **Performance** page are collected normally.
 
-When reading the wildcard `GPU Engine` counter, `pdh::each_where` filters values for positive utilization first, skipping UTF-16 name scanning and decoding for idle engine instances. The aligned buffer shared with `GPU Process Memory` decides whether to shrink based on the peak over 16 consecutive non-growing reads (`AlignedBuf::fit_windowed`, floor 256 KiB), avoiding repeated reallocation when large and small counters alternate.
+#### Engine counters and device identification
+
+Without an NPU, `pdh::each_where` filters the wildcard `GPU Engine` counter for positive utilization before scanning and decoding UTF-16 instance names. The aligned buffer shared with `GPU Process Memory` bases shrinking on the highest usage over 16 consecutive reads without expansion (`AlignedBuf::fit_windowed`, minimum 256 KiB). This avoids repeated allocations when small and large counters alternate.
+
+With an NPU present the collector also examines zero-valued instances. It separates NPU and GPU engines by full DXCore LUID, deduplicates by process, adapter, physical index and node, and checks process creation times. Unmatched processes have no reading. NPU engine time stays separate from GPU utilization and VRAM counters.
 
 When a counter reports an LUID not returned by enumeration, `collector.rs` re-enumerates adapters at most once every 10 seconds, and both the **Performance** and **Processes** pages update starting on the next sample. This happens when a driver update restarts an adapter with a new LUID or when a GPU is connected later.
 
@@ -275,11 +316,13 @@ If no GPU is found at startup, the hardware collector re-enumerates roughly ever
 
 In addition to the busiest engine, non-zero node contributions and their full identities are preserved for app and category aggregation.
 
+#### Process identity checks
+
 Counters distinguish processes by PID alone, and a PID can be reassigned from an exited process to a new process before or after a read. `collector.rs` attributes readings only to process instances confirmed to hold that PID throughout the read: instances opened before the read whose query handle is still held afterward (while a handle is held, the PID cannot be reassigned), or instances listed with the same creation time in both the pre-read process snapshot and a process snapshot started after the read.
 
 When a background thread returns late or carried-over GPU readings, the collector uses the original start timestamp of that PDH query. Instances first observed after the query started skip the reading so stale values are never attributed to a replacement process.
 
-Rows listed for the first time, awaiting creation-time confirmation, or belonging to a replaced instance skip that cycle, recording 0 utilization and 0 readable GPU memory. When a process query times out and previous rows are reused, instances still holding a verified handle retain their readings. Attribution checks use raw NT creation timestamps so system clock adjustments do not affect confirmed instances. Total adapter utilization still includes all readings.
+New rows, rows awaiting creation-time confirmation and replaced instances skip that cycle. GPU utilization and readable GPU memory record zero. NPU utilization stays missing. On process query timeout, reused rows with a verified handle can retain their readings. Attribution checks use raw NT creation timestamps, so system clock changes leave confirmed instances intact. Total adapter utilization includes all readings.
 
 ### GPU memory
 
@@ -299,7 +342,7 @@ App groups sum valid readings across their members and stay unknown if any membe
 
 Parsing bounds-checks every extended thread array and disk record without reading strings or account data. The regular trailer must pass system-version, returned-length, and image-name boundary checks. On Windows 10, the full-record trailer is UTF-16-aligned and numeric fields are decoded byte-by-byte to handle subsequent records that are not 8-byte aligned.
 
-Read and write request counts are read alongside bytes; flush counts are not read. Snapshots from the privileged service attach request counts in an optional `operations` field; when an older service omits it, request counts remain unknown, byte readings are unaffected, and the IPC protocol version stays unchanged.
+Argus reads byte and request counts together and skips flush counts. In a snapshot from the privileged service, `operations` contains one pair of read and write request counts per process, in the same order as `counters`. The host rejects the entire snapshot if the arrays differ in length.
 
 Counter attribution was verified with controlled reads and writes on Windows 11 (26300):
 
@@ -325,15 +368,21 @@ When ETW slots are exhausted, both the service and an elevated host back off seq
 
 If the local consumer stops unexpectedly, the sampling thread attempts its first restart after 10 seconds, up to 5 consecutive restarts. While the service supplies interim readings, local restarts continue on schedule. Once local collection recovers, the host stops querying the service, and the restart counter resets after 10 minutes of continuous operation.
 
+Both the local collector and service check ETW losses 5 seconds after startup and every 30 seconds thereafter. If lost events or real-time buffers increase during two consecutive intervals and neither interval delivers a valid transfer event, the collector discards the failed session and follows its retry policy. A single loss interval, ongoing transfers or ordinary idle time leaves the session running.
+
 #### Events and rates
 
 Event IDs and opcodes are distinguished per provider. TCP/UDP and IPv4/IPv6 send/receive bytes are parsed, excluding retransmissions and copy events.
+
+Data events from both sources begin with PID, byte count, destination and source addresses. `traffic.rs` tracks loopback separately from external traffic. Either endpoint in `127.0.0.0/8`, `::1` or its IPv4-mapped equivalent, or identical nonzero endpoints, qualifies as loopback. Connecting to the local machine by its LAN IP produces identical endpoints. Missing addresses and short payloads count as external. Traffic between two distinct local IPs also counts as external.
+
+On Windows 11 build 26100, Windows Task Manager reported zero for traffic to `127.0.0.1`, `::1` and the machine's own LAN IP. Its per-process traffic comes from SRUM and the Ndu driver. Network adapter counters also exclude loopback.
 
 Both local and service clients convert rates over the sampling period with a minimum 0.5-second window, tolerating 50 ms of scheduling and IPC jitter and verifying process instances. The service maintains cumulative counts for multiple readers via `take_bytes`.
 
 During fast sampling, a dedicated thread flushes events to the real-time consumer every 250 ms. After 1.5 seconds without fast reads, extra flushes stop and ETW's own one-second flush timer is used. The flush thread is stopped before closing the session.
 
-The GUI and the service keep separate session names and each cleans up its own leftover sessions. Logs record the chosen source and check ETW lost-event counts 5 seconds after startup and every 30 seconds thereafter.
+The GUI and service maintain separate names and each cleans up its own sessions. Because ETW session names are machine-wide, the GUI includes the app identifier and sign-in session number. Concurrent administrator instances under different accounts can then run independently. Normal exit, sign-out and shutdown stop the session. After a crash or forced termination, the next launch in the same sign-in session removes leftovers. Sessions from another sign-in or older builds without a session number persist until reboot. Logs identify the source and report ETW loss checks after 5 seconds and every 30 seconds thereafter.
 
 ### Power usage
 

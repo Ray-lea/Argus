@@ -65,7 +65,7 @@ impl Device {
         Self::state(self.locate()?)
     }
 
-    fn locate(&self) -> Option<u32> {
+    pub(super) fn locate(&self) -> Option<u32> {
         let mut node = 0;
         (unsafe {
             CM_Locate_DevNodeW(&mut node, PCWSTR(self.0.as_ptr()), CM_LOCATE_DEVNODE_NORMAL)

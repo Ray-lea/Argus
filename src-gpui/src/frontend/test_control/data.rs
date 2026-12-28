@@ -35,6 +35,13 @@ impl Desktop {
             if data.contains_key("updates") {
                 self.follow_update_check(window, cx);
             }
+            // A replacement startup snapshot follows the same row path as ListStartup.
+            if self.nav.page == Page::Startup && data.contains_key("startup") {
+                self.table_chrome
+                    .startup_order
+                    .accept_read(self.next_request + 1);
+                self.rebuild_rows(true, cx);
+            }
         }
         // A sample made up from the current one (fixture only), accepted as a
         // collected one: taken `at` ms from now on the wall clock, with `set`

@@ -185,12 +185,12 @@ pub fn template(tag: &argus_plugin::LanguageTag, catalog: &str, host: &dyn Catal
 /// Writes a plugin file where the user chose, whole or not at all.
 pub fn write_file(path: &Path, text: &str) -> Result<(), PluginFailure> {
     use std::io::Write;
-    let (partial, mut file) = crate::staging::create(path)?;
+    let (partial, mut file) = crate::staging::create_export(path)?;
     let written = file
         .write_all(text.as_bytes())
         .and_then(|()| file.sync_all());
     drop(file);
-    let placed = written.and_then(|()| std::fs::rename(&partial, path));
+    let placed = written.and_then(|()| crate::staging::replace(&partial, path));
     if placed.is_err() {
         let _ = std::fs::remove_file(&partial);
     }

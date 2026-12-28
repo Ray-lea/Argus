@@ -181,9 +181,9 @@ impl WatchSegment {
         // Encode active metric columns into reused unbounded `col_buf` so lengths precede payloads.
         let active_cols = common_present.count_ones() as usize;
         if active_cols > 0 {
-            let mut col_lens = [0usize; 14];
+            let mut col_lens = [0usize; 15];
             let mut active_idx = 0usize;
-            for bit in 0..14u16 {
+            for bit in 0..15u16 {
                 if common_present & (1 << bit) == 0 {
                     continue;
                 }
@@ -212,7 +212,7 @@ impl WatchSegment {
         }
     }
 
-    /// Decodes only the sequence and timestamp columns (skipping all 14 metric columns,
+    /// Decodes only the sequence and timestamp columns (skipping all 15 metric columns,
     /// run tables, and state/presence columns) for `O(1)` front-segment boundary caching.
     pub(in crate::history::watch) fn decode_seqs_and_timestamps(
         &self,
@@ -245,7 +245,7 @@ impl WatchSegment {
     }
 
     /// Validates raw `WSEG` payload bytes and constructs a `WatchSegment` without decoding
-    /// all 14 metric columns (lazy O(1) per-segment open!).
+    /// all 15 metric columns (lazy O(1) per-segment open!).
     pub(in crate::history::watch) fn from_validated_bytes(bytes: &[u8]) -> Option<Self> {
         let layout = parse_layout(bytes)?;
         // Also validate timestamp monotonicity if `!FLAG_UNIFORM_TS`.
@@ -306,6 +306,7 @@ impl WatchSegment {
         let mut ws = [0u64; SEG_POINTS];
         let mut cpu = [0.0f32; SEG_POINTS];
         let mut gpu = [0.0f32; SEG_POINTS];
+        let mut npu = [0.0f32; SEG_POINTS];
         let mut gpu_mem = [0u64; SEG_POINTS];
         let mut disk_r = [0u64; SEG_POINTS];
         let mut disk_w = [0u64; SEG_POINTS];
@@ -343,6 +344,9 @@ impl WatchSegment {
             return 0;
         }
         if has_col(4) && decode_pct_col(slice_of(4), 4, &presents[..count], &mut gpu).is_none() {
+            return 0;
+        }
+        if has_col(14) && decode_pct_col(slice_of(14), 14, &presents[..count], &mut npu).is_none() {
             return 0;
         }
         if has_col(5)
@@ -413,6 +417,7 @@ impl WatchSegment {
                     net_sent: net_tx[i],
                     cpu: cpu[i],
                     gpu: gpu[i],
+                    npu: npu[i],
                     threads: threads[i],
                     handles: handles[i],
                     present: presents[i],
@@ -484,7 +489,7 @@ impl WatchSegment {
         let need_mem_anchor =
             (wanted_mask & ((1 << 1) | (1 << 2)) != 0) && (layout.common_present & 1 != 0);
 
-        let mut decoded_cols = [[0.0f64; SEG_POINTS]; 14];
+        let mut decoded_cols = [[0.0f64; SEG_POINTS]; 15];
         let mut mem_u64 = [0u64; SEG_POINTS];
         let zero_anchor = [0u64; SEG_POINTS];
         let slice_of = |bit: usize| -> &[u8] {
@@ -516,7 +521,7 @@ impl WatchSegment {
             &zero_anchor
         };
 
-        for bit in 1..14usize {
+        for bit in 1..15usize {
             if wanted_mask & (1 << bit) == 0 {
                 continue;
             }
@@ -549,7 +554,7 @@ impl WatchSegment {
                         decoded_cols[5][i] = tmp[i] as f64;
                     }
                 }
-                3 | 4 => {
+                3 | 4 | 14 => {
                     let mut tmp = [0.0f32; SEG_POINTS];
                     if decode_pct_col(slice_of(bit), bit as u16, &presents[..count], &mut tmp)
                         .is_none()

@@ -159,6 +159,7 @@ impl<T> Drop for HostSnapshotPoller<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::snapshot::tests::PATIENCE;
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
     #[test]
@@ -178,15 +179,15 @@ mod tests {
             let _keep = &guard;
             if let Some(g) = gate.take() {
                 let _ = entered.send(());
-                let _ = g.recv_timeout(Duration::from_secs(2));
+                let _ = g.recv_timeout(PATIENCE);
             }
             42u32
         });
         poller.trigger();
-        started.recv_timeout(Duration::from_secs(2)).unwrap();
+        started.recv_timeout(PATIENCE).unwrap();
         assert!(poller.poll_latest().is_none());
         release.send(()).unwrap();
-        let deadline = Instant::now() + Duration::from_secs(2);
+        let deadline = Instant::now() + PATIENCE;
         while Instant::now() < deadline {
             if let Some(frame) = poller.poll_latest() {
                 assert_eq!(frame.value, 42);
@@ -216,7 +217,7 @@ mod tests {
             counter.fetch_add(1, Ordering::SeqCst) + 1
         });
         assert!(poller.set_cadence(Some(Duration::from_millis(10))));
-        let deadline = Instant::now() + Duration::from_secs(2);
+        let deadline = Instant::now() + PATIENCE;
         while count.load(Ordering::SeqCst) < 2 {
             assert!(Instant::now() < deadline);
             std::thread::sleep(Duration::from_millis(5));

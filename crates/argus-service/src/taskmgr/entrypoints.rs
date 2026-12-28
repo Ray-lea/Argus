@@ -3,6 +3,7 @@ use std::path::Path;
 use std::sync::OnceLock;
 use std::time::{Duration, SystemTime};
 
+use argus_core::command_line::quote;
 use argus_core::i18n::{Locale, text_in};
 use argus_core::tr;
 use windows::Win32::Foundation::{ERROR_CANCELLED, ERROR_ELEVATION_REQUIRED};
@@ -431,11 +432,7 @@ pub(super) fn read_failure(path: &Path, since: SystemTime) -> Option<Failure> {
 fn elevate(exe: &Path, args: &[String]) -> std::result::Result<(), Box<Failure>> {
     let helper = |error| Box::new(Failure::new(Step::Helper, error));
     let started = SystemTime::now();
-    let params = args
-        .iter()
-        .map(|s| launch::quote(s))
-        .collect::<Vec<_>>()
-        .join(" ");
+    let params = args.iter().map(|s| quote(s)).collect::<Vec<_>>().join(" ");
     let directory = launch::system_directory().map_err(helper)?;
     let code = crate::uac::run(&crate::uac::Request {
         exe,
@@ -540,17 +537,20 @@ fn log_dir() -> Option<std::path::PathBuf> {
         unsafe { SHGetKnownFolderPath(&FOLDERID_LocalAppData, KF_FLAG_DEFAULT, None) }.ok()?;
     let base = unsafe { raw.to_string() };
     unsafe { CoTaskMemFree(Some(raw.0.cast())) };
-    let identifier = if cfg!(debug_assertions) {
-        "dev.argus.taskmanager.devbuild"
-    } else {
-        "dev.argus.taskmanager"
-    };
     Some(
         std::path::PathBuf::from(base.ok()?)
-            .join(identifier)
+            .join(identifier())
             .join("logs")
             .join("diagnostics"),
     )
+}
+
+fn identifier() -> &'static str {
+    if cfg!(debug_assertions) {
+        "dev.argus.taskmanager.devbuild"
+    } else {
+        "dev.argus.taskmanager"
+    }
 }
 
 pub fn run_mode(assets: Option<Assets>) -> Option<i32> {
@@ -625,7 +625,7 @@ fn uninstall_guard() -> Result<()> {
         .map_err(|failure| failure.error)
 }
 
-pub fn launcher_main() -> i32 {
+pub fn launcher_main(admin_enabled: fn(&str) -> bool) -> i32 {
     argus_core::privilege::raise_self_priority();
     let args: Vec<_> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
@@ -638,7 +638,7 @@ pub fn launcher_main() -> i32 {
                     security::protect_directory(&machine.dir, &machine.dir).map_err(map_code)?;
                 let image = machine.dir.join(&args[1]);
                 let _image = security::protect_directory(&image, &machine.dir).map_err(map_code)?;
-                ready::activate(&image, &args[2], true)
+                ready::activate(&image, &args[2], ready::Activation::Probe)
             })();
             match result {
                 Ok(()) => 0,
@@ -674,7 +674,14 @@ pub fn launcher_main() -> i32 {
                 }
                 let image = machine.dir.join(journal.image);
                 let _image = security::protect_directory(&image, &machine.dir).map_err(map_code)?;
-                ready::activate(&image, &journal.owner, false)
+                ready::activate(
+                    &image,
+                    &journal.owner,
+                    ready::Activation::Show {
+                        identifier: identifier(),
+                        admin_enabled,
+                    },
+                )
             })();
             match result {
                 Ok(()) => 0,

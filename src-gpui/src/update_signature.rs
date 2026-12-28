@@ -121,8 +121,7 @@ fn verify_pq(
 }
 
 /// Checks a minisign signature and the version it was signed for (the
-/// trusted comment's `version:`), as releases up to 0.3.4 do. The error is
-/// for the log only.
+/// trusted comment's `version:`). The error is for the log only.
 pub(crate) fn verify_signed(
     data: &[u8],
     signature: &str,
@@ -255,12 +254,23 @@ pub(crate) mod tests {
         assert!(check(&keys(None, false).strict(), None).is_ok());
     }
 
+    /// The normal updater must reject a missing signature even without
+    /// the release check's explicit strict mode.
+    #[test]
+    fn embedded_policy_requires_post_quantum_signatures() {
+        assert_eq!(
+            super::verify_pq(DATA, None, &TrustedKeys::embedded(), INSTALLER, "1.2.3"),
+            Err(SIGNATURE)
+        );
+    }
+
     /// The keys this build trusts must all be readable.
     #[test]
     fn embedded_keys_decode() {
         let updater = &argus_app::config::manifest()["updater"];
         assert!(updater["pubkey"].as_str().is_some_and(|k| !k.is_empty()));
         let listed = updater["pqPubkeys"].as_array().cloned().unwrap_or_default();
+        assert!(!listed.is_empty(), "missing post-quantum public keys");
         for key in &listed {
             assert!(
                 key.as_str()
@@ -269,9 +279,84 @@ pub(crate) mod tests {
                 "unreadable post-quantum key in resources/app.json"
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod fuzz {
+    use super::tests::{DATA, DATA_SIG, keys, pq_key};
+    use super::{Signatures, verify_signed, verify_update};
+    use argus_update_signature::{Arch, Artifact};
+    use base64::{Engine, engine::general_purpose::STANDARD};
+
+    /// Signatures are read before anything about them is known to be true:
+    /// a proxy can send any text.
+    #[test]
+    fn fuzz_update_signatures() {
+        let artifact = Artifact::Installer(Arch::X64);
+        let pq = pq_key().sign(artifact, "1.2.3", DATA).unwrap();
+        let trusted = keys(Some(&pq_key()), true);
         assert!(
-            !updater["pqRequired"].as_bool().unwrap_or(false) || !listed.is_empty(),
-            "pqRequired without pqPubkeys"
+            verify_update(
+                DATA,
+                Signatures {
+                    minisign: DATA_SIG,
+                    pq: Some(&pq)
+                },
+                &trusted,
+                artifact,
+                "1.2.3"
+            )
+            .is_ok()
         );
+        let plain = STANDARD.decode(DATA_SIG).unwrap();
+        argus_fuzz::Fuzz::new(
+            "host-update-signatures",
+            [
+                plain,
+                DATA_SIG.as_bytes().to_vec(),
+                STANDARD.decode(&pq).unwrap(),
+            ],
+        )
+        .words(&[
+            "untrusted comment: ",
+            "trusted comment: ",
+            "\n",
+            "\r\n",
+            "\tversion:1.2.3",
+            "RUQ",
+            "=",
+            "é",
+        ])
+        .run(|input| {
+            let whole = STANDARD.encode(input);
+            let text = String::from_utf8_lossy(input);
+            for minisign in [whole.as_str(), &text] {
+                if verify_signed(DATA, minisign, &trusted.minisign, "1.2.3").is_ok() {
+                    // All but the untrusted comment is as it was signed.
+                    let lines = |base64: &str| {
+                        let text =
+                            String::from_utf8(STANDARD.decode(base64.trim()).unwrap()).unwrap();
+                        text.lines()
+                            .skip(1)
+                            .take(3)
+                            .map(str::to_owned)
+                            .collect::<Vec<_>>()
+                    };
+                    assert_eq!(lines(minisign), lines(DATA_SIG));
+                }
+                let _ = verify_signed(DATA, DATA_SIG, minisign, "1.2.3");
+                let signatures = Signatures {
+                    minisign: DATA_SIG,
+                    pq: Some(minisign),
+                };
+                if verify_update(DATA, signatures, &trusted, artifact, "1.2.3").is_ok() {
+                    assert_eq!(
+                        STANDARD.decode(minisign.trim()).unwrap(),
+                        STANDARD.decode(&pq).unwrap()
+                    );
+                }
+            }
+        });
     }
 }

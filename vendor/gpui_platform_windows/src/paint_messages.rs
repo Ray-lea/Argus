@@ -2,7 +2,6 @@
 //! painted on `WM_NCCALCSIZE` before the system applies it.
 use super::*;
 use crate::frame_clock::FrameDemand;
-use std::sync::OnceLock;
 
 pub(super) fn update_visibility(
     last: &Cell<Option<WindowVisibility>>,
@@ -70,10 +69,6 @@ impl WindowsWindowInner {
     /// uncovered strip and the caption buttons at their old place, for two or
     /// three refreshes.
     pub(super) fn draw_before_resize(&self, handle: HWND, client: RECT) {
-        static DEFERRED: OnceLock<bool> = OnceLock::new();
-        if *DEFERRED.get_or_init(|| std::env::var_os("ARGUS_GPUI_DEFER_RESIZE_PAINT").is_some()) {
-            return;
-        }
         let new_size = size(
             DevicePixels((client.right - client.left).max(1)),
             DevicePixels((client.bottom - client.top).max(1)),

@@ -310,7 +310,7 @@ impl D3D11Renderer {
     }
 
     /// A scene with a suffix from `animated_order` on that can change without
-    /// a paint (chart curves, load bars). Its prefix stays in a texture and is
+    /// a paint (chart curves). Its prefix stays in a texture and is
     /// repaired where it changed. The suffix is drawn over it when it changed
     /// or when its background has to be restored.
     #[allow(clippy::too_many_arguments)]
@@ -332,9 +332,6 @@ impl D3D11Renderer {
         let clear_color = if opaque { [1.0f32; 4] } else { [0.0f32; 4] };
         let (width, height) = (self.width, self.height);
         let prefix_key = (scene.paint_revision, animated_order, opaque);
-        static REPAIR: OnceLock<bool> = OnceLock::new();
-        let repair_enabled =
-            *REPAIR.get_or_init(|| std::env::var_os("ARGUS_GPUI_DISABLE_PREFIX_REPAIR").is_none());
         static COMPOSE: OnceLock<bool> = OnceLock::new();
         let compose_enabled = *COMPOSE
             .get_or_init(|| std::env::var_os("ARGUS_GPUI_DISABLE_PREFIX_COMPOSITION").is_none());
@@ -367,8 +364,7 @@ impl D3D11Renderer {
         // A separate foreground surface only needs the up-to-date prefix.
         // The swap chain is scratch for this pass. Its stale buffers and the
         // moving curves will be restored if a complete frame is shown later.
-        if repair_enabled
-            && only.is_some_and(|r| r.left >= r.right || r.top >= r.bottom)
+        if only.is_some_and(|r| r.left >= r.right || r.top >= r.bottom)
             && r.prefix_key.is_some_and(|key| key.2 == opaque)
             && let Some(scene_cache::Repair::Region(rect)) = locality
         {
@@ -412,7 +408,6 @@ impl D3D11Renderer {
                 > u64::from(width) * u64::from(height));
         let repair = locality.filter(|_| {
             !large
-                && repair_enabled
                 && r.prefix.is_some()
                 && (deferred.is_some() || r.prefix_key.is_some_and(|key| key.2 == opaque))
         });
@@ -427,7 +422,6 @@ impl D3D11Renderer {
         // Only refine it when both snapshots describe the same cached surface.
         let sparse = if continued
             && partial
-            && repair_enabled
             && !reuse_background
             && !scroll_moving
             && r.prefix.is_some()

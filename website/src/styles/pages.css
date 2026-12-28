@@ -9,6 +9,7 @@
   .dl-hero > .cta-mark {
     animation: mark-in 760ms var(--ease) both;
   }
+  .dl-hero .source-notice,
   :is(.dl-meta, .cl-facts, .cl-actions) {
     animation: head-in 560ms var(--ease) 120ms both;
   }
@@ -31,8 +32,11 @@
 .dl-hero {
   display: grid;
   justify-items: center;
-  padding: clamp(48px, 7vw, 88px) 0 clamp(36px, 4vw, 52px);
+  padding: clamp(48px, 7vw, 88px) 0 clamp(22px, 2.3vw, 32px);
   text-align: center;
+}
+.dl-hero .source-notice {
+  margin-top: 18px;
 }
 .dl-hero h1 {
   margin-top: 18px;
@@ -235,6 +239,9 @@
   cursor: pointer;
   list-style: none;
 }
+.package-file > a { color: var(--accent-text); }
+.package-file > a:hover { text-decoration: underline; }
+.package-file > .figures { overflow-wrap: anywhere; }
 .package-file details summary::-webkit-details-marker {
   display: none;
 }

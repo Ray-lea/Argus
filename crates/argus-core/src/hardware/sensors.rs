@@ -7,6 +7,8 @@
 
 #[cfg(windows)]
 mod energy;
+#[cfg(any(windows, test))]
+mod hv_clock;
 mod hybrid;
 #[cfg(windows)]
 mod worker;
@@ -582,6 +584,7 @@ impl EnergyPdhState {
 
 #[cfg(windows)]
 pub(crate) struct Sensors {
+    hv_clocks: Option<hv_clock::Worker>,
     raw_clocks: Option<clock::Query>,
     cpu_pdh: Option<BoundedWorker<CpuPdhRequest, CpuPdhReading>>,
     energy_pdh: Option<energy::Worker>,
@@ -596,6 +599,7 @@ pub(crate) struct Sensors {
 #[cfg(windows)]
 impl Sensors {
     pub fn new(cpu: Arc<CpuInfo>) -> Self {
+        let hv_clocks = hv_clock::spawn(cpu.clone());
         let raw_clocks = clock::Query::open(&cpu);
         let need_direct_freq = raw_clocks.is_none();
         let cpu_for_pdh = cpu.clone();
@@ -607,6 +611,7 @@ impl Sensors {
         );
         let energy_pdh = energy::spawn();
         Self {
+            hv_clocks,
             raw_clocks,
             cpu_pdh,
             energy_pdh,
@@ -618,6 +623,9 @@ impl Sensors {
     }
 
     pub(super) fn defer_counter_init(&mut self) {
+        if let Some(worker) = &mut self.hv_clocks {
+            worker.defer_init();
+        }
         if let Some(worker) = &mut self.cpu_pdh {
             worker.defer_init();
         }
@@ -629,6 +637,10 @@ impl Sensors {
     pub fn sample(&mut self) -> SensorSample {
         let mut out = SensorSample::default();
         let poll_started = Instant::now();
+        let power_epoch = energy::active();
+        if let (Some(worker), Some(epoch)) = (&mut self.hv_clocks, power_epoch) {
+            worker.start_poll(epoch);
+        }
         let raw_measured = self.raw_clocks.as_mut().map(|raw| raw.sample(&self.cpu));
         let need_perf = match &raw_measured {
             Some((_, cores)) => cores.len() != self.cpu.logical as usize || cores.contains(&0),
@@ -638,11 +650,15 @@ impl Sensors {
         if let Some(worker) = &mut self.cpu_pdh {
             worker.start_poll(req);
         }
-        let meter_epoch = energy::active();
-        if let (Some(worker), Some(epoch)) = (&mut self.energy_pdh, meter_epoch) {
+        if let (Some(worker), Some(epoch)) = (&mut self.energy_pdh, power_epoch) {
             worker.start_poll((epoch, meter_request_ms()));
         }
 
+        let hv_reading = if let (Some(worker), Some(epoch)) = (&mut self.hv_clocks, power_epoch) {
+            hv_clock::finish(worker, poll_started, epoch)
+        } else {
+            None
+        };
         let cpu_reading = self
             .cpu_pdh
             .as_mut()
@@ -652,36 +668,49 @@ impl Sensors {
         {
             self.last_perf = cpu_reading.map_or_else(Vec::new, |reading| reading.perf.clone());
         }
-        let measured = raw_measured.unwrap_or_else(|| {
-            cpu_reading
-                .and_then(|reading| reading.direct_clocks.clone())
-                .unwrap_or_else(|| (None, vec![0; self.cpu.threads.len()]))
-        });
-        (out.cpu_mhz, out.core_mhz) = finish_clocks_each(
-            &self.cpu,
-            measured,
-            || {
-                self.nominal_mhz
-                    .get_or_init(|| {
-                        super::cpu::nominal_frequencies(
-                            &self.cpu.threads,
-                            performance_reference(&self.cpu),
-                        )
-                    })
-                    .as_slice()
-            },
-            |visit| {
-                if let Some(reading) = cpu_reading {
-                    for (name, value) in &reading.perf {
-                        visit(name, *value);
+        if let Some(hv) = hv_reading {
+            hv_clock::log_comparison(&self.cpu, hv, raw_measured.as_ref());
+            out.cpu_mhz = Some(hv.overall);
+            out.core_mhz = hv.cores.clone();
+        } else {
+            let measured = raw_measured.unwrap_or_else(|| {
+                cpu_reading
+                    .and_then(|reading| reading.direct_clocks.clone())
+                    .unwrap_or_else(|| (None, vec![0; self.cpu.threads.len()]))
+            });
+            (out.cpu_mhz, out.core_mhz) = finish_clocks_each(
+                &self.cpu,
+                measured,
+                || {
+                    self.nominal_mhz
+                        .get_or_init(|| {
+                            super::cpu::nominal_frequencies(
+                                &self.cpu.threads,
+                                performance_reference(&self.cpu),
+                            )
+                        })
+                        .as_slice()
+                },
+                |visit| {
+                    if let Some(reading) = cpu_reading {
+                        for (name, value) in &reading.perf {
+                            visit(name, *value);
+                        }
                     }
-                }
-            },
-        );
+                },
+            );
+        }
+        if self
+            .hv_clocks
+            .as_ref()
+            .is_some_and(BoundedWorker::is_stopped)
+        {
+            self.hv_clocks = None;
+        }
         if let Some(reading) = cpu_reading {
             out.idle = reading.idle.clone();
         }
-        if let (Some(worker), Some(epoch)) = (&mut self.energy_pdh, meter_epoch) {
+        if let (Some(worker), Some(epoch)) = (&mut self.energy_pdh, power_epoch) {
             (out.power, out.meter_power_origin) = energy::finish(worker, poll_started, epoch);
         }
         if self
@@ -1178,6 +1207,42 @@ mod tests {
             q.collect();
         }
         println!("{}", cpu.name);
+        if sensors.hv_clocks.is_some() {
+            // Prime once if the worker finished opening after Sensors::new().
+            let _ = sensors.sample();
+            std::thread::sleep(std::time::Duration::from_millis(600));
+            let started = std::time::Instant::now();
+            let sample = sensors.sample();
+            let elapsed = started.elapsed();
+            let cores = sample.core_mhz.iter().filter(|v| **v > 0).count();
+            println!(
+                "Hyper-V: sample_us={}; selected={:?}; cores={cores}/{}",
+                elapsed.as_micros(),
+                sample.cpu_mhz,
+                cpu.logical
+            );
+            if cpu.performance_cores > 0 && (cpu.efficiency_cores > 0 || cpu.low_power_cores > 0) {
+                for (label, efficient) in [("P", false), ("E", true)] {
+                    let vals: Vec<u64> = cpu
+                        .threads
+                        .iter()
+                        .zip(&sample.core_mhz)
+                        .filter(|(t, mhz)| t.efficient == efficient && **mhz > 0)
+                        .map(|(_, mhz)| u64::from(*mhz))
+                        .collect();
+                    if !vals.is_empty() {
+                        println!(
+                            "  {label}-cores: avg={} MHz ({} active)",
+                            vals.iter().sum::<u64>() / vals.len() as u64,
+                            vals.len()
+                        );
+                    }
+                }
+            }
+            assert!(sample.cpu_mhz.is_some());
+            assert!(cores > 0);
+            sensors.hv_clocks = None;
+        }
         let mut saved = None;
         for path in [
             "PCW",
@@ -1526,31 +1591,21 @@ mod tests {
         }
     }
 
-    /// An Energy Meter whose reads report 40 W, then 10 W. The second read
-    /// waits for `release`, any third for `hold` (or for either to drop).
+    /// An Energy Meter whose reads report 40 W, then 10 W. How long its
+    /// provider blocks is up to the test (`hold_replies`); a poll that waits
+    /// for a reply until then waits as long as the worker takes.
     #[cfg(windows)]
-    fn gated_meter(
-        release: std::sync::mpsc::Receiver<()>,
-        hold: std::sync::mpsc::Receiver<()>,
-    ) -> worker::BoundedWorker<i64, (i64, CpuPower)> {
-        use std::time::Duration;
+    fn energy_meter() -> worker::BoundedWorker<i64, (i64, CpuPower)> {
+        const PATIENCE: std::time::Duration = std::time::Duration::from_secs(60);
         worker::BoundedWorker::spawn_with_limits(
             "test-energy-history",
             "energy-history",
-            Duration::from_secs(2),
-            Duration::from_millis(200),
-            Duration::from_secs(10),
+            PATIENCE,
+            PATIENCE,
+            PATIENCE,
             || Some(0u32),
             move |reads, request_ms| {
                 *reads += 1;
-                let gate = match *reads {
-                    2 => Some(&release),
-                    3 => Some(&hold),
-                    _ => None,
-                };
-                if let Some(gate) = gate {
-                    let _ = gate.recv_timeout(Duration::from_secs(10));
-                }
                 let package = Some(if *reads == 1 { 40.0 } else { 10.0 });
                 worker::SampleOutcome::keep(Some((
                     request_ms,
@@ -1593,24 +1648,9 @@ mod tests {
         dir
     }
 
-    /// Samples from `from`, `step` apart, until the view shows the 10 W
-    /// reading.
+    /// How long a poll waits for the provider once it blocks.
     #[cfg(windows)]
-    fn record_until_recovered(
-        meter: &mut worker::BoundedWorker<i64, (i64, CpuPower)>,
-        history: &mut crate::history::HistoryRecorder,
-        from: i64,
-        step: i64,
-    ) -> Vec<Option<f32>> {
-        let mut shown = Vec::new();
-        while shown.last() != Some(&Some(10.0)) {
-            assert!(shown.len() < 20, "the provider never recovered: {shown:?}");
-            std::thread::sleep(std::time::Duration::from_millis(5));
-            let at = from + shown.len() as i64 * step;
-            shown.push(record_meter_sample(meter, history, at));
-        }
-        shown
-    }
+    const BLOCKED_WAIT: std::time::Duration = std::time::Duration::from_millis(10);
 
     /// A fast Energy Meter reading, then a provider that blocks for a few
     /// samples, then a new reading: the view shows the first reading all
@@ -1619,28 +1659,23 @@ mod tests {
     #[test]
     fn one_meter_reading_counts_once_in_history_while_the_provider_blocks() {
         use crate::history::{FRAME_MS, HistoryRecorder};
-        let (release, gate) = std::sync::mpsc::channel();
-        let (_hold, held) = std::sync::mpsc::channel();
-        let mut meter = gated_meter(gate, held);
+        let mut meter = energy_meter();
         let dir = meter_history_dir("meter-history");
         let mut history = HistoryRecorder::new(dir.clone());
         // Samples 200 ms apart from the start of a history frame.
         let start = 20_737 * 86_400_000;
-        let mut shown: Vec<_> = (0..4)
-            .map(|i| record_meter_sample(&mut meter, &mut history, start + i * 200))
-            .collect();
-        release.send(()).unwrap();
-        shown.extend(record_until_recovered(
-            &mut meter,
-            &mut history,
-            start + 800,
-            200,
-        ));
+        let mut shown = vec![record_meter_sample(&mut meter, &mut history, start)];
+        let provider = meter.hold_replies(BLOCKED_WAIT);
+        shown
+            .extend((1..4).map(|i| record_meter_sample(&mut meter, &mut history, start + i * 200)));
+        provider.deliver();
+        shown
+            .extend((4..6).map(|i| record_meter_sample(&mut meter, &mut history, start + i * 200)));
         // A sample in the next frame closes this one.
         record_meter_sample(&mut meter, &mut history, start + FRAME_MS);
         drop(history);
         assert_eq!(shown[..4], [Some(40.0); 4]);
-        assert!(shown[4..shown.len() - 1].iter().all(|w| *w == Some(40.0)));
+        assert_eq!(shown[4..], [Some(10.0); 2]);
         let frame = crate::history::frame(&dir, start).unwrap();
         // The mean of the two readings, however long the first one stayed.
         assert_eq!(frame.system["cpuPower"], Some(25.0));
@@ -1654,26 +1689,21 @@ mod tests {
     #[test]
     fn a_meter_reply_picked_up_a_frame_late_is_only_shown() {
         use crate::history::{FRAME_MS, HistoryRecorder};
-        let (release, gate) = std::sync::mpsc::channel();
-        let (hold, held) = std::sync::mpsc::channel::<()>();
-        let mut meter = gated_meter(gate, held);
+        let mut meter = energy_meter();
         let dir = meter_history_dir("meter-late-history");
         let mut history = HistoryRecorder::new(dir.clone());
         let start = 20_737 * 86_400_000;
-        let mut shown = vec![
-            record_meter_sample(&mut meter, &mut history, start),
-            // The second read blocks past this sample.
-            record_meter_sample(&mut meter, &mut history, start + FRAME_MS),
-        ];
-        release.send(()).unwrap();
-        shown.extend(record_until_recovered(
+        let mut shown = vec![record_meter_sample(&mut meter, &mut history, start)];
+        let provider = meter.hold_replies(BLOCKED_WAIT);
+        // The second read blocks past this sample.
+        shown.push(record_meter_sample(
             &mut meter,
             &mut history,
-            start + 2 * FRAME_MS,
-            200,
+            start + FRAME_MS,
         ));
-        // The third read blocks: the next frames only repeat the second.
-        for frame in 3..5 {
+        provider.deliver();
+        // The third read blocks: the later frames only repeat the second.
+        for frame in 2..5 {
             shown.push(record_meter_sample(
                 &mut meter,
                 &mut history,
@@ -1681,9 +1711,8 @@ mod tests {
             ));
         }
         drop(history);
-        drop(hold);
         assert_eq!(shown[..2], [Some(40.0); 2]);
-        assert_eq!(shown[shown.len() - 3..], [Some(10.0); 3]);
+        assert_eq!(shown[2..], [Some(10.0); 3]);
         let recorded = |frame: i64| {
             let frame = crate::history::frame(&dir, start + frame * FRAME_MS).unwrap();
             frame.system.get("cpuPower").copied().flatten()

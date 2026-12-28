@@ -66,7 +66,9 @@ export function uninstallSmoke(directory, {
     const file = join(scratch, "run.ps1");
     writeFileSync(file, script);
     const options = {
-      encoding: "utf8", windowsHide: true, timeout: timeoutMs * 2 + 15_000,
+      // The script keeps to its own limits: this one ends a PowerShell that
+      // hangs, not one that a busy machine starts late.
+      encoding: "utf8", windowsHide: true, timeout: timeoutMs * 2 + 60_000,
       env: {
         ...process.env,
         ARGUS_SMOKE_DIRECTORY: target,

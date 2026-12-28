@@ -65,6 +65,18 @@
     {"control":{"pointer":{"event":"up","modifiers":"ctrl"}},"wait":300,"inspect":"layout","label":"apps-two-picked","expect":{"selectedRow":"Steam","pickedRows":["Spotify","Steam"]}},
     {"control":{"pointer":{"at":"row:5","event":"context"}},"wait":400},
     {"control":{"sample":{"set":{"/processes/116/pid":18300,"/processes/116/createTime":1792249602000,"/processes/117/ppid":18236,"/processes/117/createTime":1792249602500,"/processes/117/path":"C:\\Program Files\\App\\steam.exe","/processes/117/name":"steam.exe","/processes/117/description":"Steam"}}},"wait":2500,"inspect":"layout","label":"left-row-folded","expect":{"pickedRows":[],"selectedRow":null,"processTree.titles.5":"Steam"}},
-    {"control":{"keys":["up","right","up","enter"]},"wait":300,"inspect":"layout","label":"folded-row-not-copied","expect":{"toasts":["进程实例信息已失效，请刷新后重试。"]},"expectSame":{"lastCopy":"left-row-details"}}
+    {"control":{"keys":["up","right","up","enter"]},"wait":300,"inspect":"layout","label":"folded-row-not-copied","expect":{"toasts":["进程实例信息已失效，请刷新后重试。"]},"expectSame":{"lastCopy":"left-row-details"}},
+    {"note":"最后一组折叠后，末行向下扩选应保持单选，结束确认只列该行。"},
+    {"control":{"view":"list","details":false,"pointerOutside":true,"preference":{"processSort":{"key":"name","desc":false},"groupByUser":"off","groupByType":"on"},"sample":{"set":{"/system/processCount":4,"/processes":[
+      {"pid":801,"name":"Alpha.exe","createTime":111,"threads":1,"appWindow":true},
+      {"pid":802,"name":"Bravo.exe","createTime":112,"threads":1,"appWindow":true},
+      {"pid":803,"name":"Charlie.exe","createTime":113,"threads":1,"appWindow":true},
+      {"pid":804,"name":"Last.exe","createTime":114,"threads":1,"windowsCore":true}
+    ]}}},"inspect":"layout","label":"boundary-groups","expect":{"processTree.visibleRows":6,"typeGroups.headings.1.key":"s:windows"}},
+    {"control":{"foldRow":4},"inspect":"layout","label":"boundary-folded","expect":{"processTree.visibleRows":5}},
+    {"control":{"keys":["end","shift-down"]},"inspect":"layout","label":"bottom-down","expect":{"selectedRow":"Charlie.exe","pickedRows":[]}},
+    {"control":{"keys":["shift-pagedown"]},"inspect":"layout","label":"bottom-page","expect":{"selectedRow":"Charlie.exe","pickedRows":[]}},
+    {"control":{"keys":["delete"]},"inspect":"layout","label":"bottom-end","expect":{"dialog.kind":"end","dialog.title":"结束 Charlie.exe？"}},
+    {"control":{"keys":["escape"]},"inspect":"layout","label":"bottom-cancel","expect":{"dialog":null}}
   ]
 }

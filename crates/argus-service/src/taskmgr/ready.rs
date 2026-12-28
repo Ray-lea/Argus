@@ -1,4 +1,5 @@
 pub(crate) mod foreground;
+mod resident;
 
 use super::{errors::TaskmgrError, launch, state::Result};
 use crate::{
@@ -326,7 +327,16 @@ fn slow_activation(ready: Duration, done: Duration, probe: bool) -> Option<Strin
     })
 }
 
-pub fn activate(image: &std::path::Path, owner: &str, probe: bool) -> Result<()> {
+pub(super) enum Activation<'a> {
+    Probe,
+    Show {
+        identifier: &'a str,
+        admin_enabled: fn(&str) -> bool,
+    },
+}
+
+pub(super) fn activate(image: &std::path::Path, owner: &str, mode: Activation<'_>) -> Result<()> {
+    let probe = matches!(mode, Activation::Probe);
     let started = Instant::now();
     let mut phase = "verify account";
     let mut child = None;
@@ -356,28 +366,33 @@ pub fn activate(image: &std::path::Path, owner: &str, probe: bool) -> Result<()>
         let done = event("done")?;
         let foreground = (!probe).then(|| foreground::listen(&id, &sd)).flatten();
         let parent = unsafe { GetCurrentProcess() };
-        phase = "create interface process";
-        child = Some(launch::standard_spawn(
-            image,
-            &[
-                ARG.into(),
-                id,
-                std::process::id().to_string(),
-                launch::identity(parent)?.to_string(),
-                if probe { "probe" } else { "show" }.into(),
-            ],
-        )?);
-        phase = "wait for interface ready";
-        // A direct launch that cannot provide its first snapshot should give
-        // way promptly. Keep the full budget for setup probes and for an
-        // administrator broker or another instance taking over the request.
+        let args = [
+            ARG.into(),
+            id,
+            std::process::id().to_string(),
+            launch::identity(parent)?.to_string(),
+            if probe { "probe" } else { "show" }.into(),
+        ];
+        phase = "contact resident interface";
         let full = Duration::from_secs(10);
-        let direct = if probe { full } else { Duration::from_secs(7) };
-        match wait_for_ready(ready.0, child.as_ref().unwrap().0, direct, full)? {
-            ReadyWait::Ready => {}
-            ReadyWait::TimedOut => return Err(TaskmgrError::UiTimeout),
-            ReadyWait::ChildExited(code) => {
-                return Err(TaskmgrError::UiExited { code });
+        if let Some(process) = resident::forward(mode, owner, &args)? {
+            // A WM_COPYDATA reply only acknowledges delivery. The resident
+            // must authenticate us and finish the same handshake as a child.
+            phase = "wait for resident ready";
+            if !launch::wait(ready.0, process.0, full) {
+                return Err(TaskmgrError::UiTimeout);
+            }
+        } else {
+            phase = "create interface process";
+            let process = child.insert(launch::standard_spawn(image, &args)?);
+            phase = "wait for interface ready";
+            let direct = if probe { full } else { Duration::from_secs(7) };
+            match wait_for_ready(ready.0, process.0, direct, full)? {
+                ReadyWait::Ready => {}
+                ReadyWait::TimedOut => return Err(TaskmgrError::UiTimeout),
+                ReadyWait::ChildExited(code) => {
+                    return Err(TaskmgrError::UiExited { code });
+                }
             }
         }
         let ready_at = started.elapsed();
@@ -425,6 +440,7 @@ pub fn activate(image: &std::path::Path, owner: &str, probe: bool) -> Result<()>
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::snapshot::tests::PATIENCE;
     use std::os::windows::io::AsRawHandle;
     use std::os::windows::process::CommandExt;
 
@@ -458,6 +474,12 @@ mod tests {
                 .unwrap();
             child.wait().unwrap();
             let event = Handle(unsafe { CreateEventW(None, true, false, PCWSTR::null()) }.unwrap());
+            // Only the case that waits in vain spends its time.
+            let handover = if expected == ReadyWait::TimedOut {
+                Duration::from_millis(150)
+            } else {
+                PATIENCE
+            };
             let raw = event.0.0 as usize;
             let worker = signal.then(|| {
                 std::thread::spawn(move || {
@@ -469,7 +491,7 @@ mod tests {
                 event.0,
                 HANDLE(child.as_raw_handle()),
                 Duration::ZERO,
-                Duration::from_millis(150),
+                handover,
             );
             if let Some(worker) = worker {
                 worker.join().unwrap();
@@ -485,10 +507,10 @@ mod tests {
             event.0,
             unsafe { GetCurrentProcess() },
             Duration::from_millis(50),
-            Duration::from_secs(3),
+            PATIENCE,
         );
         assert_eq!(result.unwrap(), ReadyWait::TimedOut);
-        assert!(start.elapsed() < Duration::from_secs(2));
+        assert!(start.elapsed() < PATIENCE);
     }
     #[test]
     fn slow_success_uses_the_same_clock_and_excludes_the_threshold() {
@@ -665,13 +687,14 @@ mod tests {
             .creation_flags(0x08000000)
             .spawn()
             .unwrap();
-        let arrived = unsafe { WaitForSingleObject(ready.0, 5000) };
+        let patience = PATIENCE.as_millis() as u32;
+        let arrived = unsafe { WaitForSingleObject(ready.0, patience) };
         let premature = unsafe { WaitForSingleObject(done.0, 0) };
         let recipient = foreground.as_ref().and_then(foreground::client);
         unsafe {
             SetEvent(commit.0).unwrap();
         }
-        let completed = unsafe { WaitForSingleObject(done.0, 3000) };
+        let completed = unsafe { WaitForSingleObject(done.0, patience) };
         if completed != WAIT_OBJECT_0 {
             let _ = child.kill();
         }
