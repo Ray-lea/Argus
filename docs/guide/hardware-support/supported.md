@@ -138,6 +138,7 @@ NCT668x 系列按固件启用的通道读取。已识别的固件来自微星、
 | 华硕 | TUF GAMING B450-PLUS II、PRIME B450-PLUS（内部电压和风扇） | [IT8665E](../../../crates/argus-service/src/sensors/cpu/board/wiring/asus_ite.rs) |
 | 华硕 | PRIME X870-P WIFI、PRIME Z890-P WIFI、B850M AYW GAMING WIFI、ROG CROSSHAIR X870E DARK HERO | [NCT6701D 的 3.3 V、待机电压、电池电压与主板温度](../../../crates/argus-service/vendor/cpu-layouts/nuvoton-boards.json) |
 | 微星 | B450M MORTAR、B450-A PRO、Z270 PC MATE、X570-A PRO、MEG X570 ACE 和 UNIFY | [Nuvoton](../../../crates/argus-service/vendor/cpu-layouts/nuvoton-boards.json) |
+| 微星 | PRO X670-P WIFI、MAG X670E TOMAHAWK WIFI、MAG B460M BAZOOKA、MPG Z790 CARBON WIFI | [NCT6687D 系列](../../../crates/argus-service/vendor/cpu-layouts/nct668x-boards.json) |
 | 微星 | Z77 MPower、Z77A-GD55／GD65／GD80、Z68A-GD80、P67A-GD80 | [Fintek F71889AD](../../../crates/argus-service/src/sensors/cpu/board/fintek.rs) |
 | 华硕、微星、华擎 | P5B-E、P5E3、P6T、P6X58D-E、945P Neo2-F、975X Platinum、880GMH/USB3、G41C-GS | [Winbond](../../../crates/argus-service/src/sensors/cpu/board/winbond/wiring.rs) |
 | 微星 | MAG B550M／B650M MORTAR、B650E GAMING WIFI、MEG Z690 UNIFY、MEG X870E GODLIKE | [NCT6687D 系列](../../../crates/argus-service/vendor/cpu-layouts/nct668x-boards.json) |

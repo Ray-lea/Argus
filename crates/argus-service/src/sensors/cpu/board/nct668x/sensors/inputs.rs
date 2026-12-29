@@ -8,7 +8,10 @@ use serde::Deserialize;
 pub(super) enum Inputs {
     #[default]
     Common,
+    NoFiveVolt,
+    Socket,
     Ryzen,
+    RyzenSocket,
     RyzenDdr4,
     RyzenVddio,
     B850,
@@ -23,8 +26,9 @@ impl Inputs {
     pub(super) fn read(self, sensor: &mut Sensor<'_, impl MonitorIo>) {
         use Inputs::*;
         match self {
-            Common => return,
-            Ryzen | RyzenDdr4 | RyzenVddio | B850 | X870Dual => {
+            Common | NoFiveVolt => return,
+            Socket => {}
+            Ryzen | RyzenSocket | RyzenDdr4 | RyzenVddio | B850 | X870Dual => {
                 sensor.voltage(Kind::SocVolts, 18, 0x68, 1.);
                 sensor.voltage(Kind::VcoreVolts, 20, 0x6a, 1.);
                 match self {
@@ -47,7 +51,7 @@ impl Inputs {
         }
         if matches!(
             self,
-            RyzenDdr4 | RyzenVddio | IntelSocket | Z690Unify | Z790Godlike
+            Socket | RyzenSocket | RyzenDdr4 | RyzenVddio | IntelSocket | Z690Unify | Z790Godlike
         ) {
             sensor.temperature(Kind::CpuSocketCelsius, 4, &[0x0a]);
         }

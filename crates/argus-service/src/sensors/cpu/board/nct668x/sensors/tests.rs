@@ -1,6 +1,7 @@
 mod asrock;
 mod fixed;
 mod inputs;
+mod msi;
 use super::*;
 use crate::sensors::cpu::board::nct668x;
 use std::cell::{Cell, RefCell};
@@ -133,7 +134,7 @@ fn the_ec_catalog_is_exact_and_requires_the_corresponding_firmware() {
             assert_eq!(Wiring::lookup(0xc732, customer, vendor, name), None);
         }
     }
-    assert_eq!(names.len(), 123);
+    assert_eq!(names.len(), 140);
     assert!(Wiring::lookup(0xd592, 0x0201, "MSI", &B650E.to_lowercase()).is_some());
     assert!(Wiring::lookup(0xd592, 0x0201, MSI_NAME, "Other model (MS-7E97)").is_none());
     assert!(Wiring::lookup(0xd592, 0x0201, MSI_NAME, "B650E GAMING WIFI (MS-7E98)").is_none());

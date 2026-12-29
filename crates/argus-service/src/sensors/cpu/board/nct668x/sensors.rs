@@ -117,7 +117,11 @@ impl Assignment {
         }
         if matches!(self.profile, Wiring::Msi | Wiring::B850iLightning) {
             sensor.voltage(Kind::Plus12Volts, 16, 0x66, 12.);
-            sensor.voltage(Kind::Plus5Volts, 17, 0x67, 5.);
+            // nct6687d #17 and #54: the default scale gives 6.93 V
+            // or zero. Neither board has a confirmed +5 V divider.
+            if self.inputs != Inputs::NoFiveVolt {
+                sensor.voltage(Kind::Plus5Volts, 17, 0x67, 5.);
+            }
             sensor.voltage(Kind::Plus3v3Volts, 24, 0x60, 1.);
             sensor.voltage(Kind::BatteryVolts, 30, 0x64, 1.);
             // VSB and AVSB can be routed to the earlier pair of slots.

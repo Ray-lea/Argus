@@ -23,6 +23,9 @@
     "https://github.com/lm-sensors/lm-sensors/tree/cb9a02a34035bfac3029cc1f4d981d099586a2cf/configs",
     "https://github.com/Fred78290/nct6687d/blob/f18b0044537d6d2bfcf699fadfb8f3a7c1c4bf89/nct6687.c",
     "https://github.com/Fred78290/nct6687d/blob/f18b0044537d6d2bfcf699fadfb8f3a7c1c4bf89/sensors.d/ASRock_W790_WS_R2.conf",
+    "https://github.com/Fred78290/nct6687d/blob/f18b0044537d6d2bfcf699fadfb8f3a7c1c4bf89/sensors.d/B460M-7C83.conf",
+    "https://github.com/Fred78290/nct6687d/blob/f18b0044537d6d2bfcf699fadfb8f3a7c1c4bf89/sensors.d/Z690_PRO_A.conf",
+    "https://github.com/Rem0o/FanControl.Releases/issues/4310",
     "https://github.com/Fred78290/nct6687d/issues/193#issuecomment-7827627324",
     "https://github.com/lm-sensors/lm-sensors/issues/499#issuecomment-2566353850",
     "https://download.asrock.com/Utility/MotherboardUtility/MotherboardUtility(v4.1.59).zip",
@@ -66,7 +69,7 @@
   "sha256": {
     "gigabyte-ite.json": "ca663906feafb25c97456cf6e1e65d924c9ff189296d726b40a8bf3958d52033",
     "nuvoton-boards.json": "79881ab90fc5197b289a2bd7f20232483d2221b753773aef0d6ccf7b29d382c0",
-    "nct668x-boards.json": "856c2ccd79b11d6b2a1a89dd84774a26d7f67f5993b056bdb0c0d0e058d117ff",
+    "nct668x-boards.json": "4ed3cadb330ca9a715d63734c7cff979fa1e2b79716f1973c74a53416d3171e6",
     "amd-smu.json": "1bb3f1197bafb632186827c05b838220619d882855015f5026495e91e68b4bca",
     "amd-smu-candidates.json": "9214c634ec92de0a119bbd57fc3189bc4aa7d4483375ecfbcdda3f890c72dbf0",
     "fixtures/smu-540108-first.bin": "6010c15fc1bd46d12e7e89cd2436533c2fc8cbb1c39774fcfb6087b5bcad029e",

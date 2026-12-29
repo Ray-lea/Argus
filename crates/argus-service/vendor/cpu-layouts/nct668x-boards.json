@@ -567,7 +567,8 @@
     },
     "models": [
       "PRO Z690-A DDR4 (MS-7D25)"
-    ]
+    ],
+    "inputs": "intel"
   },
   {
     "profile": "msi",
@@ -578,6 +579,198 @@
     },
     "models": [
       "PRO B650-S WIFI (MS-7E26)"
+    ]
+  },
+  {
+    "profile": "msi",
+    "source": "nct6687d#54",
+    "headers": {
+      "system": 1
+    },
+    "inputs": "noFiveVolt",
+    "models": [
+      "B560M BOMBER (MS-7D20)"
+    ]
+  },
+  {
+    "profile": "msi",
+    "source": "nct6687d#26",
+    "headers": {
+      "system": 2,
+      "pump": "PUMP_FAN1"
+    },
+    "models": [
+      "B560M PRO-VDH (MS-7D18)"
+    ]
+  },
+  {
+    "profile": "msi",
+    "source": "nct6687d#13",
+    "headers": {
+      "system": 1,
+      "pump": "PUMP_FAN1"
+    },
+    "models": [
+      "H410I PRO WIFI (MS-7C86)"
+    ]
+  },
+  {
+    "profile": "msi",
+    "source": "nct6687d#38",
+    "headers": {
+      "system": 1
+    },
+    "models": [
+      "H410M-A PRO (MS-7C89)"
+    ]
+  },
+  {
+    "profile": "msi",
+    "source": "nct6687d#18",
+    "headers": {
+      "system": 1
+    },
+    "models": [
+      "H510M PRO (MS-7D22)"
+    ]
+  },
+  {
+    "profile": "msi",
+    "source": "nct6687d:B460M-7C83",
+    "headers": {
+      "system": 2,
+      "pump": "PUMP_FAN1"
+    },
+    "inputs": "intel",
+    "models": [
+      "MAG B460M BAZOOKA (MS-7C83)"
+    ]
+  },
+  {
+    "profile": "msi",
+    "source": "nct6687d#73",
+    "headers": {
+      "system": 6,
+      "pump": "PUMP_FAN1"
+    },
+    "inputs": "ryzenSocket",
+    "models": [
+      "MAG X670E TOMAHAWK WIFI (MS-7E12)"
+    ]
+  },
+  {
+    "profile": "msi",
+    "source": "nct6687d#17",
+    "headers": {
+      "system": 6,
+      "pump": "PUMP_FAN1"
+    },
+    "inputs": "noFiveVolt",
+    "models": [
+      "MAG Z590 TORPEDO (MS-7D08)"
+    ]
+  },
+  {
+    "profile": "msi",
+    "source": "nct6687d#50",
+    "headers": {
+      "system": 6,
+      "pump": "PUMP_FAN1"
+    },
+    "inputs": "socket",
+    "models": [
+      "MAG Z690 TORPEDO (MS-7D32)"
+    ]
+  },
+  {
+    "profile": "msi",
+    "source": "nct6687d#165",
+    "headers": {
+      "system": 1,
+      "pump": "PUMP_FAN1"
+    },
+    "models": [
+      "MPG B650I EDGE WIFI (MS-7D73)"
+    ]
+  },
+  {
+    "profile": "msi",
+    "source": "nct6687d#31",
+    "headers": {
+      "system": 6,
+      "pump": "PUMP_FAN1"
+    },
+    "inputs": "socket",
+    "models": [
+      "MPG X570S CARBON MAX WIFI (MS-7D52)"
+    ]
+  },
+  {
+    "profile": "msi",
+    "source": "nct6687d#133",
+    "headers": {
+      "system": 6,
+      "pump": "PUMP_FAN1"
+    },
+    "inputs": "socket",
+    "models": [
+      "MPG Z490 GAMING EDGE WIFI (MS-7C79)"
+    ]
+  },
+  {
+    "profile": "msi",
+    "source": "nct6687d#106",
+    "headers": {
+      "system": 6,
+      "pump": "PUMP_FAN1"
+    },
+    "models": [
+      "MPG Z690 CARBON WIFI (MS-7D30)"
+    ]
+  },
+  {
+    "profile": "msi",
+    "source": "FanControl#4310",
+    "headers": {
+      "system": 5,
+      "pump": "PUMP_FAN1"
+    },
+    "models": [
+      "MPG Z790 CARBON WIFI (MS-7D89)"
+    ]
+  },
+  {
+    "profile": "msi",
+    "source": "nct6687d#213",
+    "headers": {
+      "system": 6,
+      "pump": "PUMP_FAN1"
+    },
+    "inputs": "ryzenSocket",
+    "models": [
+      "PRO X670-P WIFI (MS-7D67)"
+    ]
+  },
+  {
+    "profile": "msi",
+    "source": "nct6687d#69",
+    "headers": {
+      "system": 6,
+      "pump": "PUMP_FAN1"
+    },
+    "models": [
+      "PRO Z790-P DDR4 (MS-7E06)"
+    ]
+  },
+  {
+    "profile": "msi",
+    "source": "nct6687d#161",
+    "headers": {
+      "system": 6,
+      "pump": "PUMP_FAN1"
+    },
+    "models": [
+      "X670E GAMING PLUS WIFI (MS-7E16)"
     ]
   },
   {

@@ -281,6 +281,14 @@ ROG MAXIMUS XI FORMULA 的 +12 V 和内存电压与[同一主板的对照读数]
 
 控制器已匹配接线或内部输入，首次读取的风扇启用表为空时，按[启动复查逻辑](../../../crates/argus-service/src/sensors/cpu/board/nct668x/startup.rs)依次等待 30、30、60 秒，在下一次正常采样复核客户 ID 后重读 16 项启用位。只采用读完的整张表，表内已有启用项时停止复查。整个过程沿用已确认的基址和监测模块，主板的其他读数照常采样。
 
+#### 微星部分 NCT6687D 主板的输入差异
+
+[PRO X670-P WIFI](https://github.com/Fred78290/nct6687d/issues/213) 和 [MAG X670E TOMAHAWK WIFI](https://github.com/Fred78290/nct6687d/issues/73) 的 SoC 与 Vcore 分别取输入 18 和 20。CPU 插座温度另取第 4 路，须核对来源 `0Ah`。两款主板均有[六路机箱风扇](https://www.msi.com/Motherboard/MAG-X670E-TOMAHAWK-WIFI/Specification)，[MPG B650I EDGE WIFI](https://www.msi.com/Motherboard/MPG-B650I-EDGE-WIFI/Specification) 只有一路。
+
+[MAG B460M BAZOOKA](https://github.com/Fred78290/nct6687d/blob/f18b0044537d6d2bfcf699fadfb8f3a7c1c4bf89/sensors.d/B460M-7C83.conf) 和 [PRO Z690-A DDR4](https://github.com/Fred78290/nct6687d/blob/f18b0044537d6d2bfcf699fadfb8f3a7c1c4bf89/sensors.d/Z690_PRO_A.conf) 的 Vcore、DRAM 分别取输入 18 和 20，DRAM 读数乘以 2。[MAG Z590 TORPEDO](https://github.com/Fred78290/nct6687d/issues/17) 与 [B560M BOMBER](https://github.com/Fred78290/nct6687d/issues/54) 的 +5 V 按常用分压换算分别得到 6.93 V 和 0 V，跳过这两款主板的该项。
+
+[MPG Z790 CARBON WIFI](https://github.com/Rem0o/FanControl.Releases/issues/4310) 的芯片与[接口数量](https://www.msi.com/Motherboard/MPG-Z790-CARBON-WIFI/Specification)分别核对。[B550 GAMING GEN3 的官方规格](https://www.msi.com/Motherboard/B550-GAMING-GEN3/Specification)标注 NCT6797，避开[错用 NCT6687 布局时的异常读数](https://github.com/Fred78290/nct6687d/issues/97)。
+
 #### 华擎 NCT6686D 的接线
 
 接线表中 `ASRock:` 后为[华擎主板工具 4.1.59](https://download.asrock.com/Utility/MotherboardUtility/MotherboardUtility(v4.1.59).zip) 的配置文件名，按板型顺序排列，省略 `.xml`。只使用硬件监测部分公开的输入位置、分压和接口对应关系。校对时将 `Fan` 的接口名与 `FanReading` 的转速地址相连，再对照主板手册中的接口。风扇地址从 `140h` 开始，间隔两个字节。未确定的接口继续显示通道号。
