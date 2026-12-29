@@ -168,6 +168,19 @@ node scripts/drivedb-upstream.mjs --model "<型号>" --firmware "<固件版本>"
 
 在芯片模块中用 `MonitorIo` 模拟读数，覆盖停转、未启用通道和读取中断。配置模式的测试放在 `config/tests.rs`，确认失败后仍恢复原状态。核对实机时保留硬件通道编号，分别对照风扇转动与停转时的读数。
 
+## 核对技嘉主板接线
+
+用 `scripts/gigabyte-upstream.mjs` 对照 [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) 的本地仓库。脚本从该仓库的同一次 HEAD 提交读取 `Identification.cs` 与 `SuperIOHardware.cs`，输出提交号以及新增、移除和接线有变化的型号。每行依次列出型号、原配置和上游配置。配置的四列为芯片、+3.3 V 分压电阻比、供电和芯片组温度的通道索引。
+
+```powershell
+node scripts/gigabyte-upstream.mjs <上游仓库目录>
+node scripts/gigabyte-upstream.mjs <上游仓库目录> --output <新文件>
+```
+
+脚本只选取有明确芯片型号、分压和温度来源的接线。同组型号共用接线时，各型号分别核对芯片。B450M S2H 和 B550M AORUS ELITE 的芯片分别见[报告 1128](https://github.com/Ray-lea/Argus/issues/1128) 和[报告 1145](https://github.com/Ray-lea/Argus/issues/1145)，这两个报告只适用于其中的完整型号。
+
+`--output` 只写新文件。复核差异时还须对照 `IT87XX.cs` 的量程和寄存器组。确认后更新 `crates/argus-service/vendor/cpu-layouts/gigabyte-ite.json`、同目录 `manifest.json` 的来源与校验值，运行 `node scripts/notices.mjs` 并补充接线测试。
+
 ## 增加处理器系列
 
 处理器的支持范围由 `crates/argus-service/src/sensors/cpu.rs` 的 `module_for` 决定。新系列需要已签名的 PawnIO 模块支持，并确认温度与能量寄存器的含义。Argus 只读取模块开放的寄存器，不自行编写或签名驱动模块。

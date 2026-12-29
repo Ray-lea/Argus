@@ -218,9 +218,10 @@ pub(super) fn detect(
                 (base, Monitor::Nct668x(profile))
             }
             Nuvoton::TryIte => {
-                let Some((base, profile)) = ite_session(&module, port, unknown) else {
+                let Some((base, mut profile)) = ite_session(&module, port, unknown) else {
                     continue;
                 };
+                profile.wiring = wiring::gigabyte::detect(profile.name);
                 (base, Monitor::Ite(profile))
             }
         };

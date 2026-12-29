@@ -1,6 +1,6 @@
 {
   "name": "CPU sensor register layouts",
-  "version": "869b7e825723+63ffcf07f1eb+cd60f10f3290+def79d66d543+44438e1ba2bd+ffd12bf1ec5e",
+  "version": "869b7e825723+63ffcf07f1eb+cd60f10f3290+def79d66d543+44438e1ba2bd+ffd12bf1ec5e+ba9a4df0d5c0",
   "license": "GPL-3.0-only AND LGPL-3.0-only AND MPL-2.0 AND MIT",
   "url": "https://github.com/irusanov/ZenStates-Core",
   "copyright": "Register layout data adapted from ZenStates-Core, SMUDebugTool, LibreHardwareMonitor, GNR-SMU, RyzenAdj and TuxTimings contributors.",
@@ -15,6 +15,11 @@
     "https://github.com/Kyworn/gnr-smu/blob/def79d66d5431dfc4b6fc773f0b99fb99c8e378d/docs/architectures/granite_ridge/9950X3D.md",
     "https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/cd60f10f3290ff9b706e0f489b27ba9a50c1f9fa/LibreHardwareMonitorLib/Hardware/Motherboard/SuperIOHardware.cs",
     "https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/cd60f10f3290ff9b706e0f489b27ba9a50c1f9fa/LibreHardwareMonitorLib/Hardware/Motherboard/Lpc/Nct677X.cs",
+    "https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/ba9a4df0d5c0395bc993509d8bfc8520e393c3e2/LibreHardwareMonitorLib/Hardware/Motherboard/Identification.cs",
+    "https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/ba9a4df0d5c0395bc993509d8bfc8520e393c3e2/LibreHardwareMonitorLib/Hardware/Motherboard/SuperIOHardware.cs",
+    "https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/ba9a4df0d5c0395bc993509d8bfc8520e393c3e2/LibreHardwareMonitorLib/Hardware/Motherboard/Lpc/IT87XX.cs",
+    "https://github.com/Ray-lea/Argus/issues/1128",
+    "https://github.com/Ray-lea/Argus/issues/1145",
     "https://github.com/FlyGoat/RyzenAdj/blob/44438e1ba2bd5882b7ce68b6d2cfae9599fcf2b8/lib/api.c",
     "https://github.com/Death4two/TuxTimings/blob/ffd12bf1ec5e9c2fbd31bde5a0208b9b4a9fd816/Linux/src/pm_table.c",
     "https://github.com/Ray-lea/Argus/issues/1023",
@@ -34,6 +39,7 @@
   "dragonRange": "Family 19h model 61h only. The 7745HX frames (#1023) and 7945HX dump (ZenTimings #57) agree on the 0xBC SVI3 block and 0x11C/12C/13C clock fields. The 0x540108 entry in ZenStates-Core is one word early. The 0x540208 header is also documented by RyzenAdj and corroborated by zensmu #44. Mobile samples (#1023, #1033, #1077, #1086) place power at word 298, temperature two arrays later and C0/C1/C6 five to seven arrays later, with 8 or 16 slots. The 8940HX fixtures are the final frames of the low and high load samples in #1033. The 8840HX has disabled slots 2, 3, 10 and 12 with nonzero temperature.",
   "notes": "Exact table versions and bounded named fields only. GNR-SMU 0x620205/0x620105 mappings override the earlier unverified ZenStates candidates, and Raphael single-CCD 0x540104 adds corroborated SVI3, clock, limit and 8-lane per-core fields. Their package fields require the family/model; per-core blocks also require a verified lane for every core (CoreId on full CCDs, the ZenStates-Core topology fuses on partial CCDs). APU and Raphael Tctl limits follow RyzenAdj write-back-verified table versions only (Strix Point untested limits and unverified desktop constant pools remain excluded). EDC-live, FIT-as-frequency, ambiguous SVI3/VRM and L3 candidates are excluded. NCT6799D X670E-A board rails and temperature source routing follow the pinned motherboard profile; known-wrong Vcore/termination labels and unknown fan connector names are excluded. Granite Ridge d[83] is a SoC voltage setpoint, and unconfirmed d[18] is not exposed as a VID limit. amd-smu-candidates.json lists versions whose table size is known but whose offsets have no confirmed readings: the size bounds a sample taken for a hardware support report, the offsets are decoded only into that report, and neither reaches the normal readings. In both files, sizes that differ between ZenStates-Core, RyzenAdj and ryzen_smu use the smallest, except 0x1E0004: its size (0x608 and a second table of 0xA4), UCLK and MCLK follow LibreHardwareMonitor. Versions whose upstream size is a placeholder (0x4C0001, 0x650008) are left out, and so is the engineering-sample table 0x000400, which only ryzen_smu lists.",
   "sha256": {
+    "gigabyte-ite.json": "ca663906feafb25c97456cf6e1e65d924c9ff189296d726b40a8bf3958d52033",
     "amd-smu.json": "1bb3f1197bafb632186827c05b838220619d882855015f5026495e91e68b4bca",
     "amd-smu-candidates.json": "9214c634ec92de0a119bbd57fc3189bc4aa7d4483375ecfbcdda3f890c72dbf0",
     "fixtures/smu-540108-first.bin": "6010c15fc1bd46d12e7e89cd2436533c2fc8cbb1c39774fcfb6087b5bcad029e",

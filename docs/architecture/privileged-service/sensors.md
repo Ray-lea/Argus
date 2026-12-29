@@ -165,7 +165,11 @@ IT8613E 的转速输入从第 2 路开始。按 [Linux it87 的引脚选择规�
 
 风扇按硬件通道编号输出。服务按位记录曾经转动的通道，保留停转后的零值。读取失败时该帧缺测，空缺通道不影响后续编号。
 
-`board/wiring.rs` 按芯片 ID、主板厂商和型号选择接线。匹配后才读取主板电压和温度。电压使用对应分压，温度先核对多路复用源，再读取固定备用寄存器。电池监测沿用固件当前的启用状态。
+`board/wiring.rs` 按芯片 ID、主板厂商和型号选择接线。匹配后才读取主板电压和温度。ROG STRIX X670E-A 的电压使用对应分压，温度先核对多路复用源，再读取固定备用寄存器。电池监测沿用固件当前的启用状态。
+
+技嘉主板按 [LibreHardwareMonitor 的接线](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/ba9a4df0d5c0395bc993509d8bfc8520e393c3e2/LibreHardwareMonitorLib/Hardware/Motherboard/SuperIOHardware.cs#L1662-L6550)读取 VIN1、VIN2、VIN3 和 VIN7，分别对应 +3.3 V、+12 V、+5 V 与待机电压。每步为 12 mV，分压系数依次为板型指定值、6、2.5 和 2。IT8689E 和 IT8696E 另取[第 2 组的电压低位](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/ba9a4df0d5c0395bc993509d8bfc8520e393c3e2/LibreHardwareMonitorLib/Hardware/Motherboard/Lpc/IT87XX.cs#L458-L470)，从 `2Dh` 补齐前三项的低两位，每步为 3 mV。该字节读取失败时保留待机电压、温度与转速。
+
+主板温度取第 0 组的 `29h`，供电与芯片组温度按板型取 `2Ah`、`2Dh` 或 `2Eh`。后两路按 [Linux it87 的输入选择位](https://github.com/torvalds/linux/blob/ec4bfec84a86f7dc056c3d44d7bf27e394e2c2d7/drivers/hwmon/it87.c#L3820-L3837)核对 `77h`，排除用作电压输入的通道。Intel 芯片组直接读数有效时覆盖主板提供的同一项。接线表的来源与复核方法见[核对技嘉主板接线](../../development/hardware-support.md#核对技嘉主板接线)。
 
 ## 原始表采样
 

@@ -1,6 +1,6 @@
 //! ITE environment controllers. Register pairs and enable bits follow
 //! Linux it87 and LibreHardwareMonitor's IT87XX.
-use super::{MonitorIo, Readings, config::ConfigIo};
+use super::{MonitorIo, Readings, config::ConfigIo, wiring::gigabyte};
 
 const BANK: u8 = 0x06;
 const BANK_MASK: u8 = 0x60;
@@ -18,6 +18,7 @@ const FANS: [(u8, u8, u8); 6] = [
 
 pub(super) struct Profile {
     pub name: &'static str,
+    pub wiring: Option<gigabyte::Wiring>,
     registers: &'static [(u8, u8, u8)],
     inputs: Inputs,
     banked: bool,
@@ -58,6 +59,7 @@ pub(super) fn profile(id: u16) -> Option<Profile> {
     };
     Some(Profile {
         name,
+        wiring: None,
         registers: &FANS[..count],
         inputs,
         banked,
@@ -112,18 +114,21 @@ impl Profile {
         // These chips can resume in another bank. Preserve unrelated bits
         // and restore the previous bank even on a failed counter read.
         let saved = io.read(BANK).filter(|&v| v != 0xff)?;
-        if saved & BANK_MASK == 0 {
-            return self.read_fans(io);
-        }
-        let result = if io.select_bank(BANK, saved & !BANK_MASK) {
-            self.read_fans(io)
-        } else {
-            None
-        };
-        if !io.select_bank(BANK, saved) {
-            return None;
-        }
-        result
+        let zero = saved & !BANK_MASK;
+        in_bank(io, saved, zero, || {
+            let mut result = self.read_fans(io)?;
+            if let Some(wiring) = &self.wiring {
+                // Bank 2 holds the two low bits of VIN1..3 in a single byte.
+                // Failure of that byte leaves only the affected rails missing.
+                let low = if matches!(self.name, "IT8689E" | "IT8696E") {
+                    in_bank(io, zero, zero | (2 << 5), || Some(io.read(0x2d)))?
+                } else {
+                    Some(0)
+                };
+                result.metrics = wiring.metrics(|reg| io.read(reg), low);
+            }
+            Some(result)
+        })
     }
 
     fn read_fans(&self, io: &impl MonitorIo) -> Option<Readings> {
@@ -154,6 +159,26 @@ impl Profile {
         }
         Some(result)
     }
+}
+
+fn in_bank<T>(
+    io: &impl MonitorIo,
+    saved: u8,
+    selected: u8,
+    read: impl FnOnce() -> Option<T>,
+) -> Option<T> {
+    if saved == selected {
+        return read();
+    }
+    let result = if io.select_bank(BANK, selected) {
+        read()
+    } else {
+        None
+    };
+    if !io.select_bank(BANK, saved) {
+        return None;
+    }
+    result
 }
 
 /// A 16-bit ITE fan count: all ones for a stopped fan, and counts this low
@@ -252,6 +277,61 @@ mod tests {
                 );
             }
             assert!(io.writes.borrow().is_empty());
+        }
+    }
+
+    #[test]
+    fn voltage_bits_use_bank_two_only_on_matched_ten_bit_boards() {
+        use argus_core::hardware::BoardMetricKind as Kind;
+        for (id, model, low) in [
+            (0x8686, "B450M S2H", Some(0)),
+            (0x8689, "B760M D DDR4", Some(0xe4)),
+            (0x8696, "X870 AORUS ELITE WIFI7", None),
+        ] {
+            let mut chip = profile(id).unwrap();
+            chip.pins = 1;
+            chip.wiring = gigabyte::lookup(chip.name, "Gigabyte Technology Co., Ltd.", model);
+            let io = BankedIo::new(BANK, 0xa3, |reg| match reg {
+                0x58 => Some(0x90),
+                0x13 => Some(0x10),
+                0x0c => Some(0),
+                0x0d => Some(0xa3),
+                0x18 => Some(2),
+                0x0e..=0x0f | 0x19..=0x1a => Some(0xff),
+                0x22d if id != 0x8686 => low,
+                0x21..=0x23 if low.is_some() => Some(165),
+                0x27 => Some(137),
+                0x77 => Some(0),
+                0x29 | 0x2a => Some(35),
+                _ => panic!("unexpected register {reg:#x}"),
+            });
+            let readings = chip.read(&io).unwrap();
+            assert_eq!(io.bank.get(), 0xa3);
+            assert_eq!(readings.fans[0], Some(1000.));
+            let value = |kind| {
+                readings
+                    .metrics
+                    .iter()
+                    .find(|m| m.kind == kind)
+                    .map(|m| m.value)
+            };
+            assert_eq!(value(Kind::MotherboardCelsius), Some(35.));
+            assert!((value(Kind::Standby3v3Volts).unwrap() - 3.288).abs() < 0.00001);
+            if id == 0x8686 {
+                assert_eq!(&*io.writes.borrow(), &[0x83, 0xa3]);
+                assert!((value(Kind::Plus12Volts).unwrap() - 11.88).abs() < 0.00001);
+            } else {
+                assert_eq!(&*io.writes.borrow(), &[0x83, 0xc3, 0x83, 0xa3]);
+                if low.is_some() {
+                    assert!((value(Kind::Plus12Volts).unwrap() - 11.916).abs() < 0.00001);
+                    assert!((value(Kind::Plus5Volts).unwrap() - 4.9725).abs() < 0.00001);
+                    assert!((value(Kind::Plus3v3Volts).unwrap() - 1.983 * 1.649).abs() < 0.00001);
+                } else {
+                    assert!(value(Kind::Plus12Volts).is_none());
+                    assert!(value(Kind::Plus5Volts).is_none());
+                    assert!(value(Kind::Plus3v3Volts).is_none());
+                }
+            }
         }
     }
 

@@ -97,7 +97,9 @@ Zen 4／Zen 5 的供电电压取自 SVI3 遥测字段。存在禁用核心的型
 
 NCT668x 系列按固件启用的通道读取。已识别的固件来自微星、华擎、Intel、AMD 和神达。
 
-主板的电压与温度按型号适配，目前仅支持 ASUS ROG STRIX X670E-A GAMING WIFI。Intel 平台另显示芯片组温度。读数的含义见[主板传感器](../hardware-data.md#主板传感器)。
+主板的电压与温度按型号适配，支持 ASUS ROG STRIX X670E-A GAMING WIFI 和部分技嘉主板。技嘉主板包括 B450M S2H、B550M AORUS ELITE、B650 EAGLE AX、X870 AORUS ELITE WIFI7、B760M D DDR4 和 Z790 GAMING X AX 等。可在[技嘉主板清单](../../../crates/argus-service/vendor/cpu-layouts/gigabyte-ite.json)中搜索完整型号，同组的 `chip` 须与主板监测芯片一致。
+
+Intel 平台另支持直接读取芯片组温度。读数的含义见[主板传感器](../hardware-data.md#主板传感器)。
 
 笔记本的风扇由嵌入式控制器管理，不在适配范围内。
 
