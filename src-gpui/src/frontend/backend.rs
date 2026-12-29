@@ -1904,8 +1904,8 @@ impl Desktop {
                     FrontendAction::Select(key.clone())
                 };
                 self.act(action, window, cx);
-                // As little as shows the row, as the table's own keys scroll;
-                // a page or an end away it glides there.
+                // As little as shows the row; a page or an end away it glides
+                // there.
                 self.bring_into_view(key, ScrollStrategy::Nearest, glide, cx);
             }
             cx.stop_propagation();
