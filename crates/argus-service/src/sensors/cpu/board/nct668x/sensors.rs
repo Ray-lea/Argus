@@ -76,7 +76,7 @@ impl Wiring {
             {
                 return None;
             }
-            if g.asrock.as_ref().is_some_and(|map| !map.valid())
+            if g.asrock.as_ref().is_some_and(|map| !map.valid(g.profile))
                 || (g.profile == Self::Asrock && g.asrock.is_none())
             {
                 return None;
@@ -99,7 +99,7 @@ impl Wiring {
 
 impl Assignment {
     pub(super) fn use_fixed(&self) -> bool {
-        self.asrock.is_some()
+        self.asrock.as_ref().is_some_and(asrock::Inputs::uses_vcc)
     }
 
     pub(super) fn read(&self, io: &impl MonitorIo, result: &mut Readings) {
@@ -110,7 +110,7 @@ impl Assignment {
         };
         // B850I also has an earlier layout with VCC in slot 24.
         if let Some(map) = &self.asrock
-            && (self.profile == Wiring::Asrock || sensor.source(24) != Some(0x60))
+            && (self.profile != Wiring::B850iLightning || sensor.source(24) != Some(0x60))
         {
             map.read(&mut sensor);
             return;

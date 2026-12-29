@@ -19,9 +19,11 @@ enum Target {
 impl Target {
     fn for_pair(pair: Pair, first: &str) -> Option<Self> {
         match (pair, first) {
-            (Pair::X870Taichi, "NCT6796DS") | (Pair::Z790Taichi, "NCT5585D") => Some(Self::Nct6686),
-            (Pair::X870Nova, "NCT6796DS") | (Pair::Z790Taichi, "NCT6686D") => Some(Self::Nct5585),
-            (Pair::X870Taichi, "NCT6686D") | (Pair::X870Nova, "NCT5585D") => Some(Self::Nct6796Ds),
+            (Pair::AmdTaichi, "NCT6796DS") | (Pair::Z790Taichi, "NCT5585D") => Some(Self::Nct6686),
+            (Pair::X870Nova, "NCT6796DS")
+            | (Pair::Z790Taichi, "NCT6686D")
+            | (Pair::Z790Nova, "NCT6796DE") => Some(Self::Nct5585),
+            (Pair::AmdTaichi, "NCT6686D") | (Pair::X870Nova, "NCT5585D") => Some(Self::Nct6796Ds),
             _ => None,
         }
     }
@@ -63,7 +65,7 @@ pub(in super::super) fn detect_companion(first: &Chip) -> Result<Option<Chip>, P
         Monitor::Nct668x(chip) if chip.has_wiring() => chip.name,
         _ => return Ok(None),
     };
-    if !matches!(name, "NCT6796DS" | "NCT5585D" | "NCT6686D") {
+    if !matches!(name, "NCT6796DS" | "NCT6796DE" | "NCT5585D" | "NCT6686D") {
         return Ok(None);
     }
     let Some((vendor, product)) = wiring::identity() else {
@@ -100,7 +102,7 @@ pub(in super::super) fn detect_companion(first: &Chip) -> Result<Option<Chip>, P
         let Some(mut profile) = nct67xx::profile(id) else {
             return Ok(None);
         };
-        wiring::apply(&mut profile, &vendor, &product);
+        wiring::apply(&mut profile, PORT, &vendor, &product);
         if profile.wiring.is_none() {
             return Ok(None);
         }

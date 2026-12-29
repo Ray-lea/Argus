@@ -1,3 +1,4 @@
+mod dual;
 mod inputs;
 mod reports;
 use super::*;
@@ -17,8 +18,12 @@ fn expect(values: &[BoardMetric], kind: Kind, expected: f32) {
 }
 
 fn profile(id: u16, vendor: &str, product: &str) -> nct67xx::Profile {
+    profile_at(id, 0x2e, vendor, product)
+}
+
+fn profile_at(id: u16, port: u16, vendor: &str, product: &str) -> nct67xx::Profile {
     let mut chip = nct67xx::profile(id).unwrap();
-    wiring::apply(&mut chip, vendor, product);
+    wiring::apply(&mut chip, port, vendor, product);
     chip
 }
 
@@ -35,7 +40,7 @@ fn all_banked_profiles_resolve_through_the_actual_id_and_have_unique_inputs() {
             "NCT6793D" => 0xd121,
             "NCT6795D" => 0xd352,
             "NCT6796D" => 0xd423,
-            "NCT5585D" | "NCT6796DR" => 0xd42a,
+            "NCT5585D" | "NCT6796DR" | "NCT6796DE" => 0xd42a,
             "NCT6797D" => 0xd451,
             "NCT6798D" => 0xd42b,
             "NCT6799D" | "NCT6796DS" => 0xd802,
@@ -62,14 +67,15 @@ fn all_banked_profiles_resolve_through_the_actual_id_and_have_unique_inputs() {
             Vendor::Asrock => "ASRock",
             Vendor::Msi => "Micro-Star International Co., Ltd.",
         };
+        let port = if row.chip == "NCT5585D" { 0x4e } else { 0x2e };
         for name in row.models {
             assert!(!name.is_empty() && name.trim() == name);
             assert!(
-                keys.insert((vendor, id, name.to_ascii_uppercase())),
+                keys.insert((vendor, id, port, name.to_ascii_uppercase())),
                 "{name}"
             );
             counts[row.vendor as usize] += 1;
-            let chip = profile(id, vendor, name);
+            let chip = profile_at(id, port, vendor, name);
             assert_eq!(chip.name, row.chip);
             let model = chip.wiring.unwrap();
             assert_eq!(model.headers, row.headers);
@@ -83,7 +89,11 @@ fn all_banked_profiles_resolve_through_the_actual_id_and_have_unique_inputs() {
                 0x490..=0x495 | 0x401 => Some(40),
                 _ => None,
             });
-            assert!(!readings.is_empty(), "{name}");
+            if row.chip == "NCT5585D" && name == "Z790 Nova WiFi" {
+                assert!(readings.is_empty() && row.headers.len() == 2);
+            } else {
+                assert!(!readings.is_empty(), "{name}");
+            }
             let mut kinds = HashSet::new();
             for metric in readings {
                 assert!(kinds.insert(metric.kind.as_str()), "{name}");
@@ -93,7 +103,7 @@ fn all_banked_profiles_resolve_through_the_actual_id_and_have_unique_inputs() {
             }
         }
     }
-    assert_eq!(counts, [73, 34, 9]);
+    assert_eq!(counts, [73, 40, 9]);
 }
 
 #[test]

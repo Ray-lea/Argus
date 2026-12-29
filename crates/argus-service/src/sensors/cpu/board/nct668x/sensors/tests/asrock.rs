@@ -156,12 +156,48 @@ fn intel_rails_require_the_expected_vcc_and_external_input_type() {
 #[test]
 fn asrock_slots_are_bounded_and_never_shared() {
     for json in [
+        r#"{"v5":5,"v12":6}"#,
         r#"{"vcc":11,"vcore":11}"#,
         r#"{"vcc":11,"v5":32}"#,
         r#"{"vcc":11,"vrm":2,"probes":[2]}"#,
         r#"{"vcc":11,"probes":[6,7,8,9]}"#,
     ] {
         let map: super::super::asrock::Inputs = serde_json::from_str(json).unwrap();
-        assert!(!map.valid());
+        assert!(!map.valid(Wiring::Asrock));
     }
+}
+
+#[test]
+fn taichi_ec_reads_only_its_side_of_the_board() {
+    let mut io = steel_legend();
+    io.customer = 0x1631;
+    for name in ["X670E Taichi", "B650E Taichi", "B650E Taichi Lite"] {
+        io.reads.borrow_mut().clear();
+        let frame = io.probe(0xd441, "ASRock", name).read(&io).unwrap();
+        assert_eq!(
+            frame.headers[0..3],
+            [Some("CHA_FAN4"), Some("CHA_FAN5"), Some("CHA_FAN6")]
+        );
+        assert_eq!(frame.headers[3].is_some(), !name.ends_with("Lite"));
+        assert_eq!(frame.metrics.len(), 1);
+        assert_eq!(value(&frame.metrics, Kind::VrmCelsius), Some(33.5));
+        assert!(!io.reads.borrow().contains(&0x10a));
+    }
+    io.customer = 0x1621;
+    for name in ["Z790 Taichi", "Z790 Taichi Lite"] {
+        let frame = io.probe(0xd441, "ASRock", name).read(&io).unwrap();
+        // Equal resistors and divisor 2000 give a net 16 mV per step.
+        assert_eq!(value(&frame.metrics, Kind::VcoreVolts), Some(0.944));
+        assert_eq!(value(&frame.metrics, Kind::Plus5Volts), Some(4.8192));
+        assert_eq!(value(&frame.metrics, Kind::Plus12Volts), Some(11.904));
+        assert_eq!(value(&frame.metrics, Kind::Plus3v3Volts), None);
+        assert_eq!(frame.headers[5].is_some(), !name.ends_with("Lite"));
+    }
+    let frame = io
+        .probe(0xd441, "ASRock", "X870E Taichi")
+        .read(&io)
+        .unwrap();
+    assert_eq!(value(&frame.metrics, Kind::DramVolts), Some(1.12));
+    assert_eq!(value(&frame.metrics, Kind::VcoreVolts), None);
+    assert_eq!(value(&frame.metrics, Kind::Plus5Volts), None);
 }

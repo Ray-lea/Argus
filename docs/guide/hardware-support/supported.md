@@ -93,8 +93,8 @@ Zen 4／Zen 5 的供电电压取自 SVI3 遥测字段。存在禁用核心的型
 | Nuvoton | 最多 5 | NCT6776F |
 | Nuvoton | 5 | NCT6779D |
 | Nuvoton | 6 | NCT6791D、NCT6792D、NCT6792DA、NCT6793D、NCT6795D、NCT6796D |
-| Nuvoton | 7 | NCT6701D、NCT6796DR、NCT6796D-S、NCT6797D、NCT6798D、NCT6799D |
-| Nuvoton | 按接线读取 1 或 3 路 | NCT5585D，限下列华擎双芯片主板 |
+| Nuvoton | 7 | NCT6701D、NCT6796DR、NCT6796D-E、NCT6796D-S、NCT6797D、NCT6798D、NCT6799D |
+| Nuvoton | 按接线读取 1 至 3 路 | NCT5585D，限下列华擎双芯片主板 |
 | Nuvoton | 最多 16 | NCT6683D、NCT6686D、NCT6687D、NCT6687D-R，限已识别的固件 |
 | Nuvoton | 另有 1 路独立计数 | 微星 MEG Z790 GODLIKE MAX 的 NCT6687D，读取 SYS_FAN7 |
 | ITE | 2 | IT8638E |
@@ -112,9 +112,11 @@ NCT668x 系列按固件启用的通道读取。已识别的固件来自微星、
 
 | 主板 | 监测芯片 | 分别接在两颗芯片上的风扇示例 |
 | --- | --- | --- |
+| B650E Taichi、B650E Taichi Lite、X670E Taichi | NCT6796D-S、NCT6686D | CPU 风扇、机箱风扇 4、5、6 |
 | X870E Taichi、X870E Taichi Lite | NCT6796D-S、NCT6686D | CPU 风扇、水泵和机箱风扇 3、4 |
 | X870E Nova WiFi | NCT6796D-S、NCT5585D | CPU 风扇、供电风扇 |
-| Z790 Taichi、Z790 Taichi Carrara | NCT6686D、NCT5585D | CPU 风扇、机箱风扇 3、5、6 |
+| Z790 Taichi、Z790 Taichi Carrara、Z790 Taichi Lite | NCT6686D、NCT5585D | CPU 风扇、机箱风扇 3、5、6 |
+| Z790 Nova WiFi | NCT6796D-E、NCT5585D | CPU 风扇、供电风扇和 MOS 风扇 |
 
 ### 主板电压与温度
 

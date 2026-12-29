@@ -70,7 +70,7 @@ impl Layout {
                     Some("CPU_FAN2"),
                     Some("CHA_FAN2"),
                     Some("CHA_FAN1"),
-                    Some("MOS_FAN1"),
+                    (product != "Z790 TAICHI LITE").then_some("MOS_FAN1"),
                 ]);
             }
             Wiring::B850iLightning => {

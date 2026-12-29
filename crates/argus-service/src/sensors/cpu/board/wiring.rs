@@ -53,9 +53,9 @@ impl Vendor {
     }
 }
 
-pub(super) fn detect(profile: &mut super::nct67xx::Profile) {
+pub(super) fn detect(profile: &mut super::nct67xx::Profile, port: u16) {
     if let Some((vendor, product)) = identity() {
-        apply(profile, &vendor, &product);
+        apply(profile, port, &vendor, &product);
     }
 }
 
@@ -63,9 +63,10 @@ pub(super) fn detect(profile: &mut super::nct67xx::Profile) {
 /// The same silicon IDs also occur on unrelated single-controller boards.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Pair {
-    X870Taichi,
+    AmdTaichi,
     X870Nova,
     Z790Taichi,
+    Z790Nova,
 }
 
 impl Pair {
@@ -74,15 +75,17 @@ impl Pair {
             return None;
         }
         match product.trim().to_ascii_uppercase().as_str() {
-            "X870E TAICHI" | "X870E TAICHI LITE" => Some(Self::X870Taichi),
+            "B650E TAICHI" | "B650E TAICHI LITE" | "X670E TAICHI" | "X870E TAICHI"
+            | "X870E TAICHI LITE" => Some(Self::AmdTaichi),
             "X870E NOVA WIFI" => Some(Self::X870Nova),
-            "Z790 TAICHI" | "Z790 TAICHI CARRARA" => Some(Self::Z790Taichi),
+            "Z790 TAICHI" | "Z790 TAICHI CARRARA" | "Z790 TAICHI LITE" => Some(Self::Z790Taichi),
+            "Z790 NOVA WIFI" => Some(Self::Z790Nova),
             _ => None,
         }
     }
 }
 
-pub(super) fn apply(profile: &mut super::nct67xx::Profile, vendor: &str, product: &str) {
+pub(super) fn apply(profile: &mut super::nct67xx::Profile, port: u16, vendor: &str, product: &str) {
     let pair = Pair::lookup(vendor, product);
     let Some(vendor) = Vendor::from_smbios(vendor) else {
         return;
@@ -91,7 +94,7 @@ pub(super) fn apply(profile: &mut super::nct67xx::Profile, vendor: &str, product
     // Check the SIO part numbers in each ASRock manual's block diagram.
     if vendor == Vendor::Asrock {
         if profile.name == "NCT6799D"
-            && (matches!(pair, Some(Pair::X870Taichi | Pair::X870Nova))
+            && (matches!(pair, Some(Pair::AmdTaichi | Pair::X870Nova))
                 || product.eq_ignore_ascii_case("B650M-HDV/M.2"))
         {
             profile.name = "NCT6796DS";
@@ -99,6 +102,10 @@ pub(super) fn apply(profile: &mut super::nct67xx::Profile, vendor: &str, product
             match pair {
                 Some(Pair::X870Nova) => profile.as_nct5585(1 << 1),
                 Some(Pair::Z790Taichi) => profile.as_nct5585(1 | 1 << 1 | 1 << 6),
+                // LHM #1278: both chips have the same ID. The ASRock
+                // configuration puts VRM and MOS on port 0x4e only.
+                Some(Pair::Z790Nova) if port == 0x2e => profile.name = "NCT6796DE",
+                Some(Pair::Z790Nova) if port == 0x4e => profile.as_nct5585(0b11),
                 _ => {}
             }
         }

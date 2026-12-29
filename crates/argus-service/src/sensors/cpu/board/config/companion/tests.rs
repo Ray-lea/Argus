@@ -81,10 +81,14 @@ impl ConfigIo for Slot {
 #[test]
 fn pair_requires_the_exact_board_and_matching_first_chip() {
     for (name, a, b, other) in [
+        ("B650E Taichi", "NCT6796DS", "NCT6686D", "NCT5585D"),
+        ("B650E Taichi Lite", "NCT6796DS", "NCT6686D", "NCT5585D"),
+        ("X670E Taichi", "NCT6796DS", "NCT6686D", "NCT5585D"),
         ("X870E Taichi", "NCT6796DS", "NCT6686D", "NCT5585D"),
         ("X870E Taichi Lite", "NCT6796DS", "NCT6686D", "NCT5585D"),
         ("X870E Nova WiFi", "NCT6796DS", "NCT5585D", "NCT6686D"),
         ("Z790 Taichi", "NCT6686D", "NCT5585D", "NCT6796DS"),
+        ("Z790 Taichi Lite", "NCT6686D", "NCT5585D", "NCT6796DS"),
         ("Z790 Taichi Carrara", "NCT6686D", "NCT5585D", "NCT6796DS"),
     ] {
         let pair = Pair::lookup("ASRock Inc.", name).unwrap();
@@ -112,6 +116,20 @@ fn pair_requires_the_exact_board_and_matching_first_chip() {
         }
     }
     assert!(Pair::lookup("ASRock", "B650M-HDV/M.2").is_none());
+}
+
+#[test]
+fn nova_same_id_requires_the_correct_primary_part_and_distinct_base() {
+    let pair = Pair::lookup("ASRock", "Z790 Nova WiFi").unwrap();
+    assert!(Target::for_pair(pair, "NCT5585D").is_none());
+    assert!(Target::for_pair(pair, "NCT6796DR").is_none());
+    let wanted = Target::for_pair(pair, "NCT6796DE").unwrap();
+    assert_eq!(
+        session(&Slot::new(0xd42a), 0x290, wanted),
+        Some((0xd42a, 0xa20))
+    );
+    assert_eq!(session(&Slot::new(0xd42a), 0xa20, wanted), None);
+    assert_eq!(session(&Slot::new(0xd42b), 0x290, wanted), None);
 }
 
 #[test]

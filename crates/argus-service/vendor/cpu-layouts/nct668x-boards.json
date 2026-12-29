@@ -582,19 +582,30 @@
   },
   {
     "profile": "z790Taichi",
-    "source": "LHM:428",
+    "source": "LHM:428;ASRock:Z790TAICHI,Z790TAICHILITE",
     "models": [
       "Z790 Taichi",
-      "Z790 Taichi Carrara"
-    ]
+      "Z790 Taichi Lite"
+    ],
+    "asrock": {
+      "v5": 5,
+      "v12": 6,
+      "vcore": 4,
+      "board": 1,
+      "vrm": 2
+    }
   },
   {
     "profile": "x870Taichi",
-    "source": "LHM:447",
+    "source": "LHM:447;ASRock:X870ETAICHI,X870ETAICHILITE",
     "models": [
       "X870E Taichi",
       "X870E Taichi Lite"
-    ]
+    ],
+    "asrock": {
+      "dram": 9,
+      "vrm": 2
+    }
   },
   {
     "profile": "b850iLightning",
@@ -747,5 +758,24 @@
     "asrock": {"vcc": 24, "v5": 17, "v12": 18, "vcore": 16, "board": 0},
     "connectors": [null, "CPU_FAN1", "CHA_FAN1", null, "CPU_FAN2", null, "MOS_FAN1"],
     "models": ["Z790 PG-ITX/TB4"]
+  },
+  {
+    "profile": "asrock",
+    "source": "ASRock:B650ETAICHI,X670ETAICHI",
+    "asrock": {"vrm": 2},
+    "connectors": ["CHA_FAN4", "CHA_FAN5", "CHA_FAN6", "MOS_FAN1"],
+    "models": ["B650E Taichi", "X670E Taichi"]
+  },
+  {
+    "profile": "asrock",
+    "source": "ASRock:B650ETAICHILITE",
+    "asrock": {"vrm": 2},
+    "connectors": ["CHA_FAN4", "CHA_FAN5", "CHA_FAN6"],
+    "models": ["B650E Taichi Lite"]
+  },
+  {
+    "profile": "z790Taichi",
+    "source": "LHM:428",
+    "models": ["Z790 Taichi Carrara"]
   }
 ]

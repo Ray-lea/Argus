@@ -290,7 +290,7 @@ fn nuvoton_session(io: &dyn ConfigIo, port: u16, unknown: &mut Option<u16>) -> N
     match banked {
         Some(mut profile) => {
             // Query the board identity only after leaving configuration mode.
-            wiring::detect(&mut profile);
+            wiring::detect(&mut profile, port);
             Nuvoton::Banked(base, profile)
         }
         None => Nuvoton::Ec(base, id),

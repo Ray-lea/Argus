@@ -11,11 +11,11 @@
   {
     "vendor": "ASRock",
     "chip": "NCT5585D",
-    "models": ["Z790 Taichi", "Z790 Taichi Carrara"],
+    "models": ["Z790 Taichi", "Z790 Taichi Carrara", "Z790 Taichi Lite"],
     "rails": {"v33": true},
     "temperatures": {},
     "headers": ["CHA_FAN5", "CHA_FAN6", null, null, null, null, "CHA_FAN3"],
-    "source": "LHM:8806"
+    "source": "LHM:8806;ASRock:Z790TAICHILITE"
   },
   {
     "vendor": "ASRock",
@@ -184,6 +184,33 @@
     "temperatures": {"board": "SYSTIN", "probe1": "AUXTIN2", "probe2": "AUXTIN3", "probe3": "AUXTIN5"},
     "headers": ["CHA_FAN1", "CPU_FAN1", "CPU_FAN2", "AIO_PUMP", "CHA_FAN2"],
     "source": "LHM:8930"
+  },
+  {
+    "vendor": "ASRock",
+    "chip": "NCT6796DS",
+    "models": ["B650E Taichi", "B650E Taichi Lite", "X670E Taichi"],
+    "rails": {"v5": [4, 3], "v12": [1, 6.6], "v33": true, "standby": true, "battery": true, "vcore": [0, 0, 1], "soc": [10, 1, 1], "dram": [14, 0, 1]},
+    "temperatures": {"board": "SYSTIN"},
+    "headers": ["CHA_FAN3", "CPU_FAN1", "CPU_FAN2", "CHA_FAN1", "CHA_FAN2"],
+    "source": "ASRock:B650ETAICHI,B650ETAICHILITE,X670ETAICHI"
+  },
+  {
+    "vendor": "ASRock",
+    "chip": "NCT6796DE",
+    "models": ["Z790 Nova WiFi"],
+    "rails": {"v5": [1, 3], "v33": true, "standby": true, "battery": true, "vcore": [0, 0, 1]},
+    "temperatures": {"board": "SYSTIN", "probe1": "AUXTIN0", "probe2": "AUXTIN1", "probe3": "AUXTIN2"},
+    "headers": ["CHA_FAN3", "CPU_FAN1", "CPU_FAN2", "CHA_FAN1", "CHA_FAN2", "CHA_FAN4", "CHA_FAN5"],
+    "source": "LHM:8822;ASRock:Z790NOVAWIFI"
+  },
+  {
+    "vendor": "ASRock",
+    "chip": "NCT5585D",
+    "models": ["Z790 Nova WiFi"],
+    "rails": {},
+    "temperatures": {},
+    "headers": ["VRM_FAN", "MOS_FAN"],
+    "source": "LHM:8822;ASRock:Z790NOVAWIFI"
   },
   {
     "vendor": "ASUS",

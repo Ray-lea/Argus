@@ -1,12 +1,12 @@
 //! ASRock NCT6686D. Slots are the offsets from the firmware's monitor
 //! table divided by two. The dividers apply to external VINs only.
-use super::{BoardMetric, Kind, MonitorIo, Sensor, byte, rail_voltage};
+use super::{BoardMetric, Kind, MonitorIo, Sensor, Wiring, byte, rail_voltage};
 use serde::Deserialize;
 
 #[derive(Debug, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Inputs {
-    vcc: u8,
+    vcc: Option<u8>,
     v5: Option<u8>,
     v12: Option<u8>,
     vcore: Option<u8>,
@@ -19,19 +19,21 @@ pub(super) struct Inputs {
 }
 
 impl Inputs {
-    pub(super) fn valid(&self) -> bool {
+    pub(super) fn uses_vcc(&self) -> bool {
+        self.vcc.is_some()
+    }
+
+    pub(super) fn valid(&self, profile: Wiring) -> bool {
         let slots = [
-            Some(self.vcc),
-            self.v5,
-            self.v12,
-            self.vcore,
-            self.soc,
-            self.dram,
-            self.board,
-            self.vrm,
+            self.vcc, self.v5, self.v12, self.vcore, self.soc, self.dram, self.board, self.vrm,
         ];
         let mut used = 0u32;
-        if self.probes.len() > 3 {
+        // VCC on a second chip cannot identify the EC's own layout. Only
+        // the two verified Taichi configurations have split voltage maps.
+        let split = matches!(profile, Wiring::Z790Taichi | Wiring::X870Taichi);
+        if self.probes.len() > 3
+            || (!split && self.vcc.is_none() && slots[1..6].iter().any(Option::is_some))
+        {
             return false;
         }
         for slot in slots
@@ -50,7 +52,10 @@ impl Inputs {
     pub(super) fn read(&self, sensor: &mut Sensor<'_, impl MonitorIo>) {
         // A different placement of VCC identifies a different voltage map.
         // Board temperature and fan inputs are independent of this check.
-        if sensor.source(self.vcc.into()) == Some(0x60) {
+        if self
+            .vcc
+            .is_none_or(|vcc| sensor.source(vcc.into()) == Some(0x60))
+        {
             for (kind, slot, multiplier) in [
                 (Kind::Plus5Volts, self.v5, 5.02),  // 402 / 100 + 1
                 (Kind::Plus12Volts, self.v12, 12.), // 110 / 10 + 1
