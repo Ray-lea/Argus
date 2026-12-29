@@ -78,9 +78,8 @@ impl ConfigIo for IteConfig {
         match register {
             7 => Some(self.ldn.get()),
             0x30 => Some(1),
-            0x25..=0x27 | 0x29 | 0x2a | 0x2d | 0xd3 if self.ldn.get() == 7 && !self.fail_mux => {
-                Some(0)
-            }
+            0x22 if !self.fail_mux => Some(8),
+            0x25..=0x2a | 0x2c | 0x2d | 0xd3 if self.ldn.get() == 7 && !self.fail_mux => Some(0),
             _ => None,
         }
     }
@@ -119,6 +118,7 @@ impl ConfigIo for IteConfig {
 fn ite_restores_the_original_logical_device_even_if_gpio_reads_fail() {
     for (id, name) in [
         (0x8603, "IT8603E"),
+        (0x8606, "IT8606E"),
         (0x8607, "IT8607E"),
         (0x8613, "IT8613E"),
         (0x8620, "IT8620E"),
@@ -129,6 +129,16 @@ fn ite_restores_the_original_logical_device_even_if_gpio_reads_fail() {
         (0x8665, "IT8665E"),
         (0x8686, "IT8686E"),
         (0x8688, "IT8688E"),
+        (0x8705, "IT8705F"),
+        (0x8712, "IT8712F"),
+        (0x8716, "IT8716F"),
+        (0x8718, "IT8718F"),
+        (0x8720, "IT8720F"),
+        (0x8721, "IT8721F"),
+        (0x8781, "IT8781F"),
+        (0x8782, "IT8782F"),
+        (0x8783, "IT8783E/F"),
+        (0x8785, "IT8785E"),
         (0x8732, "IT8732F"),
         (0x8771, "IT8771E"),
         (0x8772, "IT8772E"),
@@ -148,7 +158,10 @@ fn ite_restores_the_original_logical_device_even_if_gpio_reads_fail() {
                 assert_eq!(io.ldn.get(), 2);
                 assert_eq!(io.configuring.get(), attached);
                 assert_eq!(io.key.get(), if attached { 0 } else { 4 });
-                assert!(io.log.borrow().contains(&("config", 7, 7)));
+                // IT8705F has no fan mux on device 7. An unreadable
+                // IT8712F revision must stop before that device is selected.
+                let uses_gpio = id != 0x8705 && !(id == 0x8712 && fail);
+                assert_eq!(io.log.borrow().contains(&("config", 7, 7)), uses_gpio);
             }
         }
     }

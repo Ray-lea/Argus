@@ -1,5 +1,6 @@
 //! ITE environment controllers. Register pairs and enable bits follow
 //! Linux it87 and LibreHardwareMonitor's IT87XX.
+mod it87;
 use super::{
     MonitorIo, Readings,
     config::ConfigIo,
@@ -26,6 +27,7 @@ const ALTERNATE_FANS: [(u8, u8, u8); 6] =
     [FANS[0], FANS[1], FANS[2], FANS[3], FANS[4], (0x93, 0x94, 0)];
 
 enum BoardWiring {
+    It87(it87::Wiring),
     Gigabyte(gigabyte::Wiring),
     Asus(asus_ite::Wiring),
 }
@@ -41,6 +43,7 @@ pub(super) struct Profile {
 }
 
 enum Inputs {
+    It87(it87::Counter),
     Fixed,
     Extended,
     Three,
@@ -53,8 +56,7 @@ enum Inputs {
 }
 
 pub(super) fn profile(id: u16) -> Option<Profile> {
-    // Only chips with native 16-bit counters. Never switch an 8-bit input
-    // to 16-bit mode or turn on a disabled tachometer.
+    // Never switch counter widths or turn on a disabled tachometer.
     let (name, count, inputs, banked) = match id {
         0x8603 => ("IT8603E", 3, Inputs::Three, false),
         0x8607 => ("IT8607E", 3, Inputs::Three, false),
@@ -76,7 +78,7 @@ pub(super) fn profile(id: u16) -> Option<Profile> {
         0x8771 => ("IT8771E", 3, Inputs::Three, false),
         0x8772 => ("IT8772E", 3, Inputs::Three, false),
         0x8786 => ("IT8786E", 3, Inputs::Three, false),
-        _ => return None,
+        _ => it87::part(id)?,
     };
     Some(Profile {
         id,
@@ -96,6 +98,9 @@ pub(super) fn profile(id: u16) -> Option<Profile> {
 impl Profile {
     pub(super) fn detect_wiring(&mut self) {
         self.wiring = match self.id {
+            _ if matches!(self.inputs, Inputs::It87(_)) => {
+                it87::Wiring::detect(self.id).map(BoardWiring::It87)
+            }
             0x8655 | 0x8665 => asus_ite::detect(self.id).map(BoardWiring::Asus),
             _ => gigabyte::detect(self.name).map(BoardWiring::Gigabyte),
         };
@@ -103,6 +108,9 @@ impl Profile {
 
     /// Resolve shared pins once, while still in Super I/O configuration mode.
     pub(super) fn with_pin_mux(mut self, io: &dyn ConfigIo) -> Option<Self> {
+        if matches!(self.inputs, Inputs::It87(_)) {
+            return it87::configure(self, io);
+        }
         if !matches!(self.inputs, Inputs::Fixed | Inputs::Extended) {
             if !io.write(0x07, 0x07) {
                 return None;
@@ -152,7 +160,7 @@ impl Profile {
                     | (u8::from(gpio2 & 0x10 != 0) << 4)
                     | (u8::from(gpio5 & 0x80 != 0) << 5)
             }
-            Inputs::Fixed | Inputs::Extended | Inputs::It8665 => return None,
+            Inputs::Fixed | Inputs::Extended | Inputs::It8665 | Inputs::It87(_) => return None,
         };
         Some(common | other)
     }
@@ -211,6 +219,7 @@ impl Profile {
             return None;
         }
         let (mut pins, modes) = match self.inputs {
+            Inputs::It87(mode) => return it87::sample(self, mode, io),
             Inputs::Fixed => (0xff, 0xff),
             Inputs::Extended => (0xff, io.read(FAN_MODE)?),
             _ => {

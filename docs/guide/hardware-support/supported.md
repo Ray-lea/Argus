@@ -98,10 +98,12 @@ Zen 4／Zen 5 的供电电压取自 SVI3 遥测字段。存在禁用核心的型
 | Nuvoton | 最多 16 | NCT6683D、NCT6686D、NCT6687D、NCT6687D-R，限已识别的固件 |
 | Nuvoton | 另有 1 路独立计数 | 微星 MEG Z790 GODLIKE MAX 的 NCT6687D，读取 SYS_FAN7 |
 | ITE | 2 | IT8631E、IT8638E |
-| ITE | 最多 3 | IT8603E、IT8607E、IT8655E、IT8771E、IT8772E、IT8786E |
+| ITE | 最多 3 | IT8603E、IT8606E、IT8607E、IT8655E、IT8705F、IT8771E、IT8772E |
+| ITE | 最多 3 | IT8781F、IT8782F、IT8783E/F、IT8785E、IT8786E |
+| ITE | 早期修订版最多 3 路，后期最多 5 路 | IT8712F |
 | ITE | 最多 4 | IT8613E，按硬件编号显示第 2 至第 5 路 |
 | ITE | 最多 4 | IT8732F |
-| ITE | 最多 5 | IT8622E、IT8728F |
+| ITE | 最多 5 | IT8622E、IT8716F、IT8718F、IT8720F、IT8721F、IT8728F |
 | ITE | 最多 6 | IT8620E、IT8625E、IT8628E、IT8665E、IT8686E、IT8688E、IT8689E、IT8696E |
 | Fintek | 2 | F81865F |
 | Fintek | 3 | F71808E、F71808A、F71858FG、F71858AD、F71862FG、F71869、F71869A／F71811 |
@@ -144,6 +146,7 @@ NCT668x 系列按固件启用的通道读取。已识别的固件来自微星、
 | 微星 | PRO X670-P WIFI、MAG X670E TOMAHAWK WIFI、MAG B460M BAZOOKA、MPG Z790 CARBON WIFI | [NCT6687D 系列](../../../crates/argus-service/vendor/cpu-layouts/nct668x-boards.json) |
 | 微星 | Z77 MPower、Z77A-GD55／GD65／GD80、Z68A-GD80、P67A-GD80 | [Fintek F71889AD](../../../crates/argus-service/src/sensors/cpu/board/fintek.rs) |
 | 华硕、微星、华擎 | P5B-E、P5E3、P6T、P6X58D-E、945P Neo2-F、975X Platinum、880GMH/USB3、G41C-GS | [Winbond](../../../crates/argus-service/src/sensors/cpu/board/winbond/wiring.rs) |
+| 华硕、华擎 | M2N-SLI DELUXE、M3A78-CM、M4A79XTD EVO、M5A97、M5A97 PRO、P55 Deluxe | [ITE IT87 系列](../../../crates/argus-service/src/sensors/cpu/board/ite/it87/wiring.rs) |
 | 微星 | MAG B550M／B650M MORTAR、B650E GAMING WIFI、MEG Z690 UNIFY、MEG X870E GODLIKE | [NCT6687D 系列](../../../crates/argus-service/vendor/cpu-layouts/nct668x-boards.json) |
 | 华擎 | B450M Pro4、B550 Steel Legend、B650M-HDV/M.2、X870E Taichi 和 X870E Nova WiFi | [Nuvoton](../../../crates/argus-service/vendor/cpu-layouts/nuvoton-boards.json) |
 | 华擎 | A620M Pro RS、B650M Pro RS WiFi、B850M Riptide WiFi、X670E Pro RS、X870 Pro RS | [NCT6796D-S](../../../crates/argus-service/vendor/cpu-layouts/nuvoton-boards.json) |

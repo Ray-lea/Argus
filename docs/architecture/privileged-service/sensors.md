@@ -145,7 +145,7 @@ Nuvoton、ITE、Fintek 和 Winbond 共用 `Global\Access_ISABUS.HTP.Method`，�
 | --- | --- | --- |
 | `nct67xx.rs` | 厂商 ID 为 `0x5CA3` | 读 13 位或 16 位计数，恢复原寄存器组和临时调整的监测 I/O 门控 |
 | `nct668x.rs` | 逻辑设备 11 已启用，EC 客户 ID 已知 | 按启用位读取最多 16 个大端序转速值 |
-| `ite.rs` | 逻辑设备 4 已启用，寄存器 `58h` 为 `90h` | 按低字节、高字节的顺序读 16 位计数 |
+| `ite.rs` | 逻辑设备 4 已启用，寄存器 `58h` 为 `90h` | 读 8 位计数和分频或先读低字节再读高字节的 16 位计数 |
 | `fintek.rs` | 厂商 ID 为 `1934h`，相应监测功能已启用 | 按高字节、低字节的顺序读转速计数 |
 | `winbond.rs` | 逻辑设备 11 已启用、厂商 ID 为 `5CA3h`、监测已开启 | 读取 8 位计数和每路分频，恢复原寄存器组 |
 
@@ -204,6 +204,14 @@ IT8603E、IT8607E、IT8620E、IT8622E、IT8628E、IT8686E、IT8732F、IT8771E、
 IT8613E 的转速输入从第 2 路开始。按 [Linux it87 的引脚选择规则](https://github.com/torvalds/linux/blob/ec4bfec84a86f7dc056c3d44d7bf27e394e2c2d7/drivers/hwmon/it87.c#L3167-L3198)读取逻辑设备 7 的 `27h`、`29h` 和 `2Ah`，排除另作他用的引脚。采样时按[输入启用位](https://github.com/torvalds/linux/blob/ec4bfec84a86f7dc056c3d44d7bf27e394e2c2d7/drivers/hwmon/it87.c#L3616-L3632)筛选第 2 至第 5 路，保留硬件通道编号。
 
 IT8631E 按 [LibreHardwareMonitor 的双通道布局](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/ba9a4df0d5c0395bc993509d8bfc8520e393c3e2/LibreHardwareMonitorLib/Hardware/Motherboard/Lpc/IT87XX.cs#L140-L158)读取。IT8655E、IT8665E 和 IT8625E 按 [it87 扩展驱动](https://github.com/frankcrawford/it87/blob/2668ce9cc3f63b970e2348628d037afc0e46e269/it87.c#L871-L918)在第 0 组读取。IT8665E 和 IT8625E 的[引脚选择](https://github.com/frankcrawford/it87/blob/2668ce9cc3f63b970e2348628d037afc0e46e269/it87.c#L6639-L6700)不同。两款的第 6 路均按 [`0Bh` 位 3](https://github.com/frankcrawford/it87/blob/2668ce9cc3f63b970e2348628d037afc0e46e269/it87.c#L7173-L7207)判断是否启用，计数来自 [`93h` 与 `94h`](https://github.com/frankcrawford/it87/blob/2668ce9cc3f63b970e2348628d037afc0e46e269/it87.c#L389-L394)。
+
+#### ITE 的计数位宽和分频
+
+[IT8705F 和 IT8712F 的修订号](https://github.com/frankcrawford/it87/blob/2668ce9cc3f63b970e2348628d037afc0e46e269/it87.c#L7386-L7408)取 `22h` 的低四位，分别从 3 和 8 开始支持 16 位计数。更早的修订版读取 8 位计数，前两路分频指数取 `0Bh` 的低三位和第 3 至 5 位，第三路按[位 6](https://github.com/frankcrawford/it87/blob/2668ce9cc3f63b970e2348628d037afc0e46e269/it87.c#L3893-L3899)选择 2 或 8 分频。零值按缺测处理，全一值按停转处理。
+
+支持选择位宽的型号上，服务核对 `0Ch` 的[计数模式](https://github.com/frankcrawford/it87/blob/2668ce9cc3f63b970e2348628d037afc0e46e269/it87.c#L7104-L7116)，只读取已配置的 16 位通道。IT8718F 和 IT8720F 的第四、第五路共用[相同位置的引脚选择位](https://github.com/frankcrawford/it87/blob/2668ce9cc3f63b970e2348628d037afc0e46e269/it87.c#L6706-L6731)，但极性相反。IT8783E/F 另按 [GPIO3 与 PINX2](https://github.com/frankcrawford/it87/blob/2668ce9cc3f63b970e2348628d037afc0e46e269/it87.c#L6343-L6365)判断第二、第三路。
+
+华硕 [M2N-SLI DELUXE](https://github.com/lm-sensors/lm-sensors/blob/cb9a02a34035bfac3029cc1f4d981d099586a2cf/configs/Asus/M2N-SLI_Deluxe.conf) 和 [M3A78-CM](https://github.com/lm-sensors/lm-sensors/blob/cb9a02a34035bfac3029cc1f4d981d099586a2cf/configs/Asus/M3A78-CM.conf) 的电压每步 16 mV，[M5A97](https://github.com/lm-sensors/lm-sensors/blob/cb9a02a34035bfac3029cc1f4d981d099586a2cf/configs/Asus/M5A97.conf) 和 [M5A97 PRO](https://github.com/lm-sensors/lm-sensors/blob/cb9a02a34035bfac3029cc1f4d981d099586a2cf/configs/Asus/M5A97-Pro.conf) 每步 12 mV，再按各自分压换算。[M4A79XTD EVO](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/ba9a4df0d5c0395bc993509d8bfc8520e393c3e2/LibreHardwareMonitorLib/Hardware/Motherboard/SuperIOHardware.cs#L910-L919) 的 +5 V 取输入 3。[华擎 P55 Deluxe 的第三路](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/ba9a4df0d5c0395bc993509d8bfc8520e393c3e2/LibreHardwareMonitorLib/Hardware/Motherboard/SuperIOHardware.cs#L1329-L1397)依赖 GPIO 选择，服务只使用前两路固定输入。
 
 ### 通道编号与主板接线
 

@@ -374,9 +374,7 @@ fn ite_session(
         if !io.find_bars() || !io.write(0x07, 0x04) {
             return None;
         }
-        if io.read(0x30)? & 1 == 0 {
-            return None;
-        }
+        io.read(0x30).filter(|v| *v != 0xff && v & 1 != 0)?;
         let base = base_address(io)?;
         let profile = profile.with_pin_mux(io)?;
         Some((base, profile))
