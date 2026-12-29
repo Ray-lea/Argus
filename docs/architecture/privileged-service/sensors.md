@@ -197,13 +197,23 @@ IT8613E 的转速输入从第 2 路开始。按 [Linux it87 的引脚选择规�
 
 ROG MAXIMUS XI FORMULA 的 +12 V 和内存电压与[同一主板的对照读数](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/issues/2614)差异很大，接线表省略这两项。ROG STRIX X670E-A／E／F 的核心电压与终端电压分压仍待核对。
 
+#### 扩展电压与外接探头
+
+接线表中 `vcore`、`soc`、`vddio` 和 `dram` 按顺序记录输入编号、上拉电阻和接地电阻的相对值。实测电压为输入电压乘以 `1 + 上拉电阻 / 接地电阻`。例如 [ROG CROSSHAIR X870E APEX](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/ba9a4df0d5c0395bc993509d8bfc8520e393c3e2/LibreHardwareMonitorLib/Hardware/Motherboard/SuperIOHardware.cs#L10254-L10276) 的核心与 SoC 电压分别按 15∶136 与 9∶82 换算。一个输入最多分配给一项，模拟电源 AVCC 与模拟待机电源 AVSB 分开标记。
+
+华擎 [X870E Taichi](https://download.asrock.com/Manual/X870E%20Taichi.pdf#page=55)、[X870E Taichi Lite](https://download.asrock.com/Manual/X870E%20Taichi%20Lite.pdf#page=54) 和 [X870E Nova WiFi](https://download.asrock.com/Manual/X870E%20Nova%20WiFi.pdf#page=55) 的三个外接探头按[板型配置](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/ba9a4df0d5c0395bc993509d8bfc8520e393c3e2/LibreHardwareMonitorLib/Hardware/Motherboard/SuperIOHardware.cs#L8930-L8988)和 [Linux 的温度来源与备用输入](https://github.com/torvalds/linux/blob/ec4bfec84a86f7dc056c3d44d7bf27e394e2c2d7/drivers/hwmon/nct6775-core.c#L627-L742)对应 AUXTIN2、AUXTIN3、AUXTIN5。部分华硕主板通过[固件分配的通道](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/pull/1234)读取探头，来源为 `FFh` 时跳过。NCT6701D 的 SPARE 温度另按完整的 8 位来源编号匹配。
+
+服务把新增电压、插座温度、探头温度和第二颗芯片组温度放在可选的 `additionalBoardMetrics` 中。旧客户端继续读取 `boardMetrics`，新客户端合并两组数值并略过未知项目。主板 Vcore 和 CPU 插座温度独立于处理器自身的读数。
+
 #### NCT668x 的 EC 输入
 
 微星 NCT6687D 系列和华擎 NCT6686D 按[板型清单](../../../crates/argus-service/vendor/cpu-layouts/nct668x-boards.json)、芯片 ID 和固件客户 ID 选择接线。清单中的 `LHM`、`nct6687d` 和 `Argus` 分别指对应的上游项目和本仓库，井号后为反馈编号。板型依据包括 [LibreHardwareMonitor 的配置](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/ba9a4df0d5c0395bc993509d8bfc8520e393c3e2/LibreHardwareMonitorLib/Hardware/Motherboard/SuperIOHardware.cs#L424-L829)和 [nct6687d 的主板清单](https://github.com/Fred78290/nct6687d/blob/f18b0044537d6d2bfcf699fadfb8f3a7c1c4bf89/nct6687.c#L483-L560)。
 
 每次采样先核对 [EC 监测来源](https://github.com/torvalds/linux/blob/ec4bfec84a86f7dc056c3d44d7bf27e394e2c2d7/drivers/hwmon/nct6683.c#L1947-L1985)。第 `i` 路的来源取 `0x1A0 + i` 的低 7 位，数值取 `0x100 + 2i` 的大端序字。电压用高 12 位表示毫伏，VIN0、VIN1 的分压系数分别为 12、5。VCC、VSB 与 VBAT 使用各自的直接输入。+12 V 和 +5 V 分别接受 8–16 V 和 3.5–6.5 V，排除[分压不匹配](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/issues/861)的异常值。
 
-温度的高字节为带符号的摄氏度，低字节的最高位为半度，换算见 [nct6687d 的采样代码](https://github.com/Fred78290/nct6687d/blob/f18b0044537d6d2bfcf699fadfb8f3a7c1c4bf89/nct6687.c#L877-L917)。微星的主板、供电和芯片组温度分别取第 1、2、3 路，从 0 起算。华擎 B850I Lightning WiFi 的第 2 路为外接测温接口，跳过这一项。单项来源或数值无效时，其余读数仍可用。
+温度的高字节为带符号的摄氏度，低字节的最高位为半度，换算见 [nct6687d 的采样代码](https://github.com/Fred78290/nct6687d/blob/f18b0044537d6d2bfcf699fadfb8f3a7c1c4bf89/nct6687.c#L877-L917)。微星的主板、供电和芯片组温度分别取第 1、2、3 路，从 0 起算。华擎 B850I Lightning WiFi 的第 2 路按外接温度探头显示。单项来源或数值无效时，其余读数仍可用。
+
+板型表中的 `inputs` 为[额外的 EC 通道接线](../../../crates/argus-service/src/sensors/cpu/board/nct668x/sensors/inputs.rs)。[部分微星 B850 主板](https://github.com/Fred78290/nct6687d/blob/f18b0044537d6d2bfcf699fadfb8f3a7c1c4bf89/nct6687.c#L292-L303)优先核对第 25 和 26 路的 VSB、AVSB。MEG Z690 UNIFY 的第 4、5、6 路依次为插座温度和两路外接探头。MEG X870E GODLIKE 的第 5 路为[第二颗芯片组温度](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/pull/2617)，来源须为 `39h`。
 
 风扇按 EC 硬件编号独立筛选。回放样本来自 [MEG Z690 UNIFY](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/issues/1306)、[MEG X870E GODLIKE X EDITION](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/issues/2418) 和 [B650E GAMING WIFI](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/issues/2668)。后两者的系统风扇使用靠后的硬件通道。
 

@@ -23,7 +23,9 @@ fn x670e_f_report_has_seven_matching_counters_and_distinct_fixed_rails() {
         }
         0x100 | 0x200 | 0x300 => Some(0x10),
         // The report ends at bank 7. Leave the other selectors unavailable.
-        0x800 | 0x900 | 0xa00 | 0xb00 | 0xc00 => None,
+        0x800 | 0x900 | 0xa00 | 0xb00 | 0xc00 | 0xc26..=0xc2b => None,
+        0x621 => Some(1),
+        0x622 => Some(2),
         0x490 => Some(0x20),
         0x491 => Some(0x24),
         0x4b0..=0x4bb => Some(
@@ -35,6 +37,7 @@ fn x670e_f_report_has_seven_matching_counters_and_distinct_fixed_rails() {
         _ => panic!("unexpected register {reg:#x}"),
     });
     let data = chip.read(&io).unwrap();
+    assert_eq!(value(&data.metrics, Kind::Probe1Celsius), None);
     for (index, offset) in [0, 2, 4, 6, 8, 10, 14].into_iter().enumerate() {
         let rpm = u16::from_be_bytes([BANK4_C0[offset], BANK4_C0[offset + 1]]);
         assert_eq!(data.fans[index].unwrap() as u16, rpm);

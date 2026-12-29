@@ -1,3 +1,4 @@
+mod inputs;
 use super::*;
 use crate::sensors::cpu::board::nct668x;
 use std::cell::{Cell, RefCell};
@@ -61,16 +62,14 @@ impl MonitorIo for Ec {
         Some(match reg {
             0x602 => self.customer.to_be_bytes()[0],
             0x603 => self.customer.to_be_bytes()[1],
-            0x102..=0x107
-            | 0x120..=0x123
-            | 0x130..=0x131
-            | 0x136..=0x137
+            0x102..=0x10d
+            | 0x120..=0x129
+            | 0x130..=0x139
             | 0x13c..=0x13d
             | 0x140..=0x15f
-            | 0x1a1..=0x1a3
-            | 0x1b0..=0x1b1
-            | 0x1b8
-            | 0x1bb
+            | 0x1a1..=0x1a6
+            | 0x1b0..=0x1b4
+            | 0x1b8..=0x1bc
             | 0x1be
             | 0x1c0..=0x1cf
             | 0x852..=0x853 => self.data[usize::from(reg)],
@@ -115,7 +114,7 @@ fn the_ec_catalog_is_exact_and_requires_the_corresponding_firmware() {
                 (0xd441, 0x164a, "ASRock")
             };
             assert_eq!(
-                Wiring::lookup(id, customer, vendor, name).map(|(kind, _)| kind),
+                Wiring::lookup(id, customer, vendor, name).map(|row| row.profile),
                 Some(g.profile)
             );
             assert_eq!(Wiring::lookup(id, 0x0805, vendor, name), None);
@@ -133,16 +132,15 @@ fn the_ec_catalog_is_exact_and_requires_the_corresponding_firmware() {
 fn b650e_report() -> Ec {
     // LibreHardwareMonitor #2668. SYS_FAN1 is at 0x15e even on this B650E.
     let mut io = Ec::new(0x020d);
-    io.data[0x1a1..=0x1a3].copy_from_slice(&[0x82, 0x89, 0x8c]);
-    io.data[0x1b0..=0x1b1].copy_from_slice(&[0xe6, 0xe7]);
-    io.data[0x1b8] = 0x60;
-    io.data[0x1bb] = 0x61;
-    io.data[0x1be] = 0x64;
-    io.data[0x102..=0x107].copy_from_slice(&[34, 0, 34, 128, 36, 0]);
-    io.data[0x120..=0x123].copy_from_slice(&[0x3f, 0x80, 0x3f, 0]);
-    io.data[0x130..=0x131].copy_from_slice(&[0xd1, 0xc0]);
-    io.data[0x136..=0x137].copy_from_slice(&[0xcf, 0xc0]);
-    io.data[0x13c..=0x13d].copy_from_slice(&[0xc1, 0x40]);
+    io.data[0x1a1..=0x1a6].copy_from_slice(&[0x82, 0x89, 0x8c, 0x80, 0x80, 0x00]);
+    io.data[0x1b0..=0x1b4].copy_from_slice(&[0xe6, 0xe7, 0xe8, 0xe9, 0xea]);
+    io.data[0x1b8..=0x1be].copy_from_slice(&[0x60, 0x61, 0x62, 0x61, 0x62, 0x63, 0x64]);
+    io.data[0x102..=0x107].copy_from_slice(&[0x22, 0x00, 0x22, 0x80, 0x24, 0x00]);
+    io.data[0x120..=0x129]
+        .copy_from_slice(&[0x3f, 0x80, 0x3f, 0x00, 0x40, 0x00, 0x23, 0x40, 0x44, 0x20]);
+    io.data[0x130..=0x13d].copy_from_slice(&[
+        0xd1, 0xc0, 0xcf, 0xc0, 0xcf, 0xc0, 0xcf, 0xc0, 0xcf, 0xc0, 0x7f, 0xc0, 0xc1, 0x40,
+    ]);
     io.data[0x1c0..=0x1c3].copy_from_slice(&[0xa1, 0xa3, 0xab, 0xad]);
     io.data[0x1c4..=0x1cb].fill(0x20);
     io.data[0x1cc..=0x1cf].fill(0xb8);
@@ -167,8 +165,13 @@ fn b650e_keeps_late_fans_and_uses_the_voltage_fraction() {
         &frame.metrics,
         [12.192, 5.04, 3.356, 3.324, 3.092, 34., 34.5, 36.].map(Some),
     );
-    // Customer, eight enabled fans, eight selectors and eight pairs.
-    assert_eq!(io.reads.borrow().len(), 2 + 8 * 2 + 8 * 3);
+    assert_eq!(value(&frame.metrics, Kind::AvsbVolts), Some(3.324));
+    assert_eq!(value(&frame.metrics, Kind::SocVolts), Some(1.024));
+    assert_eq!(value(&frame.metrics, Kind::VcoreVolts), Some(1.090));
+    assert_eq!(value(&frame.metrics, Kind::VddioVolts), None);
+    // Customer, eight enabled fans and eleven selector/word combinations.
+    assert_eq!(io.reads.borrow().len(), 2 + 8 * 2 + 11 * 3);
+    assert!(!io.reads.borrow().contains(&0x126));
     assert!(!io.reads.borrow().contains(&0x148));
 }
 
@@ -184,6 +187,12 @@ fn two_firmware_generations_keep_their_own_fan_slots() {
         2, 0xaa, 12, 12, 4, 0x75, 3, 2, 2, 0x3e, 0x13, 0xf2, 2, 0x2f, 3, 10,
     ]);
     io.data[0x1a1..=0x1a3].copy_from_slice(&[2, 9, 0x31]);
+    io.data[0x1a4..=0x1a6].copy_from_slice(&[0x0a, 0x0b, 0x0c]);
+    io.data[0x1b2..=0x1b4].copy_from_slice(&[0x69, 0x69, 0x6a]);
+    io.data[0x1b8..=0x1bc].copy_from_slice(&[0x60, 0x00, 0x00, 0x61, 0x62]);
+    io.data[0x108..=0x10d].copy_from_slice(&[0x26, 0x00, 0x1f, 0x00, 0xd8, 0x00]);
+    io.data[0x124..=0x129].copy_from_slice(&[0x34, 0x80, 0x34, 0xe0, 0x2a, 0x80]);
+    io.data[0x138..=0x139].copy_from_slice(&[0xd0, 0x80]);
     io.data[0x102..=0x107].copy_from_slice(&[40, 128, 45, 128, 67, 0]);
     io.data[0x1b0..=0x1b1].copy_from_slice(&[0x66, 0x67]);
     io.data[0x120..=0x123].copy_from_slice(&[0x3f, 0x20, 0x3f, 0]);
@@ -195,6 +204,13 @@ fn two_firmware_generations_keep_their_own_fan_slots() {
     assert_eq!(frame.fans[1], Some(3084.));
     assert_eq!(frame.fans[2], Some(1141.));
     assert_eq!(frame.headers[2], Some("SYS_FAN1"));
+    assert_eq!(value(&frame.metrics, Kind::CpuSocketCelsius), Some(38.));
+    assert_eq!(value(&frame.metrics, Kind::Probe1Celsius), Some(31.));
+    assert_eq!(value(&frame.metrics, Kind::Probe2Celsius), None);
+    assert_eq!(value(&frame.metrics, Kind::ChipsetBCelsius), None);
+    assert_eq!(value(&frame.metrics, Kind::VcoreVolts), Some(0.840));
+    assert_eq!(value(&frame.metrics, Kind::DramVolts), Some(1.360));
+    assert_eq!(value(&frame.metrics, Kind::AvsbVolts), Some(3.336));
     assert_eq!(frame.headers[15], None);
     assert_eq!(frame.fans[15], None);
     check(
@@ -208,6 +224,10 @@ fn two_firmware_generations_keep_their_own_fan_slots() {
     io.data[0x152..=0x15f]
         .copy_from_slice(&[2, 0xf8, 3, 0x7f, 3, 13, 3, 0x79, 3, 0x10, 3, 0xc0, 2, 0xf5]);
     io.data[0x1a3] = 0xb8;
+    io.data[0x1a4..=0x1a6].copy_from_slice(&[0x80, 0xb9, 0x0b]);
+    io.data[0x108..=0x10d].copy_from_slice(&[0x00, 0x00, 0x32, 0x00, 0xd8, 0x00]);
+    io.data[0x124..=0x129].copy_from_slice(&[0x4b, 0x60, 0x2a, 0xc0, 0x45, 0xe0]);
+    io.data[0x138..=0x139].copy_from_slice(&[0xd2, 0x00]);
     io.data[0x102..=0x107].copy_from_slice(&[35, 0, 45, 128, 52, 0]);
     io.data[0x120..=0x123].copy_from_slice(&[0x3e, 0xa0, 0x3e, 0xe0]);
     io.data[0x130..=0x131].copy_from_slice(&[0xce, 0]);
@@ -218,6 +238,13 @@ fn two_firmware_generations_keep_their_own_fan_slots() {
     assert_eq!(frame.fans[9], Some(760.));
     assert_eq!(frame.fans[15], Some(757.));
     assert_eq!(frame.headers[9], Some("SYS_FAN7"));
+    assert_eq!(value(&frame.metrics, Kind::ChipsetBCelsius), Some(50.));
+    assert_eq!(value(&frame.metrics, Kind::CpuSocketCelsius), None);
+    assert_eq!(value(&frame.metrics, Kind::Probe1Celsius), None);
+    assert_eq!(value(&frame.metrics, Kind::Probe2Celsius), None);
+    assert_eq!(value(&frame.metrics, Kind::SocVolts), Some(1.206));
+    assert_eq!(value(&frame.metrics, Kind::VcoreVolts), Some(1.118));
+    assert_eq!(value(&frame.metrics, Kind::DramVolts), Some(1.368));
     assert_eq!(frame.headers[15], Some("SYS_FAN1"));
     check(
         &frame.metrics,
@@ -389,7 +416,7 @@ fn an_unlisted_board_keeps_only_fans_and_no_inputs_keeps_the_report() {
     assert_eq!(chip.missing_fans(), Some(0xd592));
     let frame = chip.read(&io).unwrap();
     assert!(frame.fans.iter().all(Option::is_none));
-    assert_eq!(frame.metrics.len(), 8);
+    assert_eq!(frame.metrics.len(), 11);
 }
 
 #[test]
@@ -397,6 +424,9 @@ fn asrock_does_not_inherit_msi_temperature_names() {
     let mut io = b650e_report();
     io.customer = 0x164a;
     let read = |model| io.probe(0xd441, "ASRock", model).read(&io).unwrap().metrics;
+    let lightning = read("B850I Lightning WiFi");
+    assert_eq!(value(&lightning, Kind::Probe1Celsius), Some(34.5));
+    assert_eq!(value(&lightning, Kind::VrmCelsius), None);
     check(
         &read("X870E Taichi"),
         [None, None, None, None, None, None, Some(34.5), None],

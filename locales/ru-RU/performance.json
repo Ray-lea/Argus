@@ -197,8 +197,8 @@
       "tdcLimitAmps": "Предел TDC",
       "edcAmps": "EDC",
       "edcLimitAmps": "Предел EDC",
-      "pl1Watts": "Долгосрочное ограничение мощности (PL1)",
-      "pl2Watts": "Кратковременное ограничение мощности (PL2)",
+      "pl1Watts": "Длительный лимит (PL1)",
+      "pl2Watts": "Кратковременный лимит (PL2)",
       "pl1Seconds": "Временное окно PL1",
       "pl2Seconds": "Временное окно PL2",
       "tdpWatts": "Номинальная тепловая мощность",
@@ -242,7 +242,7 @@
     "idleSource": "Классы состояний простоя, сообщаемые Windows; среднее по логическим процессорам.",
     "idleTitle": "Состояния простоя",
     "idleSummary": "{source}: {values}",
-    "packageLimits": "Состояние ограничений процессора",
+    "packageLimits": "Лимиты процессора",
     "limitsActive": "Активны: {reasons}",
     "limitsNone": "Нет активных ограничений",
     "limitReasons": "Причины ограничения",
@@ -283,7 +283,17 @@
       "batteryVolts": "Батарейка CMOS",
       "vrmCelsius": "Температура VRM",
       "motherboardCelsius": "Температура материнской платы",
-      "chipsetCelsius": "Температура чипсета"
+      "chipsetCelsius": "Температура чипсета",
+      "avsbVolts": "AVSB",
+      "vcoreVolts": "Vcore",
+      "socVolts": "CPU SoC",
+      "vddioVolts": "CPU VDDIO",
+      "dramVolts": "DRAM",
+      "cpuSocketCelsius": "Температура сокета CPU",
+      "probe1Celsius": "Термодатчик 1",
+      "probe2Celsius": "Термодатчик 2",
+      "probe3Celsius": "Термодатчик 3",
+      "chipsetBCelsius": "Температура чипсета B"
     }
   },
   "memory": {

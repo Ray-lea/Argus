@@ -279,7 +279,17 @@
       "batteryVolts": "סוללת CMOS",
       "vrmCelsius": "טמפרטורת VRM",
       "motherboardCelsius": "טמפרטורת לוח האם",
-      "chipsetCelsius": "טמפרטורת ערכת השבבים"
+      "chipsetCelsius": "טמפרטורת ערכת השבבים",
+      "avsbVolts": "AVSB",
+      "vcoreVolts": "Vcore",
+      "socVolts": "CPU SoC",
+      "vddioVolts": "CPU VDDIO",
+      "dramVolts": "DRAM",
+      "cpuSocketCelsius": "טמפרטורת תושבת ה-CPU",
+      "probe1Celsius": "גשש טמפרטורה 1",
+      "probe2Celsius": "גשש טמפרטורה 2",
+      "probe3Celsius": "גשש טמפרטורה 3",
+      "chipsetBCelsius": "טמפרטורת ערכת השבבים B"
     }
   },
   "memory": {

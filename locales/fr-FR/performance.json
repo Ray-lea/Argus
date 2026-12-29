@@ -279,7 +279,17 @@
       "batteryVolts": "batterie CMOS",
       "vrmCelsius": "Température VRM",
       "motherboardCelsius": "Température de la carte mère",
-      "chipsetCelsius": "Température du chipset"
+      "chipsetCelsius": "Température du chipset",
+      "avsbVolts": "AVSB",
+      "vcoreVolts": "Vcore",
+      "socVolts": "CPU SoC",
+      "vddioVolts": "CPU VDDIO",
+      "dramVolts": "DRAM",
+      "cpuSocketCelsius": "Température du socket CPU",
+      "probe1Celsius": "Sonde de température 1",
+      "probe2Celsius": "Sonde de température 2",
+      "probe3Celsius": "Sonde de température 3",
+      "chipsetBCelsius": "Température du chipset B"
     }
   },
   "memory": {

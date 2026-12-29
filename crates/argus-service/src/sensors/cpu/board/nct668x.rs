@@ -27,7 +27,7 @@ pub(super) struct Profile {
     id: u16,
     customer: u16,
     enabled: u16,
-    wiring: Option<(Wiring, fans::Layout)>,
+    wiring: Option<sensors::Assignment>,
 }
 
 // Same fan input and RPM layout across the firmware IDs supported by
@@ -111,9 +111,8 @@ impl Profile {
                 *fan = (rpm <= 20_000).then_some(f32::from(rpm));
             }
         }
-        if let Some((wiring, headers)) = &self.wiring {
-            result.metrics = wiring.read(io);
-            headers.apply(io, &mut result);
+        if let Some(wiring) = &self.wiring {
+            wiring.read(io, &mut result);
         }
         Some(result)
     }

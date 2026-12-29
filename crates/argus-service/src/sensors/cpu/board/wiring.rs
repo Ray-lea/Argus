@@ -4,8 +4,28 @@ pub(super) mod gigabyte;
 mod nuvoton;
 
 use super::{BoardMetric, valid};
+use argus_core::hardware::BoardMetricKind as Kind;
 pub(super) use nuvoton::Model;
 use serde::Deserialize;
+
+/// Broad plausibility limits for different ADC layouts. These reject
+/// mismatched dividers and inactive channels, not out-of-tolerance supplies.
+pub(super) fn rail_voltage(kind: Kind, volts: f64) -> Option<f32> {
+    let (low, high) = match kind {
+        Kind::Plus12Volts => (8., 16.),
+        Kind::Plus5Volts => (3.5, 6.5),
+        Kind::AvccVolts | Kind::AvsbVolts | Kind::Plus3v3Volts | Kind::Standby3v3Volts => {
+            (2., 4.095)
+        }
+        Kind::BatteryVolts => (0.1, 4.095),
+        Kind::VcoreVolts => (0.1, 2.4),
+        Kind::SocVolts => (0.3, 2.),
+        Kind::VddioVolts => (0.5, 2.4),
+        Kind::DramVolts => (0.75, 2.5),
+        _ => return None,
+    };
+    valid(volts, low, high)
+}
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 pub(super) enum Vendor {

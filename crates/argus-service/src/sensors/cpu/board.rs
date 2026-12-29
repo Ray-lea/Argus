@@ -123,14 +123,8 @@ struct Readings {
 
 impl Readings {
     fn publish(self, frame: &mut CpuSensors, seen: &mut u32, offset: u8) {
-        if offset == 0 {
-            frame.board_metrics.extend(self.metrics);
-        } else {
-            for metric in self.metrics {
-                if !frame.board_metrics.iter().any(|m| m.kind == metric.kind) {
-                    frame.board_metrics.push(metric);
-                }
-            }
+        for metric in self.metrics {
+            frame.add_board_reading(metric);
         }
         for (index, rpm) in self.fans.into_iter().enumerate() {
             let Some(rpm) = rpm else { continue };

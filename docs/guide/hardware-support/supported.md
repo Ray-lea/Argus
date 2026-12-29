@@ -133,6 +133,8 @@ NCT668x 系列按固件启用的通道读取。已识别的固件来自微星、
 
 微星 NCT6687D 系列和华擎 NCT6686D 还须匹配固件客户 ID 及输入来源。微星主板按含 `MS-` 编号的完整型号匹配。Intel 平台另支持直接读取芯片组温度。读数的含义见[主板传感器](../hardware-data.md#主板传感器)。
 
+部分型号还可显示 Vcore、CPU SoC、CPU VDDIO、DRAM、AVSB 和 CPU 插座温度。华擎 X870E Taichi、X870E Taichi Lite 与 X870E Nova WiFi 支持三路外接温度探头。微星 MEG Z690 UNIFY 支持两路外接温度探头，MEG X870E GODLIKE 系列还可显示第二颗芯片组的温度。
+
 笔记本的风扇由嵌入式控制器管理，不在适配范围内。
 
 ## 内存控制器

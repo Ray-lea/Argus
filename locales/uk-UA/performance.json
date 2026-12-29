@@ -197,8 +197,8 @@
       "tdcLimitAmps": "Обмеження TDC",
       "edcAmps": "EDC",
       "edcLimitAmps": "Обмеження EDC",
-      "pl1Watts": "Довготривале обмеження потужності (PL1)",
-      "pl2Watts": "Короткочасне обмеження потужності (PL2)",
+      "pl1Watts": "Тривалий ліміт (PL1)",
+      "pl2Watts": "Короткочасний ліміт (PL2)",
       "pl1Seconds": "Часове вікно PL1",
       "pl2Seconds": "Часове вікно PL2",
       "tdpWatts": "Розрахункова теплова потужність",
@@ -283,7 +283,17 @@
       "batteryVolts": "Батарейка CMOS",
       "vrmCelsius": "Температура VRM",
       "motherboardCelsius": "Температура материнської плати",
-      "chipsetCelsius": "Температура чипсета"
+      "chipsetCelsius": "Температура чипсета",
+      "avsbVolts": "AVSB",
+      "vcoreVolts": "Vcore",
+      "socVolts": "CPU SoC",
+      "vddioVolts": "CPU VDDIO",
+      "dramVolts": "DRAM",
+      "cpuSocketCelsius": "Температура сокета CPU",
+      "probe1Celsius": "Датчик температури 1",
+      "probe2Celsius": "Датчик температури 2",
+      "probe3Celsius": "Датчик температури 3",
+      "chipsetBCelsius": "Температура чипсета B"
     }
   },
   "memory": {

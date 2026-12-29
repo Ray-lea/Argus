@@ -271,7 +271,17 @@
       "batteryVolts": "CMOSバッテリー",
       "vrmCelsius": "VRM 温度",
       "motherboardCelsius": "マザーボード温度",
-      "chipsetCelsius": "チップセット温度"
+      "chipsetCelsius": "チップセット温度",
+      "avsbVolts": "AVSB",
+      "vcoreVolts": "Vcore",
+      "socVolts": "CPU SoC",
+      "vddioVolts": "CPU VDDIO",
+      "dramVolts": "DRAM",
+      "cpuSocketCelsius": "CPU ソケット温度",
+      "probe1Celsius": "温度プローブ 1",
+      "probe2Celsius": "温度プローブ 2",
+      "probe3Celsius": "温度プローブ 3",
+      "chipsetBCelsius": "チップセット B 温度"
     }
   },
   "memory": {

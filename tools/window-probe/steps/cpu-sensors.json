@@ -43,6 +43,19 @@
     }}}}},
     {"control":{"wheel":{"x":650,"y":440,"pixels":-3000}},"capture":"board-headers"},
     {"control":{"preference":{"uiScale":125},"theme":"dark"}},
-    {"control":{"wheel":{"x":650,"y":440,"pixels":-3000}},"capture":"board-headers-125"}
+    {"control":{"wheel":{"x":650,"y":440,"pixels":-3000}},"capture":"board-headers-125"},
+    {"control":{"preference":{"uiScale":100},"sample":{"set":{
+      "/hardware/cpuSensors/boardSensor":"NCT6796DS + NCT5585D",
+      "/hardware/cpuSensors/boardFans":[{"channel":1,"header":"CPU_FAN1","rpm":884},{"channel":17,"header":"MOS_FAN1","rpm":1520}],
+      "/hardware/cpuSensors/additionalBoardMetrics":[{"kind":"vcoreVolts","value":1.136},{"kind":"socVolts","value":1.184},{"kind":"cpuSocketCelsius","value":42.5},{"kind":"probe1Celsius","value":28.5},{"kind":"probe2Celsius","value":32},{"kind":"probe3Celsius","value":30.5}]
+    }}}},
+    {"control":{"wheel":{"x":650,"y":440,"pixels":-3000}},"capture":"board-inputs"},
+    {"control":{"theme":"light","preference":{"uiScale":125},"sample":{"set":{
+      "/hardware/cpuSensors/boardSensor":"NCT6687D-R",
+      "/hardware/cpuSensors/boardFans":[{"channel":0,"header":"CPU_FAN1","rpm":970},{"channel":15,"header":"SYS_FAN1","rpm":757}],
+      "/hardware/cpuSensors/boardMetrics":[{"kind":"plus12Volts","value":12.024},{"kind":"plus5Volts","value":5.03},{"kind":"plus3v3Volts","value":3.296},{"kind":"standby3v3Volts","value":3.36},{"kind":"motherboardCelsius","value":35},{"kind":"vrmCelsius","value":45.5},{"kind":"chipsetCelsius","value":52}],
+      "/hardware/cpuSensors/additionalBoardMetrics":[{"kind":"avsbVolts","value":3.36},{"kind":"vcoreVolts","value":1.118},{"kind":"socVolts","value":1.206},{"kind":"dramVolts","value":1.368},{"kind":"chipsetBCelsius","value":50}]
+    }}}},
+    {"control":{"wheel":{"x":650,"y":440,"pixels":-3000}},"capture":"board-dual-chipset"}
   ]
 }

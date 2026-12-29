@@ -1,3 +1,4 @@
+mod inputs;
 mod reports;
 use super::*;
 use crate::sensors::cpu::board::{nct67xx, tests::BankedIo, wiring};
@@ -42,7 +43,7 @@ fn all_banked_profiles_resolve_through_the_actual_id_and_have_unique_inputs() {
             other => panic!("unmapped chip {other}"),
         };
         assert!(
-            row.rails.valid() && row.temperatures.valid(),
+            row.rails.valid(row.chip) && row.temperatures.valid(),
             "{}",
             row._source
         );
@@ -74,8 +75,8 @@ fn all_banked_profiles_resolve_through_the_actual_id_and_have_unique_inputs() {
             assert_eq!(model.headers, row.headers);
             let readings = model.metrics(|reg| match reg {
                 0x5d => Some(1),
-                0x20..=0x26 | 0x550..=0x551 if id == 0xc333 => Some(120),
-                0x480..=0x48e if id != 0xc333 => Some(120),
+                0x20..=0x26 | 0x550..=0x551 if id == 0xc333 => Some(200),
+                0x480..=0x48e if id != 0xc333 => Some(200),
                 0x100 => Some(1),
                 0x73 => Some(35),
                 0x74 => Some(128),
@@ -305,6 +306,7 @@ fn x870i_report_replays_the_voltage_temperature_and_tachometer_banks() {
             0x480..=0x488 => Some(
                 [0x73, 0x7c, 0xd3, 0xd0, 0x7e, 0x80, 0x42, 0xd4, 0xcd][usize::from(reg - 0x480)],
             ),
+            0x48a => Some(0x56),
             0x490 => Some(0x27),
             0x4b0..=0x4bb => Some(
                 [0x3c, 0x1e, 0x3a, 7, 0xff, 31, 0xff, 31, 0xff, 31, 0xff, 31]
@@ -319,6 +321,9 @@ fn x870i_report_replays_the_voltage_temperature_and_tachometer_banks() {
             assert!((data.fans[index].unwrap() - direct as f32).abs() < 1.);
         }
         expect(&data.metrics, Kind::Plus12Volts, 12.07584);
+        expect(&data.metrics, Kind::VcoreVolts, 0.920);
+        expect(&data.metrics, Kind::VddioVolts, 1.376);
+        expect(&data.metrics, Kind::AvsbVolts, 3.376);
         expect(&data.metrics, Kind::Plus3v3Volts, 3.328);
         expect(&data.metrics, Kind::Standby3v3Volts, 3.392);
         expect(&data.metrics, Kind::BatteryVolts, 3.28);

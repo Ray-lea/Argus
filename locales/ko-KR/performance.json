@@ -263,7 +263,17 @@
       "batteryVolts": "CMOS 배터리",
       "vrmCelsius": "전원부 온도",
       "motherboardCelsius": "메인보드 온도",
-      "chipsetCelsius": "칩셋 온도"
+      "chipsetCelsius": "칩셋 온도",
+      "avsbVolts": "AVSB",
+      "vcoreVolts": "Vcore",
+      "socVolts": "CPU SoC",
+      "vddioVolts": "CPU VDDIO",
+      "dramVolts": "DRAM",
+      "cpuSocketCelsius": "CPU 소켓 온도",
+      "probe1Celsius": "온도 프로브 1",
+      "probe2Celsius": "온도 프로브 2",
+      "probe3Celsius": "온도 프로브 3",
+      "chipsetBCelsius": "칩셋 B 온도"
     }
   },
   "memory": {

@@ -291,7 +291,17 @@
       "batteryVolts": "بطارية CMOS",
       "vrmCelsius": "درجة حرارة VRM",
       "motherboardCelsius": "درجة حرارة اللوحة الأم",
-      "chipsetCelsius": "حرارة الشرائح"
+      "chipsetCelsius": "حرارة الشرائح",
+      "avsbVolts": "AVSB",
+      "vcoreVolts": "Vcore",
+      "socVolts": "CPU SoC",
+      "vddioVolts": "CPU VDDIO",
+      "dramVolts": "DRAM",
+      "cpuSocketCelsius": "درجة حرارة مقبس CPU",
+      "probe1Celsius": "مسبار الحرارة 1",
+      "probe2Celsius": "مسبار الحرارة 2",
+      "probe3Celsius": "مسبار الحرارة 3",
+      "chipsetBCelsius": "حرارة الشرائح B"
     }
   },
   "memory": {
