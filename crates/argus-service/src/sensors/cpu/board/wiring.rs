@@ -106,6 +106,11 @@ pub(super) fn apply(profile: &mut super::nct67xx::Profile, port: u16, vendor: &s
                 // configuration puts VRM and MOS on port 0x4e only.
                 Some(Pair::Z790Nova) if port == 0x2e => profile.name = "NCT6796DE",
                 Some(Pair::Z790Nova) if port == 0x4e => profile.as_nct5585(0b11),
+                None if product.eq_ignore_ascii_case("Z790 Pro RS")
+                    || product.eq_ignore_ascii_case("Z790 Pro RS WiFi") =>
+                {
+                    profile.name = "NCT6796DE"
+                }
                 _ => {}
             }
         }

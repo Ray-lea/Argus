@@ -203,6 +203,10 @@ IT8613E 的转速输入从第 2 路开始。按 [Linux it87 的引脚选择规�
 
 ROG MAXIMUS XI FORMULA 的 +12 V 和内存电压与[同一主板的对照读数](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/issues/2614)差异很大，接线表省略这两项。ROG STRIX X670E-A／E／F 的核心电压与终端电压分压仍待核对。
 
+微星 [MPG X570 GAMING PLUS](https://download.msi.com/archive/mnu_exe/mb/MPGX570GAMINGPLUS.pdf#page=19) 和 [MEG X570 ACE、UNIFY](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/pull/1573) 的 [NCT6797D 接线](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/ba9a4df0d5c0395bc993509d8bfc8520e393c3e2/LibreHardwareMonitorLib/Hardware/Motherboard/SuperIOHardware.cs#L10743-L10841)将水泵接到输入 0，CPU 风扇接到输入 1，输入 6 为芯片组风扇。后两款的 `SYS_FAN5` 在另一颗 NCT7802Y 上。现有 SMBus 入口仍限定为内存条温度传感器。
+
+华擎 [Z690 Steel Legend 的温度输入](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/pull/1451)和 [Z790 Pro RS 的电压输入](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/pull/1387)分别核对。两款主板的 ATX 分压相同，前者的 `486h` 为 DRAM，后者为 VDD_CPU。X570 Taichi 的 +12 V 倍率为 6.6，风扇 6 与 7 分别对应[芯片组风扇和机箱风扇 4](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/ba9a4df0d5c0395bc993509d8bfc8520e393c3e2/LibreHardwareMonitorLib/Hardware/Motherboard/SuperIOHardware.cs#L8552-L8590)。
+
 #### 新唐芯片的内部供电
 
 未匹配到接线表时，[内部电源读取](../../../crates/argus-service/src/sensors/cpu/board/nct67xx/fixed.rs)按芯片系列选寄存器。ADC 每步 8 mV，经过[片内等值分压](https://www.nuvoton.com.cn/export/resource-files/NCT6796D_Datasheet_V0_6.pdf#page=75)后每步对应 16 mV。电池监测控制位为 1 时才读取 VBAT。全零、全一或越界的读数按缺测处理。
