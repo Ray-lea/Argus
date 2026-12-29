@@ -781,6 +781,13 @@
     "models": ["B550 Taichi"]
   },
   {
+    "profile": "z590Taichi",
+    "source": "ASRock:Z590TAICHI",
+    "asrock": {"v5": 5, "v12": 6, "vcore": 4, "dram": 10, "board": 1, "vrm": 2},
+    "connectors": ["CPU_FAN1", "CHA_FAN3", "CPU_FAN2", "CHA_FAN1", "CHA_FAN2", "MOS_FAN1"],
+    "models": ["Z590 Taichi"]
+  },
+  {
     "profile": "z690Taichi",
     "source": "ASRock:Z690TAICHI",
     "asrock": {"v5": 5, "v12": 6, "vcore": 4, "board": 1, "vrm": 2},

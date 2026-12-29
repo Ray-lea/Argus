@@ -45,7 +45,7 @@ impl Layout {
         let mut names = Box::new([None; FAN_CHANNELS]);
         let mut sys7_counter = false;
         match wiring {
-            Wiring::Asrock | Wiring::B550Taichi | Wiring::Z690Taichi => {
+            Wiring::Asrock | Wiring::B550Taichi | Wiring::Z590Taichi | Wiring::Z690Taichi => {
                 for (slot, &header) in names.iter_mut().zip(connectors) {
                     *slot = header;
                 }

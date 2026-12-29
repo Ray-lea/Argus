@@ -315,6 +315,8 @@ ROG MAXIMUS XI FORMULA 的 +12 V 和内存电压与[同一主板的对照读数]
 
 #### 华擎 NCT6683D 和 NCT6686D 的接线
 
+[Z590 Taichi 的两份实机记录](https://github.com/torvalds/linux/commit/c0fa7879c9850bd4597740a79d4fac5ebfcf69cc)确认 NCT6686D 的客户编号为 `1621h`。厂商配置 `Z590TAICHI` 的 EC 输入 10 测量内存电压，每步 16 mV。[主板手册](https://download.asrock.com/Manual/Z590%20Taichi.pdf#page=18)中的机箱风扇 1、2、3 分别位于 EC 第 4、5、2 路。机箱风扇 4 至 6 和 +3.3 V 接在另一颗芯片上，尚待确认芯片型号。
+
 接线表中 `ASRock:` 后为[华擎主板工具 4.1.59](https://download.asrock.com/Utility/MotherboardUtility/MotherboardUtility(v4.1.59).zip) 的配置文件名，按板型顺序排列，省略 `.xml`。只使用硬件监测部分公开的输入位置、分压和接口对应关系。校对时将 `Fan` 的接口名与 `FanReading` 的转速地址相连，再对照主板手册中的接口。风扇地址从 `140h` 开始，间隔两个字节。未确定的接口继续显示通道号。
 
 `asrock` 中的输入编号取 EC 第 1 页的偏移量除以 2。先确认 `vcc` 指向内部 +3.3 V，再读取来源为 VIN0 至 VIN16 的外接电压。每步 16 mV，+5 V 与 +12 V 的倍率按[分压电阻](https://github.com/lm-sensors/lm-sensors/issues/499#issuecomment-2566353850)分别取 5.02 与 12。[B850 Steel Legend WiFi](https://download.asrock.com/Manual/B850%20Steel%20Legend%20WiFi.pdf#page=15) 的这两路分别在输入 5、6，[Z890 Steel Legend WiFi](https://download.asrock.com/Manual/Z890%20Steel%20Legend%20WiFi.pdf#page=15) 则在 6、7。B850I Lightning WiFi 在 VCC 位于输入 24 时沿用原有的 12 位布局。

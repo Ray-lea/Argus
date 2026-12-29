@@ -32,7 +32,7 @@ impl Inputs {
         // the verified Taichi configurations have split voltage maps.
         let split = matches!(
             profile,
-            Wiring::Z690Taichi | Wiring::Z790Taichi | Wiring::X870Taichi
+            Wiring::Z590Taichi | Wiring::Z690Taichi | Wiring::Z790Taichi | Wiring::X870Taichi
         );
         if self.probes.len() > 3
             || (!split && self.vcc.is_none() && slots[1..6].iter().any(Option::is_some))

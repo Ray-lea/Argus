@@ -38,6 +38,8 @@
     "https://github.com/lm-sensors/lm-sensors/issues/499#issuecomment-2566353850",
     "https://download.asrock.com/Utility/MotherboardUtility/MotherboardUtility(v4.1.59).zip",
     "https://download.asrock.com/Manual/B550%20Taichi.pdf#page=17",
+    "https://download.asrock.com/Manual/Z590%20Taichi.pdf#page=18",
+    "https://github.com/torvalds/linux/commit/c0fa7879c9850bd4597740a79d4fac5ebfcf69cc",
     "https://www.tweaktown.com/reviews/9545/asrock-b550-taichi-amd-motherboard/index.html",
     "https://download.asrock.com/Manual/Z690%20Taichi.pdf#page=17",
     "https://post.smzdm.com/p/a30kqx4r/",
@@ -84,7 +86,7 @@
   "sha256": {
     "gigabyte-ite.json": "ca663906feafb25c97456cf6e1e65d924c9ff189296d726b40a8bf3958d52033",
     "nuvoton-boards.json": "3d73842c2be771f9afec8c7f5f0abc8a61d568956276340aab3bd9d0c74839bc",
-    "nct668x-boards.json": "66e7904b440dfe499f3bdd2c3b2b0328aa9a64347b9706ecc1be937bb9e00e69",
+    "nct668x-boards.json": "0fe57f82d6eb7f7d11dae307f443e34d4a9e348e71cfe66523f3734266e4e709",
     "amd-smu.json": "1bb3f1197bafb632186827c05b838220619d882855015f5026495e91e68b4bca",
     "amd-smu-candidates.json": "9214c634ec92de0a119bbd57fc3189bc4aa7d4483375ecfbcdda3f890c72dbf0",
     "fixtures/smu-540108-first.bin": "6010c15fc1bd46d12e7e89cd2436533c2fc8cbb1c39774fcfb6087b5bcad029e",

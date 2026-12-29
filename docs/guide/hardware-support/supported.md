@@ -142,6 +142,7 @@ NCT668x 系列按固件启用的通道读取。已识别的固件来自微星、
 | 华硕 | TUF GAMING X670E-PLUS WIFI、P10S-M WS、Pro WS TRX50-SAGE WIFI、Pro WS W890E-SAGE SE | [Nuvoton](../../../crates/argus-service/vendor/cpu-layouts/nuvoton-boards.json) |
 | 华擎 | B450 Gaming-ITX/ac、Z390M-ITX/ac、A300M-STX | [NCT6792D 与 NCT6793D](../../../crates/argus-service/vendor/cpu-layouts/nuvoton-boards.json) |
 | 华擎 | B760M PG Lightning、B760M PG Riptide 及两款的 WiFi 版 | [NCT6796D 与 NCT6796D-R](../../../crates/argus-service/vendor/cpu-layouts/nuvoton-boards.json) |
+| 华擎 | Z590 Taichi 的核心、内存与电源电压、主板与供电温度、六路风扇 | [NCT6686D，固件客户编号 1621h](../../../crates/argus-service/vendor/cpu-layouts/nct668x-boards.json) |
 | 微星 | X370 SLI PLUS | [NCT6795D](../../../crates/argus-service/vendor/cpu-layouts/nuvoton-boards.json) |
 | 华硕 | TUF GAMING B450-PLUS II、PRIME B450-PLUS（内部电压和风扇） | [IT8665E](../../../crates/argus-service/src/sensors/cpu/board/wiring/asus_ite.rs) |
 | 华硕 | PRIME X870-P WIFI、PRIME Z890-P WIFI、B850M AYW GAMING WIFI、ROG CROSSHAIR X870E DARK HERO | [NCT6701D 的 3.3 V、待机电压、电池电压与主板温度](../../../crates/argus-service/vendor/cpu-layouts/nuvoton-boards.json) |

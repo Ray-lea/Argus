@@ -37,6 +37,7 @@ pub(super) enum Wiring {
     Msi,
     Asrock,
     B550Taichi,
+    Z590Taichi,
     Z690Taichi,
     Z790Taichi,
     X870Taichi,
@@ -53,7 +54,10 @@ pub(super) struct Assignment {
 
 impl Wiring {
     fn uses_connectors(self) -> bool {
-        matches!(self, Self::Asrock | Self::B550Taichi | Self::Z690Taichi)
+        matches!(
+            self,
+            Self::Asrock | Self::B550Taichi | Self::Z590Taichi | Self::Z690Taichi
+        )
     }
 
     pub(super) fn lookup(
@@ -77,6 +81,7 @@ impl Wiring {
             let belongs = matches!(g.profile, Self::Msi) == (vendor == Vendor::Msi);
             if !belongs
                 || (g.profile == Self::B550Taichi) != (chip == 0xc732)
+                || (g.profile == Self::Z590Taichi && customer != 0x1621)
                 || !g
                     .models
                     .iter()
@@ -138,7 +143,7 @@ impl Assignment {
             }
         }
         match self.profile {
-            Wiring::Asrock | Wiring::B550Taichi | Wiring::Z690Taichi => {}
+            Wiring::Asrock | Wiring::B550Taichi | Wiring::Z590Taichi | Wiring::Z690Taichi => {}
             Wiring::Msi => {
                 if self.inputs != Inputs::B850 || !sensor.voltage(Kind::AvsbVolts, 26, 0x62, 1.) {
                     sensor.voltage(Kind::AvsbVolts, 28, 0x62, 1.);

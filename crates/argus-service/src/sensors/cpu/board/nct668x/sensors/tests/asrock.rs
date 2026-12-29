@@ -195,6 +195,30 @@ fn b550_taichi_uses_the_first_thermistor_and_seven_6683_tachometers() {
 }
 
 #[test]
+fn z590_taichi_requires_the_reported_ec_and_uses_slot_ten_for_dram_only_on_this_model() {
+    let mut io = steel_legend();
+    io.customer = 0x1621;
+    let name = "Z590 Taichi";
+    let frame = io.probe(0xd441, "ASRock", name).read(&io).unwrap();
+    assert_eq!(
+        frame.headers[..6],
+        [
+            "CPU_FAN1", "CHA_FAN3", "CPU_FAN2", "CHA_FAN1", "CHA_FAN2", "MOS_FAN1"
+        ]
+        .map(Some)
+    );
+    assert_eq!(frame.headers[6], None);
+    assert_eq!(value(&frame.metrics, Kind::VcoreVolts), Some(0.944));
+    assert_eq!(value(&frame.metrics, Kind::DramVolts), Some(1.392));
+    assert_eq!(value(&frame.metrics, Kind::VrmCelsius), Some(33.5));
+    assert_eq!(value(&frame.metrics, Kind::Plus3v3Volts), None);
+    let other = io.probe(0xd441, "ASRock", "Z690 Taichi").read(&io).unwrap();
+    assert_eq!(value(&other.metrics, Kind::DramVolts), None);
+    assert!(Wiring::lookup(0xd441, 0x164a, "ASRock", name).is_none());
+    assert!(Wiring::lookup(0xc732, 0x1621, "ASRock", name).is_none());
+}
+
+#[test]
 fn taichi_ec_reads_only_its_side_of_the_board() {
     let mut io = steel_legend();
     io.customer = 0x1631;

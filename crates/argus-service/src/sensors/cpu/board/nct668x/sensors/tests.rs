@@ -125,6 +125,8 @@ fn the_ec_catalog_is_exact_and_requires_the_corresponding_firmware() {
                 (0xd592, 0x020d, MSI_NAME)
             } else if g.profile == Wiring::B550Taichi {
                 (0xc732, 0x0e2c, "ASRock")
+            } else if g.profile == Wiring::Z590Taichi {
+                (0xd441, 0x1621, "ASRock")
             } else {
                 (0xd441, 0x164a, "ASRock")
             };
@@ -137,7 +139,7 @@ fn the_ec_catalog_is_exact_and_requires_the_corresponding_firmware() {
             assert_eq!(Wiring::lookup(other, customer, vendor, name), None);
         }
     }
-    assert_eq!(names.len(), 142);
+    assert_eq!(names.len(), 143);
     assert!(Wiring::lookup(0xd592, 0x0201, "MSI", &B650E.to_lowercase()).is_some());
     assert!(Wiring::lookup(0xd592, 0x0201, MSI_NAME, "Other model (MS-7E97)").is_none());
     assert!(Wiring::lookup(0xd592, 0x0201, MSI_NAME, "B650E GAMING WIFI (MS-7E98)").is_none());
