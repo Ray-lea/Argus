@@ -47,32 +47,71 @@ function words(text, bytes) {
   return { raw, words: Array.from({ length: raw.length / 4 }, (_, at) => raw.readFloatLE(at * 4)) };
 }
 
+function ids(value, count, name) {
+  if (value == null) return undefined;
+  const row = list(value, MAX_CORES, name);
+  if (row.length !== count || new Set(row).size !== count || row.some((id) => whole(id) === null || id >= MAX_CORES))
+    throw refuse(`${name} 长度、编号或唯一性错误`, `invalid length, ID or duplicate in ${name}`);
+  return row;
+}
+
+// Old reports predate the anomaly marker. Only this exact version has the
+// verified startup signature (same check as cpu/smu/dragon_range.rs).
+function repeatedRails(version, w) {
+  return version === 0x540208 && w.length > 61 && w[11] > 0 &&
+    [51, 56, 61].every((i) => w[i] === w[11]) && w[53] === w[58] && w[54] === w[55] && w[59] === w[60];
+}
+
+function attempts(value) {
+  return list(value, 3, "attempts").map((s) => {
+    if (!["read", "failed", "empty", "busBusy"].includes(s)) throw refuse("读取结果无效", "invalid read status");
+    return s;
+  });
+}
+
 function sample(value) {
   const version = typeof value?.version === "string" && /^[0-9A-F]{8}$/i.test(value.version) ? Number.parseInt(value.version, 16) : null;
   const bytes = whole(value?.bytes);
   const frames = list(value?.frames, 3, "frames");
   if (!frames.length) throw refuse("采样没有数据帧", "a sample has no frames");
   if (version === null || !bytes) throw refuse("采样没有表版本或大小", "a sample without its version or size");
+  const outcomes = attempts(value.attempts);
+  if (outcomes.length && outcomes.filter((a) => a === "read").length !== frames.length)
+    throw refuse("成功读取次数与帧数不符", "read count and frame count disagree");
   return {
     version,
     bytes,
+    receivedMs: whole(value.receivedMs),
+    attempts: outcomes,
     frames: frames.map((frame) => {
       const offset = Number.isSafeInteger(frame?.referenceOffsetMs) ? frame.referenceOffsetMs : null;
       const interval = whole(frame?.packageIntervalMs);
       const timely = offset !== null && Math.abs(offset) <= MAX_OFFSET_MS;
-      const readings = timely ? frame.readings ?? {} : {};
-      const values = (name) => list(readings[name], MAX_CORES, name).map(number);
+      const table = words(frame?.table, bytes);
+      const anomaly = repeatedRails(version, table.words) ? "repeatedRails" : null;
+      const readings = frame.readings ?? {};
+      const reference = timely && !anomaly;
+      const powerSkip = anomaly ?? (!timely ? "referenceTime" : !interval || interval > 1000 ? "energyInterval"
+        : !(number(readings.packageWatts) > 0) ? "missingPower" : null);
+      const values = (name) => list(readings[name], MAX_CORES, name).map((v) => reference ? number(v) : null);
+      const coreWatts = values("coreWatts"), coreMhz = values("coreMhz"), ccdCelsius = values("ccdCelsius");
+      const count = Math.max(coreWatts.length, coreMhz.length);
+      const coreIds = ids(readings.coreIds, count, "coreIds");
+      const smuSlots = ids(readings.smuSlots, count, "smuSlots");
+      if ((smuSlots && !coreIds) || (coreIds && [coreWatts, coreMhz].some((a) => a.length && a.length !== count)))
+        throw refuse("核心编号与读数不一致", "inconsistent core references");
       return {
         ms: whole(frame?.ms),
         referenceOffsetMs: offset,
         packageIntervalMs: interval,
-        ...words(frame?.table, bytes),
+        ...table,
+        anomaly,
+        powerSkip,
         readings: {
-          packageWatts: interval && interval <= 1000 ? number(readings.packageWatts) : null,
-          controlCelsius: number(readings.controlCelsius),
-          ccdCelsius: values("ccdCelsius"),
-          coreWatts: values("coreWatts"),
-          coreMhz: values("coreMhz"),
+          packageWatts: powerSkip ? null : number(readings.packageWatts),
+          controlCelsius: reference ? number(readings.controlCelsius) : null,
+          ccdCelsius, coreWatts, coreMhz, coreIds, smuSlots,
+          ccdIds: ids(readings.ccdIds, ccdCelsius.length, "ccdIds"),
         },
       };
     }),
@@ -92,6 +131,7 @@ function disk(value) {
     model: plain(value?.model),
     firmware: plain(value?.firmware),
     bus: plain(value?.bus),
+    logicalSectorBytes: whole(value?.logicalSectorBytes),
     usb: value?.usb ? [value.usb.vendor, value.usb.product, value.usb.revision].map((each) => plain(each, 8) ?? "?").join(":") : null,
     smartSource: plain(value?.smartSource),
     smart: list(value?.smart, 64, "smart").map(attribute),
@@ -107,7 +147,9 @@ export function readReport(value) {
   const { cpu = {}, board = {}, memory = {} } = value;
   const items = list(value.items, 64, "items").map((item) => ({ code: plain(item?.code), reason: plain(item?.reason) }));
   if (!items.length || items.some(({ code, reason }) => !code || !reason)) throw refuse("缺少适配项、特征码或原因", "missing item, hardware code or reason");
-  const samples = list(value.samples, 2, "samples").map(sample);
+  const primary = plain(value.primary) ?? items[0].code;
+  if (!items.some((item) => item.code === primary)) throw refuse("主问题不在项目中", "primary code is not listed");
+  const samples = list(value.samples, 2, "samples").map((value, index) => ({ ...sample(value), number: index + 1 }));
   if (new Set(samples.map((s) => s.version)).size > 1) throw refuse("两组采样的表版本不同", "samples of different table versions");
   if (!samples.length && value.sampleState === "sampled") throw refuse("已采样的报告缺少数据", "sampled report with no samples");
   return {
@@ -117,6 +159,15 @@ export function readReport(value) {
     board: [board.manufacturer, board.product, board.bios].map((each) => plain(each)),
     memory: { kind: plain(memory.kind), speed: whole(memory.speed) },
     items,
+    primary,
+    reading: value.reading && {
+      device: plain(value.reading.device), metric: plain(value.reading.metric),
+      value: plain(value.reading.value) ?? number(value.reading.value), unit: plain(value.reading.unit, 20),
+      source: plain(value.reading.source), state: plain(value.reading.state), firmware: plain(value.reading.firmware),
+      attribute: whole(value.reading.attribute), tableVersion: plain(value.reading.tableVersion), queriedAt: whole(value.reading.queriedAt),
+    },
+    lastAttempts: attempts(value.lastAttempts),
+    sampleFailure: plain(value.sampleFailure),
     disks: list(value.disks, 32, "disks").map(disk),
     sampleState: plain(value.sampleState),
     samples,
@@ -127,7 +178,7 @@ export function readReport(value) {
  * The reports in a text: a file of nothing but the JSON, or the fenced blocks of
  * an issue. Blocks that are no report, such as a settings file, are passed over.
  */
-export function reportsIn(text, onError) {
+export function reportsIn(text, onError, onReport) {
   if (text.length > MAX_TEXT) throw refuse("文字过长", "too much text");
   const blocks = text.trimStart().startsWith("{") ? [text] : [...text.replace(/\r\n?/g, "\n").matchAll(/^ *(`{3,})json[^\n]*\n([\s\S]*?)\n *\1`* *$/gim)].map((match) => match[2]);
   const reports = [];
@@ -141,7 +192,9 @@ export function reportsIn(text, onError) {
     }
     if (value && typeof value === "object" && "format" in value && "items" in value) {
       try {
-        reports.push(readReport(value));
+        const report = readReport(value);
+        reports.push(report);
+        onReport?.(report, value, index + 1);
       } catch (error) {
         if (!onError) throw error;
         onError(index + 1, error);
@@ -149,6 +202,60 @@ export function reportsIn(text, onError) {
     }
   }
   return reports;
+}
+
+/** Equal JSON in an issue and in a comment counts once, with both citations. */
+export function collectReports(texts, onError) {
+  const byContent = new Map();
+  let occurrence = 0;
+  const canonical = (_, value) => value && typeof value === "object" && !Array.isArray(value)
+    ? Object.fromEntries(Object.keys(value).sort().map((k) => [k, value[k]])) : value;
+  for (const { origin, text } of texts) {
+    reportsIn(text, onError && ((block, error) => onError(origin, block, error)), (report, value, block) => {
+      const key = JSON.stringify(value, canonical);
+      const record = byContent.get(key) ?? { report, origins: [], number: byContent.size + 1 };
+      record.origins.push({ origin: plain(origin), block });
+      record.lastSeen = ++occurrence;
+      byContent.set(key, record);
+    });
+  }
+  return [...byContent.values()];
+}
+
+export function reportIndex(records) {
+  const byCode = new Map();
+  for (const { number, report } of records) {
+    for (const code of new Set(report.items.map((item) => item.code.toLowerCase()))) {
+      if (!byCode.has(code)) byCode.set(code, []);
+      byCode.get(code).push(number);
+    }
+  }
+  return {
+    byCode: Object.fromEntries(byCode),
+    reports: records.map(({ number, origins, report: r }) => ({
+      number, origins, primary: r.primary, cpu: r.cpu.name, items: r.items,
+      groups: r.samples.map(groupSummary),
+    })),
+  };
+}
+
+function groupSummary(sample, index) {
+  const watts = sample.frames.map((f) => f.readings.packageWatts).filter(Number.isFinite);
+  return {
+    group: sample.number ?? index + 1, version: hex(sample.version, 8), receivedMs: sample.receivedMs,
+    frames: sample.frames.length, comparable: watts.length, attempts: sample.attempts,
+    rangeWatts: watts.length ? [Math.min(...watts), Math.max(...watts)] : null,
+  };
+}
+
+export function groupLines(samples) {
+  return samples.map(groupSummary).map(({group, version, receivedMs, frames, comparable, rangeWatts, attempts}) => {
+    const power = rangeWatts ? rangeWatts.map(short).join("–") + " W" : "—";
+    const when = receivedMs === null ? "" : ` +${receivedMs} ms`;
+    const reads = attempts.length ? ` [${attempts.join(", ")}]` : "";
+    return t(`  第 ${group} 组 ${version}${when}，${frames} 帧，${comparable} 帧可核对功耗，${power}${reads}`,
+      `  Group ${group} ${version}${when}, ${frames} frames, ${comparable} power references, ${power}${reads}`);
+  });
 }
 
 // --- the fields of a layout -------------------------------------------------
@@ -200,7 +307,9 @@ function validateTable(report, layout) {
 export function checkLayout(report, layout) {
   validateTable(report, layout);
   const verifiedModel = eligible(report.cpu, layout);
-  const frames = report.samples.filter((each) => each.version === layout.version).flatMap((each) => each.frames);
+  const frames = report.samples.flatMap((each) => each.frames).filter((f) => !f.anomaly);
+  if (!frames.length) return [];
+  const paired = frames.flatMap((frame, i) => frame.readings.packageWatts > 0 ? [i] : []);
   const series = (offset) => frames.map((frame) => word(frame, offset));
   const result = [];
   const add = (field, offset, unit, values, verdict, against) => result.push({ field, offset, unit, values, verdict: !verifiedModel && verdict === "agrees" ? "unverified" : verdict, against });
@@ -214,8 +323,8 @@ export function checkLayout(report, layout) {
       const low = field.endsWith("_limit") ? 1 : 0;
       if (!values.every((v) => within(v, low, 2000))) {
         add(field, offset, unit, values, "range", `${low}–2000`);
-      } else if (field === "ppt" && frames.every((f) => f.readings.packageWatts > 0)) {
-        const agrees = values.every((v, i) => v > 0 && near(v, frames[i].readings.packageWatts, 0.05, 0.5));
+      } else if (field === "ppt" && paired.length) {
+        const agrees = paired.every((i) => values[i] > 0 && near(values[i], frames[i].readings.packageWatts, 0.05, 0.5));
         add(field, offset, unit, values, agrees ? "agrees" : "differs", t("封装功耗", "package power"));
       } else {
         add(field, offset, unit, values, "alone");
@@ -257,10 +366,9 @@ export function checkLayout(report, layout) {
       add(`svi3.${rail} A`, offset + 8, "A", amps, valid ? "alone" : "range", "0–2000");
     });
     // The rails end at the package: together they cannot draw much more than it.
-    const known = frames.every((frame) => frame.readings.packageWatts > 0);
-    if (complete && known) {
-      const fits = watts.every((value, at) => value <= frames[at].readings.packageWatts * 1.15 + 2 && value >= frames[at].readings.packageWatts * 0.3);
-      add(t("各供电轨功耗之和", "rails together"), null, "W", watts, fits ? "agrees" : "differs", t("封装功耗的 30%–115%", "30%–115% of the package power"));
+    if (complete && paired.length) {
+      const fits = paired.every((i) => watts[i] <= frames[i].readings.packageWatts * 1.15 + 2 && watts[i] >= frames[i].readings.packageWatts * 0.3);
+      add(t("各供电轨功耗之和", "rails together"), null, "W", paired.map((i) => watts[i]), fits ? "agrees" : "differs", t("封装功耗的 30%–115%", "30%–115% of the package power"));
     }
   }
   return result;
@@ -295,7 +403,7 @@ function followers(frames, values, { share, least, moved, scale = 1 }) {
  * that follow one another; `still` lists what did not change enough to tell.
  */
 export function searchTable(samples) {
-  const frames = samples.flatMap((each) => each.frames);
+  const frames = samples.flatMap((each) => each.frames).filter((frame) => !frame.anomaly);
   const result = { found: [], still: [], missing: [] };
   if (!frames.length || frames.some((frame) => frame.words.length !== frames[0].words.length)) return result;
   const note = (rule, hits) => {
@@ -304,27 +412,56 @@ export function searchTable(samples) {
     else if (hits.length) result.found.push({ reading: label, unit: rule.unit, offsets: hits.map((at) => at * 4) });
     else result.missing.push(label);
   };
-  for (const rule of SCALARS)
-    note(
-      rule,
-      followers(
-        frames,
-        frames.map((frame) => frame.readings[rule.name]),
-        rule,
-      ),
-    );
+  for (const rule of SCALARS) {
+    const paired = frames.filter((frame) => Number.isFinite(frame.readings[rule.name]));
+    note(rule, followers(paired, paired.map((frame) => frame.readings[rule.name]), rule));
+  }
   for (const rule of SERIES) {
-    const count = frames[0].readings[rule.name].length;
-    if (!count || frames.some((frame) => frame.readings[rule.name].length !== count)) continue;
-    const each = Array.from({ length: count }, (_, core) =>
-      followers(
-        frames,
-        frames.map((frame) => frame.readings[rule.name][core]),
-        rule,
-      ),
-    );
-    if (each.some((hits) => hits === null)) note(rule, null);
-    else note(rule, each[0].filter((start) => each.every((hits, core) => hits.includes(start + core))));
+    const rows = frames.filter((f) => f.readings[rule.name].some(Number.isFinite));
+    if (!rows.length) continue;
+    const key = rule.name === "ccdCelsius" ? "ccdIds" : "coreIds";
+    const mapped = key === "coreIds" && rows.some((f) => f.readings.smuSlots !== undefined);
+    const lanes = new Map(), owners = new Map();
+    let conflict = false;
+    for (const frame of rows) {
+      const r = frame.readings;
+      // Older reports retain scalar comparisons and the raw data. Without
+      // IDs a short row cannot be safely aligned, even with the same length.
+      if (!r[key] || (mapped && !r.smuSlots)) {
+        conflict = true;
+        break;
+      }
+      r[rule.name].forEach((value, i) => {
+        const id = r[key][i];
+        const slot = mapped ? r.smuSlots[i] : id;
+        const lane = lanes.get(id) ?? { slot, frames: [], values: [] };
+        if (slot !== lane.slot || (owners.has(slot) && owners.get(slot) !== id)) conflict = true;
+        owners.set(slot, id);
+        lanes.set(id, lane);
+        if (Number.isFinite(value)) {
+          lane.frames.push(frame);
+          lane.values.push(value);
+        }
+      });
+    }
+    if (conflict) {
+      note(rule, null);
+      continue;
+    }
+    // Find a common base without compacting holes. A missing lane in a frame
+    // contributes no measurement, and never borrows its neighbour's value.
+    let starts = null;
+    for (const { slot, frames: paired, values } of lanes.values()) {
+      const hits = followers(paired, values, rule);
+      if (hits === null) continue;
+      const bases = new Set(hits.filter((i) => i >= slot).map((i) => i - slot));
+      starts = starts === null ? [...bases] : starts.filter((start) => bases.has(start));
+    }
+    // A lane measured only once cannot nominate a base, but it can reject
+    // one found through another lane with varying readings.
+    if (starts) starts = starts.filter((base) => [...lanes.values()].every(({ slot, frames: paired, values }) =>
+      paired.every((frame, i) => near(frame.words[base + slot] / (rule.scale ?? 1), values[i], rule.share, rule.least))));
+    note(rule, starts);
   }
   return result;
 }
@@ -341,16 +478,17 @@ export function usedBytes(samples) {
  * Test data of a report: the last frame of every sample, once the values have
  * settled, with nothing of the computer but what decoding needs.
  */
-export function fixtures(report, local) {
+export function fixtures(report, local, { group, prefix = "" } = {}) {
   if (!report.samples.length) return [];
   const layout = [...local.layouts, ...local.candidates].find((item) => item.version === report.samples[0].version);
   validateTable(report, layout);
   if (!eligible(report.cpu, layout)) throw refuse("此处理器型号尚未核实，请先核对布局", "verify the layout on this processor before exporting fixtures");
   const { family, model, cores } = report.cpu;
   return report.samples.flatMap((each, index) => {
-    const frame = each.frames.at(-1);
-    if (!frame) return [];
-    const name = `smu-${each.version.toString(16).padStart(6, "0")}-${index ? "last" : "first"}`;
+    if (group !== undefined && group !== index + 1) return [];
+    const frame = each.frames.findLast((f) => !f.anomaly);
+    if (!frame) throw refuse("该组全为异常帧，保留原始报告供检查", "this group only has anomalous frames; inspect the original report");
+    const name = `${prefix}smu-${each.version.toString(16).padStart(6, "0")}-${index ? "last" : "first"}`;
     const data = { version: `0x${each.version.toString(16).toUpperCase().padStart(6, "0")}`, bytes: each.bytes, cpu: { family, model, cores }, memorySpeed: report.memory.speed, referenceOffsetMs: frame.referenceOffsetMs, packageIntervalMs: frame.packageIntervalMs, readings: frame.readings };
     return [
       { name: `${name}.bin`, data: frame.raw },
@@ -381,11 +519,22 @@ export function reportLines(report, { layouts, candidates }) {
     `${t("主板", "Motherboard")}: ${board.map(known).join("; ")}`,
     `${t("内存", "Memory")}: ${known(memory.kind)}, ${memory.speed ?? "?"} MT/s`,
     `Argus: ${known(report.argus)}, ${t("服务", "service")} ${known(report.service)}`,
-    ...report.items.map((item) => `${t("未适配", "Not supported")}: ${known(item.code)} (${known(item.reason)})`),
+    ...report.items.map((item) => `${item.code === report.primary ? t("主问题", "Primary") : t("其他项目", "Related")}: ${known(item.code)} (${known(item.reason)})`),
   ];
 
+  if (report.reading) {
+    const r = report.reading;
+    lines.push(`${r.device} · ${r.metric}: ${r.value ?? "—"} ${r.unit} (${r.source} / ${r.state})`);
+    if (r.firmware) lines.push(`  ${t("固件", "Firmware")}: ${r.firmware}`);
+    if (r.attribute !== null) lines.push(`  SMART: ${hex(r.attribute)}`);
+    if (r.tableVersion) lines.push(`  SMU: ${r.tableVersion}`);
+    if (r.queriedAt !== null && r.queriedAt <= 8.64e15) lines.push(`  ${t("读取时间", "Read at")}: ${new Date(r.queriedAt).toISOString()}`);
+  }
+  if (report.sampleFailure) lines.push(`${t("传感器状态", "Sensor status")}: ${report.sampleFailure}`);
+  if (report.lastAttempts.length) lines.push(`${t("最近读取", "Latest reads")}: ${report.lastAttempts.join(", ")}`);
   for (const each of report.disks) {
     lines.push("", `${t("磁盘", "Disk")}: ${known(each.model)}; ${t("固件", "firmware")} ${known(each.firmware)}; ${known(each.bus)}${each.usb ? `; USB ${each.usb}` : ""}`);
+    if (each.logicalSectorBytes) lines.push(`  ${t("逻辑扇区", "Logical sector")}: ${each.logicalSectorBytes} B`);
     if (each.queries.length) lines.push(`  ${each.queries.join(", ")}`);
     for (const row of each.smart) lines.push(`  ${String(row.id).padStart(3)}  ${String(row.current).padStart(3)} ${String(row.worst).padStart(3)} ${String(row.threshold ?? "—").padStart(3)}  ${row.rawHex}  ${row.raw}`);
   }
@@ -401,6 +550,18 @@ export function reportLines(report, { layouts, candidates }) {
   for (const version of new Set(sampled.map((each) => each.version))) {
     const samples = sampled.filter((each) => each.version === version);
     const frames = samples.flatMap((each) => each.frames);
+    lines.push(...groupLines(samples));
+    if (frames.some(({ readings: r }) => (!r.coreIds && (r.coreWatts.length || r.coreMhz.length)) || (!r.ccdIds && r.ccdCelsius.length)))
+      lines.push(t("  旧报告缺少核心或 CCD 编号，跳过对应数组的位置搜索。", "  Missing core or CCD IDs, skipping the corresponding array search."));
+    for (const [i, f] of frames.entries()) if (f.powerSkip) {
+      const reason = {
+        repeatedRails: t("供电字段异常重复，跳过该帧的所有比较", "repeated rail fields, all comparisons skipped"),
+        referenceTime: t("参考时间未知或相差超过 250 ms", "unknown reference time or over 250 ms apart"),
+        energyInterval: t("功耗计量间隔未知或超出 1–1000 ms", "energy interval missing or outside 1–1000 ms"),
+        missingPower: t("缺少有效的封装功耗", "no valid package power"),
+      }[f.powerSkip];
+      lines.push(t(`  第 ${i+1} 帧跳过功耗对照，${reason}`, `  Frame ${i+1} skipped for power comparison, ${reason}`));
+    }
     lines.push("", `${t("SMU 表", "SMU table")} ${hex(version, 6)}: ${t(`${samples[0].bytes} 字节，末个非零值止于 ${usedBytes(samples)}；${samples.length} 次采样，共 ${frames.length} 帧`, `${samples[0].bytes} bytes, last value ends at ${usedBytes(samples)}; ${samples.length} sample(s), ${frames.length} frames`)}`);
     lines.push(`  ${t("封装功耗", "Package power")}: ${frames.map((frame) => short(frame.readings.packageWatts ?? undefined)).join(" ")} W`);
     lines.push(`  ${t("各组帧数", "Frames per sample")}: ${samples.map((each) => each.frames.length).join(" / ")}`);

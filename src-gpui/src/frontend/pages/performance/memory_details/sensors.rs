@@ -24,43 +24,6 @@ fn groups(timings: &[MemoryTiming], amd: bool) -> Vec<(String, MemoryTiming)> {
     out
 }
 
-fn entries(t: &MemoryTiming, kind: Option<&str>) -> Vec<(&'static str, u32)> {
-    let lp = matches!(kind, Some("LPDDR3" | "LPDDR4" | "LPDDR5"));
-    let mut row = vec![("tCL", t.cl.into())];
-    if let Some(wr) = t.rcd_wr {
-        row.extend([("tRCDRD", t.rcd.into()), ("tRCDWR", wr.into())]);
-    } else {
-        row.push(("tRCD", t.rcd.into()));
-    }
-    row.extend([
-        (if lp { "tRPpb" } else { "tRP" }, t.rp.into()),
-        ("tRAS", t.ras.into()),
-    ]);
-    for (name, v) in [
-        ("tCWL", t.cwl),
-        ("tRC", t.rc),
-        ("tRFC", t.rfc),
-        ("tFAW", t.faw),
-        ("tRRD_S", t.rrd_s),
-        (
-            if kind == Some("LPDDR3") {
-                "tRRD"
-            } else {
-                "tRRD_L"
-            },
-            t.rrd_l,
-        ),
-    ] {
-        if let Some(v) = v {
-            row.push((name, v.into()))
-        }
-    }
-    if let Some(v) = t.refi {
-        row.push(("tREFI", v))
-    }
-    row
-}
-
 impl Desktop {
     pub(super) fn memory_sensor_cards(
         &self,
@@ -136,7 +99,7 @@ impl Desktop {
         if !rows.is_empty() {
             let mut tables = div().flex().flex_col().gap(px(12.));
             for (name, record) in rows {
-                let timings = entries(&record, hw.memory.kind.as_deref());
+                let timings = record.entries(hw.memory.kind.as_deref());
                 let fit = (((width + 12.) / 83.).floor() as usize).clamp(1, 12);
                 let cols = timings.len().div_ceil(timings.len().div_ceil(fit));
                 let row = div()
@@ -226,7 +189,7 @@ impl Desktop {
 
 #[cfg(test)]
 mod tests {
-    use super::{MemoryTiming, entries, groups};
+    use super::{MemoryTiming, groups};
     #[test]
     fn identical_channels_share_a_single_set_of_values() {
         let a = MemoryTiming {
@@ -245,8 +208,8 @@ mod tests {
             rcd_wr: Some(32),
             ..a.clone()
         };
-        assert_eq!(entries(&a, Some("DDR5")).len(), 4);
-        assert_eq!(entries(&c, Some("DDR5")).len(), 5);
+        assert_eq!(a.entries(Some("DDR5")).len(), 4);
+        assert_eq!(c.entries(Some("DDR5")).len(), 5);
         assert_eq!(groups(&[a, b, c], false).len(), 2);
     }
 }

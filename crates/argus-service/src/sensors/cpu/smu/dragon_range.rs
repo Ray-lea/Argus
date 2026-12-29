@@ -6,7 +6,7 @@ use argus_core::hardware::CpuCoreSensors;
 /// #1033: the first 8840HX sample repeats the exact Tctl word in every VRM
 /// temperature, and repeats amps as watts on both auxiliary rails. Reject
 /// this snapshot before caching it. Equal temperatures alone are valid.
-pub(super) fn incomplete_sample(version: u32, words: &[f32]) -> bool {
+pub(in crate::sensors::cpu) fn incomplete_sample(version: u32, words: &[f32]) -> bool {
     version == 0x540208
         && words.len() > 61
         && words[11] > 0.

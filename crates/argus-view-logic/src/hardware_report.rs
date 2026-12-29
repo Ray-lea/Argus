@@ -3,14 +3,17 @@
 //! as maintainers and scripts read it. Every field is named here: nothing is
 //! taken over from a snapshot as a whole, so nothing private slips in.
 
+pub mod feedback;
+
 use crate::report_text::one_line;
 use argus_core::hardware::disk_details::DiskDetails;
 use argus_core::hardware::{
-    BoardIdentity, CpuSensors, Hardware, SmuSampleState, SmuTableFrame, SmuTableSample, SupportGap,
-    disk_gap,
+    BoardIdentity, CpuSensors, Hardware, SensorState, SmuRead, SmuSampleState, SmuTableFrame,
+    SmuTableSample, SupportGap, disk_gap,
 };
 use base64::Engine;
 use serde_json::{Map, Value, json};
+use std::time::Instant;
 
 /// What the form's titles start with (`.github/ISSUE_TEMPLATE/hardware_support.yml`):
 /// the triage reads it, so it is not translated.
@@ -24,22 +27,45 @@ const FORMAT: u32 = 1;
 #[derive(Clone, Debug, Default)]
 pub struct Samples {
     taken: Vec<SmuTableSample>,
+    since: Option<Instant>,
+    offsets: Vec<u64>,
+    last_attempts: Vec<SmuRead>,
+    failure: Option<SensorState>,
     last: Option<SmuSampleState>,
     version: Option<u32>,
     asked: u32,
 }
 
 impl Samples {
+    /// Start a relative clock at the first explicit request, without recording wall time.
+    pub fn begin(&mut self) {
+        self.since.get_or_insert_with(Instant::now);
+    }
+
     pub fn add(&mut self, sample: SmuTableSample) {
+        self.add_at(sample, Instant::now());
+    }
+
+    fn add_at(&mut self, sample: SmuTableSample, now: Instant) {
         if let Some(version) = sample.version {
             if self.version != Some(version) {
+                if self.version.is_some() {
+                    self.since = None;
+                }
                 self.taken.clear();
+                self.offsets.clear();
             }
             self.version = Some(version);
         }
         self.last = Some(sample.state);
+        self.last_attempts.clone_from(&sample.attempts);
+        self.failure = sample.sensor_failure;
         self.asked = self.asked.wrapping_add(1);
         if sample.state == SmuSampleState::Sampled {
+            let start = *self.since.get_or_insert(now);
+            self.offsets.truncate(1);
+            self.offsets
+                .push(now.saturating_duration_since(start).as_millis() as u64);
             self.taken.truncate(1);
             self.taken.push(sample);
         }
@@ -47,6 +73,22 @@ impl Samples {
 
     pub fn taken(&self) -> &[SmuTableSample] {
         &self.taken
+    }
+
+    pub fn failure(&self) -> Option<SensorState> {
+        self.failure
+    }
+
+    pub fn bus_busy(&self) -> bool {
+        self.last_attempts.contains(&SmuRead::BusBusy)
+    }
+
+    pub fn comparable_power(&self) -> usize {
+        self.taken
+            .iter()
+            .flat_map(|group| &group.frames)
+            .filter(|frame| power_skip(frame).is_none())
+            .count()
     }
 
     /// Discard the raw data and invalidate any preview built from it.
@@ -105,15 +147,39 @@ fn optional(value: Option<f32>) -> Value {
 }
 
 /// What the other sensors read while a frame was taken.
-fn readings(sensors: &CpuSensors) -> Value {
+fn readings(sensors: &CpuSensors, slots: &[u8]) -> Value {
     let cores = &sensors.cores;
-    json!({
+    let mut result = json!({
         "packageWatts": optional(sensors.package_watts),
+        "ccdIds": sensors.ccd_temperatures.iter().map(|c| c.index).collect::<Vec<_>>(),
+        "coreIds": cores.iter().map(|c| c.core).collect::<Vec<_>>(),
         "controlCelsius": optional(sensors.control_celsius),
         "ccdCelsius": sensors.ccd_temperatures.iter().map(|c| round(c.celsius)).collect::<Vec<_>>(),
         "coreWatts": cores.iter().map(|c| optional(c.watts)).collect::<Vec<_>>(),
         "coreMhz": cores.iter().map(|c| optional(c.clock_mhz)).collect::<Vec<_>>(),
-    })
+    });
+    if !slots.is_empty() && slots.len() == cores.len() {
+        result["smuSlots"] = json!(slots);
+    }
+    result
+}
+
+fn power_skip(frame: &SmuTableFrame) -> Option<&'static str> {
+    if frame.repeated_rails {
+        Some("repeatedRails")
+    } else if !matches!(frame.reference_offset_ms, Some(-250..=250)) {
+        Some("referenceTime")
+    } else if !matches!(frame.package_interval_ms, Some(1..=1000)) {
+        Some("energyInterval")
+    } else if !frame
+        .readings
+        .package_watts
+        .is_some_and(|v| v.is_finite() && v > 0.)
+    {
+        Some("missingPower")
+    } else {
+        None
+    }
 }
 
 fn frame(frame: &SmuTableFrame) -> Value {
@@ -123,7 +189,9 @@ fn frame(frame: &SmuTableFrame) -> Value {
         "referenceOffsetMs": frame.reference_offset_ms,
         "packageIntervalMs": frame.package_interval_ms,
         "table": base64::engine::general_purpose::STANDARD.encode(bytes),
-        "readings": readings(&frame.readings),
+        "readings": readings(&frame.readings, &frame.smu_slots),
+        "powerSkip": power_skip(frame),
+        "anomaly": frame.repeated_rails.then_some("repeatedRails"),
     });
     if !frame.candidate.is_empty() {
         let values: Map<_, _> = frame
@@ -136,8 +204,10 @@ fn frame(frame: &SmuTableFrame) -> Value {
     out
 }
 
-fn sample(sample: &SmuTableSample) -> Value {
+fn sample(sample: &SmuTableSample, received_ms: u64) -> Value {
     json!({
+        "receivedMs": received_ms,
+        "attempts": sample.attempts,
         "version": sample.version.map(|v| format!("{v:08X}")),
         "bytes": sample.bytes,
         "frames": sample.frames.iter().map(frame).collect::<Vec<_>>(),
@@ -162,6 +232,7 @@ fn disk(details: &DiskDetails) -> Value {
         "firmware": details.drive_firmware().map(one_line),
         "bus": details.identity.as_ref().map(|identity| one_line(&identity.bus)),
         "bytes": details.capacity_bytes,
+        "logicalSectorBytes": details.logical_sector_bytes,
         "usb": details.usb_device.map(|device| json!({
             "vendor": hex(device.vendor_id),
             "product": hex(device.product_id),
@@ -221,12 +292,24 @@ impl Report<'_> {
                 .collect::<Vec<_>>(),
             "disks": self.disks.iter().map(|details| disk(details)).collect::<Vec<_>>(),
             "sampleState": samples.and_then(Samples::last).map(SmuSampleState::as_str),
-            "samples": samples.map(Samples::taken).unwrap_or_default().iter().map(sample).collect::<Vec<_>>(),
+            "primary": self.gaps.first().map(SupportGap::code),
+            "sampleFailure": samples.and_then(Samples::failure).map(SensorState::as_str),
+            "lastAttempts": samples.map(|s| &s.last_attempts),
+            "samples": samples.into_iter().flat_map(|s| s.taken.iter().zip(&s.offsets))
+                .map(|(group, &ms)| sample(group, ms)).collect::<Vec<_>>(),
         })
     }
 
     /// The report as Markdown: a summary to read and the data to decode.
     pub fn markdown(&self) -> String {
+        self.render(None)
+    }
+
+    pub fn reading(&self, selected: &feedback::Reading) -> String {
+        self.render(Some(selected))
+    }
+
+    fn render(&self, selected: Option<&feedback::Reading>) -> String {
         let cpu = &self.hardware.cpu;
         let known = |value: Option<&str>| {
             value
@@ -269,22 +352,38 @@ impl Report<'_> {
                     .map_or_else(|| "unknown".to_owned(), |speed| speed.to_string())
             ),
         ];
-        for details in self.disks {
-            lines.push(format!(
-                "- Disk: {}; firmware {}; {}",
-                known(details.drive_model()),
-                known(details.drive_firmware()),
-                known(details.identity.as_ref().map(|i| i.bus.as_str()))
-            ));
+        let mut data = self.data();
+        if let Some(reading) = selected {
+            lines.insert(2, reading.summary());
+            data["primary"] = json!(reading.code);
+            data["items"] = json!([{"code":reading.code,"reason":"reading"}]);
+            data["reading"] = reading.data();
+            for field in ["samples", "disks"] {
+                data[field] = json!([]);
+            }
+            for field in ["sampleState", "lastAttempts", "sampleFailure"] {
+                data[field] = Value::Null;
+            }
+        } else {
+            if self.gaps.len() > 1 {
+                lines.insert(2, format!("- Primary: `{}`", self.gaps[0].code()));
+            }
+            for details in self.disks {
+                lines.push(format!(
+                    "- Disk: {}; firmware {}; {}",
+                    known(details.drive_model()),
+                    known(details.drive_firmware()),
+                    known(details.identity.as_ref().map(|i| i.bus.as_str()))
+                ));
+            }
+            for gap in self.gaps {
+                lines.push(format!(
+                    "- Not supported: `{}` ({})",
+                    gap.code(),
+                    gap.reason()
+                ));
+            }
         }
-        for gap in self.gaps {
-            lines.push(format!(
-                "- Not supported: `{}` ({})",
-                gap.code(),
-                gap.reason()
-            ));
-        }
-        let data = self.data();
         format!(
             "{}\n\n```json\n{}\n```",
             lines.join("\n"),
@@ -365,12 +464,14 @@ mod tests {
                 value: 2000.004,
                 source: CpuSensorSource::Smu,
             }],
+            ..Default::default()
         };
         SmuTableSample {
             version: Some(0x4c0007),
             state: SmuSampleState::Sampled,
             bytes: words as u32 * 4,
             frames: vec![frame; 3],
+            ..Default::default()
         }
     }
 
@@ -402,6 +503,68 @@ mod tests {
             "queries": [{"query": "ataIdentity", "state": "ready"}, {"query": "service", "state": "ready"}],
         }))
         .unwrap()
+    }
+
+    #[test]
+    fn feedback_is_a_single_frozen_reading_even_with_a_disk_and_a_raw_sample() {
+        let mut hardware = phoenix(8);
+        let cpu = hardware.cpu_sensors.as_mut().unwrap();
+        cpu.state = SensorState::Ready;
+        cpu.metrics.push(CpuMetric {
+            kind: CpuMetricKind::PptLimitWatts,
+            value: 54.,
+            source: CpuSensorSource::Smu,
+        });
+        let mut disk = enclosed_ssd();
+        let ata = disk.ata_identity.as_mut().unwrap();
+        ata.model = Some("MK0800GCTZB".into());
+        ata.firmware_revision = Some("5DV1HPG4".into());
+        let raw = disk.smart_health.as_mut().unwrap();
+        let template = raw.attributes[0].clone();
+        raw.attributes = [1, 5, 9, 173, 175, 180, 194, 196]
+            .into_iter()
+            .map(|id| {
+                let mut a = template.clone();
+                a.id = id;
+                a.current = 96;
+                a
+            })
+            .collect();
+        disk.refresh_ata_health();
+        let choices = feedback::choices(&hardware, &[&disk]);
+        let pick = |key: &str| choices.iter().find(|r| r.metric == key).unwrap();
+        assert_eq!(pick("life").attribute, Some(173));
+        assert_eq!(pick("life").value.as_deref(), Some("96"));
+        assert_eq!(pick("hostRead").state, "notProvided");
+        assert_eq!(pick("hostWritten").state, "notProvided");
+        assert_eq!(pick("pptWatts").state, "unavailable");
+        assert_eq!(pick("pptLimitWatts").value.as_deref(), Some("54"));
+        hardware.cpu_sensors.as_mut().unwrap().metrics.clear();
+        let mut samples = Samples::default();
+        samples.add(taken(256, 8));
+        let report = Report {
+            argus: "1.0.0",
+            service: Some("1.0.0"),
+            windows: None,
+            board: &BoardIdentity::default(),
+            hardware: &hardware,
+            gaps: &support_gaps(&hardware),
+            disks: &[&disk],
+            samples: &samples,
+        };
+        let text = report.reading(pick("hostWritten"));
+        assert!(!text.contains("private-"));
+        let json = data(&text);
+        assert_eq!(json["reading"]["source"], "sat");
+        assert_eq!(json["reading"]["unit"], "B");
+        assert!(json["reading"]["value"].is_null());
+        assert_eq!(json["primary"], pick("hostWritten").issue().1);
+        assert_eq!(json["items"].as_array().unwrap().len(), 1);
+        assert_eq!(json["samples"], json!([]));
+        assert_eq!(json["disks"], json!([]));
+        let cpu = data(&report.reading(pick("pptLimitWatts")));
+        assert_eq!(cpu["reading"]["value"], "54");
+        assert_eq!(cpu["reading"]["tableVersion"], "004C0007");
     }
 
     #[test]
@@ -470,6 +633,42 @@ mod tests {
         assert_eq!(frame["packageIntervalMs"], 504);
         assert_eq!(frame["readings"]["coreMhz"][7], 4321.99);
         assert_eq!(frame["unverified"]["fabricMhz"], 2000.0);
+    }
+
+    #[test]
+    fn sample_metadata_keeps_sparse_ids_quality_and_relative_times() {
+        use argus_core::hardware::CcdTemperature;
+        use std::time::Duration;
+        let start = Instant::now();
+        let mut samples = Samples {
+            since: Some(start),
+            ..Default::default()
+        };
+        let mut s = taken(4, 2);
+        s.frames[0].readings.cores[1].core = 3;
+        s.frames[0].readings.ccd_temperatures.push(CcdTemperature {
+            index: 1,
+            celsius: 51.,
+        });
+        s.frames[0].smu_slots = vec![0, 5];
+        s.frames[1].repeated_rails = true;
+        s.frames[2].package_interval_ms = Some(1001);
+        for seconds in [1, 20, 40] {
+            samples.add_at(s.clone(), start + Duration::from_secs(seconds));
+        }
+        assert_eq!(samples.comparable_power(), 2);
+        let val = data(&report(&phoenix(4), &BoardIdentity::default(), &samples));
+        assert_eq!(val["samples"][0]["receivedMs"], 1000);
+        assert_eq!(val["samples"][1]["receivedMs"], 40000);
+        let frames = &val["samples"][0]["frames"];
+        assert_eq!(frames[0]["readings"]["coreIds"], json!([0, 3]));
+        assert_eq!(frames[0]["readings"]["smuSlots"], json!([0, 5]));
+        assert_eq!(frames[0]["readings"]["ccdIds"], json!([1]));
+        assert_eq!(frames[1]["powerSkip"], "repeatedRails");
+        assert_eq!(frames[2]["powerSkip"], "energyInterval");
+        samples.clear();
+        assert_eq!(samples.comparable_power(), 0);
+        assert!(samples.since.is_none());
     }
 
     #[test]

@@ -49,6 +49,8 @@ pub(super) fn intel(drive: &Drive<'_>) -> Option<Profile> {
         return Some(Profile {
             life_ids: &[173],
             shutdown_ids: &[],
+            write_ids: &[],
+            read_ids: &[],
             ..Profile::standard(None)
         });
     }

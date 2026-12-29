@@ -181,7 +181,10 @@ pub(super) fn with_monitor_access<T>(
 
 /// The supported chip, else the ID of the first other one in `unknown`. The
 /// ID is the one that detection reads anyway: nothing more is asked of it.
-pub(super) fn detect(unknown: &mut Option<u16>) -> Option<Chip> {
+pub(super) fn detect(
+    unknown: &mut Option<u16>,
+    failure: &mut Option<argus_core::hardware::BoardProbeFailure>,
+) -> Option<Chip> {
     for (slot, port) in [(0, 0x2e), (1, 0x4e)] {
         let module = Module::open(BLOB).ok()?;
         if !module.call(b"ioctl_select_slot", &[slot], &mut []) {
@@ -198,12 +201,16 @@ pub(super) fn detect(unknown: &mut Option<u16>) -> Option<Chip> {
             Nuvoton::Banked(base, profile) => (base, Monitor::Nct67xx(profile)),
             Nuvoton::Ec(base, id) => {
                 // Only access EC ports after configuration mode has been left.
-                let Some(profile) = nct6687::probe(&Ports {
+                let profile = match nct6687::probe(&Ports {
                     module: &module,
                     base,
-                }) else {
-                    unknown.get_or_insert(id);
-                    continue;
+                }) {
+                    Ok(profile) => profile,
+                    Err(reason) => {
+                        *unknown = Some(id);
+                        *failure = Some(reason);
+                        continue;
+                    }
                 };
                 (base, Monitor::Nct6687(profile))
             }

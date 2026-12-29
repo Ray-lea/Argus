@@ -1038,7 +1038,7 @@ impl Desktop {
                 self.portable_cleanup_dialog(dialog, &modal, window, cx)
             }
             ModalKind::HardwareSupport => {
-                let dialog = self.surface(dialog, id, 640., 16., window, cx);
+                let dialog = self.surface(dialog, id, 720., 16., window, cx);
                 self.support_report_dialog(dialog, &modal, cx)
             }
             _ => {

@@ -1,6 +1,7 @@
 //! Fixed SMU telemetry calls only. Table layouts are exact-version matches;
 //! no arbitrary mailbox command, address or physical-memory access is exposed.
 mod dragon_range;
+pub(super) use dragon_range::incomplete_sample;
 mod power_header;
 
 use std::sync::OnceLock;
