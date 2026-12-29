@@ -110,14 +110,19 @@ impl Chip {
     }
 }
 
+// A single MSI controller can also have a dedicated counter beyond its
+// sixteen EC inputs. It is never paired with another monitor.
+const FAN_CHANNELS: usize = u16::BITS as usize + 1;
+
 #[derive(Default)]
 struct Readings {
-    fans: [Option<f32>; u16::BITS as usize],
+    fans: [Option<f32>; FAN_CHANNELS],
+    headers: [Option<&'static str>; FAN_CHANNELS],
     metrics: Vec<BoardMetric>,
 }
 
 impl Readings {
-    fn publish(self, frame: &mut CpuSensors, seen: &mut u16, offset: u8) {
+    fn publish(self, frame: &mut CpuSensors, seen: &mut u32, offset: u8) {
         if offset == 0 {
             frame.board_metrics.extend(self.metrics);
         } else {
@@ -136,6 +141,7 @@ impl Readings {
                 frame.board_fans.push(CpuFanReading {
                     channel: offset + index as u8,
                     rpm,
+                    header: self.headers[index].map(str::to_owned),
                 });
             }
         }
@@ -144,7 +150,7 @@ impl Readings {
 
 #[derive(Default)]
 struct State {
-    seen: u16,
+    seen: u32,
     failed_at: Option<Instant>,
 }
 

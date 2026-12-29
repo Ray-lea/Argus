@@ -334,6 +334,23 @@ impl SmuState {
 pub struct CpuFanReading {
     pub channel: u8,
     pub rpm: f32,
+    /// Board connector identifier. The channel remains the stable device ID.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub header: Option<String>,
+}
+
+impl CpuFanReading {
+    /// Only use short hardware identifiers in captions and public reports.
+    pub fn header_name(&self) -> Option<&str> {
+        let name = self.header.as_deref()?;
+        (name.len() <= 16
+            && name.as_bytes().first().is_some_and(u8::is_ascii_uppercase)
+            && name.contains('_')
+            && name.bytes().all(|b| {
+                b.is_ascii_uppercase() || b.is_ascii_digit() || matches!(b, b'_' | b'+' | b'.')
+            }))
+        .then_some(name)
+    }
 }
 
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -534,5 +551,34 @@ impl CpuSensors {
                     .filter(|v| v.is_finite())
             })
             .or_else(|| self.core_vid.filter(|v| v.is_finite()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn board_fan_header_is_optional_in_both_service_directions() {
+        #[derive(Deserialize)]
+        struct Previous {
+            channel: u8,
+            rpm: f32,
+        }
+        let old = serde_json::json!({"channel": 15, "rpm": 814.0});
+        let mut fan: CpuFanReading = serde_json::from_value(old.clone()).unwrap();
+        assert!(fan.header_name().is_none());
+        assert_eq!(serde_json::to_value(&fan).unwrap(), old);
+        fan.header = Some("SYS_FAN1".into());
+        let current = serde_json::to_vec(&fan).unwrap();
+        let previous: Previous = serde_json::from_slice(&current).unwrap();
+        assert_eq!(previous.channel, 15);
+        assert_eq!(previous.rpm, 814.);
+        let roundtrip: CpuFanReading = serde_json::from_slice(&current).unwrap();
+        assert_eq!(roundtrip.header_name(), fan.header_name());
+        for invalid in ["", "_", "CPU_FAN\n", "CPU_FAN/2", "SYS_FAN1234567890"] {
+            fan.header = Some(invalid.into());
+            assert_eq!(fan.header_name(), None);
+        }
     }
 }

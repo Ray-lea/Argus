@@ -1,5 +1,6 @@
 //! NCT6683D, NCT6686D and NCT6687D. Linux hwmon/nct6683.c defines the EC
 //! customer IDs, fan input enables and big-endian RPM pairs (#866, #976).
+mod fans;
 mod sensors;
 use super::{MonitorIo, Readings};
 use argus_core::hardware::BoardProbeFailure as Failure;
@@ -26,7 +27,7 @@ pub(super) struct Profile {
     id: u16,
     customer: u16,
     enabled: u16,
-    wiring: Option<Wiring>,
+    wiring: Option<(Wiring, fans::Layout)>,
 }
 
 // Same fan input and RPM layout across the firmware IDs supported by
@@ -104,14 +105,15 @@ impl Profile {
             return None;
         }
         let mut result = Readings::default();
-        for (index, fan) in result.fans.iter_mut().enumerate() {
+        for (index, fan) in result.fans[..u16::BITS as usize].iter_mut().enumerate() {
             if self.enabled & (1 << index) != 0 {
                 let rpm = word(io, FAN_RPM + 2 * index as u16)?;
                 *fan = (rpm <= 20_000).then_some(f32::from(rpm));
             }
         }
-        if let Some(wiring) = self.wiring {
+        if let Some((wiring, headers)) = &self.wiring {
             result.metrics = wiring.read(io);
+            headers.apply(io, &mut result);
         }
         Some(result)
     }

@@ -1,7 +1,7 @@
 //! NCT668x EC port 1, read only. Each channel has a source selector at
 //! 0x1a0 + slot and a big-endian word at 0x100 + 2 * slot. The high
 //! selector bit is not part of the source ID (Linux nct6683).
-use super::{ASROCK, MSI, MonitorIo, byte, word};
+use super::{ASROCK, MSI, MonitorIo, byte, fans, word};
 use crate::sensors::cpu::board::wiring::Vendor;
 use crate::sensors::cpu::valid;
 use argus_core::hardware::{BoardMetric, BoardMetricKind as Kind};
@@ -15,6 +15,7 @@ struct Group<'a> {
     profile: Wiring,
     #[serde(rename = "source")]
     _source: &'a str,
+    headers: Option<fans::Spec>,
     #[serde(borrow)]
     models: Vec<&'a str>,
 }
@@ -29,7 +30,12 @@ pub(super) enum Wiring {
 }
 
 impl Wiring {
-    pub(super) fn lookup(chip: u16, customer: u16, vendor: &str, product: &str) -> Option<Self> {
+    pub(super) fn lookup(
+        chip: u16,
+        customer: u16,
+        vendor: &str,
+        product: &str,
+    ) -> Option<(Self, fans::Layout)> {
         let vendor = Vendor::from_smbios(vendor)?;
         match (chip, vendor) {
             (0xd590 | 0xd592, Vendor::Msi) if MSI.contains(&customer) => {}
@@ -43,7 +49,12 @@ impl Wiring {
                 && g.models
                     .iter()
                     .any(|m| product.trim().eq_ignore_ascii_case(m)))
-            .then_some(g.profile)
+            .then(|| {
+                (
+                    g.profile,
+                    fans::Layout::select(g.profile, customer, product, g.headers),
+                )
+            })
         })
     }
 

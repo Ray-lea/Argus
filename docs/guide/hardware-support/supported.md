@@ -84,7 +84,7 @@ Zen 4／Zen 5 的供电电压取自 SVI3 遥测字段。存在禁用核心的型
 
 ### 主板风扇
 
-主板风扇转速取自以下芯片，按硬件通道编号显示：
+主板风扇转速取自以下芯片。性能页与监控读数选择器按硬件通道编号显示，已确认接线的通道还会显示接口名。
 
 | 厂商 | 风扇通道 | 芯片 |
 | --- | --- | --- |
@@ -96,6 +96,7 @@ Zen 4／Zen 5 的供电电压取自 SVI3 遥测字段。存在禁用核心的型
 | Nuvoton | 7 | NCT6701D、NCT6796DR、NCT6796D-S、NCT6797D、NCT6798D、NCT6799D |
 | Nuvoton | 按接线读取 1 或 3 路 | NCT5585D，限下列华擎双芯片主板 |
 | Nuvoton | 最多 16 | NCT6683D、NCT6686D、NCT6687D、NCT6687D-R，限已识别的固件 |
+| Nuvoton | 另有 1 路独立计数 | 微星 MEG Z790 GODLIKE MAX 的 NCT6687D，读取 SYS_FAN7 |
 | ITE | 2 | IT8638E |
 | ITE | 最多 3 | IT8603E、IT8607E、IT8771E、IT8772E、IT8786E |
 | ITE | 最多 4 | IT8613E，按硬件编号显示第 2 至第 5 路 |
@@ -104,6 +105,8 @@ Zen 4／Zen 5 的供电电压取自 SVI3 遥测字段。存在禁用核心的型
 | ITE | 最多 6 | IT8620E、IT8628E、IT8686E、IT8688E、IT8689E、IT8696E |
 
 NCT668x 系列按固件启用的通道读取。已识别的固件来自微星、华擎、Intel、AMD 和神达。
+
+接线按完整型号匹配。华硕 ROG STRIX B850-A GAMING WIFI 的风扇 1、2、3、5、7 分别对应 `CHA_FAN1`、`CPU_FAN`、`CHA_FAN2`、`CPU_OPT` 和 `AIO_PUMP`。微星 MEG Z690 UNIFY 的 `SYS_FAN1` 对应风扇 3，B650E GAMING WIFI 使用 NCT6687D-R 固件时则对应风扇 16。
 
 下列华擎主板在两颗监测芯片都通过识别时，还能读取第二颗芯片上的风扇。
 

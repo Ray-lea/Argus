@@ -233,6 +233,9 @@ pub(super) fn readings(catalog: &mut Catalog, s: &Snapshot, groups: RecordGroups
                     let _ = write!(&mut label_buf, "#{}", u16::from(f.channel) + 1);
                 }
             }
+            if let Some(header) = f.header_name() {
+                let _ = write!(&mut label_buf, " {header}");
+            }
             key_buf.clear();
             let _ = write!(&mut key_buf, "fan.{id_buf}");
             set(
@@ -717,6 +720,7 @@ mod tests {
                     board_fans: vec![crate::hardware::CpuFanReading {
                         channel: 2,
                         rpm: 900.,
+                        header: (n >= 10).then(|| "CPU_FAN".into()),
                     }],
                     core_voltage: (n % 2 == 1).then_some(1.25),
                     ..Default::default()
@@ -731,6 +735,7 @@ mod tests {
         assert!(f.service);
         assert_eq!(f.device.as_deref(), Some("2"));
         assert!(f.label.starts_with("chip-b"));
+        assert!(f.label.ends_with("CPU_FAN"));
         assert!(channels(&dir, midnight - 9000, midnight - 1)[0].last < midnight);
         assert!(
             channels(&dir, midnight - 10_000, midnight - 6000)

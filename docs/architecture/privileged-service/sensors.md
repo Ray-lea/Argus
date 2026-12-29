@@ -157,6 +157,18 @@ NCT6701D 的 [芯片 ID](https://github.com/LibreHardwareMonitor/LibreHardwareMo
 
 NCT668x 系列按 [LibreHardwareMonitor 的芯片修订号](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/ba9a4df0d5c0395bc993509d8bfc8520e393c3e2/LibreHardwareMonitorLib/Hardware/Motherboard/Lpc/LpcIO.cs#L328-L434)和 NCT6687D 原始 ID 识别，沿用 [Linux nct6683 驱动](https://github.com/torvalds/linux/blob/ec4bfec84a86f7dc056c3d44d7bf27e394e2c2d7/drivers/hwmon/nct6683.c#L2056-L2076)的 EC 端口 1 与客户 ID 清单。服务核对 `0x602` 的客户 ID，按 `0x1C0` 起各通道的最高位筛选输入，从 `0x140` 起读取转速。每帧先复核客户 ID，采样只写页选择和索引端口。
 
+#### 风扇接口与通道号
+
+风扇通道的 `header` 是可选的接口标识，缺省时沿用编号。性能页、监控读数选择器、历史目录和单项读数反馈使用同一标识。历史键 `fan.<通道号>` 与监控设备键 `fan:<通道号>` 保持不变。
+
+NCT67xx 的 `headers` 数组按从 0 开始的转速输入排列，空位保留通道号。华硕 ROG STRIX B850-A GAMING WIFI 的[实测接线](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/issues/2699)与同组的 TUF GAMING B850-BTF WIFI W 不同。按[逐路接线测试](https://github.com/visiuun/hush/issues/3)标记已核对的五路，通道 3 和 5 暂留空。
+
+微星 [NCT6687D 与 NCT6687D-R 的转速表](https://github.com/Fred78290/nct6687d/blob/f18b0044537d6d2bfcf699fadfb8f3a7c1c4bf89/nct6687.c#L345-L375)使用相同的 EC 通道号。`SYS_FAN1` 在前者为 `144h`，在后者为 `15Eh`，后续机箱风扇分别按地址递增、递减排列。服务按客户 ID 选表，例如 [B650E GAMING WIFI 的实际报告](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/issues/2668)使用 `020Dh`。MEG Z890 GODLIKE 的 `144h` 另接第二个水泵。
+
+微星 [MEG Z790 GODLIKE MAX](https://www.msi.com/Motherboard/MEG-Z790-GODLIKE-MAX/Specification) 的 `SYS_FAN7` 单独使用 [`852h` 的 13 位计数](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/pull/2185)，在该单芯片主板上分配通道 16。`FFF8h` 按[停转或未连接](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/pull/2187)处理，`PUMP_FAN2` 和 `JAF_1` 从[常规转速输入 8 和 9](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/pull/2194)读取。
+
+微星接线表的 `headers.system` 按厂商资料限制机箱风扇的接口名数量，`pump` 指定第一路水泵的接口名。缺少水泵接口或接线未确认时，保留其余通道的转速和编号。例如 [PRO H610M-E DDR4](https://www.msi.com/Motherboard/PRO-H610M-E-DDR4/Specification) 没有水泵接口，[MPG X870E CARBON WIFI](https://www.msi.com/Motherboard/MPG-X870E-CARBON-WIFI/Specification) 有五个机箱风扇接口，[MEG X870E GODLIKE](https://download.msi.com/archive/mnu_exe/mb/MEGX870EGODLIKE_English.pdf#page=58) 通过扩展板提供七路。MPG Z790 EDGE TI MAX WIFI 的规格页和手册有差异，按[接线图](https://download.msi.com/archive/mnu_exe/mb/MPGZ790EDGETIMAXWIFI_EN.pdf#page=48)列到 `SYS_FAN6`。
+
 #### ITE 的配置模式与引脚选择
 
 ITE 探测先直接读芯片 ID。固件已让芯片停在配置模式时，服务保留该状态，跳过进入和退出序列。芯片未应答时才发送 ITE 的四字节序列，结束时经寄存器 `02h` 退出。这一做法与 [Linux it87 驱动](https://github.com/torvalds/linux/blob/c6f2b1764aa03c2dcb45c334075be198a270e33f/drivers/hwmon/it87.c)一致。部分主板的第二颗 ITE 芯片（IT8790E、IT8792E／IT8795E 与早期的 IT87952E）由固件置于配置模式，进入或退出配置模式会使整机卡死。

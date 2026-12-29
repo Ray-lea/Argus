@@ -17,6 +17,8 @@ struct Entry<'a> {
     models: Vec<&'a str>,
     rails: Rails,
     temperatures: Temperatures,
+    #[serde(default, borrow)]
+    headers: Vec<Option<&'a str>>,
     #[serde(rename = "source")]
     _source: &'a str,
 }
@@ -52,11 +54,12 @@ pub(in super::super) struct Model {
     chip: &'static str,
     rails: Rails,
     temperatures: Temperatures,
+    pub(in super::super) headers: Vec<Option<&'static str>>,
 }
 
 impl Model {
     pub(super) fn lookup(chip: &'static str, vendor: Vendor, product: &str) -> Option<Self> {
-        let entries: Vec<Entry<'_>> = serde_json::from_str(CATALOG).ok()?;
+        let entries: Vec<Entry<'static>> = serde_json::from_str(CATALOG).ok()?;
         let row = entries.into_iter().find(|row| {
             row.vendor == vendor
                 && row.chip == chip
@@ -72,6 +75,7 @@ impl Model {
             chip,
             rails: row.rails,
             temperatures: row.temperatures,
+            headers: row.headers,
         })
     }
 

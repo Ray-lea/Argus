@@ -46,6 +46,15 @@ fn all_banked_profiles_resolve_through_the_actual_id_and_have_unique_inputs() {
             row._source
         );
         assert!(!row.models.is_empty());
+        let mut labels = HashSet::new();
+        for name in row.headers.iter().flatten() {
+            let fan = argus_core::hardware::CpuFanReading {
+                header: Some((*name).into()),
+                ..Default::default()
+            };
+            assert_eq!(fan.header_name(), Some(*name));
+            assert!(labels.insert(*name), "{}", row._source);
+        }
         let vendor = match row.vendor {
             Vendor::Asus => "ASUSTeK COMPUTER INC.",
             Vendor::Asrock => "ASRock",
@@ -61,6 +70,7 @@ fn all_banked_profiles_resolve_through_the_actual_id_and_have_unique_inputs() {
             let chip = profile(id, vendor, name);
             assert_eq!(chip.name, row.chip);
             let model = chip.wiring.unwrap();
+            assert_eq!(model.headers, row.headers);
             let readings = model.metrics(|reg| match reg {
                 0x5d => Some(1),
                 0x20..=0x26 | 0x550..=0x551 if id == 0xc333 => Some(120),
@@ -113,6 +123,27 @@ fn board_and_chip_must_both_match_even_for_shared_ids() {
 }
 
 #[test]
+fn b850_a_uses_the_physically_verified_tachos_instead_of_the_shared_btf_layout() {
+    // LibreHardwareMonitor #2699 and Hush #3. Slots 3 and 5 were not tested.
+    let board = profile(0xd806, "ASUS", "ROG STRIX B850-A GAMING WIFI");
+    let headers = board.wiring.unwrap().headers;
+    assert_eq!(
+        headers,
+        [
+            Some("CHA_FAN1"),
+            Some("CPU_FAN"),
+            Some("CHA_FAN2"),
+            None,
+            Some("CPU_OPT"),
+            None,
+            Some("AIO_PUMP")
+        ]
+    );
+    let btf = profile(0xd806, "ASUS", "TUF GAMING B850-BTF WIFI W");
+    assert_eq!(btf.wiring.unwrap().headers[0], Some("CPU_FAN"));
+}
+
+#[test]
 fn nova_reads_only_the_mos_counter_and_fixed_secondary_temperature() {
     let chip = profile(0xd42a, "ASRock", "X870E Nova WiFi");
     assert!(!chip.uses_latch());
@@ -132,6 +163,7 @@ fn nova_reads_only_the_mos_counter_and_fixed_secondary_temperature() {
     assert_eq!(io.bank.get(), 0x81);
     assert_eq!(data.fans.iter().flatten().count(), 1);
     assert_eq!(data.fans[1], Some(2000.));
+    assert_eq!(data.headers[1], Some("MOS_FAN1"));
     expect(&data.metrics, Kind::VrmCelsius, 57.5);
     expect(&data.metrics, Kind::AvccVolts, 3.28);
     let metrics = chip.wiring.unwrap().metrics(|r| (r == 0x73).then_some(62));

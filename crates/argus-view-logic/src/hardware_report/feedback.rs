@@ -349,13 +349,18 @@ fn add_board(s: &argus_core::hardware::CpuSensors, out: &mut Vec<Reading>) {
             index: None,
         };
         for fan in &s.board_fans {
-            out.push(board.reading(
+            let mut reading = board.reading(
                 &format!("fan{}", u16::from(fan.channel) + 1),
                 "performance.cpu.boardSensor",
                 "RPM",
                 "superio",
                 value(Some(fan.rpm)),
-            ));
+            );
+            if let Some(header) = fan.header_name() {
+                reading.device.push_str(" · ");
+                reading.device.push_str(header);
+            }
+            out.push(reading);
         }
         for m in &s.board_metrics {
             let key = m.kind.as_str();

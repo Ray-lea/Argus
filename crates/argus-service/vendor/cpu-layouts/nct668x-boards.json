@@ -2,6 +2,10 @@
   {
     "profile": "msi",
     "source": "Argus#1008",
+    "headers": {
+      "system": 4,
+      "pump": "PUMP_SYS1"
+    },
     "models": [
       "MPG B850M EDGE TI MAX WIFI (MS-7E92)"
     ]
@@ -9,6 +13,10 @@
   {
     "profile": "msi",
     "source": "Argus#1040",
+    "headers": {
+      "system": 5,
+      "pump": "PUMP_FAN1"
+    },
     "models": [
       "MPG X670E CARBON WIFI (MS-7D70)"
     ]
@@ -16,6 +24,10 @@
   {
     "profile": "msi",
     "source": "Argus#1041",
+    "headers": {
+      "system": 2,
+      "pump": "PUMP_FAN1"
+    },
     "models": [
       "MAG B560M MORTAR WIFI (MS-7D17)"
     ]
@@ -23,6 +35,10 @@
   {
     "profile": "msi",
     "source": "Argus#1057",
+    "headers": {
+      "system": 6,
+      "pump": "PUMP_FAN1"
+    },
     "models": [
       "MPG B650 EDGE WIFI (MS-7E10)"
     ]
@@ -30,6 +46,10 @@
   {
     "profile": "msi",
     "source": "Argus#1060",
+    "headers": {
+      "system": 6,
+      "pump": "PUMP_FAN1"
+    },
     "models": [
       "MEG B550 UNIFY-X (MS-7D13)"
     ]
@@ -37,6 +57,10 @@
   {
     "profile": "msi",
     "source": "Argus#1089",
+    "headers": {
+      "system": 3,
+      "pump": "PUMP_FAN1"
+    },
     "models": [
       "MAG B550M MORTAR (MS-7C94)"
     ]
@@ -44,6 +68,9 @@
   {
     "profile": "msi",
     "source": "Argus#1092",
+    "headers": {
+      "system": 2
+    },
     "models": [
       "PRO H610M-E DDR4 (MS-7D48)"
     ]
@@ -51,6 +78,10 @@
   {
     "profile": "msi",
     "source": "Argus#1102",
+    "headers": {
+      "system": 6,
+      "pump": "PUMP_FAN1"
+    },
     "models": [
       "PRO Z790-P WIFI (MS-7E06)"
     ]
@@ -58,6 +89,10 @@
   {
     "profile": "msi",
     "source": "Argus#1103",
+    "headers": {
+      "system": 2,
+      "pump": "PUMP_FAN1"
+    },
     "models": [
       "MAG B660M MORTAR WIFI DDR4 (MS-7D42)"
     ]
@@ -65,6 +100,10 @@
   {
     "profile": "msi",
     "source": "Argus#1112",
+    "headers": {
+      "system": 6,
+      "pump": "PUMP_FAN1"
+    },
     "models": [
       "MPG Z790 EDGE TI MAX WIFI (MS-7E25)"
     ]
@@ -72,6 +111,10 @@
   {
     "profile": "msi",
     "source": "Argus#1126",
+    "headers": {
+      "system": 4,
+      "pump": "PUMP_FAN1"
+    },
     "models": [
       "MPG B760M EDGE TI WIFI (MS-7E11)"
     ]
@@ -79,6 +122,10 @@
   {
     "profile": "msi",
     "source": "Argus#1136",
+    "headers": {
+      "system": 3,
+      "pump": "PUMP_FAN1"
+    },
     "models": [
       "MAG B650M MORTAR WIFI (MS-7D76)"
     ]
@@ -86,6 +133,10 @@
   {
     "profile": "msi",
     "source": "Argus#1144",
+    "headers": {
+      "system": 4,
+      "pump": "PUMP_FAN1"
+    },
     "models": [
       "MAG B760M MORTAR WIFI II (MS-7E13)"
     ]
@@ -93,23 +144,81 @@
   {
     "profile": "msi",
     "source": "LHM",
+    "headers": {
+      "system": 6,
+      "pump": "PUMP_FAN1"
+    },
     "models": [
       "B550-A PRO (MS-7C56)",
-      "B650M GAMING PLUS WIFI (MS-7E24)",
       "MAG B650 TOMAHAWK WIFI (MS-7D75)",
-      "MEG X870E ACE MAX (MS-7E85)",
-      "MEG X870E GODLIKE X EDITION (MS-7E48)",
-      "MEG X870E UNIFY-X MAX (MS-7E73)",
-      "MEG Z790 GODLIKE MAX (MS-7D85)",
-      "MEG Z890 UNIFY-X (MS-7E20)",
       "MPG B550 GAMING PLUS (MS-7C56)",
-      "PRO B550-VC (MS-7C56)",
+      "PRO B550-VC (MS-7C56)"
+    ]
+  },
+  {
+    "profile": "msi",
+    "source": "LHM",
+    "headers": {
+      "system": 3,
+      "pump": "PUMP_FAN1"
+    },
+    "models": [
+      "B650M GAMING PLUS WIFI (MS-7E24)"
+    ]
+  },
+  {
+    "profile": "msi",
+    "source": "LHM",
+    "headers": {
+      "system": 5,
+      "pump": "PUMP_SYS1"
+    },
+    "models": [
+      "MEG X870E ACE MAX (MS-7E85)",
+      "MEG X870E UNIFY-X MAX (MS-7E73)"
+    ]
+  },
+  {
+    "profile": "msi",
+    "source": "LHM",
+    "headers": {
+      "system": 7,
+      "pump": "PUMP_SYS1"
+    },
+    "models": [
+      "MEG X870E GODLIKE X EDITION (MS-7E48)"
+    ]
+  },
+  {
+    "profile": "msi",
+    "source": "LHM",
+    "headers": {
+      "system": 7,
+      "pump": "PUMP_FAN1"
+    },
+    "models": [
+      "MEG Z790 GODLIKE MAX (MS-7D85)"
+    ]
+  },
+  {
+    "profile": "msi",
+    "source": "LHM",
+    "headers": {
+      "system": 4,
+      "pump": "PUMP_SYS1"
+    },
+    "models": [
+      "MEG Z890 UNIFY-X (MS-7E20)",
       "PRO Z890-S WIFI PZ (MS-7E58)"
     ]
   },
   {
     "profile": "msi",
     "source": "LHM#1306",
+    "headers": {
+      "system": 6,
+      "pump": "PUMP_FAN1"
+    },
     "models": [
       "MEG Z690 UNIFY (MS-7D28)"
     ]
@@ -117,6 +226,10 @@
   {
     "profile": "msi",
     "source": "LHM#2668",
+    "headers": {
+      "system": 4,
+      "pump": "PUMP_SYS1"
+    },
     "models": [
       "B650E GAMING WIFI (MS-7E97)"
     ]
@@ -124,6 +237,10 @@
   {
     "profile": "msi",
     "source": "lm-sensors",
+    "headers": {
+      "system": 6,
+      "pump": "PUMP_FAN1"
+    },
     "models": [
       "MAG B550 TOMAHAWK (MS-7C91)"
     ]
@@ -131,51 +248,115 @@
   {
     "profile": "msi",
     "source": "nct6687d",
+    "headers": {
+      "system": 3,
+      "pump": "PUMP_SYS1"
+    },
     "models": [
       "B840M GAMING PLUS WIFI6E (MS-7E77)",
+      "B850M GAMING PLUS WIFI6E (MS-7E81)",
+      "PRO B850M-A WIFI (MS-7E66)",
+      "PRO B850M-P WIFI (MS-7E71)"
+    ]
+  },
+  {
+    "profile": "msi",
+    "source": "nct6687d",
+    "headers": {
+      "system": 4,
+      "pump": "PUMP_SYS1"
+    },
+    "models": [
       "B850 GAMING PLUS WIFI (MS-7E56)",
       "B850 GAMING PLUS WIFI6E (MS-7E80)",
       "B850 GAMING PRO WIFI6E (MS-7E89)",
-      "B850M GAMING PLUS WIFI6E (MS-7E81)",
       "B850MPOWER (MS-7E83)",
-      "MAG B850 TOMAHAWK MAX WIFI (MS-7E62)",
       "MAG B850M MORTAR WIFI (MS-7E61)",
       "MAG B860M MORTAR WIFI (MS-7E40)",
+      "PRO B840-P WIFI (MS-7E57)",
+      "PRO B850-P WIFI (MS-7E56)",
+      "PRO B850-S WIFI6E (MS-7E80)",
+      "PRO Z890-S WIFI (MS-7E54)",
+      "PRO Z890-S WIFI WHITE (MS-7E54)"
+    ]
+  },
+  {
+    "profile": "msi",
+    "source": "nct6687d",
+    "headers": {
+      "system": 6,
+      "pump": "PUMP_SYS1"
+    },
+    "models": [
+      "MAG B850 TOMAHAWK MAX WIFI (MS-7E62)",
       "MAG X870 TOMAHAWK WIFI (MS-7E51)",
       "MAG X870E TOMAHAWK MAX WIFI PZ (MS-7E84)",
       "MAG X870E TOMAHAWK WIFI (MS-7E59)",
       "MAG Z890 TOMAHAWK WIFI (MS-7E32)",
-      "MEG X870E GODLIKE (MS-7E48)",
-      "MEG Z890 ACE (MS-7E22)",
-      "MEG Z890 GODLIKE (MS-7E21)",
-      "MEG Z890M ACE (MS-7E23)",
       "MPG B850 EDGE TI WIFI (MS-7E62)",
-      "MPG B850I EDGE TI WIFI (MS-7E79)",
-      "MPG X870E CARBON WIFI (MS-7E49)",
       "MPG X870E EDGE TI WIFI (MS-7E59)",
-      "MPG Z890 CARBON WIFI (MS-7E17)",
       "MPG Z890 EDGE TI WIFI (MS-7E19)",
-      "MPG Z890I EDGE TI WIFI (MS-7E33)",
-      "MPG Z890M CARBON WIFI (MS-7E18)",
-      "PRO B840-P WIFI (MS-7E57)",
-      "PRO B850-P WIFI (MS-7E56)",
-      "PRO B850-S WIFI6E (MS-7E80)",
-      "PRO B850M-A WIFI (MS-7E66)",
-      "PRO B850M-P WIFI (MS-7E71)",
       "PRO X870-P WIFI (MS-7E47)",
       "PRO X870E-P WIFI (MS-7E70)",
       "PRO Z890-A WIFI (MS-7E32)",
-      "PRO Z890-P WIFI (MS-7E34)",
-      "PRO Z890-S WIFI (MS-7E54)",
-      "PRO Z890-S WIFI WHITE (MS-7E54)",
       "X870 GAMING PLUS WIFI (MS-7E47)",
-      "X870E GAMING PLUS WIFI (MS-7E70)",
+      "X870E GAMING PLUS WIFI (MS-7E70)"
+    ]
+  },
+  {
+    "profile": "msi",
+    "source": "nct6687d",
+    "headers": {
+      "system": 7,
+      "pump": "PUMP_SYS1"
+    },
+    "models": [
+      "MEG X870E GODLIKE (MS-7E48)",
+      "MEG Z890 GODLIKE (MS-7E21)"
+    ]
+  },
+  {
+    "profile": "msi",
+    "source": "nct6687d",
+    "headers": {
+      "system": 5,
+      "pump": "PUMP_SYS1"
+    },
+    "models": [
+      "MEG Z890 ACE (MS-7E22)",
+      "MPG X870E CARBON WIFI (MS-7E49)",
+      "MPG Z890 CARBON WIFI (MS-7E17)",
+      "PRO Z890-P WIFI (MS-7E34)",
       "Z890 GAMING PLUS WIFI (MS-7E34)"
     ]
   },
   {
     "profile": "msi",
+    "source": "nct6687d",
+    "models": [
+      "MEG Z890M ACE (MS-7E23)",
+      "MPG Z890M CARBON WIFI (MS-7E18)"
+    ]
+  },
+  {
+    "profile": "msi",
+    "source": "nct6687d",
+    "headers": {
+      "system": 1,
+      "pump": "PUMP_SYS1"
+    },
+    "models": [
+      "MPG B850I EDGE TI WIFI (MS-7E79)",
+      "MPG Z890I EDGE TI WIFI (MS-7E33)"
+    ]
+  },
+  {
+    "profile": "msi",
     "source": "nct6687d#159",
+    "headers": {
+      "system": 6,
+      "pump": "PUMP_FAN1"
+    },
     "models": [
       "Z790 GAMING PLUS WIFI (MS-7E06)"
     ]
@@ -183,6 +364,10 @@
   {
     "profile": "msi",
     "source": "nct6687d#167",
+    "headers": {
+      "system": 5,
+      "pump": "PUMP_FAN1"
+    },
     "models": [
       "MPG B650 CARBON WIFI (MS-7D74)"
     ]
@@ -190,6 +375,10 @@
   {
     "profile": "msi",
     "source": "nct6687d#181",
+    "headers": {
+      "system": 6,
+      "pump": "PUMP_FAN1"
+    },
     "models": [
       "PRO Z690-A WIFI (MS-7D25)"
     ]
@@ -197,6 +386,10 @@
   {
     "profile": "msi",
     "source": "nct6687d#187",
+    "headers": {
+      "system": 5,
+      "pump": "PUMP_FAN1"
+    },
     "models": [
       "MAG B760 TOMAHAWK WIFI (MS-7D96)"
     ]
@@ -204,6 +397,10 @@
   {
     "profile": "msi",
     "source": "nct6687d#235",
+    "headers": {
+      "system": 3,
+      "pump": "PUMP_SYS1"
+    },
     "models": [
       "B860M GAMING PLUS WIFI (MS-7E42)"
     ]
@@ -211,6 +408,10 @@
   {
     "profile": "msi",
     "source": "nct6687d#67",
+    "headers": {
+      "system": 6,
+      "pump": "PUMP_FAN1"
+    },
     "models": [
       "PRO Z690-A DDR4 (MS-7D25)"
     ]
@@ -218,6 +419,10 @@
   {
     "profile": "msi",
     "source": "nct6687d#98",
+    "headers": {
+      "system": 4,
+      "pump": "PUMP_FAN1"
+    },
     "models": [
       "PRO B650-S WIFI (MS-7E26)"
     ]

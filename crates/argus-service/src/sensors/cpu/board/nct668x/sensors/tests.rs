@@ -8,7 +8,7 @@ const B650E: &str = "B650E GAMING WIFI (MS-7E97)";
 
 struct Ec {
     customer: u16,
-    data: [u8; 0x200],
+    data: [u8; 0x854],
     page: Cell<Option<u8>>,
     index: Cell<Option<u16>>,
     fail: Option<u16>,
@@ -19,7 +19,7 @@ impl Ec {
     fn new(customer: u16) -> Self {
         Self {
             customer,
-            data: [0; 0x200],
+            data: [0; 0x854],
             page: Cell::new(None),
             index: Cell::new(None),
             fail: None,
@@ -72,7 +72,8 @@ impl MonitorIo for Ec {
             | 0x1b8
             | 0x1bb
             | 0x1be
-            | 0x1c0..=0x1cf => self.data[usize::from(reg)],
+            | 0x1c0..=0x1cf
+            | 0x852..=0x853 => self.data[usize::from(reg)],
             _ => panic!("unexpected EC read {reg:#x}"),
         })
     }
@@ -113,7 +114,10 @@ fn the_ec_catalog_is_exact_and_requires_the_corresponding_firmware() {
             } else {
                 (0xd441, 0x164a, "ASRock")
             };
-            assert_eq!(Wiring::lookup(id, customer, vendor, name), Some(g.profile));
+            assert_eq!(
+                Wiring::lookup(id, customer, vendor, name).map(|(kind, _)| kind),
+                Some(g.profile)
+            );
             assert_eq!(Wiring::lookup(id, 0x0805, vendor, name), None);
             assert_eq!(Wiring::lookup(0xc732, customer, vendor, name), None);
         }
@@ -156,6 +160,9 @@ fn b650e_keeps_late_fans_and_uses_the_voltage_fraction() {
     assert_eq!(frame.fans[0], Some(373.));
     assert_eq!(frame.fans[4..12], [None; 8]);
     assert_eq!(frame.fans[15], Some(814.));
+    assert_eq!(frame.headers[15], Some("SYS_FAN1"));
+    assert_eq!(frame.headers[2], None);
+    assert_eq!(frame.headers[11], None);
     check(
         &frame.metrics,
         [12.192, 5.04, 3.356, 3.324, 3.092, 34., 34.5, 36.].map(Some),
@@ -187,6 +194,8 @@ fn two_firmware_generations_keep_their_own_fan_slots() {
     let frame = chip.read(&io).unwrap();
     assert_eq!(frame.fans[1], Some(3084.));
     assert_eq!(frame.fans[2], Some(1141.));
+    assert_eq!(frame.headers[2], Some("SYS_FAN1"));
+    assert_eq!(frame.headers[15], None);
     assert_eq!(frame.fans[15], None);
     check(
         &frame.metrics,
@@ -208,6 +217,8 @@ fn two_firmware_generations_keep_their_own_fan_slots() {
     let frame = chip.read(&io).unwrap();
     assert_eq!(frame.fans[9], Some(760.));
     assert_eq!(frame.fans[15], Some(757.));
+    assert_eq!(frame.headers[9], Some("SYS_FAN7"));
+    assert_eq!(frame.headers[15], Some("SYS_FAN1"));
     check(
         &frame.metrics,
         [
@@ -221,6 +232,120 @@ fn two_firmware_generations_keep_their_own_fan_slots() {
             Some(52.),
         ],
     );
+}
+
+#[test]
+fn extra_tachometer_is_a_counter_exclusive_to_the_z790_godlike_max() {
+    let name = "MEG Z790 GODLIKE MAX (MS-7D85)";
+    let mut io = b650e_report();
+    io.customer = 0x0200;
+    let chip = io.probe(0xd592, MSI_NAME, name);
+    let mut seen = 0;
+    for (raw, rpm, shown) in [
+        (0xfff8u16, Some(0.), false),
+        (0x1503, Some(2000.), true),
+        (0xffff, None, false),
+        (0, None, false),
+        (0x0001, None, false),
+        (0xfff8, Some(0.), true),
+    ] {
+        io.data[0x852..=0x853].copy_from_slice(&raw.to_be_bytes());
+        let sample = chip.read(&io).unwrap();
+        assert_eq!(sample.headers[8], Some("PUMP_FAN2"));
+        assert_eq!(sample.headers[9], Some("JAF_1"));
+        assert_eq!(sample.fans[16], rpm);
+        let mut sensors = argus_core::hardware::CpuSensors::default();
+        sample.publish(&mut sensors, &mut seen, 0);
+        let fan = sensors.board_fans.iter().find(|f| f.channel == 16);
+        assert_eq!(fan.is_some(), shown);
+        if let Some(fan) = fan {
+            assert_eq!(fan.header_name(), Some("SYS_FAN7"));
+            assert_eq!(Some(fan.rpm), rpm);
+        }
+    }
+    io.fail = Some(0x853);
+    let sample = chip.read(&io).unwrap();
+    assert_eq!(sample.fans[16], None);
+    assert_eq!(sample.fans[0], Some(373.));
+
+    for (customer, product) in [
+        (0x0200, "MEG Z790 GODLIKE (MS-7D85)"),
+        (0x0200, "MEG Z690 UNIFY (MS-7D28)"),
+        (0x020d, name),
+        (0x020d, "MEG Z890 GODLIKE (MS-7E21)"),
+    ] {
+        io.customer = customer;
+        let profile = io.probe(0xd592, MSI_NAME, product);
+        io.reads.borrow_mut().clear();
+        let sample = profile.read(&io).unwrap();
+        assert!(!io.reads.borrow().contains(&0x852));
+        assert_eq!(sample.headers[16], None);
+        if product == "MEG Z890 GODLIKE (MS-7E21)" {
+            assert_eq!(sample.headers[2], Some("PUMP_SYS2"));
+        }
+        if product == "MEG Z790 GODLIKE (MS-7D85)" {
+            assert!(sample.headers.iter().all(Option::is_none));
+        }
+    }
+}
+
+#[test]
+fn asrock_ec_headers_follow_the_board_and_do_not_assume_an_onboard_fan_on_lite() {
+    let mut io = b650e_report();
+    io.customer = 0x164a;
+    let read = |product| {
+        io.probe(0xd441, "ASRock", product)
+            .read(&io)
+            .unwrap()
+            .headers
+    };
+    let taichi = read("X870E Taichi");
+    assert_eq!(
+        taichi[..4],
+        [
+            Some("W_PUMP"),
+            Some("CHA_FAN3"),
+            Some("CHA_FAN4"),
+            Some("MOS_FAN1")
+        ]
+    );
+    assert_eq!(read("X870E Taichi Lite")[3], None);
+    assert_eq!(read("Z790 Taichi Carrara")[1], Some("CHA_FAN4"));
+    assert_eq!(read("B850I Lightning WiFi")[1], Some("AIO_PUMP"));
+}
+
+#[test]
+fn header_limits_apply_only_to_labels_and_only_on_the_matched_revision() {
+    let mut io = b650e_report();
+    io.data[0x1c9..=0x1cf].fill(0xb8);
+    io.data[0x152..=0x153].copy_from_slice(&900u16.to_be_bytes());
+    for (board, count) in [
+        ("MPG X870E CARBON WIFI (MS-7E49)", 5),
+        ("MEG X870E GODLIKE X EDITION (MS-7E48)", 7),
+        ("MPG Z890M CARBON WIFI (MS-7E18)", 0),
+        ("MPG X870E CARBON WIFI (MS-7E48)", 0),
+    ] {
+        let frame = io.probe(0xd592, MSI_NAME, board).read(&io).unwrap();
+        assert_eq!(frame.fans[9], Some(900.));
+        for index in 0..7 {
+            let expected = (index < count).then(|| format!("SYS_FAN{}", index + 1));
+            assert_eq!(frame.headers[15 - index], expected.as_deref());
+        }
+    }
+    io.customer = 0x0200;
+    let headers = |product| {
+        io.probe(0xd592, MSI_NAME, product)
+            .read(&io)
+            .unwrap()
+            .headers
+    };
+    let mortar = headers("MAG B650M MORTAR WIFI (MS-7D76)");
+    assert_eq!(mortar[1], Some("PUMP_FAN1"));
+    assert_eq!(mortar[4], Some("SYS_FAN3"));
+    assert_eq!(mortar[5], None);
+    let h610 = headers("PRO H610M-E DDR4 (MS-7D48)");
+    assert_eq!(h610[0], Some("CPU_FAN1"));
+    assert!(h610[1..].iter().all(Option::is_none));
 }
 
 #[test]

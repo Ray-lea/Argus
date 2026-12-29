@@ -154,6 +154,9 @@ impl Profile {
             };
         }
         if let Some(wiring) = &self.wiring {
+            for (header, &name) in result.headers.iter_mut().zip(&wiring.headers) {
+                *header = name;
+            }
             result.metrics = wiring.metrics(byte);
         }
         Some(result)
@@ -171,7 +174,7 @@ fn fan_rpm16(count: u16, shift: u8) -> Option<f32> {
     )
 }
 
-fn fan_rpm(high: u8, low: u8) -> Option<f32> {
+pub(super) fn fan_rpm(high: u8, low: u8) -> Option<f32> {
     let count = (u16::from(high) << 5) | u16::from(low & 31);
     if count == 0 || count == 0x1fff {
         return Some(0.0);

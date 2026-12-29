@@ -5,6 +5,7 @@
     "models": ["X870E Nova WiFi"],
     "rails": {"avcc": true},
     "temperatures": {"vrm": "CPUTIN"},
+    "headers": [null, "MOS_FAN1"],
     "source": "LHM:323"
   },
   {
@@ -13,6 +14,7 @@
     "models": ["Z790 Taichi", "Z790 Taichi Carrara"],
     "rails": {"v33": true},
     "temperatures": {},
+    "headers": ["CHA_FAN5", "CHA_FAN6", null, null, null, null, "CHA_FAN3"],
     "source": "LHM:8806"
   },
   {
@@ -21,6 +23,7 @@
     "models": ["H61M-DGS"],
     "rails": {"v5": [5, 3], "v12": [1, 6.6], "avcc": true, "v33": true, "standby": true, "battery": true},
     "temperatures": {"board": "SYSTIN"},
+    "headers": ["CHA_FAN1", "CPU_FAN1", "PWR_FAN"],
     "source": "LHM:8253"
   },
   {
@@ -45,6 +48,7 @@
     "models": ["AB350 Pro4"],
     "rails": {"v12": [4, 6.6], "avcc": true, "v33": true, "standby": true, "battery": true},
     "temperatures": {"board": "SYSTIN"},
+    "headers": ["CHA_FAN1", "CPU_FAN1", "CPU_FAN2", "CHA_FAN2", "CHA_FAN3"],
     "source": "LHM:8410"
   },
   {
@@ -53,6 +57,7 @@
     "models": ["AB350M Pro4", "AB350M", "Fatal1ty AB350 Gaming K4", "AB350M-HDV", "B450 Steel Legend", "B450M Steel Legend", "B450 Pro4", "B450M Pro4"],
     "rails": {"v5": [12, 3], "v12": [4, 6.6], "avcc": true, "v33": true, "standby": true, "battery": true},
     "temperatures": {"board": "SYSTIN", "vrm": "AUXTIN1"},
+    "headers": ["CHA_FAN1", "CPU_FAN1", "CPU_FAN2", "CHA_FAN2", "CHA_FAN3"],
     "source": "LHM:8410"
   },
   {
@@ -61,6 +66,7 @@
     "models": ["B450M Pro4 R2.0"],
     "rails": {"v5": [12, 3], "v12": [4, 6.6], "avcc": true, "v33": true, "standby": true, "battery": true},
     "temperatures": {"board": "SYSTIN"},
+    "headers": ["CHA_FAN1", "CPU_FAN1", "CHA_FAN2", "CPU_FAN2", "CHA_FAN3"],
     "source": "LHM:8456"
   },
   {
@@ -69,6 +75,7 @@
     "models": ["Fatal1ty X370 Gaming K4"],
     "rails": {"v5": [12, 3], "v12": [4, 6.6], "v33": true, "standby": true, "battery": true},
     "temperatures": {"board": "SYSTIN", "vrm": "AUXTIN1"},
+    "headers": ["CHA_FAN3", "CPU_FAN1", "CPU_FAN2", "CHA_FAN1", "CHA_FAN2"],
     "source": "lm-sensors:ASRock/X370-Gaming-K4.conf"
   },
   {
@@ -77,6 +84,7 @@
     "models": ["X370 Taichi"],
     "rails": {"v5": [12, 3], "v12": [4, 6.6], "v33": true, "standby": true, "battery": true},
     "temperatures": {"board": "SYSTIN", "vrm": "AUXTIN1"},
+    "headers": ["CHA_FAN3", "CPU_FAN1", "CPU_FAN2", "CHA_FAN1", "CHA_FAN2"],
     "source": "lm-sensors:ASRock/X370-taichi.conf"
   },
   {
@@ -93,6 +101,7 @@
     "models": ["Z390 Extreme4"],
     "rails": {"v5": [1, 3], "v12": [4, 12]},
     "temperatures": {"board": "SYSTIN"},
+    "headers": ["CHA_FAN3", "CPU_FAN1", "CPU_FAN2", "CHA_FAN1", "CHA_FAN2"],
     "source": "lm-sensors:ASRock/Z390-Extreme4.conf"
   },
   {
@@ -101,6 +110,7 @@
     "models": ["X570 Phantom Gaming 4"],
     "rails": {"v5": [1, 3], "v12": [4, 6.6], "avcc": true, "v33": true, "standby": true, "battery": true},
     "temperatures": {"board": "SYSTIN"},
+    "headers": ["CHA_FAN3", "CPU_FAN1", "CPU_FAN2", "CHA_FAN1", "CHA_FAN2", "PCH_FAN"],
     "source": "LHM:8734"
   },
   {
@@ -109,6 +119,7 @@
     "models": ["B550M Pro4"],
     "rails": {"v5": [1, 3], "v12": [4, 6.6], "avcc": true, "v33": true, "standby": true, "battery": true},
     "temperatures": {"board": "SYSTIN"},
+    "headers": ["CHA_FAN3", "CPU_FAN1", "CPU_FAN2", "CHA_FAN1", "CHA_FAN2", null, "CHA_FAN4"],
     "source": "LHM:8490"
   },
   {
@@ -117,6 +128,7 @@
     "models": ["B650M-HDV/M.2"],
     "rails": {"v5": [4, 3], "v12": [1, 6.6], "v33": true, "standby": true, "battery": true},
     "temperatures": {"board": "SYSTIN"},
+    "headers": ["CHA_FAN1", "CPU_FAN1", null, null, "CHA_FAN2", null, "CHA_FAN3"],
     "source": "LHM:9012"
   },
   {
@@ -125,6 +137,7 @@
     "models": ["X870E Nova WiFi"],
     "rails": {"v5": [4, 3], "v12": [1, 6.6], "v33": true, "standby": true, "battery": true},
     "temperatures": {"board": "SYSTIN"},
+    "headers": ["CHA_FAN1", "CPU_FAN1", "CPU_FAN2", "AIO_PUMP", "W_PUMP", "CHA_FAN2", "CHA_FAN3"],
     "source": "LHM:8961"
   },
   {
@@ -133,6 +146,7 @@
     "models": ["B550 Steel Legend"],
     "rails": {"v5": [1, 3], "v12": [4, 6.6], "v33": true},
     "temperatures": {"board": "SYSTIN"},
+    "headers": ["CHA_FAN3", "CPU_FAN1", "CHA_FAN2", "CHA_FAN4", "CHA_FAN1", null, "CPU_FAN2"],
     "source": "lm-sensors:ASRock/B550-Steel-Legend.conf"
   },
   {
@@ -141,6 +155,7 @@
     "models": ["Z690 Extreme WiFi 6E", "Z690 Extreme"],
     "rails": {"v5": [1, 3], "v12": [4, 12], "avcc": true, "v33": true, "standby": true, "battery": true},
     "temperatures": {"board": "SYSTIN"},
+    "headers": ["CHA_FAN3", "CPU_FAN1", "CPU_FAN2", "CHA_FAN1", "CHA_FAN2", "CHA_FAN4", "CHA_FAN5"],
     "source": "LHM:8622"
   },
   {
@@ -149,6 +164,7 @@
     "models": ["B650M-C", "B650M-CW", "B650M-CX", "B650M-CWX"],
     "rails": {"v5": [4, 3], "v12": [1, 6.6], "avcc": true, "v33": true, "standby": true, "battery": true},
     "temperatures": {"board": "SYSTIN"},
+    "headers": ["CPU_FAN2", "CPU_FAN1", null, "CHA_FAN1", "CHA_FAN2", null, "CHA_FAN3"],
     "source": "LHM:8872"
   },
   {
@@ -157,6 +173,7 @@
     "models": ["B850M Steel Legend WiFi"],
     "rails": {"avcc": true, "v33": true, "standby": true, "battery": true},
     "temperatures": {"board": "SYSTIN"},
+    "headers": ["CPU_FAN2", "CPU_FAN1", null, "CHA_FAN1", "CHA_FAN2", null, "CHA_FAN3"],
     "source": "LHM:8903"
   },
   {
@@ -165,6 +182,7 @@
     "models": ["X870E Taichi", "X870E Taichi Lite"],
     "rails": {"v5": [4, 3], "v12": [1, 6.6], "v33": true, "standby": true, "battery": true},
     "temperatures": {"board": "SYSTIN"},
+    "headers": ["CHA_FAN1", "CPU_FAN1", "CPU_FAN2", "AIO_PUMP", "CHA_FAN2"],
     "source": "LHM:8930"
   },
   {
@@ -173,6 +191,7 @@
     "models": ["PRIME X870-P"],
     "rails": {"v5": [1, 5], "v12": [4, 12], "v33": true, "standby": true, "battery": true},
     "temperatures": {"board": "SYSTIN", "vrm": "AUXTIN4"},
+    "headers": ["CHA_FAN1", "CPU_FAN", "CHA_FAN2", "CHA_FAN3", "CPU_OPT", "CHA_FAN4", "AIO_PUMP"],
     "source": "LHM:10193"
   },
   {
@@ -189,6 +208,7 @@
     "models": ["ROG CROSSHAIR X870E APEX"],
     "rails": {"v5": [1, 5], "v12": [4, 12], "v33": true, "standby": true, "battery": true},
     "temperatures": {"board": "SYSTIN"},
+    "headers": ["CHA_FAN1", "CPU_FAN", "CHA_FAN2", null, null, "W_PUMP+", "AIO_PUMP"],
     "source": "LHM:10254"
   },
   {
@@ -205,14 +225,34 @@
     "models": ["ROG CROSSHAIR X870E HERO"],
     "rails": {"v5": [1, 5], "v12": [4, 12], "v33": true, "standby": true, "battery": true},
     "temperatures": {"board": "SYSTIN"},
+    "headers": ["CHA_FAN1", "CPU_FAN", "CHA_FAN2", "CHA_FAN3", "CHA_FAN4", "W_PUMP+", "AIO_PUMP"],
     "source": "LHM:10312"
   },
   {
     "vendor": "ASUS",
     "chip": "NCT6701D",
-    "models": ["ROG STRIX B850-A GAMING WIFI", "TUF GAMING B850-BTF WIFI W", "TUF GAMING X870-PRO WIFI7 W NEO"],
+    "models": ["ROG STRIX B850-A GAMING WIFI"],
     "rails": {"v5": [1, 5.02], "v12": [4, 11.98], "v33": true, "standby": true, "battery": true},
     "temperatures": {"board": "SYSTIN", "vrm": "CPUTIN"},
+    "headers": ["CHA_FAN1", "CPU_FAN", "CHA_FAN2", null, "CPU_OPT", null, "AIO_PUMP"],
+    "source": "LHM:10447"
+  },
+  {
+    "vendor": "ASUS",
+    "chip": "NCT6701D",
+    "models": ["TUF GAMING B850-BTF WIFI W"],
+    "rails": {"v5": [1, 5.02], "v12": [4, 11.98], "v33": true, "standby": true, "battery": true},
+    "temperatures": {"board": "SYSTIN", "vrm": "CPUTIN"},
+    "headers": ["CPU_FAN", "CPU_OPT", "CHA_FAN1", "CHA_FAN2", "CHA_FAN3", "CHA_FAN4", "AIO_PUMP"],
+    "source": "LHM:10447"
+  },
+  {
+    "vendor": "ASUS",
+    "chip": "NCT6701D",
+    "models": ["TUF GAMING X870-PRO WIFI7 W NEO"],
+    "rails": {"v5": [1, 5.02], "v12": [4, 11.98], "v33": true, "standby": true, "battery": true},
+    "temperatures": {"board": "SYSTIN", "vrm": "CPUTIN"},
+    "headers": ["CHA_FAN1", "CPU_FAN", "CHA_FAN2", "CHA_FAN3", "CHA_FAN4", null, "AIO_PUMP"],
     "source": "LHM:10447"
   },
   {
@@ -221,6 +261,7 @@
     "models": ["ROG STRIX B850-E GAMING WIFI"],
     "rails": {"v5": [1, 5.02], "v12": [4, 11.98], "v33": true, "standby": true, "battery": true},
     "temperatures": {"board": "SYSTIN"},
+    "headers": ["CHA_FAN1", "CPU_FAN", "CHA_FAN2", "CHA_FAN3", "CHA_FAN4", "CHA_FAN5", "AIO_PUMP"],
     "source": "LHM:10497"
   },
   {
@@ -229,6 +270,7 @@
     "models": ["ROG STRIX B850-I GAMING WIFI"],
     "rails": {"v5": [1, 5.02], "v12": [4, 11.98], "v33": true, "standby": true, "battery": true},
     "temperatures": {"board": "SYSTIN"},
+    "headers": ["CHA_FAN", "CPU_FAN", null, null, null, null, "AIO_PUMP"],
     "source": "LHM:10533"
   },
   {
@@ -237,6 +279,7 @@
     "models": ["ROG STRIX X870-I GAMING WIFI"],
     "rails": {"v5": [1, 5.02], "v12": [4, 11.98], "v33": true, "standby": true, "battery": true},
     "temperatures": {"board": "SYSTIN"},
+    "headers": ["CHA_FAN", "CPU_FAN", null, null, null, null, "AIO_PUMP"],
     "source": "LHM:10226"
   },
   {
@@ -245,6 +288,7 @@
     "models": ["ROG STRIX X870E-E GAMING WIFI", "ROG STRIX X870E-E GAMING WIFI7 R2"],
     "rails": {"v5": [1, 5], "v12": [4, 12], "v33": true, "standby": true, "battery": true},
     "temperatures": {"board": "SYSTIN"},
+    "headers": ["CHA_FAN1", "CPU_FAN", "CHA_FAN2", "CHA_FAN3", "CHA_FAN4", "CHA_FAN5", "AIO_PUMP"],
     "source": "LHM:10142"
   },
   {
@@ -253,6 +297,7 @@
     "models": ["TUF GAMING B850M-PLUS II"],
     "rails": {"v5": [1, 5.02], "v12": [4, 11.98], "v33": true, "standby": true, "battery": true},
     "temperatures": {"board": "SYSTIN"},
+    "headers": ["CHA_FAN1", "CPU_FAN", "CHA_FAN2", "CHA_FAN3", "CPU_OPT", "AIO_PUMP"],
     "source": "LHM:10572"
   },
   {
@@ -261,6 +306,7 @@
     "models": ["P8P67", "P8P67 REV 3.1", "P8P67 EVO", "P8P67 PRO"],
     "rails": {"v5": [4, 5], "v12": [1, 12], "avcc": true, "v33": true, "standby": true, "battery": true},
     "temperatures": {"board": "SYSTIN"},
+    "headers": ["CHA_FAN1", "CPU_FAN", "PWR_FAN", "CHA_FAN2"],
     "source": "LHM:8143"
   },
   {
@@ -269,6 +315,7 @@
     "models": ["P8P67-M PRO"],
     "rails": {"v5": [4, 5], "v12": [1, 12], "avcc": true, "v33": true, "standby": true, "battery": true},
     "temperatures": {"board": "SYSTIN"},
+    "headers": ["CHA_FAN1", "CPU_FAN", "CHA_FAN2", "PWR_FAN"],
     "source": "LHM:8166"
   },
   {
@@ -277,6 +324,7 @@
     "models": ["P8Z68-V LX"],
     "rails": {"v5": [4, 5], "v12": [1, 12], "v33": true},
     "temperatures": {"board": "SYSTIN"},
+    "headers": ["CHA_FAN1", "CPU_FAN", "PWR_FAN", "CHA_FAN2"],
     "source": "lm-sensors:Asus/P8Z68-V_LX.conf"
   },
   {
@@ -301,6 +349,7 @@
     "models": ["P8B75-V"],
     "rails": {"v5": [1, 5], "v12": [4, 12], "v33": true, "standby": true, "battery": true},
     "temperatures": {},
+    "headers": ["CHA_FAN1", "CPU_FAN", null, "CHA_FAN2"],
     "source": "lm-sensors:Asus/P8B75-V.conf"
   },
   {
@@ -309,6 +358,7 @@
     "models": ["P8Z77-V"],
     "rails": {"avcc": true, "v33": true, "standby": true, "battery": true},
     "temperatures": {"board": "SYSTIN"},
+    "headers": ["CHA_FAN1", "CPU_FAN", "CHA_FAN2", "CHA_FAN3"],
     "source": "LHM:9101"
   },
   {
@@ -317,6 +367,7 @@
     "models": ["B150M-C", "B150M-C D3"],
     "rails": {"v5": [1, 5], "v12": [4, 12], "v33": true, "standby": true, "battery": true},
     "temperatures": {"board": "SYSTIN"},
+    "headers": ["CHA_FAN1", "CPU_FAN", "CHA_FAN2"],
     "source": "LHM:9204"
   },
   {
@@ -325,6 +376,7 @@
     "models": ["H87-PRO"],
     "rails": {"v5": [1, 5], "v12": [4, 12], "v33": true, "standby": true, "battery": true},
     "temperatures": {},
+    "headers": ["CHA_FAN1", "CPU_FAN", "CHA_FAN2", "CHA_FAN3"],
     "source": "lm-sensors:Asus/H87-Pro.conf"
   },
   {
@@ -333,6 +385,7 @@
     "models": ["PRIME Z370-A"],
     "rails": {"v5": [1, 5], "v12": [4, 12], "v33": true, "standby": true, "battery": true},
     "temperatures": {"board": "SYSTIN"},
+    "headers": ["CHA_FAN1", "CPU_FAN", "M.2_FAN", null, "AIO_PUMP", "CHA_FAN2"],
     "source": "lm-sensors:Asus/PRIME-Z370-A.conf"
   },
   {
@@ -341,6 +394,7 @@
     "models": ["ROG MAXIMUS X APEX"],
     "rails": {"v5": [1, 5], "v12": [4, 12], "v33": true, "standby": true, "battery": true},
     "temperatures": {"chipset": "AUXTIN1"},
+    "headers": ["CHA_FAN1", "CPU_FAN", "CHA_FAN2", "CHA_FAN3", "AIO_PUMP"],
     "source": "LHM:9131"
   },
   {
@@ -349,6 +403,7 @@
     "models": ["ROG MAXIMUS X HERO (WI-FI AC)"],
     "rails": {"v5": [1, 5], "v12": [4, 12], "v33": true, "standby": true, "battery": true},
     "temperatures": {"board": "SYSTIN"},
+    "headers": ["CHA_FAN1", "CPU_FAN", "CHA_FAN2", "CHA_FAN3", "AIO_PUMP", "H_AMP"],
     "source": "LHM:9497"
   },
   {
@@ -357,6 +412,7 @@
     "models": ["Z170-A"],
     "rails": {"v5": [1, 5], "v12": [4, 12], "v33": true, "standby": true, "battery": true},
     "temperatures": {"board": "SYSTIN", "chipset": "AUXTIN1"},
+    "headers": ["CHA_FAN1", "CPU_FAN", "CHA_FAN2", "CHA_FAN3", "CHA_FAN4", "CPU_OPT"],
     "source": "LHM:9167"
   },
   {
@@ -365,6 +421,7 @@
     "models": ["PROART B760-CREATOR D4"],
     "rails": {"v5": [1, 5], "v12": [4, 12], "v33": true, "standby": true, "battery": true},
     "temperatures": {"board": "SYSTIN", "chipset": "PCH"},
+    "headers": ["CHA_FAN1", "CPU_FAN", "CHA_FAN2", "CHA_FAN3", "CHA_FAN4", "CPU_OPT", "AIO_PUMP"],
     "source": "LHM:10405"
   },
   {
@@ -373,6 +430,7 @@
     "models": ["ROG CROSSHAIR VIII HERO", "ROG CROSSHAIR VIII HERO (WI-FI)", "ROG CROSSHAIR VIII DARK HERO", "ROG CROSSHAIR VIII FORMULA"],
     "rails": {"avcc": true, "v33": true, "standby": true, "battery": true},
     "temperatures": {"board": "SYSTIN"},
+    "headers": ["CHA_FAN1", "CPU_FAN", "CHA_FAN2", "CHA_FAN3", "H_AMP", "W_PUMP+", "AIO_PUMP"],
     "source": "LHM:9355"
   },
   {
@@ -381,6 +439,7 @@
     "models": ["ROG MAXIMUS XI FORMULA"],
     "rails": {"v5": [1, 5], "v33": true, "standby": true, "battery": true},
     "temperatures": {"board": "SYSTIN"},
+    "headers": ["CHA_FAN1", "CPU_FAN", "CHA_FAN2", "CHA_FAN3", "H_AMP", "W_PUMP+", "AIO_PUMP"],
     "source": "LHM:9414"
   },
   {
@@ -389,6 +448,7 @@
     "models": ["ROG MAXIMUS XI HERO", "ROG MAXIMUS XI HERO (WI-FI)"],
     "rails": {"v5": [1, 5], "v12": [4, 12], "v33": true, "standby": true, "battery": true},
     "temperatures": {"board": "SYSTIN"},
+    "headers": ["CHA_FAN1", "CPU_FAN", "CHA_FAN2", "CHA_FAN3", "H_AMP", "W_PUMP+", "AIO_PUMP"],
     "source": "LHM:9414"
   },
   {
@@ -397,6 +457,7 @@
     "models": ["ROG MAXIMUS XII FORMULA"],
     "rails": {"v5": [1, 5], "v12": [4, 12], "v33": true, "standby": true, "battery": true},
     "temperatures": {"board": "SYSTIN"},
+    "headers": ["CHA_FAN1", "CPU_FAN", "CHA_FAN2", "CHA_FAN3", "CHA_FAN4", "W_PUMP+", "AIO_PUMP"],
     "source": "LHM:9454"
   },
   {
@@ -405,6 +466,7 @@
     "models": ["ROG MAXIMUS Z690 EXTREME GLACIAL"],
     "rails": {"v5": [1, 5], "v12": [4, 12], "v33": true, "standby": true, "battery": true},
     "temperatures": {"board": "SYSTIN"},
+    "headers": ["CHA_FAN1", "CPU_FAN", null, null, "CHA_FAN2"],
     "source": "LHM:9619"
   },
   {
@@ -413,6 +475,7 @@
     "models": ["ROG MAXIMUS Z690 FORMULA"],
     "rails": {"v5": [1, 5], "v12": [4, 12], "v33": true, "standby": true, "battery": true},
     "temperatures": {"board": "SYSTIN"},
+    "headers": ["CHA_FAN1", "CPU_FAN", "CHA_FAN2", "CHA_FAN3", "CHA_FAN4", "W_PUMP+", "AIO_PUMP"],
     "source": "LHM:9531"
   },
   {
@@ -421,6 +484,7 @@
     "models": ["ROG MAXIMUS Z690 HERO"],
     "rails": {"v5": [1, 5], "v12": [4, 12], "v33": true, "standby": true, "battery": true},
     "temperatures": {"board": "SYSTIN"},
+    "headers": ["CHA_FAN1", "CPU_FAN", "CHA_FAN2", "CHA_FAN3", "CHA_FAN4", "W_PUMP+", "AIO_PUMP"],
     "source": "LHM:9574"
   },
   {
@@ -429,6 +493,7 @@
     "models": ["ROG MAXIMUS Z790 DARK HERO"],
     "rails": {"v5": [1, 5], "v12": [4, 12], "v33": true, "standby": true, "battery": true},
     "temperatures": {"board": "SYSTIN", "chipset": "PCH"},
+    "headers": ["CHA_FAN1", "CPU_FAN", "CHA_FAN2", "CHA_FAN3", "CHA_FAN4", "W_PUMP+", "AIO_PUMP"],
     "source": "LHM:9694"
   },
   {
@@ -453,6 +518,7 @@
     "models": ["ROG STRIX B550-I GAMING"],
     "rails": {"avcc": true, "v33": true, "standby": true, "battery": true},
     "temperatures": {"board": "SYSTIN"},
+    "headers": ["CHA_FAN", "CPU_FAN", null, null, "AIO_PUMP"],
     "source": "LHM:9799"
   },
   {
@@ -461,6 +527,7 @@
     "models": ["ROG STRIX B760-I GAMING WIFI"],
     "rails": {"v5": [1, 5], "v12": [4, 12], "v33": true, "standby": true, "battery": true},
     "temperatures": {"board": "SYSTIN", "vrm": "AUXTIN0", "chipset": "PCH"},
+    "headers": ["CHA_FAN", "CPU_FAN", null, null, null, "AIO_PUMP"],
     "source": "LHM:9736"
   },
   {
@@ -469,6 +536,7 @@
     "models": ["ROG STRIX X570-I GAMING"],
     "rails": {"avcc": true, "v33": true, "standby": true, "battery": true},
     "temperatures": {"board": "SYSTIN"},
+    "headers": ["CHA_FAN", "CPU_FAN", null, null, "AIO_PUMP"],
     "source": "LHM:9920"
   },
   {
@@ -477,6 +545,7 @@
     "models": ["ROG STRIX Z790-E GAMING WIFI II"],
     "rails": {},
     "temperatures": {"board": "SYSTIN", "chipset": "PCH"},
+    "headers": ["CHA_FAN1", "CPU_FAN", "CHA_FAN2", "CHA_FAN3", "CHA_FAN4", "CHA_FAN5", "AIO_PUMP"],
     "source": "LHM:9773"
   },
   {
@@ -485,6 +554,7 @@
     "models": ["ROG ZENITH II EXTREME"],
     "rails": {"v5": [1, 5], "v12": [4, 7], "v33": true},
     "temperatures": {"board": "SYSTIN"},
+    "headers": ["CHA_FAN", "CPU_FAN", "CPU_OPT", null, "AIO_PUMP"],
     "source": "LHM:9861"
   },
   {
@@ -501,6 +571,7 @@
     "models": ["TUF GAMING B760M-PLUS WIFI D4"],
     "rails": {"v5": [1, 5], "v12": [4, 12], "v33": true, "standby": true, "battery": true},
     "temperatures": {"board": "SYSTIN"},
+    "headers": ["CHA_FAN1", "CPU_FAN", "CPU_OPT", "CHA_FAN2", "CHA_FAN3", "AIO_PUMP"],
     "source": "LHM:9316"
   },
   {
@@ -509,6 +580,7 @@
     "models": ["TUF GAMING X570-PLUS"],
     "rails": {"v12": [4, 12], "v33": true, "battery": true},
     "temperatures": {},
+    "headers": [null, "CPU_FAN"],
     "source": "lm-sensors:Asus/TUF-GAMING-X570-PLUS.conf"
   },
   {
@@ -517,6 +589,7 @@
     "models": ["TUF GAMING X570-PLUS (WI-FI)"],
     "rails": {"v5": [1, 5], "v12": [4, 12], "v33": true, "standby": true, "battery": true},
     "temperatures": {"board": "SYSTIN", "chipset": "SMBUS1"},
+    "headers": ["CHA_FAN1", "CPU_FAN", "CHA_FAN2", "CHA_FAN3", "PCH_FAN", "AIO_PUMP", "CPU_OPT"],
     "source": "LHM:9236"
   },
   {
@@ -525,6 +598,7 @@
     "models": ["PRIME B650-PLUS"],
     "rails": {"v5": [1, 5], "v12": [4, 12], "v33": true, "standby": true, "battery": true},
     "temperatures": {"board": "SYSTIN"},
+    "headers": ["CHA_FAN1", "CPU_FAN", "CHA_FAN2", "CHA_FAN3", "CPU_OPT", "AIO_PUMP"],
     "source": "LHM:10039"
   },
   {
@@ -541,6 +615,7 @@
     "models": ["ROG CROSSHAIR X670E GENE", "ROG CROSSHAIR X670E HERO"],
     "rails": {"v5": [1, 5], "v12": [4, 12], "avcc": true, "v33": true, "standby": true, "battery": true},
     "temperatures": {"board": "SYSTIN"},
+    "headers": ["CHA_FAN1", "CPU_FAN"],
     "source": "LHM:10071"
   },
   {
@@ -557,6 +632,7 @@
     "models": ["TUF GAMING A620M-PLUS"],
     "rails": {"v5": [1, 5.02], "v12": [4, 11.98], "v33": true, "standby": true, "battery": true},
     "temperatures": {"board": "SYSTIN"},
+    "headers": ["CHA_FAN1", "CPU_FAN", "CHA_FAN2"],
     "source": "LHM:9998"
   },
   {
@@ -565,6 +641,7 @@
     "models": ["B350 TOMAHAWK (MS-7A34)"],
     "rails": {"v5": [1, 5], "v12": [4, 12]},
     "temperatures": {"vrm": "AUXTIN0", "chipset": "AUXTIN2"},
+    "headers": [null, "CPU_FAN1", "SYS_FAN1"],
     "source": "lm-sensors:MSI/MS-7A34-B350-TOMAHAWK.conf"
   },
   {
@@ -573,6 +650,7 @@
     "models": ["X470 GAMING PRO (MS-7B79)"],
     "rails": {"v5": [1, 5.04], "v12": [4, 12], "v33": true, "standby": true, "battery": true},
     "temperatures": {"vrm": "AUXTIN0", "chipset": "AUXTIN2"},
+    "headers": ["PUMP_FAN1", "CPU_FAN1", "SYS_FAN1", "SYS_FAN2", "SYS_FAN3", "SYS_FAN4"],
     "source": "lm-sensors:MSI/MS_7B79_X470_GAMINGPRO.conf"
   },
   {
@@ -581,6 +659,7 @@
     "models": ["Z270 PC MATE", "Z270 PC MATE (MS-7A72)"],
     "rails": {"v5": [1, 5], "v12": [4, 12], "avcc": true, "v33": true, "standby": true},
     "temperatures": {"board": "SYSTIN"},
+    "headers": ["PUMP_FAN1", "CPU_FAN1", "SYS_FAN1", "SYS_FAN2", "SYS_FAN3", "SYS_FAN4"],
     "source": "LHM:10710"
   },
   {
@@ -589,6 +668,7 @@
     "models": ["B360M PRO-VDH (MS-7B24)"],
     "rails": {"v5": [1, 5], "v12": [4, 12], "avcc": true, "v33": true, "standby": true},
     "temperatures": {"board": "SYSTIN"},
+    "headers": [null, "CPU_FAN1", "SYS_FAN1", "SYS_FAN2"],
     "source": "LHM:10646"
   },
   {
@@ -597,6 +677,7 @@
     "models": ["B450-A PRO (MS-7B86)"],
     "rails": {"v5": [1, 5], "v12": [4, 12], "avcc": true, "v33": true, "standby": true},
     "temperatures": {"board": "SYSTIN", "vrm": "AUXTIN0", "chipset": "AUXTIN2"},
+    "headers": ["PUMP_FAN1", "CPU_FAN1", "SYS_FAN1", "SYS_FAN2", "SYS_FAN3", "SYS_FAN4"],
     "source": "LHM:10674"
   },
   {
@@ -605,6 +686,7 @@
     "models": ["B450M MORTAR (MS-7B89)"],
     "rails": {"v5": [1, 5], "v12": [4, 12], "v33": true, "standby": true, "battery": true},
     "temperatures": {"vrm": "AUXTIN0", "chipset": "AUXTIN2"},
+    "headers": [null, "CPU_FAN1", "SYS_FAN1", "SYS_FAN2", "SYS_FAN3"],
     "source": "lm-sensors:MSI/MS-7B89-B450M-MORTAR.conf"
   },
   {
@@ -613,6 +695,7 @@
     "models": ["MPG Z390 GAMING EDGE AC (MS-7B17)"],
     "rails": {"v5": [1, 5], "avcc": true, "v33": true, "battery": true},
     "temperatures": {"board": "SYSTIN", "vrm": "CPUTIN"},
+    "headers": ["PUMP_FAN1", "CPU_FAN1", "SYS_FAN2", "SYS_FAN4", "SYS_FAN3", "SYS_FAN1", "SYS_FAN5"],
     "source": "LHM:10835"
   },
   {
@@ -621,6 +704,7 @@
     "models": ["X570-A PRO (MS-7C37)"],
     "rails": {"v5": [1, 5], "v12": [4, 12], "v33": true, "standby": true, "battery": true},
     "temperatures": {"board": "SYSTIN", "vrm": "AUXTIN0", "chipset": "AUXTIN2"},
+    "headers": ["PUMP_FAN1", "CPU_FAN1", "SYS_FAN1", "SYS_FAN2", "SYS_FAN3", "SYS_FAN4", "PCH_FAN"],
     "source": "lm-sensors:MSI/X570-A-Pro.conf"
   }
 ]
