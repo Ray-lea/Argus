@@ -171,7 +171,12 @@ fn asrock_slots_are_bounded_and_never_shared() {
 fn taichi_ec_reads_only_its_side_of_the_board() {
     let mut io = steel_legend();
     io.customer = 0x1631;
-    for name in ["X670E Taichi", "B650E Taichi", "B650E Taichi Lite"] {
+    for name in [
+        "X670E Taichi",
+        "X670E Taichi Carrara",
+        "B650E Taichi",
+        "B650E Taichi Lite",
+    ] {
         io.reads.borrow_mut().clear();
         let frame = io.probe(0xd441, "ASRock", name).read(&io).unwrap();
         assert_eq!(

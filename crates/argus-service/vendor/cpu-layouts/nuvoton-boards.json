@@ -137,8 +137,8 @@
     "models": ["B650M-HDV/M.2"],
     "rails": {"v5": [4, 3], "v12": [1, 6.6], "v33": true, "standby": true, "battery": true, "vcore": [0, 0, 1], "soc": [10, 1, 1], "vddio": [14, 0, 1]},
     "temperatures": {"board": "SYSTIN", "socket": "CPUTIN"},
-    "headers": ["CHA_FAN1", "CPU_FAN1", null, null, "CHA_FAN2", null, "CHA_FAN3"],
-    "source": "LHM:9012"
+    "headers": [null, "CPU_FAN1", null, "CHA_FAN1", "CHA_FAN2", null, "CHA_FAN3"],
+    "source": "LHM:9012;ASRock:B650MHDV"
   },
   {
     "vendor": "ASRock",
@@ -148,6 +148,132 @@
     "temperatures": {"board": "SYSTIN", "socket": "CPUTIN", "probe1": "AUXTIN2", "probe2": "AUXTIN3", "probe3": "AUXTIN5"},
     "headers": ["CHA_FAN1", "CPU_FAN1", "CPU_FAN2", "AIO_PUMP", "W_PUMP", "CHA_FAN2", "CHA_FAN3"],
     "source": "LHM:8961"
+  },
+  {
+    "vendor": "ASRock",
+    "chip": "NCT6796DS",
+    "models": ["A620AM Pro RS", "A620AM Pro RS WiFi", "A620AM Pro-A", "A620AM Pro-A WiFi"],
+    "rails": {"v5": [4, 3], "v12": [1, 6.6], "v33": true, "standby": true, "battery": true, "vcore": [0, 0, 1], "soc": [10, 1, 1], "dram": [14, 0, 1]},
+    "temperatures": {"board": "SYSTIN"},
+    "headers": ["CPU_FAN2", "CPU_FAN1", "AIO_PUMP", "CHA_FAN1", "CHA_FAN2", null, "CHA_FAN3"],
+    "source": "ASRock:A620AMPRORS,A620AMPRORS,A620AMPRORS,A620AMPRORS"
+  },
+  {
+    "vendor": "ASRock",
+    "chip": "NCT6796DS",
+    "models": ["A620AM-H2", "A620AM-HVS", "A620M-HDV/M.2", "A620M-HDV/M.2+", "B650M-H/M.2+", "B650M-H/M.2+ WiFi"],
+    "rails": {"v5": [4, 3], "v12": [1, 6.6], "v33": true, "standby": true, "battery": true, "vcore": [0, 0, 1], "soc": [10, 1, 1], "dram": [14, 0, 1]},
+    "temperatures": {"board": "SYSTIN"},
+    "headers": [null, "CPU_FAN1", null, "CHA_FAN1", "CHA_FAN2", null, "CHA_FAN3"],
+    "source": "ASRock:A620AMHM2,A620AMHVS,A620MHDVM2,A620MHDVM2,B650MHM2,B650MHM2"
+  },
+  {
+    "vendor": "ASRock",
+    "chip": "NCT6796DS",
+    "models": ["A620AM-X", "A620AM-X WiFi"],
+    "rails": {"v5": [4, 3], "v12": [1, 6.6], "v33": true, "standby": true, "battery": true, "vcore": [0, 0, 1], "soc": [10, 1, 1], "dram": [14, 0, 1]},
+    "temperatures": {"board": "SYSTIN"},
+    "headers": ["AIO_PUMP", "CPU_FAN1", "CPU_FAN2", "CHA_FAN1", "CHA_FAN2", null, "CHA_FAN3"],
+    "source": "ASRock:A620AMX,A620AMX"
+  },
+  {
+    "vendor": "ASRock",
+    "chip": "NCT6796DS",
+    "models": ["A620M Pro RS", "A620M Pro RS WiFi", "B650M PG Lightning", "B650M PG Lightning WiFi", "B650M PG Riptide", "B650M PG Riptide WiFi", "B650M Pro RS", "B650M Pro RS WiFi", "B650M Pro X3D", "B650M Pro X3D WiFi", "B850M Pro Plus WiFi", "B850M Pro RS", "B850M Pro RS WiFi", "B850M Pro-A", "B850M Pro-A WiFi"],
+    "rails": {"v5": [4, 3], "v12": [1, 6.6], "v33": true, "standby": true, "battery": true, "vcore": [0, 0, 1], "soc": [10, 1, 1], "dram": [14, 0, 1]},
+    "temperatures": {"board": "SYSTIN"},
+    "headers": ["CPU_FAN2", "CPU_FAN1", null, "CHA_FAN1", "CHA_FAN2", null, "CHA_FAN3"],
+    "source": "ASRock:A620MPRORS,A620MPRORS,B650MPGLIGHT,B650MPGLIGHT,B650MPGRIP,B650MPGRIP,B650MPRORS,B650MPRORS,B850MPRORS,B850MPRORS,B850MPROPLUS,B850MPRORS,B850MPRORS,B850MPRORS,B850MPRORS"
+  },
+  {
+    "vendor": "ASRock",
+    "chip": "NCT6796DS",
+    "models": ["A620M-HDVP"],
+    "rails": {"v5": [4, 3], "v12": [1, 6.6], "v33": true, "standby": true, "battery": true, "vcore": [0, 0, 1], "soc": [10, 1, 1], "dram": [14, 0, 1]},
+    "temperatures": {"board": "SYSTIN"},
+    "headers": [null, "CPU_FAN1", null, null, null, "CHA_FAN1", "CHA_FAN2"],
+    "source": "ASRock:A620MHDVP"
+  },
+  {
+    "vendor": "ASRock",
+    "chip": "NCT6796DS",
+    "models": ["B650 PG Lightning", "B650 PG Lightning WiFi", "B650 Pro RS", "B650 Pro RS WiFi", "B650E PG Riptide WiFi", "X670E PG Lightning"],
+    "rails": {"v5": [4, 3], "v12": [1, 6.6], "v33": true, "standby": true, "battery": true, "vcore": [0, 0, 1], "soc": [10, 1, 1], "dram": [14, 0, 1]},
+    "temperatures": {"board": "SYSTIN"},
+    "headers": ["CPU_FAN2", "CPU_FAN1", "CHA_FAN4", "CHA_FAN1", "CHA_FAN2", null, "CHA_FAN3"],
+    "source": "ASRock:B650PGLIGHT,B650PGLIGHT,B650PRORS,B650PRORS,B650EPGRIPWIFI,X670EPGLIGHT"
+  },
+  {
+    "vendor": "ASRock",
+    "chip": "NCT6796DS",
+    "models": ["B850 Challenger WiFi"],
+    "rails": {"v5": [4, 3], "v12": [1, 6.6], "v33": true, "standby": true, "battery": true, "vcore": [0, 0, 1], "soc": [10, 1, 1], "dram": [14, 0, 1]},
+    "temperatures": {"board": "SYSTIN"},
+    "headers": ["AIO_PUMP", "CPU_FAN1", "CHA_FAN2", "CPU_FAN2", "CHA_FAN1", null, "CHA_FAN3"],
+    "source": "ASRock:B850CLGWIFI"
+  },
+  {
+    "vendor": "ASRock",
+    "chip": "NCT6796DS",
+    "models": ["B850 Pro RS", "B850 Pro RS WiFi", "B850 Pro-A", "B850 Pro-A WiFi"],
+    "rails": {"v5": [4, 3], "v12": [1, 6.6], "v33": true, "standby": true, "battery": true, "vcore": [0, 0, 1], "soc": [10, 1, 1], "dram": [14, 0, 1]},
+    "temperatures": {"board": "SYSTIN"},
+    "headers": ["CPU_FAN2", "CPU_FAN1", "CHA_FAN4", "CHA_FAN1", "CHA_FAN2", "AIO_PUMP", "CHA_FAN3"],
+    "source": "ASRock:B850PRORS,B850PRORS,B850PRORS,B850PRORS"
+  },
+  {
+    "vendor": "ASRock",
+    "chip": "NCT6796DS",
+    "models": ["B850M Riptide WiFi"],
+    "rails": {"v5": [4, 3], "v12": [1, 6.6], "v33": true, "standby": true, "battery": true, "vcore": [0, 0, 1], "soc": [10, 1, 1], "dram": [14, 0, 1]},
+    "temperatures": {"board": "SYSTIN", "probe1": "AUXTIN5"},
+    "headers": ["CPU_FAN2", "CPU_FAN1", null, "CHA_FAN1", "CHA_FAN2", null, "CHA_FAN3"],
+    "source": "ASRock:B850MRIPWIFI"
+  },
+  {
+    "vendor": "ASRock",
+    "chip": "NCT6796DS",
+    "models": ["B850M-A", "B850M-X", "B850M-X WiFi"],
+    "rails": {"v5": [4, 3], "v12": [1, 6.6], "v33": true, "standby": true, "battery": true, "vcore": [0, 0, 1], "soc": [10, 1, 1], "dram": [14, 0, 1]},
+    "temperatures": {"board": "SYSTIN", "probe1": "AUXTIN5"},
+    "headers": ["AIO_PUMP", "CPU_FAN1", "CPU_FAN2", "CHA_FAN1", "CHA_FAN2", null, "CHA_FAN3"],
+    "source": "ASRock:B850MX,B850MX,B850MX"
+  },
+  {
+    "vendor": "ASRock",
+    "chip": "NCT6796DS",
+    "models": ["X670E Pro RS"],
+    "rails": {"v5": [4, 3], "v12": [1, 6.6], "v33": true, "standby": true, "battery": true, "vcore": [0, 0, 1], "soc": [10, 1, 1], "dram": [14, 0, 1]},
+    "temperatures": {"board": "SYSTIN", "vrm": "AUXTIN0"},
+    "headers": ["CPU_FAN2", "CPU_FAN1", "CHA_FAN4", "CHA_FAN1", "CHA_FAN2", null, "CHA_FAN3"],
+    "source": "ASRock:X670EPRORS"
+  },
+  {
+    "vendor": "ASRock",
+    "chip": "NCT6796DS",
+    "models": ["X870 Nova WiFi"],
+    "rails": {"v5": [4, 3], "v12": [1, 6.6], "v33": true, "standby": true, "battery": true, "vcore": [0, 0, 1], "soc": [10, 1, 1], "dram": [14, 0, 1]},
+    "temperatures": {"board": "SYSTIN", "probe1": "AUXTIN5"},
+    "headers": ["CHA_FAN1", "CPU_FAN1", "CPU_FAN2", "AIO_PUMP", "W_PUMP", "CHA_FAN2", "CHA_FAN3"],
+    "source": "ASRock:X870NOVAWIFI"
+  },
+  {
+    "vendor": "ASRock",
+    "chip": "NCT6796DS",
+    "models": ["X870 Pro RS", "X870 Pro RS WiFi"],
+    "rails": {"v5": [4, 3], "v12": [1, 6.6], "v33": true, "standby": true, "battery": true, "vcore": [0, 0, 1], "soc": [10, 1, 1], "dram": [14, 0, 1]},
+    "temperatures": {"board": "SYSTIN", "probe1": "AUXTIN5"},
+    "headers": ["CPU_FAN2", "CPU_FAN1", "CHA_FAN4", "CHA_FAN1", "CHA_FAN2", "AIO_PUMP", "CHA_FAN3"],
+    "source": "ASRock:X870PRORS,X870PRORS"
+  },
+  {
+    "vendor": "ASRock",
+    "chip": "NCT6796DS",
+    "models": ["X870 Pro-A WiFi"],
+    "rails": {"v5": [4, 3], "v12": [1, 6.6], "v33": true, "standby": true, "battery": true, "vcore": [0, 0, 1], "soc": [10, 1, 1], "dram": [14, 0, 1]},
+    "temperatures": {"board": "SYSTIN"},
+    "headers": ["CPU_FAN2", "CPU_FAN1", null, "CHA_FAN1", "CHA_FAN2", "AIO_PUMP", "CHA_FAN3"],
+    "source": "ASRock:X870PROA"
   },
   {
     "vendor": "ASRock",
@@ -187,12 +313,12 @@
   },
   {
     "vendor": "ASRock",
-    "chip": "NCT6799D",
+    "chip": "NCT6796DS",
     "models": ["B850M Steel Legend WiFi"],
-    "rails": {"avcc": true, "v33": true, "standby": true, "battery": true, "vcore": [0, 1, 1]},
+    "rails": {"v5": [4, 3], "v12": [1, 6.6], "v33": true, "standby": true, "battery": true, "vcore": [0, 0, 1], "soc": [10, 1, 1], "dram": [14, 0, 1], "avcc": true},
     "temperatures": {"board": "SYSTIN", "probe1": "VIRTUAL"},
     "headers": ["CPU_FAN2", "CPU_FAN1", null, "CHA_FAN1", "CHA_FAN2", null, "CHA_FAN3"],
-    "source": "LHM:8903"
+    "source": "LHM:8903;ASRock:B850MSTLLGD"
   },
   {
     "vendor": "ASRock",
@@ -206,11 +332,11 @@
   {
     "vendor": "ASRock",
     "chip": "NCT6796DS",
-    "models": ["B650E Taichi", "B650E Taichi Lite", "X670E Taichi"],
+    "models": ["B650E Taichi", "B650E Taichi Lite", "X670E Taichi", "X670E Taichi Carrara"],
     "rails": {"v5": [4, 3], "v12": [1, 6.6], "v33": true, "standby": true, "battery": true, "vcore": [0, 0, 1], "soc": [10, 1, 1], "dram": [14, 0, 1]},
     "temperatures": {"board": "SYSTIN"},
     "headers": ["CHA_FAN3", "CPU_FAN1", "CPU_FAN2", "CHA_FAN1", "CHA_FAN2"],
-    "source": "ASRock:B650ETAICHI,B650ETAICHILITE,X670ETAICHI"
+    "source": "ASRock:B650ETAICHI,B650ETAICHILITE,X670ETAICHI,X670ETAICHI"
   },
   {
     "vendor": "ASRock",

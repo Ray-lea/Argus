@@ -26,7 +26,7 @@ struct Entry<'a> {
 }
 
 pub(in super::super) struct Model {
-    chip: &'static str,
+    pub(super) chip: &'static str,
     rails: Rails,
     temperatures: Temperatures,
     pub(in super::super) headers: Vec<Option<&'static str>>,
@@ -36,18 +36,26 @@ impl Model {
     pub(super) fn lookup(chip: &'static str, vendor: Vendor, product: &str) -> Option<Self> {
         let entries: Vec<Entry<'static>> = serde_json::from_str(CATALOG).ok()?;
         let row = entries.into_iter().find(|row| {
+            // The same D802h or D42Ah can denote two different parts.
+            // Resolve those aliases only for an exact catalogued ASRock model.
+            let matches_chip = row.chip == chip
+                || matches!(
+                    (vendor, chip, row.chip),
+                    (Vendor::Asrock, "NCT6799D", "NCT6796DS")
+                        | (Vendor::Asrock, "NCT6796DR", "NCT6796DE")
+                );
             row.vendor == vendor
-                && row.chip == chip
+                && matches_chip
                 && row
                     .models
                     .iter()
                     .any(|name| name.eq_ignore_ascii_case(product.trim()))
         })?;
-        if !row.rails.valid(chip) || !row.temperatures.valid() {
+        if !row.rails.valid(row.chip) || !row.temperatures.valid() {
             return None;
         }
         Some(Self {
-            chip,
+            chip: row.chip,
             rails: row.rails,
             temperatures: row.temperatures,
             headers: row.headers,

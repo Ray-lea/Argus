@@ -84,6 +84,7 @@ fn pair_requires_the_exact_board_and_matching_first_chip() {
         ("B650E Taichi", "NCT6796DS", "NCT6686D", "NCT5585D"),
         ("B650E Taichi Lite", "NCT6796DS", "NCT6686D", "NCT5585D"),
         ("X670E Taichi", "NCT6796DS", "NCT6686D", "NCT5585D"),
+        ("X670E Taichi Carrara", "NCT6796DS", "NCT6686D", "NCT5585D"),
         ("X870E Taichi", "NCT6796DS", "NCT6686D", "NCT5585D"),
         ("X870E Taichi Lite", "NCT6796DS", "NCT6686D", "NCT5585D"),
         ("X870E Nova WiFi", "NCT6796DS", "NCT5585D", "NCT6686D"),

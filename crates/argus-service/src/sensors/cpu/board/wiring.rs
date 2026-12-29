@@ -76,7 +76,11 @@ impl Pair {
             return None;
         }
         match product.trim().to_ascii_uppercase().as_str() {
-            "B650E TAICHI" | "B650E TAICHI LITE" | "X670E TAICHI" | "X870E TAICHI"
+            "B650E TAICHI"
+            | "B650E TAICHI LITE"
+            | "X670E TAICHI"
+            | "X670E TAICHI CARRARA"
+            | "X870E TAICHI"
             | "X870E TAICHI LITE" => Some(Self::AmdTaichi),
             "X870E NOVA WIFI" => Some(Self::X870Nova),
             "Z790 TAICHI" | "Z790 TAICHI CARRARA" | "Z790 TAICHI LITE" => Some(Self::Z790Taichi),
@@ -93,30 +97,21 @@ pub(super) fn apply(profile: &mut super::nct67xx::Profile, port: u16, vendor: &s
     };
     let product = product.trim();
     // Check the SIO part numbers in each ASRock manual's block diagram.
-    if vendor == Vendor::Asrock {
-        if profile.name == "NCT6799D"
-            && (matches!(pair, Some(Pair::AmdTaichi | Pair::X870Nova))
-                || product.eq_ignore_ascii_case("B650M-HDV/M.2"))
-        {
-            profile.name = "NCT6796DS";
-        } else if profile.name == "NCT6796DR" {
-            match pair {
-                Some(Pair::X870Nova) => profile.as_nct5585(1 << 1),
-                Some(Pair::Z790Taichi) => profile.as_nct5585(1 | 1 << 1 | 1 << 6),
-                // LHM #1278: both chips have the same ID. The ASRock
-                // configuration puts VRM and MOS on port 0x4e only.
-                Some(Pair::Z790Nova) if port == 0x2e => profile.name = "NCT6796DE",
-                Some(Pair::Z790Nova) if port == 0x4e => profile.as_nct5585(0b11),
-                None if product.eq_ignore_ascii_case("Z790 Pro RS")
-                    || product.eq_ignore_ascii_case("Z790 Pro RS WiFi") =>
-                {
-                    profile.name = "NCT6796DE"
-                }
-                _ => {}
-            }
+    if vendor == Vendor::Asrock && profile.name == "NCT6796DR" {
+        match pair {
+            Some(Pair::X870Nova) => profile.as_nct5585(1 << 1),
+            Some(Pair::Z790Taichi) => profile.as_nct5585(1 | 1 << 1 | 1 << 6),
+            // LHM #1278: both chips have the same ID. The ASRock
+            // configuration puts VRM and MOS on port 0x4e only.
+            Some(Pair::Z790Nova) if port == 0x2e => profile.name = "NCT6796DE",
+            Some(Pair::Z790Nova) if port == 0x4e => profile.as_nct5585(0b11),
+            _ => {}
         }
     }
     profile.wiring = Model::lookup(profile.name, vendor, product);
+    if let Some(model) = &profile.wiring {
+        profile.name = model.chip;
+    }
 }
 
 pub(super) fn identity() -> Option<(String, String)> {

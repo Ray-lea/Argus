@@ -153,7 +153,7 @@ impl Source {
         }
         let reg = match self {
             // A virtual temperature can be reassigned to a different monitor
-            // slot. It has no fixed alternative. 0xff must not alias source 31.
+            // slot. 0xff must not alias source 31.
             Self::Virtual => {
                 for (reg, select) in [
                     (0x27, 0x621),
@@ -170,6 +170,11 @@ impl Source {
                     {
                         return Some(value);
                     }
+                }
+                // ASRock B850M Steel Legend WiFi also exposes this physical
+                // probe as SENSOR_1_TEMP at 4A2h (B850MSTLLGD).
+                if chip == "NCT6796DS" {
+                    return celsius(read(0x4a2)?, 0);
                 }
                 return None;
             }

@@ -220,6 +220,14 @@ ROG MAXIMUS XI FORMULA 的 +12 V 和内存电压与[同一主板的对照读数]
 
 华擎 [Z690 Steel Legend 的温度输入](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/pull/1451)和 [Z790 Pro RS 的电压输入](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/pull/1387)分别核对。两款主板的 ATX 分压相同，前者的 `486h` 为 DRAM，后者为 VDD_CPU。X570 Taichi 的 +12 V 倍率为 6.6，风扇 6 与 7 分别对应[芯片组风扇和机箱风扇 4](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/ba9a4df0d5c0395bc993509d8bfc8520e393c3e2/LibreHardwareMonitorLib/Hardware/Motherboard/SuperIOHardware.cs#L8552-L8590)。
 
+#### 华擎 AM5 主板的 NCT6796D-S
+
+在 [B650 Pro RS](https://download.asrock.com/Manual/B650%20Pro%20RS.pdf#page=14)、[X870 Pro RS](https://download.asrock.com/Manual/X870%20Pro%20RS.pdf#page=15) 等主板上，按完整型号和 `D802h` 识别 NCT6796D-S。`481h`、`484h` 和 `48Ah` 分别为 +12 V、+5 V 和 SoC 电压，每步 8 mV，倍率依次为 6.6、3 和 2。电压及转速可用 [B650M-HDV/M.2 的寄存器记录](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/pull/2525)复核。
+
+先查[华擎主板工具](https://download.asrock.com/Utility/MotherboardUtility/MotherboardUtility(v4.1.59).zip)的板型索引，再查监测配置。[A620M-HDV/M.2+](https://download.asrock.com/Manual/A620M-HDVM.2%2B.pdf#page=10) 与普通版共用 `A620MHDVM2`，机箱风扇 1 接在通道 3。[A620M-HDVP](https://download.asrock.com/Manual/A620M-HDVP.pdf) 使用 `A620MHDVP`，机箱风扇 1 在通道 5。B650M-HDV/M.2 的机箱风扇 1 采用华擎配置中 `4C6h` 对应的通道 3。
+
+[B850M Steel Legend WiFi](https://download.asrock.com/Manual/B850M%20Steel%20Legend%20WiFi.pdf#page=14) 的[外接探头](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/pull/1680)优先读取固件分配的虚拟温度，缺测时读取该板的 `4A2h`。核心电压按 `B850MSTLLGD` 的 `480h` 直接换算。[X670E Taichi Carrara](https://download.asrock.com/Manual/X670E%20Taichi%20Carrara.pdf#page=15) 与 X670E Taichi 的两颗芯片共用同一组接线。
+
 #### 新唐芯片的内部供电
 
 未匹配到接线表时，[内部电源读取](../../../crates/argus-service/src/sensors/cpu/board/nct67xx/fixed.rs)按芯片系列选寄存器。ADC 每步 8 mV，经过[片内等值分压](https://www.nuvoton.com.cn/export/resource-files/NCT6796D_Datasheet_V0_6.pdf#page=75)后每步对应 16 mV。电池监测控制位为 1 时才读取 VBAT。全零、全一或越界的读数按缺测处理。

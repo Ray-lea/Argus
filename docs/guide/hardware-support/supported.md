@@ -118,7 +118,7 @@ NCT668x 系列按固件启用的通道读取。已识别的固件来自微星、
 
 | 主板 | 监测芯片 | 分别接在两颗芯片上的风扇示例 |
 | --- | --- | --- |
-| B650E Taichi、B650E Taichi Lite、X670E Taichi | NCT6796D-S、NCT6686D | CPU 风扇、机箱风扇 4、5、6 |
+| B650E Taichi、B650E Taichi Lite、X670E Taichi、X670E Taichi Carrara | NCT6796D-S、NCT6686D | CPU 风扇、机箱风扇 4、5、6 |
 | X870E Taichi、X870E Taichi Lite | NCT6796D-S、NCT6686D | CPU 风扇、水泵和机箱风扇 3、4 |
 | X870E Nova WiFi | NCT6796D-S、NCT5585D | CPU 风扇、供电风扇 |
 | Z790 Taichi、Z790 Taichi Carrara、Z790 Taichi Lite | NCT6686D、NCT5585D | CPU 风扇、机箱风扇 3、5、6 |
@@ -139,6 +139,7 @@ NCT668x 系列按固件启用的通道读取。已识别的固件来自微星、
 | 微星 | Z77 MPower、Z77A-GD55／GD65／GD80、Z68A-GD80、P67A-GD80 | [Fintek F71889AD](../../../crates/argus-service/src/sensors/cpu/board/fintek.rs) |
 | 微星 | MAG B550M／B650M MORTAR、B650E GAMING WIFI、MEG Z690 UNIFY、MEG X870E GODLIKE | [NCT6687D 系列](../../../crates/argus-service/vendor/cpu-layouts/nct668x-boards.json) |
 | 华擎 | B450M Pro4、B550 Steel Legend、B650M-HDV/M.2、X870E Taichi 和 X870E Nova WiFi | [Nuvoton](../../../crates/argus-service/vendor/cpu-layouts/nuvoton-boards.json) |
+| 华擎 | A620M Pro RS、B650M Pro RS WiFi、B850M Riptide WiFi、X670E Pro RS、X870 Pro RS | [NCT6796D-S](../../../crates/argus-service/vendor/cpu-layouts/nuvoton-boards.json) |
 | 华擎 | X570 Taichi、Z690 Steel Legend、Z790 Pro RS、Z790 Pro RS WiFi | [Nuvoton](../../../crates/argus-service/vendor/cpu-layouts/nuvoton-boards.json) |
 | 华擎（AMD） | B650I 与 B850I Lightning WiFi、X670E Steel Legend、X870 Riptide WiFi、X870E Taichi | [NCT6686D](../../../crates/argus-service/vendor/cpu-layouts/nct668x-boards.json) |
 | 华擎（Intel） | W790 WS R2.0、Z790 PG-ITX/TB4、Z790 Taichi、B860 Steel Legend WiFi、Z890 Nova WiFi | [NCT6686D](../../../crates/argus-service/vendor/cpu-layouts/nct668x-boards.json) |

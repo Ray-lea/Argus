@@ -761,10 +761,10 @@
   },
   {
     "profile": "asrock",
-    "source": "ASRock:B650ETAICHI,X670ETAICHI",
+    "source": "ASRock:B650ETAICHI,X670ETAICHI,X670ETAICHI",
     "asrock": {"vrm": 2},
     "connectors": ["CHA_FAN4", "CHA_FAN5", "CHA_FAN6", "MOS_FAN1"],
-    "models": ["B650E Taichi", "X670E Taichi"]
+    "models": ["B650E Taichi", "X670E Taichi", "X670E Taichi Carrara"]
   },
   {
     "profile": "asrock",

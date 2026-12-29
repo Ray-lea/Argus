@@ -1,3 +1,4 @@
+mod asrock;
 mod dual;
 mod inputs;
 mod reports;
@@ -104,7 +105,7 @@ fn all_banked_profiles_resolve_through_the_actual_id_and_have_unique_inputs() {
             }
         }
     }
-    assert_eq!(counts, [73, 45, 15]);
+    assert_eq!(counts, [73, 94, 15]);
 }
 
 #[test]
