@@ -5,11 +5,12 @@
 //! place whatever changes beside or under it. What it shows is changed where
 //! it shows: a click on a reading or a group opens a card beside it
 //! (`card`), both are dragged to other places (`arrange`), and the gaps
-//! between groups are dragged apart. Beside or under the stage is the first
-//! page (`home`), with what is changed most, and the way to the others: the
+//! between groups are dragged apart. Beside or under the stage are the pages
+//! of settings under their tabs (`tabs`): what is changed most (`home`), the
 //! shape and the colours of the desktop's (`look`) or the taskbar's (`bar`),
-//! the gaps (`spacing`), its groups (`board`), and where it is. Every change
-//! can be taken back (`history`).
+//! the gaps (`spacing`), its groups (`board`), and where it is. Each is as it
+//! was left when one comes back to it. Every change can be taken back
+//! (`history`).
 //!
 //! The window draws what the desktop holds and is told of every sample; the
 //! answers to its commands come through the main window (`Desktop::request`),
@@ -46,14 +47,14 @@ mod restage;
 mod shots;
 mod spacing;
 mod stage;
+mod tabs;
 mod tour;
 mod value_format;
 
 pub(in crate::frontend) use stage::backdrop;
 
 /// The window's size at first and the least it can be made: at first the
-/// first page of the taskbar's monitor shows whole, and of a panel's all but
-/// the way to the other pages.
+/// first page of either monitor shows whole.
 const SIZE: Size<f32> = Size {
     width: 1040.,
     height: 740.,
@@ -73,7 +74,7 @@ const TWO_COLUMNS: f32 = 780.;
 const FIRST_PART: f32 = 1.35;
 
 /// A page of a monitor's settings.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub(in crate::frontend) enum Sheet {
     /// What is changed most: the style, the density and what it shows.
     #[default]
@@ -90,8 +91,8 @@ pub(in crate::frontend) enum Sheet {
 }
 
 impl Sheet {
-    /// Those the first page leads to.
-    pub const MORE: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
+        Self::Home,
         Self::Shape,
         Self::Spacing,
         Self::Text,
@@ -153,11 +154,15 @@ pub(in crate::frontend) struct Editor {
     opening: bool,
     subject: Monitor,
     sheet: Sheet,
+    /// How far each page was scrolled when it was left.
+    left_at: HashMap<(Monitor, Sheet), Point<Pixels>>,
     /// The devices the first page lists even with no reading left on, so
     /// that the last can be put back where it was taken off (`home`).
     listed: Vec<String>,
     /// The card over what was clicked on the stage (`card`).
     card: Option<card::Card>,
+    /// The cards show what is done less often as well: from one to the next.
+    card_more: bool,
     /// The text boxes of the names in the card (`names`).
     names: names::Fields,
     /// What was done last, said on the stage with the way back.
@@ -217,6 +222,18 @@ impl Editor {
         self.open.as_ref().map(|open| open.handle)
     }
 
+    /// Goes to `sheet` of `monitor`, as far down as it was left.
+    fn go(&mut self, monitor: Monitor, sheet: Sheet) {
+        if (self.subject, self.sheet) == (monitor, sheet) {
+            return;
+        }
+        let left = (self.subject, self.sheet);
+        self.left_at.insert(left, self.scroll.offset());
+        (self.subject, self.sheet) = (monitor, sheet);
+        let at = self.left_at.get(&(monitor, sheet)).copied();
+        self.scroll.set_offset(at.unwrap_or_default());
+    }
+
     /// Scrolls the settings until what is at `bounds` is in the middle of
     /// them, as far as they go.
     pub fn scroll_to(&self, bounds: Bounds<Pixels>) {
@@ -251,8 +268,8 @@ impl Render for EditorWindow {
 }
 
 impl Desktop {
-    /// Opens the editor of `monitor` at `sheet` (where it was left without
-    /// one), or brings it to the front: one window serves both monitors.
+    /// Opens the editor of `monitor` at `sheet` (the one it was left at
+    /// without one), or brings it to the front: one window serves both monitors.
     pub(in crate::frontend) fn open_editor(
         &mut self,
         monitor: Monitor,
@@ -292,15 +309,18 @@ impl Desktop {
         );
     }
 
-    /// Turns the editor to `monitor`, at `sheet` if one is given; the other
-    /// monitor's starts afresh.
+    /// Turns the editor to `monitor`, at the start of `sheet` if one is
+    /// given; else the page stays what it is, of the other monitor too.
     fn show_in_editor(&mut self, monitor: Monitor, sheet: Option<Sheet>, cx: &mut Context<Self>) {
         let editor = &mut self.editor;
         let another = editor.subject != monitor;
         if another {
             editor.glides.clear();
             editor.board_glides.clear();
-            editor.subject = monitor;
+            editor.go(monitor, editor.sheet);
+            editor.card = None;
+            editor.listed.clear();
+            editor.fonts.close();
             editor.said = None;
             editor.tour = None;
             editor.lifting = None;
@@ -309,8 +329,9 @@ impl Desktop {
             editor.values.borrow_mut().clear();
             editor.stage_scroll.set_offset(Point::default());
         }
-        if let Some(sheet) = sheet.or(another.then_some(Sheet::Home)) {
-            self.show_sheet(sheet, cx);
+        if let Some(sheet) = sheet {
+            self.turn_sheet(sheet, cx);
+            self.editor.scroll.set_offset(Point::default());
         }
         self.notify_editor(cx);
     }
@@ -326,13 +347,11 @@ impl Desktop {
         window.set_window_title(&window_title(monitor));
     }
 
-    fn show_sheet(&mut self, sheet: Sheet, cx: &mut Context<Self>) {
+    /// Turns to `sheet` of the monitor there is.
+    fn turn_sheet(&mut self, sheet: Sheet, cx: &mut Context<Self>) {
         let editor = &mut self.editor;
-        editor.sheet = sheet;
+        editor.go(editor.subject, sheet);
         editor.card = None;
-        editor.listed.clear();
-        editor.fonts.close();
-        editor.scroll.set_offset(Point::default());
         self.notify_editor(cx);
     }
 
@@ -633,9 +652,6 @@ impl Desktop {
     ) -> AnyElement {
         let monitor = self.editor.subject;
         let sheet = self.editor.sheet;
-        if self.editor.fonts.open {
-            return self.font_chooser(window, cx);
-        }
         // As the columns below share the room.
         let shares = (room - AROUND) / (FIRST_PART + 1.);
         let (first_room, second_room) = if two {
@@ -643,10 +659,8 @@ impl Desktop {
         } else {
             (room, room)
         };
-        let mut under = None;
         let (first, second) = match (sheet, monitor) {
             (Sheet::Home, _) => {
-                under = Some(self.more_sheets(room, cx));
                 let column = if two { (room - AROUND) / 2. } else { room };
                 self.home_cards((two, column), window, cx)
             }
@@ -663,14 +677,6 @@ impl Desktop {
             (Sheet::Place, Monitor::Desktop) => (self.desk_window_cards(window, cx), Vec::new()),
             (Sheet::Place, Monitor::Taskbar) => self.bar_place_cards(window, cx),
         };
-        let head = (sheet != Sheet::Home).then(|| {
-            self.page_head(
-                "editor-back",
-                sheet.name(monitor),
-                |this, cx| this.show_sheet(Sheet::Home, cx),
-                cx,
-            )
-        });
         let column = |cards: Vec<AnyElement>| {
             div()
                 .min_w_0()
@@ -695,33 +701,30 @@ impl Desktop {
         };
         let scroll = self.editor.scroll.clone();
         div()
-            .id("editor-settings-frame")
-            .relative()
             .size_full()
+            .flex()
+            .flex_col()
+            .child(self.sheet_tabs(room, cx))
             .child(
                 div()
-                    .id("editor-settings")
-                    .size_full()
-                    .overflow_y_scroll()
-                    .track_scroll(&scroll)
+                    .id("editor-settings-frame")
+                    .relative()
+                    .flex_1()
+                    .min_h_0()
                     .child(
                         div()
-                            .flex()
-                            .flex_col()
-                            .gap(px(if head.is_some() { 12. } else { 18. }))
-                            .px(px(AROUND))
-                            .pt(px(if head.is_some() { 12. } else { 16. }))
-                            .pb(px(18.))
-                            .children(head)
-                            .child(cards)
-                            .children(under),
-                    ),
+                            .id("editor-settings")
+                            .size_full()
+                            .overflow_y_scroll()
+                            .track_scroll(&scroll)
+                            .child(div().px(px(AROUND)).pt(px(16.)).pb(px(18.)).child(cards)),
+                    )
+                    .child(scrollbar::scrollbar(
+                        "editor-settings-scrollbar",
+                        &scroll,
+                        self.nav.palette.dark,
+                    )),
             )
-            .child(scrollbar::scrollbar(
-                "editor-settings-scrollbar",
-                &scroll,
-                self.nav.palette.dark,
-            ))
             .into_any_element()
     }
 
@@ -752,10 +755,8 @@ impl Desktop {
             self.end_hints();
         } else if self.editor.card.is_some() {
             self.close_card(window, cx);
-        } else if self.editor.fonts.open {
+        } else if self.editor.fonts.open && self.editor.sheet == Sheet::Text {
             self.editor.fonts.close();
-        } else if self.editor.sheet != Sheet::Home {
-            self.show_sheet(Sheet::Home, cx);
         } else {
             return;
         }
@@ -833,12 +834,15 @@ impl Desktop {
             },
             "sheet": editor.sheet.key(),
             "card": editor.card.as_ref().map(card::Card::test_state),
+            "cardMore": editor.card_more,
+            // Never the negative nought of a page at its top.
+            "scrolled": f32::from(editor.scroll.offset().y).round().abs(),
             "said": editor.said,
             "hint": editor.tour.map(tour::Hint::key),
             "steps": editor.history.ways(monitor),
             "looks": self.looks_test_state(monitor),
             "fonts": editor.fonts.open,
-            "settingsScrolls": editor.open.is_some() && !editor.fonts.open
+            "settingsScrolls": editor.open.is_some()
                 && editor.scroll.max_offset().y >= px(0.5),
             "names": editor.names.test_state(cx),
             "devices": self.device_test_state(monitor),

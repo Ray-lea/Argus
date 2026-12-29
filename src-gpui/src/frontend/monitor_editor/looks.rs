@@ -329,12 +329,18 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let p = self.nav.palette;
-        let high = match monitor {
-            Monitor::Desktop => SHOWN,
-            Monitor::Taskbar => Frame::BAR,
+        // As large as the styles are, also where there are fewer.
+        let (frame, beside) = match monitor {
+            Monitor::Desktop => (
+                Frame {
+                    least: 230.,
+                    ..Frame::new(room, SHOWN)
+                },
+                2,
+            ),
+            Monitor::Taskbar => (Frame::new(room, Frame::BAR), 3),
         };
-        let frame = Frame::new(room, high);
-        let (columns, room) = frame.pictures(looks.names.len());
+        let (columns, room) = frame.pictures(looks.names.len().max(beside));
         let view = View::First(2, 2);
         let mut choices = Vec::with_capacity(looks.names.len());
         for (at, (name, patch)) in looks.names.iter().zip(&looks.worn).enumerate() {

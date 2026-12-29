@@ -585,9 +585,7 @@
     "remove": "Remover",
     "empty": "Nenhum dispositivo está sendo exibido. Adicione um abaixo.",
     "add": "Adicionar um dispositivo",
-    "back": "Voltar",
     "device": {
-      "readings": "Leituras",
       "names": "Nomes",
       "hidden": "Não exibido",
       "device": "Dispositivo",
@@ -627,10 +625,6 @@
       "window": "Janela",
       "place": "Posição"
     },
-    "more": {
-      "title": "Mais configurações",
-      "usual": "Padrão"
-    },
     "set": {
       "title": "Conjuntos",
       "daily": "Dia a dia",
@@ -654,7 +648,6 @@
       "earlier": "Mover para antes",
       "later": "Mover para depois",
       "name": "Nome",
-      "group": "No grupo: {name}",
       "more": "Mais",
       "less": "Menos",
       "alone": "Em um grupo próprio",
@@ -664,7 +657,8 @@
       "own": "Definido aqui",
       "asRest": "Usar a configuração do monitor inteiro",
       "unit": "Mostrar a unidade",
-      "raised": "Mostrar no canto superior"
+      "raised": "Mostrar no canto superior",
+      "whole": "Grupo inteiro"
     },
     "undo": "Desfazer",
     "redo": "Refazer",
@@ -684,7 +678,7 @@
       },
       "more": {
         "title": "O restante está aqui",
-        "text": "Cada item mostra a configuração atual. Clique para alterá-la."
+        "text": "Clique em uma guia para alternar. Cada página fica como você a deixou. Deixe o ponteiro sobre uma guia para ver as configurações atuais."
       },
       "group": {
         "title": "Arraste para reorganizar e agrupar",

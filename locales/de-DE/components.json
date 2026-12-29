@@ -580,9 +580,7 @@
     "remove": "Entfernen",
     "empty": "Es werden keine Geräte angezeigt. Fügen Sie unten eines hinzu.",
     "add": "Gerät hinzufügen",
-    "back": "Zurück",
     "device": {
-      "readings": "Werte",
       "names": "Namen",
       "hidden": "Nicht angezeigt",
       "device": "Gerät",
@@ -622,10 +620,6 @@
       "window": "Fenster",
       "place": "Position"
     },
-    "more": {
-      "title": "Weitere Einstellungen",
-      "usual": "Standard"
-    },
     "set": {
       "title": "Vorlagen",
       "daily": "Alltag",
@@ -649,7 +643,6 @@
       "earlier": "Weiter nach vorn",
       "later": "Weiter nach hinten",
       "name": "Name",
-      "group": "In Gruppe: {name}",
       "more": "Mehr",
       "less": "Weniger",
       "alone": "In eigene Gruppe",
@@ -659,7 +652,8 @@
       "own": "Eigene Einstellung",
       "asRest": "Einstellung der gesamten Anzeige verwenden",
       "unit": "Einheit anzeigen",
-      "raised": "In der oberen Ecke anzeigen"
+      "raised": "In der oberen Ecke anzeigen",
+      "whole": "Ganze Gruppe"
     },
     "undo": "Rückgängig",
     "redo": "Wiederholen",
@@ -679,7 +673,7 @@
       },
       "more": {
         "title": "Hier ist alles Weitere",
-        "text": "Unter jedem Eintrag steht die aktuelle Einstellung. Zum Ändern anklicken."
+        "text": "Zum Wechseln auf einen Tab klicken. Jede Seite bleibt, wie Sie sie verlassen haben. Zeigen Sie auf einen Tab, um die aktuellen Einstellungen zu sehen."
       },
       "group": {
         "title": "Ziehen zum Umordnen und Gruppieren",

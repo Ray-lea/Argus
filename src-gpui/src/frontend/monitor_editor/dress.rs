@@ -595,6 +595,10 @@ impl Desktop {
         let panel = look.layout == DeskLayout::Panel;
         let alike = block.arrange != DeskArrange::Lead;
         let key = &block.key;
+        if panel {
+            // Over the pictures, which may need more room than there is.
+            parts.first.push(self.width_part(&block, cx));
+        }
         if panel && block.cells().count() > 1 {
             let arrange = |arrange: Option<DeskArrange>| {
                 desk(DesktopMonitorPatch {
@@ -647,7 +651,6 @@ impl Desktop {
             cx,
         ));
         if panel {
-            parts.first.push(self.width_part(&block, cx));
             let align = |align: Option<Align>| {
                 desk(DesktopMonitorPatch {
                     aligns: Some([(key.clone(), align)].into()),
@@ -687,6 +690,8 @@ impl Desktop {
         });
         let id = format!("setting-desktopWide-{}", block.key);
         let widths = self.monitor_segments(id, widths.into(), cx);
+        // No wider than its choices.
+        let widths = div().flex().child(widths).into_any_element();
         self.card_part("components.desktop.width.title", widths)
     }
 

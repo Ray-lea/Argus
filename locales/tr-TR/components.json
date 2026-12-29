@@ -580,9 +580,7 @@
     "remove": "Kaldır",
     "empty": "Gösterilen cihaz yok. Aşağıdan ekleyebilirsiniz.",
     "add": "Cihaz ekle",
-    "back": "Geri",
     "device": {
-      "readings": "Değerler",
       "names": "Adlar",
       "hidden": "Gösterilmez",
       "device": "Cihaz",
@@ -622,10 +620,6 @@
       "window": "Pencere",
       "place": "Konum"
     },
-    "more": {
-      "title": "Diğer ayarlar",
-      "usual": "Varsayılan"
-    },
     "set": {
       "title": "Hazır setler",
       "daily": "Günlük",
@@ -649,7 +643,6 @@
       "earlier": "Öne al",
       "later": "Arkaya al",
       "name": "Ad",
-      "group": "Grubu: {name}",
       "more": "Daha fazla",
       "less": "Daha az",
       "alone": "Ayrı gruba al",
@@ -659,7 +652,8 @@
       "own": "Burada ayarlı",
       "asRest": "Tüm izleyicinin ayarını kullan",
       "unit": "Birimi göster",
-      "raised": "Üst köşede göster"
+      "raised": "Üst köşede göster",
+      "whole": "Tüm grup"
     },
     "undo": "Geri al",
     "redo": "Yinele",
@@ -679,7 +673,7 @@
       },
       "more": {
         "title": "Diğerleri burada",
-        "text": "Her girişin altında geçerli ayar yazar. Değiştirmek için tıklayın."
+        "text": "Geçiş yapmak için bir sekmeye tıklayın. Her sayfa bıraktığınız gibi kalır. Geçerli ayarları görmek için işaretçiyi sekmenin üzerinde tutun."
       },
       "group": {
         "title": "Düzenlemek ve gruplamak için sürükleyin",

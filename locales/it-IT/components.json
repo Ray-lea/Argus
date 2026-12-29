@@ -585,9 +585,7 @@
     "remove": "Rimuovi",
     "empty": "Nessun dispositivo mostrato. Aggiungerne uno qui sotto.",
     "add": "Aggiungi un dispositivo",
-    "back": "Indietro",
     "device": {
-      "readings": "Letture",
       "names": "Nomi",
       "hidden": "Non mostrato",
       "device": "Dispositivo",
@@ -627,10 +625,6 @@
       "window": "Finestra",
       "place": "Posizione"
     },
-    "more": {
-      "title": "Altre impostazioni",
-      "usual": "Predefinito"
-    },
     "set": {
       "title": "Combinazioni",
       "daily": "Quotidiano",
@@ -654,7 +648,6 @@
       "earlier": "Sposta prima",
       "later": "Sposta dopo",
       "name": "Nome",
-      "group": "Nel gruppo: {name}",
       "more": "Altro",
       "less": "Meno",
       "alone": "In un gruppo a sé",
@@ -664,7 +657,8 @@
       "own": "Impostato qui",
       "asRest": "Usa l’impostazione di tutto il monitor",
       "unit": "Mostra l’unità",
-      "raised": "Mostra nell’angolo in alto"
+      "raised": "Mostra nell’angolo in alto",
+      "whole": "Intero gruppo"
     },
     "undo": "Annulla",
     "redo": "Ripeti",
@@ -684,7 +678,7 @@
       },
       "more": {
         "title": "Il resto è qui",
-        "text": "Ogni voce riporta l’impostazione attuale. Fai clic per modificarla."
+        "text": "Fai clic su una scheda per cambiare pagina. Ogni pagina resta come l’hai lasciata. Tieni il puntatore su una scheda per vedere le impostazioni attuali."
       },
       "group": {
         "title": "Trascina per riordinare e raggruppare",

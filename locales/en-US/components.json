@@ -580,9 +580,7 @@
     "remove": "Remove",
     "empty": "No devices are shown. Add one below.",
     "add": "Add a device",
-    "back": "Back",
     "device": {
-      "readings": "Readings",
       "names": "Names",
       "hidden": "Not shown",
       "device": "Device",
@@ -622,10 +620,6 @@
       "window": "Window",
       "place": "Position"
     },
-    "more": {
-      "title": "More settings",
-      "usual": "Default"
-    },
     "set": {
       "title": "Presets",
       "daily": "Everyday",
@@ -649,7 +643,6 @@
       "earlier": "Move earlier",
       "later": "Move later",
       "name": "Name",
-      "group": "In group: {name}",
       "more": "More",
       "less": "Less",
       "alone": "Give it its own group",
@@ -659,7 +652,8 @@
       "own": "Set here",
       "asRest": "Use the setting of the whole monitor",
       "unit": "Show the unit",
-      "raised": "Show in the top corner"
+      "raised": "Show in the top corner",
+      "whole": "Whole group"
     },
     "undo": "Undo",
     "redo": "Redo",
@@ -679,7 +673,7 @@
       },
       "more": {
         "title": "The rest is here",
-        "text": "Each entry says what is set now. Click one to change it."
+        "text": "Click a tab to switch. Each page stays as you left it. Rest the pointer on a tab to see what is set there."
       },
       "group": {
         "title": "Drag to rearrange and group",

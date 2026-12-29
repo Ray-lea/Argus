@@ -238,7 +238,7 @@ impl Desktop {
         let color = self.desk_color_row(&monitor, cx);
         let background = self.slide_row(Slide::Background, window, cx);
         let opacity = self.slide_row(Slide::Opacity, window, cx);
-        let font = self.font_row(cx);
+        let font = self.font_part(window, cx);
         let text = self.editor_card(Some(label("components.editor.look.text")), vec![font]);
         let format = self.format_card(Monitor::Desktop, cx);
         let colors = self.editor_card(

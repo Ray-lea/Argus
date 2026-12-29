@@ -585,9 +585,7 @@
     "remove": "Quitar",
     "empty": "No se muestra ningún dispositivo. Agregue uno abajo.",
     "add": "Agregar un dispositivo",
-    "back": "Atrás",
     "device": {
-      "readings": "Lecturas",
       "names": "Nombres",
       "hidden": "No se muestra",
       "device": "Dispositivo",
@@ -627,10 +625,6 @@
       "window": "Ventana",
       "place": "Posición"
     },
-    "more": {
-      "title": "Más ajustes",
-      "usual": "Predeterminado"
-    },
     "set": {
       "title": "Conjuntos",
       "daily": "Diario",
@@ -654,7 +648,6 @@
       "earlier": "Mover antes",
       "later": "Mover después",
       "name": "Nombre",
-      "group": "En el grupo: {name}",
       "more": "Más",
       "less": "Menos",
       "alone": "A un grupo propio",
@@ -664,7 +657,8 @@
       "own": "Propio",
       "asRest": "Usar el ajuste de todo el monitor",
       "unit": "Mostrar la unidad",
-      "raised": "Mostrar en la esquina superior"
+      "raised": "Mostrar en la esquina superior",
+      "whole": "Todo el grupo"
     },
     "undo": "Deshacer",
     "redo": "Rehacer",
@@ -684,7 +678,7 @@
       },
       "more": {
         "title": "Lo demás está aquí",
-        "text": "Cada entrada indica el ajuste actual. Haga clic para cambiarlo."
+        "text": "Haga clic en una pestaña para cambiar. Cada página queda como la dejó. Mantenga el puntero sobre una pestaña para ver los ajustes actuales."
       },
       "group": {
         "title": "Arrastre para reorganizar y agrupar",

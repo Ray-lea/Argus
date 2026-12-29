@@ -63,7 +63,8 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) -> (Vec<AnyElement>, Vec<AnyElement>) {
         let monitor = self.held.settings.taskbar_monitor.clone();
-        let text = self.bar_text_rows(&monitor, cx);
+        let mut text = vec![self.font_part(window, cx)];
+        text.extend(self.bar_text_rows(&monitor, cx));
         let text = self.editor_card(Some(label("components.editor.look.text")), text);
         let mut first = vec![text];
         first.push(self.format_card(Monitor::Taskbar, cx));
@@ -125,7 +126,6 @@ impl Desktop {
             cx,
         );
         vec![
-            self.font_row(cx),
             self.editor_row(label("components.taskbar.size.title"), None, vec![size]),
             self.editor_row(
                 label("components.taskbar.fontWeight.title"),

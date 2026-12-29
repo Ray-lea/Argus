@@ -1,39 +1,21 @@
 //! The first page of the editor: the styles as they look, the readings of
 //! each device the monitor shows with the sets that replace them, how dense it
-//! is, the looks of one's own (`looks`), and the way to the other pages, each
-//! with what is set there.
+//! is, and the looks of one's own (`looks`).
 use super::shots::{Frame, Pick, View};
 use super::*;
-use crate::frontend::layout::anchor_probe;
 use crate::frontend::monitors::{DeviceOrder, metric_color};
-use crate::frontend::pages::FontTarget;
 use crate::frontend::pages::components::TASKBAR_STYLES;
-use crate::frontend::theme::Chosen;
-use crate::settings::{
-    Align, BarGraph, BarPlate, Density, DeskStyle, Gap, Separator, TaskbarPlace,
-};
+use crate::settings::Density;
 use argus_view_logic::reading_sets::{ReadingSet, same_readings};
 
 /// How high the desktop's monitor shows at each density.
 const DENSITY: f32 = 124.;
+/// The least a picture of a panel of fixed width takes to show all of that.
+const PANEL: f32 = 250.;
 /// The names of the devices before their readings, in one column: the least
 /// and the most it takes, and what is in it before a name.
 const DEVICE: (f32, f32) = (92., 150.);
 const MARK: f32 = 3. + 8.;
-/// The least the way to another page is wide.
-const MORE: f32 = 160.;
-
-/// In how many columns the ways to the other pages stand in `room`: never in
-/// four, which would leave the last alone in its line.
-fn ways_across(room: f32) -> u16 {
-    match ((room + 8.) / (MORE + 8.)) as u16 {
-        0 | 1 => 1,
-        2 => 2,
-        3 | 4 => 3,
-        _ => 5,
-    }
-}
-
 /// How wide the column of `names` is: a name goes on two lines, and the
 /// widest word of any fits on one.
 fn names_width(names: &[SharedString], window: &Window, cx: &App) -> f32 {
@@ -159,12 +141,19 @@ impl Desktop {
                 on: density == now,
             })
             .collect();
+        let desktop = &settings.desktop_monitor;
+        let strip = desktop.layout == DeskLayout::Strip;
+        // The panel of these is as wide with few readings as with many.
+        let wide = !strip && !desktop.style.blocks();
+        let of_desktop = monitor == Monitor::Desktop;
         // Drawn as large as each other, for the gaps to compare.
         let frame = Frame {
             whole: false,
+            least: if of_desktop && wide { PANEL } else { 150. },
             ..Frame::new(room, high)
         };
-        let view = View::First(2, 2);
+        // Two groups, for what is between them; all of both in a strip.
+        let view = View::First(2, if of_desktop && strip { 1 } else { 2 });
         let choices = self.editor_picks("density", choices, &view, frame, window, cx);
         self.headed(heading, Vec::new(), choices)
     }
@@ -331,199 +320,5 @@ impl Desktop {
         self.choose_metrics(monitor, readings, window, cx);
         let name = label(&format!("components.editor.set.{}", set.key()));
         self.say(tr!("components.editor.said.set", name = name), cx);
-    }
-
-    /// The way to the other pages, each with what is set on it, `room` wide.
-    pub(super) fn more_sheets(&self, room: f32, cx: &mut Context<Self>) -> AnyElement {
-        let p = self.nav.palette;
-        let monitor = self.editor.subject;
-        let ways = Sheet::MORE.map(|sheet| {
-            let id = SharedString::from(format!("editor-more-{}", sheet.key()));
-            let (name, says) = (sheet.name(monitor), self.sheet_says(sheet, monitor));
-            let glyph = match sheet {
-                Sheet::Home | Sheet::Shape => "ShapeIcon",
-                Sheet::Spacing => "SpacingIcon",
-                Sheet::Text => "FontFamilyIcon",
-                Sheet::Order => "OrderIcon",
-                Sheet::Place if monitor == Monitor::Desktop => "AppIcon",
-                Sheet::Place => "TrayIcon",
-            };
-            Button::new(id.clone())
-                .relative()
-                .min_w_0()
-                .h_auto()
-                .min_h(px(52.))
-                .px(px(12.))
-                .py(px(6.))
-                .gap(px(12.))
-                .justify_start()
-                .rounded(px(7.))
-                .border_1()
-                .border_color(p.stroke)
-                .bg(p.layer)
-                .hover(move |way| way.bg(p.control_hover))
-                .active(move |way| way.bg(p.press))
-                .text_size(theme::font(13.))
-                .line_height(theme::line_height())
-                .text_color(p.ink)
-                .accessibility_label(format!("{name}: {says}"))
-                .child(icon(glyph, p.muted).size(px(16.)).flex_none())
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .flex()
-                        .flex_col()
-                        .items_start()
-                        .child(div().w_full().whitespace_normal().line_clamp(2).child(name))
-                        .child(
-                            div()
-                                .w_full()
-                                .whitespace_normal()
-                                .line_clamp(2)
-                                .text_size(theme::font(12.))
-                                .text_color(p.muted)
-                                .child(says),
-                        ),
-                )
-                .children(self.editor_anchor(id))
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    this.follow_hint(tour::Hint::More);
-                    this.show_sheet(sheet, cx);
-                }))
-        });
-        let ways = div()
-            .relative()
-            .grid()
-            .grid_cols(ways_across(room))
-            .gap(px(8.))
-            .children(ways)
-            .child(anchor_probe("editor-more", self.nav.anchors.clone()))
-            .into_any_element();
-        self.headed(label("components.editor.more.title"), Vec::new(), ways)
-    }
-
-    /// What is set on `sheet`, in a few words.
-    fn sheet_says(&self, sheet: Sheet, monitor: Monitor) -> String {
-        let settings = &self.held.settings;
-        let (desktop, bar) = (&settings.desktop_monitor, &settings.taskbar_monitor);
-        let of = |key: &str| label(&format!("components.{key}"));
-        let mut words = Vec::new();
-        match (sheet, monitor) {
-            (Sheet::Home, _) => {}
-            (Sheet::Shape, Monitor::Desktop) => {
-                if desktop.style == DeskStyle::Tiles {
-                    let graph = String::from(desktop.graph);
-                    let graph = of(&format!("desktop.graph.{graph}"));
-                    words.push(format!("{} {graph}", of("desktop.graph.title")));
-                }
-                words.push(format!("{} {}%", of("desktop.zoom.title"), desktop.zoom));
-            }
-            (Sheet::Shape, Monitor::Taskbar) => {
-                if bar.style == TaskbarStyle::Labels {
-                    words.push(of(if bar.rows == 1 {
-                        "taskbar.rows.one"
-                    } else {
-                        "taskbar.rows.two"
-                    }));
-                }
-                let graph = match bar.graph() {
-                    BarGraph::None => None,
-                    BarGraph::Curve => Some("curve"),
-                    BarGraph::Bar => Some("bar"),
-                };
-                words.extend(graph.map(|graph| of(&format!("desktop.graph.{graph}"))));
-                let plate = match bar.plate() {
-                    BarPlate::None => None,
-                    BarPlate::Card => Some("card"),
-                    BarPlate::Capsule => Some("capsule"),
-                };
-                words.extend(plate.map(|plate| of(&format!("taskbar.plate.{plate}"))));
-                let align = match bar.align {
-                    Align::Auto => None,
-                    Align::Left => Some("left"),
-                    Align::Center => Some("center"),
-                    Align::Right => Some("right"),
-                };
-                words.extend(align.map(|align| of(&format!("spacing.align.{align}"))));
-                let separator = match bar.separator {
-                    Separator::None => None,
-                    Separator::Line => Some("line"),
-                    Separator::Dot => Some("dot"),
-                };
-                words.extend(separator.map(|name| of(&format!("spacing.separator.{name}"))));
-            }
-            (Sheet::Spacing, _) => {
-                let (density, gaps) = match monitor {
-                    Monitor::Desktop => (desktop.density, desktop.gaps),
-                    Monitor::Taskbar => (bar.density(), bar.gaps),
-                };
-                words.push(of(&format!("spacing.{}", density.name())));
-                let set = Gap::ALL
-                    .iter()
-                    .filter(|gap| gaps.get(**gap).is_some())
-                    .count();
-                if set > 0 {
-                    words.push(tr!("components.spacing.adjusted", count = set));
-                }
-            }
-            (Sheet::Text, _) => {
-                let target = FontTarget::Monitor(monitor);
-                words.push(match self.chosen_font(target) {
-                    Chosen::Applied(name) => self.shown_family(&name),
-                    _ => target.default_family().to_string(),
-                });
-                words.extend(self.format_says(monitor));
-            }
-            (Sheet::Order, _) => {
-                let shelves = self.shelves(monitor);
-                let count = shelves.iter().map(|shelf| shelf.readings().len());
-                let count = count.sum::<usize>();
-                if count > 0 {
-                    words.push(tr!(
-                        "components.editor.group.summary",
-                        groups = shelves.len(),
-                        count = count
-                    ));
-                }
-            }
-            (Sheet::Place, Monitor::Desktop) => {
-                for (on, name) in [
-                    (desktop.topmost, "topmost"),
-                    (desktop.locked, "locked"),
-                    (desktop.click_through, "clickThrough"),
-                ] {
-                    if on {
-                        words.push(of(&format!("desktop.{name}.title")));
-                    }
-                }
-            }
-            (Sheet::Place, Monitor::Taskbar) => {
-                words.push(of(match crate::shell::taskbar_place(bar) {
-                    TaskbarPlace::Tray => "taskbar.place.tray",
-                    TaskbarPlace::Start => "taskbar.place.start",
-                }));
-            }
-        }
-        if words.is_empty() {
-            return label("components.editor.more.usual");
-        }
-        words.join(&label("common.listSeparator"))
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::ways_across;
-
-    #[test]
-    fn no_way_to_another_page_stands_alone_in_its_line() {
-        for room in 100..1400 {
-            let across = usize::from(ways_across(room as f32));
-            let last = super::Sheet::MORE.len() % across;
-            assert!(across == 1 || last != 1 || across == 2, "{room}: {across}");
-        }
-        assert_eq!(ways_across(530.), 3);
-        assert_eq!(ways_across(1000.), 5);
     }
 }

@@ -585,9 +585,7 @@
     "remove": "Retirer",
     "empty": "Aucun appareil n’est affiché. Ajoutez-en un ci-dessous.",
     "add": "Ajouter un appareil",
-    "back": "Retour",
     "device": {
-      "readings": "Mesures",
       "names": "Noms",
       "hidden": "Non affiché",
       "device": "Appareil",
@@ -627,10 +625,6 @@
       "window": "Fenêtre",
       "place": "Position"
     },
-    "more": {
-      "title": "Plus de réglages",
-      "usual": "Par défaut"
-    },
     "set": {
       "title": "Ensembles",
       "daily": "Quotidien",
@@ -654,7 +648,6 @@
       "earlier": "Avancer",
       "later": "Reculer",
       "name": "Nom",
-      "group": "Dans le groupe : {name}",
       "more": "Plus",
       "less": "Moins",
       "alone": "Mettre dans un groupe séparé",
@@ -664,7 +657,8 @@
       "own": "Réglage propre",
       "asRest": "Reprendre le réglage de tout le moniteur",
       "unit": "Afficher l’unité",
-      "raised": "Afficher dans l’angle supérieur"
+      "raised": "Afficher dans l’angle supérieur",
+      "whole": "Groupe entier"
     },
     "undo": "Annuler",
     "redo": "Rétablir",
@@ -684,7 +678,7 @@
       },
       "more": {
         "title": "Le reste est ici",
-        "text": "Chaque entrée indique le réglage actuel. Cliquez pour le modifier."
+        "text": "Cliquez sur un onglet pour changer de page. Chaque page reste telle que vous l’avez laissée. Placez le pointeur sur un onglet pour voir les réglages actuels."
       },
       "group": {
         "title": "Faites glisser pour réorganiser et grouper",
