@@ -62,9 +62,9 @@ impl Temperatures {
             (Kind::ChipsetCelsius, self.chipset),
         ];
         let mut samples = [None; 3];
-        // NCT6701D uses fixed integer readings for SYSTIN and CPUTIN.
+        // NCT5585D and NCT6701D have fixed inputs on these boards.
         let slots = match chip {
-            "NCT6701D" => 0,
+            "NCT5585D" | "NCT6701D" => 0,
             "NCT6776F" => 3,
             "NCT6779D" | "NCT6791D" => 5,
             "NCT6798D" | "NCT6799D" => 8,
@@ -107,6 +107,15 @@ impl Temperatures {
 impl Source {
     fn alternate(self, chip: &str, read: &impl Fn(u16) -> Option<u8>) -> Option<f32> {
         let id = self as u8;
+        if chip == "NCT5585D" {
+            if self != Self::Cputin {
+                return None;
+            }
+            return read(0x75)
+                .zip(read(0x76))
+                .and_then(|(raw, bits)| celsius(raw, bits >> 7))
+                .or_else(|| celsius(read(0x73)?, 0));
+        }
         if chip == "NCT6776F" {
             // No bank-4 fixed inputs on this family. Check the other
             // temperature selectors instead (Linux nct6775-core).

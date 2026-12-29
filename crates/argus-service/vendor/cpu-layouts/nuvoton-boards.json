@@ -1,6 +1,22 @@
 [
   {
     "vendor": "ASRock",
+    "chip": "NCT5585D",
+    "models": ["X870E Nova WiFi"],
+    "rails": {"avcc": true},
+    "temperatures": {"vrm": "CPUTIN"},
+    "source": "LHM:323"
+  },
+  {
+    "vendor": "ASRock",
+    "chip": "NCT5585D",
+    "models": ["Z790 Taichi", "Z790 Taichi Carrara"],
+    "rails": {"v33": true},
+    "temperatures": {},
+    "source": "LHM:8806"
+  },
+  {
+    "vendor": "ASRock",
     "chip": "NCT6776F",
     "models": ["H61M-DGS"],
     "rails": {"v5": [5, 3], "v12": [1, 6.6], "avcc": true, "v33": true, "standby": true, "battery": true},
@@ -145,7 +161,7 @@
   },
   {
     "vendor": "ASRock",
-    "chip": "NCT6799D",
+    "chip": "NCT6796DS",
     "models": ["X870E Taichi", "X870E Taichi Lite"],
     "rails": {"v5": [4, 3], "v12": [1, 6.6], "v33": true, "standby": true, "battery": true},
     "temperatures": {"board": "SYSTIN"},

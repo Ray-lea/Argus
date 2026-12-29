@@ -50,8 +50,13 @@ pub(super) fn profile(id: u16) -> Option<Profile> {
 }
 
 impl Profile {
+    pub(super) fn as_nct5585(&mut self, pins: u8) {
+        self.name = "NCT5585D";
+        self.pins = pins;
+    }
+
     pub(super) fn uses_latch(&self) -> bool {
-        matches!(self.layout, Layout::Bank4(_))
+        matches!(self.layout, Layout::Bank4(_)) && self.name != "NCT5585D"
     }
 
     fn registers(&self) -> &'static [u16] {
@@ -66,7 +71,7 @@ impl Profile {
     // Logical device 0x0b is already selected. Only observe the firmware's
     // pin assignments, including the alternative GPOK routing on NCT6776.
     pub(super) fn resolve_pins(&mut self, read: impl Fn(u8) -> Option<u8>) -> Option<()> {
-        if self.uses_latch() {
+        if matches!(self.layout, Layout::Bank4(_)) {
             return Some(());
         }
         let enabled = read(0x30).filter(|&v| v != 0xff && v & 1 != 0)?;

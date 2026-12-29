@@ -39,18 +39,48 @@ pub(super) fn detect(profile: &mut super::nct67xx::Profile) {
     }
 }
 
-fn apply(profile: &mut super::nct67xx::Profile, vendor: &str, product: &str) {
+/// These boards have a second Super I/O on the other configuration port.
+/// The same silicon IDs also occur on unrelated single-controller boards.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Pair {
+    X870Taichi,
+    X870Nova,
+    Z790Taichi,
+}
+
+impl Pair {
+    pub(super) fn lookup(vendor: &str, product: &str) -> Option<Self> {
+        if Vendor::from_smbios(vendor)? != Vendor::Asrock {
+            return None;
+        }
+        match product.trim().to_ascii_uppercase().as_str() {
+            "X870E TAICHI" | "X870E TAICHI LITE" => Some(Self::X870Taichi),
+            "X870E NOVA WIFI" => Some(Self::X870Nova),
+            "Z790 TAICHI" | "Z790 TAICHI CARRARA" => Some(Self::Z790Taichi),
+            _ => None,
+        }
+    }
+}
+
+pub(super) fn apply(profile: &mut super::nct67xx::Profile, vendor: &str, product: &str) {
+    let pair = Pair::lookup(vendor, product);
     let Some(vendor) = Vendor::from_smbios(vendor) else {
         return;
     };
     let product = product.trim();
-    // ASRock reuses the IDs of two other Nuvoton parts (LHM #2005).
+    // Check the SIO part numbers in each ASRock manual's block diagram.
     if vendor == Vendor::Asrock {
-        let nova = product.eq_ignore_ascii_case("X870E Nova WiFi");
-        if profile.name == "NCT6799D" && (nova || product.eq_ignore_ascii_case("B650M-HDV/M.2")) {
+        if profile.name == "NCT6799D"
+            && (matches!(pair, Some(Pair::X870Taichi | Pair::X870Nova))
+                || product.eq_ignore_ascii_case("B650M-HDV/M.2"))
+        {
             profile.name = "NCT6796DS";
-        } else if profile.name == "NCT6796DR" && nova {
-            profile.name = "NCT5585D";
+        } else if profile.name == "NCT6796DR" {
+            match pair {
+                Some(Pair::X870Nova) => profile.as_nct5585(1 << 1),
+                Some(Pair::Z790Taichi) => profile.as_nct5585(1 | 1 << 1 | 1 << 6),
+                _ => {}
+            }
         }
     }
     profile.wiring = Model::lookup(profile.name, vendor, product);

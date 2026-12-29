@@ -33,7 +33,7 @@ fn all_banked_profiles_resolve_through_the_actual_id_and_have_unique_inputs() {
             "NCT6793D" => 0xd121,
             "NCT6795D" => 0xd352,
             "NCT6796D" => 0xd423,
-            "NCT6796DR" => 0xd42a,
+            "NCT5585D" | "NCT6796DR" => 0xd42a,
             "NCT6797D" => 0xd451,
             "NCT6798D" => 0xd42b,
             "NCT6799D" | "NCT6796DS" => 0xd802,
@@ -81,7 +81,7 @@ fn all_banked_profiles_resolve_through_the_actual_id_and_have_unique_inputs() {
             }
         }
     }
-    assert_eq!(counts, [63, 31, 9]);
+    assert_eq!(counts, [63, 34, 9]);
 }
 
 #[test]
@@ -110,6 +110,47 @@ fn board_and_chip_must_both_match_even_for_shared_ids() {
     assert_eq!(profile(0xd802, "ASRock", nova).name, "NCT6796DS");
     assert_eq!(profile(0xd42a, "ASRock", nova).name, "NCT5585D");
     assert_eq!(profile(0xd42a, "MSI", nova).name, "NCT6796DR");
+}
+
+#[test]
+fn nova_reads_only_the_mos_counter_and_fixed_secondary_temperature() {
+    let chip = profile(0xd42a, "ASRock", "X870E Nova WiFi");
+    assert!(!chip.uses_latch());
+    let io = BankedIo::new(0x4e, 0x81, |reg| {
+        Some(match reg {
+            0x804f => 0x5c,
+            0x4f => 0xa3,
+            0x4b2 => 0x15,
+            0x4b3 => 3,
+            0x482 => 205,
+            0x75 => 57,
+            0x76 => 0x80,
+            _ => panic!("unmapped input {reg:#x}"),
+        })
+    });
+    let data = chip.read(&io).unwrap();
+    assert_eq!(io.bank.get(), 0x81);
+    assert_eq!(data.fans.iter().flatten().count(), 1);
+    assert_eq!(data.fans[1], Some(2000.));
+    expect(&data.metrics, Kind::VrmCelsius, 57.5);
+    expect(&data.metrics, Kind::AvccVolts, 3.28);
+    let metrics = chip.wiring.unwrap().metrics(|r| (r == 0x73).then_some(62));
+    expect(&metrics, Kind::VrmCelsius, 62.);
+    let taichi = profile(0xd42a, "ASRock", "Z790 Taichi Carrara");
+    let data = taichi
+        .read(&BankedIo::new(0x4e, 0, |r| {
+            Some(match r {
+                0x804f => 0x5c,
+                0x4f => 0xa3,
+                0x483 => 210,
+                0x4b0..=0x4b3 | 0x4cc..=0x4cd => 0,
+                _ => panic!("unexpected {r:#x}"),
+            })
+        }))
+        .unwrap();
+    assert_eq!(data.fans.iter().flatten().count(), 3);
+    expect(&data.metrics, Kind::Plus3v3Volts, 3.36);
+    assert_eq!(data.metrics.len(), 1);
 }
 
 #[test]

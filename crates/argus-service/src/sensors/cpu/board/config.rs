@@ -1,5 +1,8 @@
 //! Super I/O configuration sessions. A chip left in configuration mode
 //! receives neither an entry key nor an exit command.
+mod companion;
+pub(super) use companion::detect_companion;
+
 use super::{
     BLOB, Chip, Module, Monitor, Ports, SampleError, ite, nct67xx, nct668x, wiring, write_port,
 };

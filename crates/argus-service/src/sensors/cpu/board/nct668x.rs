@@ -91,6 +91,10 @@ pub(super) fn probe(
 }
 
 impl Profile {
+    pub(super) fn has_wiring(&self) -> bool {
+        self.wiring.is_some()
+    }
+
     pub(super) fn missing_fans(&self) -> Option<u16> {
         (self.enabled == 0).then_some(self.id)
     }

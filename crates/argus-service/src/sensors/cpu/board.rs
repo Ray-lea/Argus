@@ -1,6 +1,5 @@
 //! Super I/O detection, sampling policy and stable hardware channel numbers.
-//! Each controller owns its register map. Only the bank 4 Nuvoton counters
-//! use the temporary monitoring I/O latch.
+//! Each controller owns its register map and its sampling state.
 mod config;
 mod ite;
 mod nct668x;
@@ -11,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use argus_core::hardware::{BoardMetric, CpuFanReading, CpuSensors};
 
-use self::config::detect;
+use self::config::{detect, detect_companion};
 use super::{Module, valid};
 use crate::platform::locks::{Bus, BusLock};
 use crate::sensors::guard::Probe;
@@ -118,8 +117,16 @@ struct Readings {
 }
 
 impl Readings {
-    fn publish(self, frame: &mut CpuSensors, seen: &mut u16) {
-        frame.board_metrics.extend(self.metrics);
+    fn publish(self, frame: &mut CpuSensors, seen: &mut u16, offset: u8) {
+        if offset == 0 {
+            frame.board_metrics.extend(self.metrics);
+        } else {
+            for metric in self.metrics {
+                if !frame.board_metrics.iter().any(|m| m.kind == metric.kind) {
+                    frame.board_metrics.push(metric);
+                }
+            }
+        }
         for (index, rpm) in self.fans.into_iter().enumerate() {
             let Some(rpm) = rpm else { continue };
             if rpm > 0.0 {
@@ -127,7 +134,7 @@ impl Readings {
             }
             if *seen & (1 << index) != 0 {
                 frame.board_fans.push(CpuFanReading {
-                    channel: index as u8,
+                    channel: offset + index as u8,
                     rpm,
                 });
             }
@@ -136,11 +143,47 @@ impl Readings {
 }
 
 #[derive(Default)]
-pub(super) struct Board {
-    chip: Option<Chip>,
+struct State {
     seen: u16,
-    attempted: bool,
     failed_at: Option<Instant>,
+}
+
+impl State {
+    fn sample(
+        &mut self,
+        frame: &mut CpuSensors,
+        offset: u8,
+        read: impl FnOnce() -> Result<(&'static str, Readings), SampleError>,
+    ) {
+        if self
+            .failed_at
+            .is_some_and(|at| at.elapsed() < Duration::from_secs(30))
+        {
+            return;
+        }
+        let (name, readings) = match read() {
+            Ok(sample) => sample,
+            Err(SampleError::Setup) => return,
+            Err(SampleError::Read) => {
+                self.failed_at = Some(Instant::now());
+                return;
+            }
+        };
+        let label = frame.board_sensor.get_or_insert_with(String::new);
+        if !label.is_empty() {
+            label.push_str(" + ");
+        }
+        label.push_str(name);
+        readings.publish(frame, &mut self.seen, offset);
+        self.failed_at = None;
+    }
+}
+
+#[derive(Default)]
+pub(super) struct Board {
+    chips: [Option<Chip>; 2],
+    states: [State; 2],
+    attempted: bool,
     /// The ID of a chip that answered and is not supported.
     unknown: Option<u16>,
     failure: Option<argus_core::hardware::BoardProbeFailure>,
@@ -157,44 +200,47 @@ impl Board {
         let Some(_isa) = IsaGuard::acquire() else {
             return;
         };
-        if self.chip.is_none() && !self.attempted {
+        if !self.attempted {
             // The record was cleared if the bus was waited for too long:
             // recorded again with the next sample.
             if !crate::sensors::guard::begin(Probe::SuperIo) {
                 return;
             }
             self.attempted = true;
-            self.chip = detect(&mut self.unknown, &mut self.failure);
-            if let Some(chip) = &self.chip {
-                self.unknown = match &chip.monitor {
-                    Monitor::Nct668x(profile) => profile.missing_fans(),
-                    _ => None,
-                };
-                self.failure = self
-                    .unknown
-                    .map(|_| argus_core::hardware::BoardProbeFailure::NoInputs);
+            if let Some(first) = detect(&mut self.unknown, &mut self.failure) {
+                let companion = detect_companion(&first);
+                self.chips[0] = Some(first);
+                match companion {
+                    Ok(second) => {
+                        self.chips[1] = second;
+                        self.unknown =
+                            self.chips
+                                .iter()
+                                .flatten()
+                                .find_map(|chip| match &chip.monitor {
+                                    Monitor::Nct668x(profile) => profile.missing_fans(),
+                                    _ => None,
+                                });
+                        self.failure = self
+                            .unknown
+                            .map(|_| argus_core::hardware::BoardProbeFailure::NoInputs);
+                    }
+                    Err((id, reason)) => {
+                        self.unknown = Some(id);
+                        self.failure = Some(reason);
+                    }
+                }
             }
             frame.unknown_board_chip = self.unknown;
             frame.board_probe_failure = self.failure;
         }
-        if self
-            .failed_at
-            .is_some_and(|at| at.elapsed() < Duration::from_secs(30))
-        {
-            return;
-        }
-        let Some(chip) = &self.chip else { return };
-        let (name, readings) = match chip.read() {
-            Ok(sample) => sample,
-            Err(SampleError::Setup) => return,
-            Err(SampleError::Read) => {
-                self.failed_at = Some(Instant::now());
-                return;
+        // Preserve the existing 0..15 IDs, including for a single controller
+        // found on port 0x4e. A companion always has its own block of IDs.
+        for (slot, chip) in self.chips.iter().enumerate() {
+            if let Some(chip) = chip {
+                self.states[slot].sample(frame, slot as u8 * u16::BITS as u8, || chip.read());
             }
-        };
-        frame.board_sensor = Some(name.into());
-        readings.publish(frame, &mut self.seen);
-        self.failed_at = None;
+        }
     }
 }
 
@@ -252,6 +298,51 @@ mod tests {
     }
 
     #[test]
+    fn independent_slots_keep_history_ids_and_do_not_mask_each_others_errors() {
+        use argus_core::hardware::BoardMetricKind as Kind;
+        let readings = |rpm, value| {
+            let mut sample = Readings::default();
+            sample.fans[0] = Some(rpm);
+            sample.fans[15] = Some(rpm);
+            sample.metrics.push(BoardMetric {
+                kind: Kind::Plus3v3Volts,
+                value,
+            });
+            sample
+        };
+        let mut first = State::default();
+        let mut second = State::default();
+        let mut frame = CpuSensors::default();
+        first.sample(&mut frame, 0, || Ok(("NCT6796DS", readings(900., 3.3))));
+        second.sample(&mut frame, 16, || Ok(("NCT6686D", readings(0., 3.4))));
+        assert_eq!(frame.board_sensor.as_deref(), Some("NCT6796DS + NCT6686D"));
+        assert_eq!(frame.board_metrics.len(), 1);
+        assert_eq!(frame.board_metrics[0].value, 3.3);
+        assert_eq!(frame.board_fans.len(), 2);
+        assert_eq!((first.seen, second.seen), (0x8001, 0));
+        let mut frame = CpuSensors::default();
+        first.sample(&mut frame, 0, || Err(SampleError::Read));
+        second.sample(&mut frame, 16, || Ok(("NCT6686D", readings(1100., 3.4))));
+        assert_eq!(frame.board_fans[0].channel, 16);
+        assert_eq!(frame.board_fans[1].channel, 31);
+        assert_eq!(frame.board_metrics[0].value, 3.4);
+        let mut frame = CpuSensors::default();
+        first.sample(&mut frame, 0, || {
+            panic!("failed monitor read during backoff")
+        });
+        second.sample(&mut frame, 16, || Ok(("NCT6686D", readings(0., 3.4))));
+        assert_eq!(frame.board_fans[0].rpm, 0.);
+        assert_eq!(frame.board_fans[0].channel, 16);
+        first.failed_at = Instant::now().checked_sub(Duration::from_secs(31));
+        let mut frame = CpuSensors::default();
+        first.sample(&mut frame, 0, || Ok(("NCT6796DS", readings(0., 3.3))));
+        second.sample(&mut frame, 16, || Err(SampleError::Setup));
+        assert!(first.failed_at.is_none() && second.failed_at.is_none());
+        assert_eq!(frame.board_fans[1].channel, 15);
+        assert_eq!(frame.board_fans[1].rpm, 0.);
+    }
+
+    #[test]
     fn sparse_fans_keep_their_number_and_only_report_stops_after_spinning() {
         let mut seen = 0;
         for (rpm, expected) in [
@@ -264,7 +355,7 @@ mod tests {
             let mut readings = Readings::default();
             readings.fans[0] = Some(0.);
             readings.fans[15] = rpm;
-            readings.publish(&mut frame, &mut seen);
+            readings.publish(&mut frame, &mut seen, 0);
             assert_eq!(frame.board_fans.len(), usize::from(expected.is_some()));
             assert_eq!(
                 frame.board_fans.first().map(|f| (f.channel, f.rpm)),

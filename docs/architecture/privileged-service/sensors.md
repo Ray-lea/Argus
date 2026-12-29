@@ -137,6 +137,8 @@ Granite Ridge `0x00620205`（双 CCD 16 槽位）、`0x00620105`（单 CCD 8 槽
 
 Nuvoton 和 ITE 共用 `Global\Access_ISABUS.HTP.Method`，等待不超过 20 ms。`board/config.rs` 负责配置模式、芯片识别和监测基址校验。芯片 ID 匹配后，经 PawnIO 的 LpcIO 模块核对 BAR，两次读取的基址须一致。服务退出配置模式前恢复原逻辑设备。接口不提供 PWM、风扇曲线或任意端口写入。
 
+在匹配的华擎主板上，服务先确认 `2Eh` 端口的芯片与接线，再用独立的 LpcIO 会话核对 `4Eh` 端口。第二颗芯片须与[芯片组合表](../../../crates/argus-service/src/sensors/cpu/board/config/companion.rs)相符、监测逻辑设备已启用、基址与第一颗不同。已在配置模式中响应的端口原样保留。两颗芯片分别记录转动状态和读取失败后的 30 秒等待期。第一颗芯片占用通道 ID 0 至 15，第二颗占用 16 至 31。单独在 `4Eh` 检出的芯片仍从 0 编号。
+
 各芯片的风扇读数来自三种寄存器布局。
 
 | 文件 | 识别条件 | 读取方法 |
@@ -169,7 +171,9 @@ IT8613E 的转速输入从第 2 路开始。按 [Linux it87 的引脚选择规�
 
 风扇按硬件通道编号输出。服务按位记录曾经转动的通道，保留停转后的零值。读取失败时该帧缺测，空缺通道不影响后续编号。
 
-`board/wiring.rs` 按芯片 ID、主板厂商和完整型号选择接线，匹配后才读取主板电压和温度。华擎 X870E Nova WiFi 的两颗芯片与其他型号[共用 ID](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/issues/2005)，在该主板上将 `D802h` 和 `D42Ah` 分别识别为 NCT6796D-S 和 NCT5585D。B650M-HDV/M.2 的 `D802h` 也对应 NCT6796D-S。
+`board/wiring.rs` 按芯片 ID、主板厂商和完整型号选择接线，匹配后才读取主板电压和温度。华擎 [X870E Nova WiFi](https://download.asrock.com/Manual/X870E%20Nova%20WiFi.pdf#page=15) 的两颗芯片与其他型号[共用 ID](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/issues/2005)。在该主板上，`D802h` 和 `D42Ah` 分别对应 NCT6796D-S 和 NCT5585D。B650M-HDV/M.2、[X870E Taichi](https://download.asrock.com/Manual/X870E%20Taichi.pdf#page=15) 和 [X870E Taichi Lite](https://download.asrock.com/Manual/X870E%20Taichi%20Lite.pdf#page=15) 的 `D802h` 也对应 NCT6796D-S。后两款主板通过 NCT6686D 读取[水泵和机箱风扇](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/issues/2639)。
+
+[Z790 Taichi](https://download.asrock.com/Manual/Z790%20Taichi.pdf#page=15) 和 [Z790 Taichi Carrara](https://download.asrock.com/Manual/Z790%20Taichi%20Carrara.pdf#page=15) 将三路机箱风扇接到 [NCT5585D 的输入 0、1 和 6](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/ba9a4df0d5c0395bc993509d8bfc8520e393c3e2/LibreHardwareMonitorLib/Hardware/Motherboard/SuperIOHardware.cs#L8806-L8820)。X870E Nova WiFi 的 NCT5585D 读取[输入 1 的供电风扇](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/ba9a4df0d5c0395bc993509d8bfc8520e393c3e2/LibreHardwareMonitorLib/Hardware/Motherboard/SuperIOHardware.cs#L320-L346)、AVCC 和[固定输入的供电温度](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/ba9a4df0d5c0395bc993509d8bfc8520e393c3e2/LibreHardwareMonitorLib/Hardware/Motherboard/Lpc/Nct677X.cs#L440-L449)。NCT5585D 保留固件设定的监测 I/O 门控。
 
 #### Nuvoton 的电压与温度
 
