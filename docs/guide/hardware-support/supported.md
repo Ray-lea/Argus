@@ -123,6 +123,7 @@ NCT668x 系列按固件启用的通道读取。已识别的固件来自微星、
 | 厂商 | 部分已适配型号 | 清单 |
 | --- | --- | --- |
 | 华硕 | PRIME B650-PLUS、ROG STRIX X670E-A／E／F GAMING WIFI、ROG STRIX X870-I GAMING WIFI | [Nuvoton](../../../crates/argus-service/vendor/cpu-layouts/nuvoton-boards.json) |
+| 华硕 | PRIME X870-P WIFI、PRIME Z890-P WIFI、B850M AYW GAMING WIFI、ROG CROSSHAIR X870E DARK HERO | [NCT6701D 的 3.3 V、待机电压、电池电压与主板温度](../../../crates/argus-service/vendor/cpu-layouts/nuvoton-boards.json) |
 | 微星 | B450M MORTAR、B450-A PRO、Z270 PC MATE、X570-A PRO | [Nuvoton](../../../crates/argus-service/vendor/cpu-layouts/nuvoton-boards.json) |
 | 微星 | MAG B550M／B650M MORTAR、B650E GAMING WIFI、MEG Z690 UNIFY、MEG X870E GODLIKE | [NCT6687D 系列](../../../crates/argus-service/vendor/cpu-layouts/nct668x-boards.json) |
 | 华擎 | B450M Pro4、B550 Steel Legend、B650M-HDV/M.2、X870E Taichi 和 X870E Nova WiFi | [Nuvoton](../../../crates/argus-service/vendor/cpu-layouts/nuvoton-boards.json) |

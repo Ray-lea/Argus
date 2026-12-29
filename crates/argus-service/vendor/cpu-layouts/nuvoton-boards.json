@@ -188,11 +188,35 @@
   {
     "vendor": "ASUS",
     "chip": "NCT6701D",
+    "models": ["B850M AYW GAMING WIFI"],
+    "rails": {"v33": true, "standby": true, "battery": true},
+    "temperatures": {"board": "SYSTIN"},
+    "source": "Argus#1070"
+  },
+  {
+    "vendor": "ASUS",
+    "chip": "NCT6701D",
     "models": ["PRIME X870-P"],
     "rails": {"v5": [1, 5], "v12": [4, 12], "v33": true, "standby": true, "battery": true},
     "temperatures": {"board": "SYSTIN", "vrm": "AUXTIN4"},
     "headers": ["CHA_FAN1", "CPU_FAN", "CHA_FAN2", "CHA_FAN3", "CPU_OPT", "CHA_FAN4", "AIO_PUMP"],
     "source": "LHM:10193"
+  },
+  {
+    "vendor": "ASUS",
+    "chip": "NCT6701D",
+    "models": ["PRIME X870-P WIFI"],
+    "rails": {"v33": true, "standby": true, "battery": true},
+    "temperatures": {"board": "SYSTIN"},
+    "source": "Argus#1109"
+  },
+  {
+    "vendor": "ASUS",
+    "chip": "NCT6701D",
+    "models": ["PRIME Z890-P WIFI"],
+    "rails": {"v33": true, "standby": true, "battery": true},
+    "temperatures": {"board": "SYSTIN"},
+    "source": "Argus#1075"
   },
   {
     "vendor": "ASUS",
@@ -210,6 +234,14 @@
     "temperatures": {"board": "SYSTIN"},
     "headers": ["CHA_FAN1", "CPU_FAN", "CHA_FAN2", null, null, "W_PUMP+", "AIO_PUMP"],
     "source": "LHM:10254"
+  },
+  {
+    "vendor": "ASUS",
+    "chip": "NCT6701D",
+    "models": ["ROG CROSSHAIR X870E DARK HERO"],
+    "rails": {"v33": true, "standby": true, "battery": true},
+    "temperatures": {"board": "SYSTIN"},
+    "source": "Argus#1018"
   },
   {
     "vendor": "ASUS",
@@ -240,11 +272,35 @@
   {
     "vendor": "ASUS",
     "chip": "NCT6701D",
+    "models": ["ROG STRIX B850-F GAMING WIFI"],
+    "rails": {"v33": true, "standby": true, "battery": true},
+    "temperatures": {"board": "SYSTIN"},
+    "source": "LHM#1610"
+  },
+  {
+    "vendor": "ASUS",
+    "chip": "NCT6701D",
     "models": ["TUF GAMING B850-BTF WIFI W"],
     "rails": {"v5": [1, 5.02], "v12": [4, 11.98], "v33": true, "standby": true, "battery": true},
     "temperatures": {"board": "SYSTIN", "vrm": "CPUTIN"},
     "headers": ["CPU_FAN", "CPU_OPT", "CHA_FAN1", "CHA_FAN2", "CHA_FAN3", "CHA_FAN4", "AIO_PUMP"],
     "source": "LHM:10447"
+  },
+  {
+    "vendor": "ASUS",
+    "chip": "NCT6701D",
+    "models": ["TUF GAMING B850M-PLUS"],
+    "rails": {"v33": true, "standby": true, "battery": true},
+    "temperatures": {"board": "SYSTIN"},
+    "source": "LHM#1597"
+  },
+  {
+    "vendor": "ASUS",
+    "chip": "NCT6701D",
+    "models": ["TUF GAMING B850M-PLUS WIFI7 W"],
+    "rails": {"v33": true, "standby": true, "battery": true},
+    "temperatures": {"board": "SYSTIN"},
+    "source": "LHM#2613"
   },
   {
     "vendor": "ASUS",
@@ -418,6 +474,14 @@
   {
     "vendor": "ASUS",
     "chip": "NCT6798D",
+    "models": ["PRIME B760-PLUS D4"],
+    "rails": {"v33": true, "standby": true, "battery": true},
+    "temperatures": {},
+    "source": "LHM#2685"
+  },
+  {
+    "vendor": "ASUS",
+    "chip": "NCT6798D",
     "models": ["PROART B760-CREATOR D4"],
     "rails": {"v5": [1, 5], "v12": [4, 12], "v33": true, "standby": true, "battery": true},
     "temperatures": {"board": "SYSTIN", "chipset": "PCH"},
@@ -542,6 +606,15 @@
   {
     "vendor": "ASUS",
     "chip": "NCT6798D",
+    "models": ["ROG STRIX Z490-H GAMING"],
+    "rails": {"v33": true, "standby": true, "battery": true},
+    "temperatures": {},
+    "headers": ["CHA_FAN1", "CPU_FAN"],
+    "source": "LHM#1426"
+  },
+  {
+    "vendor": "ASUS",
+    "chip": "NCT6798D",
     "models": ["ROG STRIX Z790-E GAMING WIFI II"],
     "rails": {},
     "temperatures": {"board": "SYSTIN", "chipset": "PCH"},
@@ -591,6 +664,15 @@
     "temperatures": {"board": "SYSTIN", "chipset": "SMBUS1"},
     "headers": ["CHA_FAN1", "CPU_FAN", "CHA_FAN2", "CHA_FAN3", "PCH_FAN", "AIO_PUMP", "CPU_OPT"],
     "source": "LHM:9236"
+  },
+  {
+    "vendor": "ASUS",
+    "chip": "NCT6798D",
+    "models": ["TUF GAMING X570-PLUS_BR"],
+    "rails": {"v33": true, "standby": true, "battery": true},
+    "temperatures": {"board": "SYSTIN"},
+    "headers": [null, null, null, null, "PCH_FAN"],
+    "source": "LHM#2684"
   },
   {
     "vendor": "ASUS",

@@ -1,3 +1,4 @@
+mod reports;
 use super::*;
 use crate::sensors::cpu::board::{nct67xx, tests::BankedIo, wiring};
 use std::collections::HashSet;
@@ -91,7 +92,7 @@ fn all_banked_profiles_resolve_through_the_actual_id_and_have_unique_inputs() {
             }
         }
     }
-    assert_eq!(counts, [63, 34, 9]);
+    assert_eq!(counts, [73, 34, 9]);
 }
 
 #[test]
