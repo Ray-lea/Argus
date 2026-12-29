@@ -1,5 +1,6 @@
 //! Board-specific voltage dividers and temperature wiring. A chip ID
 //! alone never identifies a connector, voltage rail or temperature source.
+pub(super) mod asus_ite;
 pub(super) mod gigabyte;
 mod nuvoton;
 

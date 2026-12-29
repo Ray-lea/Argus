@@ -181,6 +181,8 @@ IT8603E、IT8607E、IT8620E、IT8622E、IT8628E、IT8686E、IT8732F、IT8771E、
 
 IT8613E 的转速输入从第 2 路开始。按 [Linux it87 的引脚选择规则](https://github.com/torvalds/linux/blob/ec4bfec84a86f7dc056c3d44d7bf27e394e2c2d7/drivers/hwmon/it87.c#L3167-L3198)读取逻辑设备 7 的 `27h`、`29h` 和 `2Ah`，排除另作他用的引脚。采样时按[输入启用位](https://github.com/torvalds/linux/blob/ec4bfec84a86f7dc056c3d44d7bf27e394e2c2d7/drivers/hwmon/it87.c#L3616-L3632)筛选第 2 至第 5 路，保留硬件通道编号。
 
+IT8631E 按 [LibreHardwareMonitor 的双通道布局](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/ba9a4df0d5c0395bc993509d8bfc8520e393c3e2/LibreHardwareMonitorLib/Hardware/Motherboard/Lpc/IT87XX.cs#L140-L158)读取。IT8655E、IT8665E 和 IT8625E 按 [it87 扩展驱动](https://github.com/frankcrawford/it87/blob/2668ce9cc3f63b970e2348628d037afc0e46e269/it87.c#L871-L918)在第 0 组读取。IT8665E 和 IT8625E 的[引脚选择](https://github.com/frankcrawford/it87/blob/2668ce9cc3f63b970e2348628d037afc0e46e269/it87.c#L6639-L6700)不同。两款的第 6 路均按 [`0Bh` 位 3](https://github.com/frankcrawford/it87/blob/2668ce9cc3f63b970e2348628d037afc0e46e269/it87.c#L7173-L7207)判断是否启用，计数来自 [`93h` 与 `94h`](https://github.com/frankcrawford/it87/blob/2668ce9cc3f63b970e2348628d037afc0e46e269/it87.c#L389-L394)。
+
 ### 通道编号与主板接线
 
 风扇按硬件通道编号输出。服务按位记录曾经转动的通道，保留停转后的零值。读取失败时该帧缺测，空缺通道不影响后续编号。
@@ -246,6 +248,14 @@ ROG MAXIMUS XI FORMULA 的 +12 V 和内存电压与[同一主板的对照读数]
 `asrock` 中的输入编号取 EC 第 1 页的偏移量除以 2。先确认 `vcc` 指向内部 +3.3 V，再读取来源为 VIN0 至 VIN16 的外接电压。每步 16 mV，+5 V 与 +12 V 的倍率按[分压电阻](https://github.com/lm-sensors/lm-sensors/issues/499#issuecomment-2566353850)分别取 5.02 与 12。[B850 Steel Legend WiFi](https://download.asrock.com/Manual/B850%20Steel%20Legend%20WiFi.pdf#page=15) 的这两路分别在输入 5、6，[Z890 Steel Legend WiFi](https://download.asrock.com/Manual/Z890%20Steel%20Legend%20WiFi.pdf#page=15) 则在 6、7。B850I Lightning WiFi 在 VCC 位于输入 24 时沿用原有的 12 位布局。
 
 Linux 的客户 ID 表以外，另有两个编号须同时匹配 NCT6686D 和完整板型。[X670E Steel Legend 的 `1632h`](https://github.com/Fred78290/nct6687d/issues/193#issuecomment-7827627324) 有六路转速。末两路与[社区接线表](https://github.com/lm-sensors/lm-sensors/issues/499#issuecomment-2343149922)顺序有出入，保留编号。[W790 WS R2.0 的 `162Ch`](https://github.com/Fred78290/nct6687d/blob/f18b0044537d6d2bfcf699fadfb8f3a7c1c4bf89/README.md#asrock-w790-ws-r20-nct6686d) 的前四路与[固件对照记录](https://github.com/Fred78290/nct6687d/blob/f18b0044537d6d2bfcf699fadfb8f3a7c1c4bf89/sensors.d/ASRock_W790_WS_R2.conf)相符。其他板型的示例见 [B650I Lightning WiFi](https://github.com/torvalds/linux/commit/ff708b549c4dbecb308fa97e360a8fe0b2f89309) 与 [B850 Steel Legend WiFi](https://github.com/torvalds/linux/commit/854f1f8b42ae8974ac88b066b4a2c00d79721e75)。
+
+#### 华硕主板的 ITE 接线
+
+[华硕接线表](../../../crates/argus-service/src/sensors/cpu/board/wiring/asus_ite.rs)以完整型号和芯片 ID 匹配。IT8655E 与 IT8665E 的 ADC 每步 10.9 mV，IT8625E 每步 11 mV。待机电源和模拟供电按[内部电源分压](https://github.com/frankcrawford/it87/blob/2668ce9cc3f63b970e2348628d037afc0e46e269/it87.c#L7433-L7445)乘以 2。固件关闭的电压输入跳过，服务不写入电池转换触发位。
+
+外接通道依据 [PRIME B350-PLUS 的实测表](https://github.com/frankcrawford/it87/blob/2668ce9cc3f63b970e2348628d037afc0e46e269/Sensors%20configs/ASUS-PRIME-B350-PLUS.conf)和 [LibreHardwareMonitor 的华硕配置](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/ba9a4df0d5c0395bc993509d8bfc8520e393c3e2/LibreHardwareMonitorLib/Hardware/Motherboard/SuperIOHardware.cs#L1407-L1668)。[ROG STRIX B450-F GAMING 的固件对照](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/pull/2567)确认其主板和芯片组温度分别位于 `2Ah` 与 `2Bh`。ROG STRIX X470-I GAMING 的 `2Bh` 接外部探头，ROG ZENITH EXTREME 的同一输入测量 CPU 插座温度。
+
+[PRIME B450-PLUS 的配置注释](https://github.com/frankcrawford/it87/blob/2668ce9cc3f63b970e2348628d037afc0e46e269/Sensors%20configs/ASUS_PRIME_B450-PLUS.conf)确认了风扇 1、2、3、6 的接口名，外接电压和温度顺序尚待核实，保留内部电压及转速。[TUF GAMING B450-PLUS II](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/pull/1677) 的水泵位于第 6 路。PRIME X370-PRO 的第 4 至 6 路分别为 `AIO_PUMP`、`CPU_OPT` 与 `W_PUMP+`。
 
 #### 技嘉主板的 ITE 接线
 

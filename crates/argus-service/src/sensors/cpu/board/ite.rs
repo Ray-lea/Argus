@@ -1,11 +1,16 @@
 //! ITE environment controllers. Register pairs and enable bits follow
 //! Linux it87 and LibreHardwareMonitor's IT87XX.
-use super::{MonitorIo, Readings, config::ConfigIo, wiring::gigabyte};
+use super::{
+    MonitorIo, Readings,
+    config::ConfigIo,
+    wiring::{asus_ite, gigabyte},
+};
 
 const BANK: u8 = 0x06;
 const BANK_MASK: u8 = 0x60;
 const VENDOR: u8 = 0x58;
 const FAN_MODE: u8 = 0x0c;
+const FAN_DIV: u8 = 0x0b;
 // Low byte, high byte and optional enable bit in FAN_MODE.
 const FANS: [(u8, u8, u8); 6] = [
     (0x0d, 0x18, 0),
@@ -16,10 +21,19 @@ const FANS: [(u8, u8, u8); 6] = [
     (0x4c, 0x4d, 1 << 2),
 ];
 
+// IT8625E and IT8665E use a separate enable bit in FAN_DIV for FAN6.
+const ALTERNATE_FANS: [(u8, u8, u8); 6] =
+    [FANS[0], FANS[1], FANS[2], FANS[3], FANS[4], (0x93, 0x94, 0)];
+
+enum BoardWiring {
+    Gigabyte(gigabyte::Wiring),
+    Asus(asus_ite::Wiring),
+}
+
 pub(super) struct Profile {
     pub(super) id: u16,
     pub name: &'static str,
-    pub wiring: Option<gigabyte::Wiring>,
+    wiring: Option<BoardWiring>,
     registers: &'static [(u8, u8, u8)],
     inputs: Inputs,
     banked: bool,
@@ -33,6 +47,8 @@ enum Inputs {
     It8732,
     It8613,
     It8622,
+    It8625,
+    It8665,
     Six,
 }
 
@@ -45,9 +61,13 @@ pub(super) fn profile(id: u16) -> Option<Profile> {
         0x8613 => ("IT8613E", 5, Inputs::It8613, false), // #1052
         0x8620 => ("IT8620E", 6, Inputs::Six, false),
         0x8622 => ("IT8622E", 5, Inputs::It8622, false),
+        0x8625 => ("IT8625E", 6, Inputs::It8625, true),
         0x8628 => ("IT8628E", 6, Inputs::Six, false),
+        0x8631 => ("IT8631E", 2, Inputs::Fixed, false),
         0x8638 => ("IT8638E", 2, Inputs::Fixed, false), // #1017
-        0x8686 => ("IT8686E", 6, Inputs::Six, true),    // #1128
+        0x8655 => ("IT8655E", 3, Inputs::Three, true),
+        0x8665 => ("IT8665E", 6, Inputs::It8665, true),
+        0x8686 => ("IT8686E", 6, Inputs::Six, true), // #1128
         0x8688 => ("IT8688E", 6, Inputs::Six, true),
         0x8689 => ("IT8689E", 6, Inputs::Extended, true), // #1015
         0x8696 => ("IT8696E", 6, Inputs::Extended, true), // #1022
@@ -62,7 +82,11 @@ pub(super) fn profile(id: u16) -> Option<Profile> {
         id,
         name,
         wiring: None,
-        registers: &FANS[..count],
+        registers: if matches!(inputs, Inputs::It8625 | Inputs::It8665) {
+            &ALTERNATE_FANS
+        } else {
+            &FANS[..count]
+        },
         inputs,
         banked,
         pins: 0,
@@ -70,6 +94,13 @@ pub(super) fn profile(id: u16) -> Option<Profile> {
 }
 
 impl Profile {
+    pub(super) fn detect_wiring(&mut self) {
+        self.wiring = match self.id {
+            0x8655 | 0x8665 => asus_ite::detect(self.id).map(BoardWiring::Asus),
+            _ => gigabyte::detect(self.name).map(BoardWiring::Gigabyte),
+        };
+    }
+
     /// Resolve shared pins once, while still in Super I/O configuration mode.
     pub(super) fn with_pin_mux(mut self, io: &dyn ConfigIo) -> Option<Self> {
         if !matches!(self.inputs, Inputs::Fixed | Inputs::Extended) {
@@ -85,6 +116,18 @@ impl Profile {
     // and FAN5 differ even between chips with the same number of counters.
     fn routed_pins(&self, read: impl Fn(u8) -> Option<u8>) -> Option<u8> {
         let gpio3 = read(0x27)?;
+        if matches!(self.inputs, Inputs::It8665) {
+            let gpio9 = read(0xd3)?;
+            // FAN2 uses PINX4 instead of GPIO5. FAN5 is routed when
+            // GPIO2 bit 4 is set (it87, confirmed by board reports).
+            return Some(
+                1 | (u8::from(read(0x2d)? & 0x10 == 0) << 1)
+                    | (u8::from(gpio3 & 0x80 == 0) << 2)
+                    | (u8::from(gpio9 & 0x08 == 0) << 3)
+                    | (u8::from(read(0x26)? & 0x10 != 0) << 4)
+                    | (u8::from(gpio9 & 0x02 == 0) << 5),
+            );
+        }
         let gpio5 = read(0x29)?;
         let common = (u8::from(gpio5 & 0x04 == 0) << 1) | (u8::from(gpio3 & 0x80 == 0) << 2);
         let other = match self.inputs {
@@ -98,13 +141,18 @@ impl Profile {
             Inputs::It8622 => {
                 1 | (u8::from(read(0x25)? & 0x40 == 0) << 3) | (u8::from(gpio3 & 0x02 == 0) << 4)
             }
+            Inputs::It8625 => {
+                1 | (u8::from(read(0x25)? & 0x40 == 0) << 3)
+                    | (u8::from(gpio3 & 0x02 != 0) << 4)
+                    | (u8::from(read(0xd3)? & 0x02 == 0) << 5)
+            }
             Inputs::Six => {
                 let gpio2 = read(0x26)?;
                 1 | (u8::from(gpio2 & 0x20 != 0) << 3)
                     | (u8::from(gpio2 & 0x10 != 0) << 4)
                     | (u8::from(gpio5 & 0x80 != 0) << 5)
             }
-            Inputs::Fixed | Inputs::Extended => return None,
+            Inputs::Fixed | Inputs::Extended | Inputs::It8665 => return None,
         };
         Some(common | other)
     }
@@ -119,7 +167,7 @@ impl Profile {
         let zero = saved & !BANK_MASK;
         in_bank(io, saved, zero, || {
             let mut result = self.read_fans(io)?;
-            if let Some(wiring) = &self.wiring {
+            if let Some(BoardWiring::Gigabyte(wiring)) = &self.wiring {
                 // Bank 2 holds the two low bits of VIN1..3 in a single byte.
                 // Failure of that byte leaves only the affected rails missing.
                 let low = if matches!(self.name, "IT8689E" | "IT8696E") {
@@ -128,22 +176,52 @@ impl Profile {
                     Some(0)
                 };
                 result.metrics = wiring.metrics(|reg| io.read(reg), low);
+            } else if matches!(self.id, 0x8625 | 0x8655 | 0x8665) {
+                let enabled = io.read(0x50).unwrap_or_default();
+                self.internal_supplies(io, enabled, &mut result);
+                if let Some(BoardWiring::Asus(board)) = &self.wiring {
+                    board.read(io, enabled, &mut result);
+                }
             }
             Some(result)
         })
+    }
+
+    fn internal_supplies(&self, io: &impl MonitorIo, enabled: u8, result: &mut Readings) {
+        use super::wiring::rail_voltage;
+        use argus_core::hardware::{BoardMetric, BoardMetricKind as Kind};
+
+        // it87: VSB and AVCC3 have internal dividers. Leave VBAT alone
+        // because refreshing it requires writing the configuration register.
+        let step = if self.id == 0x8625 { 0.011 } else { 0.0109 };
+        for (kind, reg) in [(Kind::Standby3v3Volts, 0x27), (Kind::AvccVolts, 0x2f)] {
+            if reg == 0x27 && enabled & 0x80 == 0 {
+                continue;
+            }
+            if let Some(raw @ 1..=254) = io.read(reg)
+                && let Some(value) = rail_voltage(kind, f64::from(raw) * step * 2.)
+            {
+                result.metrics.push(BoardMetric { kind, value });
+            }
+        }
     }
 
     fn read_fans(&self, io: &impl MonitorIo) -> Option<Readings> {
         if io.read(VENDOR)? != 0x90 {
             return None;
         }
-        let (pins, modes) = match self.inputs {
+        let (mut pins, modes) = match self.inputs {
             Inputs::Fixed => (0xff, 0xff),
             Inputs::Extended => (0xff, io.read(FAN_MODE)?),
             _ => {
                 // FAN_MAIN_CTRL gates FAN1..3 and FAN_MODE gates FAN4..6.
                 let main = (io.read(0x13)? >> 4) & 7;
-                let modes = if self.pins & 0x38 != 0 {
+                let mode_pins = if matches!(self.inputs, Inputs::It8625 | Inputs::It8665) {
+                    0x18
+                } else {
+                    0x38
+                };
+                let modes = if self.pins & mode_pins != 0 {
                     io.read(FAN_MODE)?
                 } else {
                     0
@@ -151,6 +229,12 @@ impl Profile {
                 (self.pins & (main | 0x38), modes)
             }
         };
+        if matches!(self.inputs, Inputs::It8625 | Inputs::It8665)
+            && pins & 0x20 != 0
+            && io.read(FAN_DIV).is_none_or(|v| v & 0x08 == 0)
+        {
+            pins &= !0x20;
+        }
         let mut result = Readings::default();
         for (index, &(low, high, enable)) in self.registers.iter().enumerate() {
             if pins & (1 << index) == 0 || (enable != 0 && modes & enable == 0) {
@@ -195,6 +279,7 @@ fn ite_fan_rpm(count: u16) -> Option<f32> {
 
 #[cfg(test)]
 mod tests {
+    mod alternate;
     use super::super::tests::BankedIo;
     use super::*;
 
@@ -292,7 +377,8 @@ mod tests {
         ] {
             let mut chip = profile(id).unwrap();
             chip.pins = 1;
-            chip.wiring = gigabyte::lookup(chip.name, "Gigabyte Technology Co., Ltd.", model);
+            chip.wiring = gigabyte::lookup(chip.name, "Gigabyte Technology Co., Ltd.", model)
+                .map(BoardWiring::Gigabyte);
             let io = BankedIo::new(BANK, 0xa3, |reg| match reg {
                 0x58 => Some(0x90),
                 0x13 => Some(0x10),

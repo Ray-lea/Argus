@@ -97,12 +97,12 @@ Zen 4／Zen 5 的供电电压取自 SVI3 遥测字段。存在禁用核心的型
 | Nuvoton | 按接线读取 1 至 3 路 | NCT5585D，限下列华擎双芯片主板 |
 | Nuvoton | 最多 16 | NCT6683D、NCT6686D、NCT6687D、NCT6687D-R，限已识别的固件 |
 | Nuvoton | 另有 1 路独立计数 | 微星 MEG Z790 GODLIKE MAX 的 NCT6687D，读取 SYS_FAN7 |
-| ITE | 2 | IT8638E |
-| ITE | 最多 3 | IT8603E、IT8607E、IT8771E、IT8772E、IT8786E |
+| ITE | 2 | IT8631E、IT8638E |
+| ITE | 最多 3 | IT8603E、IT8607E、IT8655E、IT8771E、IT8772E、IT8786E |
 | ITE | 最多 4 | IT8613E，按硬件编号显示第 2 至第 5 路 |
 | ITE | 最多 4 | IT8732F |
 | ITE | 最多 5 | IT8622E、IT8728F |
-| ITE | 最多 6 | IT8620E、IT8628E、IT8686E、IT8688E、IT8689E、IT8696E |
+| ITE | 最多 6 | IT8620E、IT8625E、IT8628E、IT8665E、IT8686E、IT8688E、IT8689E、IT8696E |
 
 NCT668x 系列按固件启用的通道读取。已识别的固件来自微星、华擎、Intel、AMD 和神达。主板尚未列入接线表时，若固件明确且唯一地标出了 +3.3 V、待机电源、模拟待机电源、CMOS 电池和芯片组温度中的某一项，也可显示该项。
 
@@ -127,6 +127,9 @@ NCT668x 系列按固件启用的通道读取。已识别的固件来自微星、
 | 厂商 | 部分已适配型号 | 清单 |
 | --- | --- | --- |
 | 华硕 | PRIME B650-PLUS、ROG STRIX X670E-A／E／F GAMING WIFI、ROG STRIX X870-I GAMING WIFI | [Nuvoton](../../../crates/argus-service/vendor/cpu-layouts/nuvoton-boards.json) |
+| 华硕 | PRIME B350-PLUS、PRIME X370-PRO、CROSSHAIR VI HERO、ROG ZENITH EXTREME | [IT8655E、IT8665E](../../../crates/argus-service/src/sensors/cpu/board/wiring/asus_ite.rs) |
+| 华硕 | ROG STRIX B450-F GAMING、ROG STRIX X470-I GAMING、TUF X470-PLUS GAMING | [IT8665E](../../../crates/argus-service/src/sensors/cpu/board/wiring/asus_ite.rs) |
+| 华硕 | TUF GAMING B450-PLUS II、PRIME B450-PLUS（内部电压和风扇） | [IT8665E](../../../crates/argus-service/src/sensors/cpu/board/wiring/asus_ite.rs) |
 | 华硕 | PRIME X870-P WIFI、PRIME Z890-P WIFI、B850M AYW GAMING WIFI、ROG CROSSHAIR X870E DARK HERO | [NCT6701D 的 3.3 V、待机电压、电池电压与主板温度](../../../crates/argus-service/vendor/cpu-layouts/nuvoton-boards.json) |
 | 微星 | B450M MORTAR、B450-A PRO、Z270 PC MATE、X570-A PRO、MEG X570 ACE 和 UNIFY | [Nuvoton](../../../crates/argus-service/vendor/cpu-layouts/nuvoton-boards.json) |
 | 微星 | MAG B550M／B650M MORTAR、B650E GAMING WIFI、MEG Z690 UNIFY、MEG X870E GODLIKE | [NCT6687D 系列](../../../crates/argus-service/vendor/cpu-layouts/nct668x-boards.json) |

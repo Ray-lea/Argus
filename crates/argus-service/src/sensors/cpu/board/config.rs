@@ -222,7 +222,7 @@ pub(super) fn detect(status: &mut ProbeStatus) -> Option<Chip> {
                 let Some((base, mut profile)) = ite_session(&module, port, &mut status.id) else {
                     continue;
                 };
-                profile.wiring = wiring::gigabyte::detect(profile.name);
+                profile.detect_wiring();
                 (base, Monitor::Ite(profile))
             }
         };
