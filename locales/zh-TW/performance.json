@@ -325,6 +325,7 @@
     "title": "磁碟 {index}",
     "titleVolumes": "磁碟 {index}（{volumes}）",
     "removableMedia": "抽取式",
+    "ramDisk": "記憶體磁碟",
     "activeTime": "使用時間",
     "transferRate": "磁碟傳輸速率",
     "read": "讀取",

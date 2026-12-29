@@ -28,7 +28,7 @@
     },
     "moved": {
       "title": "Area di notifica e componenti",
-      "desc": "L'icona dell'area di notifica, il pannello rapido, il comportamento alla chiusura della finestra e la frequenza di aggiornamento nell'area di notifica.",
+      "desc": "Icona dell'area di notifica, pannello rapido, azione alla chiusura, pagina alla riapertura e frequenza di aggiornamento in background.",
       "open": "Apri Componenti"
     },
     "show": {

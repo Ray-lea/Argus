@@ -290,6 +290,9 @@ pub fn disk_kind(info: &DiskInfo) -> String {
     let media = match info.ssd {
         Some(true) => "SSD".into(),
         Some(false) => "HDD".into(),
+        None if info.model.eq_ignore_ascii_case("Romex RAMDISK") => {
+            argus_core::i18n::text("performance.disk.ramDisk")
+        }
         None if info.removable => argus_core::i18n::text("performance.disk.removableMedia"),
         None => String::new(),
     };
@@ -838,6 +841,20 @@ mod tests {
         // Neither known: nothing, rather than empty brackets.
         disk.bus = "";
         assert_eq!(disk_kind(&disk), "");
+    }
+
+    #[test]
+    fn romex_ramdisk_has_a_medium_even_without_seek_penalty_data() {
+        crate::catalog::register();
+        let mut disk = DiskInfo::default();
+        disk.bus = "other";
+        disk.model = "Romex RAMDISK".into();
+        assert_eq!(
+            disk_kind(&disk),
+            argus_core::i18n::text("performance.disk.ramDisk")
+        );
+        disk.model = "Contoso RAMDISK Backup".into();
+        assert!(disk_kind(&disk).is_empty());
     }
 
     #[test]

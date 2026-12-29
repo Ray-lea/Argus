@@ -28,7 +28,7 @@
     },
     "moved": {
       "title": "Zone de notification et composants",
-      "desc": "L’icône, le panneau rapide, le comportement à la fermeture de la fenêtre et l’actualisation dans la zone de notification.",
+      "desc": "Icône de notification, panneau rapide, action à la fermeture, page à la réouverture et fréquence d’actualisation en arrière-plan.",
       "open": "Ouvrir Composants"
     },
     "show": {

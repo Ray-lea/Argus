@@ -1593,7 +1593,7 @@ export function Settings({
               ]}
             />
           </Setting>
-          <Setting icon="blocks" title="托盘与组件" desc="包括托盘图标、快捷面板、关闭窗口时的行为与后台常驻时的刷新间隔。"><Button onClick={onComponents}>打开组件页</Button></Setting>
+          <Setting icon="blocks" title="托盘与组件" desc="可设置托盘图标、快捷面板、关闭窗口时的行为、重新打开时显示的页面和后台常驻时的刷新间隔。"><Button onClick={onComponents}>打开组件页</Button></Setting>
         </section>
         <section>
           <h2>快捷键</h2>

@@ -148,6 +148,19 @@ test("pairs are compared by the median of their changes", () => {
   assert.match(format(compare([pair(12e9, 9e9)])).join("\n"), /Mcycles\/s\s+1200\s+900\s+-25\.0%\s+-25\.0% … -25\.0%\s+lower$/m);
 });
 
+test("the frame rate tolerance includes both endpoints", () => {
+  const pair = (frames) => ({ base: phaseFigures(result(12e9, 600)), new: phaseFigures(result(12e9, frames)) });
+  for (const frames of [540, 660]) {
+    const [phase] = compare([pair(frames)]);
+    assert.equal(phase.unmatched, 0);
+    assert.equal(phase.rows.find((entry) => entry.key === "mcyclesPerFrame").pairs, 1);
+  }
+  const [outside] = compare([pair(539), pair(661)]);
+  assert.equal(outside.unmatched, 2);
+  assert.equal(outside.rows.find((entry) => entry.key === "mcyclesPerFrame").pairs, 0);
+  assert.equal(outside.rows.find((entry) => entry.key === "mcyclesPerSecond").pairs, 2);
+});
+
 test("a pair with unmatched frame rates is left out of per-frame figures only", () => {
   const pair = (base, fresh, frames) => ({ base: phaseFigures(result(base, frames[0])), new: phaseFigures(result(fresh, frames[1])) });
   const [phase] = compare([pair(12e9, 9e9, [1200, 1200]), pair(12e9, 9e9, [1200, 1500])]);

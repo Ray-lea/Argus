@@ -341,6 +341,7 @@
     "title": "Disco {index}",
     "titleVolumes": "Disco {index} ({volumes})",
     "removableMedia": "Rimovibile",
+    "ramDisk": "Disco RAM",
     "activeTime": "Tempo di attività",
     "transferRate": "Velocità di trasferimento disco",
     "read": "Lettura",

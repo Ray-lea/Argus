@@ -340,6 +340,7 @@
     "title": "Datenträger {index}",
     "titleVolumes": "Datenträger {index} ({volumes})",
     "removableMedia": "Wechselmedium",
+    "ramDisk": "RAM-Disk",
     "activeTime": "Aktive Zeit",
     "transferRate": "Festplattenübertragungsrate",
     "read": "Lesen",

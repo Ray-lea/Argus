@@ -28,7 +28,7 @@
     },
     "moved": {
       "title": "Tray and components",
-      "desc": "The tray icon, the quick panel, what closing the window does and the refresh rate in the tray.",
+      "desc": "Tray icon, quick panel, what happens on close, which page reopens and the refresh rate in the tray.",
       "open": "Open Components"
     },
     "show": {
