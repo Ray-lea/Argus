@@ -434,9 +434,10 @@ impl Desktop {
                     // compact dialog. Start at the newest and allow scrolling.
                     let mut stack = if let Some(area) = protected {
                         let scroll = scrollbar::fresh_handle("dialog-toasts", generation);
-                        // A stack that used to fit can overflow on resize.
-                        // Keep the newest in view until the user scrolls away.
-                        if scroll.max_offset().y + scroll.offset().y <= px(0.5) {
+                        // A wheel notch starts a glide before it changes the
+                        // offset. Pinning then would undo its first step.
+                        if !scroll.gliding() && scroll.max_offset().y + scroll.offset().y <= px(0.5)
+                        {
                             scroll.scroll_to_bottom();
                         }
                         div()
