@@ -36,6 +36,7 @@ fn frame(wiring: Wiring, enabled: u8) -> Readings {
 fn a_chip_match_does_not_transfer_the_routes_to_a_similar_model() {
     for (chip, name, board) in [
         (0x8655, "PRIME B350-PLUS", Wiring::PrimeB350),
+        (0x8655, "TUF B450M-PRO GAMING", Wiring::TufB450M),
         (0x8665, "PRIME B450-PLUS", Wiring::PrimeB450),
         (0x8665, "PRIME X370-PRO", Wiring::PrimeX370),
         (0x8665, "CROSSHAIR VI HERO", Wiring::CrosshairVi),

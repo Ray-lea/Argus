@@ -7,6 +7,7 @@ use argus_core::hardware::BoardMetricKind as Kind;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in super::super) enum Wiring {
     PrimeB350,
+    TufB450M,
     PrimeB450,
     PrimeX370,
     CrosshairVi,
@@ -29,6 +30,7 @@ fn lookup(id: u16, vendor: &str, model: &str) -> Option<Wiring> {
     // Other layouts: LibreHardwareMonitor SuperIOHardware, ITE group B.
     match (id, model.trim().to_ascii_uppercase().as_str()) {
         (0x8655, "PRIME B350-PLUS") => Some(Wiring::PrimeB350),
+        (0x8655, "TUF B450M-PRO GAMING") => Some(Wiring::TufB450M),
         (0x8665, "PRIME B450-PLUS") => Some(Wiring::PrimeB450),
         (0x8665, "PRIME X370-PRO") => Some(Wiring::PrimeX370),
         (0x8665, "CROSSHAIR VI HERO") => Some(Wiring::CrosshairVi),
@@ -45,6 +47,9 @@ impl Wiring {
         use Wiring::*;
         match self {
             PrimeB350 => &[Some("CPU_FAN"), Some("CHA_FAN1"), Some("CHA_FAN2")],
+            // LHM #614 identifies the CPU and two chassis speeds, but
+            // not which of the chassis headers is numbered first.
+            TufB450M => &[Some("CPU_FAN")],
             // The board report confirms only 1, 2, 3 and 6.
             PrimeB450 => &[
                 Some("CPU_FAN"),
@@ -137,7 +142,7 @@ impl Wiring {
                 temperature(Kind::CpuSocketCelsius, 2);
                 temperature(Kind::VrmCelsius, 5);
             }
-            PrimeB350 | PrimeB450 | TufB450 => {}
+            PrimeB350 | PrimeB450 | TufB450 | TufB450M => {}
         }
     }
 }

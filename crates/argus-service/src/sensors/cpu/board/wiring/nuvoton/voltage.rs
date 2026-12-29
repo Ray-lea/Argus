@@ -60,9 +60,12 @@ impl Rails {
             1 => matches!(scale, 3. | 5. | 5.02 | 5.04),
             4 => matches!(scale, 3. | 5.),
             5 | 12 => scale == 3.,
+            10 => chip == "NCT6799D" && scale == 5.7,
+            13 => matches!(chip, "NCT6792D" | "NCT6793D") && scale == 3.,
             _ => false,
         }) && self.v12.is_none_or(|(channel, scale)| {
             matches!(channel, 1 | 4) && matches!(scale, 6.6 | 7. | 11.98 | 12.)
+                || (chip == "NCT6793D" && channel == 12 && scale == 6.6)
         }) && self.vcore.is_none_or(|d| {
             matches!(d, Divider(0, 0 | 1, 1) | Divider(0, 15, 136))
                 || (matches!(chip, "NCT6796D" | "NCT6796DR") && matches!(d, Divider(13, 0, 1)))
@@ -70,12 +73,15 @@ impl Rails {
             matches!(
                 d,
                 Divider(5 | 6 | 12, 0, 1) | Divider(6, 9, 82) | Divider(10, 1, 1)
+            ) || matches!(
+                (chip, d),
+                ("NCT6795D", Divider(1, 0, 1)) | ("NCT6799D", Divider(15, 0, 1))
             )
         }) && self.vddio.is_none_or(|d| {
             matches!(
                 d,
                 Divider(10, 1, 1) | Divider(13, 9, 82) | Divider(14, 0, 1)
-            )
+            ) || (chip == "NCT6799D" && matches!(d, Divider(10, 0, 1)))
         }) && self
             .dram
             .is_none_or(|d| matches!(d, Divider(6 | 13 | 14, 0, 1) | Divider(10 | 13, 1, 1)))

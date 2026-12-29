@@ -155,6 +155,15 @@ impl Source {
             }
             return None;
         }
+        // ASRock B450GAMEITX and Z390MITX use the first monitored
+        // temperature at 27h. Verify its assignment before using it.
+        if self == Self::Systin
+            && matches!(chip, "NCT6792D" | "NCT6793D")
+            && read(0x621).is_some_and(|source| source & 31 == id)
+            && let Some(value) = read(0x27).and_then(|raw| celsius(raw, 0))
+        {
+            return Some(value);
+        }
         let reg = match self {
             // A virtual temperature can be reassigned to a different monitor
             // slot. 0xff must not alias source 31.

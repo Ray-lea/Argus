@@ -4,6 +4,7 @@ mod dual;
 mod inputs;
 mod reports;
 mod variants;
+mod workstations;
 use super::*;
 use crate::sensors::cpu::board::{nct67xx, tests::BankedIo, wiring};
 use std::collections::HashSet;
@@ -40,6 +41,7 @@ fn all_banked_profiles_resolve_through_the_actual_id_and_have_unique_inputs() {
             "NCT6776F" => 0xc333,
             "NCT6779D" => 0xc560,
             "NCT6791D" => 0xc803,
+            "NCT6792D" => 0xc911,
             "NCT6793D" => 0xd121,
             "NCT6795D" => 0xd352,
             "NCT6796D" => 0xd423,
@@ -116,7 +118,7 @@ fn all_banked_profiles_resolve_through_the_actual_id_and_have_unique_inputs() {
             }
         }
     }
-    assert_eq!(counts, [73, 138, 15]);
+    assert_eq!(counts, [83, 141, 16]);
 }
 
 #[test]

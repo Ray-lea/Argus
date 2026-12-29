@@ -231,6 +231,14 @@ ROG MAXIMUS XI FORMULA 的 +12 V 和内存电压与[同一主板的对照读数]
 
 华擎 [Z690 Steel Legend 的温度输入](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/pull/1451)和 [Z790 Pro RS 的电压输入](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/pull/1387)分别核对。两款主板的 ATX 分压相同，前者的 `486h` 为 DRAM，后者为 VDD_CPU。X570 Taichi 的 +12 V 倍率为 6.6，风扇 6 与 7 分别对应[芯片组风扇和机箱风扇 4](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/ba9a4df0d5c0395bc993509d8bfc8520e393c3e2/LibreHardwareMonitorLib/Hardware/Motherboard/SuperIOHardware.cs#L8552-L8590)。
 
+#### 华硕工作站与 X670E 主板
+
+华硕 Pro WS TRX50-SAGE WIFI 的供电按 [siomon 的 BIOS 对照结果](https://github.com/level1techs/siomon/blob/5647688bdfe011d761b972d8387fa285cd9a4be2/src/db/voltage_scaling.rs#L157-L180)换算。SoC 电压和 VDDIO 读取输入 15 和 10 的原值。[第六路转速](https://github.com/level1techs/siomon/blob/5647688bdfe011d761b972d8387fa285cd9a4be2/src/db/boards/asus/trx50/trx50_sage.rs)对应水泵。Pro WS W890E-SAGE SE 则按[与 BMC 核对的记录](https://github.com/level1techs/siomon/blob/5647688bdfe011d761b972d8387fa285cd9a4be2/src/db/voltage_scaling.rs#L207-L231)读取输入 1 和 10，倍率分别为 12 和 5.7。Pro WS WRX90E-SAGE SE 的[接线](https://github.com/level1techs/siomon/blob/5647688bdfe011d761b972d8387fa285cd9a4be2/src/db/boards/asus/wrx90/wrx90e_sage.rs)单独匹配 NCT6798D。
+
+[TUF GAMING X670E-PLUS WIFI](https://dlcdnets.asus.com/pub/ASUS/mb/Socket%20AM5/TUF_GAMING_X670E-PLUS_WIFI/E20195_TUF_GAMING_X670E_PLUS_WIFI_UM_WEB.pdf#page=7) 的[机箱风扇](https://github.com/lm-sensors/lm-sensors/issues/416#issuecomment-1732393088)与[水泵](https://github.com/lm-sensors/lm-sensors/issues/416#issuecomment-1763198218)分别核对。[ROG CROSSHAIR X670E HERO](https://github.com/lm-sensors/lm-sensors/issues/416#issuecomment-1732396931) 的水泵也在通道 6，通道 5 缺少接线验证。TUF GAMING B650-PLUS WIFI 的[实测芯片 ID](https://github.com/HenryHu/bsdsensors/blob/9b2a01ef9fc3dee6e3277cd58f89f53393105bfb/README.md)为 `D802h`。
+
+华擎 B450 Gaming-ITX/ac 的华擎工具配置 `B450GAMEITX` 与 [lm-sensors](https://github.com/lm-sensors/lm-sensors/blob/cb9a02a34035bfac3029cc1f4d981d099586a2cf/configs/ASRock/B450-Gaming-ITX-ac.conf) 对 +12 V 输入的记录不同，跳过该路。[Z390M-ITX/ac](https://github.com/lm-sensors/lm-sensors/blob/cb9a02a34035bfac3029cc1f4d981d099586a2cf/configs/ASRock/Z390M-ITX-ac.conf) 的 +12 V、+5 V 取输入 12 和 13。[微星 X370 SLI PLUS](https://github.com/lm-sensors/lm-sensors/blob/cb9a02a34035bfac3029cc1f4d981d099586a2cf/configs/MSI/X370-SLI-Plus.conf) 的输入 1 为 SoC，输入 3 与芯片内部供电的标注有出入，保留缺测。
+
 #### 华擎 AM5 主板的 NCT6796D-S
 
 在 [B650 Pro RS](https://download.asrock.com/Manual/B650%20Pro%20RS.pdf#page=14)、[X870 Pro RS](https://download.asrock.com/Manual/X870%20Pro%20RS.pdf#page=15) 等主板上，按完整型号和 `D802h` 识别 NCT6796D-S。`481h`、`484h` 和 `48Ah` 分别为 +12 V、+5 V 和 SoC 电压，每步 8 mV，倍率依次为 6.6、3 和 2。电压及转速可用 [B650M-HDV/M.2 的寄存器记录](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/pull/2525)复核。
@@ -300,6 +308,8 @@ Linux 的客户 ID 表以外，另有两个编号须同时匹配 NCT6686D 和完
 #### 华硕主板的 ITE 接线
 
 [华硕接线表](../../../crates/argus-service/src/sensors/cpu/board/wiring/asus_ite.rs)以完整型号和芯片 ID 匹配。IT8655E 与 IT8665E 的 ADC 每步 10.9 mV，IT8625E 每步 11 mV。待机电源和模拟供电按[内部电源分压](https://github.com/frankcrawford/it87/blob/2668ce9cc3f63b970e2348628d037afc0e46e269/it87.c#L7433-L7445)乘以 2。固件关闭的电压输入跳过，服务不写入电池转换触发位。
+
+[TUF B450M-PRO GAMING 的两份寄存器记录](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/issues/614#issuecomment-1007119794)中，`06h` 为 `40h` 时处在第 2 组，厂商 ID 读成 `7Fh`。第 0 组的厂商 ID 为 `90h`，CPU 风扇计数为 `04B7h`，约 559 RPM。回放按两种初始状态分别检查转速、供电和寄存器组恢复。
 
 外接通道依据 [PRIME B350-PLUS 的实测表](https://github.com/frankcrawford/it87/blob/2668ce9cc3f63b970e2348628d037afc0e46e269/Sensors%20configs/ASUS-PRIME-B350-PLUS.conf)和 [LibreHardwareMonitor 的华硕配置](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/ba9a4df0d5c0395bc993509d8bfc8520e393c3e2/LibreHardwareMonitorLib/Hardware/Motherboard/SuperIOHardware.cs#L1407-L1668)。[ROG STRIX B450-F GAMING 的固件对照](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/pull/2567)确认其主板和芯片组温度分别位于 `2Ah` 与 `2Bh`。ROG STRIX X470-I GAMING 的 `2Bh` 接外部探头，ROG ZENITH EXTREME 的同一输入测量 CPU 插座温度。
 

@@ -88,6 +88,50 @@ fn missing_divisor_or_counter_never_redirects_the_sixth_input() {
 }
 
 #[test]
+fn tuf_b450m_returns_from_bank_two_to_sample_the_live_counters() {
+    // LHM #614, reports 7825343 / 7826198. Bank 2 reads 7Fh at the
+    // vendor and tachometer high-byte locations, yielding spurious RPM.
+    use argus_core::hardware::BoardMetricKind as Kind;
+    let mut chip = profile(0x8655).unwrap();
+    chip.pins = 7;
+    chip.wiring = Some(BoardWiring::Asus(asus_ite::Wiring::TufB450M));
+    for saved in [0, 0x40] {
+        let io = BankedIo::new(BANK, saved, |r| {
+            Some(match r {
+                0x58 => 0x90,
+                0x13 => 0x76,
+                0x50 => 0xff,
+                0x0d => 0xb7,
+                0x18 => 4,
+                0x0e | 0x0f | 0x19 | 0x1a => 0xff,
+                0x20 => 0x75,
+                0x22 => 0xb7,
+                0x23 => 0xb6,
+                0x27 => 0x9a,
+                0x2a => 0x28,
+                0x2f => 0x9b,
+                _ => panic!("unexpected register {r:#x}"),
+            })
+        });
+        let data = chip.read(&io).unwrap();
+        assert_eq!(io.bank.get(), saved);
+        assert_eq!(data.headers[0], Some("CPU_FAN"));
+        assert!(data.headers[1..3].iter().all(Option::is_none));
+        assert!((543.0..=564.0).contains(&data.fans[0].unwrap()));
+        assert_eq!(data.fans[1..3], [Some(0.); 2]);
+        for (kind, expected) in [
+            (Kind::VcoreVolts, 1.2753),
+            (Kind::Plus12Volts, 11.9682),
+            (Kind::Plus5Volts, 4.9595),
+            (Kind::MotherboardCelsius, 40.),
+        ] {
+            let value = data.metrics.iter().find(|m| m.kind == kind).unwrap().value;
+            assert!((value - expected).abs() < 0.0001);
+        }
+    }
+}
+
+#[test]
 fn internal_supplies_follow_the_adc_and_leave_vbat_untouched() {
     for (id, step) in [(0x8625, 0.011f32), (0x8655, 0.0109), (0x8665, 0.0109)] {
         let mut chip = profile(id).unwrap();

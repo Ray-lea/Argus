@@ -133,8 +133,11 @@ NCT668x 系列按固件启用的通道读取。已识别的固件来自微星、
 | 厂商 | 部分已适配型号 | 清单 |
 | --- | --- | --- |
 | 华硕 | PRIME B650-PLUS、ROG STRIX X670E-A／E／F GAMING WIFI、ROG STRIX X870-I GAMING WIFI | [Nuvoton](../../../crates/argus-service/vendor/cpu-layouts/nuvoton-boards.json) |
-| 华硕 | PRIME B350-PLUS、PRIME X370-PRO、CROSSHAIR VI HERO、ROG ZENITH EXTREME | [IT8655E、IT8665E](../../../crates/argus-service/src/sensors/cpu/board/wiring/asus_ite.rs) |
+| 华硕 | PRIME B350-PLUS、TUF B450M-PRO GAMING、PRIME X370-PRO、CROSSHAIR VI HERO、ROG ZENITH EXTREME | [IT8655E、IT8665E](../../../crates/argus-service/src/sensors/cpu/board/wiring/asus_ite.rs) |
 | 华硕 | ROG STRIX B450-F GAMING、ROG STRIX X470-I GAMING、TUF X470-PLUS GAMING | [IT8665E](../../../crates/argus-service/src/sensors/cpu/board/wiring/asus_ite.rs) |
+| 华硕 | TUF GAMING X670E-PLUS WIFI、P10S-M WS、Pro WS TRX50-SAGE WIFI、Pro WS W890E-SAGE SE | [Nuvoton](../../../crates/argus-service/vendor/cpu-layouts/nuvoton-boards.json) |
+| 华擎 | B450 Gaming-ITX/ac、Z390M-ITX/ac、A300M-STX | [NCT6792D 与 NCT6793D](../../../crates/argus-service/vendor/cpu-layouts/nuvoton-boards.json) |
+| 微星 | X370 SLI PLUS | [NCT6795D](../../../crates/argus-service/vendor/cpu-layouts/nuvoton-boards.json) |
 | 华硕 | TUF GAMING B450-PLUS II、PRIME B450-PLUS（内部电压和风扇） | [IT8665E](../../../crates/argus-service/src/sensors/cpu/board/wiring/asus_ite.rs) |
 | 华硕 | PRIME X870-P WIFI、PRIME Z890-P WIFI、B850M AYW GAMING WIFI、ROG CROSSHAIR X870E DARK HERO | [NCT6701D 的 3.3 V、待机电压、电池电压与主板温度](../../../crates/argus-service/vendor/cpu-layouts/nuvoton-boards.json) |
 | 微星 | B450M MORTAR、B450-A PRO、Z270 PC MATE、X570-A PRO、MEG X570 ACE 和 UNIFY | [Nuvoton](../../../crates/argus-service/vendor/cpu-layouts/nuvoton-boards.json) |
