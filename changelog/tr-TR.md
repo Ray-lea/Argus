@@ -4,7 +4,7 @@
 
 Her Argus sürümündeki kullanıcının görebileceği değişiklikler. Sürümler [Anlamsal Sürümleme](https://semver.org/) kurallarına uyar. Bu dosya, [Basitleştirilmiş Çince değişiklik günlüğünden](zh-CN.md) madde madde çevrilmiştir.
 
-## [0.10.1] - 2026-12-29
+## [0.10.1](https://github.com/Ray-lea/Argus/compare/v0.10.0...v0.10.1) - 2026-12-29
 
 v0.10.1 ile masaüstü ve görev çubuğu izleyicilerini doğrudan önizlemede düzenleyebilirsiniz: ölçümleri sürükleyerek gruplayın; grafiği, renkleri ve aralığı ayrı ayrı değiştirin ve kendi stillerinizi kaydedin. Daha fazla işlemci, anakart, bellek ve SSD; fan hızını, sıcaklığı, zamanlamaları ve sağlık bilgilerini gösterir.
 

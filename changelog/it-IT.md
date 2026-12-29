@@ -4,7 +4,7 @@
 
 Modifiche visibili agli utenti in ogni versione di Argus. Le versioni seguono il [Versionamento Semantico](https://semver.org/lang/it/). Questo file è tradotto voce per voce dal [registro delle modifiche in cinese semplificato](zh-CN.md).
 
-## [0.10.1] - 2026-12-29
+## [0.10.1](https://github.com/Ray-lea/Argus/compare/v0.10.0...v0.10.1) - 2026-12-29
 
 La v0.10.1 consente di organizzare il monitor desktop e quello della barra delle applicazioni direttamente nell'anteprima: trascinare le letture per raggrupparle, cambiare separatamente grafici, colori e spaziatura e salvare i propri stili. Più processori, schede madri, memorie e SSD mostrano velocità delle ventole, temperature, latenze e dati sullo stato.
 

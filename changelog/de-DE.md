@@ -4,7 +4,7 @@
 
 Für Benutzer sichtbare Änderungen der einzelnen Argus-Versionen. Die Versionsnummern folgen der [semantischen Versionierung](https://semver.org/lang/de/). Diese Datei ist eine Übersetzung des [vereinfachten chinesischen Änderungsprotokolls](zh-CN.md) und entspricht ihm Eintrag für Eintrag.
 
-## [0.10.1] - 2026-12-29
+## [0.10.1](https://github.com/Ray-lea/Argus/compare/v0.10.0...v0.10.1) - 2026-12-29
 
 Mit v0.10.1 ordnen Sie Desktop- und Taskleistenanzeige direkt in ihrer Vorschau an: Messwerte durch Ziehen gruppieren, Grafik, Farben und Abstände einzeln ändern und eigene Stile speichern. Weitere Prozessoren, Mainboards, Speicher und SSDs zeigen Lüfterdrehzahlen, Temperaturen, Timings und Zustandswerte.
 

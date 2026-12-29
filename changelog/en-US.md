@@ -4,7 +4,7 @@
 
 User-visible changes in each Argus release. Versions follow [Semantic Versioning](https://semver.org/). This file is translated from the [Simplified Chinese changelog](zh-CN.md), entry for entry.
 
-## [0.10.1] - 2026-12-29
+## [0.10.1](https://github.com/Ray-lea/Argus/compare/v0.10.0...v0.10.1) - 2026-12-29
 
 v0.10.1 lets you arrange the desktop and taskbar monitors right in their preview: drag readings into groups, change graphs, colors and spacing one by one, and save your own styles. More processors, motherboards, memory and SSDs show fan speeds, temperatures, timings and health readings.
 

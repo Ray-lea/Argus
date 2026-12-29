@@ -4,7 +4,7 @@
 
 Modifications visibles par les utilisateurs dans chaque version d’Argus. Les numéros de version suivent la [gestion sémantique de version](https://semver.org/lang/fr/). Ce fichier est traduit du [journal des modifications en chinois simplifié](zh-CN.md), auquel il correspond entrée par entrée.
 
-## [0.10.1] - 2026-12-29
+## [0.10.1](https://github.com/Ray-lea/Argus/compare/v0.10.0...v0.10.1) - 2026-12-29
 
 v0.10.1 permet d’organiser les moniteurs de bureau et de barre des tâches directement dans leur aperçu : faites glisser les mesures pour les grouper, changez séparément les graphiques, les couleurs et l’espacement, puis enregistrez vos propres styles. Davantage de processeurs, de cartes mères, de mémoires et de SSD affichent vitesses de ventilateur, températures, latences et données d’état.
 
