@@ -2,11 +2,16 @@
 //! the setting is on, what it answers from, the state the settings page
 //! shows, and the bridge an AI client starts (`argus --mcp`). The questions,
 //! answers and MCP itself are `argus_app::automation`'s; the pipe is
-//! `argus_service::user_pipe`.
+//! `argus_service::user_pipe`; ending a process a client proposed is `end`.
 //!
 //! The pipe exists only while AI access is on. Answering reads the latest
 //! sample and the history files: it never samples again, wakes the interface
-//! or touches a disk's details.
+//! or touches a disk's details. Only a proposal to end a process brings the
+//! interface up.
+
+mod end;
+
+pub use end::{answer, cancel, proposal, proposal_of};
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -15,7 +20,9 @@ use std::time::Duration;
 
 use argus_app::automation::answers::{self, Sources};
 use argus_app::automation::format::{local_offset, now_ms};
+use argus_app::automation::protocol::EndCall;
 use argus_app::automation::protocol::{self, PROTOCOL, Query, Request};
+use argus_app::automation::tools::EndRequest;
 use argus_app::automation::{AccessStatus, LastAccess, Refusal, Reply, mcp};
 use argus_core::services::ServiceInfo;
 use argus_core::startup::StartupItem;
@@ -77,6 +84,7 @@ pub fn apply(host: &Host, on: bool) {
             }
         }
     } else {
+        end::cancel();
         state.failure = None;
         let Some(server) = state.server.take() else {
             return;
@@ -193,15 +201,24 @@ fn respond(sources: &HostSources, request: &[u8], bridge: user_pipe::Client) -> 
     let reply = match protocol::read_request(request) {
         Err(reply) => reply,
         Ok(request) => {
-            let reply = match answers::answer(&request.query, sources) {
-                Ok(answer) => Reply::Answer(answer),
-                Err((reason, message)) => Reply::refused(reason, message),
+            let reply = match &request.query {
+                Query::End(call) => end::respond(&sources.host, call, bridge),
+                query => match answers::answer(query, sources) {
+                    Ok(answer) => Reply::Answer(answer),
+                    Err((reason, message)) => Reply::refused(reason, message),
+                },
             };
-            let client = sources.client(bridge);
-            state().last = Some(LastAccess {
-                at: now_ms(),
-                client,
-            });
+            // The bridge following its proposal is no access of the client's.
+            if !matches!(
+                request.query,
+                Query::End(EndCall::Collect { .. } | EndCall::Report { .. })
+            ) {
+                let client = sources.client(bridge);
+                state().last = Some(LastAccess {
+                    at: now_ms(),
+                    client,
+                });
+            }
             reply
         }
     };
@@ -333,8 +350,11 @@ pub fn run_mode(identifier: &str) -> Option<i32> {
         }
     };
     let mut bridge = Bridge {
-        identifier: identifier.to_owned(),
-        name,
+        link: Link {
+            identifier: identifier.to_owned(),
+            name,
+        },
+        ends: end::Requests::default(),
     };
     let input = std::io::stdin().lock();
     let output = std::io::stdout().lock();
@@ -351,13 +371,20 @@ fn bridge_failure(error: &std::io::Error) -> String {
     format!("argus --mcp: stdio: {}", argus_core::diagnostics::io(error))
 }
 
-struct Bridge {
+/// The way to the running Argus.
+#[derive(Clone)]
+struct Link {
     identifier: String,
     name: String,
 }
 
-impl mcp::Backend for Bridge {
-    fn ask(&mut self, query: &Query) -> Result<Value, String> {
+struct Bridge {
+    link: Link,
+    ends: end::Requests,
+}
+
+impl Link {
+    fn ask(&self, query: &Query) -> Result<Value, String> {
         let request = serde_json::to_vec(&Request {
             protocol: PROTOCOL,
             query: query.clone(),
@@ -379,6 +406,20 @@ impl mcp::Backend for Bridge {
                     .to_owned(),
             ),
         }
+    }
+}
+
+impl mcp::Backend for Bridge {
+    fn ask(&mut self, query: &Query) -> Result<Value, String> {
+        self.link.ask(query)
+    }
+
+    fn request_end(&mut self, request: &EndRequest) -> Result<Value, String> {
+        self.ends.request(&self.link, request)
+    }
+
+    fn end_result(&mut self, request: &str) -> Result<Value, String> {
+        self.ends.result(request)
     }
 
     fn now(&self) -> i64 {

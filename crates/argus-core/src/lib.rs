@@ -23,6 +23,7 @@ pub mod diagnostics;
 pub mod disk_process;
 #[cfg(windows)]
 pub mod dump;
+pub mod ending;
 mod error;
 pub mod filelock;
 pub mod gpu_process;

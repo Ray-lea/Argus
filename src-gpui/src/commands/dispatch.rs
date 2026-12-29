@@ -240,6 +240,13 @@ pub fn execute(host: &Host, command: AppCommand) -> Result<AppReply, HostActionE
         AppCommand::SetAiAccess { enabled } => {
             Ok(AppReply::Settings(commands::set_ai_access(host, enabled)?))
         }
+        AppCommand::SetAiEndProcess { enabled } => Ok(AppReply::Settings(
+            commands::set_ai_end_process(host, enabled)?,
+        )),
+        AppCommand::AnswerAiEnd { id, accept } => {
+            crate::automation::answer(id, accept);
+            Ok(AppReply::Unit)
+        }
         AppCommand::AiAccessStatus => {
             Ok(AppReply::AiAccessStatus(commands::ai_access_status(host)))
         }

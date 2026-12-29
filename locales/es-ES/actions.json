@@ -8,6 +8,22 @@
     "error": {
       "critical": "Es un proceso crítico del sistema. Finalizarlo provocaría un fallo de Windows, por lo que se ha bloqueado la operación.",
       "criticalityUnknown": "Argus no pudo comprobar si es un proceso crítico del sistema, por lo que se ha bloqueado la operación."
+    },
+    "ai": {
+      "asks": "{client} solicita finalizar este proceso.",
+      "asksUnnamed": "Un cliente de IA solicita finalizar este proceso.",
+      "unverified": "{publisher} (firma no verificada)",
+      "reason": "Motivo escrito por el cliente de IA, no comprobado por Argus",
+      "unsaved": "Se perderán los datos no guardados de este programa.",
+      "expires": {
+        "one": "Queda {count} segundo; no responder equivale a rechazar.",
+        "many": "Quedan {count} de segundos; no responder equivale a rechazar.",
+        "other": "Quedan {count} segundos; no responder equivale a rechazar."
+      },
+      "refuse": "Rechazar",
+      "expired": "La solicitud para finalizar {name} caducó sin respuesta. No se finalizó nada.",
+      "notCarriedOut": "La solicitud para finalizar {name} no se llevó a cabo.",
+      "unknown": "Argus no pudo confirmar si {name} ha finalizado."
     }
   },
   "endGroup": {

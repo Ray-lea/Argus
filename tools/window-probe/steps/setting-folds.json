@@ -1,5 +1,5 @@
 {
-  "about": "检查功能关闭时收起其从属设置：设置页的 AI 访问（状态、指令、客户端配置）、历史记录（记录内容；保留上限、较早记录的精度与保存位置在关闭记录后仍作用于已有记录，照常显示）与硬件加速（渲染 GPU），组件页的托盘图标（样式、悬停卡片、右键单击）。收起的卡片见 `inspectLayout.sections.folded`；以 `data` 切换设置，录制展开与收起的动画并拼成图，核对高度、淡入与位移的过渡；显示托盘图标时，托盘分组的卡片在视野上方展开，页面保持阈值分组的位置（`inspectLayout.sections.atTop`）；搜索时收起的卡片照常列出。",
+  "about": "检查功能关闭时收起其从属设置：设置页的 AI 访问（状态、请求结束进程、指令、客户端配置）、历史记录（记录内容；保留上限、较早记录的精度与保存位置在关闭记录后仍作用于已有记录，照常显示）与硬件加速（渲染 GPU），组件页的托盘图标（样式、悬停卡片、右键单击）。收起的卡片见 `inspectLayout.sections.folded`；以 `data` 切换设置，录制展开与收起的动画并拼成图，核对高度、淡入与位移的过渡；显示托盘图标时，托盘分组的卡片在视野上方展开，页面保持阈值分组的位置（`inspectLayout.sections.atTop`）；搜索时收起的卡片照常列出。",
   "window": [1100, 760],
   "steps": [
     {"note": "Window motion on, whatever the system's: off, it would fold the Task Manager fade away too (window-motion.json)."},
@@ -7,8 +7,8 @@
       "settings": {"aiAccess": false},
       "aiAccess": {"listening": false, "failure": null, "program": "C:\\Program Files\\Argus\\argus.exe", "args": ["--mcp"], "last": null}
     }}, "wait": 500, "inspect": "layout", "label": "ai-off",
-      "expect": {"sections.folded.settings": ["aiAccessStatus", "aiAccessPrompt", "aiAccessClient"]}, "capture": "ai-off-dark"},
-    {"note": "On: the three cards unfold one after another."},
+      "expect": {"sections.folded.settings": ["aiAccessStatus", "aiEndProcess", "aiAccessPrompt", "aiAccessClient"]}, "capture": "ai-off-dark"},
+    {"note": "On: the four cards unfold one after another."},
     {"record": {"name": "ai-unfold", "ms": 1600}, "wait": 700, "settle": false},
     {"control": {"pointerOutside": true, "data": {"settings": {"aiAccess": true}}}, "wait": 900, "settle": false},
     {"inspect": "layout", "label": "ai-on", "expect": {"sections.folded.settings": []}, "capture": "ai-on-dark"},
@@ -16,12 +16,12 @@
     {"note": "Off again: they fold away together."},
     {"record": {"name": "ai-fold", "ms": 1600}, "wait": 700, "settle": false},
     {"control": {"pointerOutside": true, "data": {"settings": {"aiAccess": false}}}, "wait": 700},
-    {"inspect": "layout", "label": "ai-off-again", "expect": {"sections.folded.settings": ["aiAccessStatus", "aiAccessPrompt", "aiAccessClient"]}},
+    {"inspect": "layout", "label": "ai-off-again", "expect": {"sections.folded.settings": ["aiAccessStatus", "aiEndProcess", "aiAccessPrompt", "aiAccessClient"]}},
     {"sheet": {"name": "ai-fold-sheet", "from": "ai-fold", "region": [300, 100, 1030, 840], "columns": 4, "every": 3, "scale": 1, "limit": 12}},
     {"note": "History off folds only what is recorded: the limits, merging and folder still hold the records kept. Hardware acceleration off folds the graphics card away."},
     {"control": {"settingsSection": "data", "pointerOutside": true, "data": {"settings": {"history": false, "hardwareAcceleration": false}}}, "wait": 700,
       "inspect": "layout", "label": "history-off",
-      "expect": {"sections.folded.settings": ["graphicsAdapter", "historyRecord", "aiAccessStatus", "aiAccessPrompt", "aiAccessClient"]},
+      "expect": {"sections.folded.settings": ["graphicsAdapter", "historyRecord", "aiAccessStatus", "aiEndProcess", "aiAccessPrompt", "aiAccessClient"]},
       "capture": "history-off-dark"},
     {"record": {"name": "history-unfold", "ms": 1600}, "wait": 700, "settle": false},
     {"control": {"pointerOutside": true, "data": {"settings": {"history": true, "hardwareAcceleration": false}}}, "wait": 900},

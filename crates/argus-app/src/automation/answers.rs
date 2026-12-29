@@ -23,6 +23,7 @@ use argus_core::services::ServiceInfo;
 use argus_core::startup::StartupItem;
 use serde_json::{Map, Value, json};
 
+use super::ending::clean;
 use super::format::{iso, kibps, mib, path, round1};
 use super::protocol::{HistorySort, ProcessMetric, ProcessSort, Query, Refusal, SeriesMetrics};
 
@@ -48,7 +49,7 @@ pub trait Sources {
 pub type Refused = (Refusal, String);
 
 /// The programs that start a bridge for another without being the client.
-const LAUNCHERS: &[&str] = &[
+pub const LAUNCHERS: &[&str] = &[
     "cmd.exe",
     "powershell.exe",
     "pwsh.exe",
@@ -83,17 +84,7 @@ pub fn client_of(snapshot: &Snapshot, bridge: u32) -> Option<String> {
 }
 
 fn client_name(value: &str) -> Option<String> {
-    let clean: String = value.chars().filter(|c| {
-        !c.is_control() && !matches!(c, '\u{061c}' | '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
-    }).collect();
-    let clean = clean.split_whitespace().collect::<Vec<_>>().join(" ");
-    let mut chars = clean.chars();
-    let mut name: String = chars.by_ref().take(64).collect();
-    if chars.next().is_some() {
-        name.pop();
-        name.push('…');
-    }
-    (!name.is_empty()).then_some(name)
+    Some(clean(value, 64)).filter(|name| !name.is_empty())
 }
 
 /// The longest range a history query reads, as the history page allows.
@@ -149,6 +140,8 @@ pub fn answer(query: &Query, sources: &dyn Sources) -> Result<Value, Refused> {
         Query::Services { state, name, limit } => {
             services(sources, state.as_deref(), name.as_deref(), *limit)
         }
+        // Taken by the host before it gets here.
+        Query::End(_) => Err(invalid("This is not a question.")),
         Query::Startup => Ok(startup(sources)),
     }
 }

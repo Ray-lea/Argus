@@ -8,6 +8,18 @@
     "error": {
       "critical": "该进程是系统关键进程，结束它会导致系统崩溃，操作已阻止。",
       "criticalityUnknown": "未能确认该进程是否为系统关键进程，操作已阻止。"
+    },
+    "ai": {
+      "asks": "{client} 请求结束该进程。",
+      "asksUnnamed": "AI 客户端请求结束该进程。",
+      "unverified": "{publisher}（签名未验证）",
+      "reason": "AI 客户端填写的理由，未经 Argus 核实",
+      "unsaved": "该程序中未保存的数据会丢失。",
+      "expires": "剩余 {count} 秒，未回答视为拒绝。",
+      "refuse": "拒绝",
+      "expired": "结束 {name} 的请求未获回答，已过期，未结束任何进程。",
+      "notCarriedOut": "结束 {name} 的请求未执行。",
+      "unknown": "未能确认 {name} 是否已结束。"
     }
   },
   "endGroup": {

@@ -8,6 +8,22 @@
     "error": {
       "critical": "Este é um processo crítico do sistema. Finalizá-lo causaria uma falha no Windows, portanto a ação foi bloqueada.",
       "criticalityUnknown": "Não foi possível verificar se este é um processo crítico do sistema, portanto a ação foi bloqueada."
+    },
+    "ai": {
+      "asks": "{client} solicita finalizar este processo.",
+      "asksUnnamed": "Um cliente de IA solicita finalizar este processo.",
+      "unverified": "{publisher} (assinatura não verificada)",
+      "reason": "Motivo escrito pelo cliente de IA, não verificado pelo Argus",
+      "unsaved": "Os dados não salvos neste programa serão perdidos.",
+      "expires": {
+        "one": "{count} segundo restante; a falta de resposta equivale a recusar.",
+        "many": "{count} de segundos restantes; a falta de resposta equivale a recusar.",
+        "other": "{count} segundos restantes; a falta de resposta equivale a recusar."
+      },
+      "refuse": "Recusar",
+      "expired": "A solicitação para finalizar {name} expirou sem resposta. Nada foi finalizado.",
+      "notCarriedOut": "A solicitação para finalizar {name} não foi executada.",
+      "unknown": "O Argus não conseguiu confirmar se {name} foi finalizado."
     }
   },
   "endGroup": {

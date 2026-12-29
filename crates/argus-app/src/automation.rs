@@ -1,4 +1,5 @@
-//! Read-only access for AI clients over the Model Context Protocol.
+//! Access for AI clients over the Model Context Protocol: reading, and one
+//! proposal the user decides on, to end a process (`ending`).
 //!
 //! An AI client starts `argus --mcp`, the bridge, and speaks MCP with it over
 //! its standard input and output (`mcp`). The bridge turns each tool call
@@ -12,6 +13,7 @@
 //! The transport is the host's: a named pipe on Windows.
 
 pub mod answers;
+pub mod ending;
 pub mod format;
 pub mod mcp;
 pub mod protocol;

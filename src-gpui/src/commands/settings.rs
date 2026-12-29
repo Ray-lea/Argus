@@ -195,6 +195,12 @@ pub fn set_ai_access(app: &Host, value: bool) -> Result<SettingsView, String> {
     Ok(settings_view(app))
 }
 
+/// See [`app_commands::set_ai_end_process`].
+pub fn set_ai_end_process(app: &Host, value: bool) -> Result<SettingsView, String> {
+    app_commands::set_ai_end_process(app.settings(), value, crate::automation::cancel)?;
+    Ok(settings_view(app))
+}
+
 pub fn ai_access_status(app: &Host) -> argus_app::automation::AccessStatus {
     crate::automation::status(app)
 }

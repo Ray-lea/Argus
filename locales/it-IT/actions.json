@@ -8,6 +8,22 @@
     "error": {
       "critical": "È un processo critico di sistema. Terminarlo causerebbe l'arresto anomalo di Windows, quindi l'azione è stata bloccata.",
       "criticalityUnknown": "Argus non ha potuto verificare se si tratta di un processo critico di sistema, quindi l'azione è stata bloccata."
+    },
+    "ai": {
+      "asks": "{client} chiede di terminare questo processo.",
+      "asksUnnamed": "Un client IA chiede di terminare questo processo.",
+      "unverified": "{publisher} (firma non verificata)",
+      "reason": "Motivo scritto dal client IA, non verificato da Argus",
+      "unsaved": "I dati non salvati in questo programma andranno persi.",
+      "expires": {
+        "one": "{count} secondo rimanente; nessuna risposta equivale a un rifiuto.",
+        "many": "{count} di secondi rimanenti; nessuna risposta equivale a un rifiuto.",
+        "other": "{count} secondi rimanenti; nessuna risposta equivale a un rifiuto."
+      },
+      "refuse": "Rifiuta",
+      "expired": "La richiesta di terminare {name} è scaduta senza risposta. Non è stato terminato nulla.",
+      "notCarriedOut": "La richiesta di terminare {name} non è stata eseguita.",
+      "unknown": "Argus non ha potuto confermare se {name} è terminato."
     }
   },
   "endGroup": {
