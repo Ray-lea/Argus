@@ -44,6 +44,8 @@ pub(in crate::frontend) struct OpenSelect {
     pub id: SharedString,
     /// The window it opened in, which alone draws it.
     pub window: WindowId,
+    /// The dialog that owns the control, if any.
+    pub modal_id: Option<u64>,
     pub options: Vec<String>,
     pub selected: Option<usize>,
     pub active: usize,
@@ -1644,6 +1646,12 @@ impl Desktop {
         let mut open = OpenSelect {
             id,
             window: window.window_handle().window_id(),
+            modal_id: self
+                .overlay
+                .modal
+                .as_ref()
+                .filter(|_| window.window_handle() == self.main_window)
+                .map(|modal| modal.id),
             options,
             selected,
             active: 0,
@@ -1731,7 +1739,7 @@ impl Desktop {
         cx.notify();
     }
 
-    /// The open drop-down's listbox, over everything including dialogs.
+    /// The open drop-down's listbox, above its owning page or dialog.
     pub(in crate::frontend) fn select_overlay(
         &self,
         window: &mut Window,
@@ -1767,6 +1775,16 @@ impl Desktop {
             (Some(open), _) => (open, unrolled(open, Instant::now())),
             (None, Some((open, shown))) => (open, shown),
             (None, None) => return None,
+        };
+        // The list renders at the window root, outside the dialog's layer.
+        // Raise it only while its own dialog is on top.
+        let priority = if let Some(id) = open.modal_id {
+            if self.overlay.modal.as_ref()?.id != id {
+                return None;
+            }
+            gpui_kit::base::TOP_PRIORITY
+        } else {
+            gpui_kit::base::POPUP_PRIORITY + 2
         };
         let p = self.nav.palette;
         let viewport = window.viewport_size();
@@ -1882,7 +1900,7 @@ impl Desktop {
                         .child(list),
                 ),
             )
-            .with_priority(gpui_kit::base::POPUP_PRIORITY + 2)
+            .with_priority(priority)
             .into_any_element(),
         )
     }
@@ -2032,6 +2050,7 @@ mod select_tests {
         let mut cx = TestAppContext::single();
         let mut open = OpenSelect {
             window: Default::default(),
+            modal_id: None,
             id: "select".into(),
             options: (0..9).map(|i| i.to_string()).collect(),
             selected: Some(8),
