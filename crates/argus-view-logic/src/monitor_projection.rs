@@ -55,7 +55,7 @@ pub fn disk_key(info: &argus_core::hardware::DiskInfo) -> String {
     format!(
         "disk:{}|{}|{}",
         disk_key_bus(info.bus),
-        info.model,
+        info.key_model(),
         info.size
     )
 }
@@ -3324,6 +3324,34 @@ mod tests {
             absent_name("gpu:NVIDIA GeForce RTX 4060"),
             "NVIDIA GeForce RTX 4060"
         );
+    }
+
+    #[test]
+    fn a_completed_nvme_model_keeps_saved_keys_even_with_duplicate_descriptors() {
+        let mut snapshot = several();
+        let reported = "NVMe Samsung SSD 970";
+        for (index, disk) in snapshot.hardware.disks.iter_mut().enumerate() {
+            disk.info = disk_info(
+                index as u32,
+                "nvme",
+                reported,
+                1_000_204_886_016,
+                Vec::new(),
+            );
+        }
+        let before = devices(Some(&snapshot), "disk")
+            .into_iter()
+            .map(|disk| disk.key)
+            .collect::<Vec<_>>();
+        let info = Arc::make_mut(&mut snapshot.hardware.disks[0].info);
+        let model = "Samsung SSD 970 EVO Plus 1TB";
+        info.reported_model = Some(std::mem::replace(&mut info.model, model.into()));
+        let after = devices(Some(&snapshot), "disk");
+        assert!(after[0].detail.starts_with(model));
+        assert!(after[1].detail.starts_with(reported));
+        assert_eq!(after[0].key, before[0]);
+        assert_eq!(after[1].key, before[1]);
+        assert_ne!(after[0].key, after[1].key);
     }
 
     #[test]

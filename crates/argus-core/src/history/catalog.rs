@@ -283,16 +283,18 @@ pub(super) fn readings(catalog: &mut Catalog, s: &Snapshot, groups: RecordGroups
         dw = dw.zip(d.write).map(|(a, b)| a + b as f64);
         let id_hex = if !d.info.history_id.is_empty() {
             hardware_id_bytes(d.info.history_id.bytes())
-        } else if !d.info.model.is_empty()
+        } else if !d.info.key_model().is_empty()
             && hw
                 .disks
                 .iter()
-                .filter(|other| other.info.model == d.info.model && other.info.size == d.info.size)
+                .filter(|other| {
+                    other.info.key_model() == d.info.key_model() && other.info.size == d.info.size
+                })
                 .count()
                 == 1
         {
             id_buf.clear();
-            let _ = write!(&mut id_buf, "{}-{}", d.info.model, d.info.size);
+            let _ = write!(&mut id_buf, "{}-{}", d.info.key_model(), d.info.size);
             hardware_id_bytes(id_buf.bytes())
         } else {
             continue;
@@ -548,6 +550,44 @@ pub fn channels(dir: &Path, from: i64, to: i64) -> Vec<HistoryChannel> {
 mod tests {
     use super::*;
     use crate::history::tests::{battery, snapshot, temp_dir};
+
+    #[test]
+    fn completing_a_disk_model_preserves_the_fallback_history_id() {
+        use crate::hardware::{DiskInfo, DiskStats};
+
+        let mut s = snapshot(20_737 * DAY_MS, 5.0, Vec::new());
+        let disk = DiskStats {
+            info: Arc::new(DiskInfo {
+                model: "NVMe Samsung SSD 970".into(),
+                size: 1_000_204_886_016,
+                ..Default::default()
+            }),
+            read: Some(12),
+            ..Default::default()
+        };
+        s.hardware.disks = vec![disk.clone()];
+        let keys = |s: &Snapshot| {
+            let mut catalog = Catalog::default();
+            readings(&mut catalog, s, RecordGroups::default());
+            catalog
+                .rows
+                .into_iter()
+                .map(|row| row.key)
+                .filter(|key| key.starts_with("disk.") && key.ends_with(".read"))
+                .collect::<Vec<_>>()
+        };
+        let saved = keys(&s);
+        assert_eq!(saved.len(), 1);
+        let info = Arc::make_mut(&mut s.hardware.disks[0].info);
+        info.reported_model = Some(std::mem::replace(
+            &mut info.model,
+            "Samsung SSD 970 EVO Plus 1TB".into(),
+        ));
+        assert_eq!(keys(&s), saved);
+        // The descriptor and capacity alone cannot distinguish two such disks.
+        s.hardware.disks.push(disk);
+        assert!(keys(&s).is_empty());
+    }
 
     #[test]
     fn sensors_few_computers_have_get_a_channel_only_once_they_read() {

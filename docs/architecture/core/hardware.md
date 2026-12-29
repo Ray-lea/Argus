@@ -131,11 +131,17 @@ DDR5 CUDIMM、CSODIMM 和 CAMM 沿用 DIMM 与 SODIMM 的 SPD5118 探测，模�
 
 `disk.rs` 与 `disk/worker.rs` 以 `FILE_ANY_ACCESS` 的存储 IOCTL 查询型号、容量、介质、卷及温度。活动时间、传输速率和响应时间通过 `IOCTL_DISK_PERFORMANCE` 计算。温度只向由 `stornvme`、`storahci`、`atapi` 管理的 NVMe、SATA 与 ATA 磁盘查询，原因见[存储驱动的限定](#存储驱动的限定)。
 
+### 磁盘发现与型号补全
+
 每块物理磁盘在独立后台工作线程（`disk/worker.rs`）中完成打开句柄、几何查询与周期采样，避免单块异常或无响应的磁盘阻塞采样线程、延迟首帧或连累其余健康磁盘。拓扑变化由 `disk/discovery.rs` 的零 I/O SetupDi 枚举、`QueryDosDeviceW` 与 `GUID_DEVINTERFACE_DISK` PnP 接口通知驱动。已存活且信息完整的磁盘不再周期重开句柄或重复发送 `IOCTL_DISK_GET_DRIVE_GEOMETRY_EX`。
+
+部分 NVMe 驱动按 [SCSI 的 16 字节产品字段](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/scsi/ns-scsi-_inquirydata)截短型号，见[报告 1061](https://github.com/Ray-lea/Argus/issues/1061)。`disk/model.rs` 在读取描述符时检查去掉总线前缀后长 15 或 16 字节的产品名，按磁盘接口定位当前设备实例，依次核对[总线报告的描述](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/devpkey-device-busreporteddevicedesc)和[设备名称](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/devpkey-device-friendlyname)。候选名称须延续原前缀，长度在 [NVMe 型号字段](https://learn.microsoft.com/en-us/windows/win32/api/nvme/ns-nvme-nvme_identify_controller_data)的 40 字节以内，且末尾标有 GB 或 TB 容量。已知容量时，容许与标称容量相差 2%。监控项和历史记录的设备键仍用原描述符或原设备路径。
 
 启动初始化与首轮预热共享 400 ms 有界预算（与显卡和电池初始化重叠），稳态每拍至多等待 50 ms。超时未返回的磁盘进入延迟状态：10 秒内沿用上次读数，超过 10 秒清空实时速率与温度但保留磁盘条目，并在延迟调用最终返回时重置计数基线。发生 `ERROR_SEM_TIMEOUT`、2 秒以上的慢失败或 10 秒以上的严重阻塞时，该磁盘进入 30 s、60 s、120 s 指数退避；PnP 到达事件或未超时的成功读取会重置冷却。
 
 初次识别和重新枚举时，几何查询先检查设备电源状态。低功耗设备保留型号和性能计数，容量暂时未知。仅有待补容量的磁盘每隔至少 5 秒检查一次电源状态，确认唤醒后才补查容量。首次查询电源状态失败时沿用原有的容量读取方式。
+
+### 温度查询与重试
 
 温度查询发送前按磁盘的状态判断：
 

@@ -15,7 +15,7 @@
 | `disk_details.rs` | 返回结构与查询入口：`query` 只做本地读取，`query_privileged` 另加特权服务的固定查询 |
 | `io.rs` | 以零访问权限句柄执行本地查询：存储属性、NVMe 协议查询与 PCIe 链路；`HealthLog` 供周期采样改读健康日志温度（见[磁盘的计数与温度](hardware.md#磁盘的计数与温度)） |
 | `nvme.rs` | 解析 NVMe Identify Controller 与健康日志（02h） |
-| `pcie.rs` | 读取匹配的磁盘控制器的 PnP 链路属性（不读取 PCI 寄存器），并给出磁盘控制器的驱动服务名 |
+| `pcie.rs` | 按物理磁盘编号定位 PnP 设备节点，供 `io.rs` [补全磁盘型号](hardware.md#磁盘发现与型号补全)、查找控制器驱动及读取 PCIe 链路属性（不读取 PCI 寄存器） |
 | `legacy.rs` | 固定的只读健康查询：Windows 故障预测，以及 ATA、SAT 与 SCSI 命令；按 USB 设备的型号表安排 USB 桥接查询的顺序 |
 | `usb.rs` | 从 PnP 设备树找到磁盘所在的 USB 设备：集线器端口协商的速率，以及硬件 ID 中的厂商、产品与版本号 |
 | `usb_bridge.rs` | USB 桥接的型号表、Realtek／JMicron／ASMedia 专用命令的构造与应答校验，以及每次连接的读取结果记录，见 [USB 桥接](#usb-桥接) |
