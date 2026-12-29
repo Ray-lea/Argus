@@ -1124,7 +1124,15 @@ pub fn lay_out_within(
     mut reserve: Option<(&mut Reserve, Instant)>,
     room: i32,
 ) -> Layout {
-    let low = height < (36. * scale).round() as i32;
+    // A small font needs less room for two rows. Keep the existing limit
+    // for medium and large text, but let small text retain its decorations.
+    let minimum = (36. * scale).round();
+    let minimum = if look.size == TaskbarSize::Small {
+        (36. * scale * look.size.factor()).floor()
+    } else {
+        minimum
+    };
+    let low = height < minimum as i32;
     let style = if low { Style::Labels } else { look.style };
     let look = Look {
         style,
@@ -3366,6 +3374,51 @@ mod tests {
         // The names and values are still the labels' own.
         assert!(texts(&layout.runs).contains(&"CPU"));
         assert!(texts(&layout.runs).contains(&"1%"));
+    }
+
+    #[test]
+    fn small_text_keeps_curves_and_bars_on_a_compact_taskbar() {
+        use argus_core::monitors::BarGraph;
+
+        let groups = [single("CPU", "41%"), rates("1 KB/s", "2 KB/s")];
+        for (height, scale) in [(30, 1.), (45, 1.5), (60, 2.)] {
+            for graph in [BarGraph::Curve, BarGraph::Bar] {
+                let look = Look {
+                    size: TaskbarSize::Small,
+                    graph: Some(graph),
+                    ..look(Style::Curves)
+                };
+                let layout = lay_out(&groups, height, scale, look, &Even, None);
+                assert_eq!(layout.tiles.len(), 2);
+                if graph == BarGraph::Curve {
+                    assert!(layout.tiles.iter().all(|tile| {
+                        !tile.history.is_empty()
+                            && tile.curve[1] < tile.curve[3]
+                            && tile.curve[3] <= height
+                    }));
+                } else {
+                    assert_eq!(layout.meters.len(), 2);
+                    assert!(layout.meters.iter().all(|meter| {
+                        meter.rect[1] >= 0
+                            && meter.rect[1] < meter.rect[3]
+                            && meter.rect[3] <= height
+                    }));
+                }
+                assert!(layout.runs.iter().all(|run| run.baseline <= height));
+            }
+        }
+        let tiny = lay_out(
+            &groups,
+            24,
+            1.,
+            Look {
+                size: TaskbarSize::Small,
+                ..look(Style::Curves)
+            },
+            &Even,
+            None,
+        );
+        assert!(tiny.tiles.is_empty());
     }
 
     #[test]
