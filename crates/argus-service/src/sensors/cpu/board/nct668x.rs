@@ -28,6 +28,7 @@ pub(super) struct Profile {
     customer: u16,
     enabled: u16,
     wiring: Option<sensors::Assignment>,
+    fixed: sensors::FixedInputs,
 }
 
 // Same fan input and RPM layout across the firmware IDs supported by
@@ -81,15 +82,21 @@ pub(super) fn probe(
     }
     let wiring =
         identity().and_then(|(vendor, product)| Wiring::lookup(id, customer, &vendor, &product));
+    let fixed = if wiring.is_none() {
+        sensors::FixedInputs::detect(io)
+    } else {
+        sensors::FixedInputs::default()
+    };
     // A board may expose valid power and temperature inputs even when no
     // tachometers are enabled. Preserve the missing-fan report in that case.
-    (enabled != 0 || wiring.is_some())
+    (enabled != 0 || wiring.is_some() || !fixed.is_empty())
         .then_some(Profile {
             name,
             id,
             customer,
             enabled,
             wiring,
+            fixed,
         })
         .ok_or_else(|| failure(Failure::NoInputs))
 }
@@ -120,6 +127,8 @@ impl Profile {
         }
         if let Some(wiring) = &self.wiring {
             wiring.read(io, &mut result);
+        } else {
+            self.fixed.read(io, &mut result);
         }
         Some(result)
     }
@@ -164,6 +173,7 @@ mod tests {
             Some(match reg {
                 0x602 => id[0],
                 0x603 => id[1],
+                0x1a0..=0x1bf => 0,
                 0x1c0 | 0x1c2 | 0x1cf if !self.disabled.get() => 0x81,
                 0x1c0..=0x1cf => 0x01,
                 0x140 => 0x04,

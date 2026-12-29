@@ -157,6 +157,8 @@ NCT6701D 的 [芯片 ID](https://github.com/LibreHardwareMonitor/LibreHardwareMo
 
 NCT668x 系列按 [LibreHardwareMonitor 的芯片修订号](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/ba9a4df0d5c0395bc993509d8bfc8520e393c3e2/LibreHardwareMonitorLib/Hardware/Motherboard/Lpc/LpcIO.cs#L328-L434)和 NCT6687D 原始 ID 识别，沿用 [Linux nct6683 驱动](https://github.com/torvalds/linux/blob/ec4bfec84a86f7dc056c3d44d7bf27e394e2c2d7/drivers/hwmon/nct6683.c#L2056-L2076)的 EC 端口 1 与客户 ID 清单。服务核对 `0x602` 的客户 ID，按 `0x1C0` 起各通道的最高位筛选输入，从 `0x140` 起读取转速。每帧先复核客户 ID，采样只写页选择和索引端口。
 
+无接线表时，服务在探测阶段按 [Linux nct6683 的输入分配](https://github.com/torvalds/linux/blob/ec4bfec84a86f7dc056c3d44d7bf27e394e2c2d7/drivers/hwmon/nct6683.c#L1952-L1986)读取一次 32 个来源，取各项的低 7 位。只保留唯一出现的 `60h`、`61h`、`62h`、`64h` 和 `31h`，依次对应 +3.3 V、待机电压、模拟待机电压、电池电压与 PCH 温度。四路内部供电见[新唐 NCT6686D 手册第 65 至 66 页](https://www.nuvoton.com/resource-files/NCT6686D_HW_Datasheet_V0_5.pdf#page=65)。每帧复核对应来源。电压按[高字节每步 16 mV](https://github.com/torvalds/linux/blob/ec4bfec84a86f7dc056c3d44d7bf27e394e2c2d7/drivers/hwmon/nct6683.c#L549-L553)换算，温度按有符号半度换算。
+
 #### 风扇接口与通道号
 
 风扇通道的 `header` 是可选的接口标识，缺省时沿用编号。性能页、监控读数选择器、历史目录和单项读数反馈使用同一标识。历史键 `fan.<通道号>` 与监控设备键 `fan:<通道号>` 保持不变。

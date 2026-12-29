@@ -1,3 +1,4 @@
+mod fixed;
 mod inputs;
 use super::*;
 use crate::sensors::cpu::board::nct668x;
@@ -62,17 +63,7 @@ impl MonitorIo for Ec {
         Some(match reg {
             0x602 => self.customer.to_be_bytes()[0],
             0x603 => self.customer.to_be_bytes()[1],
-            0x102..=0x10d
-            | 0x120..=0x129
-            | 0x130..=0x139
-            | 0x13c..=0x13d
-            | 0x140..=0x15f
-            | 0x1a1..=0x1a6
-            | 0x1b0..=0x1b4
-            | 0x1b8..=0x1bc
-            | 0x1be
-            | 0x1c0..=0x1cf
-            | 0x852..=0x853 => self.data[usize::from(reg)],
+            0x100..=0x15f | 0x1a0..=0x1cf | 0x852..=0x853 => self.data[usize::from(reg)],
             _ => panic!("unexpected EC read {reg:#x}"),
         })
     }
@@ -404,11 +395,15 @@ fn source_changes_faults_and_empty_values_affect_only_their_own_fields() {
 }
 
 #[test]
-fn an_unlisted_board_keeps_only_fans_and_no_inputs_keeps_the_report() {
+fn an_unlisted_board_uses_only_fixed_sources_and_no_fans_keeps_the_report() {
     let mut io = b650e_report();
     let other = io.probe(0xd592, MSI_NAME, "Unlisted");
+    io.reads.borrow_mut().clear();
     let frame = other.read(&io).unwrap();
-    assert!(frame.metrics.is_empty());
+    // Both VSB and AVSB are selected twice. Only VCC and VBAT are unique.
+    assert_eq!(frame.metrics.len(), 2);
+    assert_eq!(value(&frame.metrics, Kind::Plus3v3Volts), Some(3.344));
+    assert_eq!(value(&frame.metrics, Kind::BatteryVolts), Some(3.088));
     assert_eq!(frame.fans[15], Some(814.));
     assert!(!io.reads.borrow().contains(&0x1b0));
     io.data[0x1c0..=0x1cf].fill(0);

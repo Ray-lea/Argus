@@ -104,7 +104,7 @@ Zen 4／Zen 5 的供电电压取自 SVI3 遥测字段。存在禁用核心的型
 | ITE | 最多 5 | IT8622E、IT8728F |
 | ITE | 最多 6 | IT8620E、IT8628E、IT8686E、IT8688E、IT8689E、IT8696E |
 
-NCT668x 系列按固件启用的通道读取。已识别的固件来自微星、华擎、Intel、AMD 和神达。
+NCT668x 系列按固件启用的通道读取。已识别的固件来自微星、华擎、Intel、AMD 和神达。主板尚未列入接线表时，若固件明确且唯一地标出了 +3.3 V、待机电源、模拟待机电源、CMOS 电池和芯片组温度中的某一项，也可显示该项。
 
 接线按完整型号匹配。华硕 ROG STRIX B850-A GAMING WIFI 的风扇 1、2、3、5、7 分别对应 `CHA_FAN1`、`CPU_FAN`、`CHA_FAN2`、`CPU_OPT` 和 `AIO_PUMP`。微星 MEG Z690 UNIFY 的 `SYS_FAN1` 对应风扇 3，B650E GAMING WIFI 使用 NCT6687D-R 固件时则对应风扇 16。
 

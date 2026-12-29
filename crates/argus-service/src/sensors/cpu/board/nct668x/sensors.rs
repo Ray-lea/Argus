@@ -1,12 +1,14 @@
 //! NCT668x EC port 1, read only. Each channel has a source selector at
 //! 0x1a0 + slot and a big-endian word at 0x100 + 2 * slot. The high
 //! selector bit is not part of the source ID (Linux nct6683).
+mod fixed;
 mod inputs;
 
 use super::{ASROCK, MSI, MonitorIo, Readings, byte, fans, word};
 use crate::sensors::cpu::board::wiring::{Vendor, rail_voltage};
 use crate::sensors::cpu::valid;
 use argus_core::hardware::{BoardMetric, BoardMetricKind as Kind};
+pub(super) use fixed::FixedInputs;
 use inputs::Inputs;
 use serde::Deserialize;
 
