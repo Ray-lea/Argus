@@ -2,7 +2,7 @@
 
 This page describes the settings in the **Updates** section on the Settings page, how new versions are announced and installed, post-update release notes, the Star reminder, and how data is handled when upgrading from older versions.
 
-Argus retrieves new versions from GitHub Releases. The Automatic download source also supports the official manifest at `update.argustask.com` and versioned installers at `dl.argustask.com`.
+Argus gets updates from GitHub Releases or the official mirror. The mirror serves manifests at `update.argustask.com` and installers and release notes at `dl.argustask.com`.
 
 This section contains the following settings:
 
@@ -10,9 +10,8 @@ This section contains the following settings:
 - **Notify me when an update is available**: On by default. Shows a Windows notification once per version while the window is hidden in the tray or not in front; when off, notices appear only in the bottom-right corner while the window is visible. Notifications are sent through the tray icon, so while [Hiding the tray icon](../resident-mode.md#hiding-the-tray-icon) is active, this toggle dims and new versions are announced inside the window once opened. When **Check for updates automatically** is off, this toggle also dims and notes that new versions are announced only after clicking **Check for updates**. In both cases the toggle keeps its value.
 - **Show what's new after updating**: On by default. Displays the new version's release notes once when the window first opens after an update; when off, shows only a notice in the bottom-right corner. **See this version's changes** on the same row reopens the current version's release notes anytime.
 - **Update channel**: **Stable** (default) receives stable releases only. **Beta** also receives pre-releases such as `1.2.0-beta.1`. After switching back from Beta to Stable, the next update occurs only once a stable release is newer than the installed version.
-- **Download source**: **Automatic** (default, trying GitHub, the official Argus mirror, and GitHub proxies in order), **GitHub only**, or **GitHub proxy only**.
-- **GitHub proxy**: Defaults to `gh-proxy.com`, with `gh-proxy.org` and `ghfast.top` also built in, or a custom proxy prefix placed before GitHub URLs (must use `https`).
-- **Star reminder**: On by default. Shows a card in the bottom-right corner of the window at most once a day inviting you to star Argus on GitHub.
+- Set **Download source** to **Automatic** (default), **GitHub only**, **Official mirror only**, or **GitHub proxy only**. Selecting a single source restricts all in-app updates to that source.
+- **GitHub proxy** defaults to `gh-proxy.com`. Choose `gh-proxy.org` or enter a custom HTTPS prefix to place before GitHub URLs.
 
 ## Build types
 
@@ -20,12 +19,24 @@ In the **Updates** section, the build type beside the current version reflects t
 
 The installed version supports in-app updates, including instances opened via administrator startup or Task Manager replacement. When the portable version detects a new release, it shows the release notes and provides **Download** to replace the files manually. Development builds skip update checks.
 
+## Download sources and resuming downloads
+
+**Automatic** remembers successful sources from the last seven days separately for manifests and installers. It prefers the most recent successful GitHub or official mirror route and starts with GitHub if no history is available. If the preferred source fails or takes more than two seconds to return the manifest, Argus also requests the other source and uses the first valid response. It tries a proxy only if both fail.
+
+**Official mirror only** gets manifests, release notes, and installers from the official mirror. If the mirror requests a redirect, Argus stops the request. Try again later or change sources. This option and **GitHub only** hide the proxy settings and retain the saved address.
+
+After a download stops, the installed version rechecks the version, architecture, channel, and installer signature information at the next update check. For the same installer, it resumes from the last downloaded byte, even after changing sources or restarting Argus. If the server lacks range support or returns a mismatched range, Argus downloads the whole file again.
+
+The portable version uses the browser. With **Official mirror only**, **Download** opens the official mirror file for the selected version and architecture. Browser settings govern the download and any further redirects.
+
 ## Proxies and signature verification
 
 > [!NOTE]
 > Third-party GitHub proxies can see this PC's IP address and the files it requests.
 
-Argus verifies the installer signature and the version number bound to it, installing only packages that pass verification and are newer than the current version; release notes must also pass verification before being displayed. For signature mechanics and post-quantum signing rollout stages, see [Commits and releases](../../development/release.md).
+All sources use the same checks. Argus installs only newer versions. Both the Minisign (Ed25519) and ML-DSA-65 post-quantum signatures on the installer must be valid and bind the version listed in the manifest. A missing or invalid signature blocks installation.
+
+Release notes have separate signatures. Argus displays notes only after both pass verification. If verification of the notes fails, a verified installer can still run. See [Phased rollout](../../development/release.md#phased-rollout) for checks in older versions.
 
 ## Update notifications
 
@@ -81,6 +92,8 @@ When the privileged service is installed, the installer updates the service with
 
 Installers are cached in `%LOCALAPPDATA%\dev.argus.taskmanager\updates`, validated on restart, re-verified before installation, and cleaned up once installation completes.
 
+In the same directory, `update-download.part` stores the partial download and `update-routes.json` records recent successful sources and timings. Argus clears the partial file after saving a completed download, changing channels, or confirming that the update was withdrawn.
+
 If another program holds the Argus executable open, the installer displays the locking process, error code, and diagnostic log path; close the blocking program and click **Retry** to continue, or click **Cancel** to keep the older version.
 
 ## Post-update release notes
@@ -91,11 +104,13 @@ To read the notes again anytime, click **See this version's changes**, **What's 
 
 ## Star reminder
 
-**Star reminder** is on by default and shows a card in the bottom-right corner of the window at most once a day inviting you to star Argus on GitHub (making no network requests). Click **Star on GitHub** or **Don't remind me** to turn it off; you can re-enable it anytime from the toggle in this section.
+At most once a day, Argus may show a card in the lower-right corner of the window inviting users to star the project on GitHub. Showing the card makes no network request.
+
+**Don't remind me** dismisses the card immediately and stops future reminders. **Star on GitHub** also stops reminders. **Close** in the top-right corner dismisses just this reminder.
 
 ## Upgrading from older versions and data
 
-When upgrading from v0.5.0 and later, app settings, interface preferences, and logs are preserved, and history files written by v0.6.0 and later remain viewable. History files written by v0.5.0 cannot be viewed; to keep them, exit Argus and back up the history folder before upgrading.
+Direct upgrades from v0.8.0 and later preserve app settings, interface preferences, logs, and history files. For earlier versions, upgrade to v0.9.2 first, then install the latest version.
 
 > [!WARNING]
 > Before downgrading to an older version of Argus, back up `%APPDATA%\dev.argus.taskmanager\settings.json` and the history folder: older versions cannot read newer history and process observation files, and saving settings in an older version drops configuration keys added in newer releases (such as newly added monitor thresholds).

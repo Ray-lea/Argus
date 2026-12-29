@@ -193,6 +193,10 @@ pub fn set_extra_counters(sampler: &Sampler, rows: argus_core::ExtraCounters, fi
     sampler.send(Control::SetExtraCounters { rows, fill });
 }
 
+pub fn set_process_user_names(sampler: &Sampler, enabled: bool) {
+    sampler.send(Control::SetProcessUserNames(enabled));
+}
+
 pub fn process_details(pid: u32, path: Option<String>) -> ProcessDetails {
     process_details_instance(pid, ProcessBirthMs::PENDING, path)
 }
@@ -979,6 +983,9 @@ pub fn set_tray(
             if let Some(icon) = patch.icon {
                 s.tray_icon = icon;
             }
+            if let Some(metric) = patch.metric {
+                s.tray_metric = metric;
+            }
             if let Some(card) = patch.card {
                 s.tray_card = card;
             }
@@ -1440,9 +1447,16 @@ pub fn project_page(
             "{}{docs}/guide/settings/ai-access/",
             homepage.trim_end_matches('/')
         ),
+        "communityLanguagePlugins" => format!(
+            "{}{docs}/guide/community-language-plugins/",
+            homepage.trim_end_matches('/')
+        ),
         // The issue forms, with the questions forum and the guide among them.
         "issues" => format!("{repository}/issues/new/choose"),
         "discussions" => format!("{repository}/discussions"),
+        "languagePluginDiscussions" => {
+            format!("{repository}/discussions/categories/language-plugins")
+        }
         "releases" => format!("{repository}/releases"),
         "discord" => manifest()["community"]["discord"].as_str()?.to_owned(),
         _ => return None,
@@ -1463,6 +1477,12 @@ pub fn hardware_issue_page(repository: &str, title: &str, code: &str) -> String 
             })
             .collect::<String>()
     };
+    if code.starts_with("reading:") {
+        return format!(
+            "{repository}/issues/new?template=data_reading.yml&title={}",
+            encode(title)
+        );
+    }
     format!(
         "{repository}/issues/new?template=hardware_support.yml&title={}&code={}",
         encode(title),
@@ -1892,14 +1912,8 @@ mod tests {
 
     #[test]
     fn sensor_reboot_reminder_survives_reload_without_enabling_collection() {
-        let path = std::env::temp_dir().join(format!(
-            "argus-sensor-reboot-{}-{}.json",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
+        let folder = crate::test_dir::TestDir::new("sensor-reboot");
+        let path = folder.path().join("settings.json");
         let sampler = Sampler::inactive();
         for resume in [false, true] {
             let store = SettingsStore::load(path.clone());
@@ -1934,7 +1948,6 @@ mod tests {
             assert!(!saved.sensor_setup_pending);
             assert_eq!(saved.kernel_sensors, resume);
         }
-        std::fs::remove_file(path).unwrap();
     }
 
     /// A process action denied with administrator rights in hand, elevated
@@ -2098,6 +2111,15 @@ mod tests {
 
     #[test]
     fn a_hardware_issue_starts_with_its_title_and_code_only() {
+        let reading = hardware_issue_page(
+            "https://github.com/example/argus",
+            "reading:cpu:power&x",
+            "reading:cpu:power",
+        );
+        assert_eq!(
+            reading,
+            "https://github.com/example/argus/issues/new?template=data_reading.yml&title=reading%3Acpu%3Apower%26x"
+        );
         let url = hardware_issue_page(
             "https://github.com/example/argus",
             "[适配] CPU & more · amd-smu:004C0007",
@@ -2134,6 +2156,10 @@ mod tests {
                 page(locale, "aiAccess").as_deref(),
                 Some("https://argustask.com/docs/guide/settings/ai-access/")
             );
+            assert_eq!(
+                page(locale, "communityLanguagePlugins").as_deref(),
+                Some("https://argustask.com/docs/guide/community-language-plugins/")
+            );
         }
         for locale in Locale::ALL
             .iter()
@@ -2147,6 +2173,16 @@ mod tests {
             assert_eq!(
                 page(locale, "aiAccess").as_deref(),
                 Some("https://argustask.com/en/docs/guide/settings/ai-access/")
+            );
+            assert_eq!(
+                page(locale, "communityLanguagePlugins").as_deref(),
+                Some("https://argustask.com/en/docs/guide/community-language-plugins/")
+            );
+        }
+        for locale in Locale::ALL {
+            assert_eq!(
+                page(locale, "languagePluginDiscussions"),
+                Some(format!("{repo}/discussions/categories/language-plugins"))
             );
         }
         for name in ["issues", "discussions", "releases"] {

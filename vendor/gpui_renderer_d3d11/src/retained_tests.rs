@@ -1,6 +1,5 @@
 use super::{
-    Frames, independent_sprite_regions, merge_damage, split_batches, subtract_rect,
-    suffix_damage,
+    Frames, independent_sprite_regions, merge_damage, split_batches, subtract_rect, suffix_damage,
 };
 use gpui::{Bounds, ContentMask, PrimitiveBatch, Quad, ScaledPixels, Scene, point, size};
 use windows::Win32::Foundation::RECT;
@@ -170,41 +169,7 @@ fn animated_boundary_splits_a_shared_batch_without_reordering() {
 }
 
 #[test]
-fn complete_paints_keep_bar_metadata_attached_after_scene_sorting() {
-    let mut scene = Scene::default();
-    scene.quads = [10, 2, 5]
-        .map(|order| Quad {
-            order,
-            ..Default::default()
-        })
-        .to_vec();
-    scene.retained_bars.insert(
-        0,
-        gpui::RetainedBar {
-            bounds: Bounds::new(
-                point(ScaledPixels(8.), ScaledPixels(12.)),
-                size(ScaledPixels(4.), ScaledPixels(18.)),
-            ),
-            ceiling: ScaledPixels(2.),
-            color: gpui::white(),
-        },
-    );
-    scene.finish();
-    assert_eq!(scene.animated_order, Some(10));
-    assert_eq!(
-        scene.retained_bars.keys().copied().collect::<Vec<_>>(),
-        vec![2]
-    );
-    assert_eq!(scene.retained_bars[&2].ceiling, ScaledPixels(2.));
-    scene.finish();
-    assert_eq!(
-        scene.retained_bars.keys().copied().collect::<Vec<_>>(),
-        vec![2]
-    );
-}
-
-#[test]
-fn foreground_boundary_keeps_static_quads_after_animated_bars() {
+fn a_later_boundary_splits_the_batches_of_an_earlier_one() {
     let mut scene = Scene::default();
     scene.quads = [0, 1, 2, 2, 3, 4]
         .map(|order| Quad {
@@ -222,65 +187,18 @@ fn foreground_boundary_keeps_static_quads_after_animated_bars() {
 }
 
 #[test]
-fn a_retained_bar_does_not_move_to_an_identical_static_quad() {
+fn damage_restores_the_whole_mask_of_an_image_that_covers_little_of_it() {
     let mut scene = Scene::default();
-    scene.quads = vec![
-        Quad {
-            order: 3,
-            ..Default::default()
-        };
-        2
-    ];
-    scene.retained_bars.insert(
-        1,
-        gpui::RetainedBar {
-            bounds: Bounds::default(),
-            ceiling: ScaledPixels(0.),
-            color: gpui::white(),
-        },
-    );
-    scene.finish();
-    assert_eq!(
-        scene.retained_bars.keys().copied().collect::<Vec<_>>(),
-        vec![1]
-    );
-}
-
-#[test]
-fn damage_restores_the_mask_when_a_bar_shrinks_to_zero() {
-    let mut scene = Scene::default();
-    scene.quads.push(Quad {
-        bounds: Bounds::new(
-            point(ScaledPixels(20.), ScaledPixels(70.)),
-            size(ScaledPixels(4.), ScaledPixels(0.)),
-        ),
-        content_mask: ContentMask {
-            bounds: Bounds::new(
-                point(ScaledPixels(10.), ScaledPixels(15.)),
-                size(ScaledPixels(80.), ScaledPixels(60.)),
-            ),
-        },
-        ..Default::default()
-    });
-    mark_bar(&mut scene, 0);
-    let rects = suffix_damage(&scene, &[PrimitiveBatch::Quads(0..1)], 100, 80).unwrap();
+    let mut image = sprite(20., 70., 4., 1.);
+    image.content_mask.bounds = sprite(10., 15., 80., 60.).bounds;
+    scene.polychrome_sprites.push(image);
+    let batches = scene.batches().collect::<Vec<_>>();
+    let rects = suffix_damage(&scene, &batches, 100, 80).unwrap();
     assert_eq!(rects.len(), 1);
     let rect = rects[0];
     assert_eq!(
         (rect.left, rect.top, rect.right, rect.bottom),
         (9, 14, 91, 76)
-    );
-}
-
-fn mark_bar(scene: &mut Scene, index: usize) {
-    let q = &scene.quads[index];
-    scene.retained_bars.insert(
-        index,
-        gpui::RetainedBar {
-            bounds: q.bounds,
-            ceiling: q.content_mask.bounds.top(),
-            color: gpui::white(),
-        },
     );
 }
 
@@ -425,36 +343,27 @@ fn sprite(x: f32, y: f32, width: f32, height: f32) -> gpui::PolychromeSprite {
 }
 
 #[test]
-fn same_order_ink_precedes_a_moving_image_but_not_a_moving_bar() {
+fn same_order_ink_precedes_a_moving_image() {
     use super::ChartBoundary;
-    use gpui::{PolychromeSprite, RetainedBar};
+    use gpui::PolychromeSprite;
     let mut scene = Scene::default();
     let mut image = sprite(4., 0., 80., 60.);
     image.pad = PolychromeSprite::IN_SCENE_AREA_FILTER;
     image.order = 3;
     scene.polychrome_sprites.push(image);
-    let quad = Quad {
+    scene.quads.push(Quad {
         order: 3,
         bounds: image.bounds,
         ..Default::default()
-    };
-    scene.quads.push(quad);
+    });
     let batches = split_batches(&scene, Some(3));
-    let image_first = ChartBoundary::for_scene(&scene).unwrap();
-    assert!(!image_first.starts_suffix(&scene, &batches[0]));
-    assert!(image_first.starts_suffix(&scene, &batches[1]));
-    scene.retained_bars.insert(
-        0,
-        RetainedBar {
-            bounds: quad.bounds,
-            ceiling: ScaledPixels(0.),
-            color: gpui::white(),
-        },
-    );
-    let bar_first = ChartBoundary::for_scene(&scene).unwrap();
-    assert_ne!(image_first, bar_first);
-    assert!(bar_first.starts_suffix(&scene, &batches[0]));
-    scene.quads[0].order = 1;
+    let boundary = ChartBoundary::for_scene(&scene).unwrap();
+    assert!(!boundary.starts_suffix(&scene, &batches[0]));
+    assert!(boundary.starts_suffix(&scene, &batches[1]));
+    // The suffix starts at the lowest of the moving images.
+    scene
+        .polychrome_sprites
+        .insert(0, PolychromeSprite { order: 1, ..image });
     assert_eq!(ChartBoundary::for_scene(&scene).unwrap().order, 1);
 }
 
@@ -500,14 +409,14 @@ fn overlapping_or_unsupported_content_keeps_the_original_blend_path() {
 }
 
 #[test]
-fn later_bars_reuse_the_background_restored_by_an_enclosing_image() {
+fn a_later_quad_reuses_the_background_restored_by_an_enclosing_image() {
     let mut scene = Scene::default();
     scene.polychrome_sprites.push(sprite(0., 0., 50., 50.));
     scene.quads.push(Quad {
         order: 1,
         bounds: Bounds::new(
-            point(ScaledPixels(5.), ScaledPixels(15.)),
-            size(ScaledPixels(5.), ScaledPixels(0.)),
+            point(ScaledPixels(5.), ScaledPixels(5.)),
+            size(ScaledPixels(5.), ScaledPixels(10.)),
         ),
         content_mask: ContentMask {
             bounds: Bounds::new(
@@ -517,7 +426,6 @@ fn later_bars_reuse_the_background_restored_by_an_enclosing_image() {
         },
         ..Default::default()
     });
-    mark_bar(&mut scene, 0);
     let plan =
         independent_sprite_regions(&scene, &scene.batches().collect::<Vec<_>>(), 100, 80).unwrap();
     assert!(plan.restore.is_empty());
@@ -529,7 +437,7 @@ fn later_bars_reuse_the_background_restored_by_an_enclosing_image() {
 }
 
 #[test]
-fn a_later_bar_copies_only_background_outside_the_chart() {
+fn a_later_quad_copies_only_background_outside_the_chart() {
     let mut scene = Scene::default();
     scene.polychrome_sprites.push(sprite(0., 20., 100., 50.));
     scene.quads.push(Quad {
@@ -546,18 +454,13 @@ fn a_later_bar_copies_only_background_outside_the_chart() {
         },
         ..Default::default()
     });
-    // Without bar motion only the ink above the image needs restoring.
-    let fixed =
-        independent_sprite_regions(&scene, &scene.batches().collect::<Vec<_>>(), 100, 80).unwrap();
-    assert_eq!(fixed.restore[0].top, 4);
-    mark_bar(&mut scene, 0);
     let plan =
         independent_sprite_regions(&scene, &scene.batches().collect::<Vec<_>>(), 100, 80).unwrap();
     assert_eq!(
         plan.restore,
         vec![RECT {
             left: 9,
-            top: 0,
+            top: 4,
             right: 15,
             bottom: 20
         }]

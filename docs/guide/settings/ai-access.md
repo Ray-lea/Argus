@@ -47,14 +47,14 @@ AI 客户端可调用以下工具：
 
 | 工具 | 内容 |
 | --- | --- |
-| `get_overview` | CPU、内存、磁盘、网络适配器、GPU 与电池的当前读数，进程数量、疑似泄漏，以及历史记录的时间范围 |
-| `list_processes` | 按 CPU、内存、磁盘、网络或 GPU 占用排序的进程，可按名称筛选，或按程序合并 |
+| `get_overview` | CPU、内存、磁盘、网络适配器、GPU、NPU 与电池的当前读数，进程数量、疑似泄漏，以及历史记录的时间范围 |
+| `list_processes` | 按 CPU、内存、磁盘、网络、GPU 或 NPU 占用排序的进程，可按名称筛选，或按程序合并 |
 | `get_process` | 单个进程的路径、发布者、版本与数字签名、父进程与子进程、任务栏窗口标题、资源占用，以及是否以管理员身份运行、已暂停或处于效率模式 |
 | `list_history_metrics` | 一段时间内记录了哪些读数 |
 | `get_history_series` | 最多 8 项读数或指定名称的网卡收发速率在一段时间内的平均值与最大值，最多 200 个点 |
-| `find_history_events` | 历史记录中 CPU、内存、GPU、磁盘、网络占用或 CPU 温度较高的时段，以及占用最多的程序 |
-| `get_history_processes` | 一段时间内各进程的平均或峰值 CPU、峰值内存、磁盘与网络总量、平均 GPU |
-| `get_process_history` | 一个进程的 CPU、内存、磁盘、网络或 GPU 占用在一段时间内的变化，最多 200 个点；已结束的进程也可查询 |
+| `find_history_events` | 历史记录中 CPU、内存、GPU、NPU、磁盘、网络占用或 CPU 温度较高的时段，以及占用最多的程序 |
+| `get_history_processes` | 一段时间内各进程的平均或峰值 CPU、峰值内存、磁盘与网络总量、GPU 与 NPU 平均利用率 |
+| `get_process_history` | 一个进程的 CPU、内存、磁盘、网络、GPU 或 NPU 占用在一段时间内的变化，最多 200 个点；已结束的进程也可查询 |
 | `get_history_moment` | 某一时刻记录的系统读数与 CPU 占用最高的进程 |
 | `list_services` | Windows 服务的状态、启动类型与进程 ID，可按状态或名称筛选 |
 | `list_startup_items` | 启动项的名称、发布者、位置、是否启用、更改时是否需要管理员权限及程序路径 |

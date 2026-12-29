@@ -23,7 +23,7 @@ use windows::Win32::Storage::FileSystem::{
 use windows::Win32::System::Pipes::{GetNamedPipeClientProcessId, ImpersonateNamedPipeClient};
 use windows::Win32::System::Threading::{
     GetCurrentProcess, GetCurrentThread, OpenProcess, OpenProcessToken, OpenThreadToken,
-    PROCESS_QUERY_LIMITED_INFORMATION,
+    PROCESS_QUERY_INFORMATION, PROCESS_SYNCHRONIZE,
 };
 use windows::core::{PCWSTR, PWSTR};
 
@@ -229,30 +229,21 @@ fn unconfined(token: HANDLE) -> Result<bool> {
     Ok(!sandboxed(token)? && integrity(token)? >= 0x2000)
 }
 
-/// Whether to take the connection at the client end of `pipe` to a worker: no
-/// when the client process's own token, read as the connection arrives, is
-/// sandboxed or below medium integrity. Such a process may open the pipe for
-/// reading, though never for writing a request, and would hold a worker until
-/// the read timed out. What cannot be read (the client gone, or its process or
-/// token kept from the service) is taken: `authenticate` still decides, by the
-/// token the request comes with, as before this check.
-///
-/// This is not that decision. The process's token is not always the one its
-/// connecting thread impersonates: a confined process holding an unconfined
-/// token could connect as it and pass `authenticate`, and is turned away here.
-/// Argus's own clients connect as their process.
-pub(crate) fn may_connect(pipe: HANDLE) -> bool {
-    let confined = || -> Result<bool> {
-        let mut pid = 0;
-        unsafe { GetNamedPipeClientProcessId(pipe, &mut pid) }.map_err(win)?;
-        let process = Handle(
-            unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }.map_err(win)?,
-        );
-        let mut token = HANDLE::default();
-        unsafe { OpenProcessToken(process.0, TOKEN_QUERY, &mut token) }.map_err(win)?;
-        Ok(!unconfined(Handle(token).0)?)
-    };
-    !confined().unwrap_or(false)
+/// Pin the connecting process before queueing it. Check its own token here
+/// and the actual sender's token in `authenticate` after reading the frame.
+pub(crate) fn client_process(pipe: HANDLE, owner: &str) -> Result<(u32, Handle)> {
+    let mut pid = 0;
+    unsafe { GetNamedPipeClientProcessId(pipe, &mut pid) }.map_err(win)?;
+    let process = Handle(
+        unsafe { OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_SYNCHRONIZE, false, pid) }
+            .map_err(win)?,
+    );
+    let mut token = HANDLE::default();
+    unsafe { OpenProcessToken(process.0, TOKEN_QUERY, &mut token) }.map_err(win)?;
+    if !owners_peer(Handle(token).0, owner)? {
+        return Err(5);
+    }
+    Ok((pid, process))
 }
 
 /// Identification-only impersonation is enough to read the token. Always
@@ -286,8 +277,11 @@ pub fn pipe_descriptor(owner: &str) -> Result<Descriptor> {
     ))
 }
 
+/// The service folder's permissions. The guide restores the same ones.
+const DIRECTORY_SDDL: &str = "O:BAG:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FRFX;;;BU)";
+
 pub fn directory_descriptor() -> Result<Descriptor> {
-    Descriptor::new("O:BAG:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FRFX;;;BU)")
+    Descriptor::new(DIRECTORY_SDDL)
 }
 
 /// An installation folder outside Program Files: what Program Files hands
@@ -428,30 +422,12 @@ impl PathError {
 }
 
 fn classify_protected_path(path: &Path, install_dir: &Path) -> Option<UnsafeTarget> {
-    let legacy = install_dir
-        .parent()
-        .map(|parent| parent.join(crate::util::LEGACY_RUNTIME));
-    classify_protected_path_in(path, install_dir, legacy.as_deref())
-}
-
-fn classify_protected_path_in(
-    path: &Path,
-    root: &Path,
-    legacy: Option<&Path>,
-) -> Option<UnsafeTarget> {
-    match path_relation(path, root) {
+    match path_relation(path, install_dir) {
         Some(false) => return Some(UnsafeTarget::ProtectedDir),
         Some(true) => return Some(UnsafeTarget::ProtectedItem),
         None => {}
     }
-    if let Some(legacy) = legacy {
-        match path_relation(path, legacy) {
-            Some(false) => return Some(UnsafeTarget::LegacyRuntimeDir),
-            Some(true) => return Some(UnsafeTarget::LegacyRuntimeItem),
-            None => {}
-        }
-    }
-    if let Some(programs) = root.parent()
+    if let Some(programs) = install_dir.parent()
         && path_relation(path, programs) == Some(false)
     {
         return Some(UnsafeTarget::ProgramFiles);
@@ -727,14 +703,13 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn only_clients_known_to_be_confined_are_turned_away() {
+    fn confined_or_unverifiable_clients_are_turned_away() {
         let mut own = HANDLE::default();
         unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut own) }.unwrap();
         let own = Handle(own);
         assert!(unconfined(own.0).unwrap());
         assert!(!unconfined(low_integrity_token().0).unwrap());
-        // A client that cannot be asked about is left to `authenticate`.
-        assert!(may_connect(HANDLE::default()));
+        assert!(client_process(HANDLE::default(), &current_sid().unwrap()).is_err());
     }
 
     fn inspect_acl(sddl: &str) -> std::result::Result<(), PathError> {
@@ -803,6 +778,43 @@ pub(crate) mod tests {
                 inspect_acl_mask(writable, hold.mask()),
                 Err(PathError::Writable)
             );
+        }
+    }
+
+    /// The guide has readers write these permissions to Program Files and to
+    /// the service folder: a slip in either language locks them out of their
+    /// programs, or leaves the folder refused.
+    #[test]
+    fn the_guide_restores_permissions_the_checks_accept() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let restored = |guide: &str| -> Vec<String> {
+            let text = std::fs::read_to_string(root.join(guide)).unwrap();
+            text.lines()
+                .filter_map(|line| {
+                    line.strip_prefix("$acl.SetSecurityDescriptorSddlForm(\"")?
+                        .strip_suffix("\", \"Owner, Access\")")
+                })
+                .map(str::to_owned)
+                .collect()
+        };
+        let guide = restored("docs/guide/troubleshooting.md");
+        assert_eq!(guide, restored("docs-en/guide/troubleshooting.md"));
+        let [programs, service] = guide.as_slice() else {
+            panic!("the guide restores {} folders", guide.len());
+        };
+        assert_eq!(service, DIRECTORY_SDDL);
+        for sddl in &guide {
+            for hold in [Hold::Parent, Hold::Content] {
+                assert_eq!(inspect_acl_mask(sddl, hold.mask()), Ok(()));
+            }
+        }
+        // Installers write through what new folders inherit from Program Files.
+        for entry in [
+            "(A;OICIIO;GA;;;SY)",
+            "(A;OICIIO;GA;;;BA)",
+            "(A;OICIIO;GXGR;;;BU)",
+        ] {
+            assert!(programs.contains(entry), "{entry}");
         }
     }
 
@@ -947,7 +959,6 @@ pub(crate) mod tests {
     #[test]
     fn protected_paths_encode_their_exact_location_and_failure_reason() {
         let root = Path::new(r"C:\Program Files\Argus Privileged");
-        let legacy = Path::new(r"C:\Program Files\Argus Runtime");
         for (path, expected) in [
             (r"C:\Program Files", Some(UnsafeTarget::ProgramFiles)),
             (r"c:\program files", Some(UnsafeTarget::ProgramFiles)),
@@ -967,20 +978,12 @@ pub(crate) mod tests {
                 r"C:\Program Files\Argus Privileged\runtime\dev.argus\S-1-5-21-1-2-3-1001",
                 Some(UnsafeTarget::ProtectedItem),
             ),
-            (
-                r"C:\Program Files\Argus Runtime",
-                Some(UnsafeTarget::LegacyRuntimeDir),
-            ),
-            (
-                r"C:\Program Files\Argus Runtime\dev.argus\S-1-5-21-1-2-3-1001",
-                Some(UnsafeTarget::LegacyRuntimeItem),
-            ),
             (r"C:\Program Files\Other App", None),
             (r"C:\Program Files\Argus Privileged 2", None),
             (r"D:\Tools\Argus", None),
         ] {
             assert_eq!(
-                classify_protected_path_in(Path::new(path), root, Some(legacy)),
+                classify_protected_path(Path::new(path), root),
                 expected,
                 "{path}"
             );

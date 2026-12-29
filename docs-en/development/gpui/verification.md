@@ -41,7 +41,7 @@ For live-machine verification, omit the mock fixture; the test identifier and te
 Build the window probe first:
 
 ```powershell
-cargo build --release -p argus-window-probe --features capture
+node scripts/build.mjs --probe
 ```
 
 When a worktree does not have its own probe binary, `ui-shots`, `ui-smoke`, `perf-native`, and related scripts use the probe built in the main checkout and print its path. If a worktree modifies the probe itself, build the probe inside that worktree.
@@ -99,6 +99,7 @@ Both `window` and the probe command `size` use logical pixels matching UI layout
 - `"live": true`: use live data.
 - `"env"`: environment variables for the test instance; only names starting with `ARGUS_` are allowed.
 - `"settings"`: pre-saved settings loaded when the instance starts, overriding top-level keys from the per-run settings and mock fixture. Used to verify startup behavior driven by saved settings, such as `desk-start.json` starting with the desktop monitor enabled.
+- `"files"` places files in the instance's local data directory before launch. Each key is a relative path. Its value is a file in the repository or `null` for an empty file. Use this to test startup data, as in `language-plugin.json` with an installed language plugin.
 - `"parity"`: a set of environment variables under which every screenshot must match the baseline run pixel for pixel; compared by `ui-steps.mjs`, see [Environment-variable parity runs](#environment-variable-parity-runs).
 - `"audit": false`: disable text auditing for the entire step file.
 
@@ -134,7 +135,7 @@ Values for each key:
 - `expectNot`: e.g. `{ "state.scroll.y": 0 }`, used when a state only needs to have moved away from a specific value.
 - `expectSame`: e.g. `{ "state.visible.0.width": "folded-widths" }`, where the value is the `label` of an earlier inspection. Used for machine-dependent values that must remain unchanged, such as column widths affected by system fonts.
 - `captureFlyout`: captures the test instance's visible tool window.
-- `captureWindow`: `{ "name", "class", "title"? }`, capturing a visible window with the given class whose title contains `title`, such as the desktop monitor (`Zed::Window`, titled "Desktop monitor" in the active UI language) or the stand-in taskbar (`ArgusTestTaskbar`).
+- `captureWindow` takes `{ "name", "class", "title"? }` and captures a visible window of that class whose title contains `title`. Exact matches take precedence. Examples include the desktop monitor (`Zed::Window` with the localized title “Desktop monitor”), the editor (“Edit desktop monitor”), and the mock taskbar (`ArgusTestTaskbar`).
 - `audit`: `true` or `false`. Settled capture steps run a text audit by default; non-capture steps with `true` run a text audit labeled `step-<index>`; steps under a mock fixture with `"settle": false` still run an audit when `true` is set, useful for intentionally animating screens (such as a spinner on a held request).
 - `crop`: `{ "from", "name", "region": [x, y, width, height], "scale"? }`.
 - `sheet`: `{ "name", "from", "region", "columns"?, "scale"?, "every"?, "limit"? }`.
@@ -159,7 +160,7 @@ Idle detection cannot observe the following changes, so wait long enough with `w
 
 With live data, ongoing sampling and scrolling charts keep the window continuously busy, so steps do not wait to settle by default and wait only when `"settle": true` is specified.
 
-Older builds that do not recognize `settle` (passed via `--executable`) do not reply; after the first missed reply, the script falls back to a fixed 600 ms pause per step.
+When comparing against v0.8.0 via `--executable`, add `--legacy-controls`. This build lacks `inspectText`, so the script skips [text auditing](#text-audit-and-general-guards) after the first timeout. Without the flag, a timeout fails the run.
 
 ### Automated checks
 
@@ -169,7 +170,7 @@ Every run automatically executes a text audit and four general guards without re
 
 After any settled capture step (`capture`, `captureFlyout`, `captureWindow`), as well as any settled non-capture step with `"audit": true`, the script sends the `inspectText` [test control](test-controls.md#inspection-and-diagnostics) to inspect text layout across all windows. Steps with `"settle": false` (unless `"audit": true` is also set under a mock fixture) or live-data steps without `"settle": true` skip the text audit. Screens that animate continuously by design (such as held requests) never become idle; mark those steps `"settle": false` so they are not flagged as unsettled.
 
-Set `"audit": false` on a step to skip that step, `run.audit: false` in the step file to disable text auditing for the whole file, or `--no-audit` on the command line to disable all text auditing. Older builds that do not recognize `inspectText` stop auditing after the first 5-second timeout and record status `unsupported` without failing.
+Set `"audit": false` on a step to skip that step, `run.audit: false` in the step file to disable text auditing for the whole file, or `--no-audit` on the command line to disable all text auditing. With `--legacy-controls`, the script records `unsupported` if the first `inspectText` request times out after 5 seconds. It then stops auditing that legacy build and lets the run continue.
 
 Severity rules for the text audit and four general guards:
 
@@ -223,8 +224,11 @@ Arguments for `ui-steps.mjs`:
 | `--list` | List step files and their descriptions without running them |
 | `--skip-recordings` | Skip step files containing `record` steps and mark them as skipped; used in nightly runs |
 | `--parity-tolerance N` | Allow per-channel pixel differences up to N in parity runs |
+| `--shard K/N` | Divide the selected step files into N shards and run shard K only, as in nightly |
 
 `--skip-recordings` is for environments where window capture refuses test windows, such as hosted CI runners: static screenshots fall back to `PrintWindow`, while recordings cannot run. Skipped files are recorded in the summary and do not affect the exit code.
+
+`--shard` balances expected durations. Together the shards cover all selected files exactly once. Their membership depends on the step contents and `--skip-recordings`, so runners need no shared file list. `summary.json` records the current `shard`. As with named runs, checking for stale `*` exemptions requires all files in a single run. Nightly uses only shards and warns about `*` entries. After adding one or fixing its underlying defect, run locally without names or `--shard`.
 
 `tools/window-probe/known-failures.json` registers known failing step files as `{ "name": "reason" }`. Registered files still run and report normally without affecting the exit code. The exit code is 1 if an unregistered file fails, or if a registered file passes (meaning the list is stale).
 

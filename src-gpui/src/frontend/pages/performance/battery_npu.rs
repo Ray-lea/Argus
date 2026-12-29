@@ -129,7 +129,7 @@ impl Desktop {
         if let Some(rate) = battery.rate.map(f64::from) {
             stats.push(self.stat(
                 flow.clone(),
-                charts::watts(rate.abs() / 1000.),
+                units::watts(rate.abs() / 1000.),
                 Some("W".into()),
                 None,
             ));

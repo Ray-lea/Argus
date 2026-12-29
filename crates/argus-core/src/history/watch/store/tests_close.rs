@@ -3,6 +3,7 @@
 
 use super::tests::{high_entropy_point, meta, path, point, splitmix64};
 use super::*;
+use crate::history::tests::DETACHED_WAIT;
 use crate::history::watch::{ProcessBirthMs, SeriesQuery, WatchRecorder};
 use std::{
     sync::{
@@ -264,7 +265,7 @@ fn hung_flush_times_out_detaches_worker_flushes_memory_and_handles_reopen_delete
         st.1 = true;
         cv.notify_all();
     }
-    let release_deadline = Instant::now() + Duration::from_secs(2);
+    let release_deadline = Instant::now() + DETACHED_WAIT;
     loop {
         match WatchRecorder::delete_saved(&dir) {
             Ok(()) => break,
@@ -331,11 +332,14 @@ fn close_timeout_is_1s_and_skips_extra_sync_calls_on_timeout() {
     }
     assert!(store.has_in_memory_only_data());
 
-    // Drop with the default `CLOSE_SYNC_TIMEOUT` (1 s, no `set_close_timeout_for_test`): it waits
+    // Drop with the product's `CLOSE_SYNC_TIMEOUT` (1 s; other tests have longer): it waits
     // the timeout out, then returns instead of hanging on the held sync, and issues no extra
     // `sync_data` call. The upper bound only catches a hang: writing the buffered points after the
     // timeout can take long on a loaded machine.
     assert_eq!(super::wal_sync::CLOSE_SYNC_TIMEOUT, Duration::from_secs(1));
+    store
+        .wal_sync
+        .set_close_timeout_for_test(super::wal_sync::CLOSE_SYNC_TIMEOUT);
     let drop_t0 = Instant::now();
     drop(store);
     let drop_elapsed = drop_t0.elapsed();
@@ -359,11 +363,18 @@ fn close_timeout_is_1s_and_skips_extra_sync_calls_on_timeout() {
         st.1 = true;
         cv.notify_all();
     }
-    let clean_deadline = Instant::now() + Duration::from_secs(2);
-    while std::fs::remove_file(&p).is_err() {
+    // The released worker still has to finish sync_data and close its
+    // duplicate handle. Only a sharing violation can be due to that handle.
+    let clean_deadline = Instant::now() + DETACHED_WAIT;
+    while let Err(error) = std::fs::remove_file(&p) {
+        #[cfg(windows)]
+        let sharing = error.raw_os_error()
+            == Some(windows::Win32::Foundation::ERROR_SHARING_VIOLATION.0 as i32);
+        #[cfg(not(windows))]
+        let sharing = false;
         assert!(
-            Instant::now() < clean_deadline,
-            "failed to remove temp file after worker exit"
+            sharing && Instant::now() < clean_deadline,
+            "failed to remove temp file after releasing the sync worker: {error}"
         );
         std::thread::sleep(Duration::from_millis(10));
     }

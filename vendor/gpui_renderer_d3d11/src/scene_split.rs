@@ -28,7 +28,6 @@ impl ChartBoundary {
                 .iter()
                 .filter(|s| s.has_retained_bounds())
                 .map(|s| s.order)
-                .chain(scene.retained_bars.keys().map(|&i| scene.quads[i].order))
                 .min()
         })?;
         Some(Self::new(scene, order))
@@ -38,11 +37,7 @@ impl ChartBoundary {
         let images_first = scene
             .polychrome_sprites
             .iter()
-            .any(|s| s.order == order && s.has_retained_bounds())
-            && !scene
-                .retained_bars
-                .keys()
-                .any(|&i| scene.quads.get(i).is_some_and(|q| q.order <= order));
+            .any(|s| s.order == order && s.has_retained_bounds());
         Self {
             order,
             images_first,
@@ -149,16 +144,8 @@ pub(super) fn suffix_damage(
             | PrimitiveBatch::NativeViews(_)
             | PrimitiveBatch::Surfaces(_) => return None,
             PrimitiveBatch::Quads(range) => {
-                for i in range.clone() {
-                    let item = &scene.quads[i];
-                    // A retained bar can shrink to zero between paints. A
-                    // stationary quad only covers its actual clipped ink.
-                    let bounds = if scene.retained_bars.contains_key(&i) {
-                        item.content_mask.bounds
-                    } else {
-                        item.bounds
-                    };
-                    include(bounds, item.content_mask);
+                for item in &scene.quads[range.clone()] {
+                    include(item.bounds, item.content_mask);
                 }
             }
             PrimitiveBatch::Paths(range) => {
@@ -352,8 +339,8 @@ pub(super) fn independent_sprite_regions(
             ) else {
                 continue;
             };
-            // Earlier images restore their own masks before this bar is drawn.
-            // Copy only the bar's remaining background, including when its
+            // Earlier images restore their own masks before this quad is drawn.
+            // Copy only the quad's remaining background, including when its
             // restoration padding crosses the edge of a chart.
             let mut uncovered = damage;
             for (image, order) in &images {

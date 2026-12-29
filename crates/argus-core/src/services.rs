@@ -158,6 +158,9 @@ mod native {
     struct ConfigCache {
         entries: HashMap<String, Arc<Config>>,
         loaded_at: Option<Instant>,
+        /// Counts `invalidate`: a configuration being read when it is called
+        /// may be the one from before the change, and is not kept.
+        invalidated: u64,
     }
 
     static CONFIG_CACHES: LazyLock<Mutex<Vec<Weak<Mutex<ConfigCache>>>>> =
@@ -317,7 +320,7 @@ mod native {
         fn describe(&self, scm: &Handle, e: &ENUM_SERVICE_STATUS_PROCESSW) -> ServiceInfo {
             let name = unsafe { pwstr(e.lpServiceName) }.unwrap_or_default();
             let st = &e.ServiceStatusProcess;
-            let config = self.config(scm, &name);
+            let config = self.config(&name, || query_config(scm, &name));
             ServiceInfo {
                 display_name: config
                     .display_name
@@ -338,8 +341,10 @@ mod native {
             }
         }
 
-        fn config(&self, scm: &Handle, name: &str) -> Arc<Config> {
-            {
+        /// The configuration of `name`, from the cache or read with `query`,
+        /// while others may read the cache or invalidate it.
+        fn config(&self, name: &str, query: impl FnOnce() -> Option<Config>) -> Arc<Config> {
+            let invalidated = {
                 let mut guard = self.configs.lock().unwrap();
                 if guard.loaded_at.is_none_or(|t| t.elapsed() > CONFIG_TTL) {
                     let prev_len = guard.entries.len();
@@ -353,19 +358,40 @@ mod native {
                 if let Some(c) = guard.entries.get(name) {
                     return c.clone();
                 }
+                guard.invalidated
+            };
+            let c = Arc::new(query().unwrap_or_default());
+            let mut guard = self.configs.lock().unwrap();
+            if guard.invalidated == invalidated {
+                guard.entries.insert(name.to_owned(), c.clone());
             }
-            let c = Arc::new(query_config(scm, name).unwrap_or_default());
-            self.configs
-                .lock()
-                .unwrap()
-                .entries
-                .insert(name.to_owned(), c.clone());
             c
         }
 
         /// Forgets cached configuration, e.g. after changing a start type.
         pub fn invalidate(&self, name: &str) {
-            self.configs.lock().unwrap().entries.remove(name);
+            let mut guard = self.configs.lock().unwrap();
+            guard.entries.remove(name);
+            guard.invalidated += 1;
+        }
+
+        /// The start type `config` gives when the service manager says `read`,
+        /// after `meanwhile` has run beside that query.
+        #[cfg(test)]
+        pub(super) fn start_type_read(
+            &self,
+            name: &str,
+            read: &'static str,
+            meanwhile: impl FnOnce(),
+        ) -> Option<&'static str> {
+            self.config(name, || {
+                meanwhile();
+                Some(Config {
+                    start_type: Some(read),
+                    ..Default::default()
+                })
+            })
+            .start_type
         }
 
         #[cfg(test)]
@@ -839,6 +865,27 @@ mod tests {
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |time| time.subsec_nanos());
         format!("{prefix}{}x{nanos}", std::process::id())
+    }
+
+    /// A list being read while the start type is changed may still get the old
+    /// one; the next list must not.
+    #[test]
+    fn a_configuration_read_before_a_change_is_not_kept_after_it() {
+        let catalog = ServiceCatalog::default();
+        let changed = || catalog.invalidate("Contoso");
+        assert_eq!(
+            catalog.start_type_read("Contoso", "manual", changed),
+            Some("manual")
+        );
+        assert_eq!(
+            catalog.start_type_read("Contoso", "disabled", || ()),
+            Some("disabled")
+        );
+        // Unchanged since, it comes from the cache.
+        assert_eq!(
+            catalog.start_type_read("Contoso", "auto", || unreachable!()),
+            Some("disabled")
+        );
     }
 
     #[test]

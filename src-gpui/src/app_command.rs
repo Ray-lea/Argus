@@ -321,6 +321,8 @@ pub struct RequestMeta {
     /// The startup entry a `set_startup_enabled` or `delete_startup_item`
     /// request names is a scheduled task, as its ID said when it was sent.
     pub scheduled_task: bool,
+    /// Identity retained until a startup change is confirmed by a fresh list.
+    pub startup_id: Option<String>,
     /// Hides the tray icon without asking first: a notice says so once the
     /// change is saved.
     pub tray_hidden: bool,
@@ -353,6 +355,7 @@ impl RequestMeta {
         Self {
             target_name: name,
             scheduled_task: argus_core::startup::is_task_id(id),
+            startup_id: Some(id.to_owned()),
             ..Default::default()
         }
     }
@@ -386,6 +389,7 @@ impl RequestMeta {
             connection: end("localAddress", "localPort").zip(end("remoteAddress", "remotePort")),
             // Read from a startup request's ID (`startup`), not its arguments.
             scheduled_task: false,
+            startup_id: None,
             tray_hidden: false,
             keep_running: false,
             generation: args.get("generation").and_then(Value::as_u64),
@@ -767,6 +771,7 @@ pub enum AppCommand {
     },
     OpenReleasePage {
         version: String,
+        portable_download: bool,
     },
     OpenSensorDriverPage,
     OpenHomepage,
@@ -1355,8 +1360,8 @@ pub enum UiCommand {
         theme: Theme,
     },
     SetTray(TrayPatch),
-    SetDesktopMonitor(DesktopMonitorPatch),
-    SetTaskbarMonitor(TaskbarMonitorPatch),
+    SetDesktopMonitor(Box<DesktopMonitorPatch>),
+    SetTaskbarMonitor(Box<TaskbarMonitorPatch>),
 }
 
 impl UiCommand {
@@ -1448,12 +1453,14 @@ impl UiCommand {
             Self::OpenUserAccounts => (AppCommand::OpenUserAccounts, RequestMeta::default()),
             Self::SetTheme { theme } => (AppCommand::SetTheme { theme }, RequestMeta::default()),
             Self::SetTray(patch) => (AppCommand::SetTray(patch), RequestMeta::default()),
-            Self::SetDesktopMonitor(patch) => {
-                (AppCommand::SetDesktopMonitor(patch), RequestMeta::default())
-            }
-            Self::SetTaskbarMonitor(patch) => {
-                (AppCommand::SetTaskbarMonitor(patch), RequestMeta::default())
-            }
+            Self::SetDesktopMonitor(patch) => (
+                AppCommand::SetDesktopMonitor(*patch),
+                RequestMeta::default(),
+            ),
+            Self::SetTaskbarMonitor(patch) => (
+                AppCommand::SetTaskbarMonitor(*patch),
+                RequestMeta::default(),
+            ),
         }
     }
 }
@@ -1700,7 +1707,7 @@ impl AppCommand {
                 route,
                 proxy,
             } => json!({ "check": check, "channel": channel, "route": route, "proxy": proxy }),
-            Self::OpenReleasePage { version } => json!({ "version": version }),
+            Self::OpenReleasePage { version, .. } => json!({ "version": version }),
             Self::OpenProjectPage { page } => json!({ "page": page }),
             Self::OpenHardwareIssue { title, code } => json!({ "title": title, "code": code }),
             Self::OpenHelp { help } => json!({ "help": help.name() }),

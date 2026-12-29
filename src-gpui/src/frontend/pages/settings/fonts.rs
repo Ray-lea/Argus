@@ -18,7 +18,7 @@ use std::cell::RefCell;
 
 /// The list's rows, as high as a drop-down list's.
 const ROW: f32 = 32.;
-const LIST_WIDTH: f32 = 248.;
+const LIST_WIDTH: f32 = 272.;
 /// The list's height where the window has room; at least `MIN_LIST_HEIGHT`.
 const LIST_HEIGHT: f32 = 320.;
 const MIN_LIST_HEIGHT: f32 = 160.;
@@ -270,15 +270,32 @@ impl Desktop {
         super::super::section_rail::SectionCard::new(element, [title_text, desc_text])
     }
 
-    /// A family's name in the interface language, once the installed families
-    /// have been read; until then, as saved.
+    /// The last catalog is usable only in the language it was read in.
+    fn current_families(&self) -> Option<&[Family]> {
+        let (language, families) = self.overlay.fonts.families.as_ref()?;
+        (*language == argus_core::i18n::revision()).then_some(families.as_slice())
+    }
+
+    /// Show the picker's localized name on the first frame by looking up
+    /// just the saved family until the full list is available.
     pub(in crate::frontend) fn shown_family(&self, name: &str) -> String {
-        self.overlay
-            .fonts
-            .families
-            .as_ref()
-            .and_then(|(_, families)| fonts::listed(families, name))
-            .map_or_else(|| name.to_owned(), |family| family.shown.clone())
+        if let Some(family) = self
+            .current_families()
+            .and_then(|list| fonts::listed(list, name))
+        {
+            return family.shown.clone();
+        }
+        let language = argus_core::i18n::revision();
+        let mut names = self.overlay.fonts.names.borrow_mut();
+        if let Some((read_in, shown)) = names.get(name)
+            && *read_in == language
+        {
+            return shown.clone();
+        }
+        let shown = crate::system_fonts::shown_family(name, argus_core::i18n::shown_tag())
+            .unwrap_or_else(|| name.to_owned());
+        names.insert(name.to_owned(), (language, shown.clone()));
+        shown
     }
 
     /// Prepares the dialog's arguments (`role`, the `picked` family, the
@@ -358,6 +375,7 @@ impl Desktop {
                 })
                 .await;
             let _ = this.update(cx, |this, cx| {
+                this.overlay.fonts.names.borrow_mut().clear();
                 this.overlay.fonts.families = Some((language, Rc::new(families)));
                 this.overlay.fonts.reading = None;
                 this.follow_font_query(FontChange::Catalog, cx);
@@ -376,12 +394,7 @@ impl Desktop {
         target: FontTarget,
         query: &str,
     ) -> Option<Rc<Vec<FontRow>>> {
-        let language = argus_core::i18n::revision();
-        let (read_in, families) = self.overlay.fonts.families.as_ref()?;
-        // Named in another language: read again (`read_fonts`) and wait.
-        if *read_in != language {
-            return None;
-        }
+        let families = self.current_families()?;
         let current = self.saved_font(target);
         let mut rows = Vec::new();
         if query.trim().is_empty() {
@@ -403,12 +416,6 @@ impl Desktop {
                 }),
         );
         Some(Rc::new(rows))
-    }
-
-    /// The listed family picked in the open dialog, if it is one.
-    fn picked_family(&self, picked: Option<&str>) -> Option<Family> {
-        let (_, families) = self.overlay.fonts.families.as_ref()?;
-        fonts::listed(families, picked?).cloned()
     }
 
     /// Picks the family of a row (`None` for the theme's).
@@ -688,7 +695,7 @@ impl Desktop {
                                 .text_size(theme::font(13.))
                                 .text_color(p.ink)
                                 .when(selected, |d| {
-                                    d.bg(p.accent.opacity(widgets::SELECTED_TINT))
+                                    d.bg(p.accent.opacity(theme::SELECTED_TINT))
                                         .child(widgets::selection_mark(p.accent))
                                 })
                                 .when(!selected, |d| d.hover(move |s| s.bg(p.hover)))
@@ -732,12 +739,17 @@ impl Desktop {
         target: FontTarget,
         picked: Option<&str>,
     ) -> (SharedString, String, Option<Family>) {
-        let listed = self.picked_family(picked);
+        let listed = self
+            .current_families()
+            .and_then(|list| fonts::listed(list, picked?))
+            .cloned();
         let (face, shown) = match (&listed, picked) {
             (Some(family), _) => (family.name.clone().into(), family.shown.clone()),
-            // A saved family that is not installed shows in the default face,
-            // as the interface does.
-            (None, Some(name)) => (target.default_family(), name.to_owned()),
+            // Keep the current choice visible while the catalog loads.
+            (None, Some(name)) => match self.chosen_font(target) {
+                Chosen::Applied(face) if face.as_ref() == name => (face, self.shown_family(name)),
+                _ => (target.default_family(), name.to_owned()),
+            },
             (None, None) => {
                 let default = target.default_family();
                 (default.clone(), default.to_string())

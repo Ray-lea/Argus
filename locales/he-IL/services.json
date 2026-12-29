@@ -30,8 +30,7 @@
     "openConsoleTitle": "פתח את מסוף השירותים של Windows"
   },
   "menu": {
-    "startType": "סוג הפעלה: {type}",
-    "copyName": "העתק את שם השירות"
+    "startType": "סוג הפעלה: {type}"
   },
   "delete": {
     "title": "למחוק את השירות {name}?",

@@ -70,7 +70,7 @@ Do not manually delete files in the driver store, service registry keys, or unin
 
 ## Sensor readings
 
-Once enabled, the CPU, Memory, Motherboard, and supported integrated GPU views on the Performance page add internal processor temperatures, power, voltages, per-core readings, and motherboard fan speeds; for metric sources and supported models, see [Kernel sensor readings](../hardware-data.md#kernel-sensor-readings) and [Consumer hardware compatibility](../hardware-data.md#consumer-hardware-compatibility).
+Once enabled, CPU, Memory, Motherboard, and supported integrated GPU views on Performance include internal temperatures, power, voltages, per-core readings, and motherboard fan speeds. See [Kernel sensor readings](../hardware-data.md#kernel-sensor-readings) for sources and [Supported hardware](../hardware-support/supported.md) for models.
 
 ## Hints When Readings Are Missing
 
@@ -78,7 +78,7 @@ When a reading provided exclusively by kernel sensors cannot be obtained, Argus 
 
 - **Off**: The switch is turned off.
 - **Unavailable**: The switch is on, but the privileged service is disconnected, the driver is unavailable, the module was rejected, or no valid reading has arrived yet.
-- **Unsupported**: The processor is not supported, so no action button is shown.
+- **Unsupported**: The processor is not supported, so no action button is shown. The CPU view on Performance explains why and offers [hardware reporting](../hardware-support.md).
 
 While kernel sensors are reading normally, memory temperature reflects the state of the DIMM temperature sensors. It shows "Unsupported" when no temperature sensor is found or the privileged service is too old, and "—" when a reading has not arrived yet or a read fails temporarily.
 
@@ -86,7 +86,7 @@ Where each hint appears:
 
 - The Taskbar monitor, Desktop monitor, and Detail cards display the status word in place of the value (with a dashed empty bar in the Desktop monitor's List style), while Detail cards explain the reason beneath the three stats and offer **Turn on** (or **Fix** when reading fails).
 - **Temperature** on the Performance page's CPU view shows the status word with a hover explanation and jumps to Settings on click. In **Overall utilization** view, a dismissible banner at the bottom of the page also explains what turning it on adds; once dismissed, it stays hidden for the same cause and reappears only if the cause changes (such as from Off to a read failure). **Logical processors** view shows no banner, leaving the height to the per-processor mini-charts.
-- Under **Readings shown** for the Taskbar and Desktop monitors on the Components page, readings requiring kernel sensors carry the switch icon, and a note at the top of the card explains how they display until enabled.
+- In the [monitor editor](../resident-mode.md#monitor-editor) for either monitor, readings that require kernel sensors carry the toggle icon. A note above the device list explains how they appear.
 - Unrecorded kernel-sensor lanes on the History page likewise offer **Turn on** or **Fix**.
 
 **Turn on** opens the **Permissions** section in Settings and highlights the **Kernel sensors** card; when the privileged service is disconnected, **Fix** highlights the **Privileged service** card instead. If the privileged service is not installed, the **Kernel sensors** card prompts you to install it first with **Install and enable**; if the switch is on while the driver is unavailable or a module is rejected, the card displays an explanation alongside **Repair driver** and **How to fix**.
@@ -97,7 +97,7 @@ A few motherboards may hang the whole system while Argus detects motherboard sen
 
 If the service is interrupted within 3 minutes after a probe starts without stopping normally, such as a forced restart after a hang, a power loss, or a system crash, the same version of Argus skips that probe from then on. When other monitoring software holds the hardware bus, the probe starts only once it acquires the bus, and the 3 minutes count from then. While skipped, motherboard fans and chipset temperature are no longer shown and memory temperature shows "Unsupported"; other readings are unaffected.
 
-Updating Argus retries skipped probes. To retry immediately, click **Uninstall** on the **Privileged service** card under **Settings → Permissions**, then click **Install and enable**. For the mechanism, see [Hardware probe records](../../architecture/privileged-service.md#hardware-probe-records).
+Updating Argus retries skipped probes. To retry immediately, click **Uninstall** on the **Privileged service** card under **Settings → Permissions**, then click **Install and enable**. For the mechanism, see [Hardware probe records](../../architecture/privileged-service/sensors.md#hardware-probe-records).
 
 ## Turning off and uninstalling
 

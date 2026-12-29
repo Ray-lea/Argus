@@ -26,7 +26,7 @@
 //!   into its own app row (`!child.detaches_from_parent()`). Headless helpers,
 //!   renderers and embedded WebView2 trees fold into their host app, whereas
 //!   an app with a taskbar window — or a standalone tray/GUI app that has
-//!   already detached or owns a visible non-zero-area window — detaches into
+//!   already detached or retains its own qualifying window — detaches into
 //!   its own row.
 //! - Stage 6 (DefaultRoot, Rank 5): an orphaned WebView2 tree (or one started
 //!   directly by a fixed-isolated host such as `explorer.exe`) falls back to

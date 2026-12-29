@@ -289,10 +289,18 @@ mod native {
     fn token_user(token: HANDLE) -> Option<String> {
         let buf = token_info(token, TokenUser)?;
         let user = unsafe { &*(buf.as_ptr() as *const TOKEN_USER) };
-        account_name(user.User.Sid)
+        // The SID lives in the TokenUser buffer until the lookup finishes.
+        let (name, domain) = unsafe { account_parts(user.User.Sid) }?;
+        Some(if domain.is_empty() {
+            name
+        } else {
+            format!(r"{domain}\{name}")
+        })
     }
 
-    fn account_name(sid: PSID) -> Option<String> {
+    /// # Safety
+    /// `sid` must remain valid for the duration of the lookup.
+    pub(crate) unsafe fn account_parts(sid: PSID) -> Option<(String, String)> {
         let mut name = [0u16; 256];
         let mut domain = [0u16; 256];
         let (mut name_len, mut domain_len) = (name.len() as u32, domain.len() as u32);
@@ -309,12 +317,7 @@ mod native {
             )
         }
         .ok()?;
-        let (name, domain) = (from_wide(&name), from_wide(&domain));
-        Some(if domain.is_empty() {
-            name
-        } else {
-            format!(r"{domain}\{name}")
-        })
+        Some((from_wide(&name), from_wide(&domain)))
     }
 
     fn token_integrity(token: HANDLE) -> Option<Integrity> {

@@ -60,6 +60,25 @@ impl SmuSampleState {
     }
 }
 
+/// Outcomes of the bounded reads in a request. Failed reads have no frame.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum SmuRead {
+    Read,
+    Failed,
+    Empty,
+    BusBusy,
+}
+
+/// A known chip can fail to expose its fan inputs even after identification.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum BoardProbeFailure {
+    Firmware,
+    NoInputs,
+    Read,
+}
+
 /// One reading of the whole table, with what the other sensors read then.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -76,6 +95,12 @@ pub struct SmuTableFrame {
     pub words: Vec<u32>,
     /// From MSR and SMN, independent of the table.
     pub readings: CpuSensors,
+    /// Ordered exactly like readings.cores, when the physical mapping is known.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub smu_slots: Vec<u8>,
+    /// Assigned by the client after the version-specific check.
+    #[serde(skip)]
+    pub repeated_rails: bool,
     /// What unconfirmed offsets give. Never shown as a reading.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub candidate: Vec<CpuMetric>,
@@ -90,6 +115,10 @@ pub struct SmuTableSample {
     /// The table's size; a frame holds its first page at most.
     pub bytes: u32,
     pub frames: Vec<SmuTableFrame>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub attempts: Vec<SmuRead>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sensor_failure: Option<SensorState>,
 }
 
 /// Hardware that Argus finds but does not decode.
@@ -105,7 +134,11 @@ pub enum SupportGap {
         code: String,
     },
     /// A Super I/O chip on the motherboard, by its ID.
-    BoardChip { id: u16, code: String },
+    BoardChip {
+        id: u16,
+        code: String,
+        failure: Option<BoardProbeFailure>,
+    },
     /// The memory timings: this processor's controller is not read for this
     /// type of memory.
     Memory { kind: String, code: String },
@@ -147,7 +180,12 @@ impl SupportGap {
                 UnsupportedSmuTable::Version => "tableVersion",
                 UnsupportedSmuTable::Processor => "processorModel",
             },
-            Self::BoardChip { .. } => "chipId",
+            Self::BoardChip { failure, .. } => match failure {
+                Some(BoardProbeFailure::Firmware) => "boardFirmware",
+                Some(BoardProbeFailure::NoInputs) => "noFanInputs",
+                Some(BoardProbeFailure::Read) => "boardReadFailed",
+                None => "chipId",
+            },
             Self::Memory { .. } => "memoryController",
             Self::Disk { .. } => "diskModel",
             Self::UsbBridge { .. } => "usbBridge",
@@ -212,7 +250,7 @@ fn memory_gap(hardware: &Hardware) -> Option<SupportGap> {
 
 /// A disk's model as part of a code: letters, digits and dots, everything
 /// else as one hyphen. None where nothing is left to tell models apart.
-fn model_code(model: &str) -> Option<String> {
+pub fn model_code(model: &str) -> Option<String> {
     let mut code = String::new();
     for c in model.chars() {
         if c.is_ascii_alphanumeric() || (c == '.' && !code.is_empty()) {
@@ -279,6 +317,7 @@ fn gaps(cpu: &CpuInfo, sensors: &CpuSensors, board: bool) -> Vec<SupportGap> {
     if board && let Some(id) = sensors.unknown_board_chip {
         found.push(SupportGap::BoardChip {
             id,
+            failure: sensors.board_probe_failure,
             code: format!("superio:{id:04X}"),
         });
     }
@@ -422,6 +461,15 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(support_gaps(&hardware)[0].code(), "superio:8689");
+        for (failure, reason) in [
+            (None, "chipId"),
+            (Some(BoardProbeFailure::Firmware), "boardFirmware"),
+            (Some(BoardProbeFailure::NoInputs), "noFanInputs"),
+            (Some(BoardProbeFailure::Read), "boardReadFailed"),
+        ] {
+            hardware.cpu_sensors.as_mut().unwrap().board_probe_failure = failure;
+            assert_eq!(support_gaps(&hardware)[0].reason(), reason);
+        }
         hardware.batteries.push(Default::default());
         assert!(support_gaps(&hardware).is_empty());
         hardware.cpu_sensors = None;

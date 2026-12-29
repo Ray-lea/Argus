@@ -45,6 +45,46 @@ pub struct MemoryTiming {
     pub rrd_l: Option<u16>,
 }
 
+impl MemoryTiming {
+    /// Timing names and clock counts shared by the details page and a report.
+    pub fn entries(&self, kind: Option<&str>) -> Vec<(&'static str, u32)> {
+        let lp = matches!(kind, Some("LPDDR3" | "LPDDR4" | "LPDDR5"));
+        let mut row = vec![("tCL", self.cl.into())];
+        if let Some(wr) = self.rcd_wr {
+            row.extend([("tRCDRD", self.rcd.into()), ("tRCDWR", wr.into())]);
+        } else {
+            row.push(("tRCD", self.rcd.into()));
+        }
+        row.extend([
+            (if lp { "tRPpb" } else { "tRP" }, self.rp.into()),
+            ("tRAS", self.ras.into()),
+        ]);
+        for (name, v) in [
+            ("tCWL", self.cwl),
+            ("tRC", self.rc),
+            ("tRFC", self.rfc),
+            ("tFAW", self.faw),
+            ("tRRD_S", self.rrd_s),
+            (
+                if kind == Some("LPDDR3") {
+                    "tRRD"
+                } else {
+                    "tRRD_L"
+                },
+                self.rrd_l,
+            ),
+        ] {
+            if let Some(v) = v {
+                row.push((name, v.into()))
+            }
+        }
+        if let Some(v) = self.refi {
+            row.push(("tREFI", v))
+        }
+        row
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MemoryTemperature {
@@ -302,5 +342,36 @@ mod tests {
         parse_table(&raw, &mut info);
         assert_eq!(info.slots[0].speed, Some(84000));
         assert_eq!(info.speed, Some(70000));
+    }
+}
+
+#[cfg(test)]
+mod fuzz {
+    use super::*;
+    use argus_fuzz::Fuzz;
+
+    #[test]
+    fn fuzz_smbios() {
+        let mut table: Vec<u8> = Vec::new();
+        for kind in [1u8, 17, 17, 127] {
+            let mut d = [0u8; 92];
+            d[0] = kind;
+            d[1] = if kind == 127 { 4 } else { 92 };
+            d[16] = 2;
+            d[12] = 8;
+            d[14] = 9;
+            d[18] = 0x22;
+            d[21..23].fill(255);
+            d[84..88].copy_from_slice(&5600u32.to_le_bytes());
+            table.extend(&d[..usize::from(d[1])]);
+            table.extend(b"Bank 0\0DIMM 1\0\0");
+        }
+        let mut raw = vec![0, 3, 4, 0];
+        raw.extend((table.len() as u32).to_le_bytes());
+        raw.extend(table);
+        let mut info = MemoryInfo::default();
+        parse_table(&raw, &mut info);
+        assert_eq!(info.slots.len(), 2, "the seed reads as modules");
+        Fuzz::new("core-smbios", [raw]).run(|bytes| parse_table(bytes, &mut MemoryInfo::default()));
     }
 }

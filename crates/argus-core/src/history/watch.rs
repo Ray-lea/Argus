@@ -114,6 +114,8 @@ pub struct WatchPoint {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gpu: Option<f32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub npu: Option<f32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gpu_memory: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub disk_read: Option<u64>,
@@ -143,6 +145,7 @@ impl WatchPoint {
             working_set: None,
             cpu: None,
             gpu: None,
+            npu: None,
             gpu_memory: None,
             disk_read: None,
             disk_write: None,
@@ -165,6 +168,7 @@ impl WatchPoint {
             "workingSet" => bytes(self.working_set),
             "cpu" => self.cpu.map(f64::from),
             "gpu" => self.gpu.map(f64::from),
+            "npu" => self.npu.map(f64::from),
             "gpuMemory" => bytes(self.gpu_memory),
             "diskRead" => bytes(self.disk_read),
             "diskWrite" => bytes(self.disk_write),
@@ -185,6 +189,7 @@ impl WatchPoint {
             || self.working_set.is_some()
             || self.cpu.is_some()
             || self.gpu.is_some()
+            || self.npu.is_some()
             || self.gpu_memory.is_some()
             || self.disk_read.is_some()
             || self.disk_write.is_some()
@@ -520,6 +525,9 @@ fn now_ms() -> i64 {
         .as_millis() as i64
 }
 
+#[cfg(test)]
+mod fuzz;
+
 #[cfg(all(test, windows))]
 mod tests {
     use super::*;
@@ -617,8 +625,13 @@ mod tests {
 
     #[test]
     fn samples_between_disk_writes_survive_a_folder_move_and_expire_after_stop() {
-        let dir = folder("recent-cadence");
-        let _ = fs::remove_dir_all(&dir);
+        // The move stays within a folder of the test's own: renaming an entry
+        // of the shared %TEMP% fails while any program keeps others from
+        // writing to it.
+        let root = folder("recent-cadence");
+        let _ = fs::remove_dir_all(&root);
+        let dir = root.join("before");
+        fs::create_dir_all(&root).unwrap();
         crate::history::prepare_directory(&dir, None).unwrap();
         let mut rec = WatchRecorder::open(dir.clone()).unwrap();
         rec.action(own_start()).unwrap();
@@ -651,7 +664,7 @@ mod tests {
         };
         assert!(rec.series(&other_run).unwrap().ts.is_empty());
         let resume = rec.suspend();
-        let moved = folder("recent-cadence-moved");
+        let moved = root.join("after");
         fs::rename(&dir, &moved).unwrap();
         let dir = moved;
         rec = resume(dir.clone()).unwrap();
@@ -670,7 +683,7 @@ mod tests {
                 .ts,
             [start]
         );
-        fs::remove_dir_all(dir).unwrap();
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

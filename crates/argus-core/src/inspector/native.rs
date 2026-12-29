@@ -2,7 +2,7 @@ use super::{Entry, Event, Kind, MAX_ENTRIES, Request};
 use crate::{
     NtBirthTicks,
     actions::ActionError,
-    nt,
+    nt::{self, object_text},
     util::{AlignedBuf, OwnedHandle, filetime_ticks},
 };
 use windows::Wdk::Foundation::{NtQueryObject, OBJECT_INFORMATION_CLASS};
@@ -146,52 +146,6 @@ fn emit_module(entry: Entry, emit: &mut impl FnMut(Event) -> bool) -> bool {
         return false;
     }
     emit(Event::Entry(entry))
-}
-
-fn object_text(handle: HANDLE, class: i32) -> Option<String> {
-    let mut buffer = AlignedBuf::with_capacity(1024);
-    for _ in 0..3 {
-        let mut needed = 0;
-        let status = unsafe {
-            NtQueryObject(
-                Some(handle),
-                OBJECT_INFORMATION_CLASS(class),
-                Some(buffer.as_mut_ptr()),
-                buffer.len() as u32,
-                Some(&mut needed),
-            )
-        };
-        if matches!(
-            status.0,
-            nt::STATUS_INFO_LENGTH_MISMATCH
-                | nt::STATUS_BUFFER_TOO_SMALL
-                | nt::STATUS_BUFFER_OVERFLOW
-        ) {
-            if needed as usize <= buffer.len() || needed > 128 * 1024 {
-                return None;
-            }
-            buffer.grow_to(needed as usize);
-            continue;
-        }
-        if status.0 < 0 {
-            return None;
-        }
-        let text = unsafe { *buffer.as_ptr().cast::<nt::UnicodeString>() };
-        if text.length == 0 {
-            return Some(String::new());
-        }
-        let start = text.buffer as usize;
-        let base = buffer.as_ptr() as usize;
-        if !text.length.is_multiple_of(2)
-            || !start.is_multiple_of(2)
-            || start < base
-            || start.checked_add(text.length as usize)? > base + buffer.len()
-        {
-            return None;
-        }
-        return Some(unsafe { text.to_string_lossy() });
-    }
-    None
 }
 
 // All fields in a resolved row come from this retained duplicate, never from

@@ -5,7 +5,7 @@ use super::series::{Part, Points, nice_top};
 use super::tip::TipList;
 use crate::frontend::charts;
 use crate::frontend::theme::{self, Palette, label};
-use crate::frontend::units::{ByteUnit, GIGA, KILO, MEGA, TERA};
+use crate::frontend::units::{ByteUnit, GIGA, KILO, MEGA, TERA, watts_tenths};
 use argus_core::hardware::Hardware;
 use argus_core::tr;
 use gpui_kit::gpui::Hsla;
@@ -54,17 +54,19 @@ pub(super) enum Group {
     Disk,
     Network,
     Gpu,
+    Npu,
     Battery,
     System,
 }
 
 impl Group {
-    pub(super) const ALL: [Group; 7] = [
+    pub(super) const ALL: [Group; 8] = [
         Group::Cpu,
         Group::Memory,
         Group::Disk,
         Group::Network,
         Group::Gpu,
+        Group::Npu,
         Group::Battery,
         Group::System,
     ];
@@ -75,6 +77,7 @@ impl Group {
             Group::Disk => "history.group.disk",
             Group::Network => "history.group.network",
             Group::Gpu => "history.group.gpu",
+            Group::Npu => "common.resource.npu",
             Group::Battery => "history.group.battery",
             Group::System => "history.group.system",
         })
@@ -99,8 +102,6 @@ pub(super) struct Reading {
     pub(super) keys: Vec<String>,
     /// The names of a pair's two parts.
     pub(super) parts: Option<(String, String)>,
-    /// One channel standing in for a pair in records from before the split.
-    pub(super) fallback: Option<String>,
     /// The channel of the highest sample in each frame (CPU), the band's top.
     pub(super) peak: Option<String>,
     /// The channel the axis tops at.
@@ -127,7 +128,6 @@ pub(super) struct Reading {
 /// The channels one query needs to draw `reading`.
 pub(super) fn query_keys(reading: &Reading) -> Vec<String> {
     let mut keys = reading.keys.clone();
-    keys.extend(reading.fallback.clone());
     keys.extend(reading.peak.clone());
     keys.extend(reading.total.clone());
     keys
@@ -153,7 +153,6 @@ impl Reading {
             axis,
             keys: vec![id.into()],
             parts: None,
-            fallback: None,
             peak: None,
             total: None,
             service: false,
@@ -202,28 +201,18 @@ impl Reading {
         self.keys.len() == 2
     }
 
-    /// The channel drawn as the main line: a pair's first part, or the
-    /// combined channel of older records.
-    pub(super) fn main_key<'a>(&'a self, points: &Points) -> &'a str {
-        match &self.fallback {
-            Some(fallback) if !points.has(&self.keys[0]) && points.has(fallback) => fallback,
-            _ => &self.keys[0],
-        }
+    /// The channel drawn as the main line: a pair's first part.
+    pub(super) fn main_key(&self) -> &str {
+        &self.keys[0]
     }
 
     /// The value at point `i`: a pair's sum. With `parts`, also each part.
     pub(super) fn value(&self, points: &Points, i: usize) -> Option<f64> {
         if self.is_pair() {
-            if let (Some(a), Some(b)) = (
-                points.value(&self.keys[0], Part::Mean, i),
-                points.value(&self.keys[1], Part::Mean, i),
-            ) {
-                return Some(a + b);
-            }
-            return self
-                .fallback
-                .as_deref()
-                .and_then(|key| points.value(key, Part::Mean, i));
+            return Some(
+                points.value(&self.keys[0], Part::Mean, i)?
+                    + points.value(&self.keys[1], Part::Mean, i)?,
+            );
         }
         points.value(&self.keys[0], Part::Mean, i)
     }
@@ -265,7 +254,7 @@ impl Reading {
         end: i64,
         banded: bool,
     ) -> (f64, f64) {
-        let main = self.main_key(points);
+        let main = self.main_key();
         let mut highest = points.highest(main, Part::Mean, from, to, end);
         if self.is_pair() {
             highest = larger(
@@ -448,10 +437,10 @@ pub(super) fn format_unit(unit: Unit, value: f64, bits: bool) -> String {
         Unit::NetworkRate => charts::net_rate(value, bits),
         Unit::Celsius => format!("{}°C", value.round()),
         Unit::Megahertz => crate::regional::number!("{:.2} GHz", value / 1000.),
-        Unit::Watts => format!("{} W", charts::watts_tenths(value.max(0.))),
+        Unit::Watts => format!("{} W", watts_tenths(value.max(0.))),
         Unit::Milliwatts => {
             let watts = value / 1000.;
-            let text = charts::watts_tenths(watts.abs());
+            let text = watts_tenths(watts.abs());
             if watts > 0.05 {
                 format!("+{text} W")
             } else if watts < -0.05 {
@@ -630,7 +619,6 @@ pub(super) fn catalogue(
         ("history.part.read", "history.part.write"),
     )
     .process("disk");
-    disk.fallback = Some("disk".into());
     disk.recorded = true;
     out.push(disk);
     let mut disks: Vec<(&str, Option<&str>)> = Vec::new();
@@ -721,7 +709,6 @@ pub(super) fn catalogue(
         ("history.part.receive", "history.part.send"),
     )
     .process("net");
-    network.fallback = Some("network".into());
     network.recorded = true;
     out.push(network);
     let mut nics: Vec<(&str, Option<&str>)> = Vec::new();
@@ -902,6 +889,58 @@ pub(super) fn catalogue(
         }
     }
 
+    let mut npus = channels
+        .iter()
+        .filter_map(|channel| {
+            let (id, "util") = device_of(&channel.key, "npu")? else {
+                return None;
+            };
+            let index = hardware.and_then(|hw| argus_core::history::npu_index(hw, id));
+            Some((channel, id, index))
+        })
+        .collect::<Vec<_>>();
+    npus.sort_by_key(|(_, _, i)| i.unwrap_or(usize::MAX));
+    if has("npu") || hardware.is_some_and(|hw| !hw.npus.is_empty()) {
+        let mut total = Reading::new(
+            "npu",
+            resource("npu"),
+            long("npu"),
+            Group::Npu,
+            p.npu,
+            Unit::Percent,
+            Axis::Percent,
+        )
+        .process("npu");
+        total.recorded = has("npu");
+        out.push(total);
+    }
+    let multi = npus.len() > 1;
+    for (channel, id, index) in npus {
+        let name = index
+            .map(|i| format!("{} {i}", resource("npu")))
+            .unwrap_or_else(|| channel.label.clone().unwrap_or_else(|| resource("npu")));
+        let mut device = name.clone();
+        let mut title = named("history.device.gpuUtil", &name);
+        if let Some(model) = channel.label.as_ref().filter(|m| **m != name) {
+            title = format!("{title} · {model}");
+            device = format!("{name} · {model}");
+        }
+        let mut reading = Reading::new(
+            &channel.key,
+            name.clone(),
+            title,
+            Group::Npu,
+            p.npu,
+            Unit::Percent,
+            Axis::Percent,
+        )
+        .of_device(&device, "gpuUtil")
+        .process("npu");
+        reading.recorded = true;
+        reading.adapter = multi.then(|| format!("npu.{id}"));
+        out.push(reading);
+    }
+
     // Battery.
     let battery_recorded = has("battery");
     let mut battery = Reading::new(
@@ -1025,11 +1064,20 @@ pub(super) fn watch_catalogue(p: &Palette) -> Vec<Reading> {
             Axis::Percent,
         ),
         reading(
+            "npu",
+            column("npu"),
+            long("npu"),
+            Group::Npu,
+            p.npu,
+            Unit::Percent,
+            Axis::Percent,
+        ),
+        reading(
             "gpuMemory",
             column("gpuMem"),
             column("gpuMem"),
             Group::Gpu,
-            p.npu,
+            p.memory,
             Unit::Bytes,
             Axis::Auto,
         ),
@@ -1097,7 +1145,7 @@ pub(super) fn watch_catalogue(p: &Palette) -> Vec<Reading> {
 }
 
 /// The observation's tabs; its other readings are in the chooser.
-pub(super) const WATCH_TABS: [&str; 6] = ["memory", "commit", "cpu", "gpu", "disk", "net"];
+pub(super) const WATCH_TABS: [&str; 7] = ["memory", "commit", "cpu", "gpu", "npu", "disk", "net"];
 
 pub(super) fn tab_ids(readings: &[Reading]) -> Vec<String> {
     let mut ids = vec![
@@ -1115,6 +1163,18 @@ pub(super) fn tab_ids(readings: &[Reading]) -> Vec<String> {
         ids.extend(adapters);
     } else {
         ids.push("gpu".into());
+    }
+    let npus: Vec<_> = readings
+        .iter()
+        .filter(|r| r.id.starts_with("npu.") && r.id.ends_with(".util"))
+        .map(|r| r.id.clone())
+        .collect();
+    if npus.len() > 1 {
+        ids.extend(npus);
+    } else if readings.iter().any(|r| r.id == "npu") {
+        ids.push("npu".into());
+    } else {
+        ids.extend(npus);
     }
     if readings.iter().any(|r| r.id == "battery" && r.recorded) {
         ids.push("battery".into());

@@ -9,17 +9,17 @@ pub(super) fn row_mark(marks: &Value, key: &str) -> (Option<String>, bool) {
         boolean(&marks[key], "pinned"),
     )
 }
-/// The icon a row shows: a WebView's host application's, else its own.
-/// The interface's preference: whether the pointer over the process list
+/// The interface's preference: whether the pointer over a list
 /// holds its order (on unless turned off).
 pub(in crate::frontend) const HOLD_ORDER: &str = "holdOrderOnHover";
 impl Desktop {
-    /// Whether the process list, or the history page's list of the running
-    /// processes, holds its order: the pointer is over it (as `HOLD_ORDER`
-    /// allows), or a menu or dialog is open. Its rows keep their
-    /// places while samples arrive and groups fold or unfold, until neither holds.
+    /// Whether a background rebuild should preserve the current interaction.
+    /// Startup decides which rows to hold when the new values arrive. Keep
+    /// its input mode across the write acknowledgement and intervening polls,
+    /// even when there is no pointer over the list (keyboard or touch).
     pub(in crate::frontend) fn holds_order(&self) -> bool {
-        (self.table_chrome.pointer_in_table && self.hover_holds_order())
+        self.nav.page == Page::Startup
+            || (self.table_chrome.pointer_in_table && self.hover_holds_order())
             || self.overlay.modal.is_some()
             || self.overlay.popup.is_some()
     }
@@ -44,6 +44,10 @@ impl Desktop {
         self.table_chrome.pointer_in_table = false;
         self.release_details(cx);
         self.table_chrome.tips.dismiss(window, cx);
+        if self.nav.page == Page::Startup {
+            self.startup_pointer_left(cx);
+            return;
+        }
         if self.holds_order() {
             return;
         }
@@ -82,17 +86,17 @@ impl Desktop {
     pub(in crate::frontend) fn rebuild_rows_prepared(
         &mut self,
         hold: bool,
-        prepared: Option<Vec<Row>>,
+        prepared: Option<model::ProcessListing>,
         cx: &mut Context<Self>,
     ) {
         let started = Instant::now();
         self.process.rows_deferred = false;
-        let mut rows = if let Some(rows) = prepared {
-            rows
-        } else if self.nav.page == Page::Processes {
-            if let Some(snapshot) = self.snapshot.as_ref() {
+        let mut rows = if self.nav.page == Page::Processes {
+            let listing = if let Some(listing) = prepared {
+                listing
+            } else if let Some(snapshot) = self.snapshot.as_ref() {
                 let users = self.user_groups();
-                model::process_rows(
+                model::process_listing(
                     snapshot,
                     model::ProcessOptions {
                         mode: self.process.view,
@@ -112,8 +116,10 @@ impl Desktop {
                     },
                 )
             } else {
-                Vec::new()
-            }
+                model::ProcessListing::default()
+            };
+            self.process.app_counts = listing.app_counts;
+            listing.rows
         } else {
             let page = self.nav.page;
             let spec = self.list_spec(page);
@@ -164,7 +170,15 @@ impl Desktop {
             let fresh: Vec<String> = rows.iter().map(|r| r.key.clone()).collect();
             rows = Row::keep_places(&self.process.rows, rows);
             self.table_chrome.held_order = !rows.iter().map(|r| &r.key).eq(fresh.iter());
+        } else if hold
+            && self.nav.page == Page::Startup
+            && self.process.sorts.startup.0 == StartupSort::Enabled
+        {
+            self.startup_rows(&mut rows, cx);
         } else {
+            if self.nav.page == Page::Startup {
+                self.table_chrome.startup_order.reset();
+            }
             self.table_chrome.held_order = false;
         }
         let rows = Arc::new(rows);

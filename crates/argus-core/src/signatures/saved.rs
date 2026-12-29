@@ -216,3 +216,24 @@ mod tests {
         std::fs::remove_dir_all(dir).unwrap();
     }
 }
+
+#[cfg(test)]
+mod fuzz {
+    use super::*;
+    use argus_fuzz::Fuzz;
+
+    #[test]
+    fn fuzz_saved_signatures() {
+        const NOW: i64 = 1_800_000_000_000;
+        let text = serde_json::json!({"version": VERSION, "files": [
+            {"path": "C:\\Contoso\\app.exe", "size": 1, "modified": 2, "state": "trusted", "signer": "Contoso", "checked": NOW - 5},
+        ]});
+        Fuzz::new("core-saved-signatures", [text.to_string()])
+            .json()
+            .run(|bytes| {
+                for entry in parse(bytes, NOW) {
+                    std::hint::black_box(entry.signature());
+                }
+            });
+    }
+}

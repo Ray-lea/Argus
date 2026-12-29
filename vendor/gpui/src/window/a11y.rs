@@ -103,6 +103,8 @@
 use crate::*;
 
 pub(crate) mod debug;
+#[path = "a11y/argus_table.rs"]
+mod argus_table;
 
 use crate::{App, Bounds, FocusId, Pixels, SharedString, Window};
 use accesskit::{Action, NodeId, TreeUpdate};

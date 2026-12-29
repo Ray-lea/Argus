@@ -215,9 +215,10 @@
     },
     "outdated": "A versão do serviço ({service}) não corresponde ao Argus {app}. Clique em “Atualizar serviço”.",
     "incompatible": "Clique em “Atualizar serviço” para instalar a versão compatível com o Argus e conectar-se.",
+    "devClientMismatch": "O serviço de desenvolvimento não conseguiu verificar esta compilação. Se a cada compilação for solicitada uma atualização, reinicie o start.bat e atualize o serviço uma vez na nova janela.",
     "install": {
       "title": "Ativar o serviço privilegiado?",
-      "body": "O serviço em segundo plano inicia com o Windows e permite que a conta atual do Windows, sem pedir permissão novamente, possa:\n· encerrar, suspender ou retomar processos de qualquer usuário (exceto processos críticos do sistema) e alterar sua prioridade, núcleos da CPU e modo de eficiência;\n· iniciar, parar e excluir qualquer serviço do Windows e alterar seu tipo de inicialização, incluindo serviços de software de segurança e do Windows Update;\n· encerrar qualquer conexão IPv4 TCP e consultar arquivos em uso, tráfego de rede e leituras e gravações em disco de todos os processos;\n· consultar, somente para leitura, dados SMART dos discos e dos sensores do kernel.\n\nOutros programas nesta conta também podem chamar o serviço, concedendo parte dos direitos de administrador; instale apenas em uma conta pessoal. A instalação exige permissão de administrador e pode ser desinstalada a qualquer momento em Configurações.",
+      "body": "O serviço inicia com o Windows e permite que o Argus, sem nova confirmação, possa:\n· encerrar, suspender ou retomar processos de qualquer usuário (exceto processos críticos do sistema) e alterar sua prioridade, núcleos da CPU e modo de eficiência;\n· iniciar, parar e excluir qualquer serviço do Windows e alterar seu tipo de inicialização, incluindo serviços de software de segurança e do Windows Update;\n· encerrar qualquer conexão IPv4 TCP e consultar nomes de usuário, arquivos em uso, tráfego de rede e leituras e gravações em disco de todos os processos;\n· consultar, somente para leitura, dados SMART dos discos e dos sensores do kernel.\n\nSomente cópias verificadas do Argus nesta conta podem usar o serviço. Instale-o apenas em uma conta pessoal. A instalação requer permissão de administrador. Você pode desinstalá-lo em Configurações.",
       "portableWarning": "Você está usando a versão portátil, que não tem entrada de desinstalação no Windows. A instalação registra um serviço de início automático em Program Files\\Argus Privileged; desinstale o serviço ou use “Limpar componentes do sistema” nas configurações antes de excluir este arquivo. O instalador é recomendado para uso diário.",
       "action": "Instalar e ativar"
     },
@@ -233,6 +234,7 @@
     },
     "start": "Iniciar serviço",
     "update": "Atualizar serviço",
+    "manualUpdate": "Atualizar manualmente",
     "ready": "O serviço privilegiado está pronto.",
     "uninstalled": "O serviço privilegiado foi desinstalado.",
     "broken": {
@@ -245,7 +247,7 @@
     "deletePending": "O serviço foi desinstalado. O Windows concluirá a remoção assim que programas que exibem o serviço, como o console Serviços, forem fechados; atualize o status para verificar. Reiniciar o Windows também conclui a remoção.",
     "repair": {
       "title": "Reparar o serviço privilegiado?",
-      "body": "O registro de autorização está ausente e não é possível confirmar a conta autorizada originalmente. O reparo reinstala os arquivos do serviço e o autoriza para a conta atual do Windows (outros programas nesta conta também podem chamá-lo; prossiga apenas em uma conta pessoal). Se o Gerenciador de Tarefas estiver substituído, ele será restaurado primeiro. Requer permissão de administrador.",
+      "body": "O registro de autorização está ausente e não é possível confirmar a conta autorizada originalmente. O reparo reinstala os arquivos do serviço e o autoriza para a conta atual do Windows (apenas para cópias verificadas do Argus). Se o Gerenciador de Tarefas estiver substituído, ele será restaurado primeiro. Requer permissão de administrador.",
       "confirm": "Reparar e ativar",
       "action": "Reparar serviço"
     }
@@ -383,6 +385,8 @@
         "nicsDesc": "Taxas de recebimento e envio",
         "gpus": "Cada GPU",
         "gpusDesc": "Utilização, memória dedicada da GPU, consumo de energia",
+        "npus": "NPU",
+        "npusDesc": "Uso da NPU por dispositivo e processo",
         "batteryDetail": "Detalhes da bateria",
         "batteryDetailDesc": "Tensão e temperatura",
         "processDisk": "Processos: disco",
@@ -586,8 +590,10 @@
     "route": {
       "label": "Fonte de download",
       "desc": "Os proxies do GitHub são mantidos por terceiros e podem ver o endereço IP deste computador e os arquivos baixados. Os instaladores precisam passar pela verificação de assinatura e versão.",
+      "mirrorOnly": "Baixa atualizações somente do espelho oficial do Argus. Se ele estiver indisponível, tente mais tarde ou mude a fonte.",
       "auto": "Automática (GitHub, espelho oficial e proxies)",
       "direct": "Somente GitHub",
+      "official": "Somente o espelho oficial",
       "proxy": "Somente Proxy do GitHub"
     },
     "proxy": {
@@ -601,10 +607,6 @@
       "desc": "Prefixo adicionado antes dos endereços do GitHub. Deve usar https, por exemplo https://example.com/.",
       "label": "URL do proxy personalizado",
       "save": "Salvar"
-    },
-    "star": {
-      "title": "Lembrete de estrela",
-      "desc": "Exibe uma vez por dia, no canto inferior direito da janela, um cartão convidando a dar uma estrela ao Argus no GitHub."
     },
     "notify": {
       "title": "Notificar quando houver uma nova versão",
@@ -927,11 +929,32 @@
     "clear": "Limpar amostras",
     "kept": "Amostras brutas no relatório: {groups}. Quadros por amostra: {frames}.",
     "retryFailed": "A coleta falhou. Os dados brutos anteriores foram mantidos no relatório.",
-    "recopy": "O relatório mudou. Confira e copie novamente."
+    "recopy": "O relatório mudou. Confira e copie novamente.",
+    "feedback": "Relatar leituras incorretas",
+    "metric": "Leitura",
+    "life": "Vida útil restante",
+    "notProvided": "Não fornecido pelo dispositivo",
+    "primary": "Problema principal",
+    "copyOpen": "Copiar e abrir formulário",
+    "paste": "Revise o relatório e cole-o em “Hardware support report” no GitHub. Recorte as capturas para mostrar apenas as leituras e oculte os números de série.",
+    "diskCompare": "Compare a vida útil restante e os totais de leitura e gravação no mesmo instante. Informe as unidades.",
+    "ec": "Um controlador integrado gerencia as ventoinhas. Informe o modelo do computador, a ferramenta do fabricante e as rotações.",
+    "x99": "O módulo atual não acessa os registradores de temporização do X99. Repetir a coleta não fornece novos dados.",
+    "firmwareMismatch": "Este firmware do controlador de ventoinhas ainda não é compatível.",
+    "noInputs": "Nenhuma entrada de ventoinha ativada foi detectada.",
+    "readFailed": "Falha na leitura. Tente novamente mais tarde.",
+    "sizeUnknown": "Tamanho da tabela desconhecido. Envie o relatório sem a tabela bruta. Não é preciso repetir a coleta.",
+    "quality": "Grupos {groups} · amostras {frames} · válidas para comparar potência {usable}",
+    "pasteReading": "Cole o relatório em “Incorrect value” no GitHub e inclua o valor de referência e os logs de diagnóstico. Recorte as capturas e oculte os números de série.",
+    "busBusy": "O barramento de hardware está ocupado. Pause as outras ferramentas de monitoramento e colete outra amostra em 10 segundos."
   },
   "plugins": {
     "title": "Plug-ins de idioma",
     "desc": "Traduções da interface feitas por terceiros e não revisadas pelo Argus. Um plug-in só substitui textos e não pode executar nada. Avisos importantes, como os que concedem acesso ou excluem algo, sempre mostram o texto do próprio Argus.",
+    "browse": "Explorar plug-ins da comunidade",
+    "browseHint": "Encontre e compartilhe plug-ins de idioma na categoria Language Plugins do GitHub.",
+    "guide": "Guia de plug-ins de idioma",
+    "guideHint": "Acesse o site do Argus para saber como encontrar, adicionar e compartilhar plug-ins de idioma.",
     "add": "Adicionar…",
     "template": "Exportar modelo…",
     "follow": "Prévia ao vivo…",

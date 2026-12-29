@@ -91,6 +91,9 @@ struct State {
     /// What the file was last written to say; `None` while this session has
     /// not written it.
     written: Option<Pending>,
+    /// The application is exiting in order and the marker is gone: a read
+    /// that starts before the process ends no longer writes it.
+    finished: bool,
 }
 impl State {
     fn pending(&self) -> Pending {
@@ -164,7 +167,9 @@ impl ReadMarker {
     /// marker goes. A read in flight is given a moment to return; one that
     /// has not by then keeps the marker (an exit does not end the request).
     /// So does a marker of the last session, as long as nothing has shown
-    /// since that reading is safe.
+    /// since that reading is safe. Once the marker is gone it stays away: the
+    /// interface still runs while the rest of the application closes, and a
+    /// read it starts then ends no less in order.
     pub fn finish(&self) {
         self.finish_within(EXIT_WAIT);
     }
@@ -193,6 +198,7 @@ impl ReadMarker {
         if state.written.is_some() {
             self.clear(&mut state);
         }
+        state.finished = true;
     }
 
     fn lock(&self) -> MutexGuard<'_, State> {
@@ -253,6 +259,9 @@ impl ReadMarker {
     /// Writes the file where it does not say what the state does. Before a
     /// read this is what puts the marker on disk.
     fn sync(&self, state: &mut State) {
+        if state.finished {
+            return;
+        }
         let pending = state.pending();
         if pending.is_empty() || state.written.as_ref() == Some(&pending) {
             return;
@@ -504,6 +513,26 @@ mod tests {
             })
         );
         assert!(next.held());
+    }
+
+    #[test]
+    fn a_read_that_starts_after_a_normal_exit_began_leaves_no_marker() {
+        let scratch = Scratch::new("late");
+        let (marker, _) = scratch.session();
+        marker.finish();
+        assert_eq!(marker.read(0, || scratch.stored()), None);
+        assert!(!scratch.file().exists());
+
+        // One that has not returned when the process ends, after others did.
+        let (marker, _) = scratch.session();
+        marker.read(0, || ());
+        marker.finish();
+        marker.begin(1);
+        assert_eq!(marker.settle(Instant::now()), None);
+        // A second way out of the application passes here again.
+        marker.finish_within(Duration::ZERO);
+        assert!(!scratch.file().exists());
+        assert_eq!(scratch.session().1, None);
     }
 
     #[test]

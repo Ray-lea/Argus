@@ -167,7 +167,7 @@ pub fn clear(dir: &Path) -> io::Result<()> {
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
         Err(e) => return Err(e),
     };
-    let _lease = maintenance::directory_lease(dir)?;
+    let _lease = publication::directory_lease(dir)?;
     for entry in entries {
         let entry = entry?;
         if owned_day(&entry.file_name()).is_some() {

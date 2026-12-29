@@ -1,12 +1,23 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFile } from "node:fs/promises";
-import { choiceKeys, languages, localized, languageOfPath, notesLanguage, offeredLanguage, offerMark, offerMarkKey, offers, preferredLanguage } from "../../website/src/lib/languages.ts";
+import { choiceKeys, languages, languageEntry, localized, languageOfPath, notesLanguage, offeredLanguage, offerMark, offerMarkKey, offers, preferredLanguage } from "../../website/src/lib/languages.ts";
 import { translateValue } from "../../website/src/lib/translate.ts";
-import { renderPrivacy } from "../../website/scripts/content.mjs";
+import { releaseNotes, renderPrivacy } from "../../website/scripts/content.mjs";
+import { isHighlight, releaseKinds } from "../../website/src/lib/release-kinds.ts";
 import { labelTables, translateHtml } from "../../website/scripts/translate-html.mjs";
 import { prepareReplicaCatalogs } from "../../website/scripts/locales.mjs";
 import { textErrors } from "../lib/locale-validation.mjs";
+
+test("the website recognises and counts device support across all changelog languages", async () => {
+  const { languages, sections } = JSON.parse(await readFile(new URL("../../resources/changelog.json", import.meta.url), "utf8"));
+  for (const { locale } of languages) {
+    const body = releaseKinds.map((kind) => `### ${sections[kind][locale][0]}\n\n- Item\n`).join("\n");
+    const [note] = releaseNotes(`## [1.0.0] - 2026-01-10\n\n${body}`, "v1.0.0");
+    assert.deepEqual(note.groups.map((g) => g.kind), releaseKinds, locale);
+    assert.deepEqual(note.groups.filter(isHighlight).map((g) => g.kind), ["feature", "device", "fix", "performance"], locale);
+  }
+});
 
 test("website routes round-trip and missing release notes fall back to a source language", () => {
   for (const { id, name } of languages) {
@@ -52,6 +63,76 @@ test("the mark made before the first frame names the language the page will offe
           new Function("localStorage", "navigator", "document", offerMark(page))(localStorage, { languages: tags }, { documentElement: { dataset } });
           assert.equal(dataset[offerMarkKey] ?? null, offeredLanguage(page, chosen, dismissed, tags), JSON.stringify({ page, chosen, dismissed, tags }));
         }
+});
+// Execute the same two head scripts as the unprefixed root layout.
+function arrive(storage, { path = "/", tags = ["ja-JP"], type = "navigate", referrer = "", prerendering = false } = {}) {
+  const href = new URL(path, "https://argustask.com");
+  const redirects = [];
+  const root = { dataset: {}, hidden: false };
+  const window = {};
+  window.top = window;
+  const boot = new Function("localStorage", "navigator", "document", "window", "performance", "location",
+    offerMark("zh") + ";" + languageEntry);
+  boot(storage, { languages: tags }, { documentElement: root, referrer, prerendering }, window,
+    { getEntriesByType: () => [{ type }] }, {
+      origin: href.origin, pathname: href.pathname, search: href.search, hash: href.hash,
+      replace: value => redirects.push(value),
+    });
+  assert.equal(root.hidden, redirects.length === 1);
+  assert(redirects.length <= 1);
+  return redirects[0] ?? null;
+}
+function preferences() {
+  const data = new Map();
+  return { getItem: key => data.get(key) ?? null, setItem: (key, value) => data.set(key, value) };
+}
+test("browser matching runs once and preserves the route, search and hash", () => {
+  for (const { id, tag } of languages) {
+    for (const path of ["/", "/download/", "/changelog/", "/privacy/", "/security/"]) {
+      const storage = preferences();
+      const address = path + "?from=link&v=a%20b#faq";
+      assert.equal(arrive(storage, { path: address, tags: ["it", tag] }), id === "zh" ? null : localized(id, address));
+      assert.equal(storage.getItem(choiceKeys.chosen), null);
+      assert.equal(storage.getItem(choiceKeys.detected), "1");
+      assert.equal(arrive(storage, { tags: ["de-DE"] }), null);
+    }
+  }
+  assert.equal(arrive(preferences(), { tags: ["zh-HK"] }), "/zh-TW/");
+});
+test("manual choices win, including Chinese on the bare home page", () => {
+  for (const alreadyMatched of [false, true]) {
+    const storage = preferences();
+    if (alreadyMatched) assert.equal(arrive(storage), "/ja/");
+    storage.setItem(choiceKeys.chosen, "zh");
+    assert.equal(arrive(storage), null);
+    assert.equal(arrive(storage, { path: "/download/" }), null);
+    storage.setItem(choiceKeys.chosen, "fr");
+    assert.equal(arrive(storage, { path: "/?a=1#demo" }), "/fr/?a=1#demo");
+    assert.equal(arrive(storage, { path: "/download/" }), null);
+    assert.equal(arrive(storage, { referrer: "https://argustask.com/en/" }), null);
+    assert.equal(arrive(storage, { type: "back_forward" }), null);
+    assert.equal(storage.getItem(choiceKeys.chosen), "fr");
+  }
+  const declined = preferences();
+  declined.setItem(choiceKeys.dismissed, "ja");
+  assert.equal(arrive(declined), null);
+});
+test("explicit links, internal navigation, reloads and unusable storage never trigger detection", () => {
+  const storage = preferences();
+  for (const options of [
+    { path: "/de/" }, { path: "/en/download/" }, { path: "/docs/" }, { path: "/docs/dev/" },
+    { path: "/missing/" }, { path: "/index.md" }, { tags: [] },
+    { type: "reload" }, { type: "back_forward" }, { prerendering: true },
+    { referrer: "https://argustask.com/download/" },
+  ]) {
+    assert.equal(arrive(storage, options), null);
+    assert.equal(storage.getItem(choiceKeys.detected), null);
+  }
+  assert.equal(arrive(storage, { referrer: "https://github.com/Ray-lea/Argus" }), "/ja/");
+  const denied = () => { throw Error("storage disabled"); };
+  assert.equal(arrive({ getItem: denied, setItem: denied }), null);
+  assert.equal(arrive({ ...preferences(), setItem: denied }), null);
+  assert.equal(arrive({ ...preferences(), setItem() {} }), null);
 });
 test("page copy translates nested values and formatter results without changing links", () => {
   const source = { label: "Ready", rows: ["Ready", "/en/download/"], show: value => `Count: ${value}` };

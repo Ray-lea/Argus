@@ -115,7 +115,7 @@ impl Desktop {
             .when(adding, |button| {
                 button
                     .border_color(p.accent)
-                    .bg(p.accent.opacity(widgets::SELECTED_TINT))
+                    .bg(p.accent.opacity(theme::SELECTED_TINT))
             })
             .on_click(cx.listener(|this, _, window, cx| this.add_program(window, cx)))
             .children(self.rules_anchor("add"));
@@ -223,9 +223,7 @@ impl Desktop {
             .text_size(theme::font(13.))
             .line_height(theme::line_height())
             .text_color(p.ink)
-            .when(shown, |row| {
-                row.bg(p.accent.opacity(widgets::SELECTED_TINT))
-            })
+            .when(shown, |row| row.bg(p.accent.opacity(theme::SELECTED_TINT)))
             .when(!shown, |row| row.hover(move |s| s.bg(p.hover)))
             .active(move |s| s.bg(p.press))
             .accessibility_label(format!("{}, {brief}", rule.name))

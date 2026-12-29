@@ -8,7 +8,7 @@
       {"pid":2002,"ppid":2001,"createTime":201,"name":"Browser.exe","description":"Contoso Browser","path":"C:/Program Files/Contoso/Browser.exe","cpu":1,"workingSet":62914560,"privateWs":52428800},
       {"pid":2003,"ppid":2001,"createTime":202,"name":"Browser.exe","description":"Contoso Browser","path":"C:/Program Files/Contoso/Browser.exe","cpu":0.5,"workingSet":31457280,"privateWs":20971520},
       {"pid":3001,"createTime":300,"name":"Daemon.exe","description":"Background Daemon","path":"C:/Program Files/Contoso/Daemon.exe","cpu":2,"workingSet":20971520,"privateWs":10485760},
-      {"pid":4001,"createTime":400,"name":"Settings.exe","description":"Settings","path":"C:/Program Files/WindowsApps/Contoso.Settings/Settings.exe","cpu":0,"workingSet":31457280,"privateWs":15728640,"frozen":true,"listedApp":true},
+      {"pid":4001,"createTime":400,"name":"Settings.exe","description":"Settings","path":"C:/Program Files/WindowsApps/Contoso.Settings/Settings.exe","cpu":0,"workingSet":31457280,"privateWs":15728640,"frozen":true,"listedApp":true,"appWindow":true},
       {"pid":5001,"createTime":500,"name":"svchost.exe","description":"Service Host","path":"C:/Windows/System32/svchost.exe","cpu":1.5,"workingSet":15728640,"privateWs":8388608,"windowsCore":true}
     ],"/windows":[
       {"pid":2001,"handle":197654,"title":"Contoso 产品文档 - Contoso Browser"},
@@ -17,8 +17,9 @@
     ]}},"pointerOutside":true},"wait":500,"inspect":"layout","label":"cpu-sort","expect":{"processTree.titles":["Files","Contoso Browser","Background Daemon","Service Host","Settings"]}},
     {"note":"Unfolded, only the process that owns the window carries the mark; the window row has none, and no type."},
     {"control":{"foldRow":1},"wait":300,"inspect":"layout","label":"browser-open","expect":{"processTree.titles.2":"Contoso 产品文档 - Contoso Browser","processTree.titles.3":"Browser.exe"},"capture":"apps-cpu-dark"},
-    {"crop":{"from":"apps-cpu-dark","name":"mark-window-dark","region":[46,350,32,32],"scale":8}},
-    {"crop":{"from":"apps-cpu-dark","name":"mark-suspended-dark","region":[46,646,32,32],"scale":8}},
+    {"note":"Crops are cut in pixels of the picture: these two hold the marks at a display scale of 100 % as of 125 %."},
+    {"crop":{"from":"apps-cpu-dark","name":"mark-window-dark","region":[34,276,48,144],"scale":4}},
+    {"crop":{"from":"apps-cpu-dark","name":"mark-suspended-dark","region":[34,513,48,166],"scale":4}},
     {"note":"The mark's hint counts the app's taskbar windows."},
     {"control":{"pointer":{"at":[49,292],"event":"hover"}},"wait":900,"capture":"mark-hint-dark"},
     {"note":"By type, ascending: apps, then background processes, then Windows processes."},

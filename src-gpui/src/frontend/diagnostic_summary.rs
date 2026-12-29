@@ -234,6 +234,9 @@ fn summary(held: &Held, snapshot: Option<&argus_core::Snapshot>, view: &ViewStat
             string_opt(gpu.info.driver_version.as_deref()),
         );
     }
+    for npu in hardware.map_or(&[][..], |h| &h.npus).iter().take(32) {
+        row("common.resource.npu", string_opt(Some(&npu.name)));
+    }
     for disk in hardware.map_or(&[][..], |h| &h.disks).iter().take(32) {
         // Disk model, bus and storage driver are useful for compatibility
         // reports: the driver decides what the disk is asked. Omit serials,

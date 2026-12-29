@@ -458,37 +458,27 @@ fn classify_scope(triggers: TriggerSummary, principal: PrincipalSummary) -> (&'s
 }
 
 fn read_first_exec_action(definition: &ITaskDefinition) -> Option<(String, Option<String>)> {
+    exec_actions(definition)?.find_map(|[path, args, dir]| resolve_exec_command(&path, &args, &dir))
+}
+
+/// The programs a task runs, each as its path, arguments and working directory.
+fn exec_actions(definition: &ITaskDefinition) -> Option<impl Iterator<Item = [String; 3]>> {
     let actions: IActionCollection = unsafe { definition.Actions() }.ok()?;
     let mut count = 0i32;
     unsafe { actions.Count(&mut count) }.ok()?;
-    for index in 1..=count {
-        let Ok(action) = (unsafe { actions.get_Item(index) }) else {
-            continue;
-        };
+    Some((1..=count).filter_map(move |index| {
+        let action = unsafe { actions.get_Item(index) }.ok()?;
         let mut kind = TASK_ACTION_TYPE::default();
         if unsafe { action.Type(&mut kind) }.is_err() || kind != TASK_ACTION_EXEC {
-            continue;
+            return None;
         }
-        let Ok(exec) = action.cast::<IExecAction>() else {
-            continue;
-        };
-        let mut raw_path = BSTR::new();
-        let mut raw_args = BSTR::new();
-        let mut raw_dir = BSTR::new();
-        if unsafe { exec.Path(&mut raw_path) }.is_err() {
-            continue;
-        }
-        let _ = unsafe { exec.Arguments(&mut raw_args) };
-        let _ = unsafe { exec.WorkingDirectory(&mut raw_dir) };
-        if let Some(resolved) = resolve_exec_command(
-            &raw_path.display().to_string(),
-            &raw_args.display().to_string(),
-            &raw_dir.display().to_string(),
-        ) {
-            return Some(resolved);
-        }
-    }
-    None
+        let exec = action.cast::<IExecAction>().ok()?;
+        let mut text = [const { BSTR::new() }; 3];
+        unsafe { exec.Path(&mut text[0]) }.ok()?;
+        let _ = unsafe { exec.Arguments(&mut text[1]) };
+        let _ = unsafe { exec.WorkingDirectory(&mut text[2]) };
+        Some(text.map(|text| text.display().to_string()))
+    }))
 }
 
 fn resolve_exec_command(
@@ -1214,5 +1204,64 @@ mod tests {
         // past, so it never runs even if the test is killed before cleanup;
         // only the trigger's own Enabled decides whether it is listed.
         assert!(!found.enabled);
+    }
+}
+
+#[cfg(test)]
+mod fuzz {
+    use super::*;
+
+    /// The definition of a task, which any program may register for its user:
+    /// read by Task Scheduler's own parser, never registered.
+    #[test]
+    fn fuzz_task_definitions() {
+        let xml = r#"<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.4" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <Triggers>
+    <LogonTrigger><Enabled>true</Enabled><Delay>PT5M</Delay></LogonTrigger>
+    <BootTrigger/>
+    <TimeTrigger><StartBoundary>2026-12-04T14:32:05</StartBoundary><Repetition><Interval>PT1H</Interval></Repetition></TimeTrigger>
+    <CalendarTrigger><StartBoundary>2026-12-04T14:32:05</StartBoundary><ScheduleByWeek><WeeksInterval>1</WeeksInterval><DaysOfWeek><Monday/></DaysOfWeek></ScheduleByWeek></CalendarTrigger>
+  </Triggers>
+  <Principals><Principal id="Author"><LogonType>InteractiveToken</LogonType><RunLevel>HighestAvailable</RunLevel></Principal></Principals>
+  <Settings><Enabled>true</Enabled><Hidden>true</Hidden></Settings>
+  <Actions Context="Author">
+    <Exec><Command>"C:\Program Files\Contoso\agent.exe"</Command><Arguments>--name "a &amp; b" %TEMP%</Arguments><WorkingDirectory>C:\Contoso</WorkingDirectory></Exec>
+    <ComHandler><ClassId>{00000000-0000-0000-0000-000000000000}</ClassId></ComHandler>
+  </Actions>
+</Task>"#;
+        let (_apartment, service) = connect().unwrap();
+        let read = |xml: &str| {
+            let definition = unsafe { service.NewTask(0) }.ok()?;
+            unsafe { definition.SetXmlText(&BSTR::from(xml)) }.ok()?;
+            let triggers = read_triggers(&definition, None)?;
+            // Their paths are not looked for: some would be on a network.
+            Some((
+                triggers.kinds(),
+                exec_actions(&definition)?.collect::<Vec<_>>(),
+            ))
+        };
+        let (kinds, actions) = read(xml).expect("the seed is a task");
+        assert_eq!(kinds, ["boot", "logon", "time", "weekly"]);
+        assert_eq!(actions.len(), 1);
+        argus_fuzz::Fuzz::new("core-task-definitions", [xml])
+            .words(&[
+                "<Exec>",
+                "</Exec>",
+                "<Command>",
+                "</Command>",
+                "<Triggers/>",
+                "<Actions/>",
+                "<LogonTrigger/>",
+                "<BootTrigger/>",
+                "&amp;",
+                "&#0;",
+                "&#x10FFFF;",
+                "<![CDATA[",
+                "]]>",
+            ])
+            .run(|input| {
+                std::hint::black_box(read(&String::from_utf8_lossy(input)));
+            });
     }
 }

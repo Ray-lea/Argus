@@ -10,7 +10,7 @@ function run(program, args) {
   if (result.status !== 0) process.exit(result.status ?? 1);
 }
 run(process.execPath, ["scripts/build.mjs"]);
-run("cargo", ["build", "--locked", "--release", "-p", "argus-window-probe", "--features", "capture"]);
+run(process.execPath, ["scripts/build.mjs", "--probe"]);
 const batch = Date.now();
 const captures = [];
 for (const language of ["zh-CN", "en-US"]) {

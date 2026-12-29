@@ -6,12 +6,13 @@ use super::{
         WatchError,
         v2::{
             SEG_POINTS, WAL_SLOT_BYTES, WAL_SLOTS, WatchEntryRing, WatchSegment, decode_wal_slot,
+            empty_entry,
         },
     },
     ACK_BLOCK_BYTES, ACK_SLOT_BYTES, CAPACITY, EXPIRY_COMPACT_GRACE_MS, Entry, MAGIC, MAX_BYTES,
     MAX_META_LEN, Metadata, RETENTION_MS, SEG_HEADER_BYTES, Store, WAL_BYTES, align_up_64,
     arena::{SegDiskLoc, SegSlot, segment_front_trim, try_parse_valid_wseg},
-    decode_ack_slot, empty_store_entry, encode_ack_slot, validate_meta,
+    decode_ack_slot, encode_ack_slot, validate_meta,
     wal_sync::{PendingArenaReclaim, WalSlotState, WalSyncController},
     write_zeros,
 };
@@ -681,7 +682,7 @@ impl Store {
         &mut self,
         chunk: &[(u8, Entry)],
     ) -> Result<(SegSlot, Arc<WatchSegment>), WatchError> {
-        let mut batch = [empty_store_entry(); SEG_POINTS];
+        let mut batch = [empty_entry(); SEG_POINTS];
         for (dst, &(_, entry)) in batch.iter_mut().zip(chunk) {
             *dst = entry;
         }

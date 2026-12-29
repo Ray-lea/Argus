@@ -1,6 +1,6 @@
 //! Argus patch: wheel deltas in pages, from a wheel set to scroll one screen
 //! at a time (Windows' `WHEEL_PAGESCROLL`).
-use super::ScrollDelta;
+use super::{ScrollDelta, ScrollEvent, ScrollSource};
 use crate::{Pixels, Point, Size, point, px};
 
 /// The share of a scroller's visible extent that a page of wheel scrolling
@@ -11,13 +11,33 @@ const PAGE_FRACTION: f32 = 0.875;
 /// The lines a page counts as where the extent is unknown: the default notch.
 const LINES_WITHOUT_EXTENT: f32 = 3.;
 
-impl ScrollDelta {
+impl ScrollEvent {
+    /// Keep the upstream two-variant ScrollDelta API. Listeners that only
+    /// understand pixels and lines see the usual three lines per notch.
+    pub fn page_wheel(pages: Point<f32>) -> Self {
+        Self {
+            source: ScrollSource::PageWheel,
+            delta: ScrollDelta::Lines(pages * LINES_WITHOUT_EXTENT),
+            ..Self::default()
+        }
+    }
+
+    /// Page-aware scrollers use their own viewport for the actual distance.
+    pub fn page_delta(&self) -> Option<Point<f32>> {
+        match (self.source, self.delta) {
+            (ScrollSource::PageWheel, ScrollDelta::Lines(lines)) => {
+                Some(lines / LINES_WITHOUT_EXTENT)
+            }
+            _ => None,
+        }
+    }
+
     /// Argus patch: converts this delta into pixels for a scroller whose
     /// visible area is `page` large. A page moves 87.5% of that extent along
     /// its axis, as in Chromium, cut to whole device pixels at `scale_factor`:
     /// a glide lands on them (`smooth_scroll`), so a step between them would
     /// leave a pixel to go after paging down and back up as far. Lines and
-    /// pixels convert as in [`Self::pixel_delta`]. A caller that turns an
+    /// pixels convert as in [`ScrollDelta::pixel_delta`]. A caller that turns an
     /// upright wheel into sideways scrolling passes its width as the height too.
     pub fn pixel_delta_in(
         &self,
@@ -25,36 +45,24 @@ impl ScrollDelta {
         page: Size<Pixels>,
         scale_factor: f32,
     ) -> Point<Pixels> {
-        match self {
-            ScrollDelta::Pages(pages) => {
-                let step = |extent: Pixels| {
-                    let device = (f32::from(extent) * scale_factor * PAGE_FRACTION).floor();
-                    device / scale_factor
-                };
-                point(
-                    px(step(page.width) * pages.x),
-                    px(step(page.height) * pages.y),
-                )
-            }
-            _ => self.pixel_delta(line_height),
-        }
+        let Some(pages) = self.page_delta() else {
+            return self.delta.pixel_delta(line_height);
+        };
+        Self::page_pixels(pages, page, scale_factor)
     }
-}
 
-/// Pages in pixels for code that does not know the extent of what it moves
-/// ([`ScrollDelta::pixel_delta`]): a page counts as the default notch, so a
-/// zoom, or a scroller that knows nothing of pages, moves as far as for an
-/// ordinary wheel instead of not at all or to its end.
-pub(super) fn without_extent(pages: Point<f32>, line_height: Pixels) -> Point<Pixels> {
-    point(
-        line_height * (pages.x * LINES_WITHOUT_EXTENT),
-        line_height * (pages.y * LINES_WITHOUT_EXTENT),
-    )
-}
-
-/// [`ScrollDelta::coalesce`] of two page deltas: as for lines, an axis adds
-/// up while the signs agree, and the later delta wins when they differ.
-pub(super) fn coalesce(a: Point<f32>, b: Point<f32>) -> Point<f32> {
-    let axis = |a: f32, b: f32| if a.signum() == b.signum() { a + b } else { b };
-    point(axis(a.x, b.x), axis(a.y, b.y))
+    pub(crate) fn page_pixels(
+        pages: Point<f32>,
+        page: Size<Pixels>,
+        scale_factor: f32,
+    ) -> Point<Pixels> {
+        let step = |extent: Pixels| {
+            let device = (f32::from(extent) * scale_factor * PAGE_FRACTION).floor();
+            device / scale_factor
+        };
+        point(
+            px(step(page.width) * pages.x),
+            px(step(page.height) * pages.y),
+        )
+    }
 }

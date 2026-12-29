@@ -26,6 +26,14 @@ Visible composited windows keep their previous device's composition target and l
 
 Software rendering devices also use chart compositing layers; see [Compositing under software rendering](charts.md#compositing-under-software-rendering). Startup diagnostic logs record `hardware_acceleration` and `graphics_adapter`, and adapter entries include `software`.
 
+## Partial redraws and image clarity
+
+Partial redraws reuse unchanged pixels in swap chain buffers. A filter that writes to the buffer during presentation can repeatedly process the same static text and icons. They gradually blur until that region is redrawn.
+
+Before the first full-frame submission, the hardware renderer copies the top-left 160 × 64 pixels. It samples the same buffer when it returns and compares both RGB samples without blocking subsequent draws. It then releases the samples. A device replacement restarts the check.
+
+If the pixels changed, the renderer redraws the entire frame and switches to a DirectComposition bitmap on the same GPU for subsequent submissions. For an HWND swap chain or if bitmap submission fails, it restores the entire buffer from clean rendered content after every flip. The `Back buffer changed during presentation` diagnostic entry records whether the renderer used the bitmap.
+
 ## Fallback to another device on window creation failure
 
 If the renderer fails to initialize on the current device when creating a window, the window opens on another device instead of exiting the app. On hybrid-GPU laptops whose display is wired to the integrated GPU, the system may still list a render-only discrete GPU first, and certain drivers have removed the device immediately after creation (`DXGI_ERROR_DEVICE_REMOVED`). On device removal, Argus recreates the device on the same GPU model and retries once. If it still fails, that adapter is excluded for the rest of the run and Argus tries the next GPU in system order and then WARP.
@@ -40,7 +48,7 @@ Controls are separated by scope:
 
 - **Title bar**: holds only the brand mark, current page search box, and window caption buttons.
 - **Page bar**: holds page controls, the **Find window’s process** button, and the **More actions** menu.
-- **Status bar**: places pause and refresh rate next to the refresh status display, and shows update notices via the version badge. When labeled indicators and the refresh status no longer fit on one row, the status bar keeps only their icons while tightening padding and spacing; fit is computed from text widths and does not depend on the previous frame's layout.
+- The **status bar** shows update notices on the version badge. Refresh controls offer pause and interval selection. Measured text widths reserve room for uptime and unresponsive warnings. Other readings appear only when each fits in full. When space runs short, refresh controls and permission badges collapse to icons and spacing shrinks. Clicking a system reading opens its details.
 
 Separating them prevents buttons clustered in the title bar from fragmenting the drag region or forcing controls and the search box to wrap when the window narrows.
 
@@ -82,6 +90,12 @@ When restoring window bounds or maximized state, native size notifications can a
 
 On cold launch through the Task Manager replacement entry point, the main window is created hidden and then restored to its saved position. Restoring a maximized window uses non-activating minimize and restore; on restore, the drawing buffer updates to the actual client area (reusing the existing buffer if dimensions match) so layout and paint bounds stay aligned.
 
+## Secondary windows
+
+Features that need space and benefit from comparison with the main window have their own windows. These include process rules and the [monitor editors](../architecture/frontend.md#monitor-editors). They use the main window's material, theme, scaling and window controls. The 40 px title bar shows the icon and title. It omits the always-on-top control.
+
+On first open, the secondary window centers over the main window and fits within the monitor's work area. Subsequent requests activate the existing window. Minimizing the main window leaves secondary windows alone. Hiding it to the tray closes them.
+
 ## Activation and always on top
 
 When opening Task Manager via Ctrl+Shift+Esc or the taskbar menu, the replacement launcher hands foreground activation rights to the Argus process holding the main window once the UI is ready. Cold launches and waking an existing window follow the same flow. Readiness checks when enabling replacement remain silent.
@@ -103,6 +117,8 @@ While dragging the page bar's **Find window’s process** crosshair, the main wi
 Native window messages drive sampling cadence and chart scheduling. Continuous rendering pauses when minimized or hidden to the system tray, and a fresh snapshot is requested upon restore.
 
 On the next vblank, the frame clock invalidates only windows that requested a new frame: those with dirty views, running animations, or unpresented output. Chart animations below native refresh rate (such as **Balanced** mode) count down display periods on the clock thread via `FrameDemand::request_after_vblanks` to skip intermediate vblanks, while any newly arriving immediate request can advance to the very next period.
+
+When a session locks or a display turns off, Windows still reports visible windows and `Present` may never return `DXGI_STATUS_OCCLUDED`. The host calls `set_desktop_unseen` in response to session and power notifications. The frame clock treats all windows as hidden, as it does for other virtual desktops. It releases chart layers and retains pending frame requests. Incoming samples update data only. Unlocking or turning the display back on wakes the clock immediately. The next vertical synchronization draws the latest content.
 
 Visible windows whose content has not changed no longer receive `WM_PAINT` on every refresh; the frame clock thread sleeps and checks device state only once per second. A window currently painting still gets invalidated if a vblank passes mid-paint, so frames taking longer than one refresh start the next frame immediately upon completion.
 

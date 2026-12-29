@@ -128,6 +128,7 @@
     "busy": "Başka bir hizmet işlemi sürüyor",
     "otherOwner": "Ayrıcalıklı hizmet başka bir Windows hesabı için yetkilendirilmiş; yüklemeden önce onu kaldırın",
     "incompatible": "Ayrıcalıklı hizmet sürümü uyumsuz; hizmeti Ayarlar'dan güncelleyin",
+    "clientMismatch": "Ayrıcalıklı hizmet bu Argus kopyasını doğrulayamadı. Hizmeti bu kopyadan güncelleyin.",
     "foreignService": "Aynı ada sahip bir hizmet Argus tarafından yapılandırılmamış; işlem durduruldu",
     "taskManagerActive": "Görev Yöneticisi değiştirmesi güvenilir şekilde geri alınmadığından hizmet güncellemesi veya kaldırması durduruldu; önce Ayarlar'dan Windows Görev Yöneticisi'ni geri yükleyin",
     "taskManagerConflict": "taskmgr.exe'nin IFEO anahtarında başka bir programın değiştirmesi veya yol filtresi var. Argus bunun üzerine yazmayacağından hizmet güncellemesi veya kaldırması durduruldu; onu yazan araçtan kapatıp tekrar deneyin",

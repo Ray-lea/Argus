@@ -292,11 +292,7 @@ fn v5_worker_loop(queue: Arc<WorkerQueue>) {
         {
             a.retry_pending_removals();
         }
-        stage_mark(STAGE_WORKER_START);
-        worker_phase_set(WORKER_OTHER_CMD);
         run_worker_cmd(&mut active, cmd);
-        worker_phase_set(WORKER_IDLE);
-        stage_mark(STAGE_WORKER_END);
         let mut st = queue.lock();
         st.bytes = st.bytes.saturating_sub(bytes);
         st.tail_raw = st.tail_raw.saturating_sub(tail_raw);
@@ -324,10 +320,7 @@ fn run_worker_cmd(active: &mut Option<Box<V5DayWorkerState>>, cmd: V5WorkerCmd) 
                 // The quarter's process summary goes to `.roll` after the chunk: as packet rows
                 // it is a fraction of its accumulator, and its compressor then never runs next
                 // to the chunk's buffers.
-                let roll = pending_roll.map(|p| {
-                    worker_phase_set(WORKER_ROLL_ROWS);
-                    (p.roll.into_raw(), p.next_ts, p.max_ids)
-                });
+                let roll = pending_roll.map(|p| (p.roll.into_raw(), p.next_ts, p.max_ids));
                 let _ = st.execute_seal_chunk(
                     epoch,
                     chunk,

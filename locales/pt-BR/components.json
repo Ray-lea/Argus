@@ -9,7 +9,7 @@
   "tray": {
     "icon": {
       "title": "Ícone da bandeja",
-      "desc": "Todos os estilos, exceto o ícone do aplicativo, mostram o uso da CPU em tempo real. Tendência, Distribuição e Número mudam de cor conforme o uso da CPU em “Limites”; a cor de Corrida indica o uso de memória: âmbar a partir de 70%, vermelho a partir de 90%.",
+      "desc": "O ícone do aplicativo é estático. Os demais estilos mostram em tempo real a métrica selecionada abaixo.",
       "logo": "Ícone do aplicativo",
       "load": "Tendência",
       "share": "Proporção",
@@ -18,7 +18,7 @@
     },
     "card": {
       "title": "Cartão ao passar o cursor",
-      "desc": "Exibe leituras em tempo real de CPU, memória, GPU e rede enquanto o cursor permanece sobre o ícone da bandeja. Quando desativado, exibe a dica do sistema."
+      "desc": "Exibe leituras em tempo real de CPU, memória, GPU, NPU e rede enquanto o cursor permanece sobre o ícone da bandeja. Quando desativado, exibe a dica do sistema."
     },
     "menu": {
       "title": "Clique com o botão direito no ícone da bandeja",
@@ -53,6 +53,11 @@
       "keep": "Continuar executando",
       "quit": "Sair mesmo assim",
       "dontAsk": "Não perguntar novamente"
+    },
+    "metric": {
+      "title": "Métrica exibida",
+      "desc": "Tendência, Proporção e Número mudam de cor conforme os limites da métrica selecionada.",
+      "runner": "Quanto maior o valor, mais rápida a corrida. A cor muda para âmbar com 70% de uso da memória e para vermelho com 90%."
     }
   },
   "metrics": {
@@ -64,7 +69,8 @@
       "disk": "Disco",
       "network": "Rede",
       "board": "Placa-mãe",
-      "other": "Outros"
+      "other": "Outros",
+      "npu": "NPU"
     },
     "all": {
       "disk": "Exibição inteligente de discos",
@@ -210,6 +216,12 @@
       "numbered": "Vent. {index}",
       "short": "Vent.",
       "option": "Ventoinha"
+    },
+    "npu": {
+      "short": "NPU",
+      "option": "Utilização",
+      "tag": "Uso",
+      "name": "NPU"
     }
   },
   "desktop": {
@@ -230,7 +242,7 @@
       "classic": "Clássico"
     },
     "grouping": {
-      "title": "Agrupamento",
+      "title": "Aparência dos grupos",
       "cards": "Cartões",
       "stripes": "Faixas de cor",
       "rules": "Divisores"
@@ -284,7 +296,7 @@
     },
     "graph": {
       "title": "Gráfico",
-      "desc": "O que os blocos mostram junto aos valores. A alteração vale para todos os dispositivos; escolha outro para um só em Conteúdo.",
+      "desc": "O que os blocos mostram junto aos valores. A alteração vale para todos os grupos; clique em um bloco na prévia para escolher outro só para ele.",
       "curve": "Curva",
       "bar": "Barra",
       "none": "Nenhum"
@@ -295,6 +307,12 @@
     "card": {
       "title": "Cartão de leitura ao passar o cursor",
       "desc": "Enquanto o cursor permanece sobre um grupo de leituras, exibe ao lado um resumo do dispositivo e os aplicativos de maior uso. Não aparece com “Ignorar cliques” ativado."
+    },
+    "arrange": {
+      "title": "Disposição",
+      "lead": "Uma em destaque",
+      "side": "Lado a lado",
+      "lines": "Uma por linha"
     }
   },
   "taskbar": {
@@ -448,6 +466,7 @@
       "allDiskRates": "As taxas por aplicativo somam todos os discos.",
       "allNetworkRates": "As taxas por aplicativo somam todos os adaptadores de rede.",
       "networkUnavailable": "Os dados de tráfego de rede por processo não estão disponíveis.",
+      "npuUnavailable": "O uso da NPU por processo está indisponível.",
       "more": "Mais ações",
       "performance": "Abrir em Desempenho",
       "history": "Ver histórico"
@@ -519,7 +538,7 @@
   },
   "thresholds": {
     "title": "Alto e crítico",
-    "desc": "Compartilhados pelo monitor da área de trabalho e pelo da barra de tarefas; o ícone da bandeja segue a linha de utilização da CPU, exceto Corrida. Os valores ficam âmbar em “Alto” e vermelhos em “Crítico”; “Duração” define por quanto tempo o limite deve ser ultrapassado antes da mudança.",
+    "desc": "Os monitores da área de trabalho e da barra de tarefas e o ícone da bandeja, exceto Corrida, compartilham estes limites. Os valores ficam âmbar em “Alto” e vermelhos em “Crítico”. “Duração” define por quanto tempo devem ultrapassar o limite antes da mudança de cor.",
     "reading": "Leitura",
     "now": "Atual",
     "high": "Alto",
@@ -542,12 +561,6 @@
     },
     "at": "{monitor} › {tab}",
     "openAt": "Abrir no editor",
-    "tab": {
-      "content": "Conteúdo",
-      "look": "Aparência",
-      "window": "Janela",
-      "place": "Posição"
-    },
     "show": "Exibir",
     "nothing": "Nenhuma leitura exibida",
     "remove": "Remover",
@@ -557,6 +570,7 @@
     "device": {
       "readings": "Leituras",
       "names": "Nomes",
+      "hidden": "Não exibido",
       "graph": "Gráfico",
       "device": "Dispositivo",
       "single": "Padrão",
@@ -579,11 +593,132 @@
       "night": "Plano de fundo escuro",
       "day": "Plano de fundo claro",
       "white": "Plano de fundo branco",
-      "taskbar": "Barra de tarefas · {display}"
+      "taskbar": "Barra de tarefas · {display}",
+      "click": "Clique para alterar, arraste para mover",
+      "gap": "Entre grupos: {width} px"
     },
     "title": {
       "desktop": "Editar monitor da área de trabalho",
       "taskbar": "Editar monitor da barra de tarefas"
+    },
+    "sheet": {
+      "home": "Configurações comuns",
+      "shape": "Forma",
+      "text": "Texto e cor",
+      "order": "Ordem e grupos",
+      "window": "Janela",
+      "place": "Posição"
+    },
+    "more": {
+      "title": "Mais configurações",
+      "usual": "Padrão"
+    },
+    "set": {
+      "title": "Conjuntos",
+      "daily": "Dia a dia",
+      "gaming": "Jogos",
+      "temperatures": "Temperaturas",
+      "network": "Rede",
+      "everything": "Tudo"
+    },
+    "said": {
+      "removed": "“{name}” removido",
+      "set": "Agora exibindo “{name}”",
+      "parted": "Separado",
+      "joined": "Unido ao grupo anterior",
+      "grouped": "Reagrupado"
+    },
+    "card": {
+      "earlier": "Mover para antes",
+      "later": "Mover para depois",
+      "name": "Nome",
+      "group": "No grupo: {name}",
+      "more": "Mais",
+      "less": "Menos",
+      "alone": "Em um grupo próprio",
+      "split": "Separar",
+      "join": "Unir ao grupo anterior"
+    },
+    "undo": "Desfazer",
+    "redo": "Refazer",
+    "hints": {
+      "title": "Dicas",
+      "step": "{at} / {count}",
+      "skip": "Pular",
+      "next": "Avançar",
+      "done": "Entendi",
+      "reading": {
+        "title": "Clique em uma leitura",
+        "text": "Um cartão se abre ao lado para renomear, mover ou remover."
+      },
+      "gap": {
+        "title": "Arraste um intervalo para ajustar",
+        "text": "Mantenha pressionado entre dois grupos e arraste: o espaço entre todos muda junto."
+      },
+      "more": {
+        "title": "O restante está aqui",
+        "text": "Cada item mostra a configuração atual. Clique para alterá-la."
+      },
+      "group": {
+        "title": "Arraste para reorganizar e agrupar",
+        "text": "Pela alça ou por uma área vazia, mova o grupo inteiro. Arraste uma leitura para outro grupo ou para um próprio."
+      }
+    },
+    "drag": {
+      "move": "Mover para cá",
+      "alone": "Grupo próprio",
+      "into": "Adicionar a “{name}”",
+      "off": "Solte para remover",
+      "where": "Arraste para perto de uma leitura ou entre grupos"
+    },
+    "group": {
+      "count": "Leituras: {count}",
+      "add": "Adicionar uma leitura",
+      "note": "As leituras de uma caixa ficam juntas. Arraste para reorganizar.",
+      "unshown": "Não exibidas: clique para adicionar ou arraste para cima",
+      "new": "Arraste para cá para um grupo próprio",
+      "summary": "Grupos: {groups}, leituras: {count}",
+      "by": {
+        "device": "Por dispositivo",
+        "use": "Por uso"
+      }
     }
+  },
+  "spacing": {
+    "title": "Espaçamento",
+    "overall": "Geral",
+    "desc": "A escolha também redefine os espaços ajustados individualmente.",
+    "compact": "Compacto",
+    "standard": "Padrão",
+    "loose": "Amplo",
+    "each": "Espaços individuais",
+    "adjusted": "Ajustados: {count}",
+    "edge": "Bordas",
+    "ends": "Extremidades",
+    "groups": "Entre grupos",
+    "inside": "Dentro dos cartões",
+    "within": "Entre leituras",
+    "name": "Nome e valor",
+    "unit": "Valor e unidade",
+    "rows": "Entre linhas",
+    "align": {
+      "title": "Alinhamento",
+      "auto": "Auto",
+      "left": "Esquerda",
+      "center": "Centro",
+      "right": "Direita"
+    },
+    "separator": {
+      "title": "Separador",
+      "none": "Nenhum",
+      "line": "Linha",
+      "dot": "Ponto"
+    }
+  },
+  "group": {
+    "rates": "Taxas",
+    "load": "Carga",
+    "two": "{one} e {two}",
+    "other": "Outros"
   }
 }

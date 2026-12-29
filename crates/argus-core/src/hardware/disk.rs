@@ -1385,7 +1385,6 @@ mod ops {
         Ok(value)
     }
 
-    #[cfg_attr(not(test), allow(dead_code))]
     pub(super) fn valid_performance(value: &DISK_PERFORMANCE) -> bool {
         value.QueryTime > 0
             && value.BytesRead >= 0
@@ -1583,7 +1582,6 @@ mod ops {
     /// extent and fills in nothing else, which reads as an empty extent on disk
     /// 0. Space on a disk has a length, so a volume with an empty extent is on
     /// none of them.
-    #[cfg_attr(not(test), allow(dead_code))]
     pub(super) fn extent_disks(extents: &[DISK_EXTENT]) -> Result<Vec<u32>, u32> {
         if extents.iter().any(|extent| extent.ExtentLength <= 0) {
             return Err(13);
