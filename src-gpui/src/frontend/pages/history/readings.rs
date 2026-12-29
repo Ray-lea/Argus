@@ -305,6 +305,19 @@ impl Reading {
         }
     }
 
+    /// Whether a combined per-process rate can be compared with this pair.
+    pub(super) fn compares_combined_rate(&self) -> bool {
+        self.is_pair() && self.process_curve().is_some()
+    }
+
+    pub(super) fn combined_rate_top(&self, points: &Points, from: i64, to: i64, end: i64) -> f64 {
+        self.round_top(
+            points
+                .highest_sum(&self.keys[0], &self.keys[1], from, to, end)
+                .unwrap_or(0.),
+        )
+    }
+
     /// A round top in the unit the labels use, so its rows fall on round values.
     fn round_top(&self, value: f64) -> f64 {
         let unit = self.label_unit(value);

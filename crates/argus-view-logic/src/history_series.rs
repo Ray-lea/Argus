@@ -682,6 +682,16 @@ impl Points {
         self.steps(end, |i| self.value(key, part, i).map(&scale))
     }
 
+    /// Two channels measured at the same point, summed for comparison with
+    /// a combined per-process rate. Unknown parts stay unknown.
+    pub fn sum_line(&self, first: &str, second: &str, end: i64) -> Vec<(f64, Option<f64>)> {
+        self.steps(end, |i| self.sum_at(first, second, i))
+    }
+
+    fn sum_at(&self, first: &str, second: &str, i: usize) -> Option<f64> {
+        Some(self.value(first, Part::Mean, i)? + self.value(second, Part::Mean, i)?)
+    }
+
     /// A band's edges in steps as the line's, broken where it breaks: the
     /// lowest of `low` up to the highest of `high` (the highest samples of
     /// `cpuPeak` above the lowest of `cpu`, say).
@@ -772,20 +782,31 @@ impl Points {
 
     /// Highest value of `key` among points drawn in `from..=to` (a bucket either side).
     pub fn highest(&self, key: &str, part: Part, from: i64, to: i64, end: i64) -> Option<f64> {
-        self.fold(key, part, from, to, end, f64::max)
+        self.fold(from, to, end, |i| self.value(key, part, i), f64::max)
     }
 
     pub fn lowest(&self, key: &str, part: Part, from: i64, to: i64, end: i64) -> Option<f64> {
-        self.fold(key, part, from, to, end, f64::min)
+        self.fold(from, to, end, |i| self.value(key, part, i), f64::min)
+    }
+
+    /// Largest simultaneous sum, not the sum of two independent peaks.
+    pub fn highest_sum(
+        &self,
+        first: &str,
+        second: &str,
+        from: i64,
+        to: i64,
+        end: i64,
+    ) -> Option<f64> {
+        self.fold(from, to, end, |i| self.sum_at(first, second, i), f64::max)
     }
 
     fn fold(
         &self,
-        key: &str,
-        part: Part,
         from: i64,
         to: i64,
         end: i64,
+        value: impl Fn(usize) -> Option<f64>,
         f: impl Fn(f64, f64) -> f64,
     ) -> Option<f64> {
         let margin = self.bucket;
@@ -794,7 +815,7 @@ impl Points {
                 let at = self.x_time(*i, end);
                 at >= from - margin && at <= to + margin
             })
-            .filter_map(|i| self.value(key, part, i))
+            .filter_map(value)
             .reduce(f)
     }
 }
@@ -1136,6 +1157,23 @@ mod tests {
         let line = points.line("cpu", Part::Mean, 40 * MINUTE, |v| v);
         assert_eq!(line[1], (FRAME as f64, Some(1.)));
         assert_eq!(line[2].1, None);
+    }
+
+    #[test]
+    fn combined_rate_uses_simultaneous_values_and_preserves_missing_parts() {
+        let answer = json!({"bucket": SECOND, "ts": [0, SECOND, 2 * SECOND, 3 * SECOND],
+            "span": [SECOND, SECOND, SECOND, SECOND],
+            "series": {"read": {"mean": [10, 4, 2, 100]}, "write": {"mean": [3, 10, 5, null]}},
+            "settled": 4 * SECOND});
+        let points = Points::parse(&answer, &args(0, MINUTE, SECOND));
+        let line = points.sum_line("read", "write", 4 * SECOND);
+        assert_eq!(line[0], (0., Some(13.)));
+        assert!(line.contains(&(SECOND as f64, Some(14.))));
+        assert_eq!(line.last(), Some(&((4 * SECOND) as f64, None)));
+        assert_eq!(
+            points.highest_sum("read", "write", 0, MINUTE, 4 * SECOND),
+            Some(14.)
+        );
     }
 
     #[test]
