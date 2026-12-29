@@ -414,6 +414,8 @@ mod native {
             let mut guard = self.configs.lock().unwrap();
             if guard.invalidated == invalidated {
                 guard.entries.insert(name.to_owned(), c.clone());
+                // A sweep during the query may have cleared it.
+                guard.used_at = Some(Instant::now());
             }
             c
         }
@@ -999,6 +1001,7 @@ mod tests {
     };
     use crate::actions::ActionError;
     use crate::util::wide;
+    use std::sync::{Mutex, PoisonError};
     use windows::Win32::System::Services::{
         CreateServiceW, OpenSCManagerW, SC_MANAGER_CONNECT, SC_MANAGER_CREATE_SERVICE,
         SERVICE_DEMAND_START, SERVICE_ERROR_IGNORE, SERVICE_QUERY_STATUS,
@@ -1014,10 +1017,15 @@ mod tests {
         format!("{prefix}{}x{nanos}", std::process::id())
     }
 
+    /// Held by the tests that fill a cache: `sweep_caches_at` clears the caches
+    /// of all of them.
+    static CACHING: Mutex<()> = Mutex::new(());
+
     /// A list being read while the start type is changed may still get the old
     /// one; the next list must not.
     #[test]
     fn a_configuration_read_before_a_change_is_not_kept_after_it() {
+        let _caching = CACHING.lock().unwrap_or_else(PoisonError::into_inner);
         let catalog = ServiceCatalog::default();
         let changed = || catalog.invalidate("Contoso");
         assert_eq!(
@@ -1039,6 +1047,7 @@ mod tests {
     /// without a write time is read again at every comparison.
     #[test]
     fn only_configurations_with_an_unchanged_key_are_kept() {
+        let _caching = CACHING.lock().unwrap_or_else(PoisonError::into_inner);
         let catalog = ServiceCatalog::default();
         for (name, written) in [
             ("Changed", Some(10)),
@@ -1051,6 +1060,8 @@ mod tests {
         let now = [("Changed", 11), ("Unchanged", 10), ("Unsettled", 10)];
         let now = now.map(|(name, written)| (name.to_owned(), written));
         assert_eq!(catalog.kept(&now.into()), ["Unchanged"]);
+        // Every Windows has the RPC service.
+        assert!(key_write_times().contains_key("RpcSs"));
     }
 
     #[test]
@@ -1175,14 +1186,29 @@ mod tests {
 
     #[test]
     fn thirty_days_idle_sweep_reclaims_service_config_cache() {
+        let _caching = CACHING.lock().unwrap_or_else(PoisonError::into_inner);
         let catalog = ServiceCatalog::default();
         let listed = catalog.list().unwrap();
         assert!(!listed.is_empty());
         assert!(catalog.cached_stats().0 > 0);
-        // Windows has not changed most of its services within the last minute.
-        assert!(catalog.kept(&key_write_times()).len() > listed.len() / 2);
 
         sweep_caches_at(std::time::Instant::now() + std::time::Duration::from_secs(61));
+        assert_eq!(catalog.cached_stats(), (0, 0, false));
+    }
+
+    /// The service manager may take over a minute to answer. What it then says
+    /// is cached after a sweep, and the next one must still release it.
+    #[test]
+    fn a_configuration_cached_after_a_sweep_is_reclaimed_by_a_later_one() {
+        let _caching = CACHING.lock().unwrap_or_else(PoisonError::into_inner);
+        let sweep =
+            || sweep_caches_at(std::time::Instant::now() + std::time::Duration::from_secs(61));
+        let catalog = ServiceCatalog::default();
+        catalog.list().unwrap();
+        catalog.start_type_read("Contoso", "manual", sweep);
+        assert_eq!(catalog.cached_stats().0, 1);
+
+        sweep();
         assert_eq!(catalog.cached_stats(), (0, 0, false));
     }
 }
