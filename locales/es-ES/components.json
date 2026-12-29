@@ -28,7 +28,7 @@
     },
     "moved": {
       "title": "Bandeja y componentes",
-      "desc": "El icono de la bandeja, el panel rápido, lo que ocurre al cerrar la ventana y la actualización en la bandeja.",
+      "desc": "Icono de la bandeja, panel rápido, acción al cerrar, página al reabrir y frecuencia de actualización en la bandeja.",
       "open": "Abrir Componentes"
     },
     "show": {

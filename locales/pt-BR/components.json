@@ -28,7 +28,7 @@
     },
     "moved": {
       "title": "Bandeja do sistema e componentes",
-      "desc": "Inclui o ícone da bandeja, o painel rápido, o comportamento ao fechar a janela e a taxa de atualização em segundo plano.",
+      "desc": "Ícone da bandeja, painel rápido, ação ao fechar a janela, página ao reabrir e taxa de atualização em segundo plano.",
       "open": "Abrir Componentes"
     },
     "show": {

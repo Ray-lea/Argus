@@ -68,7 +68,7 @@
     },
     "trayPage": {
       "title": "Aus dem Infobereich öffnen",
-      "desc": "Gilt beim erneuten Öffnen über den Infobereich oder eine Tastenkombination.",
+      "desc": "Gilt beim Öffnen des ausgeblendeten Fensters über das Symbol im Infobereich, die Taskleistenanzeige oder ein Tastenkürzel. Minimierte Fenster behalten beim Wiederherstellen die aktuelle Seite.",
       "current": "Aktuelle Seite beibehalten",
       "default": "Standardseite öffnen"
     },

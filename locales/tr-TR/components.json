@@ -28,7 +28,7 @@
     },
     "moved": {
       "title": "Sistem tepsisi ve bileşenler",
-      "desc": "Sistem tepsisi simgesi, hızlı panel, pencereyi kapatmanın ne yaptığı ve sistem tepsisindeki yenileme hızı.",
+      "desc": "Sistem tepsisi simgesi, hızlı panel, kapatma davranışı, yeniden açılışta gösterilen sayfa ve tepsideki yenileme hızı.",
       "open": "Bileşenler'i aç"
     },
     "show": {

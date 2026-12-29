@@ -68,7 +68,7 @@
     },
     "trayPage": {
       "title": "Riapertura dall'area di notifica",
-      "desc": "Si applica alla riapertura dall'area di notifica o tramite scorciatoia.",
+      "desc": "Vale quando si riapre la finestra nascosta tramite l'icona nell'area di notifica, il monitor sulla barra delle applicazioni o una scorciatoia da tastiera. Una finestra ridotta a icona conserva la pagina corrente.",
       "current": "Mantieni pagina corrente",
       "default": "Apri pagina predefinita"
     },

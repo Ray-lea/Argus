@@ -28,7 +28,7 @@
     },
     "moved": {
       "title": "Infobereich und Komponenten",
-      "desc": "Symbol, Schnellfenster, Verhalten beim Schließen und das Intervall im Infobereich.",
+      "desc": "Symbol, Schnellfenster, Verhalten beim Schließen, Seite beim erneuten Öffnen und Aktualisierungsintervall im Hintergrund.",
       "open": "Komponenten öffnen"
     },
     "show": {
