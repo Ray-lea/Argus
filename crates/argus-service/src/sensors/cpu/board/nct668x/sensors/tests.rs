@@ -1,3 +1,4 @@
+mod asrock;
 mod fixed;
 mod inputs;
 use super::*;
@@ -96,6 +97,26 @@ fn the_ec_catalog_is_exact_and_requires_the_corresponding_firmware() {
     let mut names = HashSet::new();
     for g in serde_json::from_str::<Vec<Group<'_>>>(BOARDS).unwrap() {
         assert!(!g.models.is_empty() && !g._source.is_empty());
+        if g.profile == Wiring::Asrock {
+            let map = g.asrock.as_ref().unwrap();
+            assert!(map.valid());
+            assert!(g.headers.is_none());
+            assert!((1..=16).contains(&g.connectors.len()));
+            let mut names = HashSet::new();
+            for name in g.connectors.iter().flatten() {
+                assert!(names.insert(name));
+                assert!(
+                    name.len() <= 16
+                        && name
+                            .bytes()
+                            .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == b'_')
+                );
+            }
+            let refs = g._source.strip_prefix("ASRock:").unwrap();
+            assert_eq!(refs.split(',').count(), g.models.len());
+        } else {
+            assert!(g.connectors.is_empty());
+        }
         for name in g.models {
             assert!(!name.is_empty() && name == name.trim());
             assert!(names.insert(name.to_ascii_uppercase()));
@@ -112,7 +133,7 @@ fn the_ec_catalog_is_exact_and_requires_the_corresponding_firmware() {
             assert_eq!(Wiring::lookup(0xc732, customer, vendor, name), None);
         }
     }
-    assert_eq!(names.len(), 78);
+    assert_eq!(names.len(), 113);
     assert!(Wiring::lookup(0xd592, 0x0201, "MSI", &B650E.to_lowercase()).is_some());
     assert!(Wiring::lookup(0xd592, 0x0201, MSI_NAME, "Other model (MS-7E97)").is_none());
     assert!(Wiring::lookup(0xd592, 0x0201, MSI_NAME, "B650E GAMING WIFI (MS-7E98)").is_none());

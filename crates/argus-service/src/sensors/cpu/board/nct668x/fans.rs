@@ -34,11 +34,22 @@ pub(super) struct Layout {
 impl Layout {
     // Only after matching manufacturer, chip, EC customer and complete
     // product. The chipset name does not identify the EC firmware.
-    pub(super) fn select(wiring: Wiring, customer: u16, product: &str, spec: Option<Spec>) -> Self {
+    pub(super) fn select(
+        wiring: Wiring,
+        customer: u16,
+        product: &str,
+        spec: Option<Spec>,
+        connectors: &[Option<&'static str>],
+    ) -> Self {
         let product = product.trim().to_ascii_uppercase();
         let mut names = Box::new([None; FAN_CHANNELS]);
         let mut sys7_counter = false;
         match wiring {
+            Wiring::Asrock => {
+                for (slot, &header) in names.iter_mut().zip(connectors) {
+                    *slot = header;
+                }
+            }
             Wiring::Msi => {
                 if let Some(spec) = spec {
                     sys7_counter = spec.msi_headers(customer, &product, &mut names);

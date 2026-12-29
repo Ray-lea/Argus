@@ -598,9 +598,154 @@
   },
   {
     "profile": "b850iLightning",
-    "source": "LHM:461",
+    "source": "LHM:461;ASRock:B850ILTWIFI",
     "models": [
       "B850I Lightning WiFi"
-    ]
+    ],
+    "asrock": {
+      "vcc": 11,
+      "v5": 5,
+      "v12": 6,
+      "vcore": 4,
+      "soc": 8,
+      "dram": 10,
+      "board": 1,
+      "probes": [
+        2
+      ]
+    }
+  },
+  {
+    "profile": "asrock",
+    "source": "ASRock:A620ILTWIFI,B650ILTWIFI,B650EPGITX",
+    "asrock": {"vcc": 11, "v5": 5, "v12": 6, "vcore": 4, "soc": 8, "dram": 10, "board": 1},
+    "connectors": ["CPU_FAN1", "CPU_FAN2", null, "CHA_FAN1"],
+    "models": ["A620I Lightning WiFi", "B650I Lightning WiFi", "B650E PG-ITX WiFi"]
+  },
+  {
+    "profile": "asrock",
+    "source": "ASRock:B650STLLGD,B650ESTLLGD,B650LVMIX",
+    "asrock": {"vcc": 11, "v5": 5, "v12": 6, "vcore": 4, "soc": 8, "dram": 10, "board": 1},
+    "connectors": ["CPU_FAN1", "CPU_FAN2", "CHA_FAN4", "CHA_FAN1", "CHA_FAN2", "CHA_FAN3"],
+    "models": ["B650 Steel Legend WiFi", "B650E Steel Legend WiFi", "B650 LiveMixer"]
+  },
+  {
+    "profile": "asrock",
+    "source": "ASRock:X670ESTLLGD",
+    "asrock": {"vcc": 11, "v5": 5, "v12": 6, "vcore": 4, "soc": 8, "dram": 10, "board": 1},
+    "connectors": ["CPU_FAN1", "CPU_FAN2", "CHA_FAN4", "CHA_FAN1"],
+    "models": ["X670E Steel Legend"]
+  },
+  {
+    "profile": "asrock",
+    "source": "ASRock:B850LVMIX,B850RIPWIFI,B850STLLGD,X870LVMIX,X870RIPWIFI,X870STLLGD",
+    "asrock": {"vcc": 11, "v5": 5, "v12": 6, "vcore": 4, "soc": 8, "dram": 10, "board": 1, "probes": [0]},
+    "connectors": ["CPU_FAN1", "CPU_FAN2", "AIO_PUMP", "CHA_FAN3", "CHA_FAN2", "CHA_FAN1"],
+    "models": ["B850 LiveMixer WiFi", "B850 Riptide WiFi", "B850 Steel Legend WiFi", "X870 LiveMixer WiFi", "X870 Riptide WiFi", "X870 Steel Legend WiFi"]
+  },
+  {
+    "profile": "asrock",
+    "source": "ASRock:X870TAICRT",
+    "asrock": {"vcc": 12, "v5": 6, "v12": 7, "vcore": 5, "soc": 9, "dram": 11, "board": 1, "probes": [4]},
+    "connectors": ["CPU_FAN1", "CHA_FAN1", "CPU_FAN2", "AIO_PUMP", "CHA_FAN2", "CHA_FAN3", "CHA_FAN4"],
+    "models": ["X870 Taichi Creator"]
+  },
+  {
+    "profile": "asrock",
+    "source": "ASRock:B860LIGHTWIFI,B860LVMIX,B860STLLGDWIFI,Z890LVMIX,Z890STLLGDWIFI",
+    "asrock": {"vcc": 11, "v5": 6, "v12": 7, "vcore": 4, "board": 1, "vrm": 2, "probes": [3]},
+    "connectors": ["CPU_FAN1", "CHA_FAN3", "CPU_FAN2", "CHA_FAN1", "CHA_FAN2", "CHA_FAN4", "CHA_FAN5", "AIO_PUMP"],
+    "models": ["B860 Lightning WiFi", "B860 LiveMixer WiFi", "B860 Steel Legend WiFi", "Z890 LiveMixer WiFi", "Z890 Steel Legend WiFi"]
+  },
+  {
+    "profile": "asrock",
+    "source": "ASRock:B860MLIGHTWIFI,B860MSTLLGDWIFI",
+    "asrock": {"vcc": 11, "v5": 6, "v12": 7, "vcore": 4, "board": 1, "vrm": 2, "probes": [3]},
+    "connectors": ["CPU_FAN1", "CHA_FAN3", "CPU_FAN2", "CHA_FAN1", "CHA_FAN2", "CHA_FAN4", null, "AIO_PUMP"],
+    "models": ["B860M Lightning WiFi", "B860M Steel Legend WiFi"]
+  },
+  {
+    "profile": "asrock",
+    "source": "ASRock:B860MLVMIX",
+    "asrock": {"vcc": 11, "v5": 6, "v12": 7, "vcore": 4, "board": 1, "vrm": 2, "probes": [3]},
+    "connectors": ["CPU_FAN1", "CHA_FAN3", "CPU_FAN2", "CHA_FAN1", "CHA_FAN2", null, null, "AIO_PUMP"],
+    "models": ["B860M LiveMixer WiFi"]
+  },
+  {
+    "profile": "asrock",
+    "source": "ASRock:B860ILIGHTWIFI",
+    "asrock": {"vcc": 11, "v5": 6, "v12": 7, "vcore": 4, "board": 1, "probes": [3]},
+    "connectors": ["CPU_FAN", null, null, "CHA_FAN1", null, null, null, "AIO_PUMP"],
+    "models": ["B860I Lightning WiFi"]
+  },
+  {
+    "profile": "asrock",
+    "source": "ASRock:Z890INOVA",
+    "asrock": {"vcc": 11, "v5": 6, "v12": 7, "vcore": 4, "board": 1, "vrm": 2, "probes": [3]},
+    "connectors": ["CPU_FAN", null, null, "CHA_FAN1", null, null, null, "AIO_PUMP"],
+    "models": ["Z890I Nova WiFi"]
+  },
+  {
+    "profile": "asrock",
+    "source": "ASRock:Z890PRORS",
+    "asrock": {"vcc": 11, "v5": 6, "v12": 7, "vcore": 4, "board": 1, "vrm": 2},
+    "connectors": ["CPU_FAN1", "CHA_FAN3", "CPU_FAN2", "CHA_FAN1", "CHA_FAN2", "CHA_FAN4", "CHA_FAN5", "AIO_PUMP"],
+    "models": ["Z890 Pro RS"]
+  },
+  {
+    "profile": "asrock",
+    "source": "ASRock:Z890MRIPWIFI",
+    "asrock": {"vcc": 11, "v5": 6, "v12": 7, "vcore": 4, "board": 1, "vrm": 2, "probes": [3]},
+    "connectors": ["CPU_FAN1", "CHA_FAN3", "CPU_FAN2", "CHA_FAN1", "CHA_FAN2", null, "W_PUMP", "AIO_PUMP"],
+    "models": ["Z890M Riptide WiFi"]
+  },
+  {
+    "profile": "asrock",
+    "source": "ASRock:Z890RIPWIFI",
+    "asrock": {"vcc": 11, "v5": 6, "v12": 7, "vcore": 4, "board": 1, "vrm": 2, "probes": [3]},
+    "connectors": ["CPU_FAN1", "CHA_FAN3", "CPU_FAN2", "CHA_FAN1", "CHA_FAN2", "CHA_FAN4", "W_PUMP", "AIO_PUMP"],
+    "models": ["Z890 Riptide WiFi"]
+  },
+  {
+    "profile": "asrock",
+    "source": "ASRock:Z890TAICHI,Z890TAICHILITE,Z890NOVAWIFI",
+    "asrock": {"vcc": 21, "v5": 17, "v12": 18, "board": 1, "vrm": 2, "probes": [3, 4, 5]},
+    "connectors": ["CPU_FAN1", "CHA_FAN2", "CPU_FAN2", "W_PUMP", "CHA_FAN1", "CHA_FAN3", "CHA_FAN4", "AIO_PUMP"],
+    "models": ["Z890 Taichi", "Z890 Taichi Lite", "Z890 Nova WiFi"]
+  },
+  {
+    "profile": "asrock",
+    "source": "ASRock:Z890TAICHIAQUA",
+    "asrock": {"vcc": 21, "v5": 17, "v12": 18, "vcore": 16, "dram": 20, "board": 1, "vrm": 2, "probes": [3, 4, 5]},
+    "connectors": ["CPU_FAN1", "CHA_FAN3", "CPU_FAN2", "CHA_FAN1", "CHA_FAN2", "CHA_FAN4", "W_PUMP", "AIO_PUMP"],
+    "models": ["Z890 Taichi AQUA"]
+  },
+  {
+    "profile": "asrock",
+    "source": "ASRock:Z890TAICHIOCF",
+    "asrock": {"vcc": 21, "vcore": 16, "board": 1, "vrm": 2, "probes": [3]},
+    "connectors": ["CPU_FAN1", "CHA_FAN3", null, "CHA_FAN1", "CHA_FAN2", "CHA_FAN4", null, "AIO_PUMP"],
+    "models": ["Z890 Taichi OCF"]
+  },
+  {
+    "profile": "asrock",
+    "source": "ASRock:W790WS",
+    "asrock": {"vcc": 11, "v5": 5, "v12": 6, "board": 1, "vrm": 2},
+    "connectors": ["CPU_FAN1", "CHA_FAN1", "CPU_FAN2", "CHA_FAN3", "CHA_FAN2", "MOS_FAN1"],
+    "models": ["W790 WS"]
+  },
+  {
+    "profile": "asrock",
+    "source": "ASRock:W790WSR2",
+    "asrock": {"vcc": 11, "v5": 5, "v12": 6, "board": 1, "vrm": 2},
+    "connectors": ["CPU_FAN1", "CHA_FAN1", "CPU_FAN2", "CHA_FAN3", "CHA_FAN2"],
+    "models": ["W790 WS R2.0"]
+  },
+  {
+    "profile": "asrock",
+    "source": "ASRock:Z790PTGAMEITX",
+    "asrock": {"vcc": 24, "v5": 17, "v12": 18, "vcore": 16, "board": 0},
+    "connectors": [null, "CPU_FAN1", "CHA_FAN1", null, "CPU_FAN2", null, "MOS_FAN1"],
+    "models": ["Z790 PG-ITX/TB4"]
   }
 ]

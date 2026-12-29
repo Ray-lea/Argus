@@ -1,6 +1,7 @@
 //! NCT668x EC port 1, read only. Each channel has a source selector at
 //! 0x1a0 + slot and a big-endian word at 0x100 + 2 * slot. The high
 //! selector bit is not part of the source ID (Linux nct6683).
+mod asrock;
 mod fixed;
 mod inputs;
 
@@ -21,6 +22,9 @@ struct Group<'a> {
     #[serde(rename = "source")]
     _source: &'a str,
     headers: Option<fans::Spec>,
+    #[serde(default, borrow)]
+    connectors: Vec<Option<&'a str>>,
+    asrock: Option<asrock::Inputs>,
     #[serde(default)]
     inputs: Inputs,
     #[serde(borrow)]
@@ -31,6 +35,7 @@ struct Group<'a> {
 #[serde(rename_all = "camelCase")]
 pub(super) enum Wiring {
     Msi,
+    Asrock,
     Z790Taichi,
     X870Taichi,
     B850iLightning,
@@ -41,6 +46,7 @@ pub(super) struct Assignment {
     profile: Wiring,
     headers: fans::Layout,
     inputs: Inputs,
+    asrock: Option<asrock::Inputs>,
 }
 
 impl Wiring {
@@ -53,32 +59,62 @@ impl Wiring {
         let vendor = Vendor::from_smbios(vendor)?;
         match (chip, vendor) {
             (0xd590 | 0xd592, Vendor::Msi) if MSI.contains(&customer) => {}
-            (0xd440 | 0xd441, Vendor::Asrock) if ASROCK.contains(&customer) => {}
+            (0xd440 | 0xd441, Vendor::Asrock)
+                if ASROCK.contains(&customer)
+                    || super::dedicated_board(customer)
+                        .is_some_and(|name| product.trim().eq_ignore_ascii_case(name)) => {}
             _ => return None,
         }
-        let groups: Vec<Group<'_>> = serde_json::from_str(BOARDS).ok()?;
+        let groups: Vec<Group<'static>> = serde_json::from_str(BOARDS).ok()?;
         groups.into_iter().find_map(|g| {
             let belongs = matches!(g.profile, Self::Msi) == (vendor == Vendor::Msi);
-            (belongs
-                && g.models
+            if !belongs
+                || !g
+                    .models
                     .iter()
-                    .any(|m| product.trim().eq_ignore_ascii_case(m)))
-            .then(|| Assignment {
+                    .any(|m| product.trim().eq_ignore_ascii_case(m))
+            {
+                return None;
+            }
+            if g.asrock.as_ref().is_some_and(|map| !map.valid())
+                || (g.profile == Self::Asrock && g.asrock.is_none())
+            {
+                return None;
+            }
+            Some(Assignment {
                 profile: g.profile,
-                headers: fans::Layout::select(g.profile, customer, product, g.headers),
+                headers: fans::Layout::select(
+                    g.profile,
+                    customer,
+                    product,
+                    g.headers,
+                    &g.connectors,
+                ),
                 inputs: g.inputs,
+                asrock: g.asrock,
             })
         })
     }
 }
 
 impl Assignment {
+    pub(super) fn use_fixed(&self) -> bool {
+        self.asrock.is_some()
+    }
+
     pub(super) fn read(&self, io: &impl MonitorIo, result: &mut Readings) {
         self.headers.apply(io, result);
         let mut sensor = Sensor {
             io,
             values: &mut result.metrics,
         };
+        // B850I also has an earlier layout with VCC in slot 24.
+        if let Some(map) = &self.asrock
+            && (self.profile == Wiring::Asrock || sensor.source(24) != Some(0x60))
+        {
+            map.read(&mut sensor);
+            return;
+        }
         if matches!(self.profile, Wiring::Msi | Wiring::B850iLightning) {
             sensor.voltage(Kind::Plus12Volts, 16, 0x66, 12.);
             sensor.voltage(Kind::Plus5Volts, 17, 0x67, 5.);
@@ -90,6 +126,7 @@ impl Assignment {
             }
         }
         match self.profile {
+            Wiring::Asrock => {}
             Wiring::Msi => {
                 if self.inputs != Inputs::B850 || !sensor.voltage(Kind::AvsbVolts, 26, 0x62, 1.) {
                     sensor.voltage(Kind::AvsbVolts, 28, 0x62, 1.);

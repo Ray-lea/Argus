@@ -38,6 +38,16 @@ const ASROCK: [u16; 10] = [
 ];
 const MSI: [u16; 4] = [0x0200, 0x0201, 0x0207, MSI_DR];
 
+/// Additional EC revisions with confirmed ASRock reports. These require
+/// the stated board as well as an NCT6686D, unlike the generic Linux IDs.
+fn dedicated_board(customer: u16) -> Option<&'static str> {
+    match customer {
+        0x1632 => Some("X670E Steel Legend"), // nct6687d #193
+        0x162c => Some("W790 WS R2.0"),       // nct6687d ASRock_W790_WS_R2.conf
+        _ => None,
+    }
+}
+
 fn known_customer(id: u16) -> bool {
     MSI.contains(&id)
         || matches!(id, 0x0805 | 0x0a0e | 0x162b) // Intel, MiTAC, AMD
@@ -67,7 +77,13 @@ pub(super) fn probe(
         .filter(|v| !matches!(v, 0 | 0xffff))
         .ok_or(ProbeStatus::failed(id, Failure::Read, None))?;
     let failure = |reason| ProbeStatus::failed(id, reason, Some(customer));
-    if !known_customer(customer) {
+    let dedicated = !known_customer(customer);
+    if dedicated && (!matches!(id, 0xd440 | 0xd441) || dedicated_board(customer).is_none()) {
+        return Err(failure(Failure::Firmware));
+    }
+    let wiring =
+        identity().and_then(|(vendor, product)| Wiring::lookup(id, customer, &vendor, &product));
+    if dedicated && wiring.is_none() {
         return Err(failure(Failure::Firmware));
     }
     if matches!(id, 0xd590 | 0xd592) && customer == MSI_DR {
@@ -80,9 +96,7 @@ pub(super) fn probe(
             enabled |= 1 << index;
         }
     }
-    let wiring =
-        identity().and_then(|(vendor, product)| Wiring::lookup(id, customer, &vendor, &product));
-    let fixed = if wiring.is_none() {
+    let fixed = if wiring.as_ref().is_none_or(sensors::Assignment::use_fixed) {
         sensors::FixedInputs::detect(io)
     } else {
         sensors::FixedInputs::default()
@@ -127,7 +141,8 @@ impl Profile {
         }
         if let Some(wiring) = &self.wiring {
             wiring.read(io, &mut result);
-        } else {
+        }
+        if !self.fixed.is_empty() {
             self.fixed.read(io, &mut result);
         }
         Some(result)

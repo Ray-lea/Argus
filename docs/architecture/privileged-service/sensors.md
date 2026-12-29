@@ -211,13 +211,21 @@ ROG MAXIMUS XI FORMULA 的 +12 V 和内存电压与[同一主板的对照读数]
 
 微星 NCT6687D 系列和华擎 NCT6686D 按[板型清单](../../../crates/argus-service/vendor/cpu-layouts/nct668x-boards.json)、芯片 ID 和固件客户 ID 选择接线。清单中的 `LHM`、`nct6687d` 和 `Argus` 分别指对应的上游项目和本仓库，井号后为反馈编号。板型依据包括 [LibreHardwareMonitor 的配置](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/ba9a4df0d5c0395bc993509d8bfc8520e393c3e2/LibreHardwareMonitorLib/Hardware/Motherboard/SuperIOHardware.cs#L424-L829)和 [nct6687d 的主板清单](https://github.com/Fred78290/nct6687d/blob/f18b0044537d6d2bfcf699fadfb8f3a7c1c4bf89/nct6687.c#L483-L560)。
 
-每次采样先核对 [EC 监测来源](https://github.com/torvalds/linux/blob/ec4bfec84a86f7dc056c3d44d7bf27e394e2c2d7/drivers/hwmon/nct6683.c#L1947-L1985)。第 `i` 路的来源取 `0x1A0 + i` 的低 7 位，数值取 `0x100 + 2i` 的大端序字。电压用高 12 位表示毫伏，VIN0、VIN1 的分压系数分别为 12、5。VCC、VSB 与 VBAT 使用各自的直接输入。+12 V 和 +5 V 分别接受 8–16 V 和 3.5–6.5 V，排除[分压不匹配](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/issues/861)的异常值。
+每次采样先核对 [EC 监测来源](https://github.com/torvalds/linux/blob/ec4bfec84a86f7dc056c3d44d7bf27e394e2c2d7/drivers/hwmon/nct6683.c#L1947-L1985)。第 `i` 路的来源取 `0x1A0 + i` 的低 7 位，数值取 `0x100 + 2i` 的大端序字。微星电压用高 12 位表示毫伏，VIN0、VIN1 的分压系数分别为 12、5。VCC、VSB 与 VBAT 使用各自的直接输入。+12 V 和 +5 V 分别接受 8–16 V 和 3.5–6.5 V，排除[分压不匹配](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/issues/861)的异常值。
 
 温度的高字节为带符号的摄氏度，低字节的最高位为半度，换算见 [nct6687d 的采样代码](https://github.com/Fred78290/nct6687d/blob/f18b0044537d6d2bfcf699fadfb8f3a7c1c4bf89/nct6687.c#L877-L917)。微星的主板、供电和芯片组温度分别取第 1、2、3 路，从 0 起算。华擎 B850I Lightning WiFi 的第 2 路按外接温度探头显示。单项来源或数值无效时，其余读数仍可用。
 
 板型表中的 `inputs` 为[额外的 EC 通道接线](../../../crates/argus-service/src/sensors/cpu/board/nct668x/sensors/inputs.rs)。[部分微星 B850 主板](https://github.com/Fred78290/nct6687d/blob/f18b0044537d6d2bfcf699fadfb8f3a7c1c4bf89/nct6687.c#L292-L303)优先核对第 25 和 26 路的 VSB、AVSB。MEG Z690 UNIFY 的第 4、5、6 路依次为插座温度和两路外接探头。MEG X870E GODLIKE 的第 5 路为[第二颗芯片组温度](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/pull/2617)，来源须为 `39h`。
 
 风扇按 EC 硬件编号独立筛选。回放样本来自 [MEG Z690 UNIFY](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/issues/1306)、[MEG X870E GODLIKE X EDITION](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/issues/2418) 和 [B650E GAMING WIFI](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/issues/2668)。后两者的系统风扇使用靠后的硬件通道。
+
+#### 华擎 NCT6686D 的接线
+
+接线表中 `ASRock:` 后为[华擎主板工具 4.1.59](https://download.asrock.com/Utility/MotherboardUtility/MotherboardUtility(v4.1.59).zip) 的配置文件名，按板型顺序排列，省略 `.xml`。只使用硬件监测部分公开的输入位置、分压和接口对应关系。校对时将 `Fan` 的接口名与 `FanReading` 的转速地址相连，再对照主板手册中的接口。风扇地址从 `140h` 开始，间隔两个字节。未确定的接口继续显示通道号。
+
+`asrock` 中的输入编号取 EC 第 1 页的偏移量除以 2。先确认 `vcc` 指向内部 +3.3 V，再读取来源为 VIN0 至 VIN16 的外接电压。每步 16 mV，+5 V 与 +12 V 的倍率按[分压电阻](https://github.com/lm-sensors/lm-sensors/issues/499#issuecomment-2566353850)分别取 5.02 与 12。[B850 Steel Legend WiFi](https://download.asrock.com/Manual/B850%20Steel%20Legend%20WiFi.pdf#page=15) 的这两路分别在输入 5、6，[Z890 Steel Legend WiFi](https://download.asrock.com/Manual/Z890%20Steel%20Legend%20WiFi.pdf#page=15) 则在 6、7。B850I Lightning WiFi 在 VCC 位于输入 24 时沿用原有的 12 位布局。
+
+Linux 的客户 ID 表以外，另有两个编号须同时匹配 NCT6686D 和完整板型。[X670E Steel Legend 的 `1632h`](https://github.com/Fred78290/nct6687d/issues/193#issuecomment-7827627324) 有六路转速。末两路与[社区接线表](https://github.com/lm-sensors/lm-sensors/issues/499#issuecomment-2343149922)顺序有出入，保留编号。[W790 WS R2.0 的 `162Ch`](https://github.com/Fred78290/nct6687d/blob/f18b0044537d6d2bfcf699fadfb8f3a7c1c4bf89/README.md#asrock-w790-ws-r20-nct6686d) 的前四路与[固件对照记录](https://github.com/Fred78290/nct6687d/blob/f18b0044537d6d2bfcf699fadfb8f3a7c1c4bf89/sensors.d/ASRock_W790_WS_R2.conf)相符。其他板型的示例见 [B650I Lightning WiFi](https://github.com/torvalds/linux/commit/ff708b549c4dbecb308fa97e360a8fe0b2f89309) 与 [B850 Steel Legend WiFi](https://github.com/torvalds/linux/commit/854f1f8b42ae8974ac88b066b4a2c00d79721e75)。
 
 #### 技嘉主板的 ITE 接线
 

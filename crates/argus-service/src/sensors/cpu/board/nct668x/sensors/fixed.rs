@@ -45,7 +45,9 @@ impl FixedInputs {
             let Some(slot) = slot.map(u16::from) else {
                 continue;
             };
-            if sensor.source(slot) != Some(source) {
+            if sensor.values.iter().any(|metric| metric.kind == kind)
+                || sensor.source(slot) != Some(source)
+            {
                 continue;
             }
             if kind == Kind::ChipsetCelsius {
