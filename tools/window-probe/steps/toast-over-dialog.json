@@ -28,6 +28,16 @@
         "ok": true, "value": "C:\\Example\\Pair.DMP" } }, "wait": 400, "inspect": "layout", "label": "stacked",
       "expect": { "dialog.kind": "restartExplorer" }, "capture": "stacked" },
     { "control": { "clickAnchor": "toast-action-3-0" }, "inspect": "layout", "label": "stacked-action-run",
-      "expect": { "dialog.kind": "restartExplorer", "skippedRequest.command": "reveal_in_explorer", "skippedRequest.args.path": "C:\\Example\\Pair.DMP" } }
+      "expect": { "dialog.kind": "restartExplorer", "skippedRequest.command": "reveal_in_explorer", "skippedRequest.args.path": "C:\\Example\\Pair.DMP" } },
+    { "note": "At minimum size, keep Cancel on the confirmation and Close on the underlying dialog clickable while the notifications are still visible." },
+    { "probe": "size 640 480", "control": { "pointerOutside": true }, "wait": 400 },
+    { "control": { "resolve": { "command": "create_dump", "args": { "pid": 10004, "createTime": 400, "name": "Small" },
+        "ok": true, "value": "C:\\Example\\Small.DMP" } }, "wait": 300 },
+    { "control": { "resolve": { "command": "create_dump", "args": { "pid": 10005, "createTime": 500, "name": "Again" },
+        "ok": true, "value": "C:\\Example\\Again.DMP" } }, "wait": 300, "capture": "small-confirm" },
+    { "control": { "pointer": { "at": "modal-2-footer", "fraction": [1, 0.5], "dx": -72, "event": "down" } } },
+    { "control": { "pointer": { "dx": -72, "event": "up" } }, "inspect": "layout", "label": "cancel", "expect": { "dialog.kind": "filelock" }, "capture": "small-lockers" },
+    { "control": { "pointer": { "at": "modal-1-footer", "fraction": [1, 0.5], "dx": -72, "event": "down" } } },
+    { "control": { "pointer": { "dx": -72, "event": "up" } }, "inspect": "layout", "label": "close", "expect": { "dialog": null } }
   ]
 }
