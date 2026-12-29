@@ -104,6 +104,7 @@ Zen 4／Zen 5 的供电电压取自 SVI3 遥测字段。存在禁用核心的型
 | --- | --- |
 | Intel 第 2 代至第 5 代 Core | DDR3 |
 | Intel 第 6 代至第 9 代 Core、第 10 代 Core（Comet Lake） | DDR3、DDR4 |
+| Intel 第 10 代 Core（Comet Lake-U，如 i7-10710U） | LPDDR3 |
 | Intel 第 11 代 Core | DDR4；Tiger Lake 另支持 LPDDR4 |
 | Intel 第 12 代至第 14 代 Core | DDR4、DDR5、LPDDR4、LPDDR5 |
 | Intel Core Ultra 100、200 系列 | DDR5、LPDDR5 |
