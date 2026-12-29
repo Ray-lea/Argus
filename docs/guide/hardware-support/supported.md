@@ -120,11 +120,13 @@ NCT668x 系列按固件启用的通道读取。已识别的固件来自微星、
 
 下列华擎主板在两颗监测芯片都通过识别时，还能读取第二颗芯片上的风扇。
 
-| 主板 | 监测芯片 | 分别接在两颗芯片上的风扇示例 |
+| 主板 | 监测芯片 | 两颗芯片的接线示例 |
 | --- | --- | --- |
+| B550 Taichi | NCT6796D-R、NCT6683D | 第一颗测量电压，第二颗读取两路 CPU 风扇和五路机箱风扇 |
 | B650E Taichi、B650E Taichi Lite、X670E Taichi、X670E Taichi Carrara | NCT6796D-S、NCT6686D | CPU 风扇、机箱风扇 4、5、6 |
 | X870E Taichi、X870E Taichi Lite | NCT6796D-S、NCT6686D | CPU 风扇、水泵和机箱风扇 3、4 |
 | X870E Nova WiFi | NCT6796D-S、NCT5585D | CPU 风扇、供电风扇 |
+| Z690 Taichi | NCT6686D、NCT5585D | CPU 风扇、机箱风扇 2、3、4 |
 | Z790 Taichi、Z790 Taichi Carrara、Z790 Taichi Lite | NCT6686D、NCT5585D | CPU 风扇、机箱风扇 3、5、6 |
 | Z790 Nova WiFi | NCT6796D-E、NCT5585D | CPU 风扇、供电风扇和 MOS 风扇 |
 
@@ -139,6 +141,7 @@ NCT668x 系列按固件启用的通道读取。已识别的固件来自微星、
 | 华硕 | ROG STRIX B450-F GAMING、ROG STRIX X470-I GAMING、TUF X470-PLUS GAMING | [IT8665E](../../../crates/argus-service/src/sensors/cpu/board/wiring/asus_ite.rs) |
 | 华硕 | TUF GAMING X670E-PLUS WIFI、P10S-M WS、Pro WS TRX50-SAGE WIFI、Pro WS W890E-SAGE SE | [Nuvoton](../../../crates/argus-service/vendor/cpu-layouts/nuvoton-boards.json) |
 | 华擎 | B450 Gaming-ITX/ac、Z390M-ITX/ac、A300M-STX | [NCT6792D 与 NCT6793D](../../../crates/argus-service/vendor/cpu-layouts/nuvoton-boards.json) |
+| 华擎 | B760M PG Lightning、B760M PG Riptide 及两款的 WiFi 版 | [NCT6796D 与 NCT6796D-R](../../../crates/argus-service/vendor/cpu-layouts/nuvoton-boards.json) |
 | 微星 | X370 SLI PLUS | [NCT6795D](../../../crates/argus-service/vendor/cpu-layouts/nuvoton-boards.json) |
 | 华硕 | TUF GAMING B450-PLUS II、PRIME B450-PLUS（内部电压和风扇） | [IT8665E](../../../crates/argus-service/src/sensors/cpu/board/wiring/asus_ite.rs) |
 | 华硕 | PRIME X870-P WIFI、PRIME Z890-P WIFI、B850M AYW GAMING WIFI、ROG CROSSHAIR X870E DARK HERO | [NCT6701D 的 3.3 V、待机电压、电池电压与主板温度](../../../crates/argus-service/vendor/cpu-layouts/nuvoton-boards.json) |

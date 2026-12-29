@@ -36,6 +36,8 @@ struct Group<'a> {
 pub(super) enum Wiring {
     Msi,
     Asrock,
+    B550Taichi,
+    Z690Taichi,
     Z790Taichi,
     X870Taichi,
     B850iLightning,
@@ -50,6 +52,10 @@ pub(super) struct Assignment {
 }
 
 impl Wiring {
+    fn uses_connectors(self) -> bool {
+        matches!(self, Self::Asrock | Self::B550Taichi | Self::Z690Taichi)
+    }
+
     pub(super) fn lookup(
         chip: u16,
         customer: u16,
@@ -59,6 +65,7 @@ impl Wiring {
         let vendor = Vendor::from_smbios(vendor)?;
         match (chip, vendor) {
             (0xd590 | 0xd592, Vendor::Msi) if MSI.contains(&customer) => {}
+            (0xc732, Vendor::Asrock) if ASROCK.contains(&customer) => {}
             (0xd440 | 0xd441, Vendor::Asrock)
                 if ASROCK.contains(&customer)
                     || super::dedicated_board(customer)
@@ -69,6 +76,7 @@ impl Wiring {
         groups.into_iter().find_map(|g| {
             let belongs = matches!(g.profile, Self::Msi) == (vendor == Vendor::Msi);
             if !belongs
+                || (g.profile == Self::B550Taichi) != (chip == 0xc732)
                 || !g
                     .models
                     .iter()
@@ -77,7 +85,7 @@ impl Wiring {
                 return None;
             }
             if g.asrock.as_ref().is_some_and(|map| !map.valid(g.profile))
-                || (g.profile == Self::Asrock && g.asrock.is_none())
+                || (g.profile.uses_connectors() && g.asrock.is_none())
             {
                 return None;
             }
@@ -130,7 +138,7 @@ impl Assignment {
             }
         }
         match self.profile {
-            Wiring::Asrock => {}
+            Wiring::Asrock | Wiring::B550Taichi | Wiring::Z690Taichi => {}
             Wiring::Msi => {
                 if self.inputs != Inputs::B850 || !sensor.voltage(Kind::AvsbVolts, 26, 0x62, 1.) {
                     sensor.voltage(Kind::AvsbVolts, 28, 0x62, 1.);

@@ -88,6 +88,7 @@ fn pair_requires_the_exact_board_and_matching_first_chip() {
         ("X870E Taichi", "NCT6796DS", "NCT6686D", "NCT5585D"),
         ("X870E Taichi Lite", "NCT6796DS", "NCT6686D", "NCT5585D"),
         ("X870E Nova WiFi", "NCT6796DS", "NCT5585D", "NCT6686D"),
+        ("Z690 Taichi", "NCT6686D", "NCT5585D", "NCT6796DS"),
         ("Z790 Taichi", "NCT6686D", "NCT5585D", "NCT6796DS"),
         ("Z790 Taichi Lite", "NCT6686D", "NCT5585D", "NCT6796DS"),
         ("Z790 Taichi Carrara", "NCT6686D", "NCT5585D", "NCT6796DS"),
@@ -99,6 +100,7 @@ fn pair_requires_the_exact_board_and_matching_first_chip() {
         for (first, second) in [(a, b), (b, a)] {
             let target = Target::for_pair(pair, first).unwrap();
             for (id, part) in [
+                (0xc732, "NCT6683D"),
                 (0xd440, "NCT6686D"),
                 (0xd441, "NCT6686D"),
                 (0xd42a, "NCT5585D"),
@@ -117,6 +119,24 @@ fn pair_requires_the_exact_board_and_matching_first_chip() {
         }
     }
     assert!(Pair::lookup("ASRock", "B650M-HDV/M.2").is_none());
+}
+
+#[test]
+fn b550_taichi_only_pairs_the_rear_6796dr_with_the_6683_ec() {
+    let pair = Pair::lookup("ASRock", "B550 Taichi").unwrap();
+    assert!(Pair::lookup("ASRock", "B550 Taichi Razer Edition").is_none());
+    assert!(Target::for_pair(pair, "NCT6683D").is_none());
+    assert!(Target::for_pair(pair, "NCT6796DS").is_none());
+    let target = Target::for_pair(pair, "NCT6796DR").unwrap();
+    for id in [0xc732, 0xd440, 0xd441, 0xd42a, 0xd802] {
+        let slot = Slot::new(id);
+        assert_eq!(
+            session(&slot, 0x290, target),
+            (id == 0xc732).then_some((id, 0xa20))
+        );
+        assert_eq!(slot.bars.get(), usize::from(id == 0xc732));
+        assert!(!slot.entered.get());
+    }
 }
 
 #[test]

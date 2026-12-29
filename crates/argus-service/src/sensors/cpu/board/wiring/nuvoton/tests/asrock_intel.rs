@@ -42,6 +42,35 @@ fn standalone_5585_uses_the_physical_pins_and_board_input_only() {
 }
 
 #[test]
+fn pg_riptide_and_lightning_keep_their_own_fan_count_and_ddr5_wiring() {
+    for (model, fourth) in [
+        ("B760M PG Lightning", true),
+        ("B760M PG Lightning WiFi", true),
+        ("B760M PG Riptide", false),
+        ("B760M PG Riptide WiFi", false),
+    ] {
+        for id in [0xd423, 0xd42a] {
+            let wiring = profile(id, "ASRock", model).wiring.unwrap();
+            assert_eq!(wiring.headers[5], fourth.then_some("CHA_FAN4"));
+            assert_eq!(wiring.headers[6], Some("CHA_FAN3"));
+            let readings = wiring.metrics(|reg| match reg {
+                0x480 | 0x484 => Some(125),
+                0x481 => Some(210),
+                0x486 => panic!("VDD_CPU is not the DDR5 supply"),
+                0x490 => Some(32),
+                _ => None,
+            });
+            expect(&readings, Kind::VcoreVolts, 1.);
+            expect(&readings, Kind::Plus12Volts, 12.);
+            expect(&readings, Kind::Plus5Volts, 5.04);
+            expect(&readings, Kind::MotherboardCelsius, 32.);
+            assert_eq!(value(&readings, Kind::DramVolts), None);
+        }
+        assert!(profile(0xd42b, "ASRock", model).wiring.is_none());
+    }
+}
+
+#[test]
 fn same_layout_keeps_six_and_seven_channel_variants_separate() {
     for (id, seven) in [(0xd423, false), (0xd42a, true)] {
         let chip = profile(id, "ASRock", "B760 Pro RS");

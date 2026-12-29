@@ -118,7 +118,7 @@ fn all_banked_profiles_resolve_through_the_actual_id_and_have_unique_inputs() {
             }
         }
     }
-    assert_eq!(counts, [83, 141, 16]);
+    assert_eq!(counts, [83, 147, 16]);
 }
 
 #[test]

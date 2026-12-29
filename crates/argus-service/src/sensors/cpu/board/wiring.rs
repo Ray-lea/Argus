@@ -64,9 +64,10 @@ pub(super) fn detect(profile: &mut super::nct67xx::Profile, port: u16) {
 /// The same silicon IDs also occur on unrelated single-controller boards.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Pair {
+    B550Taichi,
     AmdTaichi,
     X870Nova,
-    Z790Taichi,
+    IntelTaichi,
     Z790Nova,
 }
 
@@ -76,6 +77,7 @@ impl Pair {
             return None;
         }
         match product.trim().to_ascii_uppercase().as_str() {
+            "B550 TAICHI" => Some(Self::B550Taichi),
             "B650E TAICHI"
             | "B650E TAICHI LITE"
             | "X670E TAICHI"
@@ -83,7 +85,9 @@ impl Pair {
             | "X870E TAICHI"
             | "X870E TAICHI LITE" => Some(Self::AmdTaichi),
             "X870E NOVA WIFI" => Some(Self::X870Nova),
-            "Z790 TAICHI" | "Z790 TAICHI CARRARA" | "Z790 TAICHI LITE" => Some(Self::Z790Taichi),
+            "Z690 TAICHI" | "Z790 TAICHI" | "Z790 TAICHI CARRARA" | "Z790 TAICHI LITE" => {
+                Some(Self::IntelTaichi)
+            }
             "Z790 NOVA WIFI" => Some(Self::Z790Nova),
             _ => None,
         }

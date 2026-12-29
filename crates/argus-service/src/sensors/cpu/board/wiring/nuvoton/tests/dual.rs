@@ -1,6 +1,38 @@
 use super::*;
 
 #[test]
+fn b550_and_z690_taichi_assign_the_preexisting_d42a_id_different_jobs() {
+    let rear = profile_at(0xd42a, 0x2e, "ASRock", "B550 Taichi");
+    assert_eq!(rear.name, "NCT6796DR");
+    let model = rear.wiring.unwrap();
+    assert!(model.headers.is_empty());
+    let values = model.metrics(|reg| match reg {
+        0x480 => Some(75),
+        0x481 | 0x484 => Some(210),
+        0x485 => Some(125),
+        0x486 => Some(170),
+        0x490 => panic!("board temperature is on the other chip"),
+        _ => None,
+    });
+    expect(&values, Kind::VcoreVolts, 1.2);
+    expect(&values, Kind::Plus5Volts, 5.04);
+    expect(&values, Kind::Plus12Volts, 11.088);
+    expect(&values, Kind::SocVolts, 1.);
+    expect(&values, Kind::DramVolts, 1.36);
+    assert!(profile(0xd423, "ASRock", "B550 Taichi").wiring.is_none());
+    let companion = profile_at(0xd42a, 0x4e, "ASRock", "Z690 Taichi");
+    assert_eq!(companion.name, "NCT5585D");
+    assert!(!companion.uses_latch());
+    let model = companion.wiring.unwrap();
+    assert_eq!(model.headers[0], Some("CHA_FAN3"));
+    assert_eq!(model.headers[1], Some("CHA_FAN4"));
+    assert_eq!(model.headers[6], Some("CHA_FAN2"));
+    let values = model.metrics(|reg| (reg == 0x483).then_some(206));
+    assert_eq!(values.len(), 1);
+    expect(&values, Kind::Plus3v3Volts, 3.296);
+}
+
+#[test]
 fn nova_uses_distinct_parts_on_identical_d42a_ids() {
     let nova = "Z790 Nova WiFi";
     let primary = profile_at(0xd42a, 0x2e, "ASRock", nova);

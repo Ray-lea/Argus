@@ -168,6 +168,33 @@ fn asrock_slots_are_bounded_and_never_shared() {
 }
 
 #[test]
+fn b550_taichi_uses_the_first_thermistor_and_seven_6683_tachometers() {
+    let name = "B550 Taichi";
+    let mut io = steel_legend();
+    io.customer = 0x0e2c;
+    io.data[0x1a0] = 0x82;
+    io.data[0x1c6] = 0x81;
+    io.data[0x14c..=0x14d].copy_from_slice(&900u16.to_be_bytes());
+    let chip = io.probe(0xc732, "ASRock", name);
+    let frame = chip.read(&io).unwrap();
+    assert_eq!(value(&frame.metrics, Kind::MotherboardCelsius), Some(28.5));
+    assert_eq!(frame.metrics.len(), 1);
+    assert_eq!(
+        frame.headers[..7],
+        [
+            "CPU_FAN1", "CHA_FAN3", "CPU_FAN2", "CHA_FAN1", "CHA_FAN2", "CHA_FAN4", "CHA_FAN5"
+        ]
+        .map(Some)
+    );
+    assert_eq!(frame.fans[6], Some(900.));
+    assert!(!io.reads.borrow().contains(&0x10a));
+    io.data[0x1a0] = 0x60;
+    assert!(chip.read(&io).unwrap().metrics.is_empty());
+    assert!(Wiring::lookup(0xc732, 0x020d, "ASRock", name).is_none());
+    assert!(Wiring::lookup(0xc732, 0x0e2c, "ASRock", "B550 Taichi Razer Edition").is_none());
+}
+
+#[test]
 fn taichi_ec_reads_only_its_side_of_the_board() {
     let mut io = steel_legend();
     io.customer = 0x1631;
@@ -189,7 +216,7 @@ fn taichi_ec_reads_only_its_side_of_the_board() {
         assert!(!io.reads.borrow().contains(&0x10a));
     }
     io.customer = 0x1621;
-    for name in ["Z790 Taichi", "Z790 Taichi Lite"] {
+    for name in ["Z690 Taichi", "Z790 Taichi", "Z790 Taichi Lite"] {
         let frame = io.probe(0xd441, "ASRock", name).read(&io).unwrap();
         // Equal resistors and divisor 2000 give a net 16 mV per step.
         assert_eq!(value(&frame.metrics, Kind::VcoreVolts), Some(0.944));
@@ -197,6 +224,16 @@ fn taichi_ec_reads_only_its_side_of_the_board() {
         assert_eq!(value(&frame.metrics, Kind::Plus12Volts), Some(11.904));
         assert_eq!(value(&frame.metrics, Kind::Plus3v3Volts), None);
         assert_eq!(frame.headers[5].is_some(), !name.ends_with("Lite"));
+        if name == "Z690 Taichi" {
+            assert_eq!(
+                frame.headers[..5],
+                ["CPU_FAN1", "CHA_FAN1", "CPU_FAN2", "VRM_FAN1", "CPU_FAN3"].map(Some)
+            );
+            assert_eq!(value(&frame.metrics, Kind::MotherboardCelsius), Some(35.));
+            assert_eq!(value(&frame.metrics, Kind::VrmCelsius), Some(33.5));
+        } else {
+            assert_eq!(frame.headers[1], Some("CHA_FAN4"));
+        }
     }
     let frame = io
         .probe(0xd441, "ASRock", "X870E Taichi")

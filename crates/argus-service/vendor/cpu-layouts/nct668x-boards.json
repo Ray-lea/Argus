@@ -774,6 +774,20 @@
     ]
   },
   {
+    "profile": "b550Taichi",
+    "source": "ASRock:B550TAICHI",
+    "asrock": {"board": 0},
+    "connectors": ["CPU_FAN1", "CHA_FAN3", "CPU_FAN2", "CHA_FAN1", "CHA_FAN2", "CHA_FAN4", "CHA_FAN5"],
+    "models": ["B550 Taichi"]
+  },
+  {
+    "profile": "z690Taichi",
+    "source": "ASRock:Z690TAICHI",
+    "asrock": {"v5": 5, "v12": 6, "vcore": 4, "board": 1, "vrm": 2},
+    "connectors": ["CPU_FAN1", "CHA_FAN1", "CPU_FAN2", "VRM_FAN1", "CPU_FAN3", "MOS_FAN1"],
+    "models": ["Z690 Taichi"]
+  },
+  {
     "profile": "z790Taichi",
     "source": "LHM:428;ASRock:Z790TAICHI,Z790TAICHILITE",
     "models": [

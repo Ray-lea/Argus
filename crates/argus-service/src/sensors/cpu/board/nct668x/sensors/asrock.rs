@@ -1,4 +1,4 @@
-//! ASRock NCT6686D. Slots are the offsets from the firmware's monitor
+//! ASRock NCT6683D and NCT6686D. Slots are offsets from the firmware's monitor
 //! table divided by two. The dividers apply to external VINs only.
 use super::{BoardMetric, Kind, MonitorIo, Sensor, Wiring, byte, rail_voltage};
 use serde::Deserialize;
@@ -29,8 +29,11 @@ impl Inputs {
         ];
         let mut used = 0u32;
         // VCC on a second chip cannot identify the EC's own layout. Only
-        // the two verified Taichi configurations have split voltage maps.
-        let split = matches!(profile, Wiring::Z790Taichi | Wiring::X870Taichi);
+        // the verified Taichi configurations have split voltage maps.
+        let split = matches!(
+            profile,
+            Wiring::Z690Taichi | Wiring::Z790Taichi | Wiring::X870Taichi
+        );
         if self.probes.len() > 3
             || (!split && self.vcc.is_none() && slots[1..6].iter().any(Option::is_some))
         {

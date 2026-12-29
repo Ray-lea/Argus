@@ -12,6 +12,7 @@ const PORT: u16 = 0x4e;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Target {
     Nct5585,
+    Nct6683,
     Nct6686,
     Nct6796Ds,
 }
@@ -19,9 +20,11 @@ enum Target {
 impl Target {
     fn for_pair(pair: Pair, first: &str) -> Option<Self> {
         match (pair, first) {
-            (Pair::AmdTaichi, "NCT6796DS") | (Pair::Z790Taichi, "NCT5585D") => Some(Self::Nct6686),
+            // The B550 routes every tachometer to the EC at 4Eh.
+            (Pair::B550Taichi, "NCT6796DR") => Some(Self::Nct6683),
+            (Pair::AmdTaichi, "NCT6796DS") | (Pair::IntelTaichi, "NCT5585D") => Some(Self::Nct6686),
             (Pair::X870Nova, "NCT6796DS")
-            | (Pair::Z790Taichi, "NCT6686D")
+            | (Pair::IntelTaichi, "NCT6686D")
             | (Pair::Z790Nova, "NCT6796DE") => Some(Self::Nct5585),
             (Pair::AmdTaichi, "NCT6686D") | (Pair::X870Nova, "NCT5585D") => Some(Self::Nct6796Ds),
             _ => None,
@@ -31,7 +34,10 @@ impl Target {
     fn accepts(self, id: u16) -> bool {
         matches!(
             (self, id),
-            (Self::Nct5585, 0xd42a) | (Self::Nct6686, 0xd440 | 0xd441) | (Self::Nct6796Ds, 0xd802)
+            (Self::Nct5585, 0xd42a)
+                | (Self::Nct6683, 0xc732)
+                | (Self::Nct6686, 0xd440 | 0xd441)
+                | (Self::Nct6796Ds, 0xd802)
         )
     }
 }
@@ -65,7 +71,10 @@ pub(in super::super) fn detect_companion(first: &Chip) -> Result<Option<Chip>, P
         Monitor::Nct668x(chip) if chip.has_wiring() => chip.name,
         _ => return Ok(None),
     };
-    if !matches!(name, "NCT6796DS" | "NCT6796DE" | "NCT5585D" | "NCT6686D") {
+    if !matches!(
+        name,
+        "NCT6796DS" | "NCT6796DE" | "NCT6796DR" | "NCT5585D" | "NCT6686D"
+    ) {
         return Ok(None);
     }
     let Some((vendor, product)) = wiring::identity() else {
@@ -85,7 +94,7 @@ pub(in super::super) fn detect_companion(first: &Chip) -> Result<Option<Chip>, P
         return Ok(None);
     };
     // Access the monitor only after leaving configuration mode.
-    let monitor = if target == Target::Nct6686 {
+    let monitor = if matches!(target, Target::Nct6683 | Target::Nct6686) {
         let profile = nct668x::probe(
             id,
             &Ports {

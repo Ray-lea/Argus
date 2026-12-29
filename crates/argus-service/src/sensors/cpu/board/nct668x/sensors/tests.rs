@@ -98,7 +98,7 @@ fn the_ec_catalog_is_exact_and_requires_the_corresponding_firmware() {
     let mut names = HashSet::new();
     for g in serde_json::from_str::<Vec<Group<'_>>>(BOARDS).unwrap() {
         assert!(!g.models.is_empty() && !g._source.is_empty());
-        if g.profile == Wiring::Asrock {
+        if g.profile.uses_connectors() {
             let map = g.asrock.as_ref().unwrap();
             assert!(map.valid(g.profile));
             assert!(g.headers.is_none());
@@ -123,6 +123,8 @@ fn the_ec_catalog_is_exact_and_requires_the_corresponding_firmware() {
             assert!(names.insert(name.to_ascii_uppercase()));
             let (id, customer, vendor) = if g.profile == Wiring::Msi {
                 (0xd592, 0x020d, MSI_NAME)
+            } else if g.profile == Wiring::B550Taichi {
+                (0xc732, 0x0e2c, "ASRock")
             } else {
                 (0xd441, 0x164a, "ASRock")
             };
@@ -131,10 +133,11 @@ fn the_ec_catalog_is_exact_and_requires_the_corresponding_firmware() {
                 Some(g.profile)
             );
             assert_eq!(Wiring::lookup(id, 0x0805, vendor, name), None);
-            assert_eq!(Wiring::lookup(0xc732, customer, vendor, name), None);
+            let other = if id == 0xc732 { 0xd441 } else { 0xc732 };
+            assert_eq!(Wiring::lookup(other, customer, vendor, name), None);
         }
     }
-    assert_eq!(names.len(), 140);
+    assert_eq!(names.len(), 142);
     assert!(Wiring::lookup(0xd592, 0x0201, "MSI", &B650E.to_lowercase()).is_some());
     assert!(Wiring::lookup(0xd592, 0x0201, MSI_NAME, "Other model (MS-7E97)").is_none());
     assert!(Wiring::lookup(0xd592, 0x0201, MSI_NAME, "B650E GAMING WIFI (MS-7E98)").is_none());

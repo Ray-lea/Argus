@@ -1,6 +1,44 @@
 [
   {
     "vendor": "ASRock",
+    "chip": "NCT5585D",
+    "models": ["Z690 Taichi"],
+    "rails": {"v33": true},
+    "temperatures": {},
+    "headers": ["CHA_FAN3", "CHA_FAN4", null, null, null, null, "CHA_FAN2"],
+    "source": "ASRock:Z690TAICHI"
+  },
+  {
+    "vendor": "ASRock",
+    "chip": "NCT6796DR",
+    "models": ["B550 Taichi"],
+    "rails": {"v5": [1, 3], "v12": [4, 6.6], "v33": true, "standby": true, "battery": true, "vcore": [0, 1, 1], "soc": [5, 0, 1], "dram": [6, 0, 1]},
+    "temperatures": {},
+    "headers": [],
+    "source": "ASRock:B550TAICHI"
+  },
+  {
+    "vendor": "ASRock",
+    "chip": "NCT6796D",
+    "also": "NCT6796DR",
+    "models": ["B760M PG Lightning", "B760M PG Lightning WiFi"],
+    "rails": {"v5": [1, 3], "v12": [4, 12], "v33": true, "standby": true, "battery": true, "vcore": [0, 0, 1]},
+    "temperatures": {"board": "SYSTIN"},
+    "headers": ["CPU_FAN2", "CPU_FAN1", "CHA_FAN1", "CHA_FAN2", null, "CHA_FAN4", "CHA_FAN3"],
+    "source": "ASRock:B760MPGLIGHT,B760MPGLIGHT"
+  },
+  {
+    "vendor": "ASRock",
+    "chip": "NCT6796D",
+    "also": "NCT6796DR",
+    "models": ["B760M PG Riptide", "B760M PG Riptide WiFi"],
+    "rails": {"v5": [1, 3], "v12": [4, 12], "v33": true, "standby": true, "battery": true, "vcore": [0, 0, 1]},
+    "temperatures": {"board": "SYSTIN"},
+    "headers": ["CPU_FAN2", "CPU_FAN1", "CHA_FAN1", "CHA_FAN2", null, null, "CHA_FAN3"],
+    "source": "ASRock:B760MPGRIP,B760MPGRIP"
+  },
+  {
+    "vendor": "ASRock",
     "chip": "NCT6793D",
     "models": ["A300M-STX"],
     "rails": {"v5": [13, 3], "v33": true, "standby": true, "battery": true, "avcc": true, "vcore": [0, 1, 1]},

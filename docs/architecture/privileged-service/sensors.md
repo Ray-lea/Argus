@@ -225,6 +225,12 @@ IT8631E 按 [LibreHardwareMonitor 的双通道布局](https://github.com/LibreHa
 
 [Z790 Nova WiFi](https://download.asrock.com/Manual/Z790%20Nova%20WiFi.pdf#page=15) 的[两颗芯片可返回相同 ID](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/pull/1278)。在这款主板上，`D42Ah` 位于 `2Eh` 时按 NCT6796D-E 读取，位于 `4Eh` 时按 NCT5585D 读取供电和 MOS 风扇。主芯片的三路外接探头对应 `492h` 至 `494h`。[LibreHardwareMonitor 的配置](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/ba9a4df0d5c0395bc993509d8bfc8520e393c3e2/LibreHardwareMonitorLib/Hardware/Motherboard/SuperIOHardware.cs#L8822-L8869)和华擎工具的 `Z790NOVAWIFI` 对 +12 V 的输入编号记录不同，暂不显示该路。
 
+#### 华擎早期双芯片主板
+
+[B550 Taichi 的拆板记录](https://www.tweaktown.com/reviews/9545/asrock-b550-taichi-amd-motherboard/index.html)和[手册](https://download.asrock.com/Manual/B550%20Taichi.pdf#page=17)对应华擎工具的 `B550TAICHI`。背面的 NCT6796D-R 测量供电，正面的 NCT6683D 位于 `4Eh`，读取主板温度和七路转速。只在芯片 ID 为 `C732h` 且固件客户编号属于华擎时使用这份 EC 接线。主板温度位于 EC 输入 0，机箱风扇 3 位于第 2 路。
+
+[Z690 Taichi 的两颗芯片](https://post.smzdm.com/p/a30kqx4r/)与 Z790 Taichi 相同。[主板手册](https://download.asrock.com/Manual/Z690%20Taichi.pdf#page=17)和 `Z690TAICHI` 表明，NCT6686D 另接第三路 CPU 风扇及 `VRM_FAN1`，输入 4、5、6 分别测量核心、+5 V、+12 V。NCT5585D 的 `483h` 测量 +3.3 V，第 1、2、7 路分别为机箱风扇 3、4、2。
+
 #### Nuvoton 的电压与温度
 
 [接线表](../../../crates/argus-service/vendor/cpu-layouts/nuvoton-boards.json)中的 `source` 指向 [LibreHardwareMonitor 的主板配置](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/ba9a4df0d5c0395bc993509d8bfc8520e393c3e2/LibreHardwareMonitorLib/Hardware/Motherboard/SuperIOHardware.cs#L8136-L10877)行号或 [lm-sensors 的板型文件](https://github.com/lm-sensors/lm-sensors/tree/cb9a02a34035bfac3029cc1f4d981d099586a2cf/configs)。`LHM#` 和 `Argus#` 后为提供芯片型号和板型的反馈编号。NCT6776F 从 `20h` 起读取电压，待机与电池输入位于 `550h` 和 `551h`。其余已适配型号从 `480h` 起读取电压。每步 8 mV，按板型指定的输入编号和分压系数换算。电池监测沿用 `5Dh` 最低位的设置。
@@ -256,6 +262,8 @@ ROG MAXIMUS XI FORMULA 的 +12 V 和内存电压与[同一主板的对照读数]
 [B850M Steel Legend WiFi](https://download.asrock.com/Manual/B850M%20Steel%20Legend%20WiFi.pdf#page=14) 的[外接探头](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/pull/1680)优先读取固件分配的虚拟温度，缺测时读取该板的 `4A2h`。核心电压按 `B850MSTLLGD` 的 `480h` 直接换算。[X670E Taichi Carrara](https://download.asrock.com/Manual/X670E%20Taichi%20Carrara.pdf#page=15) 与 X670E Taichi 的两颗芯片共用同一组接线。
 
 #### 华擎 Intel 主板的 NCT6796D 与 NCT5585D
+
+[B760M PG Lightning](https://download.asrock.com/Manual/B760M%20PG%20Lightning.pdf) 与 [B760M PG Riptide](https://download.asrock.com/Manual/B760M%20PG%20Riptide.pdf) 及两款的 WiFi 版分别按厂商配置 `B760MPGLIGHT`、`B760MPGRIP` 核对。手册框图仅标注 SIO，运行时须匹配 `D423h` 或 `D42Ah`。[Riptide 的实机记录](https://tweakers.net/productreview/301200/asrock-b760m-pg-riptide.html)列出 NCT6796D。两组都有机箱风扇 1 至 3，Lightning 另有机箱风扇 4，`486h` 的 VDD_CPU 与内存供电分开处理。
 
 主板手册只标注 NCT6796D 时，接线表中的 `also` 列出可复用该接线的另一款芯片。按[实际芯片的转速计数器](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/ba9a4df0d5c0395bc993509d8bfc8520e393c3e2/LibreHardwareMonitorLib/Hardware/Motherboard/Lpc/Nct677X.cs#L222-L241)限制通道数，`D423h` 最多六路，`D42Ah` 最多七路。读取前核对监测逻辑设备的[启用位](https://github.com/torvalds/linux/blob/ec4bfec84a86f7dc056c3d44d7bf27e394e2c2d7/drivers/hwmon/nct6775-platform.c#L1111-L1118)，保留固件设置。
 
@@ -305,7 +313,7 @@ ROG MAXIMUS XI FORMULA 的 +12 V 和内存电压与[同一主板的对照读数]
 
 [MPG Z790 CARBON WIFI](https://github.com/Rem0o/FanControl.Releases/issues/4310) 的芯片与[接口数量](https://www.msi.com/Motherboard/MPG-Z790-CARBON-WIFI/Specification)分别核对。[B550 GAMING GEN3 的官方规格](https://www.msi.com/Motherboard/B550-GAMING-GEN3/Specification)标注 NCT6797，避开[错用 NCT6687 布局时的异常读数](https://github.com/Fred78290/nct6687d/issues/97)。
 
-#### 华擎 NCT6686D 的接线
+#### 华擎 NCT6683D 和 NCT6686D 的接线
 
 接线表中 `ASRock:` 后为[华擎主板工具 4.1.59](https://download.asrock.com/Utility/MotherboardUtility/MotherboardUtility(v4.1.59).zip) 的配置文件名，按板型顺序排列，省略 `.xml`。只使用硬件监测部分公开的输入位置、分压和接口对应关系。校对时将 `Fan` 的接口名与 `FanReading` 的转速地址相连，再对照主板手册中的接口。风扇地址从 `140h` 开始，间隔两个字节。未确定的接口继续显示通道号。
 
