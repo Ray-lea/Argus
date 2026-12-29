@@ -197,7 +197,27 @@ pub(super) fn list(meta: &MetaStore) -> Vec<StartupItem> {
         }
     }
 
+    distinguish_tasks(&mut out);
     out
+}
+
+// A file description identifies the program, not the schedule that launches it.
+fn distinguish_tasks(items: &mut [StartupItem]) {
+    let repeated = {
+        let mut seen = HashSet::new();
+        items
+            .iter()
+            .filter(|item| !seen.insert(item.name.as_str()))
+            .map(|item| item.name.clone())
+            .collect::<HashSet<_>>()
+    };
+    for item in items {
+        if repeated.contains(&item.name)
+            && let Ok((_, task)) = split_task_path(&item.entry)
+        {
+            item.name = task.to_owned();
+        }
+    }
 }
 
 pub(super) fn set_enabled(entry: &str, enabled: bool) -> Result<(), ActionError> {
@@ -979,6 +999,27 @@ mod tests {
             assert_eq!(command, r"C:\Contoso Missing\tool.exe --minimized");
             assert_eq!(exe.as_deref(), Some(r"C:\Contoso Missing\tool.exe"));
         }
+    }
+
+    #[test]
+    fn repeated_program_descriptions_show_the_task_names() {
+        let task = |entry: &str, name: &str| StartupItem {
+            entry: entry.into(),
+            name: name.into(),
+            description: Some(name.into()),
+            ..Default::default()
+        };
+        let mut items = [
+            task(r"\Git\Hourly", "Git"),
+            task(r"\Other", "Updater"),
+            task(r"\Git\Daily", "Git"),
+        ];
+        distinguish_tasks(&mut items);
+        assert_eq!(items[0].name, "Hourly");
+        assert_eq!(items[1].name, "Updater");
+        assert_eq!(items[2].name, "Daily");
+        assert_eq!(items[2].description.as_deref(), Some("Git"));
+        assert_eq!(items[2].entry, r"\Git\Daily");
     }
 
     #[test]
