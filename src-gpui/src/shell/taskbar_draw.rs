@@ -1336,7 +1336,7 @@ mod tests {
             }],
             tone: Tone::Cpu,
             history: vec![0.8; 10],
-            pair: Vec::new(),
+            ..Group::default()
         }];
         let pixel_at = |pixels: &[u8], width: i32, x: i32, y: i32| {
             let index = ((y * width + x) * 4) as usize;
