@@ -8,7 +8,8 @@ use std::path::Path;
 use windows::Win32::Foundation::{CloseHandle, HANDLE, HLOCAL, LocalFree, VARIANT_BOOL};
 use windows::Win32::Security::Authorization::ConvertSidToStringSidW;
 use windows::Win32::Security::{
-    GetTokenInformation, LookupAccountNameW, PSID, SID_NAME_USE, TOKEN_QUERY, TOKEN_USER, TokenUser,
+    GetTokenInformation, LookupAccountNameW, PSID, SID_NAME_USE, SidTypeDomain, TOKEN_QUERY,
+    TOKEN_USER, TokenUser,
 };
 use windows::Win32::System::Com::{
     CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoUninitialize,
@@ -648,7 +649,17 @@ fn resolve_account_sid(account: &str) -> Option<String> {
         _ => {}
     }
 
-    let name_w = wide(trimmed);
+    let (sid, kind) = lookup_account(trimmed)?;
+    // Task Scheduler gives a local account without its computer. Where both
+    // have the same name, Windows takes it for the computer.
+    if kind == SidTypeDomain && !trimmed.contains('\\') {
+        return lookup_account(&format!("{trimmed}\\{trimmed}")).map(|(sid, _)| sid);
+    }
+    Some(sid)
+}
+
+fn lookup_account(name: &str) -> Option<(String, SID_NAME_USE)> {
+    let name_w = wide(name);
     let mut sid_len = 0u32;
     let mut domain_len = 0u32;
     let mut kind = SID_NAME_USE::default();
@@ -681,7 +692,7 @@ fn resolve_account_sid(account: &str) -> Option<String> {
     }
     .ok()?;
     let _ = &domain_buf;
-    sid_to_string(PSID(sid_buf.as_ptr() as *mut _))
+    sid_to_string(PSID(sid_buf.as_ptr() as *mut _)).map(|sid| (sid, kind))
 }
 
 fn classify_sid(sid: &str, current_sid: Option<&str>) -> Subject {
