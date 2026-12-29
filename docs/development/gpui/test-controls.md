@@ -405,6 +405,8 @@
 
 CPU 详情页的 `performance.sensorScroll` 以逻辑像素记录每核读数（`core`）、封装限制状态（`limits`）、每核空闲状态（`idle`）的横向偏移和页面的纵向偏移（`top`）。
 
+CPU 概览的 `performance.overviewCores` 为偏好 `cpuOverviewCores` 的当前值，即整体视图是否在总利用率图表下方显示各逻辑处理器的图表。`performance.overviewCoreSeries` 为其中首个逻辑处理器图表的曲线数，含内核时间时为 2，不含时为 1；该图表尚未创建时为 `null`。隐藏后，已创建的图表在缓存清理前仍会计入，是否显示以 `overviewCores` 为准。
+
 模拟快照下的复制操作（菜单、快捷键与详细信息面板的复制按钮）不写入系统剪贴板，文字记在 `lastCopy`。`tableCsv` 供核对文件名、表头、筛选与行顺序。
 
 `sections.folded` 的 `settings` 与 `components` 按页面顺序列出因功能关闭而收起的卡片的键（`SectionCard::folded`），如 `aiAccessStatus`。收起动画进行中的卡片已列入，搜索时为空。
