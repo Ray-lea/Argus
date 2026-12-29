@@ -73,6 +73,10 @@ pub struct Scene<'a> {
     pub values: &'a [Vec<Rect>],
     /// What comes first is on the right.
     pub mirrored: bool,
+    /// Its groups always stand in one row: how far along it something is
+    /// tells its place, also from over the row or under it, and past either
+    /// end it is still in the row.
+    pub row: bool,
 }
 
 fn nearest(rects: &[Rect], at: (f32, f32)) -> Option<usize> {
@@ -92,7 +96,25 @@ fn side(rect: &Rect, down: bool, end: bool) -> f32 {
 impl Scene<'_> {
     /// Whether what is let go at `at` is taken off the monitor.
     pub fn away(&self, at: (f32, f32)) -> bool {
+        if self.row {
+            return self.whole.beyond(at).1 > AWAY;
+        }
         self.whole.distance(at) > AWAY
+    }
+
+    /// `at` no higher and no lower than the groups are.
+    fn level(&self, (x, y): (f32, f32)) -> (f32, f32) {
+        let all = self.groups.iter().copied().reduce(|all, of| all.with(&of));
+        all.map_or((x, y), |all| (x, y.clamp(all.top, all.bottom)))
+    }
+
+    /// The group nearest to `at`: in a row, by how far along it is alone.
+    fn group_at(&self, at: (f32, f32)) -> Option<usize> {
+        if !self.row {
+            return nearest(self.groups, at);
+        }
+        let off = |index: &usize| self.groups[*index].beyond(at).0;
+        (0..self.groups.len()).min_by(|a, b| off(a).total_cmp(&off(b)))
     }
 
     /// Whether `at` is past the middle of `rect`, along the way that `down`
@@ -121,15 +143,15 @@ impl Scene<'_> {
 
     /// The gap between groups that `at` is in: before which group.
     fn between(&self, at: (f32, f32)) -> Option<usize> {
-        let index = nearest(self.groups, at)?;
+        let index = self.group_at(at)?;
         let rect = &self.groups[index];
         let (across, off) = rect.beyond(at);
-        if off > 0. && off >= across {
+        if !self.row && off > 0. && off >= across {
             // Between two rows, or over or under them all.
             let next = self.groups.iter().position(|group| group.top > at.1);
             return Some(next.unwrap_or(self.groups.len()));
         }
-        let down = Self::down(self.groups, index);
+        let down = !self.row && Self::down(self.groups, index);
         let (after, end) = self.past(rect, at, down);
         let other = if after {
             self.groups.get(index + 1)
@@ -159,7 +181,7 @@ impl Scene<'_> {
         if let Some(before) = self.between(at) {
             return Some(Place::Alone { before });
         }
-        let group = nearest(self.groups, at)?;
+        let group = self.group_at(at)?;
         let values = &self.values[group];
         let Some(index) = nearest(values, at) else {
             return Some(Place::Into { group, at: 0 });
@@ -178,9 +200,11 @@ impl Scene<'_> {
         if self.away(at) {
             return None;
         }
+        // A little over the first row or under the last one is still at it.
+        let at = self.level(at);
         self.between(at).or_else(|| {
-            let index = nearest(self.groups, at)?;
-            let down = Self::down(self.groups, index);
+            let index = self.group_at(at)?;
+            let down = !self.row && Self::down(self.groups, index);
             let (after, _) = self.past(&self.groups[index], at, down);
             Some(index + usize::from(after))
         })
@@ -219,6 +243,7 @@ mod tests {
             groups: &groups,
             values: &values,
             mirrored: false,
+            row: true,
         };
         let into = |group, at| Some(Place::Into { group, at });
         let alone = |before| Some(Place::Alone { before });
@@ -239,7 +264,13 @@ mod tests {
             ((-8., 20.), alone(0)),
             ((262., 20.), alone(3)),
             ((262., 120.), None),
-            ((-60., 20.), None),
+            // Along the row, over it or under it, and far past its ends.
+            ((30., -20.), into(0, 0)),
+            ((118., -20.), into(1, 1)),
+            ((175., -20.), alone(2)),
+            ((230., 60.), into(2, 1)),
+            ((-60., 20.), alone(0)),
+            ((600., -20.), alone(3)),
         ] {
             assert_eq!(scene.reading(at), place, "{at:?}");
         }
@@ -248,6 +279,12 @@ mod tests {
         assert_eq!(scene.group((150., 20.)).unwrap(), 2);
         assert_eq!(scene.group((240., 20.)).unwrap(), 3);
         assert_eq!(scene.group((240., 200.)), None);
+        // Just as well by the names over the row.
+        for x in [-60., 20., 50., 100., 150., 200., 240., 600.] {
+            assert_eq!(scene.group((x, -20.)), scene.group((x, 20.)), "{x}");
+        }
+        assert_eq!(scene.group((150., -20.)).unwrap(), 2);
+        assert_eq!(scene.group((150., -40.)), None);
     }
 
     #[test]
@@ -265,6 +302,7 @@ mod tests {
             groups: &groups,
             values: &values,
             mirrored: true,
+            row: true,
         };
         let place = |x: f32, y: f32| scene.reading((250. - x, y)).unwrap();
         assert_eq!(place(118., 30.), Place::Into { group: 1, at: 1 });
@@ -286,6 +324,7 @@ mod tests {
             groups: &groups,
             values: &values,
             mirrored: false,
+            row: false,
         };
         let place = |x: f32, y: f32| scene.reading((x, y)).unwrap();
         assert_eq!(place(154., 40.), Place::Alone { before: 1 });
@@ -295,6 +334,9 @@ mod tests {
         assert_eq!(place(60., -6.), Place::Alone { before: 0 });
         assert_eq!(place(30., 40.), Place::Into { group: 0, at: 0 });
         assert_eq!(scene.group((200., 130.)).unwrap(), 3);
+        // By an edge of them all a tile keeps to the row there.
+        assert_eq!(scene.group((210., -6.)), scene.group((210., 6.)));
+        assert_eq!(scene.group((210., 178.)), scene.group((210., 170.)));
         // One column: over and under one another.
         let groups = [Rect::new(0., 0., 200., 60.), Rect::new(0., 68., 200., 128.)];
         let values = groups.iter().map(|group| vec![*group]).collect::<Vec<_>>();
@@ -303,6 +345,7 @@ mod tests {
             groups: &groups,
             values: &values,
             mirrored: false,
+            row: false,
         };
         assert_eq!(
             scene.reading((100., 64.)).unwrap(),

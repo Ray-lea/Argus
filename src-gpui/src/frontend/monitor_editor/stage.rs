@@ -58,7 +58,7 @@ pub(super) type Spots = Vec<(String, Bounds<Pixels>)>;
 
 /// The name of a taskbar's group over it: how high it is, how far above the
 /// taskbar its top is, and the least width its name has room in.
-const TAG: (f32, f32, f32) = (18., 24., 48.);
+pub(super) const TAG: (f32, f32, f32) = (18., 24., 48.);
 /// ＋ after the taskbar's names, and under or beside the desktop's monitor.
 const PLUS: f32 = 22.;
 /// Before a line of the desktop's lists, where its group is taken hold of.
@@ -686,14 +686,17 @@ impl Desktop {
                         hsla(0., 0., 0.05, 0.85)
                     })
                 })
-                .when(dragged, |tag| tag.bg(p.accent.opacity(0.6)))
                 .focus_visible(move |tag| tag.border_1().border_color(paper))
                 .aria_expanded(on)
                 .cursor_grab()
                 .text_size(theme::font(11.))
                 .text_color(paper)
+                // The name goes with what is dragged; here is its place.
+                .when(dragged, |tag| {
+                    tag.bg(p.accent.opacity(0.4)).text_color(paper.opacity(0.))
+                })
                 .child(
-                    icon("GripIcon", paper.opacity(0.6))
+                    icon("GripIcon", paper.opacity(if dragged { 0. } else { 0.6 }))
                         .size(px(10.))
                         .flex_none(),
                 )

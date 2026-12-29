@@ -7,12 +7,15 @@
 use super::arrange::{Laid, Shelf, Subject, Unit};
 use super::card::About;
 use super::glide::{Glides, plain};
+use super::stage::TAG;
 use super::*;
 use crate::frontend::crop::fitted;
 use crate::frontend::layout::anchor_probe;
 use crate::frontend::mirror::{PlacedAt as _, logical_key};
 use crate::frontend::monitors::{desk_group_key, desk_value_key};
-use crate::settings::{DeskStyle, DesktopMonitor, MonitorGroup, TaskbarMonitor, desk_name_of};
+use crate::settings::{
+    DeskLayout, DeskStyle, DesktopMonitor, MonitorGroup, TaskbarMonitor, desk_name_of,
+};
 use argus_view_logic::monitor_drop::{Rect, Scene};
 use argus_view_logic::monitor_groups::{Arranged, Place};
 
@@ -339,8 +342,11 @@ impl Desktop {
                     });
                 }
                 let corner = ground.from + shown.origin;
-                // A group taken by its name over it, or by the dots before
-                // it, comes to the pointer.
+                if self.editor.subject == Monitor::Taskbar {
+                    // A group taken by its name over it brings that along.
+                    return (Look::Stage(shown), at - corner);
+                }
+                // A group taken by the dots before it comes to the pointer.
                 let grab = (at - corner).max(&Point::default());
                 let most = point(shown.size.width, shown.size.height);
                 return (Look::Stage(shown), grab.min(&most));
@@ -433,7 +439,14 @@ impl Desktop {
         };
         let shelves = self.shelves(monitor);
         let over = |of: &Option<Bounds<Pixels>>, at| of.is_some_and(|of| of.contains(&at));
-        let within = over(&ground.stage, lifting.at);
+        let on_strip = monitor == Monitor::Desktop
+            && self.held.settings.desktop_monitor.layout == DeskLayout::Strip;
+        let band = monitor == Monitor::Taskbar || on_strip;
+        // A band over the page goes on past the window's sides.
+        let within = match &ground.stage {
+            Some(stage) if band => lifting.at.y < stage.bottom(),
+            stage => over(stage, lifting.at),
+        };
         let on_board = self.editor.sheet == Sheet::Order && !within;
         // The page of groups may have been scrolled since.
         let scrolled = self.editor.scroll.offset().y - ground.scrolled;
@@ -456,13 +469,19 @@ impl Desktop {
         });
         let values = values.collect::<Vec<Vec<_>>>();
         let whole = groups.iter().copied().reduce(|all, group| all.with(&group));
+        let on_bar = !on_board && monitor == Monitor::Taskbar;
         let scene = whole.map(|whole| Scene {
-            whole,
+            // The names over the taskbar's groups are of the monitor too.
+            whole: Rect {
+                top: whole.top - if on_bar { TAG.1 } else { 0. },
+                ..whole
+            },
             groups: &groups,
             values: &values,
             // The taskbar's picture is not mirrored.
             mirrored: gpui_kit::gpui::is_right_to_left_interface()
                 && (on_board || monitor == Monitor::Desktop),
+            row: band && !on_board,
         });
         let before = |place: usize| laid.get(place).map_or(shelves.len(), |laid| laid.index);
         let mut moved = arranged.clone();
@@ -704,6 +723,7 @@ impl Desktop {
         // not show yet is told where it may go.
         let nowhere = matches!(lifting.fate, Fate::Stays) && !matches!(look, Look::New);
         let (what, says) = (lifting.what.clone(), lifting.says.clone());
+        let name = lifting.name.clone();
         let p = self.nav.palette;
         let monitor = self.editor.subject;
         let (drawn, behind, size) = match look {
@@ -738,6 +758,38 @@ impl Desktop {
             }
         };
         let edge = if off { p.danger } else { p.accent };
+        // The name a group of the taskbar is taken by stays over it.
+        let tag = match (look, &what) {
+            (Look::Stage(at), Subject::Group(_)) if monitor == Monitor::Taskbar => {
+                let (height, above, least) = TAG;
+                let paper = if off {
+                    hsla(0., 0., 1., 1.)
+                } else {
+                    p.on_accent
+                };
+                let named = f32::from(at.size.width) >= least;
+                let tag = div()
+                    .absolute()
+                    .left_0()
+                    .top(px(-above))
+                    .w(at.size.width)
+                    .h(px(height))
+                    .px(px(3.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .gap(px(2.))
+                    .rounded(px(4.))
+                    .bg(edge)
+                    .text_size(theme::font(11.))
+                    .text_color(paper)
+                    .child(icon("GripIcon", paper).size(px(10.)).flex_none());
+                Some(tag.when(named, |tag| {
+                    tag.child(div().min_w_0().truncate().child(name))
+                }))
+            }
+            _ => None,
+        };
         let view = window.viewport_size();
         let shown = div()
             .relative()
@@ -759,6 +811,7 @@ impl Desktop {
                     .border_1()
                     .border_color(edge),
             )
+            .children(tag)
             .child(anchor_probe("editor-lifted", self.nav.anchors.clone()));
         // What is said keeps to the window, under it or, at the bottom, over
         // it.

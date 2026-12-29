@@ -292,7 +292,7 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 
 - `stage`：预览。绘制与监控自身共用同一函数（`monitors/desk` 与 `shell::taskbar_preview`），预览区域的位置与大小只取决于窗口，不随设置改变。背景只是绘制的示意，不读取桌面。
 - `stage` 上的操作：读数与组的位置取自监控自身绘制时报告的位置。任务栏监控的间隙由 `taskbar_layout` 的 `Layout.seams` 给出，桌面监控的间隙由 `monitor_seams` 按各组的位置求得。
-- `arrange`：读数的顺序与分组。分组的规则在 `argus-view-logic` 的 `monitor_groups` 模块，放下的位置由 `monitor_drop` 按各组与各值的矩形求得。
+- `arrange`：读数的顺序与分组。分组的规则在 `argus-view-logic` 的 `monitor_groups` 模块，放下的位置由 `monitor_drop` 按各组与各值的矩形求得；任务栏监控与横条的组固定排成一行，只按水平位置判断。
 - `board`：**顺序与分组**页，每组一个框，与预览使用同一套拖动与卡片。
 - `card`：单击读数或组打开的卡片，其中的名称由 `content` 提供，图形、颜色等由 `dress` 提供。上方的标签在整组与各项读数之间切换；**更多**的展开状态保存在 `card_more`，由所有卡片共用。
 - `dress`：外形页与卡片中关于图形、背景、对齐、排列方式与颜色的选项。选中与整体相同的一项即去掉单独设定。
