@@ -709,7 +709,10 @@
   },
   "npu": {
     "utilizationChart": "% الاستخدام",
-    "utilization": "الاستخدام"
+    "utilization": "الاستخدام",
+    "sharedMemory": "الذاكرة المشتركة",
+    "totalMemory": "إجمالي الذاكرة",
+    "physicalLocation": "الموقع الفعلي"
   },
   "battery": {
     "title": "البطارية",

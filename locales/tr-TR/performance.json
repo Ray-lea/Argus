@@ -689,7 +689,10 @@
   },
   "npu": {
     "utilizationChart": "% Kullanım",
-    "utilization": "Kullanım"
+    "utilization": "Kullanım",
+    "sharedMemory": "Paylaşılan bellek",
+    "totalMemory": "Toplam bellek",
+    "physicalLocation": "Fiziksel konum"
   },
   "battery": {
     "title": "Pil",

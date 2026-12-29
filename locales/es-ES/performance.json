@@ -698,7 +698,10 @@
   },
   "npu": {
     "utilizationChart": "% de utilización",
-    "utilization": "Uso"
+    "utilization": "Uso",
+    "sharedMemory": "Memoria compartida",
+    "totalMemory": "Memoria total",
+    "physicalLocation": "Ubicación física"
   },
   "battery": {
     "title": "Batería",

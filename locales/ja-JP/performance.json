@@ -686,7 +686,10 @@
   },
   "npu": {
     "utilizationChart": "使用率（%）",
-    "utilization": "使用率"
+    "utilization": "使用率",
+    "sharedMemory": "共有メモリ",
+    "totalMemory": "合計メモリ",
+    "physicalLocation": "物理的な場所"
   },
   "battery": {
     "title": "バッテリー",

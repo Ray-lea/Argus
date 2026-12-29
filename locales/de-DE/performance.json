@@ -692,7 +692,10 @@
   },
   "npu": {
     "utilizationChart": "% Auslastung",
-    "utilization": "Auslastung"
+    "utilization": "Auslastung",
+    "sharedMemory": "Gemeinsamer Speicher",
+    "totalMemory": "Gesamtspeicher",
+    "physicalLocation": "Physischer Standort"
   },
   "battery": {
     "title": "Akku",

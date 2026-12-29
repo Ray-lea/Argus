@@ -2274,11 +2274,13 @@ mod tests {
                 id: "1".into(),
                 name: "Contoso A".into(),
                 util: Some(0.),
+                ..Default::default()
             },
             NpuStats {
                 id: "2".into(),
                 name: "Contoso B".into(),
                 util: Some(38.),
+                ..Default::default()
             },
         ];
         let list = devices(Some(&s), "npu");
@@ -2361,6 +2363,7 @@ mod tests {
                 id: luid.into(),
                 name: "Neural Adapter".into(),
                 util: None,
+                ..Default::default()
             };
             assert_eq!(npu_key(&npu), "npu:Neural Adapter");
             let battery = BatteryInfo {
