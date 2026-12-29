@@ -140,6 +140,10 @@ impl Profile {
             None
         };
         let mut result = Readings::default();
+        // A valid 13-bit stopped counter is FFh:1Fh. An entire bank
+        // returning FFh, including the unused upper bits, can instead be
+        // an unanswered read. Preserve per-channel stop values otherwise.
+        let mut all_ones = matches!(self.layout, Layout::Bank4(_)) && self.name != "NCT5585D";
         for (index, &register) in self.registers().iter().enumerate() {
             if self.pins & (1 << index) == 0 {
                 continue;
@@ -147,6 +151,7 @@ impl Profile {
             // Read the word in one bank, with no intervening selector write.
             let high = byte(register)?;
             let low = io.read((register + 1) as u8)?;
+            all_ones &= high == 0xff && low == 0xff;
             result.fans[index] = match divisors {
                 Some(shifts) => fan_rpm16(u16::from_be_bytes([high, low]), shifts[index]),
                 None => fan_rpm(high, low),
@@ -162,6 +167,9 @@ impl Profile {
             result.metrics = wiring.metrics(byte);
         } else {
             result.metrics = fixed::read(self, byte);
+        }
+        if all_ones && result.metrics.is_empty() {
+            return None;
         }
         Some(result)
     }
@@ -191,6 +199,33 @@ mod tests {
     use super::super::banked::BANK;
     use super::super::tests::BankedIo;
     use super::*;
+
+    #[test]
+    fn a_filled_bank_is_not_a_simultaneous_stop_of_every_fan() {
+        let chip = profile(0xd806).unwrap();
+        for (count, supply, valid) in [
+            (0xffff, 0xff, false),
+            (0xff1f, 0xff, true),
+            (0, 0xff, true),
+            (0xffff, 207, true),
+        ] {
+            let io = BankedIo::new(BANK, 2, |reg| {
+                Some(match reg {
+                    0x804f => 0x5c,
+                    0x4f => 0xa3,
+                    0x483 => supply,
+                    0x4b0..=0x4bb | 0x4cc..=0x4cd => u16::to_be_bytes(count)[(reg & 1) as usize],
+                    _ => 0xff,
+                })
+            });
+            let data = chip.read(&io);
+            assert_eq!(data.is_some(), valid);
+            if let Some(data) = data {
+                assert_eq!(data.fans[..7], [Some(0.); 7]);
+            }
+            assert_eq!(io.bank.get(), 2);
+        }
+    }
 
     #[test]
     fn nuvoton_fan_counter_and_chip_ids_are_bounded() {

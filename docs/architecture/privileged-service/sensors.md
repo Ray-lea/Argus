@@ -175,6 +175,8 @@ NCT610xD 从 `0x20` 起、NCT6776F 从 `0x630` 起读取 13 位计数。NCT6771F
 
 NCT6701D 的 [芯片 ID](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/1a3b6ccd8f70229815ba9a81ad254374e813a977/LibreHardwareMonitorLib/Hardware/Motherboard/Lpc/LpcIO.cs#L450) 与[七路风扇计数器](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/e96bbe31942261c8b7dc0493e5963526cdbc9d78/LibreHardwareMonitorLib/Hardware/Motherboard/Lpc/Nct677X.cs#L222)采用 LibreHardwareMonitor 的定义。
 
+针对[多路转速同步归零的现象](https://github.com/visiuun/hush/issues/7)，在 NCT6779D、NCT679x 和 NCT6701D 上核对整组数据。所有转速字节均为 `FFh` 且电压、温度全部缺测时，本次读取失败，30 秒后重试。`FFh 1Fh` 仍为有效停转值，其他输入有效时也保留单路停转。单独读取部分风扇的 NCT5585D 沿用各通道的判断。
+
 NCT668x 系列按 [LibreHardwareMonitor 的芯片修订号](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/ba9a4df0d5c0395bc993509d8bfc8520e393c3e2/LibreHardwareMonitorLib/Hardware/Motherboard/Lpc/LpcIO.cs#L328-L434)和 NCT6687D 原始 ID 识别，沿用 [Linux nct6683 驱动](https://github.com/torvalds/linux/blob/ec4bfec84a86f7dc056c3d44d7bf27e394e2c2d7/drivers/hwmon/nct6683.c#L2056-L2076)的 EC 端口 1 与客户 ID 清单。服务核对 `0x602` 的客户 ID，按 `0x1C0` 起各通道的最高位筛选输入，从 `0x140` 起读取转速。每帧先复核客户 ID，采样只写页选择和索引端口。
 
 无接线表时，服务在探测阶段按 [Linux nct6683 的输入分配](https://github.com/torvalds/linux/blob/ec4bfec84a86f7dc056c3d44d7bf27e394e2c2d7/drivers/hwmon/nct6683.c#L1952-L1986)读取一次 32 个来源，取各项的低 7 位。只保留唯一出现的 `60h`、`61h`、`62h`、`64h` 和 `31h`，依次对应 +3.3 V、待机电压、模拟待机电压、电池电压与 PCH 温度。四路内部供电见[新唐 NCT6686D 手册第 65 至 66 页](https://www.nuvoton.com/resource-files/NCT6686D_HW_Datasheet_V0_5.pdf#page=65)。每帧复核对应来源。电压按[高字节每步 16 mV](https://github.com/torvalds/linux/blob/ec4bfec84a86f7dc056c3d44d7bf27e394e2c2d7/drivers/hwmon/nct6683.c#L549-L553)换算，温度按有符号半度换算。
@@ -276,6 +278,8 @@ ROG MAXIMUS XI FORMULA 的 +12 V 和内存电压与[同一主板的对照读数]
 板型表中的 `inputs` 为[额外的 EC 通道接线](../../../crates/argus-service/src/sensors/cpu/board/nct668x/sensors/inputs.rs)。[部分微星 B850 主板](https://github.com/Fred78290/nct6687d/blob/f18b0044537d6d2bfcf699fadfb8f3a7c1c4bf89/nct6687.c#L292-L303)优先核对第 25 和 26 路的 VSB、AVSB。MEG Z690 UNIFY 的第 4、5、6 路依次为插座温度和两路外接探头。MEG X870E GODLIKE 的第 5 路为[第二颗芯片组温度](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/pull/2617)，来源须为 `39h`。
 
 风扇按 EC 硬件编号独立筛选。回放样本来自 [MEG Z690 UNIFY](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/issues/1306)、[MEG X870E GODLIKE X EDITION](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/issues/2418) 和 [B650E GAMING WIFI](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/issues/2668)。后两者的系统风扇使用靠后的硬件通道。
+
+控制器已匹配接线或内部输入，首次读取的风扇启用表为空时，按[启动复查逻辑](../../../crates/argus-service/src/sensors/cpu/board/nct668x/startup.rs)依次等待 30、30、60 秒，在下一次正常采样复核客户 ID 后重读 16 项启用位。只采用读完的整张表，表内已有启用项时停止复查。整个过程沿用已确认的基址和监测模块，主板的其他读数照常采样。
 
 #### 华擎 NCT6686D 的接线
 

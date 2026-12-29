@@ -250,7 +250,14 @@ impl Board {
                 return chip.monitor.failure(Failure::Read);
             }
         }
-        ProbeStatus::default()
+        self.chips
+            .iter()
+            .flatten()
+            .find_map(|chip| match &chip.monitor {
+                Monitor::Nct668x(profile) => profile.missing_fans(),
+                _ => None,
+            })
+            .unwrap_or_default()
     }
 
     pub fn sample(&mut self, frame: &mut CpuSensors) {
@@ -276,15 +283,9 @@ impl Board {
                 match companion {
                     Ok(second) => {
                         self.chips[1] = second;
-                        self.probe = self
-                            .chips
-                            .iter()
-                            .flatten()
-                            .find_map(|chip| match &chip.monitor {
-                                Monitor::Nct668x(profile) => profile.missing_fans(),
-                                _ => None,
-                            })
-                            .unwrap_or_default();
+                        // EC fan enables can become available after boot.
+                        // Derive NoInputs from the current mask in status().
+                        self.probe = ProbeStatus::default();
                     }
                     Err(problem) => self.probe = problem,
                 }

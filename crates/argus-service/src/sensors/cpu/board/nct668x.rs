@@ -2,6 +2,7 @@
 //! customer IDs, fan input enables and big-endian RPM pairs (#866, #976).
 mod fans;
 mod sensors;
+mod startup;
 use super::{MonitorIo, ProbeStatus, Readings};
 use argus_core::hardware::BoardProbeFailure as Failure;
 use sensors::Wiring;
@@ -26,7 +27,7 @@ pub(super) struct Profile {
     pub name: &'static str,
     id: u16,
     customer: u16,
-    enabled: u16,
+    inputs: startup::FanInputs,
     wiring: Option<sensors::Assignment>,
     fixed: sensors::FixedInputs,
 }
@@ -89,13 +90,7 @@ pub(super) fn probe(
     if matches!(id, 0xd590 | 0xd592) && customer == MSI_DR {
         name = "NCT6687D-R";
     }
-    let mut enabled = 0;
-    for index in 0..16 {
-        let config = byte(io, FAN_INPUT + index).ok_or_else(|| failure(Failure::Read))?;
-        if config != 0xff && config & 0x80 != 0 {
-            enabled |= 1 << index;
-        }
-    }
+    let inputs = startup::FanInputs::detect(io).ok_or_else(|| failure(Failure::Read))?;
     let fixed = if wiring.as_ref().is_none_or(sensors::Assignment::use_fixed) {
         sensors::FixedInputs::detect(io)
     } else {
@@ -103,12 +98,12 @@ pub(super) fn probe(
     };
     // A board may expose valid power and temperature inputs even when no
     // tachometers are enabled. Preserve the missing-fan report in that case.
-    (enabled != 0 || wiring.is_some() || !fixed.is_empty())
+    (inputs.enabled() != 0 || wiring.is_some() || !fixed.is_empty())
         .then_some(Profile {
             name,
             id,
             customer,
-            enabled,
+            inputs,
             wiring,
             fixed,
         })
@@ -125,16 +120,25 @@ impl Profile {
     }
 
     pub(super) fn missing_fans(&self) -> Option<ProbeStatus> {
-        (self.enabled == 0).then(|| self.failure(Failure::NoInputs))
+        (self.inputs.enabled() == 0).then(|| self.failure(Failure::NoInputs))
     }
 
     pub(super) fn read(&self, io: &impl MonitorIo) -> Option<Readings> {
+        self.read_at(io, std::time::Instant::now)
+    }
+
+    fn read_at(
+        &self,
+        io: &impl MonitorIo,
+        now: impl FnOnce() -> std::time::Instant,
+    ) -> Option<Readings> {
         if word(io, CUSTOMER)? != self.customer {
             return None;
         }
+        let enabled = self.inputs.refresh(io, now);
         let mut result = Readings::default();
         for (index, fan) in result.fans[..u16::BITS as usize].iter_mut().enumerate() {
-            if self.enabled & (1 << index) != 0 {
+            if enabled & (1 << index) != 0 {
                 let rpm = word(io, FAN_RPM + 2 * index as u16)?;
                 *fan = (rpm <= 20_000).then_some(f32::from(rpm));
             }
@@ -165,6 +169,7 @@ mod tests {
         index: Cell<Option<u8>>,
         failed: Cell<Option<u16>>,
         disabled: Cell<bool>,
+        input_reads: Cell<usize>,
     }
 
     impl MonitorIo for Ec {
@@ -181,6 +186,9 @@ mod tests {
         }
         fn data(&self) -> Option<u8> {
             let reg = u16::from_be_bytes([self.page.take().unwrap(), self.index.take().unwrap()]);
+            if (0x1c0..=0x1cf).contains(&reg) {
+                self.input_reads.set(self.input_reads.get() + 1);
+            }
             if self.failed.get() == Some(reg) {
                 return None;
             }
@@ -205,6 +213,78 @@ mod tests {
     }
 
     #[test]
+    fn a_late_ec_can_enable_fans_without_a_second_lpc_probe() {
+        use std::time::{Duration, Instant};
+        let io = Ec::default();
+        io.customer.set(MSI_DR);
+        io.disabled.set(true);
+        let chip = super::probe(0xd592, &io, || {
+            Some(("MSI".into(), "MAG B650 TOMAHAWK WIFI (MS-7D75)".into()))
+        })
+        .unwrap();
+        let start = Instant::now();
+        let at = |secs| chip.read_at(&io, || start + Duration::from_secs(secs));
+        assert_eq!(
+            chip.missing_fans().unwrap().failure,
+            Some(Failure::NoInputs)
+        );
+        io.disabled.set(false);
+        assert!(at(29).unwrap().fans[0].is_none());
+        assert_eq!(io.input_reads.get(), 16);
+        io.customer.set(0x0200);
+        assert!(at(30).is_none());
+        assert_eq!(io.input_reads.get(), 16);
+        io.customer.set(MSI_DR);
+        // A read interrupting the final byte must not publish a partial mask.
+        io.failed.set(Some(0x1cf));
+        assert!(at(30).unwrap().fans[0].is_none());
+        assert_eq!(io.input_reads.get(), 32);
+        assert!(chip.missing_fans().is_some());
+        io.failed.set(None);
+        assert!(at(59).unwrap().fans[0].is_none());
+        let values = at(60).unwrap();
+        assert_eq!(values.fans[0], Some(1200.));
+        assert_eq!(values.fans[15], Some(900.));
+        assert!(chip.missing_fans().is_none());
+        assert_eq!(
+            chip.read_at(&io, || panic!("active EC has no retry clock"))
+                .unwrap()
+                .fans[15],
+            Some(900.)
+        );
+        assert_eq!(io.input_reads.get(), 48);
+    }
+
+    #[test]
+    fn a_disabled_input_table_has_a_finite_retry_budget() {
+        use std::time::{Duration, Instant};
+        let io = Ec::default();
+        io.customer.set(MSI_DR);
+        io.disabled.set(true);
+        let chip = super::probe(0xd592, &io, || {
+            Some(("MSI".into(), "MAG B650 TOMAHAWK WIFI (MS-7D75)".into()))
+        })
+        .unwrap();
+        let start = Instant::now();
+        for (secs, count) in [
+            (1, 16),
+            (30, 32),
+            (60, 48),
+            (90, 48),
+            (119, 48),
+            (120, 64),
+            (900, 64),
+        ] {
+            assert!(
+                chip.read_at(&io, || start + Duration::from_secs(secs))
+                    .is_some()
+            );
+            assert_eq!(io.input_reads.get(), count);
+            assert!(chip.missing_fans().is_some());
+        }
+    }
+
+    #[test]
     fn msi_ec_uses_enabled_inputs_including_the_last_system_fan() {
         let io = Ec::default();
         for customer in [0x0200, 0x0201, 0x0207, 0x020d] {
@@ -218,7 +298,7 @@ mod tests {
                     "NCT6687D"
                 }
             );
-            assert_eq!(chip.enabled, 0x8005);
+            assert_eq!(chip.inputs.enabled(), 0x8005);
             let readings = chip.read(&io).unwrap();
             assert_eq!(readings.fans[0], Some(1200.));
             assert_eq!(readings.fans[1], None);
