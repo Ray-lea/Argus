@@ -70,7 +70,7 @@ impl Slide {
     }
 
     /// The least and the most of it, and how far a step goes.
-    fn range(self) -> (u16, u16, u16) {
+    pub(super) fn range(self) -> (u16, u16, u16) {
         match self {
             Self::Background => (0, 100, 5),
             Self::Zoom => (
@@ -189,16 +189,14 @@ fn picture(style: DeskStyle, strip: bool) -> Picture {
 }
 
 impl Desktop {
-    /// The desktop monitor's look: its style and size first, then its
-    /// colours.
-    pub(super) fn desk_look_cards(
+    /// How the desktop monitor's style lays out its readings, and how large
+    /// it is.
+    pub(super) fn desk_shape_cards(
         &mut self,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> (Vec<AnyElement>, Vec<AnyElement>) {
+    ) -> Vec<AnyElement> {
         let monitor = self.held.settings.desktop_monitor.clone();
-        let style = self.desk_style_rows(&monitor, cx);
-        let style = self.editor_card(Some(label("components.desktop.style.title")), style);
         let mut size = Vec::new();
         if monitor.layout == DeskLayout::Panel {
             match monitor.style {
@@ -209,20 +207,33 @@ impl Desktop {
         }
         size.push(self.slide_row(Slide::Zoom, window, cx));
         let size = self.editor_card(Some(label("components.editor.look.size")), size);
-        let heading = Some(label("components.spacing.title"));
-        let spacing = self.spacing_card(Monitor::Desktop, Vec::new(), heading, cx);
+        let style = self.desk_style_row(&monitor, cx);
+        style
+            .map(|row| self.editor_card(Some(style_name(monitor.style, false)), vec![row]))
+            .into_iter()
+            .chain([size])
+            .collect()
+    }
+
+    /// The desktop monitor's colours, and how much it lets through.
+    pub(super) fn desk_color_cards(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        let monitor = self.held.settings.desktop_monitor.clone();
         let color = self.desk_color_row(&monitor, cx);
         let background = self.slide_row(Slide::Background, window, cx);
         let opacity = self.slide_row(Slide::Opacity, window, cx);
-        let colors = self.editor_card(
+        vec![self.editor_card(
             Some(label("components.editor.look.colors")),
             vec![color, background, opacity],
-        );
-        (vec![style, size], vec![spacing, colors])
+        )]
     }
 
-    /// The styles, and what the one chosen can be set apart by.
-    fn desk_style_rows(&self, monitor: &DesktopMonitor, cx: &mut Context<Self>) -> Vec<AnyElement> {
+    /// The desktop monitor's styles, as a panel or as a strip.
+    pub(super) fn desk_styles(&self, cx: &mut Context<Self>) -> AnyElement {
+        let monitor = &self.held.settings.desktop_monitor;
         let strip = monitor.layout == DeskLayout::Strip;
         let chosen = monitor.style;
         let choices = styles(strip)
@@ -246,15 +257,46 @@ impl Desktop {
                 }),
             })
             .collect();
-        let mut rows = vec![self.editor_choices(choices, cx)];
-        match chosen {
+        let choices = self.editor_choices(choices, cx);
+        let layouts = self.monitor_segments(
+            "editor-layout",
+            [("panel", DeskLayout::Panel), ("strip", DeskLayout::Strip)]
+                .into_iter()
+                .map(|(name, layout)| {
+                    (
+                        label(&format!("components.desktop.layout.{name}")),
+                        MonitorPatch::Desktop(DesktopMonitorPatch {
+                            layout: Some(layout),
+                            ..Default::default()
+                        }),
+                        monitor.layout == layout,
+                    )
+                })
+                .collect(),
+            cx,
+        );
+        self.headed(
+            label("components.desktop.style.title"),
+            vec![layouts],
+            choices,
+        )
+    }
+
+    /// What the style chosen can be set apart by, where there is anything.
+    fn desk_style_row(
+        &self,
+        monitor: &DesktopMonitor,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let strip = monitor.layout == DeskLayout::Strip;
+        match monitor.style {
             DeskStyle::Tiles => {
                 let graphs = self.desk_graphs("setting-desktopGraph", monitor.graph, None, cx);
-                rows.push(self.editor_row(
+                Some(self.editor_row(
                     label("components.desktop.graph.title"),
                     Some(label("components.desktop.graph.desc")),
                     vec![graphs],
-                ));
+                ))
             }
             // The matrix and the gauges set their devices apart already, as
             // the strip does.
@@ -280,15 +322,14 @@ impl Desktop {
                     .collect(),
                     cx,
                 );
-                rows.push(self.editor_row(
+                Some(self.editor_row(
                     label("components.desktop.grouping.title"),
                     None,
                     vec![groupings],
-                ));
+                ))
             }
-            _ => {}
+            _ => None,
         }
-        rows
     }
 
     /// The matrix's forms, each with a width of its own.

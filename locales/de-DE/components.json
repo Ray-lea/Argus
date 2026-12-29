@@ -296,7 +296,7 @@
     },
     "graph": {
       "title": "Grafik",
-      "desc": "Was die Kacheln neben ihren Werten zeigen. Eine Änderung gilt für alle Geräte; für einzelne lässt sich unter „Inhalt“ etwas anderes wählen.",
+      "desc": "Was die Kacheln neben ihren Werten zeigen. Eine Änderung gilt für alle Geräte; klicken Sie in der Vorschau auf eine Kachel, um für sie etwas anderes zu wählen.",
       "curve": "Kurve",
       "bar": "Balken",
       "none": "Keine"
@@ -550,12 +550,6 @@
     },
     "at": "{monitor} › {tab}",
     "openAt": "Im Editor öffnen",
-    "tab": {
-      "content": "Inhalt",
-      "look": "Darstellung",
-      "window": "Fenster",
-      "place": "Position"
-    },
     "show": "Anzeigen",
     "nothing": "Keine Werte angezeigt",
     "remove": "Entfernen",
@@ -574,8 +568,7 @@
     "look": {
       "size": "Größe",
       "colors": "Farbe und Deckkraft",
-      "text": "Text",
-      "layout": "Layout"
+      "text": "Text"
     },
     "place": {
       "end": "Seite",
@@ -589,11 +582,62 @@
       "night": "Dunkler Hintergrund",
       "day": "Heller Hintergrund",
       "white": "Weißer Hintergrund",
-      "taskbar": "Taskleiste · {display}"
+      "taskbar": "Taskleiste · {display}",
+      "click": "Wert anklicken, um ihn zu ändern",
+      "gap": "Zwischen Geräten: {width} px"
     },
     "title": {
       "desktop": "Desktopanzeige bearbeiten",
       "taskbar": "Taskleistenanzeige bearbeiten"
+    },
+    "sheet": {
+      "home": "Häufige Einstellungen",
+      "shape": "Form",
+      "text": "Text und Farbe",
+      "order": "Reihenfolge und Namen",
+      "window": "Fenster",
+      "place": "Position"
+    },
+    "more": {
+      "title": "Weitere Einstellungen",
+      "usual": "Standard"
+    },
+    "set": {
+      "title": "Vorlagen",
+      "daily": "Alltag",
+      "gaming": "Gaming",
+      "temperatures": "Temperaturen",
+      "network": "Netzwerk",
+      "everything": "Alles"
+    },
+    "said": {
+      "removed": "„{name}“ entfernt",
+      "set": "„{name}“ wird angezeigt"
+    },
+    "card": {
+      "earlier": "Weiter nach vorn",
+      "later": "Weiter nach hinten"
+    },
+    "undo": "Rückgängig",
+    "redo": "Wiederholen",
+    "hints": {
+      "title": "Tipps",
+      "step": "{at} / {count}",
+      "skip": "Überspringen",
+      "next": "Weiter",
+      "done": "Verstanden",
+      "reading": {
+        "title": "Wert anklicken und ändern",
+        "text": "Daneben öffnet sich eine Karte zum Umbenennen, Auswählen anderer Werte, Verschieben oder Entfernen."
+      },
+      "gap": {
+        "title": "Lücke ziehen, um Abstände zu ändern",
+        "text": "Zwischen zwei Geräten gedrückt halten und ziehen: Alle Abstände ändern sich gemeinsam."
+      },
+      "more": {
+        "title": "Hier ist alles Weitere",
+        "text": "Unter jedem Eintrag steht die aktuelle Einstellung. Zum Ändern anklicken."
+      }
     }
   },
   "spacing": {
@@ -604,8 +648,6 @@
     "standard": "Standard",
     "loose": "Weit",
     "each": "Einzelne Abstände",
-    "eachBar": "Abstände, Ausrichtung und Trennzeichen",
-    "adjust": "Anpassen",
     "adjusted": "Angepasst: {count}",
     "edge": "Rand",
     "ends": "Beide Enden",

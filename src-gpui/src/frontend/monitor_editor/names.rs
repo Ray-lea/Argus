@@ -217,11 +217,31 @@ impl Desktop {
         self.notify_editor(cx);
     }
 
-    /// The text box of `name`, once `sync_names` has made it, and what gives
-    /// back its usual one.
-    pub(super) fn name_field(
+    /// The text boxes of `names`, those that `sync_names` has made. What each
+    /// names takes the room of the longest, so that the boxes line up.
+    pub(super) fn name_fields(
+        &self,
+        names: &[Name],
+        window: &Window,
+        cx: &Context<Self>,
+    ) -> Vec<AnyElement> {
+        let captions = names
+            .iter()
+            .map(|name| theme::text_width(&name.caption, theme::font(12.), window, cx))
+            .fold(px(0.), Pixels::max)
+            .ceil();
+        names
+            .iter()
+            .filter_map(|name| self.name_field(name, captions, window, cx))
+            .collect()
+    }
+
+    /// The text box of `name` after `captions` for what it names, and what
+    /// gives back its usual one.
+    fn name_field(
         &self,
         name: &Name,
+        captions: Pixels,
         window: &Window,
         cx: &Context<Self>,
     ) -> Option<AnyElement> {
@@ -258,9 +278,10 @@ impl Desktop {
                 .flex_none()
                 .items_center()
                 .gap(px(6.))
-                .children((!name.caption.is_empty()).then(|| {
+                .children((captions > px(0.)).then(|| {
                     div()
                         .flex_none()
+                        .w(captions)
                         .text_size(theme::font(12.))
                         .text_color(p.muted)
                         .child(name.caption.clone())

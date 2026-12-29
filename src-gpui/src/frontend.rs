@@ -168,6 +168,8 @@ pub(in crate::frontend) enum FrontendAction {
     /// Writes the taskbar monitor's readings this way, or shows what a
     /// format of one's own is made of.
     TaskbarFormat(Option<crate::settings::ValueFormat>),
+    /// Turns the monitors' editor to this one.
+    EditMonitor(monitors::Monitor),
     Dialog(String, Value),
     Popup(Vec<MenuItem>),
     /// Persisted preference key and new value.

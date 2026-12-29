@@ -166,12 +166,19 @@ impl QueuedMonitorChanges {
     }
 }
 
+/// The taskbar monitor's look in each style, and what they were drawn for.
+pub(in crate::frontend) type StylePreviews = (u64, Vec<Option<Arc<RenderImage>>>);
+
 /// A picture of the taskbar's monitor as it is, for one window, and what it
 /// was drawn for.
 #[derive(Default)]
 pub(in crate::frontend) struct BarImage {
     drawn: u64,
     image: Option<Arc<RenderImage>>,
+    /// Where its readings and the gaps between its devices are, in pixels
+    /// of the image (`TaskbarPreview`).
+    pub readings: Vec<(String, [i32; 4])>,
+    pub seams: Vec<[i32; 4]>,
 }
 
 #[derive(Default)]
@@ -188,9 +195,8 @@ pub(in crate::frontend) struct Monitors {
     /// (readings chosen or arranged, its look): latest fields per monitor,
     /// sent once that change has come back.
     queued: QueuedMonitorChanges,
-    /// The taskbar monitor's look in each style, for its panel, and what they
-    /// were drawn for.
-    previews: Option<(u64, Vec<Option<Arc<RenderImage>>>)>,
+    /// The taskbar monitor's look in each style, for its panel.
+    previews: Option<StylePreviews>,
     /// The taskbar monitor on its card on the components page.
     page_bar: BarImage,
     /// The size the desktop's strip took there when it was last laid out.
@@ -286,11 +292,15 @@ fn taskbar_image(
     family: &str,
     light: bool,
     scale: f32,
-) -> Option<Arc<RenderImage>> {
-    let (width, height, pixels) =
-        crate::shell::taskbar_preview(groups, look, family, light, scale)?;
-    let buffer = image::RgbaImage::from_raw(width, height, pixels)?;
-    Some(Arc::new(RenderImage::new(vec![image::Frame::new(buffer)])))
+) -> Option<BarImage> {
+    let drawn = crate::shell::taskbar_preview(groups, look, family, light, scale)?;
+    let buffer = image::RgbaImage::from_raw(drawn.width, drawn.height, drawn.pixels)?;
+    Some(BarImage {
+        image: Some(Arc::new(RenderImage::new(vec![image::Frame::new(buffer)]))),
+        readings: drawn.readings,
+        seams: drawn.seams,
+        ..Default::default()
+    })
 }
 
 fn quantized_fraction(value: Option<f64>) -> Option<u16> {
@@ -1463,12 +1473,41 @@ impl Desktop {
         )
     }
 
-    /// The taskbar monitor's look in each style (`TASKBAR_STYLES`) at
-    /// `scale`, where it could be drawn, and the taskbar's colour under it.
-    /// They are drawn again only when what they show changed: the first two
-    /// readings, the taskbar's colours and the display's scale, not their
-    /// values.
+    /// The taskbar monitor's look in each style for its panel, at `scale`,
+    /// and the taskbar's colour under them.
     fn taskbar_previews(&mut self, scale: f32) -> (Vec<Option<Arc<RenderImage>>>, Hsla) {
+        let mut kept = self.monitors.previews.take();
+        if let Some(drawn) = self.style_previews(kept.as_ref(), scale) {
+            kept = Some(drawn);
+        }
+        let previews = kept.as_ref().map(|(_, previews)| previews.clone());
+        self.monitors.previews = kept;
+        let ground = taskbar_ground(crate::shell::taskbar_light());
+        (previews.unwrap_or_default(), ground)
+    }
+
+    /// The same for the monitor's editor in `window`, those replaced leaving
+    /// its atlas.
+    pub(in crate::frontend) fn window_style_previews(
+        &self,
+        kept: &mut Option<StylePreviews>,
+        window: &mut Window,
+    ) {
+        if let Some(drawn) = self.style_previews(kept.as_ref(), window.scale_factor())
+            && let Some((_, old)) = kept.replace(drawn)
+        {
+            for image in old.into_iter().flatten() {
+                let _ = window.drop_image(image);
+            }
+            window.invalidate_render_cache();
+        }
+    }
+
+    /// The taskbar monitor's look in each style (`TASKBAR_STYLES`) at
+    /// `scale`, where it could be drawn, and what they were drawn for; none
+    /// while those `kept` still show it. That is the first two readings, the
+    /// taskbar's colours and the display's scale, not their values.
+    fn style_previews(&self, kept: Option<&StylePreviews>, scale: f32) -> Option<StylePreviews> {
         let monitor = &self.held.settings.taskbar_monitor;
         let light = crate::shell::taskbar_light();
         let (shown, readings) = self.preview_readings();
@@ -1493,10 +1532,8 @@ impl Desktop {
             light,
             scale.to_bits(),
         ));
-        if let Some((drawn, previews)) = &self.monitors.previews
-            && *drawn == key
-        {
-            return (previews.clone(), taskbar_ground(light));
+        if kept.is_some_and(|(drawn, _)| *drawn == key) {
+            return None;
         }
         let groups = self.preview_groups(&shown);
         let monitor = &self.held.settings.taskbar_monitor;
@@ -1508,11 +1545,10 @@ impl Desktop {
                     style: TaskbarStyle::from(style.to_string()),
                     ..base
                 };
-                taskbar_image(&groups, look, &monitor.font, light, scale)
+                taskbar_image(&groups, look, &monitor.font, light, scale)?.image
             })
             .collect::<Vec<_>>();
-        self.monitors.previews = Some((key, previews.clone()));
-        (previews, taskbar_ground(light))
+        Some((key, previews))
     }
 
     /// The taskbar's monitor as it is, with all its readings, for `window`:
@@ -1537,11 +1573,12 @@ impl Desktop {
         ));
         if cache.drawn != drawn || cache.image.is_none() {
             cache.drop_from(window);
+            let picture = (!groups.is_empty())
+                .then(|| taskbar_image(&groups, look, &monitor.font, light, scale))
+                .flatten();
             *cache = BarImage {
                 drawn,
-                image: (!groups.is_empty())
-                    .then(|| taskbar_image(&groups, look, &monitor.font, light, scale))
-                    .flatten(),
+                ..picture.unwrap_or_default()
             };
         }
         let image = cache.image.clone()?;
@@ -2030,6 +2067,7 @@ mod tests {
         let mut picture = BarImage {
             drawn: 1,
             image: Some(tile.clone()),
+            ..Default::default()
         };
         cx.update_window(window.into(), |_, window, cx| {
             let handle = window.window_handle();

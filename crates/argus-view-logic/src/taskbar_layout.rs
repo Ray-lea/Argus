@@ -438,6 +438,10 @@ pub struct Layout {
     pub pills: Vec<Pill>,
     /// What stands between two devices.
     pub dividers: Vec<Divider>,
+    /// The gaps between two devices along a horizontal taskbar, as high as
+    /// it: left, top, right and bottom. The monitor's editor takes hold of
+    /// them; a vertical taskbar's are not noted.
+    pub seams: Vec<[i32; 4]>,
     /// The labels' text size, pixels.
     pub font: i32,
     /// How much of the text and tiles shows, percent; the taskbar's own
@@ -471,6 +475,7 @@ impl Default for Layout {
             bands: Vec::new(),
             pills: Vec::new(),
             dividers: Vec::new(),
+            seams: Vec::new(),
             font: 0,
             opacity: 100,
             vertical: false,
@@ -526,9 +531,10 @@ impl Layout {
         })
     }
 
-    /// Puts what stands between two devices, if anything does, into the gap
-    /// between them that starts at `x`.
+    /// Notes the gap between two devices that starts at `x`, and puts what
+    /// stands between them, if anything does, into it.
     fn divide(&mut self, x: i32, between: Between) {
+        self.seams.push([x, 0, x + between.groups(), self.height]);
         if let Some(([left, right], [top, bottom], dot)) = between.mark(x, self.height / 2) {
             self.dividers.push(Divider {
                 rect: [left, top, right, bottom],
@@ -1172,6 +1178,7 @@ impl CutShort<'_> {
         layout.bands.truncate(end.bands);
         layout.pills.truncate(end.pills);
         layout.dividers.truncate(end.dividers);
+        layout.seams.truncate(end.seams);
         layout.cut = keys(groups, cut.into_iter().chain(laid.len()..groups.len()));
         layout.width = end.x + pad;
         if let Some((text, width)) = more {
@@ -1198,6 +1205,7 @@ fn nothing_fits(mut layout: Layout, groups: &[Group]) -> Layout {
     layout.bands.clear();
     layout.pills.clear();
     layout.dividers.clear();
+    layout.seams.clear();
     layout.lit.clear();
     layout.width = 0;
     layout.cut = keys(groups, 0..groups.len());
@@ -1220,8 +1228,8 @@ struct Ends {
 }
 
 /// Where a column of labels, or a reading in the other styles, ends: how
-/// many runs, tiles, capsules and dividers were laid out by then, and how
-/// many cells of each group.
+/// many runs, tiles, capsules, dividers and seams were laid out by then, and
+/// how many cells of each group.
 struct End {
     x: i32,
     /// The gap before it.
@@ -1231,6 +1239,7 @@ struct End {
     bands: usize,
     pills: usize,
     dividers: usize,
+    seams: usize,
     laid: Vec<usize>,
 }
 
@@ -1252,6 +1261,7 @@ impl Ends {
             bands: layout.bands.len(),
             pills: layout.pills.len(),
             dividers: layout.dividers.len(),
+            seams: layout.seams.len(),
             laid: self.laid.clone(),
         });
     }
@@ -3586,9 +3596,26 @@ mod tests {
                             }
                         }
                     }
+                    // Each stands in a seam, which nothing shown reaches into.
+                    assert_eq!(row.seams.len(), 2, "{style:?}");
+                    for (divider, [left, _, right, _]) in row.dividers.iter().zip(&row.seams) {
+                        assert!(*left <= divider.rect[0] && divider.rect[2] <= *right);
+                        // What lights up may reach a little into it.
+                        let texts = row.runs.iter().map(|run| {
+                            let width = Even.width(&run.text, run.size, run.value);
+                            [run.x, run.x + width]
+                        });
+                        let tiles = row.tiles.iter().map(|tile| tile.rect);
+                        let pills = row.pills.iter().map(|pill| pill.rect);
+                        let boxes = tiles.chain(pills).map(|rect| [rect[0], rect[2]]);
+                        for [from, to] in texts.chain(boxes) {
+                            assert!(to <= *left || from >= *right, "{style:?} {from}–{to}");
+                        }
+                    }
                     // Cut short, those between the readings left go too.
                     let short = lay_out_within(&groups, 48, 1., look, &Even, None, row.width - 1);
                     assert!(short.dividers.len() < 2, "{style:?}");
+                    assert_eq!(short.seams.len(), short.dividers.len(), "{style:?}");
                     for divider in &short.dividers {
                         assert!(divider.rect[2] < short.width);
                     }

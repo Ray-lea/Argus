@@ -296,7 +296,7 @@
     },
     "graph": {
       "title": "Gráfico",
-      "desc": "O que os blocos mostram junto aos valores. A alteração vale para todos os dispositivos; escolha outro para um só em Conteúdo.",
+      "desc": "O que os blocos mostram junto aos valores. A alteração vale para todos os dispositivos; clique em um bloco na prévia para escolher outro só para ele.",
       "curve": "Curva",
       "bar": "Barra",
       "none": "Nenhum"
@@ -555,12 +555,6 @@
     },
     "at": "{monitor} › {tab}",
     "openAt": "Abrir no editor",
-    "tab": {
-      "content": "Conteúdo",
-      "look": "Aparência",
-      "window": "Janela",
-      "place": "Posição"
-    },
     "show": "Exibir",
     "nothing": "Nenhuma leitura exibida",
     "remove": "Remover",
@@ -579,8 +573,7 @@
     "look": {
       "size": "Tamanho",
       "colors": "Cor e opacidade",
-      "text": "Texto",
-      "layout": "Layout"
+      "text": "Texto"
     },
     "place": {
       "end": "Lado",
@@ -594,11 +587,62 @@
       "night": "Plano de fundo escuro",
       "day": "Plano de fundo claro",
       "white": "Plano de fundo branco",
-      "taskbar": "Barra de tarefas · {display}"
+      "taskbar": "Barra de tarefas · {display}",
+      "click": "Clique em uma leitura para alterá-la",
+      "gap": "Entre dispositivos: {width} px"
     },
     "title": {
       "desktop": "Editar monitor da área de trabalho",
       "taskbar": "Editar monitor da barra de tarefas"
+    },
+    "sheet": {
+      "home": "Configurações comuns",
+      "shape": "Forma",
+      "text": "Texto e cor",
+      "order": "Ordem e nomes",
+      "window": "Janela",
+      "place": "Posição"
+    },
+    "more": {
+      "title": "Mais configurações",
+      "usual": "Padrão"
+    },
+    "set": {
+      "title": "Conjuntos",
+      "daily": "Dia a dia",
+      "gaming": "Jogos",
+      "temperatures": "Temperaturas",
+      "network": "Rede",
+      "everything": "Tudo"
+    },
+    "said": {
+      "removed": "“{name}” removido",
+      "set": "Agora exibindo “{name}”"
+    },
+    "card": {
+      "earlier": "Mover para antes",
+      "later": "Mover para depois"
+    },
+    "undo": "Desfazer",
+    "redo": "Refazer",
+    "hints": {
+      "title": "Dicas",
+      "step": "{at} / {count}",
+      "skip": "Pular",
+      "next": "Avançar",
+      "done": "Entendi",
+      "reading": {
+        "title": "Clique em uma leitura",
+        "text": "Um cartão se abre ao lado para renomear, escolher outras leituras, mover ou remover."
+      },
+      "gap": {
+        "title": "Arraste um intervalo para ajustar",
+        "text": "Mantenha pressionado entre dois dispositivos e arraste: o espaço entre todos muda junto."
+      },
+      "more": {
+        "title": "O restante está aqui",
+        "text": "Cada item mostra a configuração atual. Clique para alterá-la."
+      }
     }
   },
   "spacing": {
@@ -609,8 +653,6 @@
     "standard": "Padrão",
     "loose": "Amplo",
     "each": "Espaços individuais",
-    "eachBar": "Espaços, alinhamento e separadores",
-    "adjust": "Ajustar",
     "adjusted": "Ajustados: {count}",
     "edge": "Bordas",
     "ends": "Extremidades",

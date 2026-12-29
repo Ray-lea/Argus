@@ -5,6 +5,8 @@
     {"control":{"page":"components"}},
     {"control":{"desktopMonitor":{"enabled":true,"metrics":["cpu"]}},"wait":1500},
     {"control":{"clickAnchor":"desktopEdit","pointerOutside":true},"wait":1200},
+    {"control":{"in":"editor","reveal":"editor-more"},"wait":400},
+    {"control":{"in":"editor","clickAnchor":"editor-more-order","pointerOutside":true},"wait":500},
     {"inspect":"layout","label":"without","expect":{"editor.devices.shown.length":1}},
     {"captureWindow":{"name":"options-without","class":"Zed::Window","title":"编辑桌面监控"}},
     {"note":"a hot spot, a memory temperature, two memory modules and two fans"},

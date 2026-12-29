@@ -2,12 +2,17 @@
 //! it looks and where it is, on a window of its own beside the main one.
 //!
 //! A stage shows the monitor as it is set (`stage`) and keeps its size and
-//! place whatever changes beside or under it: the devices and their readings
-//! (`content`), the look of the desktop's (`look`) or the taskbar's (`bar`),
-//! and where it is. The window draws what the desktop holds and is told of
-//! every sample; the answers to its commands come through the main window
-//! (`Desktop::request`), which is there to take them however soon this one
-//! closes.
+//! place whatever changes beside or under it. What it shows is changed where
+//! it shows: a click on a reading opens a card beside it (`card`), and the
+//! gaps between devices are dragged apart. Beside or under the stage is the
+//! first page (`home`), with what is changed most, and the way to the others:
+//! the shape and the colours of the desktop's (`look`) or the taskbar's
+//! (`bar`), the gaps (`spacing`), the order and the names of its devices
+//! (`content`), and where it is. Every change can be taken back (`history`).
+//!
+//! The window draws what the desktop holds and is told of every sample; the
+//! answers to its commands come through the main window (`Desktop::request`),
+//! which is there to take them however soon this one closes.
 use super::monitors::{Monitor, MonitorPatch};
 use super::tool_window::ToolWindow;
 use super::widgets::Tone;
@@ -20,64 +25,90 @@ use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::slider::SliderState;
 
 mod bar;
+mod card;
 mod color_picker;
 mod content;
 mod font;
+mod history;
+mod home;
 mod look;
 mod names;
 mod offset;
 mod parts;
 mod spacing;
 mod stage;
+mod tour;
 mod value_format;
 
 pub(in crate::frontend) use stage::backdrop;
 
-/// The window's size at first, for the desktop's monitor and for the
-/// taskbar's, and the least it can be made.
+/// The window's size at first and the least it can be made: at first the
+/// first page of the taskbar's monitor shows whole, and of a panel's all but
+/// the way to the other pages.
 const SIZE: Size<f32> = Size {
-    width: 980.,
-    height: 700.,
+    width: 1040.,
+    height: 740.,
 };
-const BAR_HEIGHT: f32 = 620.;
 const LEAST: Size<f32> = Size {
     width: 860.,
     height: 480.,
 };
+/// The height of the title, with the monitors to choose from in it.
+const TITLE: f32 = 48.;
 /// The width of the settings beside the stage, and of the room around them.
-const SETTINGS: f32 = 560.;
+const SETTINGS: f32 = 570.;
 const AROUND: f32 = 20.;
 /// Under the stage they stand in two columns from this width on.
 const TWO_COLUMNS: f32 = 780.;
 
-/// A group of a monitor's settings.
+/// A page of a monitor's settings.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(in crate::frontend) enum Tab {
+pub(in crate::frontend) enum Sheet {
+    /// What is changed most: the style, the density and what it shows.
     #[default]
-    Content,
-    Look,
+    Home,
+    /// How its readings are laid out.
+    Shape,
+    Spacing,
+    /// The font, the number format and the colours.
+    Text,
+    /// Its devices and their readings in turn, and their names.
+    Order,
     /// How the desktop's window behaves; where on the taskbar the other is.
     Place,
 }
 
-impl Tab {
-    pub const ALL: [Self; 3] = [Self::Content, Self::Look, Self::Place];
+impl Sheet {
+    /// Those the first page leads to.
+    pub const MORE: [Self; 5] = [
+        Self::Shape,
+        Self::Spacing,
+        Self::Text,
+        Self::Order,
+        Self::Place,
+    ];
 
     /// What tests know it by.
     pub fn key(self) -> &'static str {
         match self {
-            Self::Content => "content",
-            Self::Look => "look",
+            Self::Home => "home",
+            Self::Shape => "shape",
+            Self::Spacing => "spacing",
+            Self::Text => "text",
+            Self::Order => "order",
             Self::Place => "place",
         }
     }
 
     pub fn name(self, monitor: Monitor) -> String {
         label(match (self, monitor) {
-            (Self::Content, _) => "components.editor.tab.content",
-            (Self::Look, _) => "components.editor.tab.look",
-            (Self::Place, Monitor::Desktop) => "components.editor.tab.window",
-            (Self::Place, Monitor::Taskbar) => "components.editor.tab.place",
+            (Self::Home, _) => "components.editor.sheet.home",
+            (Self::Shape, _) => "components.editor.sheet.shape",
+            (Self::Spacing, _) => "components.spacing.title",
+            (Self::Text, _) => "components.editor.sheet.text",
+            (Self::Order, _) => "components.editor.sheet.order",
+            (Self::Place, Monitor::Desktop) => "components.editor.sheet.window",
+            (Self::Place, Monitor::Taskbar) => "components.editor.sheet.place",
         })
     }
 }
@@ -110,28 +141,42 @@ pub(in crate::frontend) struct Editor {
     open: Option<Open>,
     opening: bool,
     subject: Monitor,
-    tab: Tab,
+    sheet: Sheet,
     /// The device whose settings are open in the list (`content`).
     device: Option<String>,
     /// It was opened from elsewhere and is to be scrolled into view.
     reveal: Rc<Cell<bool>>,
-    /// The text boxes of its names (`names`).
+    /// The devices the first page lists even with no reading left on, so
+    /// that the last can be put back where it was taken off (`home`).
+    listed: Vec<String>,
+    /// The card over what was clicked on the stage (`card`).
+    card: Option<card::Card>,
+    /// The text boxes of the names in the card, or of the device open in
+    /// the list (`names`).
     names: names::Fields,
+    /// What was done last, said on the stage with the way back.
+    said: Option<String>,
+    history: history::History,
+    /// The hint shown of those on how the editor is used (`tour`).
+    tour: Option<tour::Hint>,
     /// What is behind the monitor on the stage; as the theme is until one
     /// is chosen.
     backdrop: Option<stage::Backdrop>,
-    /// The width being dragged on the stage.
+    /// The width being dragged on the stage, or the gap between devices.
     stretching: Option<stage::Stretching>,
+    spreading: Option<stage::Spreading>,
     /// The size the strip took when it was last laid out.
     strip: Rc<Cell<Option<(f32, f32)>>>,
-    /// The taskbar's monitor as drawn on the stage.
+    /// Where the devices on the stage were when it was last laid out, each
+    /// by its first reading and from the monitor's top left corner.
+    spots: Rc<RefCell<stage::Spots>>,
+    /// The taskbar's monitor as drawn on the stage, and in each style.
     bar: monitors::BarImage,
+    styles: Option<monitors::StylePreviews>,
     /// The items of a number format of one's own are shown.
     format_open: bool,
     /// The families the taskbar's text can be set in are listed.
     fonts: font::Chooser,
-    /// The page of the gaps is over the look's (`spacing`).
-    spacing: bool,
     /// What glides as the window draws: the main window steps its own.
     motions: shift::LiveMotions,
     sliders: HashMap<look::Slide, Entity<SliderState>>,
@@ -187,16 +232,16 @@ impl Render for EditorWindow {
 }
 
 impl Desktop {
-    /// Opens the editor of `monitor` at `tab` (where it was left without
+    /// Opens the editor of `monitor` at `sheet` (where it was left without
     /// one), or brings it to the front: one window serves both monitors.
     pub(in crate::frontend) fn open_editor(
         &mut self,
         monitor: Monitor,
-        tab: Option<Tab>,
+        sheet: Option<Sheet>,
         window: &Window,
         cx: &mut Context<Self>,
     ) {
-        self.show_in_editor(monitor, tab, cx);
+        self.show_in_editor(monitor, sheet, cx);
         if let Some(handle) = self.editor.window() {
             // A test instance's windows stay beneath the desktop's.
             let front = !self.options.test;
@@ -215,13 +260,7 @@ impl Desktop {
         }
         self.open_tool_window(
             ToolWindow {
-                size: match monitor {
-                    Monitor::Desktop => SIZE,
-                    Monitor::Taskbar => Size {
-                        height: BAR_HEIGHT,
-                        ..SIZE
-                    },
-                },
+                size: SIZE,
                 least: LEAST,
                 beside: self.main_visible(),
                 creation: "monitor editor creation",
@@ -234,36 +273,51 @@ impl Desktop {
         );
     }
 
-    /// Turns the editor to `monitor`, at `tab` if one is given; the other
+    /// Turns the editor to `monitor`, at `sheet` if one is given; the other
     /// monitor's starts afresh.
-    fn show_in_editor(&mut self, monitor: Monitor, tab: Option<Tab>, cx: &mut Context<Self>) {
+    fn show_in_editor(&mut self, monitor: Monitor, sheet: Option<Sheet>, cx: &mut Context<Self>) {
         let editor = &mut self.editor;
-        if editor.subject != monitor {
+        let another = editor.subject != monitor;
+        if another {
             editor.subject = monitor;
             editor.device = None;
-            editor.fonts.close();
-            editor.spacing = false;
+            editor.said = None;
+            editor.tour = None;
+            editor.spots.borrow_mut().clear();
             editor.stage_scroll.set_offset(Point::default());
-            if tab.is_none() {
-                editor.tab = Tab::Content;
-            }
-            editor.scroll.set_offset(Point::default());
         }
-        if let Some(tab) = tab {
-            self.show_editor_tab(tab, cx);
+        if let Some(sheet) = sheet.or(another.then_some(Sheet::Home)) {
+            self.show_sheet(sheet, cx);
         }
         self.notify_editor(cx);
     }
 
-    fn show_editor_tab(&mut self, tab: Tab, cx: &mut Context<Self>) {
+    /// Turns the open window to `monitor` from its title.
+    pub(in crate::frontend) fn turn_editor(
+        &mut self,
+        monitor: Monitor,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.show_in_editor(monitor, None, cx);
+        window.set_window_title(&window_title(monitor));
+    }
+
+    fn show_sheet(&mut self, sheet: Sheet, cx: &mut Context<Self>) {
         let editor = &mut self.editor;
-        // The tab a page is over leads back to it, as another would.
-        if editor.tab != tab || editor.spacing {
-            editor.tab = tab;
-            editor.fonts.close();
-            editor.spacing = false;
-            editor.scroll.set_offset(Point::default());
-        }
+        editor.sheet = sheet;
+        editor.card = None;
+        editor.listed.clear();
+        editor.fonts.close();
+        editor.scroll.set_offset(Point::default());
+        self.notify_editor(cx);
+    }
+
+    /// Says on the stage what was just done, with the way back, until
+    /// something else changes.
+    fn say(&mut self, said: String, cx: &mut Context<Self>) {
+        self.note_monitors();
+        self.editor.said = Some(said);
         self.notify_editor(cx);
     }
 
@@ -288,8 +342,15 @@ impl Desktop {
             view: view.downgrade(),
         });
         self.editor.main_shown = self.main_visible();
+        self.show_first_hints();
         self.style_editor(window, cx);
-        view.read(cx).focus.clone().focus(window, cx);
+        view.update(cx, |view, cx| {
+            view.focus.focus(window, cx);
+            // Much of what is clicked goes with the click: the window takes
+            // the focus then, for its keys.
+            cx.on_focus_lost(window, |view, window, cx| view.focus.focus(window, cx))
+                .detach();
+        });
     }
 
     /// The window is gone, and with it its text boxes and what it drew.
@@ -351,6 +412,7 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         self.editor.motions.tick(Instant::now(), cx);
+        self.note_monitors();
         let p = self.nav.palette;
         let monitor = self.editor.subject;
         let width = f32::from(window.viewport_size().width);
@@ -358,12 +420,17 @@ impl Desktop {
             && self.held.settings.desktop_monitor.layout == DeskLayout::Panel;
         let stage = match monitor {
             Monitor::Desktop => self.desk_stage(window, cx),
-            Monitor::Taskbar => self.bar_stage(window),
+            Monitor::Taskbar => self.bar_stage(window, cx),
         };
-        let settings = self.editor_settings(!beside && width >= TWO_COLUMNS, window, cx);
         // Wider, the window gives the stage more room, never the settings.
+        let settings_width = if beside {
+            SETTINGS.min(width * 0.58)
+        } else {
+            width
+        };
+        let two = !beside && width >= TWO_COLUMNS;
+        let settings = self.editor_settings(two, settings_width - 2. * AROUND, window, cx);
         let body = if beside {
-            let settings_width = SETTINGS.min(width * 0.58);
             div()
                 .flex()
                 .child(div().flex_1().min_w_0().h_full().child(stage))
@@ -381,8 +448,9 @@ impl Desktop {
                 .child(div().flex_none().w_full().child(stage))
                 .child(div().flex_1().min_h_0().w_full().child(settings))
         };
-        let title = self.editor_title(window, cx).into_any_element();
-        let toolbar = self.editor_toolbar(window, cx);
+        let title = self.editor_title(window, cx);
+        let card = self.card_layer(window, cx);
+        let hint = self.hint_layer(window, cx);
         if self.editor.motions.active() {
             window.request_animation_frame();
         }
@@ -399,8 +467,9 @@ impl Desktop {
             .track_focus(focus)
             .on_key_down(cx.listener(Self::editor_key))
             .child(title)
-            .child(toolbar)
             .child(body.flex_1().min_h_0())
+            .children(card)
+            .children(hint)
             .children(self.color_picker_layer(window, cx))
             .children(self.select_overlay(window, cx))
             .when(self.editor_dragging(), |view| {
@@ -409,99 +478,24 @@ impl Desktop {
             .into_any_element()
     }
 
-    /// The window's title and its buttons.
-    fn editor_title(&self, window: &Window, cx: &Context<Self>) -> impl IntoElement {
+    /// The window's title: the monitors to choose from, the hints, the way
+    /// back from the last changes, whether the monitor shows, and the
+    /// window's buttons.
+    fn editor_title(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let p = self.nav.palette;
         let monitor = self.editor.subject;
-        let glyph = match monitor {
-            Monitor::Desktop => "ComputerIcon",
-            Monitor::Taskbar => "GaugeIcon",
-        };
-        let title = div()
-            .h_full()
-            .flex_1()
-            .min_w_0()
-            .flex()
-            .items_center()
-            .gap(px(10.))
-            .px(px(16.))
-            .window_control_area(WindowControlArea::Drag)
-            .child(icon(glyph, p.accent).size(px(16.)).flex_shrink_0())
-            .child(
-                div()
-                    .truncate()
-                    .text_size(theme::font(12.))
-                    .child(window_title(monitor)),
-            );
-        caption::drags_window(div().id("monitor-editor-title"))
-            .h(px(40.))
-            .flex_shrink_0()
-            .flex()
-            .child(title)
-            .children(caption::window_buttons(window, cx))
-    }
-
-    /// The groups of settings, how the desktop's monitor is laid out, and
-    /// whether the monitor shows.
-    fn editor_toolbar(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
-        let p = self.nav.palette;
-        let monitor = self.editor.subject;
-        let tabs = Tab::ALL.map(|tab| {
-            let selected = tab == self.editor.tab;
-            let id = SharedString::from(format!("editor-tab-{}", tab.key()));
-            Button::new(id.clone())
-                .relative()
-                .h_full()
-                .px(px(12.))
-                .flex()
-                .items_center()
-                .rounded(px(4.))
-                .text_size(theme::font(14.))
-                .line_height(theme::line_height())
-                .whitespace_nowrap()
-                .text_color(if selected { p.ink } else { p.muted })
-                .hover(move |tab| tab.text_color(p.ink))
-                .role(Role::Tab)
-                .aria_selected(selected)
-                .accessibility_label(tab.name(monitor))
-                .child(tab.name(monitor))
-                .when(selected, |button| {
-                    button.child(
-                        div()
-                            .absolute()
-                            .left(px(17.))
-                            .right(px(17.))
-                            .bottom(px(5.))
-                            .h(px(3.))
-                            .rounded(px(1.5))
-                            .bg(p.accent),
-                    )
+        let subjects = self.segments_moved_by(
+            &self.editor.motions,
+            "editor-subject",
+            [Monitor::Desktop, Monitor::Taskbar]
+                .into_iter()
+                .map(|of| {
+                    let action = FrontendAction::EditMonitor(of);
+                    (monitor_name(of), None, action, of == monitor)
                 })
-                .when(self.options.test, |button| {
-                    button.child(layout::anchor_probe(id, self.nav.anchors.clone()))
-                })
-                .on_click(cx.listener(move |this, _, _, cx| this.show_editor_tab(tab, cx)))
-        });
-        let layouts = (monitor == Monitor::Desktop).then(|| {
-            let now = self.held.settings.desktop_monitor.layout;
-            self.monitor_segments(
-                "editor-layout",
-                [("panel", DeskLayout::Panel), ("strip", DeskLayout::Strip)]
-                    .into_iter()
-                    .map(|(name, layout)| {
-                        (
-                            label(&format!("components.desktop.layout.{name}")),
-                            MonitorPatch::Desktop(DesktopMonitorPatch {
-                                layout: Some(layout),
-                                ..Default::default()
-                            }),
-                            now == layout,
-                        )
-                    })
-                    .collect(),
-                cx,
-            )
-        });
+                .collect(),
+            cx,
+        );
         let shown = match monitor {
             Monitor::Desktop => self.held.settings.desktop_monitor.enabled,
             Monitor::Taskbar => self.held.settings.taskbar_monitor.enabled,
@@ -527,66 +521,105 @@ impl Desktop {
             window,
             cx,
         );
-        div()
-            .h(px(47.))
+        let hints = self
+            .btn_small(
+                "editor-hints",
+                label("components.editor.hints.title"),
+                Some("TipIcon"),
+                Tone::Ghost,
+            )
+            .relative()
+            .children(self.editor_anchor("editor-hints"))
+            .on_click(cx.listener(|this, _, _, cx| this.show_hints(cx)));
+        let bar = |id: &'static str| {
+            div()
+                .id(id)
+                .h_full()
+                .window_control_area(WindowControlArea::Drag)
+        };
+        caption::drags_window(div().id("monitor-editor-title"))
+            .h(px(TITLE))
             .flex_shrink_0()
-            .px(px(AROUND - 8.))
             .flex()
             .items_center()
-            .gap(px(20.))
             .border_b_1()
             .border_color(p.stroke)
-            .child(div().h_full().flex_1().min_w_0().flex().children(tabs))
-            .children(layouts)
+            .child(
+                bar("editor-title-lead")
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .pl(px(16.))
+                    .pr(px(12.))
+                    .child(icon("PenIcon", p.accent).size(px(16.)).flex_shrink_0()),
+            )
+            .child(div().flex_none().child(subjects))
+            .child(bar("editor-title-rest").flex_1().min_w(px(16.)))
             .child(
                 div()
                     .flex()
                     .flex_none()
                     .items_center()
-                    .gap(px(8.))
-                    .pr(px(8.))
+                    .gap(px(4.))
+                    .child(hints)
+                    .children(self.history_buttons(cx))
                     .child(
                         div()
+                            .pl(px(10.))
+                            .pr(px(4.))
                             .text_color(p.muted)
                             .child(label("components.editor.show")),
                     )
                     .child(shown),
             )
+            .child(
+                div()
+                    .h_full()
+                    .flex()
+                    .flex_none()
+                    .pl(px(14.))
+                    .children(caption::window_buttons(window, cx)),
+            )
+            .into_any_element()
     }
 
-    /// The settings of the group chosen, in one column or two.
+    /// The settings of the page chosen, in one column or two, `room` wide.
     fn editor_settings(
         &mut self,
         two: bool,
+        room: f32,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let monitor = self.editor.subject;
+        let sheet = self.editor.sheet;
         if self.editor.fonts.open {
             return self.font_chooser(window, cx);
         }
-        let head = self.editor.spacing.then(|| {
+        let mut under = None;
+        let (first, second) = match (sheet, monitor) {
+            (Sheet::Home, _) => {
+                under = Some(self.more_sheets(room, cx));
+                let column = if two { (room - AROUND) / 2. } else { room };
+                self.home_cards(column, window, cx)
+            }
+            (Sheet::Shape, Monitor::Desktop) => (self.desk_shape_cards(window, cx), Vec::new()),
+            (Sheet::Shape, Monitor::Taskbar) => (self.bar_shape_cards(cx), Vec::new()),
+            (Sheet::Spacing, _) => self.spacing_cards(two, window, cx),
+            (Sheet::Text, Monitor::Desktop) => (self.desk_color_cards(window, cx), Vec::new()),
+            (Sheet::Text, Monitor::Taskbar) => self.bar_text_cards(window, cx),
+            (Sheet::Order, _) => self.device_list(monitor, two, window, cx),
+            (Sheet::Place, Monitor::Desktop) => (self.desk_window_cards(window, cx), Vec::new()),
+            (Sheet::Place, Monitor::Taskbar) => self.bar_place_cards(window, cx),
+        };
+        let head = (sheet != Sheet::Home).then(|| {
             self.page_head(
-                "editor-gaps-back",
-                label("components.spacing.title"),
-                |this, cx| this.show_spacing(false, cx),
+                "editor-back",
+                sheet.name(monitor),
+                |this, cx| this.show_sheet(Sheet::Home, cx),
                 cx,
             )
         });
-        let (first, second) = match (self.editor.tab, monitor) {
-            (Tab::Look, _) if self.editor.spacing => self.spacing_cards(two, window, cx),
-            (Tab::Content, Monitor::Desktop) => self.device_list(monitor, two, window, cx),
-            (Tab::Content, Monitor::Taskbar) => {
-                let (devices, _) = self.device_list(monitor, false, window, cx);
-                let mut second = self.format_cards(cx);
-                second.push(self.bar_card_card(window, cx));
-                (devices, second)
-            }
-            (Tab::Look, Monitor::Desktop) => self.desk_look_cards(window, cx),
-            (Tab::Look, Monitor::Taskbar) => self.bar_look_cards(window, cx),
-            (Tab::Place, Monitor::Desktop) => (self.desk_window_cards(window, cx), Vec::new()),
-            (Tab::Place, Monitor::Taskbar) => self.bar_place_cards(window, cx),
-        };
         let column = |cards: Vec<AnyElement>| {
             div()
                 .min_w_0()
@@ -598,21 +631,15 @@ impl Desktop {
         let cards = if two {
             // The second stands empty where there is but one: rows as wide as
             // the window leave a title far from its control.
+            let first_part = if sheet == Sheet::Home { 1. } else { 1.35 };
             div()
                 .flex()
                 .items_start()
                 .gap(px(AROUND))
-                .child(column(first).flex_basis(px(0.)).flex_grow(1.35))
+                .child(column(first).flex_basis(px(0.)).flex_grow(first_part))
                 .child(column(second).flex_basis(px(0.)).flex_grow(1.))
         } else {
             column(first.into_iter().chain(second).collect())
-        };
-        // Match the top inset on the taskbar appearance page. A larger
-        // trailing inset alone could make the last row scroll at 20 px.
-        let bottom = if monitor == Monitor::Taskbar && self.editor.tab == Tab::Look {
-            18.
-        } else {
-            24.
         };
         let scroll = self.editor.scroll.clone();
         div()
@@ -629,12 +656,13 @@ impl Desktop {
                         div()
                             .flex()
                             .flex_col()
-                            .gap(px(12.))
+                            .gap(px(if head.is_some() { 12. } else { 18. }))
                             .px(px(AROUND))
-                            .pt(px(if head.is_some() { 14. } else { 18. }))
-                            .pb(px(bottom))
+                            .pt(px(if head.is_some() { 12. } else { 16. }))
+                            .pb(px(18.))
                             .children(head)
-                            .child(cards),
+                            .child(cards)
+                            .children(under),
                     ),
             )
             .child(scrollbar::scrollbar(
@@ -654,18 +682,28 @@ impl Desktop {
             cx.stop_propagation();
             return;
         }
-        if key != "escape" || event.keystroke.modifiers.modified() {
+        // A text box has steps of its own and keeps these to itself.
+        let modifiers = event.keystroke.modifiers;
+        if modifiers.control && !modifiers.alt && matches!(key, "z" | "y") {
+            self.step_monitor(key == "z" && !modifiers.shift, window, cx);
+            cx.stop_propagation();
+            return;
+        }
+        if key != "escape" || modifiers.modified() {
             return;
         }
         if self.overlay.color_picker.is_some() {
             self.close_color_picker(false, window, cx);
+        } else if self.editor.tour.is_some() {
+            self.end_hints();
+        } else if self.editor.card.is_some() {
+            self.close_card(window, cx);
         } else if self.editor.fonts.open {
             self.editor.fonts.close();
-        } else if self.editor.spacing {
-            self.editor.spacing = false;
-            self.editor.scroll.set_offset(Point::default());
         } else if self.editor.device.is_some() {
             self.editor.device = None;
+        } else if self.editor.sheet != Sheet::Home {
+            self.show_sheet(Sheet::Home, cx);
         } else {
             return;
         }
@@ -675,7 +713,9 @@ impl Desktop {
 
     /// Something is dragged that follows the pointer wherever it goes.
     fn editor_dragging(&self) -> bool {
-        self.editor.stretching.is_some() || self.overlay.color_picker.is_some()
+        self.editor.stretching.is_some()
+            || self.editor.spreading.is_some()
+            || self.overlay.color_picker.is_some()
     }
 
     /// While something is dragged: follows the pointer and ends the drag on
@@ -697,6 +737,7 @@ impl Desktop {
                             } else {
                                 this.follow_picker(event.position, window, cx);
                                 this.follow_stretch(event.position, window, cx);
+                                this.follow_spread(event.position, window, cx);
                             }
                         });
                     }
@@ -715,8 +756,10 @@ impl Desktop {
 
     fn end_editor_drag(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.commit_picker_drag(window, cx);
-        if self.editor.stretching.take().is_some() {
+        let editor = &mut self.editor;
+        if editor.stretching.take().is_some() | editor.spreading.take().is_some() {
             cx.notify();
+            self.notify_editor(cx);
         }
     }
 
@@ -732,10 +775,13 @@ impl Desktop {
                 Monitor::Desktop => "desktop",
                 Monitor::Taskbar => "taskbar",
             },
-            "tab": editor.tab.key(),
+            "sheet": editor.sheet.key(),
             "device": editor.device,
+            "card": editor.card.as_ref().map(card::Card::test_state),
+            "said": editor.said,
+            "hint": editor.tour.map(tour::Hint::key),
+            "steps": editor.history.ways(monitor),
             "fonts": editor.fonts.open,
-            "spacing": editor.spacing,
             "settingsScrolls": editor.open.is_some() && !editor.fonts.open
                 && editor.scroll.max_offset().y >= px(0.5),
             "names": editor.names.test_state(cx),

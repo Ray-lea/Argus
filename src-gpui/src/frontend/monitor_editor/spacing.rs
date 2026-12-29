@@ -1,10 +1,10 @@
 //! How far apart what a monitor shows stands, in its editor: one choice for
-//! all of it on the look's page and, on a page over that one, each gap with
-//! a drawing of where it is; for the taskbar's, which side its readings keep
-//! to and what stands between two devices as well.
+//! all of it, which is on the first page as well (`home`), and each gap with
+//! a drawing of where it is. For the page of the taskbar's shape, which side
+//! its readings keep to and what stands between two devices.
 use super::look::Slide;
 use super::*;
-use crate::settings::{Align, Density, Gap, Separator};
+use crate::settings::{Align, Density, Gap, Separator, TaskbarMonitor};
 use argus_view_logic::taskbar_layout::{Look, aligns};
 
 /// The size a gap is drawn at beside its slider.
@@ -83,88 +83,28 @@ pub(super) fn gap_name(monitor: Monitor, gap: Gap) -> String {
 }
 
 impl Desktop {
-    /// The card of the look's page: how dense `monitor` is, and the way to
-    /// the page of each gap, which says how many are set by hand.
-    pub(super) fn spacing_card(
-        &self,
-        monitor: Monitor,
-        before: Vec<AnyElement>,
-        heading: Option<String>,
-        cx: &mut Context<Self>,
-    ) -> AnyElement {
-        let mut rows = before;
-        rows.push(self.density_row("setting-density", monitor, None, cx));
-        let settings = &self.held.settings;
-        let (title, gaps, more) = match monitor {
-            Monitor::Desktop => ("components.spacing.each", settings.desktop_monitor.gaps, 0),
-            Monitor::Taskbar => {
-                let monitor = &settings.taskbar_monitor;
-                let more = usize::from(monitor.align != Align::Auto)
-                    + usize::from(monitor.separator != Separator::None);
-                ("components.spacing.eachBar", monitor.gaps, more)
-            }
-        };
-        let title = label(title);
-        let set = Gap::ALL
-            .iter()
-            .filter(|gap| gaps.get(**gap).is_some())
-            .count()
-            + more;
-        let says = if set == 0 {
-            label("components.spacing.adjust")
-        } else {
-            tr!("components.spacing.adjusted", count = set)
-        };
-        let p = self.nav.palette;
-        let open = self
-            .btn("editor-gaps", "", None, Tone::Plain)
-            .relative()
-            .pl(px(11.))
-            .pr(px(10.))
-            .gap(px(8.))
-            .accessibility_label(format!("{title}: {says}"))
-            .child(says)
-            .child(icon("ChevronRight", p.muted).size(px(12.)))
-            .children(self.editor_anchor("editor-gaps"))
-            .on_click(cx.listener(|this, _, _, cx| this.show_spacing(true, cx)))
-            .into_any_element();
-        rows.push(self.editor_row(title, None, vec![open]));
-        self.editor_card(heading, rows)
+    /// Whether the taskbar's readings can keep to a side in their style.
+    pub(in crate::frontend) fn bar_aligns(&self) -> bool {
+        aligns(self.held.settings.taskbar_monitor.style, vertical_bar())
     }
 
-    /// Opens the page of the gaps over the look's, or goes back.
-    pub(super) fn show_spacing(&mut self, open: bool, cx: &mut Context<Self>) {
-        self.editor.spacing = open;
-        self.editor.scroll.set_offset(Point::default());
-        self.notify_editor(cx);
-    }
-
-    /// Compact, standard or loose: another puts back the gaps set by hand.
-    fn density_row(
+    /// Which side the taskbar's readings keep to, where the style has any
+    /// choice, and what stands between two devices.
+    pub(super) fn arrangement_rows(
         &self,
-        id: &'static str,
-        monitor: Monitor,
-        desc: Option<String>,
+        bar: &TaskbarMonitor,
         cx: &Context<Self>,
-    ) -> AnyElement {
-        let settings = &self.held.settings;
-        let now = match monitor {
-            Monitor::Desktop => settings.desktop_monitor.density,
-            Monitor::Taskbar => settings.taskbar_monitor.density(),
-        };
-        let choices = Density::ALL
-            .into_iter()
-            .map(|density| {
-                let name = label(&format!("components.spacing.{}", density.name()));
-                (name, density_patch(monitor, density), now == density)
-            })
-            .collect();
-        let choices = self.monitor_segments(id, choices, cx);
-        self.editor_row(label("components.spacing.title"), desc, vec![choices])
+    ) -> Vec<AnyElement> {
+        let mut rows = Vec::new();
+        if self.bar_aligns() {
+            rows.push(self.align_row(bar.align, cx));
+        }
+        rows.push(self.separator_row(bar.separator, cx));
+        rows
     }
 
-    /// The page of the gaps, in one column or `two`: what goes for the whole
-    /// monitor, and each gap its style has.
+    /// The page of the gaps, in one column or `two`: how dense the monitor
+    /// is, and each gap its style has.
     pub(super) fn spacing_cards(
         &mut self,
         two: bool,
@@ -174,15 +114,18 @@ impl Desktop {
         let monitor = self.editor.subject;
         let settings = self.held.settings.settings.clone();
         let desc = label("components.spacing.desc");
-        let mut whole = vec![self.density_row("setting-densityOver", monitor, Some(desc), cx)];
-        if monitor == Monitor::Taskbar {
-            let bar = &settings.taskbar_monitor;
-            if aligns(bar.style, vertical_bar()) {
-                whole.push(self.align_row(bar.align, cx));
-            }
-            whole.push(self.separator_row(bar.separator, cx));
-        }
-        let whole = self.editor_card(Some(label("components.spacing.overall")), whole);
+        let whole = div()
+            .flex()
+            .flex_col()
+            .gap(px(8.))
+            .child(self.density_card(label("components.spacing.overall"), monitor, cx))
+            .child(
+                div()
+                    .text_size(theme::font(12.))
+                    .text_color(self.nav.palette.muted)
+                    .child(desc),
+            )
+            .into_any_element();
         let gaps = Gap::ALL
             .into_iter()
             .filter(|gap| Slide::Gap(monitor, *gap).usual(&settings).is_some())
@@ -280,7 +223,7 @@ impl Desktop {
 }
 
 /// `monitor` at `density`, no gap of it set by hand.
-fn density_patch(monitor: Monitor, density: Density) -> MonitorPatch {
+pub(super) fn density_patch(monitor: Monitor, density: Density) -> MonitorPatch {
     match monitor {
         Monitor::Desktop => MonitorPatch::Desktop(DesktopMonitorPatch {
             density: Some(density),

@@ -296,7 +296,7 @@
     },
     "graph": {
       "title": "그래프",
-      "desc": "타일에 값과 함께 표시할 그래프입니다. 변경하면 모든 장치에 적용되며, 장치별로는 ‘내용’에서 따로 선택할 수 있습니다.",
+      "desc": "타일에 값과 함께 표시할 그래프입니다. 변경하면 모든 장치에 적용되며, 미리 보기의 타일을 클릭하면 장치별로 따로 선택할 수 있습니다.",
       "curve": "선",
       "bar": "막대",
       "none": "없음"
@@ -535,12 +535,6 @@
     "showsMore": "{style} · {names} 등 {count}개",
     "at": "{monitor} › {tab}",
     "openAt": "편집 창에서 열기",
-    "tab": {
-      "content": "내용",
-      "look": "모양",
-      "window": "창",
-      "place": "위치"
-    },
     "show": "표시",
     "nothing": "표시할 지표 없음",
     "remove": "제거",
@@ -559,8 +553,7 @@
     "look": {
       "size": "크기",
       "colors": "색상 및 불투명도",
-      "text": "텍스트",
-      "layout": "레이아웃"
+      "text": "텍스트"
     },
     "place": {
       "end": "배치",
@@ -574,11 +567,62 @@
       "night": "어두운 배경",
       "day": "밝은 배경",
       "white": "흰색 배경",
-      "taskbar": "작업 표시줄 · {display}"
+      "taskbar": "작업 표시줄 · {display}",
+      "click": "지표를 클릭하여 변경",
+      "gap": "장치 사이: {width}px"
     },
     "title": {
       "desktop": "데스크톱 모니터 편집",
       "taskbar": "작업 표시줄 모니터 편집"
+    },
+    "sheet": {
+      "home": "자주 쓰는 설정",
+      "shape": "모양",
+      "text": "텍스트 및 색",
+      "order": "순서 및 이름",
+      "window": "창",
+      "place": "위치"
+    },
+    "more": {
+      "title": "추가 설정",
+      "usual": "기본값"
+    },
+    "set": {
+      "title": "모음",
+      "daily": "일상",
+      "gaming": "게임",
+      "temperatures": "온도",
+      "network": "네트워크",
+      "everything": "전체"
+    },
+    "said": {
+      "removed": "“{name}” 제거됨",
+      "set": "“{name}” 모음으로 바꿈"
+    },
+    "card": {
+      "earlier": "앞으로 이동",
+      "later": "뒤로 이동"
+    },
+    "undo": "실행 취소",
+    "redo": "다시 실행",
+    "hints": {
+      "title": "사용 팁",
+      "step": "{at} / {count}",
+      "skip": "건너뛰기",
+      "next": "다음",
+      "done": "확인",
+      "reading": {
+        "title": "지표를 클릭하세요",
+        "text": "옆에 열리는 카드에서 이름을 바꾸거나 지표를 선택하고, 이동하거나 제거할 수 있습니다."
+      },
+      "gap": {
+        "title": "간격을 끌어서 조정하세요",
+        "text": "두 장치 사이를 누른 채 끌면 모든 장치의 간격이 함께 바뀝니다."
+      },
+      "more": {
+        "title": "나머지 설정은 여기에",
+        "text": "각 항목 아래에 현재 설정이 표시됩니다. 클릭하여 변경하세요."
+      }
     }
   },
   "spacing": {
@@ -589,8 +633,6 @@
     "standard": "표준",
     "loose": "넓게",
     "each": "개별 간격",
-    "eachBar": "개별 간격, 정렬 및 구분",
-    "adjust": "조정",
     "adjusted": "조정됨: {count}",
     "edge": "가장자리",
     "ends": "양 끝",

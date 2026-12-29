@@ -212,7 +212,11 @@
 
 - `desktopMonitor`、`taskbarMonitor`：经组件页使用的 `set_desktop_monitor`、`set_taskbar_monitor` 修改设置。值如 `{ "enabled": true }`、`{ "metrics": ["cpu", "network"] }`、`{ "opacity": 70 }`。模拟快照下同样执行，只改变测试实例自身的设置与窗口。
 - 两个监控的 `density` 为 `compact`、`standard` 或 `loose`，独立于数值格式，写入时清除单独设定的间隙。`gaps` 逐项设定间隙，如 `{ "gaps": { "groups": 20, "unit": null } }`，`null` 恢复为该档的宽度。间隙名称为 `edge`、`groups`、`inside`、`within`、`name`、`unit` 与 `rows`。
-- 编辑窗口中三档间距的锚点为 `seg:setting-density:<序号>`，间距页由 `editor-gaps` 打开、`editor-gaps-back` 返回，滑块为 `gap-<间隙>`，恢复按钮为 `gap-<间隙>-reset`。
+- 编辑窗口首页的锚点：样式为 `desktopStyle-<样式>` 与 `taskbarStyle-<样式>`，显示方式为 `seg:editor-layout:<序号>`。三档间距为 `density-<档位>`，常用组合为 `set-<组合>`。
+- 编辑窗口各页的入口为 `editor-more-<页>`，可能在可见区域之外，先用 `reveal` 滚动到 `editor-more`。各页以 `editor-back` 返回。间距页的滑块为 `gap-<间隙>`，恢复按钮为 `gap-<间隙>-reset`。
+- 编辑窗口预览的锚点：读数为 `stage-<读数>`（桌面监控为设备的键），间隙的把手为 `editor-seam-<序号>`，按先后编号。预览上的撤销为 `editor-said-undo`。
+- 读数卡片中的按钮为 `editor-card-<操作>`，操作为 `earlier`、`later`、`remove`、`more` 或 `close`。
+- 编辑窗口标题栏的锚点：`seg:editor-subject:<序号>` 切换监控，`editor-hints`、`editor-undo`、`editor-redo` 与 `editor-shown` 依次为操作提示、撤销、重做与显示开关。提示中的按钮为 `editor-hint-next` 与 `editor-hint-skip`。测试实例首次打开窗口时不显示提示。
 - `taskbarMonitor` 的 `align` 为 `auto`、`left`、`center` 或 `right`，`separator` 为 `none`、`line` 或 `dot`。
 - `taskbarMonitor` 的 `format` 整体替换任务栏监控的数值格式，未写的项取默认值，如 `{ "format": { "brief": true, "average": 3 } }`。
 - `taskbarMonitor` 的 `names` 整体替换各读数在任务栏上的名称，按读数的保存写法为键，如 `{ "names": { "cpuTemperature": "核心" } }`。名称与在名称框中输入时同样整理：去掉首尾空白，最多 12 个字符；空名称与无法识别的读数被舍去。
@@ -414,9 +418,10 @@ CPU 详情页的 `performance.sensorScroll` 以逻辑像素记录每核读数（
 | 组 | 主要字段 |
 | --- | --- |
 | `rules` | 是否打开（`open`）、添加视图（`adding`）、所示规则（`shown`）、核心（`chosen`/`cores`/`map`）与刚删除的规则（`removed`） |
-| `editor` | `open`、所编辑的监控（`monitor`）、`tab`、展开的设备（`device`）、`names`、`devices` 与预览区域（`stage`） |
+| `editor` | `open`、所编辑的监控（`monitor`）、所在的页（`sheet`）、展开的设备（`device`）、`names`、`devices` 与预览区域（`stage`） |
 | `editor.settingsScrolls` | 当前设置区是否可纵向滚动。字体列表打开时（`editor.fonts` 为 `true`）返回 `false` |
-| `editor.spacing` | 间距页是否打开 |
+| `editor.card`、`editor.said`、`editor.hint` | 打开的卡片所属的读数、预览上说明的更改与当前的操作提示，没有时为 `null` |
+| `editor.steps` | 能否撤销与重做，如 `[true, false]` |
 | `monitors.desktop.density`、`monitors.desktop.gaps` | 桌面监控的间距档位与单独设定的间隙 |
 | `monitors.taskbarSpacing` | 任务栏监控的 `density`、`gaps`、`align` 与 `separator` |
 | `monitors` | 格式、读数、溢出、偏移、调整、悬停高亮、名称与 `desktop.spots` |

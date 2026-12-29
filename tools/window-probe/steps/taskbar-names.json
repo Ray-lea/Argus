@@ -1,11 +1,13 @@
 {
-  "about": "在任务栏监控编辑窗口的“内容”中核对读数在任务栏上的名称：展开的设备（锚点 `device-<键>`）为每项已选读数各列一个名称框（表单键与锚点同为 `name-<读数>`，检查字段 `editor.names`），框中为监控上显示的名称，未改名时即默认名称。输入的同时即保存（`monitors.taskbarNames`），替身任务栏随之更新（`monitors.taskbarLabels`，每个数值一对标签与参数名）；清空即不显示名称，名称框右侧的“恢复默认”（锚点再加 `-reset`）恢复默认名称。CPU 温度紧随 CPU，名称同时取代设备名与参数名；网络的两个速率在名称后保留 ↓ 与 ↑。再核对经测试控制写入的名称按输入的规则整理。捕获深浅主题下的编辑窗口与替身任务栏。",
+  "about": "在任务栏监控编辑窗口的“顺序与名称”中核对读数在任务栏上的名称：展开的设备（锚点 `device-<键>`）为每项已选读数各列一个名称框（表单键与锚点同为 `name-<读数>`，检查字段 `editor.names`），框中为监控上显示的名称，未改名时即默认名称。输入的同时即保存（`monitors.taskbarNames`），替身任务栏随之更新（`monitors.taskbarLabels`，每个数值一对标签与参数名）；清空即不显示名称，名称框右侧的“恢复默认”（锚点再加 `-reset`）恢复默认名称。CPU 温度紧随 CPU，名称同时取代设备名与参数名；网络的两个速率在名称后保留 ↓ 与 ↑。再核对经测试控制写入的名称按输入的规则整理。捕获深浅主题下的编辑窗口与替身任务栏。",
   "window": [1000, 760],
   "steps": [
     {"note":"a CPU and its temperature, both rates and memory on the taskbar, none named"},
     {"control":{"page":"components"}},
     {"control":{"taskbarMonitor":{"enabled":true,"metrics":["cpu","cpuTemperature","network","memory"],"names":{}}},"wait":1500},
     {"control":{"clickAnchor":"taskbarEdit","pointerOutside":true},"wait":1200},
+    {"control":{"in":"editor","reveal":"editor-more"},"wait":400},
+    {"control":{"in":"editor","clickAnchor":"editor-more-order","pointerOutside":true},"wait":500},
     {"control":{"in":"editor","clickAnchor":"device-cpu","pointerOutside":true},"wait":500,"inspect":"layout","label":"usual","expect":{"editor.names":{"name-cpu":"CPU","name-cpuTemperature":"温度"},"monitors.taskbarNames":{},"monitors.taskbarLabels.2":[["↓",""],["↑",""]]}},
     {"captureWindow":{"name":"names-dark","class":"Zed::Window","title":"编辑任务栏监控"}},
     {"note":"what is typed is used at once"},

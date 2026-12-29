@@ -296,7 +296,7 @@
     },
     "graph": {
       "title": "Gráfico",
-      "desc": "Lo que los mosaicos muestran junto a sus valores. El cambio afecta a todos los dispositivos; elija otro para uno solo en Contenido.",
+      "desc": "Lo que los mosaicos muestran junto a sus valores. El cambio afecta a todos los dispositivos; haga clic en un mosaico de la vista previa para elegir otro solo para él.",
       "curve": "Curva",
       "bar": "Barra",
       "none": "Ninguno"
@@ -555,12 +555,6 @@
     },
     "at": "{monitor} › {tab}",
     "openAt": "Abrir en el editor",
-    "tab": {
-      "content": "Contenido",
-      "look": "Apariencia",
-      "window": "Ventana",
-      "place": "Posición"
-    },
     "show": "Mostrar",
     "nothing": "Sin lecturas mostradas",
     "remove": "Quitar",
@@ -579,8 +573,7 @@
     "look": {
       "size": "Tamaño",
       "colors": "Color y opacidad",
-      "text": "Texto",
-      "layout": "Diseño"
+      "text": "Texto"
     },
     "place": {
       "end": "Lado",
@@ -594,11 +587,62 @@
       "night": "Fondo oscuro",
       "day": "Fondo claro",
       "white": "Fondo blanco",
-      "taskbar": "Barra de tareas · {display}"
+      "taskbar": "Barra de tareas · {display}",
+      "click": "Haga clic en una lectura para cambiarla",
+      "gap": "Entre dispositivos: {width} px"
     },
     "title": {
       "desktop": "Editar monitor de escritorio",
       "taskbar": "Editar monitor en la barra de tareas"
+    },
+    "sheet": {
+      "home": "Ajustes comunes",
+      "shape": "Forma",
+      "text": "Texto y color",
+      "order": "Orden y nombres",
+      "window": "Ventana",
+      "place": "Posición"
+    },
+    "more": {
+      "title": "Más ajustes",
+      "usual": "Predeterminado"
+    },
+    "set": {
+      "title": "Conjuntos",
+      "daily": "Diario",
+      "gaming": "Juegos",
+      "temperatures": "Temperaturas",
+      "network": "Red",
+      "everything": "Todo"
+    },
+    "said": {
+      "removed": "Se quitó «{name}»",
+      "set": "Ahora se muestra «{name}»"
+    },
+    "card": {
+      "earlier": "Mover antes",
+      "later": "Mover después"
+    },
+    "undo": "Deshacer",
+    "redo": "Rehacer",
+    "hints": {
+      "title": "Consejos",
+      "step": "{at} / {count}",
+      "skip": "Omitir",
+      "next": "Siguiente",
+      "done": "Entendido",
+      "reading": {
+        "title": "Haga clic en una lectura",
+        "text": "Al lado se abre una tarjeta para cambiar el nombre, elegir otras lecturas, moverla o quitarla."
+      },
+      "gap": {
+        "title": "Arrastre un hueco para cambiar el espacio",
+        "text": "Mantenga pulsado entre dos dispositivos y arrastre: cambia el espacio entre todos."
+      },
+      "more": {
+        "title": "Lo demás está aquí",
+        "text": "Cada entrada indica el ajuste actual. Haga clic para cambiarlo."
+      }
     }
   },
   "spacing": {
@@ -609,8 +653,6 @@
     "standard": "Estándar",
     "loose": "Amplio",
     "each": "Espacios individuales",
-    "eachBar": "Espacios, alineación y separadores",
-    "adjust": "Ajustar",
     "adjusted": "Ajustados: {count}",
     "edge": "Bordes",
     "ends": "Ambos extremos",

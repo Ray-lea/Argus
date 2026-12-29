@@ -296,7 +296,7 @@
     },
     "graph": {
       "title": "Graphique",
-      "desc": "Ce que les vignettes affichent avec leurs valeurs. Le changement s’applique à tous les appareils ; choisissez-en un autre pour un seul sous Contenu.",
+      "desc": "Ce que les vignettes affichent avec leurs valeurs. Le changement s’applique à tous les appareils ; cliquez sur une vignette de l’aperçu pour lui en choisir un autre.",
       "curve": "Courbe",
       "bar": "Barre",
       "none": "Aucun"
@@ -555,12 +555,6 @@
     },
     "at": "{monitor} › {tab}",
     "openAt": "Ouvrir dans l’éditeur",
-    "tab": {
-      "content": "Contenu",
-      "look": "Apparence",
-      "window": "Fenêtre",
-      "place": "Position"
-    },
     "show": "Afficher",
     "nothing": "Aucune mesure affichée",
     "remove": "Retirer",
@@ -579,8 +573,7 @@
     "look": {
       "size": "Taille",
       "colors": "Couleur et opacité",
-      "text": "Texte",
-      "layout": "Disposition"
+      "text": "Texte"
     },
     "place": {
       "end": "Côté",
@@ -594,11 +587,62 @@
       "night": "Arrière-plan sombre",
       "day": "Arrière-plan clair",
       "white": "Arrière-plan blanc",
-      "taskbar": "Barre des tâches · {display}"
+      "taskbar": "Barre des tâches · {display}",
+      "click": "Cliquez sur une mesure pour la modifier",
+      "gap": "Entre appareils : {width} px"
     },
     "title": {
       "desktop": "Modifier le moniteur de bureau",
       "taskbar": "Modifier le moniteur de barre des tâches"
+    },
+    "sheet": {
+      "home": "Réglages courants",
+      "shape": "Forme",
+      "text": "Texte et couleur",
+      "order": "Ordre et noms",
+      "window": "Fenêtre",
+      "place": "Position"
+    },
+    "more": {
+      "title": "Plus de réglages",
+      "usual": "Par défaut"
+    },
+    "set": {
+      "title": "Ensembles",
+      "daily": "Quotidien",
+      "gaming": "Jeux",
+      "temperatures": "Températures",
+      "network": "Réseau",
+      "everything": "Tout"
+    },
+    "said": {
+      "removed": "« {name} » retiré",
+      "set": "Ensemble affiché : « {name} »"
+    },
+    "card": {
+      "earlier": "Avancer",
+      "later": "Reculer"
+    },
+    "undo": "Annuler",
+    "redo": "Rétablir",
+    "hints": {
+      "title": "Astuces",
+      "step": "{at} / {count}",
+      "skip": "Ignorer",
+      "next": "Suivant",
+      "done": "Compris",
+      "reading": {
+        "title": "Cliquez sur une mesure",
+        "text": "Une carte s’ouvre à côté pour renommer, choisir d’autres mesures, déplacer ou retirer."
+      },
+      "gap": {
+        "title": "Faites glisser un intervalle",
+        "text": "Maintenez le bouton entre deux appareils et faites glisser : tous les espacements changent ensemble."
+      },
+      "more": {
+        "title": "Le reste est ici",
+        "text": "Chaque entrée indique le réglage actuel. Cliquez pour le modifier."
+      }
     }
   },
   "spacing": {
@@ -609,8 +653,6 @@
     "standard": "Standard",
     "loose": "Aéré",
     "each": "Espaces individuels",
-    "eachBar": "Espaces, alignement et séparateurs",
-    "adjust": "Régler",
     "adjusted": "Réglés : {count}",
     "edge": "Bords",
     "ends": "Extrémités",

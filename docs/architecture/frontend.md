@@ -287,10 +287,15 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 `frontend/monitor_editor.rs` 管理桌面监控与任务栏监控共用的编辑窗口，命令的发出、重绘通知与窗口关闭的处理与规则窗口相同，状态保存在 `Desktop` 的 `editor` 中。各部分在 `monitor_editor/` 下：
 
 - `stage`：预览。绘制与监控自身共用同一函数（`monitors/desk` 与 `shell::taskbar_preview`），预览区域的位置与大小只取决于窗口，不随设置改变。背景只是绘制的示意，不读取桌面。
-- `content`：设备列表。`option_rows` 给出的选项按 `desk_blocks::block_key` 归并为设备，与桌面监控的分块一致；`names` 为展开的设备准备名称输入框，未在输入时与已保存的名称保持同步。
-- `look`、`bar`：桌面监控与任务栏监控的外观及窗口、位置；`font`、`offset`、`value_format` 与 `color_picker` 为其中较大的控件。
+- `stage` 上的操作：读数的位置取自监控自身绘制时报告的位置，任务栏监控的间隙由 `taskbar_layout` 的 `Layout.seams` 给出，桌面监控的间隙由 `monitor_seams` 按各设备的位置求得。
+- `card`：单击读数打开的卡片，与 `content` 共用设备的名称、读数与图形设置。
+- `home`：首页，即样式、三档间距、常用组合、显示的读数与各页的入口。入口下方的说明由 `sheet_says` 按当前设置写出；组合的内容在 `argus-view-logic` 的 `reading_sets` 模块。
+- `history`：撤销与重做。每次绘制时比较监控的设置，与上次不同即记为一步，因此新增设置无需另行登记。
+- `tour`：三条操作提示，是否看过保存在偏好 `monitorHints`。
+- `content`：**顺序与名称**页的设备列表。`option_rows` 给出的选项按 `desk_blocks::block_key` 归并为设备，与桌面监控的分块一致；`names` 为展开的设备准备名称输入框，未在输入时与已保存的名称保持同步。
+- `look`、`bar`、`spacing`：桌面监控与任务栏监控的外形、文字与颜色、窗口与位置，以及两者的间距；`font`、`offset`、`value_format` 与 `color_picker` 为其中较大的控件。
 
-组件页的监控卡片（`pages/components/monitors.rs`）绘制同一预览的一部分。编辑窗口中的设置在该文件的 `DESKTOP` 与 `TASKBAR` 两张表中登记所在的标签页，组件页的搜索据此列出结果；编辑窗口新增设置时，在表中增加一项。
+组件页的监控卡片（`pages/components/monitors.rs`）绘制同一预览的一部分。编辑窗口中的设置在该文件的 `DESKTOP` 与 `TASKBAR` 两张表中登记所在的页（`Sheet`），组件页的搜索据此列出结果；编辑窗口新增设置时，在表中增加一项。
 
 ## 区域绘制与曲线
 

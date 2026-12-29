@@ -116,7 +116,69 @@ fn by_reading<T>(changes: BTreeMap<String, T>) -> BTreeMap<String, T> {
         .collect()
 }
 
+/// What turns the entries of `now` into those of `then`: those `then` has,
+/// and none for those it lacks.
+fn back_to<T: Clone>(
+    now: &BTreeMap<String, T>,
+    then: &BTreeMap<String, T>,
+) -> Option<BTreeMap<String, Option<T>>> {
+    let gone = now.keys().map(|key| (key.clone(), None));
+    let kept = then
+        .iter()
+        .map(|(key, value)| (key.clone(), Some(value.clone())));
+    Some(gone.chain(kept).collect())
+}
+
+/// The same for the keys marked.
+fn marked_as(now: &BTreeSet<String>, then: &BTreeSet<String>) -> Option<BTreeMap<String, bool>> {
+    let gone = now.iter().map(|key| (key.clone(), false));
+    let kept = then.iter().map(|key| (key.clone(), true));
+    Some(gone.chain(kept).collect())
+}
+
+/// The gaps set by hand in `gaps`, over those of the density they go with.
+fn gaps_as(gaps: &Gaps) -> Option<GapChanges> {
+    let set = Gap::ALL
+        .into_iter()
+        .filter_map(|gap| Some((gap.name().to_owned(), Some(gaps.get(gap)?))));
+    Some(Box::new(set.collect()))
+}
+
 impl DesktopMonitorPatch {
+    /// What makes a monitor that is as `now` as it was `then`, but for
+    /// whether it shows and where its window is.
+    pub fn restoring(now: &DesktopMonitor, then: &DesktopMonitor) -> Self {
+        Self {
+            enabled: None,
+            metrics: Some(then.metrics.clone()),
+            order: Some(then.order.clone()),
+            layout: Some(then.layout),
+            style: Some(then.style),
+            grouping: Some(then.grouping),
+            topmost: Some(then.topmost),
+            locked: Some(then.locked),
+            click_through: Some(then.click_through),
+            card: Some(then.card),
+            value_color_mode: Some(then.value_color_mode),
+            value_color: Some(then.value_color.clone()),
+            opacity: Some(then.opacity),
+            background: Some(then.background),
+            zoom: Some(then.zoom),
+            tiles_width: Some(then.tiles_width),
+            columns: Some(then.columns),
+            density: Some(then.density),
+            gaps: gaps_as(&then.gaps),
+            // Puts every device's own back first.
+            graph: Some(then.graph),
+            graphs: back_to(&BTreeMap::new(), &then.graphs),
+            widen: marked_as(&now.wide, &then.wide),
+            retitle: back_to(&now.titles, &then.titles),
+            rename: back_to(&now.names, &then.names),
+            swap: marked_as(&now.swapped, &then.swapped),
+            position: None,
+        }
+    }
+
     pub fn valid(&self) -> bool {
         self.opacity
             .is_none_or(|value| MONITOR_OPACITIES.contains(&value))
@@ -345,6 +407,41 @@ pub struct TaskbarMonitorPatch {
 }
 
 impl TaskbarMonitorPatch {
+    /// What makes a monitor as it was `then`, but for whether it shows. One
+    /// that had no place chosen keeps the one it has: there is no taking a
+    /// choice back.
+    pub fn restoring(then: &TaskbarMonitor) -> Self {
+        Self {
+            enabled: None,
+            metrics: Some(then.metrics.clone()),
+            order: Some(then.order.clone()),
+            place: then.place,
+            tray_offset: Some(then.offsets.of(TaskbarPlace::Tray)),
+            start_offset: Some(then.offsets.of(TaskbarPlace::Start)),
+            style: Some(then.style),
+            size: Some(then.size),
+            rows: Some(then.rows),
+            density: Some(then.density()),
+            gaps: gaps_as(&then.gaps),
+            align: Some(then.align),
+            separator: Some(then.separator),
+            label_color_mode: Some(then.label_color_mode),
+            label_color: Some(then.label_color.as_str().into()),
+            value_color_mode: Some(then.value_color_mode),
+            value_color: Some(then.value_color.as_str().into()),
+            opacity: Some(then.opacity),
+            card: Some(then.card),
+            display: Some(then.display.clone()),
+            format: Some(then.format),
+            names: Some(then.names.clone()),
+            rename: None,
+            swapped: Some(then.swapped.clone()),
+            swap: None,
+            font: Some(then.font.clone()),
+            font_weight: Some(then.font_weight),
+        }
+    }
+
     /// Sets `side`'s offset alone.
     pub fn offset(side: TaskbarPlace, offset: u16) -> Self {
         match side {
@@ -603,6 +700,101 @@ mod tests {
         let mut monitor = monitor.clone();
         patch.apply(&mut monitor);
         monitor
+    }
+
+    /// Every field but whether they show, and the desktop's place, goes back:
+    /// a field added later and left out of the restoring patch fails here.
+    #[test]
+    fn a_monitor_goes_back_to_how_it_was() {
+        let one = |key: &str, value: &str| BTreeMap::from([(key.to_owned(), value.to_owned())]);
+        let mut gaps = Gaps::default();
+        gaps.set(Gap::Groups, Some(9));
+        let metrics = [Metric::Gpu, Metric::Network].map(Reading::from).to_vec();
+        let usual = DesktopMonitor::default();
+        let changed = DesktopMonitor {
+            enabled: true,
+            metrics: metrics.clone(),
+            order: vec![Metric::Network, Metric::Gpu],
+            layout: DeskLayout::Strip,
+            style: DeskStyle::Matrix,
+            grouping: DeskGrouping::Rules,
+            topmost: !usual.topmost,
+            locked: !usual.locked,
+            click_through: !usual.click_through,
+            card: !usual.card,
+            value_color_mode: ColorMode::Custom,
+            value_color: "#112233".into(),
+            opacity: MONITOR_OPACITIES[1],
+            background: 40,
+            zoom: 120,
+            tiles_width: 400,
+            columns: DeskColumns::Double,
+            density: Density::Loose,
+            gaps,
+            graph: DeskGraph::Bar,
+            graphs: [("gpu".to_owned(), DeskGraph::None)].into(),
+            wide: ["gpu".to_owned()].into(),
+            titles: one("gpu", "Graphics"),
+            names: one("network", "in"),
+            swapped: ["network".to_owned()].into(),
+            position: Some([1, 2]),
+        };
+        for (now, then) in [(&usual, &changed), (&changed, &usual)] {
+            let mut back = now.clone();
+            let patch = DesktopMonitorPatch::restoring(now, then);
+            assert!(patch.valid());
+            patch.apply(&mut back);
+            let expected = DesktopMonitor {
+                enabled: now.enabled,
+                position: now.position,
+                ..then.clone()
+            };
+            assert_eq!(back, expected);
+        }
+
+        let usual = TaskbarMonitor::default();
+        let mut changed = TaskbarMonitor {
+            enabled: true,
+            metrics,
+            order: vec![Metric::Network, Metric::Gpu],
+            place: Some(TaskbarPlace::Start),
+            offsets: usual.offsets.with(TaskbarPlace::Tray, 7),
+            style: TaskbarStyle::Figures,
+            size: TaskbarSize::Large,
+            font: "Consolas".into(),
+            font_weight: 700,
+            rows: 1,
+            compact_layout: false,
+            loose_layout: true,
+            gaps,
+            align: Align::Right,
+            separator: Separator::Dot,
+            label_color_mode: ColorMode::Custom,
+            label_color: "#112233".into(),
+            value_color_mode: ColorMode::Custom,
+            value_color: "#445566".into(),
+            opacity: MONITOR_OPACITIES[1],
+            card: !usual.card,
+            display: "display".into(),
+            format: ValueFormat {
+                brief: true,
+                ..usual.format
+            },
+            names: one("gpu", ""),
+            swapped: ["network".to_owned()].into(),
+        };
+        let mut back = usual.clone();
+        let patch = TaskbarMonitorPatch::restoring(&changed);
+        assert!(patch.valid());
+        patch.apply(&mut back);
+        changed.enabled = false;
+        assert_eq!(back, changed);
+        TaskbarMonitorPatch::restoring(&usual).apply(&mut back);
+        let expected = TaskbarMonitor {
+            place: changed.place,
+            ..usual
+        };
+        assert_eq!(back, expected);
     }
 
     #[test]

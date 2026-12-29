@@ -296,7 +296,7 @@
     },
     "graph": {
       "title": "Grafico",
-      "desc": "Ciò che i riquadri mostrano insieme ai valori. Una modifica qui si applica a tutti i dispositivi; per un singolo dispositivo è possibile sceglierne un altro in «Contenuto».",
+      "desc": "Ciò che i riquadri mostrano insieme ai valori. Una modifica qui si applica a tutti i dispositivi; fai clic su un riquadro nell’anteprima per sceglierne un altro solo per esso.",
       "curve": "Curva",
       "bar": "Barra",
       "none": "Nessuno"
@@ -555,12 +555,6 @@
     },
     "at": "{monitor} › {tab}",
     "openAt": "Apri nell'editor",
-    "tab": {
-      "content": "Contenuto",
-      "look": "Aspetto",
-      "window": "Finestra",
-      "place": "Posizione"
-    },
     "show": "Mostra",
     "nothing": "Nessuna lettura mostrata",
     "remove": "Rimuovi",
@@ -579,8 +573,7 @@
     "look": {
       "size": "Dimensioni",
       "colors": "Colore e opacità",
-      "text": "Testo",
-      "layout": "Disposizione"
+      "text": "Testo"
     },
     "place": {
       "end": "Lato",
@@ -594,11 +587,62 @@
       "night": "Sfondo scuro",
       "day": "Sfondo chiaro",
       "white": "Sfondo bianco",
-      "taskbar": "Barra delle applicazioni · {display}"
+      "taskbar": "Barra delle applicazioni · {display}",
+      "click": "Fai clic su una lettura per modificarla",
+      "gap": "Tra dispositivi: {width} px"
     },
     "title": {
       "desktop": "Modifica monitor desktop",
       "taskbar": "Modifica monitor barra delle applicazioni"
+    },
+    "sheet": {
+      "home": "Impostazioni comuni",
+      "shape": "Forma",
+      "text": "Testo e colore",
+      "order": "Ordine e nomi",
+      "window": "Finestra",
+      "place": "Posizione"
+    },
+    "more": {
+      "title": "Altre impostazioni",
+      "usual": "Predefinito"
+    },
+    "set": {
+      "title": "Combinazioni",
+      "daily": "Quotidiano",
+      "gaming": "Gioco",
+      "temperatures": "Temperature",
+      "network": "Rete",
+      "everything": "Tutto"
+    },
+    "said": {
+      "removed": "“{name}” rimosso",
+      "set": "Ora è mostrato “{name}”"
+    },
+    "card": {
+      "earlier": "Sposta prima",
+      "later": "Sposta dopo"
+    },
+    "undo": "Annulla",
+    "redo": "Ripeti",
+    "hints": {
+      "title": "Suggerimenti",
+      "step": "{at} / {count}",
+      "skip": "Salta",
+      "next": "Avanti",
+      "done": "Ho capito",
+      "reading": {
+        "title": "Fai clic su una lettura",
+        "text": "Accanto si apre una scheda per rinominarla, scegliere altre letture, spostarla o rimuoverla."
+      },
+      "gap": {
+        "title": "Trascina uno spazio per regolarlo",
+        "text": "Tieni premuto tra due dispositivi e trascina: cambia lo spazio tra tutti."
+      },
+      "more": {
+        "title": "Il resto è qui",
+        "text": "Ogni voce riporta l’impostazione attuale. Fai clic per modificarla."
+      }
     }
   },
   "spacing": {
@@ -609,8 +653,6 @@
     "standard": "Standard",
     "loose": "Ampia",
     "each": "Singoli spazi",
-    "eachBar": "Spazi, allineamento e separatori",
-    "adjust": "Regola",
     "adjusted": "Regolati: {count}",
     "edge": "Bordi",
     "ends": "Estremità",

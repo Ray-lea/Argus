@@ -296,7 +296,7 @@
     },
     "graph": {
       "title": "Graph",
-      "desc": "What tiles show with their values. A change here applies to every device; choose another for a single one under Content.",
+      "desc": "What tiles show with their values. A change here applies to every device; click a tile in the preview to choose another for it.",
       "curve": "Curve",
       "bar": "Bar",
       "none": "None"
@@ -550,12 +550,6 @@
     },
     "at": "{monitor} › {tab}",
     "openAt": "Open in editor",
-    "tab": {
-      "content": "Content",
-      "look": "Appearance",
-      "window": "Window",
-      "place": "Position"
-    },
     "show": "Show",
     "nothing": "No readings shown",
     "remove": "Remove",
@@ -574,8 +568,7 @@
     "look": {
       "size": "Size",
       "colors": "Color and opacity",
-      "text": "Text",
-      "layout": "Layout"
+      "text": "Text"
     },
     "place": {
       "end": "Side",
@@ -589,11 +582,62 @@
       "night": "Dark background",
       "day": "Light background",
       "white": "White background",
-      "taskbar": "Taskbar · {display}"
+      "taskbar": "Taskbar · {display}",
+      "click": "Click a reading to change it",
+      "gap": "Between devices: {width} px"
     },
     "title": {
       "desktop": "Edit desktop monitor",
       "taskbar": "Edit taskbar monitor"
+    },
+    "sheet": {
+      "home": "Common settings",
+      "shape": "Shape",
+      "text": "Text and color",
+      "order": "Order and names",
+      "window": "Window",
+      "place": "Position"
+    },
+    "more": {
+      "title": "More settings",
+      "usual": "Default"
+    },
+    "set": {
+      "title": "Presets",
+      "daily": "Everyday",
+      "gaming": "Gaming",
+      "temperatures": "Temperatures",
+      "network": "Network",
+      "everything": "Everything"
+    },
+    "said": {
+      "removed": "Removed “{name}”",
+      "set": "Now showing “{name}”"
+    },
+    "card": {
+      "earlier": "Move earlier",
+      "later": "Move later"
+    },
+    "undo": "Undo",
+    "redo": "Redo",
+    "hints": {
+      "title": "Tips",
+      "step": "{at} / {count}",
+      "skip": "Skip",
+      "next": "Next",
+      "done": "Got it",
+      "reading": {
+        "title": "Click a reading to change it",
+        "text": "A card opens beside it where you can rename it, pick other readings, move it or remove it."
+      },
+      "gap": {
+        "title": "Drag a gap to change the spacing",
+        "text": "Hold between two devices and drag: the space between all of them changes together."
+      },
+      "more": {
+        "title": "The rest is here",
+        "text": "Each entry says what is set now. Click one to change it."
+      }
     }
   },
   "spacing": {
@@ -604,8 +648,6 @@
     "standard": "Standard",
     "loose": "Loose",
     "each": "Individual gaps",
-    "eachBar": "Gaps, alignment and separators",
-    "adjust": "Adjust",
     "adjusted": "Adjusted: {count}",
     "edge": "Edges",
     "ends": "Both ends",

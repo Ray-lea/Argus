@@ -1,11 +1,13 @@
 {
-  "about": "在桌面监控编辑窗口的“内容”中拖动设备的标题行（锚点 `device-<键>`）与已展开设备的读数（`reading-<读数>`），核对顺序与勾选。用 `taskbarPanelDrag` 拖动任务栏监控面板中的类别名称与读数，用 `taskbarPanel` 的 `kinds:` 排列类别。最后在编辑窗口单独拖动一块磁盘，把网络插到两块磁盘之间，核对增添读数后的设备顺序与 `monitors.taskbarMetrics`。",
+  "about": "在桌面监控编辑窗口的“顺序与名称”中拖动设备的标题行（锚点 `device-<键>`）与已展开设备的读数（`reading-<读数>`），核对顺序与勾选。用 `taskbarPanelDrag` 拖动任务栏监控面板中的类别名称与读数，用 `taskbarPanel` 的 `kinds:` 排列类别。最后在编辑窗口单独拖动一块磁盘，把网络插到两块磁盘之间，核对增添读数后的设备顺序与 `monitors.taskbarMetrics`。",
   "window": [1000, 760],
   "steps": [
     {"note":"the editor: the devices in the order the monitor has them"},
     {"control":{"page":"components"}},
     {"control":{"desktopMonitor":{"enabled":true}},"wait":1500},
     {"control":{"clickAnchor":"desktopEdit","pointerOutside":true},"wait":1200},
+    {"control":{"in":"editor","reveal":"editor-more"},"wait":400},
+    {"control":{"in":"editor","clickAnchor":"editor-more-order","pointerOutside":true},"wait":500},
     {"captureWindow":{"name":"order-before-dark","class":"Zed::Window","title":"编辑桌面监控"}},
     {"note":"a device held by its line: it rises under the pointer, its place stays tinted and those it passed make room"},
     {"control":{"in":"editor","pointer":{"at":"device-gpu","event":"down"}},"wait":100},
@@ -86,6 +88,8 @@
     {"note":"move D ahead of C, insert the network between them, then enable another reading of C"},
     {"control":{"taskbarMonitor":{"metrics":["cpu","disk@disk:nvme|Samsung SSD 990 PRO 2TB|2000000000000","disk@disk:sata|WDC WD40EZAZ-00SF3B0|4000000000000","network"]}}},
     {"control":{"clickAnchor":"taskbarEdit","pointerOutside":true},"wait":700},
+    {"control":{"in":"editor","reveal":"editor-more"},"wait":400},
+    {"control":{"in":"editor","clickAnchor":"editor-more-order","pointerOutside":true},"wait":500},
     {"control":{"in":"editor","dragAnchor":["device-disk@disk:sata|WDC WD40EZAZ-00SF3B0|4000000000000","device-disk@disk:nvme|Samsung SSD 990 PRO 2TB|2000000000000",0.1]},"wait":600},
     {"inspect":"layout","label":"disk-swap","expect":{"editor.devices.shown.1.key":"disk@disk:sata|WDC WD40EZAZ-00SF3B0|4000000000000","monitors.taskbarMetrics":["cpu","disk@disk:sata|WDC WD40EZAZ-00SF3B0|4000000000000","disk@disk:nvme|Samsung SSD 990 PRO 2TB|2000000000000","network"]}},
     {"control":{"in":"editor","dragAnchor":["device-network","device-disk@disk:nvme|Samsung SSD 990 PRO 2TB|2000000000000",0.1]},"wait":600},

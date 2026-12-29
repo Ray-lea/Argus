@@ -10,7 +10,10 @@ use windows::{
     core::{GUID, PCWSTR},
 };
 
-use super::{RUNTIME, TRAY_MESSAGE, fill_wide, notify_icon, taskbar_draw, tray, tray_icon, wide};
+use super::{
+    RUNTIME, TRAY_MESSAGE, TaskbarTarget, fill_wide, notify_icon, taskbar_draw, tray, tray_icon,
+    wide,
+};
 use crate::settings::TrayIcon;
 pub(crate) use taskbar_draw::{Group as TaskbarGroup, Look as TaskbarLook};
 
@@ -370,17 +373,30 @@ pub fn taskbar_color(light: bool) -> u32 {
     if light { 0x00f3_f3f3 } else { 0x0020_2020 }
 }
 
+/// The taskbar monitor drawn for a preview.
+pub struct TaskbarPreview {
+    /// Its width and height in pixels.
+    pub width: u32,
+    pub height: u32,
+    /// An opaque image on the taskbar's colour, straight BGRA.
+    pub pixels: Vec<u8>,
+    /// Where each reading shown lies in it, by its key, together covering
+    /// it: left, top, right and bottom.
+    pub readings: Vec<(String, [i32; 4])>,
+    /// The gaps between two devices.
+    pub seams: Vec<[i32; 4]>,
+}
+
 /// The taskbar monitor's look in `look` with `groups`, its text in `family`
 /// (`TaskbarMonitor::font`), as it would show on the taskbar at `scale`
-/// (light or dark, `light`): an opaque image on the taskbar's colour,
-/// straight BGRA, its width and height in pixels.
+/// (light or dark, `light`).
 pub fn taskbar_preview(
     groups: &[TaskbarGroup],
     look: TaskbarLook,
     family: &str,
     light: bool,
     scale: f32,
-) -> Option<(u32, u32, Vec<u8>)> {
+) -> Option<TaskbarPreview> {
     let font = taskbar_draw::font_size(scale * look.size.factor());
     let locale = argus_core::i18n::shown_tag();
     let chosen = argus_core::monitors::font_family(family).unwrap_or_default();
@@ -422,7 +438,22 @@ pub fn taskbar_preview(
             }
             pixel[3] = 255;
         }
-        Some((layout.width as u32, (height - 2 * cut) as u32, pixels))
+        let shown = height - 2 * cut;
+        let within = |[left, top, right, bottom]: [i32; 4]| {
+            let down = |y: i32| (y - cut).clamp(0, shown);
+            [left, down(top), right, down(bottom)]
+        };
+        let readings = layout.spots.iter().filter_map(|spot| match &spot.reading {
+            TaskbarTarget::Reading(key) => Some((key.clone(), within(spot.rect))),
+            TaskbarTarget::More => None,
+        });
+        Some(TaskbarPreview {
+            width: layout.width as u32,
+            height: shown as u32,
+            pixels,
+            readings: readings.collect(),
+            seams: layout.seams.iter().copied().map(within).collect(),
+        })
     })
 }
 

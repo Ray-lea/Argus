@@ -27,37 +27,37 @@ const CHIP_GAP: f32 = 6.;
 const GRAPHS: [DeskGraph; 3] = [DeskGraph::Curve, DeskGraph::Bar, DeskGraph::None];
 
 /// A reading of a device, to show or not.
-struct Choice {
-    metric: Metric,
-    reading: Reading,
+pub(super) struct Choice {
+    pub metric: Metric,
+    pub reading: Reading,
     /// The same reading under the device's own key, where it can also be
     /// saved so (`OptionRow::alias`).
     alias: Option<Reading>,
     /// The row of options it is of: readings are dragged within one.
     row: String,
-    text: String,
-    on: bool,
+    pub text: String,
+    pub on: bool,
     /// The monitor's readings with this one added or taken away.
-    next: Vec<String>,
+    pub next: Vec<String>,
 }
 
 impl Choice {
-    fn is(&self, reading: &Reading) -> bool {
+    pub(super) fn is(&self, reading: &Reading) -> bool {
         *reading == self.reading || Some(reading) == self.alias.as_ref()
     }
 }
 
 /// A device in the list, or one that can be added to it.
-struct Device {
+pub(super) struct Device {
     /// What its settings are kept under (`desk_blocks::block_key`).
-    key: String,
+    pub key: String,
     /// The kind that supplies its choices and their order.
     kind: &'static str,
-    title: String,
+    pub title: String,
     /// What tells it apart, for its tip.
-    detail: String,
-    metric: Metric,
-    choices: Vec<Choice>,
+    pub detail: String,
+    pub metric: Metric,
+    pub choices: Vec<Choice>,
 }
 
 impl Device {
@@ -69,7 +69,7 @@ impl Device {
         }
     }
 
-    fn shown(&self) -> bool {
+    pub(super) fn shown(&self) -> bool {
         self.choices.iter().any(|choice| choice.on)
     }
 
@@ -152,13 +152,21 @@ fn named_values<'a>(block: &'a Block, usual: &'a Block) -> Vec<(&'a BlockValue, 
         .collect()
 }
 
+/// What tests know the bar about the kernel sensors by.
+pub(super) fn sensors_bar(monitor: Monitor) -> &'static str {
+    match monitor {
+        Monitor::Taskbar => "taskbar-sensors",
+        Monitor::Desktop => "desk-sensors",
+    }
+}
+
 /// What leads the chip of a reading that could show, and of one that does.
 const READING: [&str; 2] = ["PlusIcon", "CheckIcon"];
 
 impl Desktop {
     /// The devices `monitor` shows or can show, in its order and as a drag
     /// has arranged them so far.
-    fn editor_devices(&self, monitor: Monitor) -> Vec<Device> {
+    pub(super) fn editor_devices(&self, monitor: Monitor) -> Vec<Device> {
         let (chosen, order) = self.monitor_readings(monitor);
         let lift = self.perf.readings_order.lifted(LIST);
         let positions = match &lift {
@@ -239,6 +247,144 @@ impl Desktop {
             .unwrap_or_default()
     }
 
+    /// Every reading `monitor` shows or can show, as saved, with its device's
+    /// name and its own.
+    pub(super) fn reading_names(&self, monitor: Monitor) -> Vec<(String, String, String)> {
+        self.editor_devices(monitor)
+            .into_iter()
+            .flat_map(|device| {
+                let title = device.title;
+                device.choices.into_iter().flat_map(move |choice| {
+                    let (title, text) = (title.clone(), choice.text);
+                    std::iter::once(choice.reading)
+                        .chain(choice.alias)
+                        .map(move |reading| (reading.text(), title.clone(), text.clone()))
+                })
+            })
+            .collect()
+    }
+
+    /// Every reading of the device `reading` (as saved) is of.
+    pub(super) fn readings_beside(&self, monitor: Monitor, reading: &str) -> Vec<String> {
+        let names = Reading::parse(reading)
+            .and_then(|reading| self.device_of(monitor, &reading))
+            .map(|(device, _)| self.device_readings(monitor, &device.key));
+        names.unwrap_or_default()
+    }
+
+    /// The device `reading` is of, and which of its choices it is.
+    pub(super) fn device_of(&self, monitor: Monitor, reading: &Reading) -> Option<(Device, usize)> {
+        self.editor_devices(monitor).into_iter().find_map(|device| {
+            let at = device
+                .choices
+                .iter()
+                .position(|choice| choice.is(reading))?;
+            Some((device, at))
+        })
+    }
+
+    /// What `monitor` shows without `device`.
+    fn readings_without(&self, monitor: Monitor, device: &Device) -> Vec<String> {
+        let (chosen, _) = self.monitor_readings(monitor);
+        chosen
+            .iter()
+            .filter(|reading| !device.choices.iter().any(|choice| choice.is(reading)))
+            .map(Reading::text)
+            .collect()
+    }
+
+    /// Takes off what is clicked on the stage: `reading` from the taskbar,
+    /// from the desktop the device it is of. The stage says so, with the way
+    /// back.
+    pub(super) fn take_off(&mut self, reading: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let monitor = self.editor.subject;
+        let Some((device, at)) =
+            Reading::parse(reading).and_then(|reading| self.device_of(monitor, &reading))
+        else {
+            return;
+        };
+        let choice = &device.choices[at];
+        let (left, name) = match monitor {
+            Monitor::Desktop => (
+                self.readings_without(monitor, &device),
+                device.title.clone(),
+            ),
+            Monitor::Taskbar if choice.on => (
+                choice.next.clone(),
+                format!("{} {}", device.title, choice.text),
+            ),
+            Monitor::Taskbar => return,
+        };
+        self.editor.card = None;
+        self.choose_metrics(monitor, left, window, cx);
+        self.say(tr!("components.editor.said.removed", name = name), cx);
+    }
+
+    /// The devices `monitor` shows as they are arranged, those that move
+    /// together once.
+    fn arranged_devices(&self, monitor: Monitor) -> Vec<String> {
+        let mut keys = self
+            .editor_devices(monitor)
+            .iter()
+            .filter(|device| device.shown())
+            .map(|device| device.drag_key().to_owned())
+            .collect::<Vec<_>>();
+        keys.dedup();
+        keys
+    }
+
+    /// Whether the device `reading` is of has another before it, and after.
+    pub(super) fn ways_to_move(&self, monitor: Monitor, reading: &Reading) -> [bool; 2] {
+        let keys = self.arranged_devices(monitor);
+        let at = self
+            .device_of(monitor, reading)
+            .and_then(|(device, _)| keys.iter().position(|key| key == device.drag_key()));
+        at.map_or([false; 2], |at| [at > 0, at + 1 < keys.len()])
+    }
+
+    /// Moves the device `reading` (as saved) is of past the one before it,
+    /// or the one after.
+    pub(super) fn move_device(
+        &mut self,
+        reading: &str,
+        before: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let monitor = self.editor.subject;
+        let mut keys = self.arranged_devices(monitor);
+        let at = Reading::parse(reading)
+            .and_then(|reading| self.device_of(monitor, &reading))
+            .and_then(|(device, _)| keys.iter().position(|key| key == device.drag_key()));
+        let Some(at) = at else {
+            return;
+        };
+        let to = if before {
+            at.checked_sub(1)
+        } else {
+            Some(at + 1).filter(|to| *to < keys.len())
+        };
+        if let Some(to) = to {
+            keys.swap(at, to);
+            self.arrange_devices(monitor, &keys, window, cx);
+            self.notify_editor(cx);
+        }
+    }
+
+    /// Has `monitor` show its devices in the order of `keys`.
+    fn arrange_devices(
+        &mut self,
+        monitor: Monitor,
+        keys: &[String],
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let (_, saved) = self.monitor_readings(monitor);
+        let order = DeviceOrder::kinds(saved, keys);
+        let positions = DeviceOrder::from_keys(&order, keys);
+        self.arrange_readings(monitor, order, positions, window, cx);
+    }
+
     /// Opens the settings of the device `reading` (as saved) is of.
     pub(super) fn open_device_of(
         &mut self,
@@ -255,7 +401,7 @@ impl Desktop {
             .find(|device| device.choices.iter().any(|choice| choice.is(&reading)))
             .map(|device| device.key);
         if device.is_some() {
-            self.show_editor_tab(Tab::Content, cx);
+            self.show_sheet(Sheet::Order, cx);
             self.editor.device = device;
             self.editor.reveal.set(true);
             self.notify_editor(cx);
@@ -310,14 +456,7 @@ impl Desktop {
         let details = opened.map(|device| self.device_details(monitor, device, &names, window, cx));
         let card = self.device_card(monitor, &listed, details, lift, window, cx);
         let (chosen, _) = self.monitor_readings(monitor);
-        let sensors = self.chosen_sensor_bar(
-            match monitor {
-                Monitor::Taskbar => "taskbar-sensors",
-                Monitor::Desktop => "desk-sensors",
-            },
-            chosen,
-            cx,
-        );
+        let sensors = self.chosen_sensor_bar(sensors_bar(monitor), chosen, cx);
         let mut parts = Vec::new();
         parts.extend(sensors);
         parts.push(card);
@@ -619,12 +758,7 @@ impl Desktop {
                 this.editor.device = (!open).then(|| key.clone());
                 this.notify_editor(cx);
             }));
-        let (chosen, _) = self.monitor_readings(monitor);
-        let left = chosen
-            .iter()
-            .filter(|reading| !device.choices.iter().any(|choice| choice.is(reading)))
-            .map(Reading::text)
-            .collect::<Vec<_>>();
+        let left = self.readings_without(monitor, device);
         let removing = SharedString::from(format!("{id}-remove"));
         let removed = device.key.clone();
         let remove_button = self
@@ -691,11 +825,7 @@ impl Desktop {
                 )
                 .child(div().flex_1().min_w_0().child(content))
         };
-        let fields = names
-            .fields
-            .iter()
-            .filter_map(|name| self.name_field(name, window, cx))
-            .collect::<Vec<_>>();
+        let fields = self.name_fields(&names.fields, window, cx);
         let named = (!fields.is_empty()).then(|| {
             div()
                 .flex()
@@ -729,9 +859,9 @@ impl Desktop {
             .into_any_element()
     }
 
-    /// The readings of `device`: a click shows one or no longer does, and
-    /// one dragged takes another place.
-    fn reading_chips(
+    /// The readings of `device`: a click shows one or no longer does. In the
+    /// list one dragged takes another place.
+    pub(super) fn reading_chips(
         &self,
         monitor: Monitor,
         device: &Device,
@@ -741,7 +871,9 @@ impl Desktop {
         let reorder = &self.perf.readings_order;
         let now = Instant::now();
         let list = format!("{LIST}/{}", device.kind);
-        let sortable = device.sortable();
+        let listed = self.editor.sheet == Sheet::Order;
+        let sortable = listed && device.sortable();
+        let of = device.key.clone();
         let part = device.choices[0].row.clone();
         let keys = device
             .choices
@@ -780,6 +912,7 @@ impl Desktop {
             let name = choice.text.clone();
             let next = choice.next.clone();
             let desktop = cx.entity().downgrade();
+            let of = of.clone();
             let (list, part, keys) = (list.clone(), part.clone(), keys.clone());
             let chip = self
                 .toggle_chip(id.clone(), READING, name.clone(), choice.on)
@@ -801,6 +934,10 @@ impl Desktop {
                     }),
                 )
                 .on_click(cx.listener(move |this, _, window, cx| {
+                    // Its row stays with the last of its readings taken off.
+                    if !listed && !this.editor.listed.contains(&of) {
+                        this.editor.listed.push(of.clone());
+                    }
                     this.choose_metrics(monitor, next.clone(), window, cx);
                 }))
                 .when(sortable, |chip| {
@@ -870,7 +1007,7 @@ impl Desktop {
     /// The names that can be given in `device`'s settings, and the pair of
     /// rates in it whose places can be changed: on the desktop those of its
     /// block, where the style draws blocks; on the taskbar each reading's.
-    fn device_names(&self, monitor: Monitor, device: &Device) -> Names {
+    pub(super) fn device_names(&self, monitor: Monitor, device: &Device) -> Names {
         match monitor {
             Monitor::Desktop => {
                 let look = &self.held.settings.desktop_monitor;
@@ -957,7 +1094,13 @@ impl Desktop {
     }
 
     /// ⇅ for a pair of rates: which of the two comes first.
-    fn swap_button(&self, monitor: Monitor, key: String, on: bool, cx: &Context<Self>) -> Button {
+    pub(super) fn swap_button(
+        &self,
+        monitor: Monitor,
+        key: String,
+        on: bool,
+        cx: &Context<Self>,
+    ) -> Button {
         let p = self.nav.palette;
         let tip = label("components.desktop.devices.swap");
         let id = SharedString::from(format!("swap-{key}"));
@@ -991,7 +1134,7 @@ impl Desktop {
 
     /// What the tile of `device` draws beside its values, and in a panel
     /// whether it takes the room of two.
-    fn device_graph(&self, device: &Device, cx: &Context<Self>) -> Option<AnyElement> {
+    pub(super) fn device_graph(&self, device: &Device, cx: &Context<Self>) -> Option<AnyElement> {
         let look = &self.held.settings.desktop_monitor;
         if look.style != DeskStyle::Tiles {
             return None;
@@ -1083,8 +1226,8 @@ impl Desktop {
     }
 
     /// The devices the monitor does not show: a click adds one with its
-    /// first reading and opens its settings.
-    fn more_devices(
+    /// first reading and, in the list, opens its settings.
+    pub(super) fn more_devices(
         &self,
         monitor: Monitor,
         more: &[Device],
@@ -1114,8 +1257,10 @@ impl Desktop {
             })
             .children(self.editor_anchor(id))
             .on_click(cx.listener(move |this, _, window, cx| {
-                this.editor.device = Some(key.clone());
-                this.editor.reveal.set(true);
+                if this.editor.sheet == Sheet::Order {
+                    this.editor.device = Some(key.clone());
+                    this.editor.reveal.set(true);
+                }
                 this.choose_metrics(monitor, next.clone(), window, cx);
             }))
         });
@@ -1149,18 +1294,14 @@ impl Desktop {
         if let Some(lift) = released
             && let Some(keys) = lift.moved()
         {
-            let (chosen, saved) = self.monitor_readings(monitor);
-            let (order, positions) = if lift.list == LIST {
-                let order = DeviceOrder::kinds(saved, keys);
-                let positions = DeviceOrder::from_keys(&order, keys);
-                (order, positions)
+            if lift.list == LIST {
+                self.arrange_devices(monitor, keys, window, cx);
             } else {
-                (
-                    with_metrics(saved, &metrics_named(keys)),
-                    DeviceOrder::saved(saved, chosen),
-                )
-            };
-            self.arrange_readings(monitor, order, positions, window, cx);
+                let (chosen, saved) = self.monitor_readings(monitor);
+                let order = with_metrics(saved, &metrics_named(keys));
+                let positions = DeviceOrder::saved(saved, chosen);
+                self.arrange_readings(monitor, order, positions, window, cx);
+            }
         }
         self.notify_editor(cx);
     }
@@ -1169,9 +1310,9 @@ impl Desktop {
 /// The names of a device, and its pair of rates (the key it is swapped
 /// under, and whether it is).
 #[derive(Default)]
-struct Names {
-    fields: Vec<Name>,
-    pair: Option<(String, bool)>,
+pub(super) struct Names {
+    pub fields: Vec<Name>,
+    pub pair: Option<(String, bool)>,
 }
 
 #[cfg(test)]

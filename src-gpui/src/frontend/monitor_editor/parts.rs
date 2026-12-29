@@ -27,11 +27,6 @@ pub(super) enum Picture {
     Curves,
     Gauges,
     Strip,
-    Labels,
-    Rows,
-    Boxes,
-    Capsules,
-    Figures,
 }
 
 /// The size a picture's strokes are given in, and drawn at.
@@ -112,47 +107,6 @@ impl Picture {
                 dash(4., 25., 11.),
                 dash(22., 25., 11.),
                 dash(40., 25., 11.),
-            ],
-            Self::Labels => vec![
-                dash(2., 13., 11.),
-                dash(18., 13., 9.),
-                dash(33., 13., 11.),
-                dash(48., 13., 6.),
-                dash(2., 24., 11.),
-                dash(18., 24., 9.),
-                dash(33., 24., 11.),
-                dash(48., 24., 6.),
-            ],
-            Self::Rows => vec![
-                dash(2., 10., 10.),
-                wave(17., 10., 22., 8.),
-                dash(45., 10., 9.),
-                dash(2., 26., 10.),
-                wave(17., 26., 22., 8.),
-                dash(45., 26., 9.),
-            ],
-            Self::Boxes => vec![
-                boxed(2., 6., 23., 24.),
-                boxed(31., 6., 23., 24.),
-                wave(4., 21., 19., 12.),
-                wave(33., 21., 19., 12.),
-            ],
-            Self::Capsules => {
-                let capsule = |x: f32| {
-                    let mut path = arc(x + 7., 18., 7., 0.25, 0.75);
-                    path.extend(arc(x + 17., 18., 7., -0.25, 0.25));
-                    path.push((x + 7., 25.));
-                    path
-                };
-                vec![capsule(2.), capsule(30.)]
-            }
-            Self::Figures => vec![
-                dash(4., 5., 8.),
-                vec![(6., 13.), (9., 11.), (9., 29.)],
-                vec![(15., 11.), (23., 11.), (18., 29.)],
-                dash(33., 5., 8.),
-                vec![(32., 12.), (39., 11.), (40., 17.), (32., 29.), (41., 29.)],
-                vec![(46., 13.), (49., 11.), (49., 29.)],
             ],
         }
     }
@@ -332,7 +286,7 @@ impl Desktop {
     ) -> AnyElement {
         let p = self.nav.palette;
         div()
-            .p(px(14.))
+            .w_full()
             .flex()
             .flex_wrap()
             .gap(px(8.))
@@ -587,11 +541,6 @@ mod tests {
             Picture::Curves,
             Picture::Gauges,
             Picture::Strip,
-            Picture::Labels,
-            Picture::Rows,
-            Picture::Boxes,
-            Picture::Capsules,
-            Picture::Figures,
         ] {
             let strokes = picture.strokes();
             assert!(!strokes.is_empty());

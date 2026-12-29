@@ -1626,6 +1626,7 @@ impl Desktop {
                 }
             },
             FrontendAction::TaskbarFormat(format) => self.choose_format(format, window, cx),
+            FrontendAction::EditMonitor(monitor) => self.turn_editor(monitor, window, cx),
             FrontendAction::Dialog(kind, args) => self.open_dialog(&kind, args, window, cx),
             FrontendAction::Popup(items) => {
                 self.open_popup(items, window, cx);
