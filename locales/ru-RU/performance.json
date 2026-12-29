@@ -348,6 +348,7 @@
     "title": "Диск {index}",
     "titleVolumes": "Диск {index} ({volumes})",
     "removableMedia": "Съёмный носитель",
+    "ramDisk": "RAM-диск",
     "activeTime": "Время активности",
     "transferRate": "Скорость передачи данных",
     "read": "Чтение",

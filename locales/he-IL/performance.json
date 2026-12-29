@@ -341,6 +341,7 @@
     "title": "דיסק {index}",
     "titleVolumes": "דיסק {index} ({volumes})",
     "removableMedia": "נשלף",
+    "ramDisk": "דיסק RAM",
     "activeTime": "זמן פעיל",
     "transferRate": "קצב העברה בדיסק",
     "read": "קריאה",

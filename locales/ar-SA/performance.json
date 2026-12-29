@@ -353,6 +353,7 @@
     "title": "القرص {index}",
     "titleVolumes": "القرص {index} ({volumes})",
     "removableMedia": "قابل للإزالة",
+    "ramDisk": "قرص RAM",
     "activeTime": "وقت النشاط",
     "transferRate": "معدل نقل القرص",
     "read": "قراءة",
