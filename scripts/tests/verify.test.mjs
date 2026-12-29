@@ -124,7 +124,7 @@ test("a frontend file runs its step files; one no rule names runs localization",
   // The onboarding's steps and texts run the walk through every step.
   assert.deepEqual(stepFilesFor("resources/desktop.json"), ["onboarding-steps"]);
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/dialogs/frame.rs"), ["localization", "toast-over-dialog"]);
-  assert.deepEqual(stepFilesFor("src-gpui/src/frontend/dialogs/toasts.rs"), ["localization", "toast-over-dialog"]);
+  assert.deepEqual(stepFilesFor("src-gpui/src/frontend/dialogs/toasts.rs"), ["localization", "toast-over-dialog", "restore-notice"]);
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/charts/sprites.rs"), ["performance-menus", "cpu-cores", "gpu-low-power", "desk-live"]);
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/pages/performance/cpu.rs"), ["performance-menus", "cpu-cores", "device-order", "device-drag-scroll", "gpu-low-power"]);
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/state.rs"), ["localization", "status-rate", "nav-icons", "window-picker"]);
