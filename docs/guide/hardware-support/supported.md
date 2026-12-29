@@ -124,7 +124,9 @@ Intel 平台另支持直接读取芯片组温度。读数的含义见[主板传�
 
 第 10 代 Core 中的 Ice Lake、Intel HEDT（如 X99、X299）与服务器平台、Threadripper 3000 及之后的型号，以及表外的 AMD LPDDR 组合尚未适配。寄存器布局与依据见[内存控制器](../../architecture/core/hardware.md#内存控制器)。
 
-内存温度支持装有温度传感器的 DDR4 与 DDR5 内存条，不含板载内存。Intel 服务器与 HEDT 平台不提供内存温度，原因见[内存条参数](../hardware-data.md#内存条参数)。
+内存温度支持装有温度传感器的 DDR4 和 DDR5 DIMM、SODIMM。DDR5 还支持带 SPD5118 温度传感器的 CUDIMM、CSODIMM 和 CAMM。板载内存、Intel 服务器与 HEDT 平台不提供内存温度，原因见[内存条参数](../hardware-data.md#内存条参数)。
+
+固件信息还可识别 SDRAM、RDRAM、DDR、DDR2、DDR2 FB-DIMM、FBD2、HBM、HBM2、HBM3 和 MRDIMM。时序与温度的支持范围见上表和上文。
 
 ## 硬盘
 

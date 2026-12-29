@@ -96,7 +96,13 @@ CPU 基准速度经 `NtPowerInformation` 读取各活跃处理器组的 `MaxMhz`
 
 ## 内存控制器
 
+`memory.rs` 按 [SMBIOS 3.9 的类型 17 定义](https://www.dmtf.org/sites/default/files/standards/documents/DSP0134_3.9.0.pdf#page=104)分别解析外形规格和内存类型。SMBIOS 2.1 的记录长 21 字节，从速率起的字段按实际长度读取。空插槽只参与插槽总数统计。HBM 与其他内存并存时，概览优先取其他内存的类型与外形，测温沿用这一组合。
+
 内核传感器开启后，采样器通过 [MemorySnapshot](../privileged-service/sensors.md#内存传感器) 定期获取当前时序与温度，内存详情直接显示最近的有效快照。控制器的硬件编号、温度传感器的总线地址和 SMBIOS 插槽名称分别保留。单插槽 x64 平台按处理器家族、型号和固件报告的内存代际选择布局。具体组合见 [Intel 适配表](../../../crates/argus-service/src/sensors/cpu/memory/intel.rs)和 [AMD 适配表](../../../crates/argus-service/src/sensors/cpu/memory/amd.rs)。
+
+### 实时时序
+
+各代控制器的读取位置和字段如下。
 
 | 控制器 | 读取方式与字段 |
 | --- | --- |
@@ -113,7 +119,11 @@ AMD 的 LPDDR5 时序限定在 Family 19h Model 44h 与 Family 1Ah Model 24h。�
 
 内存性能状态取自 [DebugMisc 的低 3 位](https://github.com/irusanov/ZenStates-Core/blob/66af5ae4871a478e492cef1f65db83c0ce2c41f6/Hardware/DRAM/Ddr5Timings.cs#L253)。时序组间隔为 `0x100`，按 [DDR5 时序位段](https://github.com/irusanov/ZenStates-Core/blob/66af5ae4871a478e492cef1f65db83c0ce2c41f6/Dictionaries/DDR5Dictionary.cs#L48)解析。LPDDR5 的 tRPpb 使用 `0x50208` 的第 24–29 位。读完复核性能状态、时钟配置及两组主时序寄存器。
 
+### 内存条温度
+
 DDR4 的 TSE2004 类器件按大端温度字和 1/16 °C 步长解码。DDR5 SPD5118 按 MR49、MR50 和 1/4 °C 步长解码。设备类型、能力和工作状态检查参照 [STTS2004 手册](https://www.st.com/resource/en/datasheet/stts2004.pdf)及 Linux 的 [JC42](https://github.com/torvalds/linux/blob/master/drivers/hwmon/jc42.c) 和 [SPD5118](https://github.com/torvalds/linux/blob/master/drivers/hwmon/spd5118.c) 驱动。
+
+DDR5 CUDIMM、CSODIMM 和 CAMM 沿用 DIMM 与 SODIMM 的 SPD5118 探测，模组类型见[澜起科技 M88SPD5118 说明](https://www.montage-tech.com/sites/default/files/2025-02/M88SPD5118_Flyer_Ch.pdf)。设备 ID、厂商、测温能力与修订号均须通过校验。LPDDR 和板载内存跳过探测。
 
 ## 磁盘的计数与温度
 
