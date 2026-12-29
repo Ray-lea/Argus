@@ -104,6 +104,11 @@
     "reason": "The sources disagree; the local data uses the smallest size (manifest.json)."
   },
   {
+    "kind": "removed",
+    "version": "0x5D000C",
+    "reason": "OpenBlade lists 0xD68 for this exact Strix version. SMUDebugTool maps the power limits. ZenStates-Core has no row yet. Read only the first 0x90 bytes for telemetry."
+  },
+  {
     "kind": "offsets",
     "version": "0x620105",
     "local": { "fclk": "-1", "uclk": "-1", "mclk": "-1", "soc_voltage": "-1", "vddp": "-1", "vddg_iod": "-1", "vddg_ccd": "-1", "misc_voltage": "-1", "svi3": "-1", "stride": "0x0", "rails": "0x0" },

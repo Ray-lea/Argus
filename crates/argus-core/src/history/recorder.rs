@@ -73,6 +73,7 @@ pub(super) struct ProcAcc {
     pub(super) handles: u32,
     pub(super) pid: u32,
     missing: u32,
+    present_samples: u32,
     last_sample_seq: u32,
     last_sample_hits: u16,
     measured: bool,
@@ -522,6 +523,7 @@ impl HistoryRecorder {
             if acc.last_sample_seq == cur_sample_seq {
                 acc.last_sample_hits = acc.last_sample_hits.saturating_add(1);
             } else {
+                acc.present_samples += 1;
                 acc.last_sample_seq = cur_sample_seq;
                 acc.last_sample_hits = 1;
             }
@@ -758,6 +760,19 @@ impl HistoryRecorder {
                 self.window = w;
             }
             return;
+        }
+        // Disk rates are integrated over the whole frame. An absent process
+        // contributes zero, but a present one with unavailable counters is
+        // still unknown. Apply this before ranking and writing either format.
+        for p in &mut w.procs {
+            let absent = w.samples - p.present_samples;
+            if absent > 0 {
+                for rate in [&mut p.disk_read, &mut p.disk_write] {
+                    if rate.n > 0 {
+                        rate.n = rate.n.saturating_add(absent);
+                    }
+                }
+            }
         }
         match self.write(&w) {
             Ok(false) => (),

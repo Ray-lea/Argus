@@ -9,6 +9,7 @@ import { SourceNotice } from "@/components/site/SourceNotice";
 import { pageMetadata } from "@/lib/page";
 import { languageInfo } from "@/lib/languages";
 import { changelogLanguage, downloadOrigin, localized, repo, site, softwareSchema, text, type Language } from "@/lib/site";
+import { isHighlight } from "@/lib/release-kinds";
 
 const title = (lang: Language) => (localize(lang, lang !== "zh" ? "Download Argus for Windows" : "下载 Argus Windows 版"));
 const description = (lang: Language) =>
@@ -72,7 +73,7 @@ export function Download({ lang }: { lang: Language }) {
     r = site.release;
   const notes = site.changelog[lang];
   const current = notes[0]?.version === r.version ? notes[0] : null;
-  const counted = current?.groups.filter((g) => g.kind === "feature" || g.kind === "fix" || g.kind === "performance") ?? [];
+  const counted = current?.groups.filter(isHighlight) ?? [];
   const packages: {
     file: typeof r.files.installer;
     arm64?: typeof r.files.installer;

@@ -1,6 +1,7 @@
 //! How the editor is used, in three hints at the things themselves: the
 //! first time it opens and again from its title. Doing what a hint says
 //! leads to the next.
+use super::arrange::{Laid, Shelf};
 use super::card::over_window;
 use super::*;
 use crate::frontend::mirror::PlacedAt as _;
@@ -15,6 +16,8 @@ const MARGIN: f32 = 10.;
 pub(super) enum Hint {
     /// A reading on the stage can be clicked.
     Reading,
+    /// A group can be dragged, and so can a reading.
+    Group,
     /// The gap between two devices can be dragged.
     Gap,
     /// The other pages.
@@ -22,11 +25,12 @@ pub(super) enum Hint {
 }
 
 impl Hint {
-    const ALL: [Self; 3] = [Self::Reading, Self::Gap, Self::More];
+    const ALL: [Self; 4] = [Self::Reading, Self::Group, Self::Gap, Self::More];
 
     pub fn key(self) -> &'static str {
         match self {
             Self::Reading => "reading",
+            Self::Group => "group",
             Self::Gap => "gap",
             Self::More => "more",
         }
@@ -89,20 +93,19 @@ impl Desktop {
     /// Where on the stage `hint` points: none while there is nothing of the
     /// kind.
     fn hint_target(&self, hint: Hint) -> Option<String> {
-        let editor = &self.editor;
+        let monitor = self.editor.subject;
+        let first = |of: fn(&Laid, &[Shelf]) -> Option<String>| {
+            let shelves = self.shelves(monitor);
+            let laid = self.laid(monitor, &shelves);
+            laid.iter().find_map(|laid| of(laid, &shelves))
+        };
         match hint {
-            Hint::Reading => {
-                let first = match editor.subject {
-                    Monitor::Desktop => {
-                        let spots = editor.spots.borrow();
-                        spots.first().map(|(reading, _)| reading.clone())
-                    }
-                    Monitor::Taskbar => {
-                        let readings = &editor.bar.readings;
-                        readings.first().map(|(reading, _)| reading.clone())
-                    }
-                };
-                first.map(|reading| format!("stage-{reading}"))
+            Hint::Reading => first(|laid, _| {
+                let unit = laid.units.first()?;
+                Some(format!("stage-{}", unit.reading.text()))
+            }),
+            Hint::Group => {
+                first(|laid, shelves| Some(format!("stage-group-{}", shelves[laid.index].id)))
             }
             Hint::Gap => self.has_seams().then(|| "editor-seam-0".to_owned()),
             Hint::More => Some("editor-more".to_owned()),
@@ -274,6 +277,6 @@ mod tests {
             shown.push(next);
         }
         assert_eq!(shown, Hint::ALL);
-        assert_eq!(Hint::More.step(), 2);
+        assert_eq!(Hint::More.step(), 3);
     }
 }

@@ -226,12 +226,13 @@ pub struct TrayPatch {
 
 pub use argus_core::monitors::{
     Align, ColorMode, DEFAULT_LABEL_COLOR, DEFAULT_TILES_WIDTH, DEFAULT_VALUE_COLOR, DESK_ZOOM,
-    Decimals, Density, DeskColumns, DeskGraph, DeskGrouping, DeskLayout, DeskStyle, DesktopMonitor,
-    Gap, Gaps, LIMIT_HOLDS, Limit, MAX_AVERAGE, MAX_TASKBAR_NAME, MAX_TASKBAR_OFFSET,
-    MONITOR_OPACITIES, Metric, Reading, Separator, TASKBAR_FONT_WEIGHTS, TILES_WIDTH,
-    TaskbarMonitor, TaskbarOffsets, TaskbarPlace, TaskbarSize, TaskbarStyle, Thresholds,
-    ValueFormat, desk_name_of, font_family, lenient_metrics, lenient_monitor, lenient_order,
-    normalize_hex_color, parse_hex_color, taskbar_name, taskbar_names, taskbar_swapped,
+    Decimals, Density, DeskArrange, DeskColumns, DeskGraph, DeskGrouping, DeskLayout, DeskStyle,
+    DesktopMonitor, Gap, Gaps, LIMIT_HOLDS, Limit, MAX_AVERAGE, MAX_TASKBAR_NAME,
+    MAX_TASKBAR_OFFSET, MONITOR_OPACITIES, Metric, MonitorGroup, Rate, Reading, Separator,
+    TASKBAR_FONT_WEIGHTS, TILES_WIDTH, TaskbarMonitor, TaskbarOffsets, TaskbarPlace, TaskbarSize,
+    TaskbarStyle, Thresholds, ValueFormat, desk_name_of, font_family, lenient_metrics,
+    lenient_monitor, lenient_order, normalize_hex_color, parse_hex_color, taskbar_name,
+    taskbar_names, taskbar_swapped,
 };
 
 /// Which releases count as updates.
@@ -581,6 +582,8 @@ impl Settings {
         self.taskbar_monitor.format = self.taskbar_monitor.format.sanitized();
         self.taskbar_monitor.names = taskbar_names(&self.taskbar_monitor.names);
         self.taskbar_monitor.swapped = taskbar_swapped(&self.taskbar_monitor.swapped);
+        let metrics = std::mem::take(&mut self.taskbar_monitor.metrics);
+        self.taskbar_monitor.set_metrics(metrics);
         let norm_or =
             |s: &str, fallback: &str| normalize_hex_color(s).unwrap_or_else(|| fallback.to_owned());
         self.desktop_monitor.value_color =
@@ -1140,11 +1143,19 @@ mod tests {
             }
             gaps
         };
+        let sensor =
+            Reading::parse("diskTemperature@disk:nvme|Samsung SSD 990 PRO 2TB|2000398934016#1")
+                .unwrap();
+        let temperatures = vec![Reading::from(Metric::GpuTemperature), sensor];
         let saved = Settings {
             desktop_monitor: DesktopMonitor {
                 enabled: true,
                 metrics: Metric::ALL.map(Reading::from).to_vec(),
                 order: vec![Metric::Disk, Metric::DiskTemperature, Metric::Cpu],
+                groups: vec![MonitorGroup::new(
+                    "2:cpu",
+                    Metric::ALL.map(Reading::from).to_vec(),
+                )],
                 layout: DeskLayout::Strip,
                 style: DeskStyle::Curves,
                 grouping: DeskGrouping::Stripes,
@@ -1163,6 +1174,8 @@ mod tests {
                 gaps: gaps([(Gap::Edge, 0), (Gap::Inside, 16)]),
                 graph: DeskGraph::Bar,
                 graphs: [("memory".into(), DeskGraph::None)].into(),
+                arrange: DeskArrange::Side,
+                arranges: [("2:cpu".into(), DeskArrange::Lines)].into(),
                 wide: ["cpu".into()].into(),
                 titles: [("network".into(), "宽带".into())].into(),
                 names: [("+network".into(), "发".into())].into(),
@@ -1171,14 +1184,9 @@ mod tests {
             },
             taskbar_monitor: TaskbarMonitor {
                 enabled: true,
-                metrics: vec![
-                    Reading::from(Metric::GpuTemperature),
-                    Reading::parse(
-                        "diskTemperature@disk:nvme|Samsung SSD 990 PRO 2TB|2000398934016#1",
-                    )
-                    .unwrap(),
-                ],
+                metrics: temperatures.clone(),
                 order: vec![Metric::Network, Metric::Memory],
+                groups: vec![MonitorGroup::new("gpu", temperatures)],
                 place: Some(TaskbarPlace::Start),
                 offsets: TaskbarOffsets {
                     tray: 24,

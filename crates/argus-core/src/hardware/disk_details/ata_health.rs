@@ -38,7 +38,7 @@ pub struct AtaMetricSource {
     pub metric: AtaMetric,
 }
 
-#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum AtaMetric {
     RemainingLife,
@@ -73,6 +73,26 @@ fn raw(attribute: &AtaAttribute, bytes: usize) -> Option<u128> {
 
 fn normalized(attribute: &AtaAttribute) -> Option<u8> {
     (attribute.current <= 100).then_some(attribute.current)
+}
+
+impl DiskDetails {
+    /// An explicit omission in the matched profile, as distinct from a counter
+    /// whose unit is unknown or a read that happened to fail.
+    pub fn omits_host_counter(&self, metric: AtaMetric) -> bool {
+        let Some((model, raw)) = self.drive_model().zip(self.smart_health.as_ref()) else {
+            return false;
+        };
+        if self.ata_health.as_ref().is_none_or(|h| h.rotational) {
+            return false;
+        }
+        ssd::profile(model, self.drive_firmware().unwrap_or(""), &raw.attributes).is_some_and(
+            |profile| match metric {
+                AtaMetric::HostRead => profile.read_ids.is_empty(),
+                AtaMetric::HostWritten => profile.write_ids.is_empty(),
+                _ => false,
+            },
+        )
+    }
 }
 
 pub(super) fn decode(details: &DiskDetails) -> Option<AtaHealth> {
@@ -116,7 +136,7 @@ pub(super) fn decode(details: &DiskDetails) -> Option<AtaHealth> {
         .filter(|value| *value <= 125)
         .map(|value| value as f32);
     result.power_on_hours = find(&[9], AtaMetric::PowerOnHours)
-        .and_then(|attribute| raw(attribute, 4))
+        .and_then(|attribute| raw(attribute, profile.hours_bytes))
         .map(DiskCounter);
     result.power_cycles = find(&[12], AtaMetric::PowerCycles)
         .and_then(|attribute| raw(attribute, 6))

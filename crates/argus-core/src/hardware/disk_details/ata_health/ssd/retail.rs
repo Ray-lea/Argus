@@ -1,5 +1,5 @@
 //! SATA families identified by the manufacturer's model string.
-use super::{GIB, MIB_32, Profile, normalized, raw_life};
+use super::{Drive, GIB, MIB_32, Profile, normalized, raw_life};
 
 pub(super) fn micron(model: &str) -> Option<Profile> {
     let crucial = model.strip_prefix("CRUCIAL_").unwrap_or(model);
@@ -38,7 +38,23 @@ pub(super) fn micron(model: &str) -> Option<Profile> {
     None
 }
 
-pub(super) fn intel(model: &str) -> Option<Profile> {
+pub(super) fn intel(drive: &Drive<'_>) -> Option<Profile> {
+    // #1099: HPE's S3700 firmware puts life in normalized AD. Its eight
+    // SMART attributes omit the retail drive's host and spare counters.
+    if drive.matches(
+        "MK0800GCTZB",
+        "5DV1HPG4",
+        &[1, 5, 9, 173, 175, 180, 194, 196],
+    ) {
+        return Some(Profile {
+            life_ids: &[173],
+            shutdown_ids: &[],
+            write_ids: &[],
+            read_ids: &[],
+            ..Profile::standard(None)
+        });
+    }
+    let model = drive.model;
     if model
         .strip_prefix("INTEL ")
         .or_else(|| model.strip_prefix("SOLIDIGM "))

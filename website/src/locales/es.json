@@ -448,7 +448,7 @@
   "Shares settings and history with the installer": "Comparte ajustes e historial con la versión instalada",
   "Tells you about new versions; update it by hand": "Avisa de nuevas versiones; se actualiza manualmente",
   "Argus changelog": "Registro de cambios de Argus",
-  "New features, fixes, performance work and upgrade notes in each Argus release, from the project's changelog.": "Novedades, correcciones, mejoras de rendimiento e indicaciones de actualización de cada versión de Argus.",
+  "New features, device support, fixes, performance improvements and upgrade notes for each Argus release.": "Nuevas funciones, compatibilidad con dispositivos, correcciones, mejoras de rendimiento y notas de actualización de cada versión de Argus.",
   "Subscribe": "Suscribirse",
   "Versions": "Versiones",
   "Release page": "Página de la versión",

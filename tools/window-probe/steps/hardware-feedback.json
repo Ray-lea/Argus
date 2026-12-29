@@ -1,0 +1,33 @@
+{
+  "about": "选择主问题，复制并打开对应表单，检查读数反馈沿用预览时的数值。表长未知时再次打开报告不触发采样。",
+  "window": [1120, 760],
+  "steps": [
+    {"control":{"page":"about","motion":"off","theme":"light","pointerOutside":true,"data":{"info":{"version":"0.5.0","build":"0.5.0","buildKind":"stable","windows":"Windows 11 24H2 (26100.4061)","elevated":false,"kernelSensorsSupported":true,"board":{"manufacturer":"Contoso","product":"Example Board","bios":"1.23"}},"privilege":{"state":"running","authorized":true,"error":null,"version":"0.5.0"},"updates":{"state":"upToDate"},"settings":{"kernelSensors":true}},"sample":{"set":{"/hardware/cpu/name":"Intel Xeon E5-2660 v3","/hardware/cpu/vendor":"GenuineIntel","/hardware/cpu/family":6,"/hardware/cpu/model":63,"/hardware/cpu/stepping":4,"/hardware/cpu/sockets":1,"/hardware/cpu/cores":10,"/hardware/cpu/logical":20,"/hardware/memory/kind":"DDR4","/hardware/memory/speed":2666,"/hardware/cpuSensors":{"state":"ready","packageCelsius":52,"memorySnapshotAvailable":true,"unknownBoardChip":54674,"boardProbeFailure":"firmware"},"/hardware/memorySensors":{"timingState":"unsupported","temperatureState":"unsupported"},"/hardware/disks/1/info/model":"Contoso S500 1TB","/hardware/batteries":[]}}},"capture":"about"},
+    {"control":{"clickAnchor":"support-view"},"capture":"many","inspect":"layout","label":"open","expect":{"dialog.kind":"hardwareSupport"}},
+    {"control":{"clickAnchor":"support-choice"},"capture":"pickGap"},
+    {"control":{"keys":["down","enter"]},"capture":"selected"},
+    {"control":{"clickAnchor":"support-copy-open"},"inspect":"layout","label":"form","expect":{"skippedRequest.command":"open_hardware_issue","skippedRequest.args.code":"memory:GenuineIntel:06-3F:DDR4"},"expectNot":{"lastCopy":null}},
+    {"control":{"pointerOutside":true},"wait":3050},
+    {"control":{"keys":["escape"],"data":{"diskDetails.1":{"index":1,"queriedAt":1794211200000,"capacityBytes":1000204886016,"solidState":true,"logicalSectorBytes":512,"physicalSectorBytes":512,"trimEnabled":true,"viaService":true,"identity":{"model":"Contoso S500 1TB","firmwareRevision":"CN1.2","bus":"sata","busCode":11,"removable":false},"ataIdentity":{"model":"Contoso S500 1TB","firmwareRevision":"CN1.2","smartSupported":true,"smartEnabled":true,"solidState":true,"sataCurrentGbps":6,"sataMaximumGbps":6},"smartHealth":{"source":"ata","predictFailure":false,"counters":[],"attributes":[]},"ataHealth":{"remainingLifePercent":97,"attributes":[],"temperatureCelsius":33,"powerOnHours":"620","hostWrittenBytes":"214748364800","hostReadBytes":"172872433664"}}},"sample":{"set":{"/hardware/memorySensors/timingState":"ready","/hardware/cpuSensors":{"state":"ready","packageWatts":29.75,"packageCelsius":54}}}},"capture":"supported"},
+    {"control":{"clickAnchor":"support-feedback"},"capture":"reading","inspect":"layout","label":"reading","expect":{"dialog.kind":"hardwareSupport"}},
+    {"control":{"clickAnchor":"support-choice"},"capture":"picker"},
+    {"control":{"keys":["down","enter"],"sample":{"set":{"/hardware/cpuSensors/packageCelsius":68}}},"capture":"selectedReading","note":"The value displayed and copied must stay at 54 °C when a newer snapshot arrives."},
+    {"control":{"clickAnchor":"support-copy-open"},"inspect":"layout","label":"reading-form","expect":{"skippedRequest.command":"open_hardware_issue","skippedRequest.args.code":"reading:cpu:06-3F:packageCelsius"},"expectNot":{"lastCopy":null}},
+    {"control":{"pointerOutside":true},"wait":3050},
+    {"control":{"keys":["escape"]}},
+    {"control":{"page":"performance","device":"disk:1","preference":{"diskPage":"details"},"pointerOutside":true},"capture":"ata","note":"Feedback from disk details is scoped to that disk, including when the CPU has readings."},
+    {"control":{"clickAnchor":"support-feedback"},"capture":"diskReading","inspect":"layout","label":"ata","expect":{"dialog.kind":"hardwareSupport"}},
+    {"control":{"clickAnchor":"support-copy-open"},"inspect":"layout","label":"ata-form","expect":{"skippedRequest.args.code":"reading:disk:Contoso-S500-1TB:life"},"expectNot":{"lastCopy":null}},
+    {"control":{"pointerOutside":true},"wait":3050},
+    {"control":{"keys":["escape"]}},
+    {"control":{"page":"about","motion":"off","theme":"light","pointerOutside":true,"data":{"info":{"version":"0.5.0","build":"0.5.0","buildKind":"stable","windows":"Windows 11 24H2 (26100.4061)","elevated":false,"kernelSensorsSupported":true,"board":{"manufacturer":"Contoso","product":"Example Board","bios":"1.23"}},"privilege":{"state":"running","authorized":true,"error":null,"version":"0.5.0"},"updates":{"state":"upToDate"},"settings":{"kernelSensors":true}},"sample":{"set":{"/hardware/cpu/name":"AMD Ryzen 9 7940HS w/ Radeon 780M Graphics","/hardware/cpu/vendor":"AuthenticAMD","/hardware/cpu/family":25,"/hardware/cpu/model":116,"/hardware/cpu/stepping":1,"/hardware/cpu/sockets":1,"/hardware/cpu/cores":8,"/hardware/cpu/logical":16,"/hardware/cpuSensors":{"state":"ready","controlCelsius":52.1,"packageWatts":24.9,"smuState":"unsupportedTable","smuTableVersion":6094860}}}},"note":"Simulate the states independently. Reopening a table of unknown length must not ask for another sample."},
+    {"control":{"clickAnchor":"support-view"},"expect":{"dialog.kind":"hardwareSupport","skippedRequest.command":"smu_table_sample"},"inspect":"layout","label":"unknown"},
+    {"control":{"data":{"smuSample":{"state":"unavailable","version":6094860,"frames":[],"sensorFailure":"driverUnavailable"}}},"capture":"driver"},
+    {"control":{"data":{"smuSample":{"state":"unavailable","version":6094860,"frames":[],"attempts":["busBusy","failed","busBusy"]}}},"capture":"busy"},
+    {"control":{"data":{"smuSample":{"state":"busy","version":6094860,"frames":[]}}},"capture":"cooldown"},
+    {"control":{"data":{"smuSample":{"state":"sizeUnknown","version":6094860,"frames":[]},"skippedRequest":null}},"capture":"sizeUnknown"},
+    {"control":{"keys":["escape"]}},
+    {"control":{"clickAnchor":"support-view"},"inspect":"layout","label":"kept","expect":{"dialog.kind":"hardwareSupport","skippedRequest":null}},
+    {"control":{"keys":["escape"]}}
+  ]
+}

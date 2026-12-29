@@ -1146,7 +1146,7 @@ mod tests {
             cells: vec![rate("↓", down), rate("↑", up)],
             tone: Tone::Network,
             history: vec![0.1, 0.3],
-            pair: Vec::new(),
+            ..Group::default()
         }
     }
 
@@ -1334,7 +1334,7 @@ mod tests {
             }],
             tone,
             history,
-            pair: Vec::new(),
+            ..Group::default()
         };
         let mut network = rates("12.4 MB/s", "860 KB/s");
         network.history = wave(0.35, 0.3, 4.4);

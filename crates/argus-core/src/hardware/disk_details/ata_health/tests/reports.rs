@@ -4,6 +4,85 @@ use crate::hardware::disk_details::{AtaAttribute, DiskDetails};
 use serde_json::json;
 
 #[test]
+fn cloudspeed_uses_decimal_gb_and_the_normalized_life_not_nand_writes() {
+    // #1064: verify the low 24-bit hours even with the sub-hour field set.
+    let mut disk = details(
+        "SDLF1CRR-019T-1HA1",
+        vec![
+            attribute(9, 47, 0x0adb_1200_b7f7),
+            attribute(13, 100, 3),
+            attribute(178, 100, 9473),
+            attribute(191, 100, 3401),
+            attribute(192, 100, 0),
+            attribute(194, 76, 0x290e0018),
+            attribute(233, 100, 780_800),
+            attribute(241, 100, 139_776),
+            attribute(242, 100, 72_640),
+            attribute(245, 95, 95),
+        ],
+    );
+    disk.identity.as_mut().unwrap().firmware_revision = Some("ZR08RPA1".into());
+    let h = decode(&disk).unwrap();
+    assert_eq!(h.remaining_life_percent, Some(95));
+    assert_eq!(h.temperature_celsius, Some(24.));
+    assert_eq!(h.host_written_bytes.unwrap().0, 139_776_000_000_000);
+    assert_eq!(h.host_read_bytes.unwrap().0, 72_640_000_000_000);
+    assert_eq!(h.power_on_hours.unwrap().0, 47095);
+    assert_eq!(h.unsafe_shutdowns.unwrap().0, 0);
+    assert_eq!(h.uncorrectable_errors.unwrap().0, 3);
+    assert!(h.power_cycles.is_none());
+    disk.smart_health
+        .as_mut()
+        .unwrap()
+        .attributes
+        .last_mut()
+        .unwrap()
+        .current = 101;
+    assert!(decode(&disk).unwrap().remaining_life_percent.is_none());
+    disk.identity.as_mut().unwrap().firmware_revision = Some("OTHER".into());
+    assert!(decode(&disk).is_none());
+    disk.identity.as_mut().unwrap().firmware_revision = Some("ZR08RPA1".into());
+    disk.smart_health.as_mut().unwrap().attributes.pop();
+    assert!(decode(&disk).is_none());
+}
+
+#[test]
+fn sc001_xt_2tb_preserves_unverified_host_counters_as_raw_attributes() {
+    let mut attributes = [168, 169, 170, 173, 206, 207, 208, 233, 234]
+        .map(|id| attribute(id, 100, 0))
+        .to_vec();
+    attributes.extend([
+        attribute(9, 100, 6015),
+        attribute(12, 100, 2081),
+        attribute(190, 10, 0x300002000a),
+        attribute(192, 100, 123),
+        attribute(231, 100, 0),
+        attribute(241, 100, 13602),
+        attribute(242, 100, 25491),
+        attribute(245, 100, 0xffff_ffff),
+    ]);
+    let mut disk = details("ZHITAI SC001 XT 2000GB", attributes);
+    disk.identity.as_mut().unwrap().firmware_revision = Some("ZTA02001".into());
+    let h = decode(&disk).unwrap();
+    assert_eq!(h.remaining_life_percent, Some(100));
+    assert_eq!(h.power_on_hours.unwrap().0, 6015);
+    assert_eq!(h.power_cycles.unwrap().0, 2081);
+    assert_eq!(h.unsafe_shutdowns.unwrap().0, 123);
+    assert_eq!(h.temperature_celsius, Some(10.));
+    assert!(h.host_read_bytes.is_none() && h.host_written_bytes.is_none());
+    assert!(!h.attributes.iter().any(|a| matches!(a.id, 241 | 242)));
+    disk.identity.as_mut().unwrap().firmware_revision = Some("OTHER".into());
+    assert!(decode(&disk).is_none());
+    disk.identity.as_mut().unwrap().firmware_revision = Some("ZTA02001".into());
+    disk.smart_health
+        .as_mut()
+        .unwrap()
+        .attributes
+        .retain(|a| a.id != 231);
+    assert!(decode(&disk).is_none());
+}
+
+#[test]
 fn pm851a_msata_matches_the_reported_life_and_sector_totals() {
     // #979: the raw B1 count is 45, while the normalized life is 96%.
     let mut disk = details(
@@ -66,6 +145,137 @@ fn sandisk_plus_uses_the_inner_drive_and_requires_the_confirmed_layout() {
     assert!(decode(&disk).is_none());
 }
 
+fn reported_ssd(model: &str, firmware: &str, attributes: Vec<AtaAttribute>) -> DiskDetails {
+    let mut disk = details(model, attributes);
+    disk.identity.as_mut().unwrap().firmware_revision = Some(firmware.into());
+    disk.refresh_ata_health();
+    assert!(disk.unsupported().is_none());
+    disk
+}
+
+fn require_firmware_and_attribute(mut disk: DiskDetails, id: u8) {
+    let revision = disk.identity.as_mut().unwrap().firmware_revision.take();
+    for other in [None, Some("OTHER".to_owned())] {
+        disk.identity.as_mut().unwrap().firmware_revision = other;
+        disk.refresh_ata_health();
+        assert!(disk.unsupported().is_some());
+    }
+    disk.identity.as_mut().unwrap().firmware_revision = revision;
+    disk.smart_health
+        .as_mut()
+        .unwrap()
+        .attributes
+        .retain(|a| a.id != id);
+    disk.refresh_ata_health();
+    assert!(disk.unsupported().is_some());
+}
+
+#[test]
+fn ultra_plus_distinguishes_wear_spare_and_host_traffic() {
+    // #1093: E6 is 0x090D. E8 is 99% reserve and E9 is 35,795 GiB of NAND writes.
+    let mut disk = reported_ssd(
+        "SanDisk SDSSDHP128G",
+        "X2306RL",
+        vec![
+            attribute(9, 253, 9289),
+            attribute(12, 100, 3605),
+            attribute(166, 100, 145),
+            attribute(167, 100, 18),
+            attribute(168, 100, 388),
+            attribute(169, 100, 186),
+            attribute(173, 100, 274),
+            attribute(174, 100, 498),
+            attribute(187, 100, 0),
+            attribute(194, 86, 0x0084_0001_000e),
+            attribute(212, 100, 0),
+            attribute(230, 100, 0x090d),
+            attribute(232, 100, 99),
+            attribute(233, 100, 35_795),
+            attribute(241, 253, 11_967),
+            attribute(242, 253, 15_557),
+        ],
+    );
+    let h = disk.ata_health.as_ref().unwrap();
+    assert_eq!(h.remaining_life_percent, Some(91));
+    assert_eq!(h.host_written_bytes.as_ref().unwrap().0, 11_967 << 30);
+    assert_eq!(h.host_read_bytes.as_ref().unwrap().0, 15_557 << 30);
+    assert_eq!(h.temperature_celsius, Some(14.));
+    assert_eq!(h.unsafe_shutdowns.as_ref().unwrap().0, 498);
+    let attrs = &mut disk.smart_health.as_mut().unwrap().attributes;
+    attrs.iter_mut().find(|a| a.id == 9).unwrap().raw[3] = 42;
+    attrs.iter_mut().find(|a| a.id == 230).unwrap().raw = [255; 6];
+    let h = decode(&disk).unwrap();
+    assert_eq!(h.power_on_hours.unwrap().0, 9289);
+    assert!(h.remaining_life_percent.is_none());
+    require_firmware_and_attribute(disk, 230);
+}
+
+#[test]
+fn hpe_s3700_uses_normalized_ad_and_omits_unreported_totals() {
+    // #1099: HWiNFO shows 96% despite a zero raw AD. Its host totals
+    // cannot be obtained from the eight attributes supplied by this disk.
+    let mut disk = reported_ssd(
+        "MK0800GCTZB",
+        "5DV1HPG4",
+        vec![
+            attribute(1, 130, 243_539),
+            attribute(5, 100, 1),
+            attribute(9, 100, 79_306),
+            attribute(173, 96, 0),
+            attribute(175, 100, 0x0149_003e_027d),
+            attribute(180, 130, 249_309),
+            attribute(194, 100, 27),
+            attribute(196, 99, 1),
+        ],
+    );
+    let h = disk.ata_health.as_ref().unwrap();
+    assert_eq!(h.remaining_life_percent, Some(96));
+    assert_eq!(h.power_on_hours.as_ref().unwrap().0, 79_306);
+    assert_eq!(h.temperature_celsius, Some(27.));
+    assert!(h.host_read_bytes.is_none() && h.host_written_bytes.is_none());
+    assert!(h.power_cycles.is_none() && h.unsafe_shutdowns.is_none());
+    assert!(h.available_spare_percent.is_none() && !h.rotational);
+    let attrs = &mut disk.smart_health.as_mut().unwrap().attributes;
+    attrs.iter_mut().find(|a| a.id == 173).unwrap().current = 101;
+    assert!(decode(&disk).unwrap().remaining_life_percent.is_none());
+    require_firmware_and_attribute(disk, 173);
+}
+
+#[test]
+fn phison_sso_uses_raw_life_and_only_the_reported_write_counter() {
+    // #1100: CrystalDiskInfo reports 99% and 10,453 GiB. AA is a bad block count.
+    let mut disk = reported_ssd(
+        "Phison SSO512GTLC9-SBC-4",
+        "SBFM61.3",
+        vec![
+            attribute(1, 100, 0),
+            attribute(9, 100, 4138),
+            attribute(12, 100, 2136),
+            attribute(168, 100, 0),
+            attribute(170, 89, 191),
+            attribute(173, 100, 0x001e_003d),
+            attribute(192, 100, 93),
+            attribute(194, 67, 0x0021_0021_0021),
+            attribute(218, 100, 0),
+            attribute(231, 100, 99),
+            attribute(241, 100, 10_453),
+        ],
+    );
+    let h = disk.ata_health.as_ref().unwrap();
+    assert_eq!(h.remaining_life_percent, Some(99));
+    assert_eq!(h.host_written_bytes.as_ref().unwrap().0, 10_453 << 30);
+    assert!(h.host_read_bytes.is_none());
+    assert_eq!(h.power_on_hours.as_ref().unwrap().0, 4138);
+    assert_eq!(h.power_cycles.as_ref().unwrap().0, 2136);
+    assert_eq!(h.temperature_celsius, Some(33.));
+    let attrs = &mut disk.smart_health.as_mut().unwrap().attributes;
+    attrs.iter_mut().find(|a| a.id == 231).unwrap().raw[0] = 101;
+    attrs.push(attribute(242, 100, 123));
+    let h = decode(&disk).unwrap();
+    assert!(h.remaining_life_percent.is_none() && h.host_read_bytes.is_none());
+    require_firmware_and_attribute(disk, 218);
+}
+
 fn smi_drive(
     model: &str,
     firmware: &str,
@@ -95,6 +305,14 @@ fn smi_oem_uses_raw_life_and_counts_host_io_separately_from_nand() {
         ("SSD 1TB", "HPS2227P", 100, 17_465, 10_505, 24_610), // #974
         ("ROMSIA A400128G", "T0910A0", 98, 84_449, 88_792, 83_134), // #1007
         ("SATA SSD", "U0409A0", 80, 828_138, 696_226, 775_102), // #1020
+        (
+            "tigo SSD 120GB",
+            "R0724A0",
+            88,
+            811_298,
+            1_181_733,
+            1_121_274,
+        ), // #1094
     ] {
         let mut disk = smi_drive(model, firmware, life, writes, reads, nand);
         let health = decode(&disk).unwrap();

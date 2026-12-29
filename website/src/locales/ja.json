@@ -448,7 +448,7 @@
   "Shares settings and history with the installer": "インストール版と設定・履歴を共有",
   "Tells you about new versions; update it by hand": "新バージョンを通知、更新は手動",
   "Argus changelog": "Argus の更新履歴",
-  "New features, fixes, performance work and upgrade notes in each Argus release, from the project's changelog.": "プロジェクトの更新履歴に基づく、各リリースの新機能、修正、性能改善、アップグレード情報。",
+  "New features, device support, fixes, performance improvements and upgrade notes for each Argus release.": "Argus の各バージョンの新機能、デバイス対応、修正、パフォーマンスの改善、アップデート時の注意事項を確認できます。",
   "Subscribe": "購読",
   "Versions": "バージョン",
   "Release page": "リリースページ",

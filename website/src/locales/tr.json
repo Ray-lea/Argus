@@ -448,7 +448,7 @@
   "Shares settings and history with the installer": "Yükleyiciyle ayarları ve geçmişi paylaşır",
   "Tells you about new versions; update it by hand": "Yeni sürümleri bildirir; el ile güncellenir",
   "Argus changelog": "Argus değişiklik günlüğü",
-  "New features, fixes, performance work and upgrade notes in each Argus release, from the project's changelog.": "Projenin değişiklik günlüğünden her Argus sürümündeki yeni özellikler, düzeltmeler, performans iyileştirmeleri ve yükseltme notları.",
+  "New features, device support, fixes, performance improvements and upgrade notes for each Argus release.": "Her Argus sürümündeki yeni özellikler, cihaz desteği, düzeltmeler, performans iyileştirmeleri ve yükseltme notları.",
   "Subscribe": "Abone ol",
   "Versions": "Sürümler",
   "Release page": "Sürüm sayfası",

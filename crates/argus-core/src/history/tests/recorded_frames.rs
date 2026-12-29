@@ -161,3 +161,89 @@ fn process_names_keep_their_case_through_reopen_tables_and_merged_minutes() {
 
     let _ = fs::remove_dir_all(dir);
 }
+
+#[test]
+fn disk_totals_do_not_extend_an_exited_process_to_the_end_of_the_frame() {
+    let dir = temp_dir("disk-exit-in-frame");
+    let start = DAY_START + FRAME_MS;
+    let mut rec = HistoryRecorder::new(dir.clone());
+    // One sample per second. Burst exits after the first sample.
+    for second in 0..5 {
+        let mut steady = rich_proc(42, "Steady.exe", 0., 1 << 20, 0, 8_000_000);
+        steady.disk_read = Some(4_000_000);
+        steady.disk_write = Some(4_000_000);
+        let mut rows = vec![steady];
+        if second == 0 {
+            let mut burst = rich_proc(43, "Burst.exe", 0., 1 << 20, 0, 20_000_000);
+            burst.disk_read = Some(8_000_000);
+            burst.disk_write = Some(12_000_000);
+            rows.push(burst);
+        }
+        rec.record(&snap_with_procs(start + second * 1000, 0., rows));
+    }
+    drop(rec);
+    forget(&dir);
+    let t = table_sorted(&dir, start, start + FRAME_MS, "disk", 1, TableSort::Disk);
+    let _ = fs::remove_dir_all(dir);
+    assert_eq!(t.recorded, FRAME_MS);
+    assert_eq!(t.processes.len(), 2);
+    let burst = t.processes.iter().find(|p| p.pid == 43).unwrap();
+    assert_eq!(burst.disk_read, Some(8_000_000));
+    assert_eq!(burst.disk_write, Some(12_000_000));
+    assert_eq!(burst.disk, Some(20_000_000));
+    assert_eq!(t.processes[0].pid, 42);
+    assert_eq!(t.processes[0].disk, Some(40_000_000));
+}
+
+#[test]
+fn disk_ranking_keeps_the_busiest_reader_even_when_other_processes_exit() {
+    let dir = temp_dir("disk-short-worker-ranking");
+    let mut rec = HistoryRecorder::new(dir.clone());
+    for second in 0..5 {
+        // Other processes take the CPU, memory and general I/O slots.
+        let mut rows: Vec<_> = (1..=5)
+            .map(|pid| {
+                let mut p = proc(pid, "Other.exe", 2., 8 << 20);
+                p.io_read = 30_000_000;
+                p
+            })
+            .collect();
+        rows.push(rich_proc(42, "Steady.exe", 0., 1024, 0, 8_000_000));
+        if second == 0 {
+            for pid in 43..46 {
+                rows.push(rich_proc(pid, "Worker.exe", 0., 1024, 0, 20_000_000));
+            }
+        }
+        rec.record(&snapshot(DAY_START + second * 1000, 10., rows));
+    }
+    drop(rec);
+    forget(&dir);
+    let t = table_sorted(
+        &dir,
+        DAY_START,
+        DAY_START + FRAME_MS,
+        "disk",
+        1,
+        TableSort::Disk,
+    );
+    let _ = fs::remove_dir_all(dir);
+    assert_eq!(t.processes[0].pid, 42);
+    assert_eq!(t.processes[0].disk, Some(40_000_000));
+}
+
+#[test]
+fn present_process_with_unavailable_disk_counters_keeps_the_known_rate() {
+    let dir = temp_dir("disk-missing-in-frame");
+    let mut rec = HistoryRecorder::new(dir.clone());
+    for second in 0..5 {
+        let mut p = proc(42, "Steady.exe", 1., 1024);
+        p.disk_read = (second == 0).then_some(8_000_000);
+        rec.record(&snapshot(DAY_START + second * 1000, 1., vec![p]));
+    }
+    drop(rec);
+    forget(&dir);
+    let t = table(&dir, DAY_START, DAY_START + FRAME_MS, "disk", 1);
+    let _ = fs::remove_dir_all(dir);
+    assert_eq!(t.processes[0].disk_read, Some(40_000_000));
+    assert_eq!(t.processes[0].disk_write, None);
+}

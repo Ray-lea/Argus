@@ -294,7 +294,7 @@ pub(super) fn rest(value: &Value, size: Face, i: &Inks) -> Div {
     } else {
         written(&value.text, value, size, FontWeight::NORMAL, i)
     };
-    div()
+    let line = div()
         .flex()
         .flex_none()
         .items_baseline()
@@ -313,7 +313,8 @@ pub(super) fn rest(value: &Value, size: Face, i: &Inks) -> Div {
         .child(shown)
         .when(value.rate_warning, |line| {
             line.children(trailing_warning(value, i))
-        })
+        });
+    noted(line, || value.key.clone())
 }
 
 /// How wide `rest` draws `value` at its widest, including a rate's warning.

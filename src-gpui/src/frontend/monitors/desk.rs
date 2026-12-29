@@ -20,15 +20,16 @@ pub(in crate::frontend) use blocks::{
 };
 pub(in crate::frontend) use matrix::widths as matrix_widths;
 
-pub(in crate::frontend) use argus_view_logic::monitor_projection::{
-    CURVE_SAMPLES, Curve, groups, pieces,
-};
+use argus_core::monitors::desk_name_of;
+pub(in crate::frontend) use argus_view_logic::monitor_projection::{CURVE_SAMPLES, Curve, pieces};
 
 /// What the monitor draws: its readings, their curves (none unless it
 /// shows curves) and how; and, in its window, where it drew each group.
 /// The tiles and the matrix take a `Shown` instead.
 pub(in crate::frontend) struct Drawn<'a> {
     pub gauges: &'a [Gauge],
+    /// Which of them go together.
+    pub groups: Vec<std::ops::Range<usize>>,
     pub curves: &'a [Curve],
     pub style: DeskStyle,
     pub grouping: DeskGrouping,
@@ -117,6 +118,33 @@ fn spot_probe(spots: &Spots, reading: String) -> Canvas<()> {
     )
     .absolute()
     .inset_0()
+}
+
+thread_local! {
+    /// Where the values drawn are noted, for the monitor's editor.
+    static VALUES: RefCell<Option<Spots>> = const { RefCell::new(None) };
+}
+
+/// Notes from here on where each value is drawn, in `values`, or no longer
+/// does.
+pub(in crate::frontend) fn note_values(values: Option<Spots>) {
+    VALUES.set(values);
+}
+
+/// `drawn`, what shows the value that `key` (`desk_name_of`) is of: noted
+/// while values are.
+fn noted(drawn: Div, key: impl FnOnce() -> String) -> Div {
+    VALUES.with_borrow(|values| match values {
+        Some(values) => drawn.relative().child(spot_probe(values, key())),
+        None => drawn,
+    })
+}
+
+/// `noted` for part `at` of `gauge`.
+fn noted_part(drawn: Div, gauge: &Gauge, at: usize) -> Div {
+    noted(drawn, || {
+        desk_name_of(&gauge.reading, if gauge.turned { 1 - at } else { at })
+    })
 }
 
 /// How a value is drawn: its figures and its units, in pixels at the
@@ -332,15 +360,6 @@ fn tint(gauge: &Gauge, p: &Palette) -> Hsla {
     level_color(gauge.level, p).unwrap_or_else(|| metric_color(gauge.reading.metric, *p))
 }
 
-/// What a reading is called beside its group's first: the metric's option
-/// on the components page ("温度", "用量").
-fn option(gauge: &Gauge) -> String {
-    label(&format!(
-        "components.metric.{}.option",
-        metric_key(gauge.reading.metric)
-    ))
-}
-
 /// A reading's name, truncated.
 fn name(text: impl Into<SharedString>, size: f32, p: &Palette) -> Div {
     let line = div()
@@ -384,7 +403,7 @@ fn bar(gauge: &Gauge, height: f32, p: &Palette) -> Div {
 /// coloured when it is the faster past a limit (`pair_level`).
 fn rate(gauge: &Gauge, at: usize, size: Face, p: &Palette) -> Div {
     let part = &gauge.parts[at];
-    div()
+    let line = div()
         .flex()
         .flex_none()
         .items_baseline()
@@ -397,7 +416,8 @@ fn rate(gauge: &Gauge, at: usize, size: Face, p: &Palette) -> Div {
             part.mark.clone().into(),
             HALO.get(),
         ))
-        .child(leveled(&part.text, pair_level(gauge, at), size, p))
+        .child(leveled(&part.text, pair_level(gauge, at), size, p));
+    noted_part(line, gauge, at)
 }
 
 /// Keep the marks at the start of equal columns, including when one
@@ -433,10 +453,11 @@ fn stats(gauges: &[&Gauge], columns: u16, gap: f32, p: &Palette) -> Div {
                 .flex()
                 .flex_col()
                 .min_w_0()
-                .child(name(option(gauge), 12., p).line_height(theme::font(16.)));
+                .child(name(gauge.caption.clone(), 12., p).line_height(theme::font(16.)));
             let row = || div().h(theme::font(19.)).flex().items_center();
             if gauge.parts.len() == 1 {
-                return cell.child(row().child(reading(gauge, SMALL, p)));
+                let cell = cell.child(row().child(reading(gauge, SMALL, p)));
+                return noted_part(cell, gauge, 0);
             }
             // A disk's rates can follow its activity or temperature.
             cell.col_span(columns).child(
@@ -485,7 +506,7 @@ pub(in crate::frontend) fn panel(
     HALO.set(halo(shown.background, p));
     let p = &faded(p, shown.background);
     let spaces = &shown.spaces;
-    let ranges = groups(shown.gauges);
+    let ranges = shown.groups.clone();
     let sized = |panel: Div| panel.w(px(width));
     if shown.style == DeskStyle::Gauges {
         let count = ranges.len();
@@ -622,7 +643,7 @@ fn list_group(
     // least 64 px, so that the panel's bars end together.
     let names = whole_pixels(
         rows.iter()
-            .map(|gauge| text_width(&option(gauge), 12., FontWeight::NORMAL, false, window, cx))
+            .map(|gauge| text_width(&gauge.caption, 12., FontWeight::NORMAL, false, window, cx))
             .chain(
                 single.then(|| text_width(&first.name, 13., FontWeight::NORMAL, false, window, cx)),
             )
@@ -636,7 +657,7 @@ fn list_group(
         .chain(single.then(|| reserve(first, BIG, window, cx)))
         .fold(64., f32::max);
     let line = |label: Div, gauge: &Gauge, height: f32, value: Div, bar_height: f32| {
-        div()
+        let line = div()
             .flex()
             .items_center()
             .gap(px(10.))
@@ -654,7 +675,8 @@ fn list_group(
                     .flex()
                     .justify_end()
                     .child(value),
-            )
+            );
+        noted_part(line, gauge, 0)
     };
     if single {
         group = group.child(line(
@@ -667,7 +689,7 @@ fn list_group(
     }
     for gauge in rows {
         group = group.child(line(
-            name(option(gauge), 12., p),
+            name(gauge.caption.clone(), 12., p),
             gauge,
             22.,
             reading(gauge, SMALL, p),
@@ -714,20 +736,23 @@ fn curves_text(gauges: &[Gauge], spaces: &Spaces, p: &Palette, window: &Window, 
     };
     let head = match first.parts.as_slice() {
         [_, _] => pair(first, first.name.clone()),
-        _ => div()
-            .flex()
-            .items_center()
-            .gap(px(8.))
-            .min_h(theme::font(28.))
-            // The value leaves it little room: a long name goes on to a
-            // second line rather than being cut short.
-            .child(
-                name(first.name.clone(), 13., p)
-                    .flex_1()
-                    .whitespace_normal()
-                    .line_clamp(2),
-            )
-            .child(reading(first, BIG, p)),
+        _ => {
+            let head = div()
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .min_h(theme::font(28.))
+                // The value leaves it little room: a long name goes on to a
+                // second line rather than being cut short.
+                .child(
+                    name(first.name.clone(), 13., p)
+                        .flex_1()
+                        .whitespace_normal()
+                        .line_clamp(2),
+                )
+                .child(reading(first, BIG, p));
+            noted_part(head, first, 0)
+        }
     };
     div()
         .flex()
@@ -737,16 +762,17 @@ fn curves_text(gauges: &[Gauge], spaces: &Spaces, p: &Palette, window: &Window, 
         .child(head)
         .children(gauges[1..].iter().map(|gauge| {
             if gauge.parts.len() == 2 {
-                return pair(gauge, option(gauge));
+                return pair(gauge, gauge.caption.clone());
             }
-            div()
+            let line = div()
                 .flex()
                 .items_center()
                 .justify_between()
                 .gap(px(8.))
                 .h(theme::font(19. + more))
-                .child(name(option(gauge), 12., p))
-                .child(reading(gauge, KEYED, p))
+                .child(name(gauge.caption.clone(), 12., p))
+                .child(reading(gauge, KEYED, p));
+            noted_part(line, gauge, 0)
         }))
 }
 
@@ -865,34 +891,37 @@ fn tile(gauges: &[Gauge], wide: bool, spaces: &Spaces, p: &Palette) -> Div {
                             .child(rate(first, at, TALL, p))
                     })),
             ),
-        _ => div()
-            .flex()
-            .items_center()
-            .gap(px(10.))
-            .min_w_0()
-            .when(first.bar, |top| {
-                top.child(ring(first.fraction, tint(first, p), p.stroke_strong))
-            })
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .min_w_0()
-                    // Beside the ring, a name too long for its line goes on
-                    // to a second rather than being cut short.
-                    .child(
-                        name(first.name.clone(), 13., p)
-                            .whitespace_normal()
-                            .line_clamp(2),
-                    )
-                    .child(
-                        div()
-                            .h(theme::font(26.))
-                            .flex()
-                            .items_center()
-                            .child(reading(first, BIG, p)),
-                    ),
-            ),
+        _ => {
+            let top = div()
+                .flex()
+                .items_center()
+                .gap(px(10.))
+                .min_w_0()
+                .when(first.bar, |top| {
+                    top.child(ring(first.fraction, tint(first, p), p.stroke_strong))
+                })
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .min_w_0()
+                        // Beside the ring, a name too long for its line goes
+                        // on to a second rather than being cut short.
+                        .child(
+                            name(first.name.clone(), 13., p)
+                                .whitespace_normal()
+                                .line_clamp(2),
+                        )
+                        .child(
+                            div()
+                                .h(theme::font(26.))
+                                .flex()
+                                .items_center()
+                                .child(reading(first, BIG, p)),
+                        ),
+                );
+            noted_part(top, first, 0)
+        }
     };
     let rest = gauges[1..].iter().collect::<Vec<_>>();
     div()
@@ -1005,7 +1034,7 @@ pub(in crate::frontend) fn strip(
     let p = &faded(p, shown.background);
     let gauges = shown.gauges;
     let spaces = shown.spaces;
-    let ranges = groups(gauges);
+    let ranges = shown.groups.clone();
     let placed: Placed = Rc::new(RefCell::new(vec![None; ranges.len()]));
     let line = p.stroke_strong;
     let cell = |label: Div, value: Div, width: f32| {
@@ -1033,13 +1062,17 @@ pub(in crate::frontend) fn strip(
                 let title = if at == 0 {
                     gauge.name.clone()
                 } else {
-                    option(gauge)
+                    gauge.caption.clone()
                 };
                 match gauge.parts.as_slice() {
-                    [_] => vec![cell(
-                        name(title, 12., p),
-                        reading(gauge, TALL, p),
-                        reserve(gauge, TALL, window, cx),
+                    [_] => vec![noted_part(
+                        cell(
+                            name(title, 12., p),
+                            reading(gauge, TALL, p),
+                            reserve(gauge, TALL, window, cx),
+                        ),
+                        gauge,
+                        0,
                     )],
                     parts => parts
                         .iter()
@@ -1052,7 +1085,7 @@ pub(in crate::frontend) fn strip(
                                 part.mark.clone().into(),
                                 HALO.get(),
                             );
-                            cell(
+                            let shown = cell(
                                 div()
                                     .flex()
                                     .gap(px(4.))
@@ -1065,7 +1098,8 @@ pub(in crate::frontend) fn strip(
                                 leveled(&part.text, pair_level(gauge, which), TALL, p),
                                 value_width(&part.widest, TALL, window, cx)
                                     .max(value_width(&part.text, TALL, window, cx)),
-                            )
+                            );
+                            noted_part(shown, gauge, which)
                         })
                         .collect(),
                 }

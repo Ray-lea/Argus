@@ -5,7 +5,10 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::ops::Range;
 use std::time::Instant;
 
-use argus_core::monitors::{DeskStyle, Metric, Reading, TaskbarStyle, Thresholds, ValueFormat};
+use argus_core::monitors::{
+    DeskStyle, Metric, MonitorGroup, Rate, Reading, TaskbarMonitor, TaskbarStyle, Thresholds,
+    ValueFormat,
+};
 use argus_core::tr;
 
 use crate::heat::{Bounds, DISK_WARNING, GPU_HOT, HIGH, Heat, LOW_BATTERY, Level};
@@ -737,6 +740,11 @@ pub struct Gauge {
     /// Before a single value on the taskbar, and before the marks of a
     /// device's rates there.
     pub short: String,
+    /// What it is called beside others of its group on the desktop monitor
+    /// (`caption`).
+    pub caption: String,
+    /// The parts are the other way round than the pair's (`turn`).
+    pub turned: bool,
     /// One value, or the two rates of a pair (received and sent; read and
     /// written).
     pub parts: Vec<Part>,
@@ -1422,11 +1430,13 @@ pub fn gauges(
                 ]),
                 _ => None,
             };
-            Gauge {
+            let gauge = Gauge {
                 reading: reading.clone(),
                 name,
                 device: device_name,
                 short,
+                caption: option_name(metric),
+                turned: false,
                 parts: shown.parts,
                 fraction: shown.fraction,
                 bar: shown.bar,
@@ -1435,9 +1445,208 @@ pub fn gauges(
                 bounds,
                 trend,
                 pair,
+            };
+            match reading.rate {
+                Some(rate) => half(gauge, rate),
+                None => gauge,
             }
         })
         .collect()
+}
+
+/// One rate of the pair `gauge`, by itself: named with its mark, past a
+/// limit once it is itself.
+fn half(mut gauge: Gauge, rate: Rate) -> Gauge {
+    let at = usize::from(rate == Rate::Out);
+    if gauge.parts.len() != 2 {
+        return gauge;
+    }
+    let part = gauge.parts.swap_remove(at);
+    gauge.name = tr!(
+        "components.metric.onDevice",
+        device = gauge.name,
+        metric = part.mark.clone()
+    );
+    gauge.caption.clone_from(&part.mark);
+    gauge.value = part.value.map(|value| match &gauge.bounds {
+        Some(bounds) => measured(value, bounds),
+        None => value,
+    });
+    gauge.level = gauge
+        .bounds
+        .zip(gauge.value)
+        .map_or(Level::Normal, |(bounds, value)| bounds.level(value));
+    gauge.trend = gauge.pair.take().map(|pair| {
+        let [first, second] = pair;
+        if at == 0 { first } else { second }
+    });
+    gauge.parts = vec![part];
+    gauge
+}
+
+/// Whether `gauges` are all of one device.
+pub fn one_device(gauges: &[Gauge]) -> bool {
+    let of = |gauge: &Gauge| gauge.reading.device_key();
+    gauges.windows(2).all(|pair| of(&pair[0]) == of(&pair[1]))
+}
+
+/// The readings of `gauges` that show together, as ranges: as `by_hand`
+/// (`DesktopMonitor::groups`) has them or, with none, those of a device in
+/// turn (`groups`).
+pub fn grouped(gauges: &[Gauge], by_hand: &[MonitorGroup]) -> Vec<Range<usize>> {
+    let held = by_hand.iter().map(|group| group.readings.len());
+    if by_hand.is_empty() || held.clone().sum::<usize>() != gauges.len() {
+        return groups(gauges);
+    }
+    let mut from = 0;
+    held.map(|count| {
+        from += count;
+        from - count..from
+    })
+    .collect()
+}
+
+/// What each of `gauges`, which show together, is called beside the others:
+/// what it is of their one device; of several, whose it is where all are
+/// the same of theirs, or both. A reading that stands for its device goes by
+/// that alone.
+pub fn captions(gauges: &[Gauge]) -> Vec<String> {
+    let option = |gauge: &Gauge| match gauge.reading.rate {
+        Some(_) => gauge.parts[0].mark.clone(),
+        None => option_name(gauge.reading.metric),
+    };
+    if one_device(gauges) {
+        return gauges.iter().map(option).collect();
+    }
+    let first = option(&gauges[0]);
+    let alike = gauges
+        .iter()
+        .all(|gauge| gauge.reading.rate.is_none() && option(gauge) == first);
+    let of = |gauge: &Gauge, what: String| {
+        tr!(
+            "components.metric.onDevice",
+            device = device_title(gauge),
+            metric = what
+        )
+    };
+    gauges
+        .iter()
+        .map(|gauge| match gauge.reading.metric {
+            Metric::BoardFan => gauge.name.clone(),
+            _ if gauge.reading.rate.is_some() => of(gauge, gauge.parts[0].mark.clone()),
+            metric if alike || stands_for_device(metric) => device_title(gauge),
+            _ if gauge.device.is_empty() => gauge.name.clone(),
+            _ => of(gauge, option(gauge)),
+        })
+        .collect()
+}
+
+/// Under its device's name alone, the value of `metric` is understood.
+fn stands_for_device(metric: Metric) -> bool {
+    matches!(
+        metric,
+        Metric::Cpu
+            | Metric::Memory
+            | Metric::Gpu
+            | Metric::Npu
+            | Metric::Disk
+            | Metric::Network
+            | Metric::Battery
+            | Metric::Uptime
+    )
+}
+
+/// What `metric` is of its device ("温度").
+pub fn option_name(metric: Metric) -> String {
+    argus_core::i18n::text(&format!("components.metric.{}.option", metric_key(metric)))
+}
+
+/// Gives `gauges`, grouped `by_hand`, their captions; in a group of several
+/// devices each goes by its caption wherever it is named.
+pub fn caption(gauges: &mut [Gauge], by_hand: &[MonitorGroup]) {
+    for range in grouped(gauges, by_hand) {
+        let gauges = &mut gauges[range];
+        let captions = captions(gauges);
+        let mixed = !one_device(gauges);
+        for (gauge, caption) in gauges.iter_mut().zip(captions) {
+            if mixed {
+                gauge.name.clone_from(&caption);
+            }
+            gauge.caption = caption;
+        }
+    }
+}
+
+/// What a group of `gauges` of several devices is called: what they are
+/// where all are the same, or their devices.
+pub fn mixed_title(gauges: &[Gauge]) -> String {
+    let text = |key: &str| argus_core::i18n::text(key);
+    let option = |gauge: &Gauge| option_name(gauge.reading.metric);
+    let first = option(&gauges[0]);
+    if gauges.iter().all(|gauge| gauge.reading.metric.paired()) {
+        return text("components.group.rates");
+    }
+    if gauges.iter().all(|gauge| option(gauge) == first) {
+        return first;
+    }
+    let load = |metric| {
+        matches!(
+            metric,
+            Metric::Cpu | Metric::Memory | Metric::Gpu | Metric::Npu | Metric::DiskActive
+        )
+    };
+    if gauges.iter().all(|gauge| load(gauge.reading.metric)) {
+        return text("components.group.load");
+    }
+    let mut devices: Vec<(String, String)> = Vec::new();
+    for gauge in gauges {
+        let key = gauge.reading.device_key();
+        if !devices.iter().any(|(of, _)| *of == key) {
+            devices.push((key, device_title(gauge)));
+        }
+    }
+    match devices.as_slice() {
+        [(_, one), (_, other)] => tr!("components.group.two", one = one, two = other),
+        _ => text("components.group.other"),
+    }
+}
+
+/// The same where there is little room.
+pub fn device_brief(gauge: &Gauge) -> String {
+    let memory = matches!(
+        gauge.reading.metric,
+        Metric::Memory | Metric::MemoryUsed | Metric::MemoryTemperature
+    );
+    if memory && gauge.device.is_empty() {
+        return argus_core::i18n::text("components.metric.memory.short");
+    }
+    device_title(gauge)
+}
+
+/// What the device of `gauge` is called.
+pub fn device_title(gauge: &Gauge) -> String {
+    if !gauge.device.is_empty() {
+        return if gauge.short.is_empty() {
+            gauge.device.clone()
+        } else {
+            gauge.short.clone()
+        };
+    }
+    let whole = match gauge.reading.metric {
+        Metric::CpuTemperature | Metric::CpuClock | Metric::CpuPower => Metric::Cpu,
+        Metric::MemoryUsed | Metric::MemoryTemperature => Metric::Memory,
+        Metric::GpuTemperature
+        | Metric::GpuHotspot
+        | Metric::GpuMemoryTemperature
+        | Metric::GpuMemory
+        | Metric::GpuClock
+        | Metric::GpuPower
+        | Metric::GpuFan => Metric::Gpu,
+        Metric::DiskActive | Metric::DiskTemperature => Metric::Disk,
+        Metric::BatteryPower => Metric::Battery,
+        metric => metric,
+    };
+    argus_core::i18n::text(&format!("components.metric.{}.name", metric_key(whole)))
 }
 
 /// Holds the gauges' levels in `heat` as their limits say, at `now`: one
@@ -1811,9 +2020,10 @@ pub fn taskbar_groups(gauges: &[Gauge], timeline: Option<&model::Timeline>) -> V
                     .zip(timeline)
                     .map(|(pair, timeline)| pair_history(timeline, pair, CURVE))
                     .unwrap_or_default(),
+                bunch: None,
                 cells: match gauge.parts.as_slice() {
                     [part] => vec![TaskbarCell {
-                        label: gauge.short.clone(),
+                        label: format!("{}{}", gauge.short, part.mark),
                         name: if follows {
                             argus_core::i18n::text(&format!(
                                 "components.metric.{}.tag",
@@ -1849,29 +2059,98 @@ pub fn taskbar_groups(gauges: &[Gauge], timeline: Option<&model::Timeline>) -> V
         .collect()
 }
 
+/// Has the pairs of rates of `gauges` that `swapped` names show the other
+/// way round, for the styles that draw the gauges themselves.
+pub fn turn(gauges: &mut [Gauge], swapped: &BTreeSet<String>) {
+    if swapped.is_empty() {
+        return;
+    }
+    for gauge in gauges {
+        if gauge.parts.len() == 2 && swapped.contains(&gauge.reading.text()) {
+            gauge.parts.reverse();
+            if let Some(pair) = &mut gauge.pair {
+                pair.reverse();
+            }
+            gauge.turned = !gauge.turned;
+        }
+    }
+}
+
+/// What the taskbar's `monitor` shows of `gauges`: grouped, named and turned
+/// round as it says, with their recent values where `timeline` is given.
+pub fn taskbar_shown(
+    gauges: &[Gauge],
+    timeline: Option<&model::Timeline>,
+    monitor: &TaskbarMonitor,
+) -> Vec<TaskbarGroup> {
+    let groups = in_groups(taskbar_groups(gauges, timeline), gauges, &monitor.groups);
+    let groups = with_names(groups, gauges, &monitor.names);
+    with_swapped(groups, gauges, &monitor.swapped)
+}
+
+/// `groups`, as `taskbar_groups` makes them of `gauges`, each in the one of
+/// `by_hand` that has it: the first of a device's in one says whose it is.
+fn in_groups(
+    mut groups: Vec<TaskbarGroup>,
+    gauges: &[Gauge],
+    by_hand: &[MonitorGroup],
+) -> Vec<TaskbarGroup> {
+    // Some of the readings alone, for a picture of a style, are in no group.
+    let held = by_hand.iter().map(|group| group.readings.len());
+    if by_hand.is_empty() || held.sum::<usize>() != gauges.len() {
+        return groups;
+    }
+    for (bunch, range) in grouped(gauges, by_hand).into_iter().enumerate() {
+        let mut lead: Option<(usize, usize)> = None;
+        for (place, group) in groups[range.clone()].iter_mut().enumerate() {
+            group.bunch = Some(bunch);
+            let first = range.start + place + 1;
+            for cell in &mut group.cells {
+                // What follows a reading of the group before starts anew.
+                let run = match lead {
+                    Some((was, now)) if was == cell.run => now,
+                    _ => {
+                        cell.name.clear();
+                        lead = Some((cell.run, first));
+                        first
+                    }
+                };
+                cell.run = run;
+            }
+        }
+    }
+    groups
+}
+
 /// `groups`, as `taskbar_groups` makes them of `gauges`, under the
 /// readings' own names (`TaskbarMonitor::names`): a single value's name
 /// stands for its device's and its parameter's wherever it shows, a pair's
-/// goes before each rate's mark. An empty one leaves a value alone, or a
-/// rate with its mark.
+/// goes before each rate's mark, unless a rate has a name of its own. An
+/// empty one leaves a value alone, or a rate with its mark.
 pub fn with_names(
     mut groups: Vec<TaskbarGroup>,
     gauges: &[Gauge],
     names: &BTreeMap<String, String>,
 ) -> Vec<TaskbarGroup> {
     for (group, gauge) in groups.iter_mut().zip(gauges) {
-        let Some(name) = names.get(&gauge.reading.text()) else {
-            continue;
-        };
-        match group.cells.as_mut_slice() {
-            [cell] => {
+        let whole = gauge.reading.whole();
+        let named = names.get(&whole.text());
+        if !whole.metric.paired() {
+            if let Some((name, cell)) = named.zip(group.cells.first_mut()) {
                 cell.label = name.clone();
                 cell.name = name.clone();
             }
-            cells => {
-                for (cell, part) in cells.iter_mut().zip(&gauge.parts) {
-                    cell.label = format!("{name}{}", part.mark);
-                }
+            continue;
+        }
+        let rates = match gauge.reading.rate {
+            Some(_) => vec![gauge.reading.clone()],
+            None => whole.halves(),
+        };
+        for ((cell, part), rate) in group.cells.iter_mut().zip(&gauge.parts).zip(rates) {
+            if let Some(own) = names.get(&rate.text()) {
+                cell.label.clone_from(own);
+            } else if let Some(name) = named {
+                cell.label = format!("{name}{}", part.mark);
             }
         }
     }
@@ -1902,16 +2181,11 @@ pub fn with_swapped(
 /// its device ("Temp"), else its short name ("CPU"); in labels and graphs,
 /// by where it stands, a column's first name naming its device (issue #553);
 /// a pair's short name, before its rates' marks (none for every disk or
-/// adapter).
-pub fn usual_names(gauges: &[Gauge], style: TaskbarStyle, rows: u8) -> Vec<String> {
-    let groups = taskbar_groups(gauges, None);
-    // Graphs lays readings out like labels, on two rows whatever is chosen.
-    let rows = if style == TaskbarStyle::Graphs {
-        2
-    } else {
-        usize::from(rows).clamp(1, 2)
-    };
-    let placed = match style {
+/// adapter), and a rate's by itself with its mark.
+pub fn usual_names(gauges: &[Gauge], monitor: &TaskbarMonitor) -> Vec<String> {
+    let groups = in_groups(taskbar_groups(gauges, None), gauges, &monitor.groups);
+    let rows = label_rows(monitor);
+    let placed = match monitor.style {
         TaskbarStyle::Labels | TaskbarStyle::Graphs => {
             crate::taskbar_layout::label_tags(&groups, rows)
         }
@@ -1928,6 +2202,15 @@ pub fn usual_names(gauges: &[Gauge], style: TaskbarStyle, rows: u8) -> Vec<Strin
             _ => gauge.short.clone(),
         })
         .collect()
+}
+
+/// How many rows of labels `monitor` has: the graphs lay readings out like
+/// labels, on two whatever is chosen.
+pub fn label_rows(monitor: &TaskbarMonitor) -> usize {
+    match monitor.style {
+        TaskbarStyle::Graphs => 2,
+        _ => usize::from(monitor.rows).clamp(1, 2),
+    }
 }
 
 /// The level of a pair's rate `index`: the faster carries the pair's (its
@@ -2784,7 +3067,13 @@ mod tests {
         // Without names: the parameter after its device, a pair's marks
         // alone, else the short name.
         assert_eq!(
-            usual_names(&shown, TaskbarStyle::Capsules, 2),
+            usual_names(
+                &shown,
+                &TaskbarMonitor {
+                    style: TaskbarStyle::Capsules,
+                    ..Default::default()
+                }
+            ),
             [
                 text("cpu.short"),
                 text("cpuTemperature.tag"),
@@ -2832,7 +3121,15 @@ mod tests {
             false,
         );
         let text = |key: &str| argus_core::i18n::text(&format!("components.metric.{key}"));
-        let power = |style, rows| usual_names(&shown, style, rows).swap_remove(2);
+        let named = |gauges: &[Gauge], style, rows| {
+            let monitor = TaskbarMonitor {
+                style,
+                rows,
+                ..Default::default()
+            };
+            usual_names(gauges, &monitor)
+        };
+        let power = |style, rows| named(&shown, style, rows).swap_remove(2);
         assert_eq!(power(TaskbarStyle::Labels, 2), text("gpuPower.short"));
         // In one row it stands after the GPU's share; elsewhere its colour
         // names the device.
@@ -2844,7 +3141,7 @@ mod tests {
         // Under the GPU's share it goes by its own name on two rows too.
         let under = gauges(Some(&snap), &plain(&[Metric::Gpu, Metric::GpuPower]), false);
         for style in [TaskbarStyle::Labels, TaskbarStyle::Graphs] {
-            assert_eq!(usual_names(&under, style, 2)[1], text("gpuPower.tag"));
+            assert_eq!(named(&under, style, 2)[1], text("gpuPower.tag"));
         }
     }
 
@@ -2949,10 +3246,7 @@ mod tests {
     }
 
     fn of(metric: Metric, device: &Device) -> Reading {
-        Reading {
-            metric,
-            device: Some(device.key.clone()),
-        }
+        Reading::of(metric, Some(device.key.clone()))
     }
 
     #[test]
@@ -3052,10 +3346,7 @@ mod tests {
                 of(Metric::Network, &nics[1]),
                 Reading::from(Metric::DiskActive),
                 Reading::from(Metric::Gpu),
-                Reading {
-                    metric: Metric::DiskActive,
-                    device: Some("disk:usb|Gone|1".into()),
-                },
+                Reading::of(Metric::DiskActive, Some("disk:usb|Gone|1".into())),
             ],
             false,
         );
@@ -3099,10 +3390,7 @@ mod tests {
     fn readings_go_by_kind_then_device_then_metric() {
         let snapshot = several();
         let disks = devices(Some(&snapshot), "disk");
-        let gone = Reading {
-            metric: Metric::Disk,
-            device: Some("disk:usb|Gone|1".into()),
-        };
+        let gone = Reading::of(Metric::Disk, Some("disk:usb|Gone|1".into()));
         let readings = vec![
             of(Metric::Disk, &disks[1]),
             Reading::from(Metric::Network),
@@ -3212,10 +3500,7 @@ mod tests {
     fn hot_spots_memory_temperatures_and_board_fans_read_the_sample() {
         let sample = sensed();
         let mut readings = plain(&SENSED);
-        readings.push(Reading {
-            metric: Metric::BoardFan,
-            device: Some(fan_key(1)),
-        });
+        readings.push(Reading::of(Metric::BoardFan, Some(fan_key(1))));
         let shown = gauges(Some(&sample), &readings, false);
         let values = shown.iter().map(|gauge| gauge.value).collect::<Vec<_>>();
         // The hottest module and the fastest fan without one named.
@@ -3293,10 +3578,7 @@ mod tests {
     #[test]
     fn a_fan_keeps_its_number_while_it_stands_still() {
         crate::catalog::register();
-        let fan = Reading {
-            metric: Metric::BoardFan,
-            device: Some(fan_key(1)),
-        };
+        let fan = Reading::of(Metric::BoardFan, Some(fan_key(1)));
         let turning = gauges(Some(&sensed()), std::slice::from_ref(&fan), false);
         let still = gauges(Some(&snapshot()), std::slice::from_ref(&fan), false);
         assert_eq!(turning[0].name, still[0].name);

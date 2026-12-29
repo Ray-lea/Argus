@@ -8,6 +8,7 @@ const OEM: &[(&str, &str)] = &[
     ("SSD 1TB", "HPS2227P"),        // #974
     ("ROMSIA A400128G", "T0910A0"), // #1007
     ("SATA SSD", "U0409A0"),        // #1020
+    ("TIGO SSD 120GB", "R0724A0"),  // #1094
 ];
 
 fn oem_life(attribute: &AtaAttribute) -> Option<u8> {

@@ -214,8 +214,10 @@
 - 两个监控的 `density` 为 `compact`、`standard` 或 `loose`，独立于数值格式，写入时清除单独设定的间隙。`gaps` 逐项设定间隙，如 `{ "gaps": { "groups": 20, "unit": null } }`，`null` 恢复为该档的宽度。间隙名称为 `edge`、`groups`、`inside`、`within`、`name`、`unit` 与 `rows`。
 - 编辑窗口首页的锚点：样式为 `desktopStyle-<样式>` 与 `taskbarStyle-<样式>`，显示方式为 `seg:editor-layout:<序号>`。三档间距为 `density-<档位>`，常用组合为 `set-<组合>`。
 - 编辑窗口各页的入口为 `editor-more-<页>`，可能在可见区域之外，先用 `reveal` 滚动到 `editor-more`。各页以 `editor-back` 返回。间距页的滑块为 `gap-<间隙>`，恢复按钮为 `gap-<间隙>-reset`。
-- 编辑窗口预览的锚点：读数为 `stage-<读数>`（桌面监控为设备的键），间隙的把手为 `editor-seam-<序号>`，按先后编号。预览上的撤销为 `editor-said-undo`。
-- 读数卡片中的按钮为 `editor-card-<操作>`，操作为 `earlier`、`later`、`remove`、`more` 或 `close`。
+- 编辑窗口预览的锚点：读数为 `stage-<读数>`，组为 `stage-group-<组>`，组的把手为 `stage-grip-<组>`，＋ 为 `editor-plus`。组的中央通常是读数，选中整组时单击把手。间隙的把手为 `editor-seam-<序号>`，按先后编号。预览上的撤销为 `editor-said-undo`。
+- 成对速率的两项分开绘制时，读数写作 `in:<读数>` 与 `out:<读数>`，例如 `stage-in:network`；合为一处时仍为 `stage-network`。
+- **顺序与分组**页的锚点：组为 `board-group-<组>`，组名为 `board-head-<组>`，读数为 `board-<读数>`，单独成组的空框为 `board-new`。未显示的读数为 `board-add-<读数>`，重新分组为 `group-by-device` 与 `group-by-use`。
+- 读数与组的卡片中的按钮为 `editor-card-<操作>`，操作为 `earlier`、`later`、`remove`、`more`、`close`、`group`（转到所在的组）、`alone`、`split` 或 `join`。组卡片中的读数为 `card-reading-<读数>`，＋ 的卡片中为 `card-add-<读数>`。
 - 编辑窗口标题栏的锚点：`seg:editor-subject:<序号>` 切换监控，`editor-hints`、`editor-undo`、`editor-redo` 与 `editor-shown` 依次为操作提示、撤销、重做与显示开关。提示中的按钮为 `editor-hint-next` 与 `editor-hint-skip`。测试实例首次打开窗口时不显示提示。
 - `taskbarMonitor` 的 `align` 为 `auto`、`left`、`center` 或 `right`，`separator` 为 `none`、`line` 或 `dot`。
 - `taskbarMonitor` 的 `format` 整体替换任务栏监控的数值格式，未写的项取默认值，如 `{ "format": { "brief": true, "average": 3 } }`。
@@ -418,9 +420,11 @@ CPU 详情页的 `performance.sensorScroll` 以逻辑像素记录每核读数（
 | 组 | 主要字段 |
 | --- | --- |
 | `rules` | 是否打开（`open`）、添加视图（`adding`）、所示规则（`shown`）、核心（`chosen`/`cores`/`map`）与刚删除的规则（`removed`） |
-| `editor` | `open`、所编辑的监控（`monitor`）、所在的页（`sheet`）、展开的设备（`device`）、`names`、`devices` 与预览区域（`stage`） |
+| `editor` | `open`、所编辑的监控（`monitor`）、所在的页（`sheet`）、`names`、`devices` 与预览区域（`stage`） |
 | `editor.settingsScrolls` | 当前设置区是否可纵向滚动。字体列表打开时（`editor.fonts` 为 `true`）返回 `false` |
-| `editor.card`、`editor.said`、`editor.hint` | 打开的卡片所属的读数、预览上说明的更改与当前的操作提示，没有时为 `null` |
+| `editor.card`、`editor.said`、`editor.hint` | 打开的卡片、预览上说明的更改与当前的操作提示，没有时为 `null`。卡片以读数、`group:<组>` 或 `add`（＋ 的卡片）表示 |
+| `editor.groups` | 所编辑监控的各组，每组含 `id`、`title`、`readings` 与各项的 `names` |
+| `editor.drag` | 正在拖动的内容，没有时为 `null`：`name`、`says`（指针旁的说明）、`line`（是否标出位置）与 `goes`（`there`、`nowhere` 或 `off`） |
 | `editor.steps` | 能否撤销与重做，如 `[true, false]` |
 | `monitors.desktop.density`、`monitors.desktop.gaps` | 桌面监控的间距档位与单独设定的间隙 |
 | `monitors.taskbarSpacing` | 任务栏监控的 `density`、`gaps`、`align` 与 `separator` |

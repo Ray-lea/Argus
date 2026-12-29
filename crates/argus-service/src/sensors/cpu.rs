@@ -459,6 +459,7 @@ impl CpuReader {
             self.pch.sample(&mut frame);
         }
         self.package_power(&mut frame);
+        self.smu.confirm_ppt(&mut frame, started);
         finish(frame)
     }
 

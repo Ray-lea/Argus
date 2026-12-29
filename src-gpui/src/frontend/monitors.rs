@@ -8,8 +8,9 @@ use super::pages::components::{TASKBAR_STYLES, TaskbarChoice};
 use super::*;
 use crate::native_runtime::{Fixed, Stretch};
 use crate::settings::{
-    DeskLayout, DeskStyle, DesktopMonitor, Metric, Reading, TaskbarStyle, ValueFormat,
+    DeskLayout, DeskStyle, DesktopMonitor, Metric, MonitorGroup, Reading, TaskbarStyle, ValueFormat,
 };
+use argus_core::monitors::in_order;
 use argus_view_logic::desk_blocks::{Block, blocks, dragged_columns, dragged_width};
 use argus_view_logic::desk_spacing::{Spaces, panel_width};
 use argus_view_logic::units::ByteUnit;
@@ -175,9 +176,9 @@ pub(in crate::frontend) type StylePreviews = (u64, Vec<Option<Arc<RenderImage>>>
 pub(in crate::frontend) struct BarImage {
     drawn: u64,
     image: Option<Arc<RenderImage>>,
-    /// Where its readings and the gaps between its devices are, in pixels
-    /// of the image (`TaskbarPreview`).
-    pub readings: Vec<(String, [i32; 4])>,
+    /// Where its values and the gaps between its groups are, in pixels of
+    /// the image (`TaskbarPreview`).
+    pub values: Vec<(String, [i32; 4])>,
     pub seams: Vec<[i32; 4]>,
 }
 
@@ -297,7 +298,7 @@ fn taskbar_image(
     let buffer = image::RgbaImage::from_raw(drawn.width, drawn.height, drawn.pixels)?;
     Some(BarImage {
         image: Some(Arc::new(RenderImage::new(vec![image::Frame::new(buffer)]))),
-        readings: drawn.readings,
+        values: drawn.values,
         seams: drawn.seams,
         ..Default::default()
     })
@@ -310,14 +311,20 @@ fn quantized_fraction(value: Option<f64>) -> Option<u16> {
 /// Whether two gauge lists draw identically in `(layout, style)`.
 /// Sub-pixel `f64` drift in `fraction` (or in styles that never draw bars)
 /// must not schedule a full GPUI layout and paint pass every second.
-fn gauges_visually_equal(a: &[Gauge], b: &[Gauge], layout: DeskLayout, style: DeskStyle) -> bool {
+fn gauges_visually_equal(
+    a: &[Gauge],
+    b: &[Gauge],
+    by_hand: &[MonitorGroup],
+    layout: DeskLayout,
+    style: DeskStyle,
+) -> bool {
     if a.len() != b.len() {
         return false;
     }
     let draws_bars = !matches!((layout, style), (DeskLayout::Panel, DeskStyle::Curves));
     let group_starts = if draws_bars && (layout == DeskLayout::Strip || style == DeskStyle::Gauges)
     {
-        desk::groups(a)
+        grouped(a, by_hand)
     } else {
         Vec::new()
     };
@@ -400,6 +407,7 @@ fn drawn<'a>(
 ) -> Drawn<'a> {
     Drawn {
         gauges,
+        groups: grouped(gauges, &look.groups),
         curves,
         style: look.style,
         grouping: look.grouping,
@@ -428,7 +436,7 @@ impl Content {
             return self.blocks == other.blocks;
         }
         let (layout, style) = (settings.layout, settings.style);
-        gauges_visually_equal(&self.gauges, &other.gauges, layout, style)
+        gauges_visually_equal(&self.gauges, &other.gauges, &settings.groups, layout, style)
             && curves_visually_equal(&self.curves, &other.curves, layout, style)
     }
 }
@@ -873,8 +881,11 @@ impl BarImage {
 pub(in crate::frontend) struct DeskPicture {
     pub element: AnyElement,
     pub width: f32,
-    /// Where each device is drawn, once it is, by its first reading.
+    /// Where each group is drawn, once it is, by its first reading.
     pub spots: desk::Spots,
+    /// Where each value is, by what its name is kept under
+    /// (`desk_name_of`).
+    pub values: desk::Spots,
 }
 
 impl Desktop {
@@ -911,6 +922,16 @@ impl Desktop {
             std::time::Instant::now(),
         );
         shown
+    }
+
+    /// What the desktop monitor shows as `look` has it, of gauges that
+    /// `gauges` makes of its readings.
+    fn as_grouped(&self, look: &DesktopMonitor, mut gauges: Vec<Gauge>) -> Vec<Gauge> {
+        caption(&mut gauges, &look.groups);
+        if !look.style.blocks() {
+            turn(&mut gauges, &look.swapped);
+        }
+        gauges
     }
 
     /// The gauges of `readings` coloured at once: what a preview shows. A
@@ -991,7 +1012,7 @@ impl Desktop {
             }
             return;
         }
-        let gauges = self.monitor_gauges(&desktop.metrics);
+        let gauges = self.monitor_gauges(&desktop.readings());
         let content = self.desk_content(&desktop, gauges);
         match self.monitors.desk.clone() {
             Some(Open { window, view }) => {
@@ -1007,6 +1028,7 @@ impl Desktop {
     /// What the desktop monitor draws of `gauges` as `settings` say: with
     /// their recent values where it shows them.
     fn desk_content(&self, settings: &DesktopMonitor, gauges: Vec<Gauge>) -> Content {
+        let gauges = self.as_grouped(settings, gauges);
         let timeline = &self.charts.timeline;
         if settings.style.blocks() {
             return Content {
@@ -1127,7 +1149,7 @@ impl Desktop {
             self.monitors.recent = Recent::default();
             return;
         }
-        let mut shown = self.preview_gauges(&taskbar.metrics);
+        let mut shown = self.preview_gauges(&taskbar.readings());
         settle(
             &mut self.monitors.heat,
             &mut shown,
@@ -1143,11 +1165,7 @@ impl Desktop {
         );
         // Only the styles that draw curves need the readings' recent values.
         let timeline = curves.then_some(&self.charts.timeline);
-        let groups = with_swapped(
-            with_names(taskbar_groups(&shown, timeline), &shown, &taskbar.names),
-            &shown,
-            &taskbar.swapped,
-        );
+        let groups = taskbar_shown(&shown, timeline, taskbar);
         self.monitors.taskbar_rows = shown
             .iter()
             .map(|gauge| TaskbarRow::of(gauge, &taskbar.swapped))
@@ -1221,15 +1239,25 @@ impl Desktop {
     ) {
         let (readings, _) = self.monitor_readings(monitor);
         let metrics = positions.readings(self.snapshot.as_deref(), &order, readings.to_vec());
+        // Groups made by hand stay together, in the order of their first.
+        let settings = &self.held.settings;
+        let by_hand = match monitor {
+            Monitor::Desktop => &settings.desktop_monitor.groups,
+            Monitor::Taskbar => &settings.taskbar_monitor.groups,
+        };
+        let groups = (!by_hand.is_empty()).then(|| in_order(by_hand, &metrics));
+        let metrics = groups.is_none().then_some(metrics);
         let patch = match monitor {
             Monitor::Desktop => MonitorPatch::Desktop(crate::settings::DesktopMonitorPatch {
                 order: Some(order),
-                metrics: Some(metrics),
+                metrics,
+                groups,
                 ..Default::default()
             }),
             Monitor::Taskbar => MonitorPatch::Taskbar(crate::settings::TaskbarMonitorPatch {
                 order: Some(order),
-                metrics: Some(metrics),
+                metrics,
+                groups,
                 ..Default::default()
             }),
         };
@@ -1327,7 +1355,7 @@ impl Desktop {
             });
         } else if let Some(Open { view, .. }) = self.monitors.desk.clone() {
             let settings = &view.read(cx).settings;
-            let gauges = self.monitor_gauges(&settings.metrics);
+            let gauges = self.monitor_gauges(&settings.readings());
             let content = self.desk_content(settings, gauges);
             view.update(cx, |view, cx| view.set_content(content, cx));
         }
@@ -1462,15 +1490,7 @@ impl Desktop {
         let format = preview_format(&monitor.format);
         let mut shown = self.preview_gauges(readings);
         write_values(&mut shown, &format, &mut Recent::default(), None);
-        with_swapped(
-            with_names(
-                taskbar_groups(&shown, Some(&self.charts.timeline)),
-                &shown,
-                &monitor.names,
-            ),
-            &shown,
-            &monitor.swapped,
-        )
+        taskbar_shown(&shown, Some(&self.charts.timeline), monitor)
     }
 
     /// The taskbar monitor's look in each style for its panel, at `scale`,
@@ -1564,7 +1584,7 @@ impl Desktop {
         let look = crate::shell::TaskbarLook::from(monitor);
         let light = crate::shell::taskbar_light();
         let scale = window.scale_factor();
-        let groups = self.preview_groups(&monitor.metrics);
+        let groups = self.preview_groups(&monitor.readings());
         let drawn = super::charts::hash_of((
             format!("{groups:?}{look:?}"),
             &monitor.font,
@@ -1629,10 +1649,9 @@ impl Desktop {
     /// name of its own (`usual_names`); nothing once it no longer shows.
     pub(in crate::frontend) fn usual_name(&self, key: &str) -> String {
         let monitor = &self.held.settings.taskbar_monitor;
-        let metrics = &monitor.metrics;
-        match metrics.iter().position(|reading| reading.text() == key) {
-            Some(index) => usual_names(&self.preview_gauges(metrics), monitor.style, monitor.rows)
-                .swap_remove(index),
+        let readings = monitor.readings();
+        match readings.iter().position(|reading| reading.text() == key) {
+            Some(index) => usual_names(&self.preview_gauges(&readings), monitor).swap_remove(index),
             None => String::new(),
         }
     }
@@ -1735,10 +1754,12 @@ impl Desktop {
         window: &Window,
         cx: &App,
     ) -> DeskPicture {
-        let content = self.desk_content(look, self.preview_gauges(&look.metrics));
+        let content = self.desk_content(look, self.preview_gauges(&look.readings()));
         let p = self.nav.palette;
         let background = desk::background(look);
         let spots = desk::Spots::default();
+        let values = desk::Spots::default();
+        desk::note_values(Some(values.clone()));
         let strip = look.layout == DeskLayout::Strip;
         // As wide as the monitor's own window may get on its display
         // (`DeskMonitor::room`).
@@ -1781,6 +1802,7 @@ impl Desktop {
                 (width, desk::panel(&shown, width, &p, window, cx))
             }
         };
+        desk::note_values(None);
         let element = div()
             .relative()
             .w(px(width))
@@ -1807,13 +1829,14 @@ impl Desktop {
             element,
             width,
             spots,
+            values,
         }
     }
 
     /// The desktop monitor's blocks as `look` has them, for its editor to list
     /// them, name them and choose what each shows.
     pub(in crate::frontend) fn desk_blocks(&self, look: &DesktopMonitor) -> Vec<Block> {
-        blocks(&self.preview_gauges(&look.metrics), None, look)
+        blocks(&self.preview_gauges(&look.readings()), None, look)
     }
 
     /// What the tests read of the monitors (`inspectLayout.monitors`).
@@ -1835,7 +1858,7 @@ impl Desktop {
                 "columns": view.settings.columns,
                 "density": view.settings.density,
                 "gaps": view.settings.gaps,
-                "groups": desk::groups(&view.content.gauges).len(),
+                "groups": grouped(&view.content.gauges, &view.settings.groups).len(),
                 "spots": crate::shell::desk::spot_count(),
                 "curves": view.content.curves.iter().map(Vec::len).collect::<Vec<_>>(),
                 // The tiles' or the matrix's devices: their names, what
@@ -1845,6 +1868,7 @@ impl Desktop {
                     "title": block.title,
                     "graph": block.graph,
                     "wide": block.wide,
+                    "arrange": block.arrange,
                     "curve": block.curve.iter().map(Vec::len).collect::<Vec<_>>(),
                     "values": block.main.iter().chain(&block.rest)
                         .map(|value| format!("{} {}", value.mark, value.text).trim().to_owned())
@@ -1969,6 +1993,8 @@ mod tests {
             name: reading.to_uppercase(),
             device: String::new(),
             short: reading.to_uppercase(),
+            caption: reading.to_uppercase(),
+            turned: false,
             parts: vec![Part {
                 mark: String::new(),
                 text: text.into(),
@@ -2000,18 +2026,21 @@ mod tests {
         assert!(gauges_visually_equal(
             &a,
             &b,
+            &[],
             DeskLayout::Panel,
             DeskStyle::List
         ));
         assert!(gauges_visually_equal(
             &a,
             &b,
+            &[],
             DeskLayout::Panel,
             DeskStyle::Gauges
         ));
         assert!(gauges_visually_equal(
             &a,
             &b,
+            &[],
             DeskLayout::Strip,
             DeskStyle::List
         ));
@@ -2025,12 +2054,14 @@ mod tests {
         assert!(!gauges_visually_equal(
             &a,
             &c,
+            &[],
             DeskLayout::Panel,
             DeskStyle::List
         ));
         assert!(gauges_visually_equal(
             &a,
             &c,
+            &[],
             DeskLayout::Panel,
             DeskStyle::Curves
         ));

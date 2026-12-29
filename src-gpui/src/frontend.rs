@@ -682,7 +682,6 @@ impl Desktop {
                 core_grid_size: Rc::new(Cell::new((size(px(0.), px(0.)), px(0.)))),
                 core_columns: Cell::new(0),
                 core_caption: Cell::new(model::CoreCaption::Full),
-                readings_order: Default::default(),
                 history: Default::default(),
                 history_parked: pages::history::HistoryState::watch(),
                 history_glide_queued: false,
@@ -1006,6 +1005,7 @@ pub(crate) fn run(
         .with_assets(assets::Assets)
         .run(move |cx| {
             gpui_kit::init(cx);
+            tables::bind_keys(cx);
             // GPUI Base takes the layout direction from the system's preferred
             // language: on an Arabic or Hebrew system the components laid out
             // with logical sides (table rows, menus) would mirror while the rest

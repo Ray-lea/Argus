@@ -9,6 +9,7 @@ import { VersionNav } from "@/components/site/VersionNav";
 import { pageMetadata } from "@/lib/page";
 import { changelogLanguage, localized, origin, repo, site, text, type Language, type ReleaseNote } from "@/lib/site";
 import { languageInfo } from "@/lib/languages";
+import { releaseKinds, type ReleaseKind } from "@/lib/release-kinds";
 
 // A release's notice, intro and groups of entries; new features as cards.
 function ReleaseBody({ note, lang }: { note: ReleaseNote; lang: Language }) {
@@ -46,7 +47,7 @@ function ReleaseBody({ note, lang }: { note: ReleaseNote; lang: Language }) {
 const copy = {
   zh: {
     title: "Argus 更新日志",
-    description: "Argus 各版本的新功能、修复、性能改进与升级提示，取自项目的更新日志。",
+    description: "查看 Argus 各版本的新功能、设备适配、修复、性能改进与升级提示。",
     h1: "更新日志",
     download: "下载",
     rss: "订阅发布",
@@ -64,7 +65,7 @@ const copy = {
   },
   en: {
     title: "Argus changelog",
-    description: "New features, fixes, performance work and upgrade notes in each Argus release, from the project's changelog.",
+    description: "New features, device support, fixes, performance improvements and upgrade notes for each Argus release.",
     h1: "Changelog",
     download: "Download",
     rss: "Subscribe",
@@ -92,15 +93,14 @@ export function Changelog({ lang }: { lang: Language }) {
   const first = notes.at(-1);
   // The kinds of entries in any release, new features first, with their
   // titles and how many entries each has across all releases.
-  const kinds = new Map<string, { kind: string; title: string; count: number }>();
+  const kinds = new Map<ReleaseKind, { kind: ReleaseKind; title: string; count: number }>();
   for (const note of notes)
     for (const group of note.groups) {
       const known = kinds.get(group.kind) ?? { kind: group.kind, title: group.title, count: 0 };
       known.count += group.items.length;
       kinds.set(group.kind, known);
     }
-  const order = ["feature", "fix", "performance", "breaking", "upgrade", "known", "other"];
-  const options = [...kinds.values()].sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
+  const options = [...kinds.values()].sort((a, b) => releaseKinds.indexOf(a.kind) - releaseKinds.indexOf(b.kind));
   const total = options.reduce((sum, k) => sum + k.count, 0);
   const kindsOf = (note: ReleaseNote) => [...new Set(note.groups.map((g) => g.kind))].join(" ");
   return (

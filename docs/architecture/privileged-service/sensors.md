@@ -76,6 +76,8 @@ Family 6 的 Haswell-EP（3Fh）与 Broadwell-EP（4Fh）支持两个插槽。`c
 
 `intel_packages.rs` 逐个绑定到各插槽的首个逻辑处理器，分别读取温度目标 `0x1A2` 和封装热状态 `0x1B1`。每核工作线程读取 `0x19C`。读数范围参照 [LibreHardwareMonitor 的处理器分组](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/c511dc8cae1714c4f81bfb87f2997e5fd47acf51/LibreHardwareMonitorLib/Hardware/Cpu/CpuGroup.cs#L152)、[封装读取](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/c511dc8cae1714c4f81bfb87f2997e5fd47acf51/LibreHardwareMonitorLib/Hardware/Cpu/IntelCpu.cs#L624)与 [Linux coretemp](https://github.com/torvalds/linux/blob/db6b008457e987e362b61ad7770d1bccda300904/drivers/hwmon/coretemp.c#L498)。单插槽的 Ring、封装限制和主板探测路径在双路系统上跳过。
 
+[双路 E5-2696 v4 的实机反馈](https://github.com/Ray-lea/Argus/issues/953#issuecomment-8175512571)确认了两个插槽各自的 22 个物理核心。分别让单个插槽承担负载时，Argus 与 FanControl 记录的升温方向和插槽编号一致。
+
 `CpuInfo.coreSockets` 按物理核心编号记录所属插槽，`CpuSensors.socketCelsius` 按插槽编号记录温度。旧快照缺少这两个字段时按空列表处理。封装温度摘要取最高有效值。两个插槽分别读取 RAPL 单位和能量，独立维护差分基线，两路有效时才合计功耗。
 
 ## 宿主的轮询
@@ -86,7 +88,7 @@ Family 6 的 Haswell-EP（3Fh）与 Broadwell-EP（4Fh）支持两个插槽。`c
 
 ## SMU 与主板传感器
 
-SMU 按内嵌的 75 个精确版本布局解析，见 [CPU 布局目录](../../../crates/argus-service/vendor/cpu-layouts)。未知版本不套用相邻版本。字段经有限值与单位范围校验，总线繁忙时最多复用 3 秒内读数，APU 暂态拒绝更新时短暂等待后重试一次。
+SMU 按表的精确版本匹配 [CPU 布局目录](../../../crates/argus-service/vendor/cpu-layouts)中的条目。未知版本不套用相邻版本。字段经有限值与单位范围校验，总线繁忙时最多复用 3 秒内读数，APU 暂态拒绝更新时短暂等待后重试一次。
 
 周期读数只返回解析后的字段，完整表仅由[原始表采样](#原始表采样)返回。物理地址不进入 IPC。大型 Threadripper 表仅读取首个 4 KiB 页面。每核能量按物理核心计数，APERF／MPERF 按逻辑处理器采样后合并，SMT 共享功耗不重复相加。
 
@@ -94,11 +96,36 @@ Granite Ridge `0x00620205`（双 CCD 16 槽位）、`0x00620105`（单 CCD 8 槽
 
 含禁用核心的 CCD 通过现有 PawnIO 模块按 [ZenStates-Core 固定寄存器布局](https://github.com/irusanov/ZenStates-Core/blob/869b7e82572337e5a673e92230edc92bddf0e44b/Cpu.cs#L251) 读取禁用位图。服务逐 CCD 校验 CoreId 与槽位并跳过禁用槽位（零电压、100% CC6）；位图缺失或不一致时每核字段保留未知并重试，封装级读数照常显示。
 
+### Ryzen AI 9 HX 470
+
+[Ryzen AI 9 HX 470 的报告](https://github.com/Ray-lea/Argus/issues/1073)对应 Family 1Ah Model 24h 和表版本 `0x005D000C`。[OpenBlade](https://github.com/OpenBladeProject/openblade-core/blob/97c354cd011608706245dfd0966a97cbb6eb7769/src/OpenBlade.Protocol/CpuCurveNativeProfile.cs#L47-L59)列出的表长为 `0xD68`（3,432 字节）。常规采样经 [RyzenSMU 模块](https://github.com/namazso/PawnIO.Modules/blob/40a95f0c812b09f78e05b2d5aa4614cbcef67b0a/RyzenSMU.p#L735-L744)读取前 144 字节，覆盖 [SMUDebugTool](https://github.com/irusanov/SMUDebugTool/blob/63ffcf07f1ebc376e82aeb9b022691510c086d06/Utils/PowerLimitMap.cs#L142-L144)列出的六个单精度浮点数。
+
+| 指标 | 上限偏移 | 当前值偏移 | 单位 |
+| --- | --- | --- | --- |
+| PPT | `0x08` | `0x1C` | W |
+| TDC | `0x38` | `0x3C` | A |
+| EDC | `0x78` | `0x8C` | A |
+
+[前一版表的实测记录](https://github.com/dwdcth/mechrevo-xingyao14-linux-tweaks/blob/dd40f0f70a3074da05c37849c033e246f2f64df1/docs/notes/ryzen-smu-5d000b-pm-table.md#L16-L21)中，`0x1C` 处的值始终为 0。服务对本版的 PPT 当前值另作核对。读数须为正数，来自本轮采样，距核对时刻最多 250 ms。同期 MSR 封装能量的计量间隔须为 1 至 1,250 ms，涵盖默认的 1 秒轮询间隔及请求耗时。两者的功耗差在 0.5 W 或封装功耗的 5% 以内（取较大值）时，才显示 PPT 当前值和占比。
+
 ### Dragon Range
 
 `0x00540108` 与 `0x00540208` 限定在 Family 19h Model 61h，分别读取 1,724 和 2,256 字节。[7745HX 的六帧采样](https://github.com/Ray-lea/Argus/issues/1023)与 [7945HX 的原始表](https://github.com/irusanov/ZenTimings/issues/57#issuecomment-2507152441)中，SVI3 从 `0xBC` 开始，FCLK、UCLK、MCLK 位于 `0x11C`、`0x12C`、`0x13C`。两台电脑均配置 DDR5-5600，MCLK 为 2,800 MHz。
 
-[ZenStates-Core 的单 CCD 条目](https://github.com/irusanov/ZenStates-Core/blob/66af5ae4871a478e492cef1f65db83c0ce2c41f6/Hardware/PowerTable.cs#L323)在上述采样中的偏移提前了 4 字节，三个时钟均读作 0。VDDP 采用 `0x434`。功耗、电流和温度上限的字段另核对了 [RyzenAdj](https://github.com/FlyGoat/RyzenAdj/blob/44438e1ba2bd5882b7ce68b6d2cfae9599fcf2b8/lib/api.c#L1586)、[zensmu 的布局](https://github.com/brauliobo/zensmu/blob/fcd3de4d42fdd683957270088903a93608862113/crates/zensmu-core/src/ops/pm_table/layouts.rs#L239)及 [8940HX 实测](https://github.com/brauliobo/zensmu/issues/44)。每核数据沿用原有 MSR 读数。
+[ZenStates-Core 的单 CCD 条目](https://github.com/irusanov/ZenStates-Core/blob/66af5ae4871a478e492cef1f65db83c0ce2c41f6/Hardware/PowerTable.cs#L323)在上述采样中的偏移提前了 4 字节，三个时钟均读作 0。VDDP 采用 `0x434`。功耗、电流和温度上限的字段另核对了 [RyzenAdj](https://github.com/FlyGoat/RyzenAdj/blob/44438e1ba2bd5882b7ce68b6d2cfae9599fcf2b8/lib/api.c#L1586)、[zensmu 的布局](https://github.com/brauliobo/zensmu/blob/fcd3de4d42fdd683957270088903a93608862113/crates/zensmu-core/src/ops/pm_table/layouts.rs#L239)及 [8940HX 实测](https://github.com/brauliobo/zensmu/issues/44)。
+
+[8840HX 的首帧](https://github.com/Ray-lea/Argus/issues/1033#issuecomment-8175627510)出现重复数据。三路供电温度与处理器控制温度完全相同，SoC 和 Misc 电压相同，这两路的电流值又分别等于功耗值。服务在缓存前检查 `0x00540208` 的这组特征，全部吻合时舍弃该帧，沿用已有的短时缓存策略。
+
+[8940HX 的低负载与高负载采样](https://github.com/Ray-lea/Argus/issues/1033#issuecomment-8181605556)及 [7945HX](https://github.com/Ray-lea/Argus/issues/1086)、[8840HX](https://github.com/Ray-lea/Argus/issues/1033#issuecomment-8175627510)、[7745HX](https://github.com/Ray-lea/Argus/issues/1023) 的对照数据给出了每核数组的位置。下表的索引从 0 开始，每个单精度浮点数占 4 字节。
+
+| 表版本 | 槽位数 | 功耗 | 温度 | C0 | C1 | C6 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `0x00540108` | 8 | 298 | 314 | 338 | 346 | 354 |
+| `0x00540208` | 16 | 298 | 330 | 378 | 394 | 410 |
+
+8840HX 样本中，禁用的第 2、3、10、12 号槽位仍有温度值。服务先核对核心映射。启用槽位须有有效电压，禁用槽位的功耗和电压须为 0，C0、C1、C6 驻留率须分别为 0%、0%、100%。映射不符时跳过每核数组，保留封装和 MSR 读数。
+
+每核功耗优先采用 MSR 能量差分，缺失时才读表。三个驻留率均须在 0% 至 100% 之间，合计在 98% 至 102% 之间时一同显示。每核电压字段仅用于核对槽位，频率沿用原有计数器。
 
 ### 主板监测芯片
 
@@ -118,6 +145,8 @@ ITE 探测先直接读芯片 ID。固件已让芯片停在配置模式时，服�
 
 IT8638E 与 IT8728F 分别读 2 路和 5 路。IT8689E 与 IT8696E 按 [IT87XX](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/4d6996658ff1e3081b6eccf85f826fbf41e2acd1/LibreHardwareMonitorLib/Hardware/Motherboard/Lpc/IT87XX.cs#L179) 和 [it87 扩展驱动](https://github.com/frankcrawford/it87/blob/2668ce9cc3f63b970e2348628d037afc0e46e269/it87.c#L969)读取最多 6 路。服务临时选择第 0 组，按 `0Ch` 的启用位筛选第 4 至第 6 路，读完恢复原组。所有型号都保留固件设定的风扇模式。
 
+IT8613E 的转速输入从第 2 路开始。按 [Linux it87 的引脚选择规则](https://github.com/torvalds/linux/blob/ec4bfec84a86f7dc056c3d44d7bf27e394e2c2d7/drivers/hwmon/it87.c#L3167-L3198)读取逻辑设备 7 的 `27h`、`29h` 和 `2Ah`，排除另作他用的引脚。采样时按[输入启用位](https://github.com/torvalds/linux/blob/ec4bfec84a86f7dc056c3d44d7bf27e394e2c2d7/drivers/hwmon/it87.c#L3616-L3632)筛选第 2 至第 5 路，保留硬件通道编号。
+
 ### 通道编号与主板接线
 
 风扇按硬件通道编号输出。服务按位记录曾经转动的通道，保留停转后的零值。读取失败时该帧缺测，空缺通道不影响后续编号。
@@ -129,11 +158,12 @@ IT8638E 与 IT8728F 分别读 2 路和 5 路。IT8689E 与 IT8696E 按 [IT87XX](
 `SmuTableSample {}` 返回尚无布局的 SMU 表，供用户核对后附入[硬件适配报告](../../guide/hardware-support.md)。请求不带参数，只在用户打开报告或单击**重新采样**时发出，授权检查与其他传感器请求相同。
 
 - 仅在没有适用的布局、且表的大小已知时读取。大小来自 `amd-smu-candidates.json`，已有布局但处理器型号不匹配时取自 `amd-smu.json`。大小未知的版本只返回版本号。
-- 每次尝试读取 3 帧，间隔 500 ms，每帧最多为首个 4 KiB 页面。读取失败或全零的帧略过。同一时间只执行一次，两次之间至少间隔 10 秒。
+- 每次尝试读取 3 帧，间隔 500 ms，每帧最多为首个 4 KiB 页面。读取失败、总线繁忙或全零时记录原因，省略该帧。同一时间只执行一次，两次之间至少间隔 10 秒。
 - 以每帧读完的时刻为基准，复用常规读取线程的对照值。采集开始和结束都须在该时刻前后 250 ms 内。等待新值时释放总线锁，沿用读取线程原有的最短间隔。超时保留原始帧，对照值留空。温度沿用上次读数时略去对应的控制温度或整组 CCD 温度。
-- 只调用已有的刷新与读取入口，不增加写入操作，不返回物理地址。
+- 对照值保留核心和 CCD 编号。拓扑映射已核实且本帧每个核心的槽位都已知时，附加对应的 SMU 槽位。常规快照省略该数组。
+- 只调用已有的刷新与读取入口，不增加写入操作，不返回物理地址。反馈单项读数时复用客户端已有的数据。
 
-候选布局的试算在客户端进行，结果只写入报告，界面不显示。未知的 Super I/O 芯片只返回芯片 ID，不读取其他寄存器。
+客户端对 `0x00540208` 复用常规采样的供电字段重复检查，命中时保留原表并标注异常，跳过候选布局试算。其他帧的试算结果只写入报告。未知的 Super I/O 芯片只返回芯片 ID。已识别的 NCT6687 另用现有探测结果区分固件不匹配、未启用风扇输入和读取失败。
 
 ## 硬件探测的记录
 

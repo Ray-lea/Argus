@@ -447,7 +447,7 @@
   "Shares settings and history with the installer": "설치 버전과 설정 및 기록 데이터 공유",
   "Tells you about new versions; update it by hand": "새 버전 출시 알림 제공, 수동으로 파일 교체",
   "Argus changelog": "Argus 업데이트 기록",
-  "New features, fixes, performance work and upgrade notes in each Argus release, from the project's changelog.": "프로젝트 업데이트 기록에서 제공하는 Argus 버전별 새 기능, 수정 사항, 성능 개선 및 업데이트 안내.",
+  "New features, device support, fixes, performance improvements and upgrade notes for each Argus release.": "Argus 버전별 새 기능, 장치 지원, 수정 사항, 성능 개선 및 업데이트 안내를 확인하세요.",
   "Subscribe": "구독",
   "Versions": "버전",
   "Release page": "릴리스 페이지",

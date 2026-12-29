@@ -142,10 +142,12 @@ pub(super) struct Board {
     failed_at: Option<Instant>,
     /// The ID of a chip that answered and is not supported.
     unknown: Option<u16>,
+    failure: Option<argus_core::hardware::BoardProbeFailure>,
 }
 impl Board {
     pub fn sample(&mut self, frame: &mut CpuSensors) {
         frame.unknown_board_chip = self.unknown;
+        frame.board_probe_failure = self.failure;
         // Detection is recorded on disk (`guard`) before the bus is waited
         // for; without the record it is not tried in this process.
         if !self.attempted && !crate::sensors::guard::admit(Probe::SuperIo) {
@@ -161,11 +163,13 @@ impl Board {
                 return;
             }
             self.attempted = true;
-            self.chip = detect(&mut self.unknown);
+            self.chip = detect(&mut self.unknown, &mut self.failure);
             if self.chip.is_some() {
                 self.unknown = None;
+                self.failure = None;
             }
             frame.unknown_board_chip = self.unknown;
+            frame.board_probe_failure = self.failure;
         }
         if self
             .failed_at

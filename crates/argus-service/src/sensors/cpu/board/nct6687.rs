@@ -1,6 +1,7 @@
 //! MSI NCT6687D and NCT6687D-R. Linux hwmon/nct6683.c defines the EC
 //! customer IDs, fan input enables and big-endian RPM pairs (#866, #976).
 use super::{MonitorIo, Readings};
+use argus_core::hardware::BoardProbeFailure as Failure;
 
 const CUSTOMER: u16 = 0x602;
 const FAN_INPUT: u16 = 0x1c0;
@@ -29,19 +30,21 @@ fn word(io: &impl MonitorIo, reg: u16) -> Option<u16> {
     Some(u16::from_be_bytes([byte(io, reg)?, byte(io, reg + 1)?]))
 }
 
-pub(super) fn probe(io: &impl MonitorIo) -> Option<Profile> {
-    let customer = word(io, CUSTOMER)?;
+pub(super) fn probe(io: &impl MonitorIo) -> Result<Profile, Failure> {
+    let customer = word(io, CUSTOMER).ok_or(Failure::Read)?;
     if !matches!(customer, 0x0200 | 0x0201 | 0x0207 | MSI_DR) {
-        return None;
+        return Err(Failure::Firmware);
     }
     let mut enabled = 0;
     for index in 0..16 {
-        let config = byte(io, FAN_INPUT + index)?;
+        let config = byte(io, FAN_INPUT + index).ok_or(Failure::Read)?;
         if config != 0xff && config & 0x80 != 0 {
             enabled |= 1 << index;
         }
     }
-    (enabled != 0).then_some(Profile { customer, enabled })
+    (enabled != 0)
+        .then_some(Profile { customer, enabled })
+        .ok_or(Failure::NoInputs)
 }
 
 impl Profile {
@@ -79,6 +82,7 @@ mod tests {
         page: Cell<Option<u8>>,
         index: Cell<Option<u8>>,
         failed: Cell<Option<u16>>,
+        disabled: Cell<bool>,
     }
 
     impl MonitorIo for Ec {
@@ -102,8 +106,8 @@ mod tests {
             Some(match reg {
                 0x602 => id[0],
                 0x603 => id[1],
-                0x1c0 | 0x1c2 | 0x1cf => 0x81,
-                0x1c1..=0x1ce => 0x01,
+                0x1c0 | 0x1c2 | 0x1cf if !self.disabled.get() => 0x81,
+                0x1c0..=0x1cf => 0x01,
                 0x140 => 0x04,
                 0x141 => 0xb0,
                 0x144 | 0x145 => 0xff,
@@ -137,11 +141,14 @@ mod tests {
         let io = Ec::default();
         for id in [0, 0xffff, 0x0202] {
             io.customer.set(id);
-            assert!(probe(&io).is_none());
+            assert_eq!(probe(&io).err(), Some(Failure::Firmware));
         }
         io.customer.set(0x020d);
+        io.disabled.set(true);
+        assert_eq!(probe(&io).err(), Some(Failure::NoInputs));
+        io.disabled.set(false);
         io.failed.set(Some(0x1cf));
-        assert!(probe(&io).is_none());
+        assert_eq!(probe(&io).err(), Some(Failure::Read));
         io.failed.set(None);
         let chip = probe(&io).unwrap();
         io.failed.set(Some(0x141));

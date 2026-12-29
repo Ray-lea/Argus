@@ -111,8 +111,17 @@ pub(super) fn profile(drive: &Drive<'_>) -> Option<Profile> {
     if has(&[160]) || has(&[161]) {
         return None;
     }
+    // #1063: the 2 TB sample lacks A7. Sector units would imply less than
+    // 7 MiB written in 6015 hours. Keep F1/F2 raw pending an independent total.
+    if model == "ZHITAI SC001 XT 2000GB"
+        && firmware == "ZTA02001"
+        && !has(&[167])
+        && has(&[168, 169, 170, 173, 190, 206, 207, 208, 231, 233, 234])
+    {
+        return Some(Profile::standard(None));
+    }
     if has(&[167, 168, 169, 231]) {
-        // Both sources count these in sectors, whatever the firmware.
+        // The original SC001 layout reports sectors.
         if any(&["ZHITAI SC001 ACTIVE @ SSD", "ZHITAI SC001 XT @"], model) {
             return Some(Profile::standard(Some(512)));
         }
@@ -138,13 +147,18 @@ pub(super) fn profile(drive: &Drive<'_>) -> Option<Profile> {
             ..Profile::standard(Some(MIB_32))
         });
     }
+    // #1100: the SSO512G firmware reports host writes only.
+    let sso = drive.matches("PHISON SSO512GTLC9-SBC-4", "SBFM61.3", &[241]);
     if has(&[168, 170, 173, 192, 218, 231])
-        && (any(PHISON, model) || any(PHISON_BY_FIRMWARE, model) && phison_firmware(&firmware))
+        && (sso
+            || any(PHISON, model)
+            || any(PHISON_BY_FIRMWARE, model) && phison_firmware(&firmware))
     {
         // The sources disagree on the unit of the S9 releases.
         let unit = (!firmware.starts_with("S9")).then_some(GIB);
         return Some(Profile {
             life: raw_life,
+            read_ids: if sso { &[] } else { &[242] },
             ..Profile::standard(unit)
         });
     }
