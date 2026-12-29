@@ -130,6 +130,7 @@ NVMe 硬盘使用标准接口，不需要按型号适配。SATA 硬盘与 USB �
 | Intel／Solidigm | X25-M、320、330、335、510、520、525、530、535、545s、730；DC S3500 至 S4620 |
 | 金士顿 | A400、KC310、KC400、KC600、UV400、UV500、DC500、HyperX Savage |
 | 西部数据／闪迪 | WD Blue、Green、Red 的 SATA 型号，以及 SanDisk Ultra II、Ultra 3D、SSD PLUS 240 GB 的部分版本 |
+| 闪迪 CloudSpeed Gen II | SDLF1CRR-019T-1HA1，固件和 SMART 属性须相符 |
 | 希捷 | BarraCuda SSD、IronWolf 110、IronWolf 125 与 IronWolf Pro 125 |
 | 东芝／铠侠 | TR150、TR200、TL100、EXCERIA SATA；THNSNC、THNSNJ、THNSNK、KSG60 |
 | SK hynix | Gold S31、SC311、SC313、SC401 |
@@ -152,6 +153,7 @@ PM851a mSATA 还需提供寿命和累计读写属性。SanDisk SSD PLUS、ROMSIA
 部分型号缺少个别读数：
 
 - **SK hynix**：不提供累计读写。
+- **致态 SC001 XT 2 TB**：部分版本提供剩余寿命、温度和通电统计，累计读写可在 SMART 表中查看原始值。
 - **Lexar NS100**：不提供剩余寿命。
 - **固件以 `S9` 开头的群联主控型号**：不提供累计读写。
 

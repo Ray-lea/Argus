@@ -111,8 +111,17 @@ pub(super) fn profile(drive: &Drive<'_>) -> Option<Profile> {
     if has(&[160]) || has(&[161]) {
         return None;
     }
+    // #1063: the 2 TB sample lacks A7. Sector units would imply less than
+    // 7 MiB written in 6015 hours. Keep F1/F2 raw pending an independent total.
+    if model == "ZHITAI SC001 XT 2000GB"
+        && firmware == "ZTA02001"
+        && !has(&[167])
+        && has(&[168, 169, 170, 173, 190, 206, 207, 208, 231, 233, 234])
+    {
+        return Some(Profile::standard(None));
+    }
     if has(&[167, 168, 169, 231]) {
-        // Both sources count these in sectors, whatever the firmware.
+        // The original SC001 layout reports sectors.
         if any(&["ZHITAI SC001 ACTIVE @ SSD", "ZHITAI SC001 XT @"], model) {
             return Some(Profile::standard(Some(512)));
         }

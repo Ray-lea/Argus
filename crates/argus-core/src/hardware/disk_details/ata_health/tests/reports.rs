@@ -4,6 +4,85 @@ use crate::hardware::disk_details::{AtaAttribute, DiskDetails};
 use serde_json::json;
 
 #[test]
+fn cloudspeed_uses_decimal_gb_and_the_normalized_life_not_nand_writes() {
+    // #1064: verify the low 24-bit hours even with the sub-hour field set.
+    let mut disk = details(
+        "SDLF1CRR-019T-1HA1",
+        vec![
+            attribute(9, 47, 0x0adb_1200_b7f7),
+            attribute(13, 100, 3),
+            attribute(178, 100, 9473),
+            attribute(191, 100, 3401),
+            attribute(192, 100, 0),
+            attribute(194, 76, 0x290e0018),
+            attribute(233, 100, 780_800),
+            attribute(241, 100, 139_776),
+            attribute(242, 100, 72_640),
+            attribute(245, 95, 95),
+        ],
+    );
+    disk.identity.as_mut().unwrap().firmware_revision = Some("ZR08RPA1".into());
+    let h = decode(&disk).unwrap();
+    assert_eq!(h.remaining_life_percent, Some(95));
+    assert_eq!(h.temperature_celsius, Some(24.));
+    assert_eq!(h.host_written_bytes.unwrap().0, 139_776_000_000_000);
+    assert_eq!(h.host_read_bytes.unwrap().0, 72_640_000_000_000);
+    assert_eq!(h.power_on_hours.unwrap().0, 47095);
+    assert_eq!(h.unsafe_shutdowns.unwrap().0, 0);
+    assert_eq!(h.uncorrectable_errors.unwrap().0, 3);
+    assert!(h.power_cycles.is_none());
+    disk.smart_health
+        .as_mut()
+        .unwrap()
+        .attributes
+        .last_mut()
+        .unwrap()
+        .current = 101;
+    assert!(decode(&disk).unwrap().remaining_life_percent.is_none());
+    disk.identity.as_mut().unwrap().firmware_revision = Some("OTHER".into());
+    assert!(decode(&disk).is_none());
+    disk.identity.as_mut().unwrap().firmware_revision = Some("ZR08RPA1".into());
+    disk.smart_health.as_mut().unwrap().attributes.pop();
+    assert!(decode(&disk).is_none());
+}
+
+#[test]
+fn sc001_xt_2tb_preserves_unverified_host_counters_as_raw_attributes() {
+    let mut attributes = [168, 169, 170, 173, 206, 207, 208, 233, 234]
+        .map(|id| attribute(id, 100, 0))
+        .to_vec();
+    attributes.extend([
+        attribute(9, 100, 6015),
+        attribute(12, 100, 2081),
+        attribute(190, 10, 0x300002000a),
+        attribute(192, 100, 123),
+        attribute(231, 100, 0),
+        attribute(241, 100, 13602),
+        attribute(242, 100, 25491),
+        attribute(245, 100, 0xffff_ffff),
+    ]);
+    let mut disk = details("ZHITAI SC001 XT 2000GB", attributes);
+    disk.identity.as_mut().unwrap().firmware_revision = Some("ZTA02001".into());
+    let h = decode(&disk).unwrap();
+    assert_eq!(h.remaining_life_percent, Some(100));
+    assert_eq!(h.power_on_hours.unwrap().0, 6015);
+    assert_eq!(h.power_cycles.unwrap().0, 2081);
+    assert_eq!(h.unsafe_shutdowns.unwrap().0, 123);
+    assert_eq!(h.temperature_celsius, Some(10.));
+    assert!(h.host_read_bytes.is_none() && h.host_written_bytes.is_none());
+    assert!(!h.attributes.iter().any(|a| matches!(a.id, 241 | 242)));
+    disk.identity.as_mut().unwrap().firmware_revision = Some("OTHER".into());
+    assert!(decode(&disk).is_none());
+    disk.identity.as_mut().unwrap().firmware_revision = Some("ZTA02001".into());
+    disk.smart_health
+        .as_mut()
+        .unwrap()
+        .attributes
+        .retain(|a| a.id != 231);
+    assert!(decode(&disk).is_none());
+}
+
+#[test]
 fn pm851a_msata_matches_the_reported_life_and_sector_totals() {
     // #979: the raw B1 count is 45, while the normalized life is 96%.
     let mut disk = details(

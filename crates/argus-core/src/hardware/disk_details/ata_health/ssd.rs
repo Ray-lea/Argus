@@ -16,6 +16,8 @@ pub(super) struct Profile {
     pub life_ids: &'static [u8],
     pub life: fn(&AtaAttribute) -> Option<u8>,
     pub shutdown_ids: &'static [u8],
+    /// Low bytes of attribute 9. Some controllers pack sub-hour data above them.
+    pub hours_bytes: usize,
     pub error_id: u8,
     pub spare_id: Option<u8>,
     pub write_ids: &'static [u8],
@@ -30,6 +32,7 @@ impl Profile {
             life_ids: &[231],
             life: normalized,
             shutdown_ids: &[192],
+            hours_bytes: 4,
             error_id: 187,
             spare_id: None,
             write_ids: &[241],

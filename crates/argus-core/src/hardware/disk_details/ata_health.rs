@@ -116,7 +116,7 @@ pub(super) fn decode(details: &DiskDetails) -> Option<AtaHealth> {
         .filter(|value| *value <= 125)
         .map(|value| value as f32);
     result.power_on_hours = find(&[9], AtaMetric::PowerOnHours)
-        .and_then(|attribute| raw(attribute, 4))
+        .and_then(|attribute| raw(attribute, profile.hours_bytes))
         .map(DiskCounter);
     result.power_cycles = find(&[12], AtaMetric::PowerCycles)
         .and_then(|attribute| raw(attribute, 6))

@@ -159,7 +159,7 @@ USB 硬盘盒中的 NVMe 硬盘经 USB→PCIe 桥接芯片连接。Windows 的 U
 
 | 主控 | 剩余寿命 | 主机读写的单位 |
 | --- | --- | --- |
-| 联芸，致态 SC001 | 231 号的归一化值 | 512 字节 |
+| 联芸，提供 167 号属性的致态 SC001 | 231 号的归一化值 | 512 字节 |
 | 联芸 MAS0902、MAS1102 的多数型号 | 231 号的归一化值 | GiB |
 | 联芸，Lexar NS100 | 不提供 | 32 MiB |
 | 群联 S10、S11 | 231 号的原始值 | GiB |
@@ -169,17 +169,21 @@ smartmontools 与 CrystalDiskInfo 的单位不一致时，累计读写保持未�
 
 ### 型号与固件特例
 
-以下型号沿用既有的读写换算方法。表中写入和读取分别对应 241 和 242 号属性，245 号 NAND 写入量不计入主机写入量。
+表中主机写入和读取分别对应 241 和 242 号属性。245 号属性的含义由主控决定。慧荣主控用它记录 NAND 写入量，闪迪 CloudSpeed 用它记录剩余寿命。
 
 | 型号 | 匹配条件 | 寿命与读写依据 |
 | --- | --- | --- |
 | 三星 PM851a mSATA 1 TB | 177、241、242 号属性 | [报告 979](https://github.com/Ray-lea/Argus/issues/979) 的 177 号归一化值和 512 字节计数 |
 | SanDisk SSD PLUS 240 GB | 固件 `UF4304RL` 与 Marvell 属性组合 | [报告 1010](https://github.com/Ray-lea/Argus/issues/1010) 的 230 号原始值第 2 字节为已用百分比，计数单位为 GiB |
+| SanDisk CloudSpeed Gen II SDLF1CRR-019T-1HA1 | 固件 `ZR08RPA1` 与 CloudSpeed 属性组合 | [报告 1064](https://github.com/Ray-lea/Argus/issues/1064) 的 245 号归一化值，读写单位为十进制 GB |
+| 致态 SC001 XT 2 TB | 固件 `ZTA02001`、缺少 167 号属性且有 206–208 号擦除计数等 | [报告 1063](https://github.com/Ray-lea/Argus/issues/1063) 的 231 号归一化值，累计读写保留原始值 |
 | SSD 1TB | 固件 `HPS2227P` 与慧荣属性组合 | [报告 974](https://github.com/Ray-lea/Argus/issues/974) 的寿命、主机读写与 HWiNFO 对照 |
 | ROMSIA A400128G | 固件 `T0910A0` 与慧荣属性组合 | [报告 1007](https://github.com/Ray-lea/Argus/issues/1007) 的慧荣属性布局 |
 | SATA SSD | 固件 `U0409A0` 与慧荣属性组合 | [报告 1020](https://github.com/Ray-lea/Argus/issues/1020) 的慧荣属性布局 |
 
 慧荣贴牌硬盘沿用 CrystalDiskInfo 的[主控识别](https://github.com/hiyohiyo/CrystalDiskInfo/blob/99f885efb57bd98ccce8c2c24188f93c81383cec/AtaSmart.cpp#L5933)、[寿命取值](https://github.com/hiyohiyo/CrystalDiskInfo/blob/99f885efb57bd98ccce8c2c24188f93c81383cec/AtaSmart.cpp#L4879)和[写入换算](https://github.com/hiyohiyo/CrystalDiskInfo/blob/99f885efb57bd98ccce8c2c24188f93c81383cec/AtaSmart.cpp#L4598)。SanDisk 的计数单位见 [smartmontools 的 Marvell 条目](https://github.com/smartmontools/smartmontools/blob/6771be608a569b939ac1be09d794b16a1f8889e0/drivedb/drivedb.h#L2383)。
+
+CloudSpeed 的 [SMART 属性定义](https://github.com/smartmontools/smartmontools/blob/6771be608a569b939ac1be09d794b16a1f8889e0/drivedb/drivedb.h#L2477-L2505)将 13 号用于不可校正错误，191 和 192 号分别记录正常和异常关机。通电时间取 9 号原始值的低 24 位。按同型号硬盘的 [SMART 计数](https://github.com/linuxhw/EnterpriseDrive/blob/66faf203c101ca6b6bb96b5eb84610374b37e7ad/SSD/SanDisk/SDLF1/SDLF1CRR-019T-1HA1/21ACBC18CB6B#L77-L80)与 [ATA 设备统计](https://github.com/linuxhw/EnterpriseDrive/blob/66faf203c101ca6b6bb96b5eb84610374b37e7ad/SSD/SanDisk/SDLF1/SDLF1CRR-019T-1HA1/21ACBC18CB6B#L233-L238)核对，主机读写总量以 64 GB 为步长递增，原始值乘 10 亿即为字节数。
 
 ### 映射依据
 

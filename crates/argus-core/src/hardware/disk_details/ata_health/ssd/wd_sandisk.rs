@@ -1,8 +1,21 @@
-//! WD and SanDisk SATA drives using the E6 wear field.
+//! WD and SanDisk SATA drives, including the distinct CloudSpeed layout.
 use super::{Drive, GIB, Profile, raw};
 
 pub(super) fn profile(drive: &Drive<'_>) -> Option<Profile> {
     let model = drive.model;
+    // #1064: CloudSpeed Gen II reports decimal GB in steps of 64 GB.
+    // F5 is percent remaining. B2 has a different scale, E9 is NAND writes.
+    if model == "SDLF1CRR-019T-1HA1"
+        && drive.firmware.eq_ignore_ascii_case("ZR08RPA1")
+        && drive.has(&[13, 178, 191, 192, 233, 241, 242, 245])
+    {
+        return Some(Profile {
+            life_ids: &[245],
+            hours_bytes: 3,
+            error_id: 13,
+            ..Profile::standard(Some(1_000_000_000))
+        });
+    }
     // #1010: the CZ880 reports the ATA name of an SSD PLUS. Other SSD PLUS
     // revisions use different controllers. Match the drive behind the bridge.
     let plus = model == "SANDISK SSD PLUS 240GB"
