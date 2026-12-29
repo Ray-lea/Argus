@@ -42,6 +42,13 @@ fn sample_text(samples: &argus_view_logic::hardware_report::Samples) -> Option<&
     })
 }
 
+/// The number the Performance page gives the core of a per-core metric. The
+/// metric itself counts from zero, as the report does.
+fn core_number(metric: &str) -> Option<u32> {
+    let (core, _) = metric.strip_prefix("core")?.split_once('.')?;
+    core.parse::<u32>().ok()?.checked_add(1)
+}
+
 fn reading_name(r: &Reading) -> String {
     let mut name = label(&r.label_key);
     if let Some(disk) = r.disk_index {
@@ -64,12 +71,9 @@ fn reading_name(r: &Reading) -> String {
         .and_then(|s| s.split_once('.'))
     {
         name = format!("{} {index} · {name}", label("performance.cpu.sockets"));
-    } else if let Some((core, _)) = r
-        .metric
-        .strip_prefix("core")
-        .and_then(|s| s.split_once('.'))
-    {
-        name = format!("{} {core} · {name}", label("performance.cpu.columnCore"));
+    } else if let Some(number) = core_number(&r.metric) {
+        let core = tr!("performance.cpu.coreName", index = number);
+        name = format!("{core} · {name}");
     } else if let Some(address) = r.metric.strip_prefix("temperature.") {
         name = format!("{} {address}", r.source);
     } else if r.metric.contains('.') {
@@ -500,5 +504,18 @@ impl Desktop {
                         .child(copy_open),
                 ),
             )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::core_number;
+
+    #[test]
+    fn a_core_is_numbered_as_on_the_performance_page() {
+        assert_eq!(core_number("core0.temperature"), Some(1));
+        assert_eq!(core_number("core15.clock"), Some(16));
+        assert_eq!(core_number("coreVoltage"), None);
+        assert_eq!(core_number("ccd0.temperature"), None);
     }
 }
