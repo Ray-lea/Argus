@@ -1006,6 +1006,7 @@ pub(crate) fn run(
         .with_assets(assets::Assets)
         .run(move |cx| {
             gpui_kit::init(cx);
+            tables::bind_keys(cx);
             // GPUI Base takes the layout direction from the system's preferred
             // language: on an Arabic or Hebrew system the components laid out
             // with logical sides (table rows, menus) would mirror while the rest
