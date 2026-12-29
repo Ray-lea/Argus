@@ -28,9 +28,11 @@ use crate::diagnostics::{startup_native, startup_phase};
 #[cfg(any(windows, test))]
 mod memory;
 #[cfg(windows)]
+mod sampling;
+#[cfg(windows)]
 mod timing;
 #[cfg(windows)]
-use timing::Counter;
+use sampling::Sampling;
 
 // From dxcore_interface.h. windows 0.62.2 omits the hardware-type attributes.
 #[cfg(windows)]
@@ -41,8 +43,6 @@ const DXCORE_HARDWARE_TYPE_ATTRIBUTE_NPU: GUID =
     GUID::from_u128(0xd46140c4_add7_451b_9e56_06fe8c3b58ed);
 #[cfg(windows)]
 const MAX_ADAPTERS: u32 = 64;
-#[cfg(windows)]
-const MAX_NODES: u32 = 64;
 
 #[cfg(windows)]
 type CreateAdapterFactory = unsafe extern "system" fn(*const GUID, *mut *mut c_void) -> HRESULT;
@@ -83,10 +83,7 @@ struct Adapter {
     id: String,
     name: String,
     info: Arc<NpuInfo>,
-    segments: u32,
-    memory_query: Retry,
-    prev_running: Vec<Counter>,
-    nodes_query: Retry,
+    sampling: Sampling,
 }
 
 #[cfg(windows)]
@@ -145,7 +142,10 @@ impl NpuTracker {
             return None;
         }
         Some(Self {
-            adapters: list.as_ref().map(enumerate_list).unwrap_or_default(),
+            adapters: list
+                .as_ref()
+                .map(|list| enumerate_list(list, &mut []))
+                .unwrap_or_default(),
             changed: false,
             dxcore: Some(DxCore {
                 list,
@@ -189,20 +189,12 @@ impl NpuTracker {
             .list_retry
             .query(now, || npu_list(&dxcore.factory).ok());
         let Some(list) = &dxcore.list else { return };
-        let mut found = enumerate_list(list);
+        let found = enumerate_list(list, &mut self.adapters);
         self.changed |= self
             .adapters
             .iter()
             .map(|a| luid_key(a.luid))
             .ne(found.iter().map(|a| luid_key(a.luid)));
-        // Keep timing baselines, but refresh capacity and PnP data even for a known LUID.
-        for adapter in &mut found {
-            if let Some(old) = self.adapters.iter_mut().find(|a| a.luid == adapter.luid)
-                && old.prev_running.len() == adapter.prev_running.len()
-            {
-                adapter.prev_running = std::mem::take(&mut old.prev_running);
-            }
-        }
         self.adapters = found;
         log::info!(target: "argus_diagnostics", "npu adapters enumerated again; listed={}", self.adapters.len());
     }
@@ -241,7 +233,10 @@ mod ops {
         })
     }
 
-    pub(super) fn enumerate_list(list: &IDXCoreAdapterList) -> Vec<Adapter> {
+    pub(super) fn enumerate_list(
+        list: &IDXCoreAdapterList,
+        previous: &mut [Adapter],
+    ) -> Vec<Adapter> {
         let mut seen = HashSet::new();
         let mut adapters: Vec<_> = (0..unsafe { list.GetAdapterCount() }.min(MAX_ADAPTERS))
             .filter_map(|i| {
@@ -256,7 +251,16 @@ mod ops {
         if !adapters.is_empty() {
             let mut drivers = startup_phase("npu.metadata.pnp", compute_drivers);
             for adapter in &mut adapters {
-                if let Some(driver) = drivers.remove(&luid_key(adapter.luid)) {
+                let luid = adapter.luid;
+                let key = luid_key(luid);
+                if let Some(old) = previous.iter_mut().find(|a| a.luid == luid) {
+                    adapter.sampling = std::mem::take(&mut old.sampling);
+                }
+                let (nodes, segments) = adapter.sampling.refresh(Instant::now(), || {
+                    adapter_statistics("npu.adapter-statistics", luid)
+                });
+                log::info!(target: "argus_startup", "phase=npu.describe; instance={key}; nodes={nodes}; segments={segments}");
+                if let Some(driver) = drivers.remove(&key) {
                     let info = Arc::make_mut(&mut adapter.info);
                     info.driver_version = driver.version;
                     info.driver_date = driver.date;
@@ -292,7 +296,7 @@ mod ops {
                     property::<u64>(&dxcore, DedicatedSystemMemory),
                 )
             };
-            let mut adapter = Self {
+            Some(Self {
                 dxcore,
                 luid,
                 id: key.to_string(),
@@ -302,47 +306,23 @@ mod ops {
                     memory_total: memory::capacity(shared_total, local, reserved),
                     ..Default::default()
                 }),
-                segments: 0,
-                memory_query: Retry::default(),
-                prev_running: Vec::new(),
-                nodes_query: Retry::default(),
-            };
-            adapter.read_topology(Instant::now());
-            log::info!(target: "argus_startup", "phase=npu.describe; instance={key}; nodes={}; segments={}", adapter.prev_running.len(), adapter.segments);
-            Some(adapter)
-        }
-
-        fn read_topology(&mut self, now: Instant) {
-            self.nodes_query.query(now, || {
-                let (nodes, segments) = adapter_statistics("npu.adapter-statistics", self.luid)?;
-                self.segments = segments;
-                self.prev_running
-                    .resize_with(nodes.min(MAX_NODES) as usize, Counter::default);
-                (nodes > 0 && segments > 0).then_some(())
-            });
+                sampling: Sampling::default(),
+            })
         }
 
         pub(super) fn sample(&mut self, now: Instant) -> NpuStats {
-            if self.prev_running.is_empty() || self.segments == 0 {
-                self.read_topology(now);
-            }
-            let mut any_ok = false;
-            let util = self
-                .prev_running
-                .iter_mut()
-                .enumerate()
-                .filter_map(|(node, prev)| {
-                    let running = node_running_time("npu.node-statistics", self.luid, node as u32);
-                    any_ok |= running.is_some();
-                    prev.sample(running, Instant::now())
-                })
-                .reduce(f32::max);
-            if !any_ok {
-                self.prev_running.clear();
-            }
-            let resident = self
-                .memory_query
-                .query(now, || memory::resident(self.luid, self.segments).ok());
+            let luid = self.luid;
+            let (util, resident) = self.sampling.sample(
+                now,
+                || adapter_statistics("npu.adapter-statistics", luid),
+                |node| {
+                    (
+                        node_running_time("npu.node-statistics", luid, node),
+                        Instant::now(),
+                    )
+                },
+                |segments| memory::resident(luid, segments),
+            );
             NpuStats {
                 id: self.id.clone(),
                 name: self.name.clone(),
