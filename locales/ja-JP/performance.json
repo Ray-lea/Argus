@@ -574,14 +574,23 @@
     "receiveLinkSpeed": "受信リンク速度",
     "sendLinkSpeed": "送信リンク速度",
     "ipv4": "IPv4アドレス",
+    "subnetMask": "サブネットマスク",
     "ipv6": "IPv6アドレス",
+    "gateway": "デフォルトゲートウェイ",
+    "dns": "DNSサーバー",
     "mac": "物理アドレス",
     "copyIpv4": "IPv4アドレスをコピー",
+    "copySubnetMask": "サブネットマスクをコピー",
     "copyIpv6": "IPv6アドレスをコピー",
+    "copyGateway": "デフォルトゲートウェイをコピー",
+    "copyDns": "DNSサーバーのアドレスをコピー",
     "copyMac": "物理アドレスをコピー",
     "copied": {
       "ipv4": "IPv4アドレス",
+      "subnetMask": "サブネットマスク",
       "ipv6": "IPv6アドレス",
+      "gateway": "デフォルトゲートウェイ",
+      "dns": "DNSサーバーのアドレス",
       "mac": "物理アドレス"
     }
   },

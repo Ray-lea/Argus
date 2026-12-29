@@ -564,14 +564,23 @@
     "receiveLinkSpeed": "接收連結速度",
     "sendLinkSpeed": "傳送連結速度",
     "ipv4": "IPv4 位址",
+    "subnetMask": "子網路遮罩",
     "ipv6": "IPv6 位址",
+    "gateway": "預設閘道",
+    "dns": "DNS 伺服器",
     "mac": "實體位址",
     "copyIpv4": "複製 IPv4 位址",
+    "copySubnetMask": "複製子網路遮罩",
     "copyIpv6": "複製 IPv6 位址",
+    "copyGateway": "複製預設閘道",
+    "copyDns": "複製 DNS 伺服器位址",
     "copyMac": "複製實體位址",
     "copied": {
       "ipv4": " IPv4 位址",
+      "subnetMask": "子網路遮罩",
       "ipv6": " IPv6 位址",
+      "gateway": "預設閘道",
+      "dns": " DNS 伺服器位址",
       "mac": "實體位址"
     }
   },

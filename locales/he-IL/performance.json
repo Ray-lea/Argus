@@ -580,14 +580,23 @@
     "receiveLinkSpeed": "מהירות קישור (קבלה)",
     "sendLinkSpeed": "מהירות קישור (שליחה)",
     "ipv4": "כתובת IPv4",
+    "subnetMask": "מסיכת רשת משנה",
     "ipv6": "כתובת IPv6",
+    "gateway": "שער ברירת מחדל",
+    "dns": "שרתי DNS",
     "mac": "כתובת פיזית",
     "copyIpv4": "העתק כתובת IPv4",
+    "copySubnetMask": "העתק מסיכת רשת משנה",
     "copyIpv6": "העתק כתובת IPv6",
+    "copyGateway": "העתק שער ברירת מחדל",
+    "copyDns": "העתק כתובת שרת DNS",
     "copyMac": "העתק כתובת פיזית",
     "copied": {
       "ipv4": "כתובת IPv4",
+      "subnetMask": "מסיכת רשת משנה",
       "ipv6": "כתובת IPv6",
+      "gateway": "שער ברירת מחדל",
+      "dns": "כתובת שרת DNS",
       "mac": "כתובת פיזית"
     }
   },

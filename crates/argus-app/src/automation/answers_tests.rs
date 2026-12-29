@@ -93,8 +93,10 @@ fn machine() -> Fake {
     let mut nic = NicInfo::default();
     nic.name = "Ethernet".into();
     nic.mac = Some("02-00-5E-10-00-01".into());
-    nic.ipv4 = vec!["192.0.2.10".into()];
-    nic.ipv6 = vec!["2001:db8::10".into()];
+    nic.addresses.ipv4 = vec!["192.0.2.10".into()];
+    nic.addresses.ipv6 = vec!["2001:db8::10".into()];
+    nic.addresses.gateways = vec!["192.0.2.1".into()];
+    nic.addresses.dns = vec!["192.0.2.53".into()];
     snapshot.hardware.nics = vec![NicStats {
         info: Arc::new(nic),
         rx: 2048,
@@ -257,6 +259,9 @@ fn no_answer_names_the_account_its_folders_addresses_or_command_lines() {
                     "mac",
                     "ipv4",
                     "ipv6",
+                    "subnetmasks",
+                    "gateways",
+                    "dns",
                     "addresses",
                     "connections",
                     "serial",
