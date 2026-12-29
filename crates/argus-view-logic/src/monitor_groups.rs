@@ -377,25 +377,29 @@ impl Arranged {
         if held.len() == readings.len() {
             return self.step_group(group, later);
         }
-        let to = if later {
-            held.end
-        } else {
-            held.start.wrapping_sub(1)
-        };
-        if let Some(neighbour) = readings.get(to) {
-            // A pair beside it is passed at once.
-            let neighbour = if reading.rate.is_none() || neighbour.whole() != reading.whole() {
-                neighbour.whole()
+        // What it passes, the nearest first.
+        let beside = |nth: usize| {
+            let at = if later {
+                held.end.checked_add(nth)
             } else {
-                neighbour.clone()
+                held.start.checked_sub(nth + 1)
             };
-            let Some((_, passed)) = self.held(&neighbour) else {
-                return;
-            };
+            at.and_then(|at| readings.get(at))
+        };
+        if let Some(neighbour) = beside(0) {
+            // A pair beside it is passed at once; one rate of a pair passes
+            // the other, and one whose other is elsewhere is passed alone.
+            let pair = neighbour.rate.is_some() && neighbour.whole() != reading.whole();
+            let both = pair
+                && beside(1)
+                    .is_some_and(|next| next.rate.is_some() && next.whole() == neighbour.whole());
+            let passed = 1 + usize::from(both);
             let readings = &mut self.groups[group].readings;
-            let (from, to) = (held.start.min(passed.start), held.end.max(passed.end));
-            let first = if later { held.len() } else { passed.len() };
-            readings[from..to].rotate_left(first);
+            if later {
+                readings[held.start..held.end + passed].rotate_left(held.len());
+            } else {
+                readings[held.start - passed..held.end].rotate_left(passed);
+            }
             return;
         }
         let other = if later {
@@ -734,6 +738,57 @@ mod tests {
             ),
         ] {
             assert_eq!(steps(&start, reading, later), expected, "{reading} {later}");
+        }
+    }
+
+    /// The rates of a pair may be in two groups, or apart in one: what stands
+    /// beside one of them passes that one alone.
+    #[test]
+    fn a_step_passes_one_rate_of_a_pair_that_is_apart() {
+        let shown = |start: &[&str], reading: &str, later: bool| {
+            let mut moved = arranged(start);
+            moved.step(&read(reading), later);
+            texts(&moved).join("|")
+        };
+        let two = ["cpu cpuTemperature in:disk", "diskActive out:disk"];
+        for (start, reading, later, expected) in [
+            (
+                two.as_slice(),
+                "diskActive",
+                true,
+                "cpu cpuTemperature in:disk|out:disk diskActive",
+            ),
+            (
+                &two,
+                "cpuTemperature",
+                true,
+                "cpu in:disk cpuTemperature|diskActive out:disk",
+            ),
+            (
+                &["in:network", "memory out:network cpu"],
+                "cpu",
+                false,
+                "in:network|memory cpu out:network",
+            ),
+            (
+                &["in:disk cpu out:disk memory"],
+                "cpu",
+                true,
+                "in:disk out:disk cpu memory",
+            ),
+            (
+                &["in:disk cpu out:disk memory"],
+                "memory",
+                false,
+                "in:disk cpu memory out:disk",
+            ),
+        ] {
+            assert_eq!(shown(start, reading, later), expected, "{reading} {later}");
+        }
+        for reading in ["cpu", "cpuTemperature", "diskActive", "in:disk", "out:disk"] {
+            for later in [false, true] {
+                arranged(&two).steps(&read(reading), later);
+            }
         }
     }
 

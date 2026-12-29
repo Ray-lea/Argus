@@ -168,6 +168,11 @@ impl Desktop {
 
     /// Takes the last change to the monitor edited back, or makes it again.
     pub(super) fn step_monitor(&mut self, back: bool, window: &mut Window, cx: &mut Context<Self>) {
+        // Letting go of what is dragged puts the monitor as it was laid out
+        // when that was taken, over whatever a step made of it.
+        if self.dragged().is_some() {
+            return;
+        }
         // A change made since the last frame is a step of its own.
         self.note_monitors();
         let monitor = self.editor.subject;

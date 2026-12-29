@@ -537,6 +537,11 @@ pub struct TaskbarMonitorPatch {
     /// else, in the same way.
     pub plate: Option<BarPlate>,
     pub plates: Option<BTreeMap<String, Option<BarPlate>>>,
+    /// Those with a graph, and with a plate, of their own go back to the
+    /// rest's: a `graph` or `plate` did that before a `style` took its place
+    /// (`merge`).
+    pub graphs_back: bool,
+    pub plates_back: bool,
     /// As `DesktopMonitorPatch`'s.
     pub tones: Option<BTreeMap<String, Option<String>>>,
     pub unitless: Option<BTreeMap<String, bool>>,
@@ -687,16 +692,18 @@ impl TaskbarMonitorPatch {
         if newer.style.is_some() {
             self.style = newer.style;
             // In place of what was drawn over the one before.
-            self.graph = None;
-            self.plate = None;
+            self.graphs_back |= self.graph.take().is_some();
+            self.plates_back |= self.plate.take().is_some();
         }
-        if newer.graph.is_some() {
-            self.graph = newer.graph;
+        if newer.graph.is_some() || newer.graphs_back {
+            self.graph = newer.graph.or(self.graph);
+            self.graphs_back |= newer.graphs_back;
             self.graphs = None;
         }
         more(&mut self.graphs, newer.graphs);
-        if newer.plate.is_some() {
-            self.plate = newer.plate;
+        if newer.plate.is_some() || newer.plates_back {
+            self.plate = newer.plate.or(self.plate);
+            self.plates_back |= newer.plates_back;
             self.plates = None;
         }
         more(&mut self.plates, newer.plates);
@@ -799,6 +806,12 @@ impl TaskbarMonitorPatch {
         if let Some(style) = self.style {
             monitor.style = style;
             (monitor.graph, monitor.plate) = (None, None);
+        }
+        if self.graphs_back {
+            monitor.graphs.clear();
+        }
+        if self.plates_back {
+            monitor.plates.clear();
         }
         if let Some(graph) = self.graph {
             monitor.graph = Some(graph);
@@ -985,6 +998,52 @@ mod tests {
             }
             assert_eq!(changed(together, &start), apart);
             assert_eq!(apart.metrics, read(&["cpu", "network"]));
+        }
+    }
+
+    /// A graph or a plate for all takes those of single readings and groups
+    /// away, also where a style chosen right after it takes its place.
+    #[test]
+    fn a_style_after_a_graph_for_all_brings_none_of_the_single_ones_back() {
+        let start = TaskbarMonitor {
+            graphs: [("cpu".to_owned(), BarGraph::Curve)].into(),
+            plates: [("cpu".to_owned(), BarPlate::Card)].into(),
+            ..Default::default()
+        };
+        let for_all = TaskbarMonitorPatch {
+            graph: Some(BarGraph::Bar),
+            plate: Some(BarPlate::Capsule),
+            ..Default::default()
+        };
+        let styled = TaskbarMonitorPatch {
+            style: Some(TaskbarStyle::Labels),
+            ..Default::default()
+        };
+        let single = TaskbarMonitorPatch {
+            graphs: Some([("gpu".to_owned(), Some(BarGraph::Curve))].into()),
+            ..Default::default()
+        };
+        for steps in [
+            vec![for_all.clone(), styled.clone()],
+            vec![for_all.clone(), styled.clone(), single.clone()],
+            vec![styled.clone(), for_all.clone()],
+            vec![single, styled],
+        ] {
+            let mut apart = start.clone();
+            let mut together = TaskbarMonitorPatch::default();
+            for step in steps {
+                step.clone().apply(&mut apart);
+                together.merge(step);
+            }
+            let mut merged = start.clone();
+            together.clone().apply(&mut merged);
+            assert_eq!(merged, apart);
+            // Also where the changes waiting are merged once more.
+            let mut again = TaskbarMonitorPatch::default();
+            again.merge(together);
+            let mut merged = start.clone();
+            again.apply(&mut merged);
+            assert_eq!(merged, apart);
         }
     }
 

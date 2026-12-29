@@ -146,7 +146,9 @@ fn is_of(reading: &Reading, of: &Reading) -> bool {
 fn found<'a>(what: &Subject, laid: &'a [Laid], shelves: &[Shelf]) -> Vec<&'a Unit> {
     let mut units = Vec::new();
     for group in laid {
-        let whole = matches!(what, Subject::Group(id) if shelves[group.index].id == *id);
+        // The monitor may have fewer groups than when they were laid out.
+        let shelf = shelves.get(group.index);
+        let whole = matches!(what, Subject::Group(id) if shelf.is_some_and(|of| of.id == *id));
         units.extend(group.units.iter().filter(|unit| match what {
             Subject::Group(_) => whole,
             Subject::Reading(of) => is_of(&unit.reading, of),
@@ -190,7 +192,8 @@ impl Desktop {
                 this.open_card(about, anchor.to_string(), keyboard, window, cx);
             }))
             .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
-                if event.keystroke.modifiers.modified() {
+                // What is dragged goes where it is let go, or back with Esc.
+                if event.keystroke.modifiers.modified() || this.dragged().is_some() {
                     return;
                 }
                 match logical_key(&event.keystroke.key) {
@@ -520,7 +523,8 @@ impl Desktop {
                     Place::Into { group, .. } => {
                         let here = arranged.find(reading).map(|(group, _)| group);
                         if here != Some(group) {
-                            into = Some(self.titled(monitor, &shelves[group]));
+                            let shelf = shelves.get(group);
+                            into = shelf.map(|shelf| self.titled(monitor, shelf));
                         }
                     }
                 }

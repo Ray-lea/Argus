@@ -48,6 +48,14 @@
     {"control":{"in":"editor","clickAnchor":"editor-card-split","pointerOutside":true},"wait":600,"inspect":"layout","label":"rates-parted","expect":{"editor.groups.4.readings":["in:network"],"editor.groups.5.readings":["out:network"],"editor.groups.length":6}},
     {"captureWindow":{"name":"desk-rates-dark","class":"Zed::Window","title":"编辑桌面监控"}},
     {"control":{"in":"editor","keys":["escape"]},"wait":300},
+    {"note":"While something is dragged, no key changes the groups under it: it goes where it is let go, or back with Esc."},
+    {"control":{"in":"editor","pointer":{"at":"stage-cpu","event":"down"}},"wait":100},
+    {"control":{"in":"editor","pointer":{"event":"move","dx":8,"dy":0}},"wait":100},
+    {"control":{"in":"editor","keys":["ctrl-z"]},"wait":300},
+    {"control":{"in":"editor","pointer":{"event":"move","dx":170,"dy":0}},"wait":300,"inspect":"layout","label":"undo-in-drag","expect":{"editor.groups.length":6,"editor.steps":[true,false]},"expectNot":{"editor.drag":null}},
+    {"control":{"in":"editor","keys":["escape"]},"wait":300},
+    {"control":{"in":"editor","pointer":{"event":"up","dx":170,"dy":0}},"wait":300},
+    {"control":{"in":"editor","pointerOutside":true},"wait":400,"inspect":"layout","label":"drag-put-back","expect":{"editor.drag":null,"editor.groups.length":6},"expectSame":{"editor.groups":"rates-parted"}},
     {"note":"＋ adds a reading, to the group of its device."},
     {"control":{"in":"editor","clickAnchor":"editor-plus","pointerOutside":true},"wait":600,"inspect":"layout","label":"plus","expect":{"editor.card":"add"}},
     {"captureWindow":{"name":"desk-plus-dark","class":"Zed::Window","title":"编辑桌面监控"}},
@@ -137,6 +145,11 @@
     {"captureWindow":{"name":"strip-light","class":"Zed::Window","title":"编辑桌面监控"}},
     {"control":{"desktopMonitor":{"layout":"panel"}},"wait":900},
     {"captureWindow":{"name":"tiles-light","class":"Zed::Window","title":"编辑桌面监控"}},
+    {"note":"The rates of a pair in two groups: what stands beside one of them opens its card, and passes that one alone."},
+    {"control":{"desktopMonitor":{"groups":[{"id":"cpu","readings":["cpu","cpuTemperature","in:network"]},{"id":"memory","readings":["memory","out:network"]}]}},"wait":900,"inspect":"layout","label":"rates-apart","expect":{"editor.groups.0.readings":["cpu","cpuTemperature","in:network"],"editor.groups.1.readings":["memory","out:network"],"editor.groups.length":2}},
+    {"control":{"in":"editor","clickAnchor":"stage-memory","pointerOutside":true},"wait":600,"inspect":"layout","label":"beside-a-rate","expect":{"editor.card":"memory"}},
+    {"captureWindow":{"name":"rates-apart-light","class":"Zed::Window","title":"编辑桌面监控"}},
+    {"control":{"in":"editor","clickAnchor":"editor-card-later","pointerOutside":true},"wait":600,"inspect":"layout","label":"past-a-rate","expect":{"editor.groups.0.readings":["cpu","cpuTemperature","in:network"],"editor.groups.1.readings":["out:network","memory"],"editor.groups.length":2}},
     {"control":{"taskbarMonitor":{"enabled":false},"desktopMonitor":{"enabled":false}},"wait":900}
   ]
 }
