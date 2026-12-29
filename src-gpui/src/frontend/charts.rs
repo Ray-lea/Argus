@@ -1,5 +1,6 @@
 //! Time-series adapter for GPUI's native plot primitives. Unknown samples remain gaps.
 use super::*;
+mod composition;
 mod geometry;
 mod hatch;
 mod raster;
@@ -154,6 +155,8 @@ pub(in crate::frontend) struct Look {
     pub legend: Vec<(String, bool)>,
     /// A legend entry drawn part way in or out, by index, with its opacity.
     pub legend_fade: Option<(usize, f32)>,
+    /// Animate the secondary curve independently of the base curve.
+    pub layer_opacity: Option<Rc<Cell<f32>>>,
     /// What the chart layer draws over the curve.
     pub overlay: Option<Rc<Overlay>>,
 }
@@ -162,6 +165,9 @@ pub(in crate::frontend) struct Look {
 /// curve passes under is drawn here, after it. Painted when the layer draws
 /// in full; the frames that only move curves keep it as painted.
 pub(in crate::frontend) struct Overlay {
+    /// Follow the enclosing card through a partial reveal, even when its
+    /// layout and chart placement are replayed from the previous frame.
+    pub opacity: Rc<Cell<f32>>,
     /// Where the plot's edges sit inside the box.
     pub inset: Edges<Pixels>,
     /// Fractions of the plot where ink starts to appear and reaches full opacity.
@@ -524,7 +530,7 @@ fn content(series: &[Series]) -> u64 {
     count.hash(&mut hasher);
     hasher.finish()
 }
-/// How long a chart takes to ease to a new top.
+/// How long a chart takes to ease to a new range or composition.
 const RESCALE: Duration = Duration::from_millis(420);
 #[derive(Clone, Copy, Default)]
 pub(in crate::frontend) struct Rescale {
@@ -591,6 +597,7 @@ pub(super) struct Placement {
     /// Captions the chart layer draws inside the frame.
     captions: Option<Rc<FrameCaptions>>,
     overlay: Option<Rc<Overlay>>,
+    fade: Option<Rc<LayerFade>>,
     /// The live transforms the page draws the chart and its surroundings
     /// inside, outermost first (`shift::live`): the chart layer draws the
     /// curve inside the same ones, so that it moves, scales and fades with
@@ -600,7 +607,51 @@ pub(super) struct Placement {
 impl Placement {
     /// Whether the chart layer draws this chart other than at its laid-out place.
     fn transformed(&self) -> bool {
-        self.slide.is_some() || !self.lives.is_empty()
+        self.slide.is_some() || !self.lives.is_empty() || self.fade.is_some()
+    }
+}
+
+/// Two temporary curve textures share a plot's clock, scale and clip. Their
+/// distinct plot IDs keep the combined texture out of both raster caches.
+/// The next page render after the fade returns to the single ordinary plot.
+struct LayerFade {
+    opacity: Rc<Cell<f32>>,
+    base_id: SharedString,
+    layer_id: SharedString,
+    base: Arc<Vec<Series>>,
+    layer: Arc<Vec<Series>>,
+    surface: Rc<RefCell<raster::Surface>>,
+}
+
+impl LayerFade {
+    fn new(plot: &TimePlot, opacity: Rc<Cell<f32>>) -> Self {
+        let (layer, base) = plot.series.iter().cloned().partition(|s| s.layer);
+        Self {
+            opacity,
+            base_id: format!("{}-base", plot.id).into(),
+            layer_id: format!("{}-layer", plot.id).into(),
+            base: Arc::new(base),
+            layer: Arc::new(layer),
+            surface: Default::default(),
+        }
+    }
+
+    fn curves(&self, mut base: TimePlot) -> Div {
+        let mut layer = base.clone();
+        base.id = self.base_id.clone();
+        base.series = self.base.clone();
+        layer.id = self.layer_id.clone();
+        layer.series = self.layer.clone();
+        layer.image_surface = self.surface.clone();
+        layer.interactive = false;
+        layer.captions = None;
+        div().relative().size_full().child(base).child(
+            div()
+                .absolute()
+                .inset_0()
+                .opacity(self.opacity.get())
+                .child(layer),
+        )
     }
 }
 
@@ -673,6 +724,7 @@ pub(super) struct ChartLayer {
     pixel_ends: HashMap<String, f64>,
     pixel_timer: Option<(Instant, Task<()>)>,
     last_balanced_at: Option<Instant>,
+    composition: Option<WeakEntity<composition::Bar>>,
     pub(super) fast_frames: u64,
     pub(super) frozen_groups: HashSet<String>,
 }
@@ -717,6 +769,7 @@ impl ChartLayer {
             pixel_ends: HashMap::new(),
             pixel_timer: None,
             last_balanced_at: None,
+            composition: None,
             fast_frames: 0,
             frozen_groups: HashSet::new(),
         }
@@ -792,6 +845,13 @@ impl ChartLayer {
         };
         self.last_end = now;
         if changed {
+            if let Some(bar) = &self.composition
+                && !bar
+                    .upgrade()
+                    .is_some_and(|bar| bar.read(cx).advance(bar.entity_id(), window))
+            {
+                self.composition = None;
+            }
             // Fast texture updates use layout coordinates. Repaint while the entire page moves.
             if self.shift.get() != Point::default() {
                 cx.notify();
@@ -992,9 +1052,11 @@ impl Render for ChartLayer {
                         } else {
                             (placement.bounds, placement.mask)
                         };
-                        // The details pane's curves fade with what is around them.
+                        // Curves and their overlaid text fade with their own container.
                         let alpha = if pane_charts.contains(key) {
                             pane.opacity()
+                        } else if let Some(overlay) = &placement.overlay {
+                            overlay.opacity.get()
                         } else {
                             1.
                         };
@@ -1031,11 +1093,12 @@ impl Render for ChartLayer {
                         plot.large_chart_layer = large_chart_layer || placement.overlay.is_some();
                         plot.dense_grid = dense_grid;
                         let background = plot.clone();
-                        let mut element = div()
-                            .size_full()
-                            .opacity(alpha)
-                            .child(plot)
-                            .into_any_element();
+                        let frame = div().size_full().opacity(alpha);
+                        let mut element = match &placement.fade {
+                            Some(fade) => frame.child(fade.curves(plot)),
+                            None => frame.child(plot),
+                        }
+                        .into_any_element();
                         window.with_content_mask(Some(ContentMask { bounds: clip }), |window| {
                             element.layout_as_root(plot_bounds.size.into(), window, cx);
                             element.prepaint_at(plot_bounds.origin, window, cx);
@@ -1606,6 +1669,10 @@ impl Desktop {
         let slide = self.charts.slide.clone();
         let lives = self.charts.lives.borrow().clone();
         let overlay = look.overlay.clone();
+        let fade = look
+            .layer_opacity
+            .as_ref()
+            .map(|opacity| Rc::new(LayerFade::new(&plot, opacity.clone())));
         // The name and top above the frame, the span and zero below it; in a
         // short performance card, inside the frame (drawn by the chart layer).
         let captions = look.caption.as_ref().map(|caption| {
@@ -1642,6 +1709,7 @@ impl Desktop {
                         slide: slide.clone(),
                         captions: inside.clone(),
                         overlay: overlay.clone(),
+                        fade: fade.clone(),
                         lives: lives.clone(),
                     },
                 );
@@ -2336,7 +2404,7 @@ pub(super) fn series_format(key: &str) -> MetricFormat {
         || key.contains(".cores.")
         || matches!(
             field,
-            "cpu" | "cpuKernel" | "util" | "percent" | "active" | "battery" | "gpu"
+            "cpu" | "cpuKernel" | "util" | "percent" | "active" | "battery" | "gpu" | "npu"
         )
     {
         MetricFormat::Percent

@@ -84,20 +84,22 @@ pub fn write(figure: Figure, format: &ValueFormat, units: ByteUnit) -> String {
     }
 }
 
-/// The widest text a figure in `unit` takes as `format` writes it, so that
-/// what holds it keeps its width: a hundred percent or degrees, a rate just
-/// under a thousand megabytes (megabits) a second.
+/// A width sample for both monitors. Combine the longest number before
+/// promotion with the wider M suffix, even when G takes more decimals.
 pub fn widest(unit: Unit, format: &ValueFormat, units: ByteUnit) -> String {
     match unit {
         Unit::Percent | Unit::Celsius => write(Figure { unit, value: 100. }, format, units),
         Unit::Rate { bits } => {
-            // Written briefly, a rate from ten on is a whole number.
-            let whole = format.decimals == Decimals::None
-                || (format.brief && format.decimals == Decimals::Auto);
-            let number = if whole {
-                "999".to_owned()
+            let base = if bits || format.brief {
+                1000.
             } else {
-                number!("{:.1}", 999.9)
+                units.multiple(KILO)
+            };
+            let number = match format.decimals {
+                Decimals::None => format!("{:.0}", base - 1.),
+                Decimals::Auto if format.brief => "999".to_owned(),
+                Decimals::Auto if !bits => number!("{:.2}", base - 0.01),
+                Decimals::One | Decimals::Auto => number!("{:.1}", base - 0.1),
             };
             let symbol = if bits {
                 BIT_RATES[MEGA]
@@ -309,9 +311,10 @@ mod tests {
         let widest = |unit| widest(unit, &plain, ByteUnit::Traditional);
         assert_eq!(widest(Unit::Percent), "100%");
         assert_eq!(widest(Unit::Celsius), "100 °C");
-        assert_eq!(widest(bytes), "999.9 MB/s");
+        assert_eq!(widest(bytes), "1023.99 MB/s");
         assert_eq!(widest(bits), "999.9 Mbps");
-        assert_eq!(super::widest(bytes, &plain, ByteUnit::Iec), "999.9 MiB/s");
+        assert_eq!(super::widest(bytes, &plain, ByteUnit::Iec), "1023.99 MiB/s");
+        assert_eq!(super::widest(bytes, &plain, ByteUnit::Si), "999.99 MB/s");
     }
 
     #[test]
@@ -400,7 +403,8 @@ mod tests {
             widest(Unit::Celsius, &one, ByteUnit::Traditional),
             "100.0 °C"
         );
-        assert_eq!(widest(bytes, &none, ByteUnit::Traditional), "999 MB/s");
+        assert_eq!(widest(bytes, &none, ByteUnit::Traditional), "1023 MB/s");
+        assert_eq!(widest(bytes, &one, ByteUnit::Traditional), "1023.9 MB/s");
     }
 
     #[test]

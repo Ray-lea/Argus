@@ -22,7 +22,7 @@ export async function writeDistribution(root, dir, release) {
   await put(
     dir.downloads,
     "_headers",
-    `/*\n${protect}  Cache-Control: public, max-age=31536000, immutable\n  Content-Disposition: attachment\n`,
+    `/*\n${protect}  Cache-Control: public, max-age=0, must-revalidate\n  Content-Disposition: attachment\n`,
   );
   const redirects = ["/ https://argustask.com/download/ 302"];
   const tags = execFileSync("git", ["tag", "--list", "v*"], {

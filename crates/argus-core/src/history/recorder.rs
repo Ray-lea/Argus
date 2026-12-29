@@ -63,6 +63,7 @@ pub(super) struct ProcAcc {
     pub(super) mem: u64,
     pub(super) io: f64,
     pub(super) gpu: f64,
+    pub(super) npu: f64,
     pub(super) gpu_untold: f64,
     /// `gpu` by adapter when two or more adapters are recorded; `None` otherwise, which keeps
     /// the row 64 bytes smaller.
@@ -72,9 +73,11 @@ pub(super) struct ProcAcc {
     pub(super) handles: u32,
     pub(super) pid: u32,
     missing: u32,
+    present_samples: u32,
     last_sample_seq: u32,
     last_sample_hits: u16,
     measured: bool,
+    npu_measured: bool,
 }
 
 impl ProcAcc {
@@ -189,6 +192,7 @@ pub struct HistoryRecorder {
     dir: PathBuf,
     bg_worker: Arc<Mutex<Option<V5RecorderWorker>>>,
     file: Option<DayFile>,
+    opened_at: Option<i64>,
     window: Window,
     pub(super) catalog: Catalog,
     live: Live,
@@ -203,6 +207,11 @@ pub struct HistoryRecorder {
     /// and the catalog index of its `gpu.<id>.util` channel. Empty while the
     /// day records fewer than two adapters (`tell_adapters`).
     gpu_adapters: Vec<(u64, u16)>,
+    npu_channel: Option<u16>,
+    /// Preserve GPU time even if the process also has NPU readings and
+    /// individual GPU channels are disabled or ambiguous.
+    unattributed_gpu: Option<u16>,
+    npu_adapters: Vec<(u64, u16)>,
     /// Exponential backoff after open/write errors (e.g. full or read-only
     /// disk) so `record()` does not repeatedly scan `.hist` and rebuild `.idx`.
     retry_after: Option<Instant>,
@@ -235,13 +244,37 @@ impl HistoryRecorder {
     /// over all adapters is that adapter's).
     fn tell_adapters(&mut self, s: &Snapshot) {
         self.gpu_adapters.clear();
+        self.npu_channel = if s.hardware.npus.is_empty() || !self.recording.groups.npus {
+            None
+        } else {
+            self.catalog
+                .by_key
+                .get("npu")
+                .and_then(|&i| u16::try_from(i).ok())
+        };
+        self.unattributed_gpu = self
+            .npu_channel
+            .and_then(|_| self.catalog.by_key.get("gpu"))
+            .and_then(|&slot| u16::try_from(slot).ok());
+        self.npu_adapters.clear();
+        if self.npu_channel.is_some() && s.hardware.npus.len() > 1 {
+            for (i, n) in s.hardware.npus.iter().enumerate() {
+                let id = catalog::npu_id(&s.hardware, i);
+                if let Ok(luid) = n.id.parse()
+                    && let Some(&slot) = self.catalog.by_key.get(&format!("npu.{id}.util"))
+                    && let Ok(slot) = u16::try_from(slot)
+                {
+                    self.npu_adapters.push((luid, slot));
+                }
+            }
+        }
         let recorded = self
             .catalog
             .rows
             .iter()
             .filter(|c| c.key.starts_with("gpu.") && c.key.ends_with(".util"))
             .count();
-        if recorded < 2 {
+        if recorded < 2 && self.npu_channel.is_none() {
             return;
         }
         for g in &s.hardware.gpus {
@@ -312,11 +345,15 @@ impl HistoryRecorder {
             pending_recording: None,
             measurement: Measurement::default(),
             gpu_adapters: Vec::new(),
+            npu_channel: None,
+            unattributed_gpu: None,
+            npu_adapters: Vec::new(),
             retry_after: None,
             io_failures: 0,
             dir,
             bg_worker,
             file: None,
+            opened_at: None,
             window: Window::default(),
         }
     }
@@ -331,6 +368,7 @@ impl HistoryRecorder {
         }
         self.window = Window::default();
         self.boot = None;
+        self.opened_at = None;
         self.live = Live::default();
         self.catalog = Catalog::default();
         self.shared.store(Arc::default());
@@ -340,6 +378,10 @@ impl HistoryRecorder {
 
     /// Adds a sample; writes the previous frame once a sample of the next one arrives.
     pub fn record(&mut self, s: &Snapshot) {
+        self.record_with_clock(s, unbiased_ms);
+    }
+
+    fn record_with_clock(&mut self, s: &Snapshot, awake_ms: impl Fn() -> i64) {
         // The on-disk name uses exactly four Gregorian year digits.
         if self.stopped || !(-719_528..2_932_897).contains(&s.timestamp.div_euclid(DAY_MS)) {
             return;
@@ -352,7 +394,12 @@ impl HistoryRecorder {
         {
             return;
         }
+        let slot = align(s.timestamp, 0, FRAME_MS);
         let changed = self.pending_recording.take();
+        let crossed = self.window.samples > 0 && slot != align(self.window.start, 0, FRAME_MS);
+        // Pair the sample time with the awake clock before any previous-frame
+        // write can stall. Later samples in the same frame need no clock read.
+        let awake = (changed.is_some() || self.window.samples == 0 || crossed).then(&awake_ms);
         if let Some(recording) = changed {
             self.window.interval = s
                 .timestamp
@@ -375,9 +422,7 @@ impl HistoryRecorder {
             }
             self.recording = recording;
             self.measurement = Measurement::default();
-        }
-        let slot = align(s.timestamp, 0, FRAME_MS);
-        if self.window.samples > 0 && slot != align(self.window.start, 0, FRAME_MS) {
+        } else if crossed {
             if slot == align(self.window.start, 0, FRAME_MS).saturating_add(FRAME_MS) {
                 self.window.interval = slot - self.window.last;
             }
@@ -392,7 +437,7 @@ impl HistoryRecorder {
             .as_ref()
             .is_none_or(|f| f.day != slot.div_euclid(DAY_MS))
             && self.can_retry_io()
-            && let Err(error) = self.open(s.timestamp, boot, unbiased_ms())
+            && let Err(error) = self.open(s.timestamp, boot, awake.unwrap_or_else(&awake_ms))
         {
             self.note_io_failure(&error);
             crate::diagnostics::file_failure(
@@ -435,7 +480,8 @@ impl HistoryRecorder {
         let w = &mut self.window;
         if w.samples == 0 {
             w.start = if first_sample { s.timestamp } else { slot };
-            w.awake = unbiased_ms()
+            w.awake = awake
+                .unwrap_or_else(awake_ms)
                 .checked_sub(s.timestamp - w.start)
                 .unwrap_or(-1);
             w.boot = boot;
@@ -446,7 +492,10 @@ impl HistoryRecorder {
                 awake: w.awake,
                 stop: 0,
             };
-            self.live.first.get_or_insert(stamp);
+            // A query can reach the new session before its first frame is on disk.
+            self.live
+                .first
+                .get_or_insert_with(|| stamp.first_edge(self.opened_at));
             if let Some(prev) = self.live.previous
                 && let Some(g) = gap(prev, stamp)
             {
@@ -474,6 +523,7 @@ impl HistoryRecorder {
             if acc.last_sample_seq == cur_sample_seq {
                 acc.last_sample_hits = acc.last_sample_hits.saturating_add(1);
             } else {
+                acc.present_samples += 1;
                 acc.last_sample_seq = cur_sample_seq;
                 acc.last_sample_hits = 1;
             }
@@ -508,12 +558,41 @@ impl HistoryRecorder {
             acc.gpu += p.gpu as f64;
             if p.gpu > 0. {
                 if self.gpu_adapters.is_empty() {
-                    acc.gpu_untold += f64::from(p.gpu);
+                    if let Some(slot) = self.unattributed_gpu {
+                        acc.gpu_shares
+                            .get_or_insert_with(|| Box::new(GpuShares::default()))
+                            .add(slot, f64::from(p.gpu));
+                    } else {
+                        acc.gpu_untold += f64::from(p.gpu);
+                    }
                 } else {
                     let shares = acc
                         .gpu_shares
                         .get_or_insert_with(|| Box::new(GpuShares::default()));
                     add_adapter_use(shares, &self.gpu_adapters, &p.gpu_engines);
+                }
+            }
+            if let Some(channel) = self.npu_channel
+                && let Some(n) = p.npu.as_deref()
+                && n.util.is_finite()
+                && !p.counters_pending
+            {
+                acc.npu_measured = true;
+                acc.npu += f64::from(n.util);
+                let shares = acc
+                    .gpu_shares
+                    .get_or_insert_with(|| Box::new(GpuShares::default()));
+                shares.add_if_room(channel, f64::from(n.util));
+                for &(luid, slot) in &self.npu_adapters {
+                    if let Some(peak) = n
+                        .engines
+                        .iter()
+                        .filter(|e| e.adapter() == Some(luid))
+                        .map(|e| e.util)
+                        .reduce(f32::max)
+                    {
+                        shares.add_if_room(slot, f64::from(peak));
+                    }
                 }
             }
             if self.recording.groups.process_network {
@@ -587,6 +666,37 @@ impl HistoryRecorder {
         let mut file = open_day_with_worker(&self.dir, day, Some(Arc::clone(&self.bg_worker)))?;
         forget(&self.dir);
         file.marker(1, ts, boot, awake)?;
+        self.opened_at = Some(ts);
+        // A same-day reopen after a write failure also starts a new run in the index.
+        if let Some((prev, version)) = &mut self.live.previous
+            && prev.ts.div_euclid(DAY_MS) == day
+        {
+            prev.stop = 1;
+            // Backoff may have let the new frame publish a gap before the
+            // start marker was written. Reopen can happen mid-frame or as
+            // the frame is taken out of self.window for its first write.
+            let (start, awake) = if self.window.samples > 0 {
+                (self.window.start, self.window.awake)
+            } else {
+                (ts, awake)
+            };
+            if let Some(cached) = self.live.gaps.back_mut()
+                && cached.to == start
+            {
+                let first = Stamp {
+                    ts: start,
+                    span: FRAME_MS,
+                    boot,
+                    awake,
+                    stop: 0,
+                };
+                if let Some(revised) = gap((*prev, *version), first)
+                    && revised.from == cached.from
+                {
+                    *cached = revised;
+                }
+            }
+        }
         self.file = Some(file);
         self.live.open_day = Some(day);
         self.shared.store(Arc::new(self.live.clone()));
@@ -616,6 +726,30 @@ impl HistoryRecorder {
         }
         let mut w = std::mem::take(&mut self.window);
         (w.programs, w.program_count) = programs_of(&mut w.program_scratch, &w.procs, w.samples);
+        // A frame cannot encode a partial adapter list and an untold share.
+        // When the slots filled before the NPU appeared (or GPU use spilled
+        // afterwards), keep both totals using the existing aggregate channels.
+        let channel = |key: &str| {
+            self.catalog
+                .by_key
+                .get(key)
+                .and_then(|&i| u16::try_from(i).ok())
+        };
+        if let (Some(npu), Some(gpu)) = (channel("npu"), channel("gpu")) {
+            for p in &mut w.procs {
+                if p.npu_measured
+                    && let Some(shares) = p.gpu_shares.as_mut()
+                    && (p.gpu_untold != 0.
+                        || shares.untold != 0.
+                        || shares.value(Some(npu)).is_none())
+                {
+                    p.gpu_untold = 0.;
+                    **shares = GpuShares::default();
+                    shares.add(gpu, p.gpu);
+                    shares.add(npu, p.npu);
+                }
+            }
+        }
         if self.stopped {
             w.by_pid_birth = Default::default();
             w.by_key = Default::default();
@@ -627,19 +761,34 @@ impl HistoryRecorder {
             }
             return;
         }
+        // Disk rates are integrated over the whole frame. An absent process
+        // contributes zero, but a present one with unavailable counters is
+        // still unknown. Apply this before ranking and writing either format.
+        for p in &mut w.procs {
+            let absent = w.samples - p.present_samples;
+            if absent > 0 {
+                for rate in [&mut p.disk_read, &mut p.disk_write] {
+                    if rate.n > 0 {
+                        rate.n = rate.n.saturating_add(absent);
+                    }
+                }
+            }
+        }
         match self.write(&w) {
             Ok(false) => (),
             Ok(true) => {
                 self.note_io_success();
                 if !self.stopped {
                     self.live.frames.push_back(w.start);
-                    self.live.previous = Some(Stamp {
+                    let stamp = Stamp {
                         ts: w.start,
                         span: w.span(),
                         boot: w.boot,
                         awake: w.awake,
                         stop: 0,
-                    });
+                    };
+                    let version = self.file.as_ref().map_or(VERSION, DayFile::version);
+                    self.live.previous = Some((stamp, version));
                 }
             }
             Err(error) => self.day_write_failed(&error, w.start.div_euclid(DAY_MS)),
@@ -747,7 +896,7 @@ impl HistoryRecorder {
                     0 => p.cpu / n,
                     1 => p.mem as f64,
                     2 => p.io / n,
-                    3 => p.gpu / n,
+                    3 => p.gpu.max(p.npu) / n,
                     4 => p.net / n,
                     _ => {
                         p.disk_read.get().unwrap_or_default()
@@ -971,9 +1120,11 @@ mod tests {
             ..start
         };
         for delta in [5_000, 10_000, 15_000, 25_000, 30_000, 35_000] {
-            assert!(gap(start, later(delta)).is_none());
+            assert!(gap((start, VERSION), later(delta)).is_none());
         }
         let next = later(30_000);
+        // Retrying a failed write can reopen the file on the same schedule.
+        assert!(gap((Stamp { stop: 1, ..start }, VERSION), next).is_none());
         for (prev, current, reason) in [
             (Stamp { stop: 2, ..start }, next, "off"),
             (Stamp { stop: 3, ..start }, next, "notRunning"),
@@ -990,9 +1141,9 @@ mod tests {
             (start, Stamp { boot: 52, ..next }, "unknown"),
             (start, later(20_000), "unknown"),
             (start, later(30_123), "unknown"),
-            (start, later(40_000), "notRunning"),
+            (start, later(40_000), "unknown"),
         ] {
-            let missing = gap(prev, current).unwrap();
+            let missing = gap((prev, VERSION), current).unwrap();
             assert_eq!(
                 (missing.from, missing.to, missing.reason),
                 (base + FRAME_MS, current.ts, reason)
@@ -1002,24 +1153,24 @@ mod tests {
 
     #[test]
     fn live_series_skips_a_scheduled_gap_without_filling_in_readings() {
-        let dir = temp_dir("sparse-live");
         let base = 20_737 * DAY_MS;
-        let mut rec = HistoryRecorder::new(dir.clone());
-        rec.boot = Some(42);
-        rec.record(&snapshot(base, 10., vec![]));
-        let awake = unbiased_ms();
-        // The injected clock includes an awake 30-second interval.
-        rec.window.awake = awake - 30_000;
-        rec.record(&snapshot(base + 30_000, 20., vec![]));
-        let data = series(&dir, base, base + 31_000, 1000, base, &["cpu".into()]);
-        assert_eq!(data.ts, [base, base + 30_000]);
-        if awake >= 30_000 {
-            assert!(data.gaps.is_empty());
-        } else {
-            assert!(data.gaps.iter().all(|gap| gap.reason == "unknown"));
+        for (first, second) in [(100_000, 130_000), (-1, -1)] {
+            let dir = temp_dir("sparse-live");
+            let mut rec = HistoryRecorder::new(dir.clone());
+            rec.boot = Some(42);
+            rec.record_with_clock(&snapshot(base, 10., vec![]), || first);
+            rec.record_with_clock(&snapshot(base + 30_000, 20., vec![]), || second);
+            let data = series(&dir, base, base + 31_000, 1000, base, &["cpu".into()]);
+            assert_eq!(data.ts, [base, base + 30_000]);
+            if first >= 0 {
+                assert!(data.gaps.is_empty(), "{:?}", data.gaps);
+            } else {
+                assert_eq!(data.gaps.len(), 1);
+                assert_eq!(data.gaps[0].reason, "unknown");
+            }
+            drop(rec);
+            fs::remove_dir_all(dir).unwrap();
         }
-        drop(rec);
-        fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]
@@ -1029,8 +1180,9 @@ mod tests {
         let mut rec = HistoryRecorder::new(dir.clone());
         rec.boot = Some(12345);
         for delta in [0, 10_000, 40_000, 70_000, 100_000, 110_000] {
-            rec.record(&snapshot(midnight - 60_000 + delta, 1., vec![]));
-            rec.window.awake = 500_000 + delta;
+            rec.record_with_clock(&snapshot(midnight - 60_000 + delta, 1., vec![]), || {
+                500_000 + delta
+            });
         }
         rec.stop(false);
         drop(rec);
@@ -1059,6 +1211,71 @@ mod tests {
     }
 
     #[test]
+    fn reopening_after_backoff_updates_the_live_gap_before_its_frame_expires() {
+        let base = 20_737 * DAY_MS;
+        for next in [91_000, 95_000] {
+            let dir = temp_dir("retry-gap");
+            let mut rec = HistoryRecorder::new(dir.clone());
+            rec.boot = Some(42);
+            let emit = |rec: &mut HistoryRecorder, dt| {
+                rec.record_with_clock(&snapshot(base + dt, 1., vec![]), || 100_000 + dt);
+            };
+            emit(&mut rec, 0);
+            emit(&mut rec, 5_000);
+            rec.day_write_failed(&io::Error::other("injected write failure"), 20_737);
+            rec.retry_after = Some(Instant::now() + Duration::from_secs(60));
+            emit(&mut rec, 90_000);
+            assert_eq!(rec.live.gaps.back().unwrap().reason, "unknown");
+            rec.retry_after = None;
+            // Reopen either in the same frame or on its next flush.
+            emit(&mut rec, next);
+            let read = || series(&dir, base, base + next, 1000, base, &["cpu".into()]).gaps;
+            let live = read();
+            drop(rec);
+            let saved = read();
+            assert_eq!(saved.len(), 1);
+            assert_eq!(saved[0].reason, "notRunning");
+            assert_eq!(live, saved, "next={next}");
+            fs::remove_dir_all(dir).unwrap();
+        }
+    }
+
+    #[test]
+    fn midnight_gap_distinguishes_a_restart_from_a_day_rollover() {
+        let midnight = 20_737 * DAY_MS;
+        for (restart, reason) in [(false, "unknown"), (true, "notRunning")] {
+            let dir = temp_dir("midnight-restart");
+            let mut rec = HistoryRecorder::new(dir.clone());
+            rec.boot = Some(12345);
+            rec.record_with_clock(&snapshot(midnight - 60_000, 1., vec![]), || 100_000);
+            if restart {
+                // Crash without a stop marker, then open before the first
+                // snapshot as HistoryRecorder::start does on the same boot.
+                rec.flush_window();
+                rec.file = None;
+                drop(rec);
+                rec = HistoryRecorder::new(dir.clone());
+                rec.boot = Some(12345);
+                rec.open(midnight + 59_000, 12345, 219_000).unwrap();
+            }
+            rec.record_with_clock(&snapshot(midnight + 60_000, 1., vec![]), || 220_000);
+            assert_eq!(rec.live.first.unwrap().stop, u8::from(restart));
+            drop(rec);
+            for merged in [false, true] {
+                if merged {
+                    minute::merge(&dir, 20_737, 0).unwrap();
+                }
+                let missing = gaps(&dir, midnight - 60_000, midnight + 60_000);
+                assert_eq!(
+                    missing[0].reason, reason,
+                    "restart={restart}, merged={merged}"
+                );
+            }
+            fs::remove_dir_all(dir).unwrap();
+        }
+    }
+
+    #[test]
     fn marker_reasons_survive_reopen_and_ranges_inside_empty_days() {
         let dir = temp_dir("gap-markers");
         let base = 20_737 * DAY_MS;
@@ -1066,8 +1283,7 @@ mod tests {
         let mut rec = HistoryRecorder::new(dir.clone());
         let emit = |rec: &mut HistoryRecorder, offset: i64, boot: i64, awake: i64| {
             rec.boot = Some(boot);
-            rec.record(&snapshot(base + offset, 1., vec![]));
-            rec.window.awake = awake;
+            rec.record_with_clock(&snapshot(base + offset, 1., vec![]), || awake);
         };
         emit(&mut rec, 0, 12345, 1000);
         rec.stop(true);
@@ -1083,6 +1299,8 @@ mod tests {
         drop(rec);
         let mut rec = HistoryRecorder::new(dir.clone());
         emit(&mut rec, 180_000, 12345, 152_000);
+        // Display off can pause sampling while the system stays awake.
+        emit(&mut rec, 300_000, 12345, 272_000);
         drop(rec);
         let mut rec = HistoryRecorder::new(dir.clone());
         emit(&mut rec, 3 * DAY_MS, 987654, 100);
@@ -1092,7 +1310,14 @@ mod tests {
                 .iter()
                 .map(|g| g.reason)
                 .collect::<Vec<_>>(),
-            ["off", "sleep", "notRunning", "notRunning", "shutdown"]
+            [
+                "off",
+                "sleep",
+                "notRunning",
+                "notRunning",
+                "unknown",
+                "shutdown",
+            ]
         );
         assert_eq!(
             gaps(&dir, base + DAY_MS, base + 2 * DAY_MS)[0].reason,

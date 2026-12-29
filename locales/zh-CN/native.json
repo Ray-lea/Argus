@@ -125,6 +125,7 @@
     "busy": "已有服务操作正在进行",
     "otherOwner": "特权服务已授权给另一个 Windows 账户，请先卸载再安装",
     "incompatible": "特权服务版本不兼容，请在设置中更新服务",
+    "clientMismatch": "特权服务无法验证当前运行的 Argus。请在此版本中更新服务。",
     "foreignService": "同名服务的配置不属于 Argus，已停止操作",
     "taskManagerActive": "任务管理器替换尚未可靠恢复，已停止服务更新或卸载；请先在设置中恢复 Windows 任务管理器",
     "taskManagerConflict": "taskmgr.exe 的 IFEO 键中有其他程序的替换或路径过滤配置，Argus 不会覆盖，已停止服务更新或卸载；可在写入该配置的工具中关闭后重试",

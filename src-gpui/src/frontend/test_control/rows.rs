@@ -96,6 +96,7 @@ impl Desktop {
                         "nested": row.nested,
                         "cpu": row.metric(columns::ProcessColumn::Cpu),
                         "gpu": row.metric(columns::ProcessColumn::Gpu),
+                        "npu": row.metric(columns::ProcessColumn::Npu),
                     })
                 })
                 .collect();
@@ -118,7 +119,8 @@ impl Desktop {
         }
         // The details pane's width, as dragging its edge sets it (test only).
         if let Some(width) = control["detailsWidth"].as_f64() {
-            self.process.details_width = Self::clamp_details_width(width as f32, window);
+            self.process.details_width =
+                PanelSize::new(Self::clamp_details_width(width as f32, window));
         }
         for key in [
             "navPosition",

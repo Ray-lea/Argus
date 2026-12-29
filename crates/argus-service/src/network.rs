@@ -205,7 +205,12 @@ trait Traffic {
 
 impl Traffic for NetworkTracker {
     fn deltas(&mut self) -> Option<HashMap<u32, NetworkBytes>> {
-        self.is_active().then(|| self.take_bytes())
+        if !self.is_active() {
+            return None;
+        }
+        // Draining the counters also checks the trace's loss statistics.
+        let deltas = self.take_bytes();
+        self.is_active().then_some(deltas)
     }
 }
 

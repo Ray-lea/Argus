@@ -225,16 +225,17 @@ fn encode_v3_row(
 ) {
     let n = p.divisor(w.samples);
     let vals = [(p.cpu / n) as f32, (p.gpu / n) as f32];
-    let shares = if vals[1] != 0. && p.total_gpu_untold() == 0. {
+    // The same slots hold NPU readings, including a measured zero. A process
+    // can use the NPU while the GPU is idle.
+    let shares = if p.total_gpu_untold() == 0. {
         let mut means = GpuShares::default();
         p.gpu_adapter_iter()
-            .filter(|&(_, sum)| (sum / n) as f32 != 0.)
             .try_for_each(|(channel, sum)| {
                 let channel = in_file.get(usize::from(channel)).copied().flatten()?;
                 means.add(channel, f64::from((sum / n) as f32));
                 Some(())
             })
-            .map(|()| means)
+            .and_then(|()| means.told(f64::from(vals[1])).then_some(means))
     } else {
         None
     };

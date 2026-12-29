@@ -153,6 +153,8 @@ pub enum Control {
         rows: argus_core::ExtraCounters,
         fill: bool,
     },
+    /// Resolve Windows accounts independently of the extra numeric counters.
+    SetProcessUserNames(bool),
     SetPaused(bool),
     /// Power transitions also stop history, rules and the independent sensor clock.
     Standby(bool),
@@ -556,6 +558,13 @@ impl Sampler {
                                 sensors.disable();
                             }
                             true
+                        }
+                        Ok(Control::SetProcessUserNames(enabled)) => {
+                            collector.set_process_user_names_with(
+                                enabled,
+                                argus_service::process_user_names,
+                            );
+                            continue;
                         }
                         Ok(Control::SetExtraCounters { rows, fill }) => {
                             let added = fill && rows.adds_to(&extra_counters);

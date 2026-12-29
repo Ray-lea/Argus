@@ -47,6 +47,8 @@ use crate::gpu_process::{GpuAdapters, GpuMemoryLayout, pretty_engine};
 #[cfg(windows)]
 use crate::util::from_wide;
 mod metadata;
+#[cfg(any(windows, test))]
+mod name;
 #[cfg(windows)]
 pub(super) mod power;
 pub use metadata::DirectXInfo;
@@ -61,6 +63,9 @@ pub struct GpuInfo {
     #[serde(skip)]
     pub(crate) history_id: Option<String>,
     pub name: String,
+    /// Original adapter string for saved device keys when PnP supplied the model.
+    #[serde(skip)]
+    pub reported_name: Option<String>,
     pub dedicated_total: u64,
     pub shared_total: u64,
     /// Distinct engine names, e.g. `3D`, `Copy`, `Video Decode`.
@@ -331,6 +336,9 @@ pub(crate) struct GpuTracker {
     ignored: HashSet<u64>,
     last: Option<Instant>,
     nvml: Option<Nvml>,
+    /// Once an incompatible driver is seen, a later partial device listing
+    /// cannot make the DLL safe to call in this tracker.
+    nvml_blocked: bool,
     /// NVML is loaded with the first NVIDIA adapter that may be asked:
     /// initializing it wakes every NVIDIA adapter.
     nvml_due: bool,
@@ -345,6 +353,18 @@ pub(crate) struct GpuTracker {
 // Adapter handles are process-wide kernel handles.
 #[cfg(windows)]
 unsafe impl Send for GpuTracker {}
+
+#[cfg(windows)]
+fn nvml_allowed(adapters: &[Adapter]) -> bool {
+    // The System32 DLL can be a forwarder to a different driver-store DLL.
+    // Check even adapters missing a PCI address: NVML initializes every
+    // NVIDIA device, including those we cannot match to a sampler slot.
+    super::nvml::drivers_supported(
+        adapters
+            .iter()
+            .filter_map(|a| a.info.driver_version.as_deref()),
+    )
+}
 
 #[cfg(windows)]
 impl GpuTracker {
@@ -365,6 +385,7 @@ impl GpuTracker {
                 .map(|a| (luid_key(a.luid), a.memory))
                 .collect(),
             ignored: self.ignored.clone(),
+            npus: HashSet::new(),
         }
     }
     pub fn new(excluded: &HashSet<u64>) -> Self {
@@ -378,12 +399,14 @@ impl GpuTracker {
     ) -> Self {
         let (adapters, ignored) = startup_phase("gpu.enumerate", || enumerate(excluded, direct_x))
             .unwrap_or_else(|| (Vec::new(), excluded.clone()));
+        let nvml_due = vendor_telemetry && nvml_allowed(&adapters);
         Self {
             adapters,
             ignored,
             last: None,
             nvml: None,
-            nvml_due: vendor_telemetry,
+            nvml_blocked: !nvml_due,
+            nvml_due,
             nvml_refresh_due: false,
             vendor: if vendor_telemetry {
                 VendorGpu::spawn()
@@ -415,6 +438,7 @@ impl GpuTracker {
             crate::diagnostics::warn("gpu.enumerate", "adapters could not be enumerated again");
             return;
         };
+        let block_nvml = !self.nvml_blocked && !nvml_allowed(&found);
         let previous = std::mem::take(&mut self.adapters);
         let prev_luids: Vec<u64> = previous.iter().map(|a| luid_key(a.luid)).collect();
         // Drop adapters whose kernel handle stopped answering (e.g. same-LUID TDR)
@@ -441,11 +465,24 @@ impl GpuTracker {
         self.ignored = ignored;
         // Defer NVML re-enumeration to the next `Access::Read` on an NVIDIA
         // adapter so refreshing never wakes a D3-asleep dGPU.
+        if block_nvml {
+            self.nvml_blocked = true;
+            self.nvml = None;
+            self.nvml_due = false;
+            self.nvml_refresh_due = false;
+            for a in &mut self.adapters {
+                if a.nvidia {
+                    a.kept = DriverReadings::default();
+                    a.throughput = Default::default();
+                    a.driver_busy = false;
+                }
+            }
+        }
         if changed || had_dead || had_refresh_trigger {
             if self.nvml.is_some() {
                 self.nvml_refresh_due = true;
             } else {
-                self.nvml_due = self.vendor_telemetry;
+                self.nvml_due = !self.nvml_blocked;
             }
             if self.vendor_telemetry {
                 for a in &mut self.adapters {
@@ -995,6 +1032,7 @@ fn describe(
     let vendor = query_info(a.hAdapter, KMTQAITYPE_PHYSICALADAPTERDEVICEIDS, &mut ids)
         .then_some(ids.DeviceIds.VendorID);
     let driver = metadata.driver(luid);
+    let (name, reported_name) = name::resolve(name, vendor, || driver.names(luid));
     let has_location = driver.has_location;
     let powers_down = power::powers_down(adapter_type);
     // Answers "why are there no sensor readings" for a GPU that was asleep.
@@ -1017,6 +1055,7 @@ fn describe(
                     .or_else(|| pci.map(|(bus, dev, func)| format!("pci-{bus}-{dev}-{func}"))),
                 id: (((luid.HighPart as u32 as u64) << 32) | luid.LowPart as u64).to_string(),
                 name: if name.is_empty() { "GPU".into() } else { name },
+                reported_name,
                 dedicated_total: sizes.DedicatedVideoMemorySize,
                 shared_total: sizes.SharedSystemMemorySize,
                 engines,
@@ -1515,6 +1554,7 @@ mod tests {
                 id: "1".into(),
                 history_id: None,
                 name: "test".into(),
+                reported_name: None,
                 dedicated_total: 0,
                 shared_total: 0,
                 engines: vec!["3D".into()],

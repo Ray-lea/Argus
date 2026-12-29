@@ -323,6 +323,9 @@ fn overview(sources: &dyn Sources) -> Result<Value, Refused> {
         "disks": disks,
         "networkAdapters": adapters,
         "gpus": gpus,
+        "npus": hardware.npus.iter().enumerate().map(|(index, n)| json!({
+            "index": index, "name": n.name, "utilizationPercent": round_opt(n.util)
+        })).collect::<Vec<_>>(),
         "batteries": batteries,
         "processes": {
             "count": system.process_count,
@@ -363,6 +366,11 @@ fn sort_value(p: &ProcessRow, sort: ProcessSort, network: bool) -> Option<f64> {
         },
         ProcessSort::Network => network_rates(p, network).map(|(r, s)| (r + s) as f64),
         ProcessSort::Gpu => (!p.counters_pending).then(|| f64::from(p.gpu)),
+        ProcessSort::Npu => p
+            .npu
+            .as_ref()
+            .filter(|_| !p.counters_pending)
+            .map(|n| f64::from(n.util)),
     }
 }
 
@@ -407,6 +415,8 @@ fn process_row(p: &ProcessRow, network: bool, time: &Times<'_>) -> Value {
         "diskWriteKiBps": write.map(|v| kibps(v as f64)),
         "networkKiBps": network_rates(p, network).map(|(r, s)| kibps((r + s) as f64)),
         "gpuPercent": (!p.counters_pending).then(|| round1(f64::from(p.gpu))),
+        "npuPercent": sort_value(p, ProcessSort::Npu, network).map(round1),
+        "npuEngine": p.npu.as_ref().filter(|_| !p.counters_pending).and_then(|n| n.engine.as_deref()),
         "gpuMemoryMiB": p.gpu_dedicated.filter(|_| !p.counters_pending).map(mib),
     });
     if !flags.is_empty() {
@@ -456,8 +466,27 @@ fn processes(
         let total = |members: &[&ProcessRow], f: &dyn Fn(&ProcessRow) -> Option<f64>| {
             members.iter().filter_map(|p| f(p)).reduce(|a, b| a + b)
         };
+        let neural = |members: &[&ProcessRow]| {
+            let mut nodes = std::collections::HashMap::<&str, f64>::new();
+            let mut peak: Option<f64> = None;
+            for p in members.iter().filter(|p| !p.counters_pending) {
+                if let Some(n) = &p.npu {
+                    peak = Some(peak.unwrap_or_default().max(f64::from(n.util)));
+                    for e in &n.engines {
+                        *nodes.entry(&e.id).or_default() += f64::from(e.util);
+                    }
+                }
+            }
+            peak.map(|v| nodes.into_values().fold(v, f64::max).min(100.))
+        };
         groups.sort_by(|a, b| {
-            let key = |m: &[&ProcessRow]| total(m, &|p| sort_value(p, sort, network));
+            let key = |m: &[&ProcessRow]| {
+                if sort == ProcessSort::Npu {
+                    neural(m)
+                } else {
+                    total(m, &|p| sort_value(p, sort, network))
+                }
+            };
             highest_first(key(&a.1), key(&b.1))
         });
         let programs: Vec<_> = groups
@@ -477,6 +506,7 @@ fn processes(
                     "diskWriteKiBps": sum_opt(&|p| p.disk_write).map(|v| kibps(v as f64)),
                     "networkKiBps": total(members, &|p| sort_value(p, ProcessSort::Network, network)).map(kibps),
                     "gpuPercent": total(members, &|p| sort_value(p, ProcessSort::Gpu, network)).map(round1),
+                    "npuPercent": neural(members).map(round1),
                     "gpuMemoryMiB": sum_opt(&|p| p.gpu_dedicated.filter(|_| !p.counters_pending)).map(mib),
                 })
             })
@@ -574,6 +604,8 @@ fn process(sources: &dyn Sources, pid: u32) -> Result<Value, Refused> {
         "networkReceiveKiBps": network_rates(p, network).map(|(received, _)| kibps(received as f64)),
         "networkSendKiBps": network_rates(p, network).map(|(_, sent)| kibps(sent as f64)),
         "gpuPercent": (!p.counters_pending).then(|| round1(f64::from(p.gpu))),
+        "npuPercent": sort_value(p, ProcessSort::Npu, network).map(round1),
+        "npuEngine": p.npu.as_ref().filter(|_| !p.counters_pending).and_then(|n| n.engine.as_deref()),
         "gpuEngine": p.gpu_engine,
         "gpuDedicatedMiB": p.gpu_dedicated.filter(|_| !p.counters_pending).map(mib),
         "gpuSharedMiB": p.gpu_shared.filter(|_| !p.counters_pending).map(mib),
@@ -765,6 +797,7 @@ fn resource(kind: ResourceKind) -> (&'static str, &'static str) {
         ResourceKind::Temp => ("cpuTemperature", "°C"),
         ResourceKind::Mem => ("memory", "%"),
         ResourceKind::Gpu => ("gpu", "%"),
+        ResourceKind::Npu => ("npu", "%"),
         ResourceKind::Net => ("network", "KiB/s"),
         ResourceKind::Disk => ("disk", "KiB/s"),
     }
@@ -834,6 +867,7 @@ fn history_row(p: &history::TableProcess, time: &Times<'_>) -> Value {
         "diskWriteMiB": p.disk_write.map(mib),
         "networkMiB": p.net.map(mib),
         "gpuAveragePercent": round1(p.gpu),
+        "npuAveragePercent": p.npu.map(round1),
         "gpuMemoryPeakMiB": p.gpu_mem.map(mib),
         "firstSeen": time.at(p.first),
         "lastSeen": time.at(p.last),
@@ -879,8 +913,8 @@ fn process_history(
     points: usize,
 ) -> Result<Value, Refused> {
     range(from, to)?;
-    if !(1..=5).contains(&metrics.len()) {
-        return Err(invalid("Ask for one to five metrics."));
+    if !(1..=6).contains(&metrics.len()) {
+        return Err(invalid("Ask for one to six metrics."));
     }
     if !(1..=200).contains(&points) {
         return Err(invalid("`points` is 1 to 200."));
@@ -900,6 +934,7 @@ fn process_history(
             ProcessMetric::Disk => "disk",
             ProcessMetric::Network => "net",
             ProcessMetric::Gpu => "gpu",
+            ProcessMetric::Npu => "npu",
         })
         .collect();
     let tables = with_history(sources, |dir| {
@@ -930,6 +965,7 @@ fn process_history(
                     ProcessMetric::Disk => ("diskKiBps", kibps),
                     ProcessMetric::Network => ("networkKiBps", kibps),
                     ProcessMetric::Gpu => ("gpuPercent", round1),
+                    ProcessMetric::Npu => ("npuPercent", round1),
                 };
                 let trend = &table.processes[row].trend;
                 let means: Vec<_> = trend.iter().map(|mean| mean.map(scale)).collect();
@@ -971,6 +1007,7 @@ fn moment(sources: &dyn Sources, at: i64, limit: usize) -> Result<Value, Refused
             "cpuPercent": round1(f64::from(p.cpu)),
             "memoryMiB": mib(p.mem),
             "gpuPercent": round1(f64::from(p.gpu)),
+            "npuPercent": p.npu.map(round1),
             "diskReadKiBps": p.disk_read.map(kibps),
             "diskWriteKiBps": p.disk_write.map(kibps),
             "networkKiBps": kibps(p.net),

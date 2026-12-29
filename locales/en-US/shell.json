@@ -102,6 +102,10 @@
     "cached": "Cached",
     "pagedPool": "Paged pool",
     "uptime": "Up time",
+    "boot": "System started",
+    "availableMemory": "Available memory",
+    "dedicated": "Dedicated GPU memory",
+    "runtime": "Battery time left",
     "orderHeld": "Sorting paused",
     "orderHeldHint": "The pointer is over the process list: rows keep their places while readings update, and re-sort once the pointer leaves the list.",
     "paused": "Updates paused",
@@ -115,7 +119,6 @@
     "body": "Argus is free and open source. A star on GitHub helps more people find it and keeps development going.",
     "open": "Star on GitHub",
     "quiet": "Don't remind me",
-    "off": "Star reminder turned off. It can be turned on again in Settings.",
     "settings": "Open Settings"
   },
   "portable": {

@@ -678,9 +678,9 @@ pub fn heat_alpha(field: &str, value: f64) -> f32 {
         return (level * heat["opacity"].as_f64().unwrap()) as f32;
     }
     let kind = match field {
-        "cpu" | "cpuKernel" | "cpuUser" | "gpu" => "percent",
+        "cpu" | "cpuKernel" | "cpuUser" | "gpu" | "npu" => "percent",
         "mem" | "workingSet" | "commit" | "gpuDedicated" | "gpuShared" => "memory",
-        "io" | "ioRead" | "ioWrite" | "ioOther" | "diskRead" | "diskWrite" | "net"
+        "io" | "ioRead" | "ioWrite" | "ioOther" | "disk" | "diskRead" | "diskWrite" | "net"
         | "netReceived" | "netSent" | "netLoopback" => "rate",
         _ => return 0.,
     };
@@ -801,6 +801,12 @@ pub(super) fn parse_color(css: &str) -> Hsla {
 /// A product icon in `color`: the Lucide icon named for it (`assets`), in
 /// the interface's stroke.
 pub fn icon(name: &str, color: Hsla) -> Icon {
+    if name == "ServiceHostIcon" {
+        return glyph(name)
+            .text_color(rgb(0xffffff))
+            .bg(rgb(0x266eb3))
+            .rounded(px(3.));
+    }
     glyph(name).text_color(color)
 }
 /// An icon in the text colour around it (`currentColor`), following hover.
@@ -906,6 +912,7 @@ mod tests {
             "gpuDedicated",
             "gpuShared",
             "net",
+            "disk",
             "io",
             "power",
             "powerTrend",

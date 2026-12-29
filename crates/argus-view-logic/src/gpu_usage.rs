@@ -21,13 +21,44 @@ pub struct GpuUsage {
     pub gpu: f64,
     pub engine: Option<String>,
     pub engines: Vec<EngineUsage>,
+    /// Independent accelerator totals, allocated only on machines reporting them.
+    pub npu: Option<Box<GpuUsage>>,
 }
 
 impl GpuUsage {
+    pub fn of_npu(process: &ProcessRow, luid: Option<u64>) -> Option<Self> {
+        let n = process.npu.as_ref().filter(|_| !process.counters_pending)?;
+        let engines = n
+            .engines
+            .iter()
+            .filter(|e| luid.is_none() || e.adapter() == luid)
+            .map(|e| EngineUsage {
+                id: e.id.to_string(),
+                name: e.name.to_string(),
+                util: f64::from(e.util),
+            })
+            .collect();
+        Some(Self {
+            gpu: if luid.is_none() {
+                f64::from(n.util)
+            } else {
+                0.
+            },
+            engine: n
+                .engine
+                .as_deref()
+                .filter(|_| luid.is_none())
+                .map(str::to_owned),
+            engines,
+            npu: None,
+        })
+    }
+
     /// A process's reading as the snapshot reports it; a missing figure is not finite.
     pub fn of_process(process: &ProcessRow) -> Self {
         Self {
             gpu: f64::from(process.gpu),
+            npu: Self::of_npu(process, None).map(Box::new),
             engine: process.gpu_engine.as_deref().map(str::to_owned),
             engines: process
                 .gpu_engines
@@ -49,8 +80,12 @@ pub fn aggregate<U: Borrow<GpuUsage>>(rows: impl IntoIterator<Item = U>) -> GpuU
     let mut engines: Vec<EngineUsage> = Vec::new();
     let mut index_by_id: Option<HashMap<String, usize>> = None;
     let mut unknown = 0f64;
+    let mut neural = Vec::new();
     for row in rows {
         let row = row.borrow();
+        if let Some(n) = row.npu.as_deref() {
+            neural.push(n.clone());
+        }
         let labeled;
         let list: &[EngineUsage] = if !row.engines.is_empty() {
             &row.engines
@@ -116,6 +151,7 @@ pub fn aggregate<U: Borrow<GpuUsage>>(rows: impl IntoIterator<Item = U>) -> GpuU
         gpu,
         engine: engine.cloned(),
         engines,
+        npu: (!neural.is_empty()).then(|| Box::new(aggregate(neural))),
     }
 }
 
@@ -137,6 +173,7 @@ mod tests {
             gpu: engines.iter().map(|e| e.util).fold(0., f64::max),
             engine: None,
             engines,
+            npu: None,
         }
     }
     fn unknown(gpu: f64) -> GpuUsage {

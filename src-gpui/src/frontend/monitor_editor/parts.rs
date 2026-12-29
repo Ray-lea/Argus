@@ -27,11 +27,6 @@ pub(super) enum Picture {
     Curves,
     Gauges,
     Strip,
-    Labels,
-    Rows,
-    Boxes,
-    Capsules,
-    Figures,
 }
 
 /// The size a picture's strokes are given in, and drawn at.
@@ -112,47 +107,6 @@ impl Picture {
                 dash(4., 25., 11.),
                 dash(22., 25., 11.),
                 dash(40., 25., 11.),
-            ],
-            Self::Labels => vec![
-                dash(2., 13., 11.),
-                dash(18., 13., 9.),
-                dash(33., 13., 11.),
-                dash(48., 13., 6.),
-                dash(2., 24., 11.),
-                dash(18., 24., 9.),
-                dash(33., 24., 11.),
-                dash(48., 24., 6.),
-            ],
-            Self::Rows => vec![
-                dash(2., 10., 10.),
-                wave(17., 10., 22., 8.),
-                dash(45., 10., 9.),
-                dash(2., 26., 10.),
-                wave(17., 26., 22., 8.),
-                dash(45., 26., 9.),
-            ],
-            Self::Boxes => vec![
-                boxed(2., 6., 23., 24.),
-                boxed(31., 6., 23., 24.),
-                wave(4., 21., 19., 12.),
-                wave(33., 21., 19., 12.),
-            ],
-            Self::Capsules => {
-                let capsule = |x: f32| {
-                    let mut path = arc(x + 7., 18., 7., 0.25, 0.75);
-                    path.extend(arc(x + 17., 18., 7., -0.25, 0.25));
-                    path.push((x + 7., 25.));
-                    path
-                };
-                vec![capsule(2.), capsule(30.)]
-            }
-            Self::Figures => vec![
-                dash(4., 5., 8.),
-                vec![(6., 13.), (9., 11.), (9., 29.)],
-                vec![(15., 11.), (23., 11.), (18., 29.)],
-                dash(33., 5., 8.),
-                vec![(32., 12.), (39., 11.), (40., 17.), (32., 29.), (41., 29.)],
-                vec![(46., 13.), (49., 11.), (49., 29.)],
             ],
         }
     }
@@ -279,6 +233,40 @@ impl Desktop {
             .into_any_element()
     }
 
+    /// The head of a page that stands in place of the settings: the way
+    /// `back` to them, and its title.
+    pub(super) fn page_head(
+        &self,
+        id: &'static str,
+        title: String,
+        back: fn(&mut Desktop, &mut Context<Desktop>),
+        cx: &Context<Self>,
+    ) -> Div {
+        let name = label("components.editor.back");
+        let tip = name.clone();
+        div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(px(8.))
+            .child(
+                self.btn_small(id, "", Some("ChevronLeft"), Tone::Ghost)
+                    .relative()
+                    .accessibility_label(name)
+                    .tooltip(move |window, cx| widgets::tooltip(tip.clone(), window, cx))
+                    .children(self.editor_anchor(id))
+                    .on_click(cx.listener(move |this, _, _, cx| back(this, cx))),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .font_weight(theme::LABEL_WEIGHT)
+                    .child(title),
+            )
+    }
+
     /// A line of a card that only says something.
     pub(super) fn editor_note(&self, text: String) -> AnyElement {
         div()
@@ -298,7 +286,7 @@ impl Desktop {
     ) -> AnyElement {
         let p = self.nav.palette;
         div()
-            .p(px(14.))
+            .w_full()
             .flex()
             .flex_wrap()
             .gap(px(8.))
@@ -375,8 +363,8 @@ impl Desktop {
                 .into_iter()
                 .filter_map(|(name, patch, on)| {
                     let command = match patch {
-                        MonitorPatch::Desktop(patch) => UiCommand::SetDesktopMonitor(patch),
-                        MonitorPatch::Taskbar(patch) => UiCommand::SetTaskbarMonitor(patch),
+                        MonitorPatch::Desktop(patch) => UiCommand::SetDesktopMonitor(patch.into()),
+                        MonitorPatch::Taskbar(patch) => UiCommand::SetTaskbarMonitor(patch.into()),
                         // The limits are the components page's.
                         MonitorPatch::Thresholds(_) => return None,
                     };
@@ -553,11 +541,6 @@ mod tests {
             Picture::Curves,
             Picture::Gauges,
             Picture::Strip,
-            Picture::Labels,
-            Picture::Rows,
-            Picture::Boxes,
-            Picture::Capsules,
-            Picture::Figures,
         ] {
             let strokes = picture.strokes();
             assert!(!strokes.is_empty());

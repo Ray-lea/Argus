@@ -103,6 +103,10 @@
     "cached": "Em cache",
     "pagedPool": "Pool paginado",
     "uptime": "Tempo de atividade",
+    "boot": "Inicialização do sistema",
+    "availableMemory": "Memória disponível",
+    "dedicated": "Memória dedicada da GPU",
+    "runtime": "Autonomia restante",
     "orderHeld": "Ordenação pausada",
     "orderHeldHint": "O ponteiro está sobre a lista de processos: as linhas mantêm sua posição enquanto os valores são atualizados, e serão reordenadas quando o ponteiro sair da lista.",
     "paused": "Atualizações pausadas",
@@ -116,7 +120,6 @@
     "body": "O Argus é gratuito e de código aberto. Uma estrela no GitHub ajuda mais pessoas a encontrá-lo e incentiva o desenvolvimento contínuo.",
     "open": "Dar estrela no GitHub",
     "quiet": "Não lembrar novamente",
-    "off": "Lembrete de estrela desativado. Ele pode ser reativado em Configurações.",
     "settings": "Abrir Configurações"
   },
   "portable": {

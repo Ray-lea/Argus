@@ -125,6 +125,9 @@ const GROUPS: [(&str, &str); 4] = [
     ("temperature", "performance.cpu.telemetryTemperature"),
 ];
 const OS_IDLE: [&str; 3] = ["c1", "c2", "c3"];
+const CORE_TABLE: &str = "core-readings";
+const LIMIT_TABLE: &str = "package-limits";
+const IDLE_TABLE: &str = "idle-readings";
 
 fn reading(value: Option<f64>, digits: usize) -> String {
     value
@@ -245,6 +248,10 @@ impl Desktop {
         let p = self.nav.palette;
         let cpu = &hw.cpu;
         let sensors = self.charts.sensor_layout.current();
+        let width = self.detail_width(window);
+        // Subtract the detail card's padding and border on both sides.
+        let card_width = (width - 34.).max(0.);
+        let text_scale = f32::from(theme::font(13.)) / 13.;
         let mut cards = Vec::new();
 
         // Processor information.
@@ -384,7 +391,14 @@ impl Desktop {
                 .perf_card_height(window)
                 .unwrap_or_else(|| window.viewport_size().height);
             let chart_height = px((f32::from(card) * 0.22).clamp(110., 220.));
-            let mut pair = div().grid().grid_cols(2).gap(px(16.));
+            // Each chart needs room for its label and scale on the same line.
+            let beside = temperature.is_some()
+                && package.is_some()
+                && card_width >= 2. * 160. * text_scale + 16.;
+            let mut pair = div()
+                .grid()
+                .grid_cols(if beside { 2 } else { 1 })
+                .gap(px(16.));
             if let Some(key) = temperature {
                 pair = pair.child(
                     self.chart_view(
@@ -438,7 +452,7 @@ impl Desktop {
                 None,
                 Some(self.sensor_summary(sensors, package)).filter(|s| !s.is_empty()),
                 false,
-                self.sensor_groups(sensors, self.detail_width(window), cx),
+                self.sensor_groups(sensors, card_width, cx),
             ));
             let cores = &sensors.cores;
             if !cores.is_empty()
@@ -465,12 +479,13 @@ impl Desktop {
                     None,
                     Some(summary),
                     false,
-                    self.core_table(cores, cx),
+                    self.core_table(cores, &cpu.core_sockets, cx),
                 ));
             }
             let board = !sensors.board_fans.is_empty() || !sensors.board_metrics.is_empty();
             let limits = &sensors.limits;
             if board || !limits.is_empty() {
+                let beside = board && !limits.is_empty() && width >= 2. * 340. + 12.;
                 let mut pair = Vec::new();
                 if board {
                     let fans = &sensors.board_fans;
@@ -492,12 +507,17 @@ impl Desktop {
                             )
                         }),
                     ]);
+                    let board_width = if beside {
+                        (width - 12.) / 2. - 34.
+                    } else {
+                        card_width
+                    };
                     pair.push(self.card(
                         label("performance.cpu.boardSensor"),
                         sensors.board_sensor.clone(),
                         Some(summary),
                         false,
-                        self.board_sensors(sensors),
+                        self.board_sensors(sensors, board_width / text_scale),
                     ));
                 }
                 if !limits.is_empty() {
@@ -528,11 +548,10 @@ impl Desktop {
                     ));
                 }
                 // Two short cards side by side where they fit; a lone one takes the row.
-                let wide = self.detail_width(window) >= 2. * 340. + 12.;
                 cards.push(
                     div()
                         .grid()
-                        .grid_cols(if wide && pair.len() > 1 { 2 } else { 1 })
+                        .grid_cols(if beside { 2 } else { 1 })
                         .gap(px(12.))
                         .children(pair)
                         .into_any_element(),
@@ -547,7 +566,7 @@ impl Desktop {
                 None,
                 Some(summary),
                 false,
-                self.idle_states(sensors, idle, cx),
+                self.idle_states(sensors, idle, card_width / text_scale, cx),
             ));
         }
         div()
@@ -635,6 +654,9 @@ impl Desktop {
     /// Readings in columns at least 125 px wide.
     pub(super) fn reading_grid(&self, readings: Vec<AnyElement>, width: f32) -> AnyElement {
         let columns = ((width + 18.) / (125. + 18.)).floor().max(1.) as u16;
+        Self::reading_columns(readings, columns)
+    }
+    fn reading_columns(readings: Vec<AnyElement>, columns: u16) -> AnyElement {
         div()
             .grid()
             .grid_cols(columns)
@@ -652,10 +674,6 @@ impl Desktop {
         let p = self.nav.palette;
         let metadata = metric_metadata();
         let metrics = &sensors.metrics;
-        // The card's padding and border.
-        let card_width = (width - 34.).max(200.);
-        let group_columns = ((card_width + 28.) / (280. + 28.)).floor().max(1.);
-        let group_width = (card_width - 28. * (group_columns - 1.)) / group_columns;
         let core_voltage = (sensors.core_voltage.is_some()
             || self.charts.sensor_layout.has_field("coreVoltage"))
             && !metrics
@@ -687,6 +705,16 @@ impl Desktop {
                 }
             }
             if group == "temperature" {
+                for (index, celsius) in sensors.socket_celsius.iter().enumerate() {
+                    readings.push(
+                        self.sensor_reading(
+                            format!("{} {index}", label("common.resource.cpu")),
+                            reading(celsius.map(f64::from), 0),
+                            "°C",
+                        )
+                        .into_any_element(),
+                    );
+                }
                 if sensors.control_celsius.is_some()
                     || self.charts.sensor_layout.has_field("controlCelsius")
                 {
@@ -747,22 +775,42 @@ impl Desktop {
                     );
                 }
             }
-            if readings.is_empty() {
-                continue;
+            if !readings.is_empty() {
+                groups.push((title, readings));
             }
-            groups.push(
-                div()
-                    .min_w_0()
-                    .child(
-                        div()
-                            .mb(px(12.))
-                            .text_size(theme::font(13.))
-                            .font_weight(theme::LABEL_WEIGHT)
-                            .child(label(title)),
-                    )
-                    .child(self.reading_grid(readings, group_width))
-                    .into_any_element(),
-            );
+        }
+        // Size each group by the readings it shows, including known gaps.
+        const GROUP_GAP: f32 = 24.;
+        let column_width = f32::from(theme::font(STAT_MIN));
+        let fit = ((width + GROUP_GAP) / (column_width + GROUP_GAP)).floor() as usize;
+        let counts = groups
+            .iter()
+            .map(|(_, items)| items.len())
+            .collect::<Vec<_>>();
+        let mut groups = groups.into_iter();
+        let mut body = div().flex().flex_col().gap(px(20.));
+        for spans in model::sensor_group_rows(&counts, fit) {
+            let mut row = div()
+                .grid()
+                .grid_cols(spans.iter().sum::<usize>() as u16)
+                .gap_x(px(GROUP_GAP));
+            for span in spans {
+                let (title, readings) = groups.next().unwrap();
+                row = row.child(
+                    div()
+                        .col_span(span as u16)
+                        .min_w_0()
+                        .child(
+                            div()
+                                .mb(px(12.))
+                                .text_size(theme::font(13.))
+                                .font_weight(theme::LABEL_WEIGHT)
+                                .child(label(title)),
+                        )
+                        .child(Self::reading_columns(readings, span as u16)),
+                );
+            }
+            body = body.child(row);
         }
         let hint = (sensors.state == argus_core::hardware::SensorState::Ready)
             .then(|| self.support_hint(hardware_support::SupportScope::Processor, cx))
@@ -789,15 +837,18 @@ impl Desktop {
                 )
             })
             .children(hint.map(|hint| div().mb(px(12.)).child(hint)))
-            .child(
-                div()
-                    .grid()
-                    .grid_cols(group_columns as u16)
-                    .gap_x(px(28.))
-                    .gap_y(px(20.))
-                    .children(groups),
-            )
+            .child(body)
             .into_any_element()
+    }
+    /// Independent table offsets and the surrounding page's position for UI tests.
+    pub(super) fn sensor_scroll_state(&self) -> Value {
+        let across = |id| f32::from(scrollbar::keyed_handle(id).offset().x).abs();
+        json!({
+            "core": across(CORE_TABLE),
+            "limits": across(LIMIT_TABLE),
+            "idle": across(IDLE_TABLE),
+            "top": f32::from(self.perf.device_scroll.offset().y).abs(),
+        })
     }
     /// A compact table: 12 px, right-aligned figures under a header in the secondary ink.
     fn sensor_table(
@@ -805,6 +856,7 @@ impl Desktop {
         id: &str,
         header: Vec<AnyElement>,
         rows: Vec<Vec<AnyElement>>,
+        cx: &Context<Self>,
     ) -> AnyElement {
         let p = self.nav.palette;
         let columns = header.len() as u16;
@@ -832,16 +884,17 @@ impl Desktop {
         }
         let scroll = scrollbar::keyed_handle(id);
         div()
-            .id(SharedString::from(id.to_owned()))
-            .track_scroll(&scroll)
-            .overflow_x_scroll()
-            // A vertical wheel scrolls the page, as in Chromium.
-            .restrict_scroll_to_axis()
-            // `overflow-x: scroll` keeps the rail even when the columns fit.
-            .pb(px(scrollbar::SIZE))
+            .relative()
+            .child(scrollbar::wheel_glide(None, &scroll, cx.entity_id()))
             .child(
+                // GPUI measures direct children for the scroll range. The grid
+                // itself fits the card even when its last cells extend past it.
                 div()
-                    .min_w_full()
+                    .id(SharedString::from(id.to_owned()))
+                    .track_scroll(&scroll)
+                    .overflow_x_scroll()
+                    .restrict_scroll_to_axis()
+                    .pb(px(scrollbar::SIZE))
                     .grid()
                     .grid_cols_min_content(columns)
                     .text_size(theme::font(12.))
@@ -864,7 +917,8 @@ impl Desktop {
     fn core_table(
         &self,
         cores: &[argus_core::hardware::CpuCoreSensors],
-        _cx: &mut Context<Self>,
+        sockets: &[u16],
+        cx: &Context<Self>,
     ) -> AnyElement {
         let p = self.nav.palette;
         let columns = columns_of(&CORE_COLUMNS, cores, &self.charts.sensor_layout);
@@ -880,6 +934,9 @@ impl Desktop {
                     .has_core_field("thermalThrottling")
         });
         let mut header = vec![self.head_cell(label("performance.cpu.columnCore"), None)];
+        if !sockets.is_empty() {
+            header.push(self.head_cell(label("performance.cpu.sockets"), None));
+        }
         if hybrid {
             header.push(self.head_cell(label("performance.cpu.columnCoreType"), None));
         }
@@ -904,6 +961,13 @@ impl Desktop {
                     "performance.cpu.coreName",
                     index = core.core + 1
                 ))];
+                if !sockets.is_empty() {
+                    row.push(plain(
+                        sockets
+                            .get(core.core as usize)
+                            .map_or_else(missing, u16::to_string),
+                    ));
+                }
                 if hybrid {
                     // The sensors name efficiency cores only; the topology
                     // tells which of them are low-power ones.
@@ -956,13 +1020,9 @@ impl Desktop {
                 row
             })
             .collect();
-        self.sensor_table("core-readings", header, rows)
+        self.sensor_table(CORE_TABLE, header, rows, cx)
     }
-    fn package_limits(
-        &self,
-        limits: &[model::PresentedLimit],
-        _cx: &mut Context<Self>,
-    ) -> AnyElement {
+    fn package_limits(&self, limits: &[model::PresentedLimit], cx: &Context<Self>) -> AnyElement {
         let p = self.nav.palette;
         let hint = label("performance.cpu.limitHistoryHint");
         let history_head = {
@@ -1007,9 +1067,9 @@ impl Desktop {
                 ]
             })
             .collect();
-        self.sensor_table("package-limits", header, rows)
+        self.sensor_table(LIMIT_TABLE, header, rows, cx)
     }
-    fn board_sensors(&self, sensors: &model::PresentedCpuSensors) -> AnyElement {
+    fn board_sensors(&self, sensors: &model::PresentedCpuSensors, width: f32) -> AnyElement {
         let mut readings = Vec::new();
         for metric in &sensors.board_metrics {
             let kind = metric.kind.as_str();
@@ -1036,7 +1096,7 @@ impl Desktop {
                 .into_any_element(),
             );
         }
-        self.reading_grid(readings, 320.)
+        self.reading_grid(readings, width.min(320.))
     }
     /// SMU residency averaged over the cores when the driver maps it, else the Windows classes.
     fn idle_summary(
@@ -1087,7 +1147,8 @@ impl Desktop {
         &self,
         sensors: Option<&model::PresentedCpuSensors>,
         idle: &[argus_core::hardware::CpuIdle],
-        _cx: &mut Context<Self>,
+        width: f32,
+        cx: &Context<Self>,
     ) -> AnyElement {
         let mut body = div().flex().flex_col().gap(px(20.));
         let windows = OS_IDLE
@@ -1112,7 +1173,7 @@ impl Desktop {
                             .font_weight(theme::LABEL_WEIGHT)
                             .child(label("performance.cpu.idleStates")),
                     )
-                    .child(self.reading_grid(windows, 420.))
+                    .child(self.reading_grid(windows, width.min(420.)))
                     .tooltip(move |window, cx| widgets::tooltip(source.clone(), window, cx)),
             );
         }
@@ -1147,7 +1208,7 @@ impl Desktop {
                             .font_weight(theme::LABEL_WEIGHT)
                             .child(label("performance.cpu.idlePerCore")),
                     )
-                    .child(self.sensor_table("idle-readings", header, rows)),
+                    .child(self.sensor_table(IDLE_TABLE, header, rows, cx)),
             );
         }
         body.into_any_element()

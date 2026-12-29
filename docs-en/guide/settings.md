@@ -9,6 +9,10 @@ The left sidebar lists the full name of each section, sizing its width to the di
 <img src="../../docs/images/guide/settings-en-light.png" alt="Settings page: the left sidebar lists Language and appearance, Startup and tray, Keyboard shortcuts, Permissions, Animations, Data and history, AI access, Rules, and Updates, while the right pane displays Language and appearance options including Display language, Theme, and Navigation position">
 </picture>
 
+When opening a specific setting from another page, Argus clears the Settings search, scrolls to the target card, and briefly highlights it. If status text above it expands during the highlight, the page scrolls as needed to keep the card visible. Scrolling manually or choosing a different section stops this behavior.
+
+**Leak alert settings** on Processes opens **Resource leak alerts**. On History, **History settings** and **Open Settings** open **Record history**. **Install the privileged service** opens the **Privileged service** card under **Permissions**. Click **Install and enable** there to start installation.
+
 When a feature is off, settings that apply only while it is on collapse so the section shows just the toggle, expanding once turned on; searching still lists collapsed settings.
 
 The Processes, Services, Startup, and Connections lists each remember their sort column and direction; views, common filters, navigation layout, refresh intervals, and other preferences are also saved automatically.
@@ -39,6 +43,7 @@ The following machine-, installation-, or privacy-specific items are excluded fr
 - **Start when signing in to Windows**, **Run as administrator**, and **Kernel sensors**
 - **Allow AI clients**
 - **Hardware acceleration** and **Rendering GPU**
+- Installed language plugins and the active language plugin
 - Screen positions of the main window and desktop monitor
 
 Click **Import…** and select a configuration file; Argus validates it and shows the version and time it was exported from. Click **Import and restart** to replace current settings and interface preferences with the file's configuration (resetting unlisted settings to defaults) and restart Argus to apply them. Files over 4 MiB, files from other programs, and files exported by a newer version of Argus cannot be imported.

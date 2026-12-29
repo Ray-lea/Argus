@@ -103,6 +103,10 @@
     "cached": "En cache",
     "pagedPool": "Pool paginé",
     "uptime": "Durée de fonctionnement",
+    "boot": "Démarrage du système",
+    "availableMemory": "Mémoire disponible",
+    "dedicated": "Mémoire GPU dédiée",
+    "runtime": "Autonomie restante",
     "orderHeld": "Tri suspendu",
     "orderHeldHint": "Le pointeur est sur la liste des processus : les lignes restent en place et les valeurs continuent d’être actualisées. Elles sont triées de nouveau dès que le pointeur quitte la liste.",
     "paused": "Actualisation suspendue",
@@ -116,7 +120,6 @@
     "body": "Argus est gratuit et open source. Une étoile sur GitHub aide d’autres personnes à le découvrir et encourage son développement.",
     "open": "Ajouter une étoile sur GitHub",
     "quiet": "Ne plus rappeler",
-    "off": "Le rappel d’étoile est désactivé. Il peut être réactivé dans les paramètres.",
     "settings": "Ouvrir les paramètres"
   },
   "portable": {

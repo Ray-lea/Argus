@@ -25,7 +25,9 @@ pub(super) fn service_host(path: &str, root: &str) -> bool {
         && path
             .get(..root.len())
             .is_some_and(|prefix| prefix.eq_ignore_ascii_case(root))
-        && path[root.len()..].eq_ignore_ascii_case(r"\system32\svchost.exe")
+        && [r"\system32\svchost.exe", r"\syswow64\svchost.exe"]
+            .iter()
+            .any(|suffix| path[root.len()..].eq_ignore_ascii_case(suffix))
 }
 
 pub(super) fn service(store: &MetaStore, root: &str) -> Arc<Artwork> {
@@ -34,6 +36,7 @@ pub(super) fn service(store: &MetaStore, root: &str) -> Arc<Artwork> {
         .map(|normal| {
             Arc::new(Family {
                 normal,
+                normal_pixels: 32,
                 small: None,
                 large: None,
                 light: None,
@@ -149,17 +152,12 @@ pub(crate) fn family(
             .flatten()
             .filter(|image| image.id != normal.id)
     };
-    let mut light = None;
-    let mut dark = None;
-    match monochrome(&rgba) {
-        Some(190..) => light = variant(32, true).or_else(|| toned(store, w, h, &rgba, 55)),
-        Some(0..=142) => dark = toned(store, w, h, &rgba, 216),
-        _ => {}
-    }
+    let (light, dark) = theme_variants(store, w, h, &rgba, || variant(32, true));
     Some(Arc::new(Family {
         small: variant(20, false),
         large: variant(48, false),
         normal,
+        normal_pixels: w,
         light,
         dark,
     }))
@@ -176,8 +174,45 @@ pub(super) fn application(
     }))
 }
 
+fn theme_variants(
+    store: &MetaStore,
+    w: u32,
+    h: u32,
+    rgba: &[u8],
+    plate: impl FnOnce() -> Option<Image>,
+) -> (Option<Image>, Option<Image>) {
+    let Some(ink) = monochrome(rgba) else {
+        return (None, None);
+    };
+    // Thin mid-grey strokes lose contrast when resampled on either background.
+    let light = match ink {
+        190.. => plate().or_else(|| toned(store, w, h, rgba, 55)),
+        112.. => toned(store, w, h, rgba, 72),
+        _ => None,
+    };
+    let dark = (ink <= 142)
+        .then(|| toned(store, w, h, rgba, 216))
+        .flatten();
+    (light, dark)
+}
+
+pub(crate) fn usable(w: u32, h: u32, rgba: &[u8]) -> bool {
+    !missing_marker(w, h, rgba) && rgba.as_chunks::<4>().0.iter().any(|p| p[3] != 0)
+}
+
+#[cfg(test)]
 pub(crate) fn window(store: &MetaStore, w: u32, h: u32, rgba: &[u8]) -> Option<Arc<Family>> {
-    if missing_marker(w, h, rgba) || rgba.as_chunks::<4>().0.iter().all(|p| p[3] == 0) {
+    window_with_detail(store, w, h, rgba, None)
+}
+
+pub(crate) fn window_with_detail(
+    store: &MetaStore,
+    w: u32,
+    h: u32,
+    rgba: &[u8],
+    detail: Option<(u32, Vec<u8>)>,
+) -> Option<Arc<Family>> {
+    if !usable(w, h, rgba) {
         return None;
     }
     // Some applications return a 256px master for ICON_SMALL2.
@@ -192,27 +227,56 @@ pub(crate) fn window(store: &MetaStore, w: u32, h: u32, rgba: &[u8]) -> Option<A
             store.intern(encode_png(64, 64, &detail)?),
         )
     } else {
-        (w, h, rgba, None)
+        let large = detail
+            .filter(|(side, pixels)| {
+                w == h
+                    && *side > w
+                    && usable(*side, *side, pixels)
+                    && same_design(w, rgba, *side, pixels)
+            })
+            .and_then(|(side, pixels)| {
+                let (side, pixels) = if side > 64 {
+                    (64, reduce(&pixels, side, 64))
+                } else {
+                    (side, pixels)
+                };
+                store.intern(encode_png(side, side, &pixels)?)
+            });
+        (w, h, rgba, large)
     };
     let normal = store.intern(encode_png(w, h, rgba)?)?;
-    let ink = monochrome(rgba);
-    let light = if matches!(ink, Some(190..)) {
-        toned(store, w, h, rgba, 55)
-    } else {
-        None
-    };
-    let dark = if matches!(ink, Some(0..=142)) {
-        toned(store, w, h, rgba, 216)
-    } else {
-        None
-    };
+    let (light, dark) = theme_variants(store, w, h, rgba, || None);
     Some(Arc::new(Family {
         normal,
+        normal_pixels: w,
         small: None,
         large,
         light,
         dark,
     }))
+}
+
+// A class icon can belong to a different app than a window's small icon.
+// Compare a coarse premultiplied thumbnail, discounting transparent margins.
+fn same_design(w: u32, small: &[u8], side: u32, big: &[u8]) -> bool {
+    const GRID: u32 = 6;
+    if w < GRID || side < GRID {
+        return false;
+    }
+    let a = reduce(small, w, GRID);
+    let b = reduce(big, side, GRID);
+    let mut difference = 0u32;
+    let mut coverage = 0u32;
+    for (a, b) in a.as_chunks::<4>().0.iter().zip(b.as_chunks::<4>().0) {
+        let (aa, ba) = (u32::from(a[3]), u32::from(b[3]));
+        coverage += aa.max(ba);
+        difference += aa.abs_diff(ba) * 255;
+        for c in 0..3 {
+            difference += (u32::from(a[c]) * aa).abs_diff(u32::from(b[c]) * ba);
+        }
+    }
+    // Limit both absolute change and error relative to the visible area.
+    difference <= GRID * GRID * 4 * 255 * 24 && difference <= coverage * 4 * 80
 }
 
 /// Area average in premultiplied space, returned as straight alpha.
@@ -247,6 +311,43 @@ mod tests {
     use super::*;
 
     #[test]
+    fn matching_window_detail_is_used_only_above_the_primary_size() {
+        let store = MetaStore::inactive();
+        let bitmap = |side: usize, red| [red, 70, 140, 255].repeat(side * side);
+        let small = bitmap(20, 230);
+        let pair = window_with_detail(&store, 20, 20, &small, Some((40, bitmap(40, 225)))).unwrap();
+        let big = pair.large.as_ref().unwrap().id;
+        assert_ne!(pair.normal.id, big);
+        assert_eq!(pair.select(false, 20.), pair.normal.id);
+        assert_eq!(pair.select(true, 24.), big);
+        assert_eq!(pair.select(false, 40.), big);
+        for (size, other) in [
+            (16, bitmap(16, 230)),
+            (40, bitmap(40, 0)),
+            (40, vec![0; 40 * 40 * 4]),
+        ] {
+            let rejected = window_with_detail(&store, 20, 20, &small, Some((size, other))).unwrap();
+            assert_eq!(rejected.select(true, 40.), pair.normal.id);
+        }
+    }
+
+    #[test]
+    fn transparent_neutral_strokes_get_two_themes_but_colour_is_preserved() {
+        let store = MetaStore::inactive();
+        let neutral = window(&store, 2, 1, &[134, 134, 134, 255, 0, 0, 0, 0]).unwrap();
+        assert_ne!(neutral.select(true, 20.), neutral.normal.id);
+        assert_ne!(neutral.select(false, 20.), neutral.normal.id);
+        assert_ne!(neutral.select(false, 20.), neutral.select(true, 20.));
+        for pixels in [
+            [10, 128, 230, 255, 0, 0, 0, 0],
+            [134, 134, 134, 255, 134, 134, 134, 255],
+        ] {
+            let logo = window(&store, 2, 1, &pixels).unwrap();
+            assert!(logo.light.is_none() && logo.dark.is_none());
+        }
+    }
+
+    #[test]
     fn transparent_colours_do_not_bleed_into_a_small_icon() {
         let px = [255, 0, 0, 255, 0, 255, 0, 0, 0, 0, 255, 0, 255, 255, 255, 0];
         assert_eq!(reduce(&px, 2, 1), [255, 0, 0, 64]);
@@ -257,6 +358,11 @@ mod tests {
         assert!(service_host(
             r"C:\Windows\SYSTEM32\svchost.exe",
             r"c:\windows"
+        ));
+        assert!(service_host(r"D:\WINNT\SysWOW64\svchost.exe", r"d:\winnt"));
+        assert!(!service_host(
+            r"D:\WINNT-copy\SysWOW64\svchost.exe",
+            r"d:\winnt"
         ));
         assert!(!service_host(
             r"C:\Other\System32\svchost.exe",

@@ -275,9 +275,11 @@ impl Metrics {
     /// The process of a frame or minute, with its GPU shares named by the
     /// adapter ids of the file's channels (`adapter_ids`).
     pub(super) fn process(self, id: &Identity, adapters: &[Option<&str>]) -> FrameProcess {
-        let (gpu_adapters, gpu_untold) = by_id(&self.gpu_shares, adapters, 1.);
+        let (gpu_adapters, gpu_untold, npu, npu_adapters) = by_id(&self.gpu_shares, adapters, 1.);
         FrameProcess {
             gpu_adapters,
+            npu,
+            npu_adapters,
             gpu_untold: gpu_untold as f32,
             name: id.name.to_string(),
             pid: id.pid,

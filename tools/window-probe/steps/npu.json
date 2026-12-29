@@ -1,0 +1,33 @@
+{
+  "about": "用双 NPU 快照核对设备曲线、进程可选列和表头、托盘、任务栏与桌面监控、悬停详情和历史轨道。检查无硬件时隐藏已选列，区分空闲和缺测。",
+  "window": [
+    1120,
+    800
+  ],
+  "steps": [
+    {"control":{"page":"processes","details":"closed","view":"list","pointerOutside":true,"preference":{"processColumns":{"selected":["name","pid","cpu","gpu","npu","npuEngine"]}}},"inspect":"columns","label":"none","expect":{"state.visible.length":4}},
+    {"control":{"sample":{"at":-2200,"set":{"/hardware/npus":[{"id":"93001","name":"Contoso Neural A","util":37},{"id":"93002","name":"Contoso Neural B","util":0}],"/processes/0/npu":{"util":31,"engine":"NPU 0 - Compute","engines":[{"id":"93001:0:0","name":"NPU 0 - Compute","util":31}]}}},"device":"npu:93001"},"inspect":"layout","label":"neural","expect":{"device":"npu:93001"}},
+    {"control":{"sample":{"at":-1100,"set":{"/hardware/npus/0/util":55}}}},
+    {"control":{"sample":{"set":{"/hardware/npus/0/util":37}}},"capture":"performance"},
+    {"control":{"page":"processes"}},
+    {"control":{"sort":"npu"},"inspect":"columns","label":"columns","expect":{"state.visible.4.key":"npu","state.visible.5.key":"npuEngine","state.totals.npu":"37%"},"capture":"processes"},
+    {"control":{"dialog":"columns"}},
+    {"control":{"columnSearch":"NPU"},"capture":"npu-columns"},
+    {"control":{"dismiss":true}},
+    {"control":{"trayFlyout":"card"},"captureFlyout":"tray-card"},
+    {"control":{"trayFlyout":"close"}},
+    {"control":{"trayFlyout":"panel"},"captureFlyout":"tray-panel"},
+    {"control":{"trayFlyout":"close"}},
+    {"control":{"page":"components","desktopMonitor":{"enabled":true,"metrics":["npu@npu:Contoso Neural A","npu@npu:Contoso Neural B"]}}},
+    {"control":{"taskbarMonitor":{"enabled":true,"style":"labels","metrics":["npu@npu:Contoso Neural A","npu@npu:Contoso Neural B"]}},"inspect":"layout","label":"monitors","expect":{"monitors.desktop.rows.0.metric":"npu@npu:Contoso Neural A","monitors.desktop.rows.1.metric":"npu@npu:Contoso Neural B","monitors.taskbarMetrics":["npu@npu:Contoso Neural A","npu@npu:Contoso Neural B"],"monitors.taskbarLabels":[[["NPU0",""]],[["NPU1",""]]]}},
+    {"captureWindow":{"name":"desktop","class":"Zed::Window","title":"桌面监控"}},
+    {"control":{"taskbarCard":"npu@npu:Contoso Neural A"},"inspect":"layout","label":"detail","captureFlyout":"npu-detail","expect":{"tray.detail.device":"npu","tray.detail.page":"npu:93001"}},
+    {"control":{"taskbarCard":false}},
+    {"control":{"taskbarMonitor":{"enabled":false},"desktopMonitor":{"enabled":false}}},
+    {"control":{"sample":{"set":{"/timestamp":1792731865000}},"data":{"historyChannels":[{"key":"npu.bae935244f842768.util","deviceId":"bae935244f842768","label":"Contoso Neural A","group":"npu","unit":"percent","service":false,"first":1792731565000,"last":1792731865000},{"key":"npu.50ac61bd19597a13.util","deviceId":"50ac61bd19597a13","label":"Contoso Neural B","group":"npu","unit":"percent","service":false,"first":1792731565000,"last":1792731865000},{"key":"npu","label":"","group":"npu","unit":"percent","service":false,"first":1792731565000,"last":1792731865000}],"historyPoints":{"from":1792731565000,"to":1792731865000,"origin":1792731565000,"settled":1792731865000,"bucket":60000,"ts":[1792731565000,1792731625000,1792731685000,1792731745000,1792731805000],"series":{"npu":{"mean":[12,55,10,40,37]},"npu.bae935244f842768.util":{"mean":[12,55,10,40,37]},"npu.50ac61bd19597a13.util":{"mean":[0,1,2,0,0]}}},"historyTable":{"from":1792731565000,"to":1792731865000,"recorded":300000,"processes":[{"name":"Inference.exe","pid":182,"npu":31,"npuAdapters":[{"adapter":"bae935244f842768","gpu":31}]}]}},"preference":{"history.columns.moment":["cpu","gpu","npu","mem"],"history.lanes":[{"reading":"npu.bae935244f842768.util"},{"reading":"npu.50ac61bd19597a13.util"}]},"page":"history"},"inspect":"layout","label":"lanes","expect":{"history.lanes.0.reading":"npu.bae935244f842768.util","history.lanes.1.reading":"npu.50ac61bd19597a13.util","history.points.count":5},"capture":"history"},
+    {"control":{"clickAnchor":"history-lane-name-1"}},
+    {"control":{"formValues":{"historyReadingSearch":"NPU"}},"inspect":"layout","label":"choices","expect":{"history.chooser.devices":2},"capture":"history-npus"},
+    {"control":{"keys":["escape"]}},
+    {"control":{"device":"npu:93002","sample":{"set":{"/hardware/npus/1/util":null}}},"capture":"missing"}
+  ]
+}

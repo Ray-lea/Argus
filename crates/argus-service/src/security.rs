@@ -23,7 +23,7 @@ use windows::Win32::Storage::FileSystem::{
 use windows::Win32::System::Pipes::{GetNamedPipeClientProcessId, ImpersonateNamedPipeClient};
 use windows::Win32::System::Threading::{
     GetCurrentProcess, GetCurrentThread, OpenProcess, OpenProcessToken, OpenThreadToken,
-    PROCESS_QUERY_LIMITED_INFORMATION,
+    PROCESS_QUERY_INFORMATION, PROCESS_SYNCHRONIZE,
 };
 use windows::core::{PCWSTR, PWSTR};
 
@@ -229,30 +229,21 @@ fn unconfined(token: HANDLE) -> Result<bool> {
     Ok(!sandboxed(token)? && integrity(token)? >= 0x2000)
 }
 
-/// Whether to take the connection at the client end of `pipe` to a worker: no
-/// when the client process's own token, read as the connection arrives, is
-/// sandboxed or below medium integrity. Such a process may open the pipe for
-/// reading, though never for writing a request, and would hold a worker until
-/// the read timed out. What cannot be read (the client gone, or its process or
-/// token kept from the service) is taken: `authenticate` still decides, by the
-/// token the request comes with, as before this check.
-///
-/// This is not that decision. The process's token is not always the one its
-/// connecting thread impersonates: a confined process holding an unconfined
-/// token could connect as it and pass `authenticate`, and is turned away here.
-/// Argus's own clients connect as their process.
-pub(crate) fn may_connect(pipe: HANDLE) -> bool {
-    let confined = || -> Result<bool> {
-        let mut pid = 0;
-        unsafe { GetNamedPipeClientProcessId(pipe, &mut pid) }.map_err(win)?;
-        let process = Handle(
-            unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid) }.map_err(win)?,
-        );
-        let mut token = HANDLE::default();
-        unsafe { OpenProcessToken(process.0, TOKEN_QUERY, &mut token) }.map_err(win)?;
-        Ok(!unconfined(Handle(token).0)?)
-    };
-    !confined().unwrap_or(false)
+/// Pin the connecting process before queueing it. Check its own token here
+/// and the actual sender's token in `authenticate` after reading the frame.
+pub(crate) fn client_process(pipe: HANDLE, owner: &str) -> Result<(u32, Handle)> {
+    let mut pid = 0;
+    unsafe { GetNamedPipeClientProcessId(pipe, &mut pid) }.map_err(win)?;
+    let process = Handle(
+        unsafe { OpenProcess(PROCESS_QUERY_INFORMATION | PROCESS_SYNCHRONIZE, false, pid) }
+            .map_err(win)?,
+    );
+    let mut token = HANDLE::default();
+    unsafe { OpenProcessToken(process.0, TOKEN_QUERY, &mut token) }.map_err(win)?;
+    if !owners_peer(Handle(token).0, owner)? {
+        return Err(5);
+    }
+    Ok((pid, process))
 }
 
 /// Identification-only impersonation is enough to read the token. Always
@@ -712,14 +703,13 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn only_clients_known_to_be_confined_are_turned_away() {
+    fn confined_or_unverifiable_clients_are_turned_away() {
         let mut own = HANDLE::default();
         unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut own) }.unwrap();
         let own = Handle(own);
         assert!(unconfined(own.0).unwrap());
         assert!(!unconfined(low_integrity_token().0).unwrap());
-        // A client that cannot be asked about is left to `authenticate`.
-        assert!(may_connect(HANDLE::default()));
+        assert!(client_process(HANDLE::default(), &current_sid().unwrap()).is_err());
     }
 
     fn inspect_acl(sddl: &str) -> std::result::Result<(), PathError> {

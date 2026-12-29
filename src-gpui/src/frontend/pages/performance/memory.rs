@@ -89,16 +89,11 @@ impl Desktop {
         let stripe = 2. * window.scale_factor();
         let hatch = gpui_kit::gpui::pattern_slash(p.memory.opacity(0.55), stripe, stripe * 1.5);
         let squeezed = compression.map_or(0., |(resident, _)| resident.clamp(0., used));
-        let fraction = |bytes: f64| (bytes / total.max(1.)).clamp(0., 1.) as f32;
-        let segment = |start: f64, length: f64, fill: gpui_kit::gpui::Background| {
-            div()
-                .absolute()
-                .top_0()
-                .bottom_0()
-                .left(relative(fraction(start)))
-                .w(relative(fraction(length)))
-                .bg(fill)
-        };
+        let dirty = used + modified.unwrap_or(0.);
+        let ends = [used - squeezed, used, dirty, dirty + standby.unwrap_or(0.)]
+            .map(|bytes| (bytes / total.max(1.)).clamp(0., 1.) as f32);
+        // A change in coverage starts a fresh bar: unknown parts disappear immediately.
+        let coverage = (total > 0., modified.is_some(), compression.is_some());
         let reading = |bytes: Option<f64>| bytes.map(theme::memory).unwrap_or_else(missing);
         let bar = div()
             .relative()
@@ -109,19 +104,17 @@ impl Desktop {
             .border_1()
             .border_color(p.memory.opacity(0.45))
             .rounded(px(4.))
-            .child(segment(0., used - squeezed, p.memory.opacity(0.55).into()))
-            .when(squeezed > 0., |d| {
-                d.child(segment(used - squeezed, squeezed, hatch))
-            })
-            .child(segment(
-                used,
-                modified.unwrap_or(0.),
-                p.memory.opacity(0.9).into(),
-            ))
-            .child(segment(
-                used + modified.unwrap_or(0.),
-                standby.unwrap_or(0.),
-                p.memory.opacity(0.2).into(),
+            .child(self.composition_bar(
+                coverage,
+                ends,
+                [
+                    p.memory.opacity(0.55).into(),
+                    hatch,
+                    p.memory.opacity(0.9).into(),
+                    p.memory.opacity(0.2).into(),
+                ],
+                window,
+                cx,
             ));
         let legend_item =
             |id: &'static str, swatch: Div, description: &'static str, text: String| {

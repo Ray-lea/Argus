@@ -1,10 +1,48 @@
 {
-  "about": "进程页列头上方的合计：网络、网络接收、网络发送三列都显示全部进程的合计，网络接收与网络发送的原始值相加等于网络（三列各自取整，显示的数字相加可能差最后一位）；切换网络速率单位后三列一起改用比特。",
+  "about": "核对进程页的网络收发合计与速率单位。用表头菜单切换各项资源的百分比和数值，通过 inspectMenu 与 inspect columns 核对分方向列、独立勾选、搜索时的整机分母、缺测和恢复默认列。",
   "window": [1400, 700],
+  "run": { "parity": { "ARGUS_TABLE_ROWS": "component" } },
   "steps": [
     { "note": "Bytes: the received and sent totals sit above their labels, beside the combined network total." },
     {"control":{"page":"processes","view":"list","details":"closed","motion":"off","uiMotion":"off","pointerOutside":true,"preference":{"netUnit":"bytes","processColumns":{"selected":["name","pid","cpu","mem","diskRead","diskWrite","net","netReceived","netSent"],"autoWidth":true,"fullWidth":false}}},"wait":600,"inspect":"columns","label":"bytes","capture":"bytes","expect":{"state.totals.net":"2.8 MB/s","state.totals.netReceived":"2.4 MB/s","state.totals.netSent":"371 KB/s"}},
     { "note": "Bits: all three network totals follow the unit setting." },
-    {"control":{"preference":{"netUnit":"bits"}},"wait":600,"inspect":"columns","label":"bits","capture":"bits","expect":{"state.totals.net":"23.3 Mbps","state.totals.netReceived":"20.3 Mbps","state.totals.netSent":"3.0 Mbps"}}
+    {"control":{"preference":{"netUnit":"bits"}},"wait":600,"inspect":"columns","label":"bits","capture":"bits","expect":{"state.totals.net":"23.3 Mbps","state.totals.netReceived":"20.3 Mbps","state.totals.netSent":"3.0 Mbps"}},
+    { "control": {
+      "preference": {"vitalsMode":"hide","processColumns":{"selected":["name","cpu","mem","disk","diskRead","diskWrite","net","netReceived","netSent","gpu"]}},
+      "sample":{"set":{
+        "/system/cpu":30, "/system/logicalCpus":8, "/system/memTotal":8589934592, "/system/memUsed":4294967296, "/system/processCount":2,
+        "/hardware/gpus/0/util":30, "/hardware/disks":[{"active":80,"read":1048576,"write":3145728}],
+        "/hardware/nics":[{"info":{"kind":"ethernet","linkSpeed":100000000},"rx":5000000,"tx":1250000}],
+        "/processes":[
+          {"pid":10001,"createTime":100,"name":"Alpha.exe","cpu":25,"privateWs":2147483648,"diskRead":1048576,"diskWrite":0,"netReceived":5000000,"gpu":25},
+          {"pid":10002,"createTime":200,"name":"Beta.exe","cpu":5,"privateWs":1073741824,"diskRead":0,"diskWrite":3145728,"netSent":1250000,"gpu":5}
+        ]
+      }}
+    }, "inspect":"columns","label":"resource-defaults","expect":{"state.totals.mem":"50%","state.totals.net":"50.0 Mbps","state.preferences.resources.cpu":true,"state.preferences.resources.disk":false},"capture":"resource-defaults" },
+    { "control":{"pointer":{"at":"header:diskRead","event":"context"}} },
+    { "control":{"keys":["down","down","down","enter"]},"inspect":"menu","label":"disk-menu","expect":{"state.focus.item.label":"磁盘","state.submenuItems.1.checked":true},"capture":"disk-menu" },
+    { "control":{"keys":["down","enter"]},"inspect":"columns","label":"disk-percent","expect":{"state.totals.disk":"80%","state.totals.diskRead":"≈20%","state.totals.diskWrite":"≈60%","state.preferences.resources.net":false} },
+    { "control":{"headerMenu":"netSent"} },
+    { "control":{"keys":["down","down","down","enter"]},"inspect":"menu","label":"network-menu","expect":{"state.focus.item.label":"网络","state.submenuItems.1.checked":true} },
+    { "control":{"keys":["down","enter"]},"inspect":"columns","label":"network-percent","expect":{"state.totals.net":"≈50%","state.totals.netReceived":"≈40%","state.totals.netSent":"≈10%","state.preferences.resources.disk":true} },
+    { "control":{"headerMenu":"mem"} },
+    { "control":{"keys":["down","down","down","enter","down","enter"]},"inspect":"columns","label":"memory-percent","expect":{"state.preferences.resources.mem":true,"state.totals.mem":"50%"} },
+    { "control":{"headerMenu":"cpu"} },
+    { "control":{"keys":["down","down","down","enter","up","enter"]},"inspect":"columns","label":"cpu-value","expect":{"state.preferences.resources.cpu":false,"state.preferences.resources.gpu":true} },
+    { "control":{"headerMenu":"cpu"} },
+    { "control":{"keys":["down","down","down","enter"]},"inspect":"menu","label":"cpu-reopened","expect":{"state.submenuItems.0.checked":false,"state.submenuItems.1.checked":true} },
+    { "control":{"clickAnchor":"menu-tab-4"},"inspect":"menu","label":"gpu-tab","expect":{"state.focus.item.label":"GPU","state.submenuItems.0.checked":true} },
+    { "control":{"keys":["up","enter"],"pointerOutside":true},"inspect":"columns","label":"mixed","capture":"mixed","expect":{"state.preferences.resources":{"cpu":false,"mem":true,"disk":true,"net":true,"gpu":false,"npu":true}} },
+    { "control":{"query":"Alpha","theme":"light"},"wait":500,"inspect":"columns","label":"filtered","capture":"filtered","expect":{"state.totals.disk":"80%","state.totals.net":"≈50%"} },
+    { "control":{"query":"","view":"apps","sort":"name","sample":{"set":{
+        "/processes/0/path":"C:/Contoso/Alpha.exe","/processes/1/path":"C:/Contoso/Alpha.exe",
+        "/processes/1/name":"Alpha.exe","/processes/1/ppid":10001,
+        "/hardware/disks/0/active":40,"/hardware/nics/0/info/linkSpeed":200000000
+    }}},"inspect":"columns","label":"regrouped","capture":"regrouped","expect":{"state.totals.disk":"40%","state.totals.diskRead":"≈10%","state.totals.net":"≈25%","state.preferences.resources.gpu":false} },
+    { "control":{"query":"","sample":{"set":{"/hardware/disks":[],"/hardware/nics":[]}}},"inspect":"columns","label":"missing","capture":"missing","expect":{"state.totals.disk":"—","state.totals.diskRead":"—","state.totals.net":"—"} },
+    { "control":{"headerMenu":"net"} },
+    { "control":{"keys":["down","down","down","enter","up","enter"]},"inspect":"columns","label":"back-to-bits","expect":{"state.totals.net":"50.0 Mbps","state.preferences.resources.disk":true} },
+    { "control":{"headerMenu":"mem"} },
+    { "control":{"keys":["up","enter"]},"inspect":"columns","label":"reset","expect":{"state.preferences.resources":{"cpu":true,"mem":false,"disk":false,"net":false,"gpu":true,"npu":true}} }
   ]
 }

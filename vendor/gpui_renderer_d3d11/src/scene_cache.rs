@@ -2999,6 +2999,100 @@ mod tests {
     }
 
     #[::core::prelude::v1::test]
+    fn a_filter_modifying_presented_pixels_cannot_accumulate_on_idle_text() -> Result<()> {
+        let devices = DirectXDevices::create(false)?;
+        let appearance = WindowBackgroundAppearance::Opaque;
+        let mut scene = Scene::default();
+        scene.paint_revision = 1;
+        scene.quads.push(Quad {
+            background: gpui::rgb(0x161616).into(),
+            ..quad(18., 20.)
+        });
+        scene.finish();
+        for count in [2, 3] {
+            for modified in [false, true] {
+                let mut window = hidden_renderer(&devices, 200, 100)?;
+                let renderer = &mut window.renderer;
+                let mut flips = Flips::with_count(renderer, 200, 100, count)?;
+                renderer.render(&scene, appearance, true, None)?;
+                let expected = renderer.read_render_target()?;
+                let d = renderer.devices.as_ref().unwrap();
+                let r = renderer.resources.as_mut().unwrap();
+                let target = r.render_target.as_ref().unwrap();
+                r.flip_check.start(d, target, count);
+                // A declined first present or a resize discards the old sample.
+                r.flip_check.presented(
+                    &devices.device_context,
+                    target,
+                    DXGI_ERROR_WAS_STILL_DRAWING,
+                    count,
+                );
+                assert!(matches!(r.flip_check, FlipCheck::New));
+                r.flip_check.start(d, target, count);
+                r.flip_check.resized();
+                assert!(matches!(r.flip_check, FlipCheck::New));
+                r.flip_check.start(d, target, count);
+                if modified {
+                    // Stand in for a post-process between drawing and rotation.
+                    let view = r.render_target_view.as_ref().unwrap();
+                    unsafe {
+                        devices
+                            .device_context
+                            .ClearRenderTargetView(view, &[0.9, 0.9, 0.9, 1.])
+                    };
+                }
+                for i in 0..count {
+                    if i > 0 {
+                        renderer.render(&scene, appearance, true, None)?;
+                    }
+                    flips.flip(renderer);
+                    let r = renderer.resources.as_mut().unwrap();
+                    let target = r.render_target.as_ref().unwrap();
+                    r.flip_check
+                        .presented(&devices.device_context, target, S_OK, count);
+                    r.flip_check.presented(
+                        &devices.device_context,
+                        target,
+                        DXGI_ERROR_WAS_STILL_DRAWING,
+                        count,
+                    );
+                }
+                // With no damage, ordinary reuse keeps the altered pixels.
+                // Reading the target also completes the queued staging copies.
+                renderer.render(&scene, appearance, true, None)?;
+                assert_eq!(renderer.read_render_target()? != expected, modified);
+                if modified {
+                    for _ in 0..4 {
+                        assert_eq!(
+                            renderer.draw(&scene, appearance)?,
+                            PresentOutcome::Presented
+                        );
+                        assert!(renderer.composed_present());
+                        assert!(renderer.read_render_target()? == expected);
+                    }
+                    renderer.restore_flip_chain()?;
+                    assert!(!renderer.composed_present());
+                    assert!(
+                        renderer
+                            .resources
+                            .as_ref()
+                            .unwrap()
+                            .flip_check
+                            .needs_restore()
+                    );
+                } else {
+                    assert!(!renderer.check_returned_buffer());
+                    assert!(matches!(
+                        renderer.resources.as_ref().unwrap().flip_check,
+                        FlipCheck::Done
+                    ));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    #[::core::prelude::v1::test]
     fn deferred_prefix_matches_full_paint_through_reverts_and_idle_frames() -> Result<()> {
         let devices = DirectXDevices::create(false)?;
         let mut tested = hidden_renderer(&devices, 1024, 768)?;

@@ -32,13 +32,31 @@ pub fn summarize_services(names: &[String]) -> String {
     }
 }
 
+/// A single-process app contributes one to both figures. Windows and
+/// expanded child rows never contribute a second time.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct AppCounts {
+    pub entries: usize,
+    pub processes: usize,
+}
+
+#[derive(Default)]
+pub struct ProcessListing {
+    pub rows: Vec<Row>,
+    pub app_counts: AppCounts,
+}
+
+pub fn process_rows(snapshot: &Arc<Snapshot>, options: ProcessOptions<'_>) -> Vec<Row> {
+    process_listing(snapshot, options).rows
+}
+
 /// The Name column prefers the application/file description in every view.
 /// Expanded app members retain their executable identities below the app row.
 ///
 /// The treemap draws the rows of the apps view as blocks: the same groups,
 /// keys, names and search, but with nothing folded away, since a fold it does
 /// not show would take a program off the map.
-pub fn process_rows(snapshot: &Arc<Snapshot>, options: ProcessOptions<'_>) -> Vec<Row> {
+pub fn process_listing(snapshot: &Arc<Snapshot>, options: ProcessOptions<'_>) -> ProcessListing {
     let unfolded = HashSet::new();
     let options = if options.mode == ProcessView::Treemap {
         ProcessOptions {
@@ -54,11 +72,28 @@ pub fn process_rows(snapshot: &Arc<Snapshot>, options: ProcessOptions<'_>) -> Ve
     let keys = by_app
         .then(|| AppKeys::of_shown(&snapshot.processes, |p| super::shown_process(&options, p)));
     let search = ProcessSearch::new(snapshot, &options, by_app);
+    let mut app_counts = AppCounts::default();
     let mut rows = match options.users {
-        Some(users) => user_rows(snapshot, users, &options, keys.as_ref(), &search),
+        Some(users) => user_rows(
+            snapshot,
+            users,
+            &options,
+            keys.as_ref(),
+            &search,
+            &mut app_counts,
+        ),
         None => {
             let indices: Vec<u32> = (0..snapshot.processes.len() as u32).collect();
-            group_rows(snapshot, &indices, &options, keys.as_ref(), &search, None).rows
+            group_rows(
+                snapshot,
+                &indices,
+                &options,
+                keys.as_ref(),
+                &search,
+                None,
+                &mut app_counts,
+            )
+            .rows
         }
     };
     // A service host's description says nothing; the services it runs do. App
@@ -81,7 +116,7 @@ pub fn process_rows(snapshot: &Arc<Snapshot>, options: ProcessOptions<'_>) -> Ve
             }
         }
     }
-    rows
+    ProcessListing { rows, app_counts }
 }
 
 pub(super) fn pid(row: &Row) -> u32 {
@@ -199,9 +234,10 @@ pub(super) fn compare_rows(a: &Row, b: &Row, sort: ProcessColumn, descending: bo
         .then_with(by_name),
         col => {
             let scale = match col {
-                ProcessColumn::Cpu | ProcessColumn::Gpu => 10.,
+                ProcessColumn::Cpu | ProcessColumn::Gpu | ProcessColumn::Npu => 10.,
                 ProcessColumn::Mem => 1. / 104858.,
                 ProcessColumn::Io
+                | ProcessColumn::Disk
                 | ProcessColumn::DiskRead
                 | ProcessColumn::DiskWrite
                 | ProcessColumn::Net => 1. / 1024.,
@@ -289,6 +325,7 @@ fn user_rows(
     options: &ProcessOptions<'_>,
     keys: Option<&AppKeys>,
     search: &ProcessSearch<'_>,
+    app_counts: &mut AppCounts,
 ) -> Vec<Row> {
     let mut parts: Vec<Vec<u32>> = vec![Vec::new(); users.groups.len()];
     for (idx, process) in snapshot.processes.iter().enumerate() {
@@ -300,7 +337,15 @@ fn user_rows(
         if part.is_empty() {
             continue;
         }
-        let listed = group_rows(snapshot, &part, options, keys, search, Some(group));
+        let listed = group_rows(
+            snapshot,
+            &part,
+            options,
+            keys,
+            search,
+            Some(group),
+            app_counts,
+        );
         // Nothing of this user passes the search or the visibility rules.
         if listed.rows.is_empty() {
             continue;
@@ -330,6 +375,7 @@ fn user_rows(
                 group: GroupKind::Section {
                     kind: SectionKind::User,
                     entry_count,
+                    by_app: false,
                 },
             },
             title,
@@ -364,6 +410,7 @@ fn group_rows(
     keys: Option<&AppKeys>,
     search: &ProcessSearch<'_>,
     user: Option<&UserGroup>,
+    app_counts: &mut AppCounts,
 ) -> Listed {
     let processes = &snapshot.processes;
     let visible = |idx: u32| super::shown_process(options, &processes[idx as usize]);
@@ -633,6 +680,11 @@ fn group_rows(
                 } else {
                     None
                 };
+                // Count each retained app before folding any category or user.
+                // A search can narrow the children shown under a matching app,
+                // while its totals and category still cover the whole app.
+                app_counts.entries += 1;
+                app_counts.processes += members.len();
                 if members.len() == 1 {
                     let detail = if first.web_view.is_none() {
                         detail
@@ -779,6 +831,7 @@ fn group_rows(
                     group: GroupKind::Section {
                         kind: section,
                         entry_count,
+                        by_app: options.mode == ProcessView::Apps,
                     },
                 },
                 title: argus_core::i18n::text(&format!("processes.section.{section_key}")),
@@ -995,7 +1048,7 @@ mod tests {
     use serde_json::{Value, json};
 
     use super::super::{ProcessOptions, Row, TypeGrouping, UserGroups, app_key};
-    use super::process_rows;
+    use super::{AppCounts, process_listing, process_rows};
     use crate::columns::ProcessColumn;
     use crate::views::ProcessView;
 
@@ -1451,6 +1504,123 @@ mod tests {
                 open: false,
             },
         )
+    }
+
+    #[test]
+    fn app_counts_follow_the_retained_groups_before_folds_and_windows() {
+        let mut browser = process(40, 1, 4, "browser", 0.);
+        browser["appWindow"] = json!(true);
+        let mut core = process(60, 1, 7, "core", 0.);
+        core["windowsCore"] = json!(true);
+        let snapshot = windowed(
+            &[
+                browser,
+                process(41, 40, 5, "browser", 9.),
+                process(50, 1, 6, "service", 0.),
+                core,
+            ],
+            &[(40, 0x40, "News"), (40, 0x41, "Music")],
+        );
+        let open = HashSet::from([app_key(&snapshot.processes, &snapshot.processes[0])]);
+        let folds = HashSet::from(["apps".to_owned(), "windows".to_owned(), "system".to_owned()]);
+        let none = HashSet::new();
+        let hosted = HashMap::new();
+        let users = UserGroups::new(&[]);
+        let featured = crate::featured::Featured::new(vec!["browser".into()]);
+        let options = || ProcessOptions {
+            mode: ProcessView::Apps,
+            query: "",
+            sort: ProcessColumn::Name,
+            descending: false,
+            expanded: &open,
+            tree_expanded: &none,
+            sections: &none,
+            hosted: &hosted,
+            visibility: None,
+            featured: None,
+            users: None,
+            user_folds: &none,
+            type_grouping: TypeGrouping::Auto,
+            open: false,
+        };
+        let full = AppCounts {
+            entries: 3,
+            processes: 4,
+        };
+        let browser = AppCounts {
+            entries: 1,
+            processes: 2,
+        };
+        let single = AppCounts {
+            entries: 1,
+            processes: 1,
+        };
+        for sections in [&none, &folds] {
+            let result = process_listing(
+                &snapshot,
+                ProcessOptions {
+                    sections,
+                    ..options()
+                },
+            );
+            assert_eq!(result.app_counts, full);
+            assert_eq!(
+                result
+                    .rows
+                    .iter()
+                    .filter_map(Row::app_section_counts)
+                    .collect::<Vec<_>>(),
+                [browser, single, single]
+            );
+            let windows = result.rows.iter().filter(|r| r.window().is_some()).count();
+            assert_eq!(windows, if sections.is_empty() { 2 } else { 0 });
+        }
+        let folded = process_listing(
+            &snapshot,
+            ProcessOptions {
+                users: Some(&users),
+                user_folds: &folds,
+                ..options()
+            },
+        );
+        assert_eq!(folded.rows.len(), 1);
+        assert_eq!(folded.app_counts, full);
+        for opts in [
+            ProcessOptions {
+                query: "pid:41",
+                ..options()
+            },
+            ProcessOptions {
+                query: "win:Music",
+                ..options()
+            },
+            ProcessOptions {
+                featured: Some(&featured),
+                type_grouping: TypeGrouping::Off,
+                ..options()
+            },
+        ] {
+            assert_eq!(process_listing(&snapshot, opts).app_counts, browser);
+        }
+        assert_eq!(
+            process_listing(
+                &snapshot,
+                ProcessOptions {
+                    query: "pid:999",
+                    ..options()
+                }
+            )
+            .app_counts,
+            AppCounts::default()
+        );
+        let list = process_listing(
+            &snapshot,
+            ProcessOptions {
+                mode: ProcessView::List,
+                ..options()
+            },
+        );
+        assert!(list.rows.iter().all(|r| r.app_section_counts().is_none()));
     }
 
     #[test]

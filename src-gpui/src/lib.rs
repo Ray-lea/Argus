@@ -442,9 +442,7 @@ pub fn run() -> anyhow::Result<()> {
             startup_timeline::mark(Step::FirstSnapshotSent);
             diagnostics::log_hardware_once(&snapshot);
             if !test || shell::test_tray_delay().is_some() {
-                let mem = snapshot.system.mem_used as f64 / snapshot.system.mem_total.max(1) as f64
-                    * 100.;
-                shell::set_tray_reading(f64::from(snapshot.system.cpu), mem);
+                shell::set_tray_reading(&snapshot);
             }
             *host.latest().0.write().unwrap() = Some(Arc::new(snapshot));
             let begun = argus_core::history::write_failures_begun();

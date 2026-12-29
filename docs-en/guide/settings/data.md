@@ -27,7 +27,9 @@ Once the window is closed to the background or hidden in the tray, sampling foll
 
 While the desktop monitor or taskbar monitor is shown, sampling follows **Refresh rate**, and **Refresh rate while minimized** does not apply. When either monitor is active and this interval differs from **Refresh rate**, the dropdown appears dimmed (still selectable, taking effect once the monitors are turned off), and an expanded line beneath the description states which monitor is active and the actual sampling interval.
 
-While the system is suspended, Argus pauses sampling, tray icon updates, and the Taskbar monitor. On Modern Standby PCs, the pause starts when the display turns off; sampling continues at the usual interval while the display is dimmed or the screen is locked. History stays empty during the pause, and process rules resume checking new processes once sampling resumes.
+During system suspend, Argus pauses sampling, tray icon updates, and the taskbar monitor. On Modern Standby PCs, sampling pauses as soon as the display turns off. Dimming or locking alone leaves the interval unchanged. On other PCs, sampling, history, and rules continue at the usual interval even with the screen locked or off.
+
+Open windows stop drawing while the screen is locked or off and show the latest readings immediately on unlock or wake. During Remote Desktop use, turning off the local screen does not interrupt sampling. If the screen is still off when the session disconnects, the Modern Standby pause resumes. Pauses leave gaps in history. Process rules resume checking new processes when sampling restarts.
 
 ### Intervals shorter than 5 seconds
 
@@ -59,7 +61,7 @@ Under Decimal SI, values sized in powers of 1024 are shown as their true decimal
 
 When **Record history** is turned off, **What to record** collapses while existing data continues to be cleaned up and merged under the retention limits. For viewing and interacting with history, see [History](../history.md).
 
-Under **What to record**, system totals are always recorded. The following categories can be turned off individually: Processor extras, Sensors, Memory details, System counts, Each disk, Each network adapter, Each GPU, Battery details, and per-process disk, network, and GPU memory readings.
+Under **What to record**, system totals are always recorded. The following categories can be turned off individually: Processor extras, Sensors, Memory details, System counts, Each disk, Each network adapter, Each GPU, device and per-process NPU usage, Battery details, and per-process disk, network, and GPU memory readings.
 
 Items that require the privileged service display a shield badge and begin recording once the service is available. **Processes per frame** can be set to About 20 (default), About 40, or All active processes. The bottom of the card estimates the size of a full day of continuous recording with the current selection.
 

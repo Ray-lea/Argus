@@ -101,7 +101,7 @@ impl From<Theme> for String {
     }
 }
 
-/// What the tray icon shows: the app's icon, or the CPU load live as the
+/// What the tray icon shows: the app's icon, or a live percentage as the
 /// recent samples (`Load`), as the share of a hundred dots, as a figure, or
 /// as a runner whose pace follows the load. Stored as its name; one this
 /// version does not know reads as the default.
@@ -139,6 +139,44 @@ impl From<TrayIcon> for String {
             TrayIcon::Runner => "runner",
         }
         .into()
+    }
+}
+
+/// Percentage readings supported by every live tray style. Older settings
+/// and unknown choices keep the original CPU reading.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TrayMetric {
+    Memory,
+    Gpu,
+    GpuMemory,
+    DiskActive,
+    Npu,
+    #[default]
+    #[serde(other)]
+    Cpu,
+}
+
+impl TrayMetric {
+    pub const ALL: [Self; 6] = [
+        Self::Cpu,
+        Self::Memory,
+        Self::Gpu,
+        Self::GpuMemory,
+        Self::DiskActive,
+        Self::Npu,
+    ];
+
+    /// Shares the corresponding monitor's label and thresholds.
+    pub fn metric(self) -> Metric {
+        match self {
+            Self::Cpu => Metric::Cpu,
+            Self::Memory => Metric::Memory,
+            Self::Gpu => Metric::Gpu,
+            Self::Npu => Metric::Npu,
+            Self::GpuMemory => Metric::GpuMemory,
+            Self::DiskActive => Metric::DiskActive,
+        }
     }
 }
 
@@ -181,14 +219,16 @@ pub struct TrayPatch {
     /// Whether the icon shows (`Settings::tray_visible`).
     pub visible: Option<bool>,
     pub icon: Option<TrayIcon>,
+    pub metric: Option<TrayMetric>,
     pub card: Option<bool>,
     pub menu: Option<TrayMenu>,
 }
 
 pub use argus_core::monitors::{
-    ColorMode, DEFAULT_LABEL_COLOR, DEFAULT_TILES_WIDTH, DEFAULT_VALUE_COLOR, DESK_ZOOM, Decimals,
-    DeskColumns, DeskGraph, DeskGrouping, DeskLayout, DeskStyle, DesktopMonitor, LIMIT_HOLDS,
-    Limit, MAX_AVERAGE, MAX_TASKBAR_NAME, MAX_TASKBAR_OFFSET, MONITOR_OPACITIES, Metric, Reading,
+    Align, ColorMode, DEFAULT_LABEL_COLOR, DEFAULT_TILES_WIDTH, DEFAULT_VALUE_COLOR, DESK_ZOOM,
+    Decimals, Density, DeskArrange, DeskColumns, DeskGraph, DeskGrouping, DeskLayout, DeskStyle,
+    DesktopMonitor, Gap, Gaps, LIMIT_HOLDS, Limit, MAX_AVERAGE, MAX_TASKBAR_NAME,
+    MAX_TASKBAR_OFFSET, MONITOR_OPACITIES, Metric, MonitorGroup, Rate, Reading, Separator,
     TASKBAR_FONT_WEIGHTS, TILES_WIDTH, TaskbarMonitor, TaskbarOffsets, TaskbarPlace, TaskbarSize,
     TaskbarStyle, Thresholds, ValueFormat, desk_name_of, font_family, lenient_metrics,
     lenient_monitor, lenient_order, normalize_hex_color, parse_hex_color, taskbar_name,
@@ -205,16 +245,40 @@ pub enum UpdateChannel {
     Beta,
 }
 
-/// How update requests reach GitHub.
+/// Which release sources the updater may contact.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum UpdateRoute {
-    /// GitHub first, then the proxies.
+    /// Prefer recent first-party successes, then fall back to proxies.
     #[default]
     Auto,
     Direct,
+    /// Only the Argus mirror, including manifests and release notes.
+    Official,
     /// Only the chosen proxy.
     Proxy,
+}
+
+impl UpdateRoute {
+    pub fn uses_proxy(self) -> bool {
+        matches!(self, Self::Auto | Self::Proxy)
+    }
+}
+
+#[test]
+fn update_route_persists_the_mirror_and_keeps_existing_choices() {
+    for (name, route) in [
+        ("auto", UpdateRoute::Auto),
+        ("direct", UpdateRoute::Direct),
+        ("proxy", UpdateRoute::Proxy),
+        ("official", UpdateRoute::Official),
+    ] {
+        let parsed: Settings =
+            serde_json::from_value(serde_json::json!({"updateRoute":name})).unwrap();
+        assert_eq!(parsed.update_route, route);
+        assert_eq!(serde_json::to_value(route).unwrap(), name);
+    }
+    assert_eq!(UpdateRoute::default(), UpdateRoute::Auto);
 }
 
 /// Groups of settings in it (the monitors, what history records) are saved
@@ -245,6 +309,8 @@ pub struct Settings {
     pub tray_visible: bool,
     /// What the tray icon shows.
     pub tray_icon: TrayIcon,
+    /// The selected reading is kept even while the app icon is shown.
+    pub tray_metric: TrayMetric,
     /// Hovering the tray icon shows a card of live readings; off, the
     /// system tooltip shows them.
     pub tray_card: bool,
@@ -322,6 +388,7 @@ impl Default for Settings {
             close_to_tray: true,
             tray_visible: true,
             tray_icon: TrayIcon::default(),
+            tray_metric: TrayMetric::default(),
             tray_card: true,
             tray_menu: TrayMenu::default(),
             minimized_interval: DEFAULT_BACKGROUND_INTERVAL,
@@ -402,6 +469,7 @@ struct RecordPatch {
     disks: Option<bool>,
     nics: Option<bool>,
     gpus: Option<bool>,
+    npus: Option<bool>,
     battery_detail: Option<bool>,
     process_disk: Option<bool>,
     process_network: Option<bool>,
@@ -445,6 +513,9 @@ impl HistoryOptionsPatch {
             }
             if let Some(on) = p.gpus {
                 s.history_record.gpus = on;
+            }
+            if let Some(on) = p.npus {
+                s.history_record.npus = on;
             }
             if let Some(on) = p.battery_detail {
                 s.history_record.battery_detail = on;
@@ -511,6 +582,8 @@ impl Settings {
         self.taskbar_monitor.format = self.taskbar_monitor.format.sanitized();
         self.taskbar_monitor.names = taskbar_names(&self.taskbar_monitor.names);
         self.taskbar_monitor.swapped = taskbar_swapped(&self.taskbar_monitor.swapped);
+        let metrics = std::mem::take(&mut self.taskbar_monitor.metrics);
+        self.taskbar_monitor.set_metrics(metrics);
         let norm_or =
             |s: &str, fallback: &str| normalize_hex_color(s).unwrap_or_else(|| fallback.to_owned());
         self.desktop_monitor.value_color =
@@ -651,6 +724,7 @@ mod tests {
         let settings: Settings = serde_json::from_str(r#"{"closeToTray": false}"#).unwrap();
         assert!(settings.tray_visible);
         assert_eq!(settings.tray_icon, TrayIcon::Logo);
+        assert_eq!(settings.tray_metric, TrayMetric::Cpu);
         assert!(settings.tray_card);
         assert_eq!(settings.tray_menu, TrayMenu::Panel);
         let hidden = Settings {
@@ -662,12 +736,27 @@ mod tests {
         assert!(!read.tray_visible);
         // Names from a newer version keep the other settings.
         let settings: Settings = serde_json::from_str(
-            r#"{"trayIcon": "sparkline", "trayMenu": "wheel", "closeToTray": false}"#,
+            r#"{"trayIcon":"sparkline","trayMetric":"power","trayMenu":"wheel","closeToTray":false}"#,
         )
         .unwrap();
         assert_eq!(settings.tray_icon, TrayIcon::Logo);
+        assert_eq!(settings.tray_metric, TrayMetric::Cpu);
         assert_eq!(settings.tray_menu, TrayMenu::Panel);
         assert!(!settings.close_to_tray);
+        for metric in TrayMetric::ALL {
+            let settings = Settings {
+                tray_metric: metric,
+                ..Default::default()
+            };
+            let written = serde_json::to_value(&settings).unwrap();
+            assert_eq!(written["trayMetric"], metric.metric().name());
+            assert_eq!(
+                serde_json::from_value::<Settings>(written)
+                    .unwrap()
+                    .tray_metric,
+                metric
+            );
+        }
         for icon in [
             TrayIcon::Logo,
             TrayIcon::Load,
@@ -690,6 +779,98 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn a_monitors_density_goes_over_the_gaps_set_by_hand() {
+        // Compact as versions before the loose spacing saved it.
+        let mut settings: Settings =
+            serde_json::from_str(r#"{"taskbarMonitor":{"compactLayout":true}}"#).unwrap();
+        assert_eq!(settings.taskbar_monitor.density(), Density::Compact);
+        let gap = |gap: Gap, width| Some(Box::new([(gap.name().to_owned(), width)].into()));
+        let mut patch = TaskbarMonitorPatch::default();
+        for newer in [
+            TaskbarMonitorPatch {
+                gaps: gap(Gap::Groups, Some(20)),
+                ..Default::default()
+            },
+            TaskbarMonitorPatch {
+                density: Some(Density::Loose),
+                ..Default::default()
+            },
+            TaskbarMonitorPatch {
+                gaps: gap(Gap::Unit, Some(60)),
+                align: Some(Align::Center),
+                separator: Some(Separator::Line),
+                ..Default::default()
+            },
+        ] {
+            patch.merge(newer);
+        }
+        patch.apply(&mut settings.taskbar_monitor);
+        let monitor = &settings.taskbar_monitor;
+        assert_eq!(monitor.density(), Density::Loose);
+        assert_eq!(monitor.gaps.get(Gap::Groups), None);
+        assert_eq!(monitor.gaps.get(Gap::Unit), Some(*Gap::Unit.range().end()));
+        assert_eq!(monitor.align, Align::Center);
+        assert_eq!(monitor.separator, Separator::Line);
+
+        let mut patch = DesktopMonitorPatch {
+            density: Some(Density::Compact),
+            gaps: gap(Gap::Inside, Some(16)),
+            ..Default::default()
+        };
+        patch.merge(DesktopMonitorPatch {
+            gaps: Some(Box::new(
+                [("edge".to_owned(), Some(0)), ("newer".to_owned(), Some(1))].into(),
+            )),
+            ..Default::default()
+        });
+        patch.apply(&mut settings.desktop_monitor);
+        assert_eq!(settings.desktop_monitor.density, Density::Compact);
+        let saved = serde_json::to_value(&settings).unwrap();
+        assert_eq!(
+            saved["desktopMonitor"]["gaps"],
+            serde_json::json!({ "edge": 0, "inside": 16 })
+        );
+        let mut restored: Settings = serde_json::from_value(saved).unwrap();
+        assert_eq!(restored.taskbar_monitor, settings.taskbar_monitor);
+        assert_eq!(restored.desktop_monitor, settings.desktop_monitor);
+        // A gap put back follows the density again; the others stay.
+        DesktopMonitorPatch {
+            gaps: gap(Gap::Edge, None),
+            ..Default::default()
+        }
+        .apply(&mut restored.desktop_monitor);
+        assert_eq!(restored.desktop_monitor.gaps.get(Gap::Edge), None);
+        assert_eq!(restored.desktop_monitor.gaps.get(Gap::Inside), Some(16));
+    }
+
+    #[test]
+    fn taskbar_compact_layout_is_independent_of_format_and_text_size() {
+        let mut settings: Settings =
+            serde_json::from_str(r#"{"taskbarMonitor":{"size":"large","format":{"brief":true}}}"#)
+                .unwrap();
+        let monitor = &mut settings.taskbar_monitor;
+        assert!(!monitor.compact_layout);
+        let format = monitor.format;
+        let mut patch = TaskbarMonitorPatch::default();
+        patch.merge(TaskbarMonitorPatch {
+            density: Some(Density::Compact),
+            ..Default::default()
+        });
+        patch.merge(TaskbarMonitorPatch {
+            rows: Some(1),
+            ..Default::default()
+        });
+        patch.apply(monitor);
+        assert!(monitor.compact_layout);
+        assert_eq!(monitor.size, TaskbarSize::Large);
+        assert_eq!(monitor.format, format);
+        let saved = serde_json::to_value(&settings).unwrap();
+        assert_eq!(saved["taskbarMonitor"]["compactLayout"], true);
+        let restored: Settings = serde_json::from_value(saved).unwrap();
+        assert_eq!(restored.taskbar_monitor, settings.taskbar_monitor);
     }
 
     #[test]
@@ -955,11 +1136,26 @@ mod tests {
         let restored: Settings = serde_json::from_slice(&saved(&sparse).unwrap()).unwrap();
         assert_eq!(restored.taskbar_monitor, sparse.taskbar_monitor);
         // Everything round-trips.
+        let gaps = |widths: [(Gap, u8); 2]| {
+            let mut gaps = Gaps::default();
+            for (gap, width) in widths {
+                gaps.set(gap, Some(width));
+            }
+            gaps
+        };
+        let sensor =
+            Reading::parse("diskTemperature@disk:nvme|Samsung SSD 990 PRO 2TB|2000398934016#1")
+                .unwrap();
+        let temperatures = vec![Reading::from(Metric::GpuTemperature), sensor];
         let saved = Settings {
             desktop_monitor: DesktopMonitor {
                 enabled: true,
                 metrics: Metric::ALL.map(Reading::from).to_vec(),
                 order: vec![Metric::Disk, Metric::DiskTemperature, Metric::Cpu],
+                groups: vec![MonitorGroup::new(
+                    "2:cpu",
+                    Metric::ALL.map(Reading::from).to_vec(),
+                )],
                 layout: DeskLayout::Strip,
                 style: DeskStyle::Curves,
                 grouping: DeskGrouping::Stripes,
@@ -974,8 +1170,12 @@ mod tests {
                 zoom: 120,
                 tiles_width: 500,
                 columns: DeskColumns::Double,
+                density: Density::Loose,
+                gaps: gaps([(Gap::Edge, 0), (Gap::Inside, 16)]),
                 graph: DeskGraph::Bar,
                 graphs: [("memory".into(), DeskGraph::None)].into(),
+                arrange: DeskArrange::Side,
+                arranges: [("2:cpu".into(), DeskArrange::Lines)].into(),
                 wide: ["cpu".into()].into(),
                 titles: [("network".into(), "宽带".into())].into(),
                 names: [("+network".into(), "发".into())].into(),
@@ -984,14 +1184,9 @@ mod tests {
             },
             taskbar_monitor: TaskbarMonitor {
                 enabled: true,
-                metrics: vec![
-                    Reading::from(Metric::GpuTemperature),
-                    Reading::parse(
-                        "diskTemperature@disk:nvme|Samsung SSD 990 PRO 2TB|2000398934016#1",
-                    )
-                    .unwrap(),
-                ],
+                metrics: temperatures.clone(),
                 order: vec![Metric::Network, Metric::Memory],
+                groups: vec![MonitorGroup::new("gpu", temperatures)],
                 place: Some(TaskbarPlace::Start),
                 offsets: TaskbarOffsets {
                     tray: 24,
@@ -1000,6 +1195,11 @@ mod tests {
                 style: TaskbarStyle::Curves,
                 size: TaskbarSize::Large,
                 rows: 1,
+                compact_layout: false,
+                loose_layout: true,
+                gaps: gaps([(Gap::Groups, 20), (Gap::Unit, 0)]),
+                align: Align::Center,
+                separator: Separator::Dot,
                 label_color_mode: ColorMode::Custom,
                 label_color: "#111111".into(),
                 value_color_mode: ColorMode::Custom,

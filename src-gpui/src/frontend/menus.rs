@@ -337,7 +337,10 @@ fn measure(items: &[MenuItem], window: &Window, cx: &App) -> MenuLayout {
             y += SEPARATOR;
             continue;
         }
-        let mut row = GAP + ICON + GAP + width(&item.label, text) + GAP;
+        let mut row = GAP + width(&item.label, text) + GAP;
+        if !item.reading {
+            row += ICON + GAP;
+        }
         if let Some(hint_text) = item.hint {
             row += GAP + width(hint_text, hint);
         }
@@ -849,7 +852,16 @@ impl Desktop {
                 popup.focus = MenuFocus::Top(owner);
             }
             popup.submenu_scroll.set_offset(point(px(0.), px(0.)));
-            popup.sub = Some(Submenu::new(owner));
+            let mut sub = Submenu::new(owner);
+            let item = &popup.items[owner];
+            if item.tabbed {
+                sub.tab = item
+                    .children
+                    .iter()
+                    .position(|tab| tab.checked)
+                    .unwrap_or(0);
+            }
+            popup.sub = Some(sub);
         }
         let first = enabled(popup.children()).next();
         if focus && popup.items[owner].tabbed {
@@ -1141,23 +1153,20 @@ impl Desktop {
         let reduce = cx.reduce_motion();
         let viewport = window.viewport_size();
         let enter_scale = if reduce { 1. } else { ENTER_SCALE };
-        let mut layout = measure(&popup.items, window, cx);
+        let live = popup
+            .anchor
+            .as_deref()
+            .and_then(|id| self.status_details(id));
+        let items = live.as_deref().unwrap_or(&popup.items);
+        let mut layout = measure(items, window, cx);
         let content_height = layout.size.height;
         constrain_menu_layout(&mut layout, viewport, popup.scrollable);
         let origin = menu_origin(popup.position, layout.opening_size(enter_scale), viewport);
         let opacity = entered(popup.opened, reduce);
         *animating |= opacity < 1.;
         let mut surfaces = vec![
-            self.menu_surface(
-                popup,
-                &popup.items,
-                Part::Menu,
-                origin,
-                &layout,
-                opacity,
-                cx,
-            )
-            .into_any_element(),
+            self.menu_surface(popup, items, Part::Menu, origin, &layout, opacity, cx)
+                .into_any_element(),
         ];
         if let Some((sub, owner)) = popup
             .sub
@@ -1248,6 +1257,27 @@ impl Desktop {
                         .mx(px(-INSET))
                         .my(px(INSET))
                         .bg(p.stroke);
+                }
+                if item.reading {
+                    return div()
+                        .id(("menu-reading", index))
+                        .flex()
+                        .flex_shrink_0()
+                        .items_center()
+                        .h(px(ROW))
+                        .px(px(GAP))
+                        .gap(px(GAP))
+                        .text_color(p.muted)
+                        .child(div().min_w_0().truncate().child(item.label.clone()))
+                        .child(
+                            div()
+                                .ml_auto()
+                                .min_w_0()
+                                .truncate()
+                                .text_size(theme::font(12.))
+                                .text_color(p.ink)
+                                .children(item.detail.clone()),
+                        );
                 }
                 if let Some(CoreItem::Strip(layout, now)) = &item.cores {
                     return div()
@@ -1456,7 +1486,8 @@ impl MenuItem {
         self.children = children;
         self
     }
-    fn tabbed(mut self, tabs: Vec<MenuItem>) -> Self {
+    /// A checked tab opens first. With none checked, start at the first tab.
+    pub(super) fn tabbed(mut self, tabs: Vec<MenuItem>) -> Self {
         self.tabbed = true;
         self.submenu(tabs)
     }

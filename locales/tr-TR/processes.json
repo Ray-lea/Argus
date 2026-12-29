@@ -77,11 +77,13 @@
     },
     "cpu": {
       "label": "CPU",
-      "title": "Toplam işlemci kapasitesindeki pay"
+      "title": "Toplam işlemci kapasitesindeki pay",
+      "alternateTitle": "Tüm mantıksal işlemcilerde saniye başına toplam CPU süresi."
     },
     "mem": {
       "label": "Bellek",
-      "title": "Özel çalışma kümesi: yalnızca bu işlemin kullandığı fiziksel bellek"
+      "title": "Özel çalışma kümesi: yalnızca bu işlemin kullandığı fiziksel bellek",
+      "alternateTitle": "Başlık sistemin bellek kullanımını, her satır ise özel çalışma kümesinin toplam fiziksel belleğe oranını gösterir."
     },
     "diskRead": {
       "label": "Disk okuma",
@@ -97,11 +99,13 @@
     },
     "gpu": {
       "label": "GPU",
-      "title": "İşlemin en yoğun GPU altyapısını kullandığı zamanın payı"
+      "title": "İşlemin en yoğun GPU altyapısını kullandığı zamanın payı",
+      "alternateTitle": "En yoğun GPU altyapısında saniye başına harcanan süre."
     },
     "net": {
       "label": "Ağ",
-      "title": "Saniyede gönderilen ve alınan bayt, geri döngü hariç"
+      "title": "Saniyede gönderilen ve alınan bayt, geri döngü hariç",
+      "alternateTitle": "İşlemin veri hızı ve en fazla trafiğe sahip bağdaştırıcının bağlantı hızına göre tahmin edilir. Fiziksel bağdaştırıcılara öncelik verilir."
     },
     "threads": {
       "label": "İş parçacıkları",
@@ -382,6 +386,24 @@
     "cores": {
       "label": "CPU çekirdekleri",
       "title": "İşlemin kullanabileceği çekirdekler; CPU kümeleri veya CPU benzeşimi ile sınırlanır, sınır yoksa tüm çekirdekler."
+    },
+    "disk": {
+      "label": "Disk",
+      "title": "Saniyede diskten okunan ve diske yazılan toplam bayt sayısı, ağ ve diğer cihaz I/O'su hariç",
+      "alternateTitle": "En yoğun diskin etkinlik süresi okunan ve yazılan bayt sayısına göre paylaştırılır. ≈ tahmini değerleri gösterir."
+    },
+    "userName": {
+      "label": "Kullanıcı adı",
+      "title": "İşlemin çalıştığı Windows hesabı."
+    },
+    "npuEngine": {
+      "title": "İşlemin en yoğun NPU altyapısı.",
+      "label": "NPU altyapısı"
+    },
+    "npu": {
+      "label": "NPU",
+      "title": "İşlemin en yoğun NPU altyapısını kullandığı zamanın payı",
+      "alternateTitle": "En yoğun NPU altyapısında saniye başına harcanan süre."
     }
   },
   "noMatch": "“{query}” ile eşleşen işlem yok",
@@ -396,7 +418,11 @@
   "section": {
     "apps": "Uygulamalar",
     "background": "Arka plan işlemleri",
-    "windows": "Windows işlemleri"
+    "windows": "Windows işlemleri",
+    "entries": {
+      "one": "{count} öğe",
+      "other": "{count} öğe"
+    }
   },
   "user": {
     "system": "Sistem",
@@ -478,7 +504,8 @@
     "open": "{device} cihazını Performans'ta görüntüle",
     "diskActive": "Etkin %{value}",
     "netTitle": "A: alınan, G: gönderilen",
-    "netRates": "A: {received} G: {sent}"
+    "netRates": "A: {received} G: {sent}",
+    "resize": "İşlem özetinin yüksekliğini ayarla"
   },
   "memoryScope": {
     "vital": "Sistem genelinde fiziksel bellek kullanımı, toplamdan kullanılabilir belleğin çıkarılmasıdır. Kullanımdaki ve değiştirilmiş belleği içerir.",
@@ -486,6 +513,9 @@
     "section": "Bu kategorideki özel çalışma kümelerinin toplamı. Paylaşılan ve sistem belleği ayrı sayılır."
   },
   "columns": {
+    "resourceValues": "Kaynak değerleri",
+    "percentages": "Yüzdeler",
+    "values": "Değerler",
     "choose": "Sütunları seç",
     "autoWidth": "Otomatik genişlikler",
     "fullWidth": "Tam genişlik",
@@ -501,7 +531,7 @@
     "hide": "{name} sütununu gizle",
     "description": "Sütunları yeniden sıralamak için sağdaki listedeki öğeleri veya sütun başlıklarını sürükleyin.",
     "networkUnavailable": "Seçilen ağ sütunları, trafik verileri kullanılabilir olduğunda görünür.",
-    "networkSlotsFull": "Windows'ta boş olay izleme oturumu kalmadığından işlem başına ağ trafiği şimdilik ölçülemiyor. Argus otomatik olarak yeniden dener; diğer programların bıraktığı oturumlar da yer kaplar ve bilgisayarı yeniden başlatmak bunları serbest bırakır.",
+    "networkSlotsFull": "Windows'ta boş olay izleme oturumu kalmadığından işlem başına ağ trafiği şimdilik ölçülemiyor. Diğer programların bıraktığı oturumlar da yer kaplar ve bilgisayarı yeniden başlatmak bunları serbest bırakır.",
     "gpuUnavailable": "GPU algılanmadı. Seçilen GPU sütunları gizlendi.",
     "category": {
       "general": "Genel",
@@ -510,7 +540,8 @@
       "io": "Disk ve I/O",
       "network": "Ağ",
       "gpu": "GPU",
-      "all": "Tümü"
+      "all": "Tümü",
+      "npu": "NPU"
     },
     "order": "Sütun sırası",
     "moveUp": "Yukarı taşı",
@@ -522,7 +553,8 @@
     "noMatch": "Eşleşen sütun yok",
     "fixed": "Sabit",
     "selectionSummary": "{count} seçildi",
-    "virtualAliases": "sanal bellek sanal bayt adres ayırma virtual memory virtual bytes address reservation"
+    "virtualAliases": "sanal bellek sanal bayt adres ayırma virtual memory virtual bytes address reservation",
+    "npuUnavailable": "NPU algılanmadı. Seçilen NPU sütunları gizlendi."
   },
   "basePriorityBetween": "Windows tarafından {below} ile {above} arasında ayarlanan temel öncelik.",
   "basePriorityCustom": "Windows tarafından bu işlem için ayarlanan temel öncelik.",

@@ -34,9 +34,20 @@ test("Clippy and the tests go to the build machine, what shows windows or format
   assert(!needsDesktop("node", ["test"]));
 });
 
-test("signing keys and the lab configuration never leave this machine", () => {
+test("signing keys, private edge policy and lab configuration stay local", () => {
   const kept = { ARGUS_LOCALE: "en-US", RUST_BACKTRACE: "1" };
-  assert.deepEqual(forwarded({ ...kept, ARGUS_SIGNING_PRIVATE_KEY: "x", ARGUS_SIGNING_PRIVATE_KEY_PASSWORD: "x", ARGUS_LAB_CONFIG: "x", PATH: "x", GITHUB_TOKEN: "x" }), kept);
+  assert.deepEqual(forwarded({
+    ...kept,
+    ARGUS_SIGNING_PRIVATE_KEY: "x",
+    ARGUS_SIGNING_PRIVATE_KEY_PASSWORD: "x",
+    ARGUS_PQ_SIGNING_KEY: "x",
+    Argus_Pq_Signing_Key: "x",
+    ARGUS_EDGE_POLICY: "x",
+    argus_edge_policy: "x",
+    ARGUS_LAB_CONFIG: "x",
+    PATH: "x",
+    GITHUB_TOKEN: "x",
+  }), kept);
 });
 
 test("the newest SDK is chosen by number", () => {

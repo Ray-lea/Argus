@@ -99,6 +99,10 @@
     "cached": "快取",
     "pagedPool": "分頁集區",
     "uptime": "已執行",
+    "boot": "開機時間",
+    "availableMemory": "可用記憶體",
+    "dedicated": "專用顯示記憶體",
+    "runtime": "剩餘續航時間",
     "orderHeld": "排序已暫停",
     "orderHeldHint": "游標位於處理程序清單上，列位置保持不變，讀數照常更新；移出清單後依目前排序重新排列。",
     "paused": "已暫停重新整理",
@@ -112,7 +116,6 @@
     "body": "Argus 免費且開源。GitHub 上的 Star 能讓更多人發現它，也是持續開發的動力。",
     "open": "前往 GitHub",
     "quiet": "不再提醒",
-    "off": "已關閉 Star 提醒，可在設定中重新開啟。",
     "settings": "開啟設定"
   },
   "portable": {

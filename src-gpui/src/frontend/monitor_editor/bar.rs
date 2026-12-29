@@ -1,23 +1,12 @@
-//! How the taskbar monitor looks and where it is, in its editor: its style
-//! and text, its colours, and the display, the end of the taskbar and the
-//! offset it has.
+//! How the taskbar monitor looks and where it is, in its editor: how its
+//! readings stand, its text and its colours, and the display, the end of the
+//! taskbar and the offset it has. Its styles are on the first page (`home`).
 use super::look::Slide;
-use super::parts::{Choice, Picture};
 use super::*;
-use crate::frontend::pages::components::{TASKBAR_STYLES, TaskbarChoice, display_choices};
+use crate::frontend::pages::components::{TaskbarChoice, display_choices};
 use crate::frontend::state::ColorTarget;
 use crate::frontend::widgets::ButtonExt;
 use crate::settings::{ColorMode, TaskbarMonitor, TaskbarPlace, TaskbarSize};
-
-fn picture(style: &str) -> Picture {
-    match TaskbarStyle::from(style.to_owned()) {
-        TaskbarStyle::Labels => Picture::Labels,
-        TaskbarStyle::Graphs => Picture::Rows,
-        TaskbarStyle::Curves => Picture::Boxes,
-        TaskbarStyle::Capsules => Picture::Capsules,
-        TaskbarStyle::Figures => Picture::Figures,
-    }
-}
 
 impl Desktop {
     /// Segments that change one field of the taskbar monitor's: a text
@@ -66,38 +55,35 @@ impl Desktop {
         self.editor_card(None, vec![row])
     }
 
-    /// The taskbar monitor's look: its style and text first, then its
+    /// The taskbar monitor's text and how its numbers are written, and its
     /// colours.
-    pub(super) fn bar_look_cards(
+    pub(super) fn bar_text_cards(
         &mut self,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> (Vec<AnyElement>, Vec<AnyElement>) {
         let monitor = self.held.settings.taskbar_monitor.clone();
-        let styles = self.bar_style_rows(&monitor, cx);
-        let styles = self.editor_card(Some(label("components.taskbar.style.title")), styles);
         let text = self.bar_text_rows(&monitor, cx);
         let text = self.editor_card(Some(label("components.editor.look.text")), text);
+        let mut first = vec![text];
+        first.extend(self.format_cards(cx));
         let mut colors = self.bar_color_rows(&monitor, cx);
         colors.push(self.slide_row(Slide::BarOpacity, window, cx));
         let colors = self.editor_card(Some(label("components.editor.look.colors")), colors);
-        (vec![styles, text], vec![colors])
+        (first, vec![colors])
     }
 
-    fn bar_style_rows(&self, monitor: &TaskbarMonitor, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let choices = TASKBAR_STYLES
-            .iter()
-            .map(|&style| Choice {
-                id: format!("taskbarStyle-{style}").into(),
-                name: label(&format!("components.taskbar.style.{style}")),
-                picture: picture(style),
-                on: TaskbarStyle::from(style.to_owned()) == monitor.style,
-                then: Rc::new(move |this: &mut Desktop, window, cx| {
-                    this.taskbar_choice(TaskbarChoice::Style(style), window, cx);
-                }),
-            })
-            .collect();
-        let mut rows = vec![self.editor_choices(choices, cx)];
+    /// How the taskbar monitor's readings stand: in how many lines, to which
+    /// side, and with what between two devices.
+    pub(super) fn bar_shape_cards(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let monitor = self.held.settings.taskbar_monitor.clone();
+        let mut rows = self.bar_layout_rows(&monitor, cx);
+        rows.extend(self.arrangement_rows(&monitor, cx));
+        vec![self.editor_card(None, rows)]
+    }
+
+    fn bar_layout_rows(&self, monitor: &TaskbarMonitor, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let mut rows = Vec::new();
         if monitor.style == TaskbarStyle::Labels {
             let lines = self.bar_segments(
                 "setting-taskbarRows",
@@ -306,9 +292,8 @@ impl Desktop {
             offset,
             self.editor_row(label("components.editor.place.drag"), None, vec![adjust]),
         ];
-        (
-            vec![self.editor_card(None, place)],
-            vec![self.editor_card(None, distance)],
-        )
+        let place = self.editor_card(None, place);
+        let distance = self.editor_card(None, distance);
+        (vec![place, distance], vec![self.bar_card_card(window, cx)])
     }
 }

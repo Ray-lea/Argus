@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { Browser } from "./browser.mjs";
+import { Browser, sleep } from "./browser.mjs";
 import { checkDemoMotion, checkTourHandOver } from "./check-demo-motion.mjs";
 import {
   checkPerformanceCompact,
@@ -42,7 +42,92 @@ async function clean(page, where) {
   assert.deepEqual(page.consoleErrors, [], where + ": console errors");
 }
 
+// Start the shared profile with no preference. A second external visit must
+// stay on its requested page even before the visitor chooses a language.
+async function checkLanguageEntry() {
+  const page = await browser.newPage({ width: 1280, height: 850, reducedMotion: true });
+  try {
+    await page.send("Page.addScriptToEvaluateOnNewDocument", {
+      source: violations + 'Object.defineProperty(navigator,"languages",{value:["ja-JP","en-US"]});',
+    });
+    await page.goto(base + "/download/?from=readme#details");
+    await page.waitFor(() => location.pathname === "/ja/download/" && document.querySelector(".lang-current")?.lang === "ja-JP");
+    assert.equal(await page.eval(() => location.search + location.hash), "?from=readme#details");
+    assert.equal(await page.eval(() => localStorage.getItem("argus-language")), null);
+    await clean(page, "first language match");
+    await page.screenshot(join(output, "language-first.jpg"));
+    await page.goto(base + "/");
+    await page.waitFor(() => location.pathname === "/" && document.querySelector(".lang-current")?.lang === "zh-CN");
+    await page.goto(base + "/ja/?from=readme#faq");
+    await page.waitFor(() => Object.keys(document.querySelector(".lang-trigger") ?? {}).some(key => key.startsWith("__reactFiber")));
+    await page.eval(() => document.querySelector(".lang-trigger").click());
+    await page.waitFor(() => !!document.querySelector('.language-option[data-language="zh"]'));
+    await page.eval(() => document.querySelector('.language-option[data-language="zh"]').click());
+    await page.waitFor(() => location.pathname === "/" && location.hash === "#faq" && document.querySelector(".lang-current")?.lang === "zh-CN");
+    assert.equal(await page.eval(() => location.search), "?from=readme");
+    assert.equal(await page.eval(() => localStorage.getItem("argus-language")), "zh");
+    await clean(page, "manual switch back to Chinese");
+    await page.goto(base + "/");
+    await page.waitFor(() => location.pathname === "/" && document.querySelector(".lang-current")?.lang === "zh-CN");
+    await page.screenshot(join(output, "language-manual.jpg"));
+    await clean(page, "saved Chinese choice");
+    await page.eval(() => localStorage.removeItem("argus-language"));
+  } finally {
+    await page.close();
+  }
+}
+
+// A document load reserves room in <head>. Navigation from another route
+// must have the correct spacing from its first frame, even before the tray opens.
+async function checkOfferReturn(width, from) {
+  const mobile = width < 500;
+  const page = await browser.newPage({ width, height: mobile ? 844 : 900, mobile });
+  try {
+    await page.send("Page.addScriptToEvaluateOnNewDocument", {
+      source: violations + 'Object.defineProperty(navigator,"languages",{value:["en-US"]});',
+    });
+    await page.goto(base + from);
+    if (from === "/download/") await page.waitFor(() => !!document.querySelector(".language-offer"));
+    await page.waitFor(() => Object.keys(document.querySelector('a[href="/"]') ?? {}).some(key => key.startsWith("__reactFiber")));
+    await page.eval(() => {
+      window.heroPadding = [];
+      const sample = () => {
+        const hero = document.querySelector(".hero");
+        if (hero?.getClientRects().length) window.heroPadding.push(parseFloat(getComputedStyle(hero).paddingTop));
+        window.heroSample = requestAnimationFrame(sample);
+      };
+      sample();
+      document.querySelector('.mast .brand, a[href="/"]').click();
+    });
+    await page.waitFor(() => location.pathname === "/" && window.heroPadding?.length > 0);
+    if (from === "/docs/") await page.waitFor(() => !!document.querySelector(".language-offer"));
+    await sleep(650);
+    const state = await page.eval(() => {
+      cancelAnimationFrame(window.heroSample);
+      const title = document.querySelector(".hero h1").getBoundingClientRect();
+      const offer = document.querySelector(".language-offer")?.getBoundingClientRect();
+      return {
+        movement: Math.max(...window.heroPadding) - Math.min(...window.heroPadding),
+        offered: !!offer,
+        covered: !!offer && offer.bottom > title.top,
+      };
+    });
+    assert.equal(state.movement, 0, from + ": home padding changed during navigation");
+    assert.equal(state.offered, from === "/docs/", "Show the offer only once per document");
+    assert(!state.covered, "The offer must clear the home heading");
+    await page.screenshot(join(output, "offer-from-" + from.split("/")[1] + "-" + width + ".jpg"));
+    await clean(page, "home from " + from);
+  } finally {
+    await page.close();
+  }
+}
+
 try {
+  await checkLanguageEntry();
+  for (const width of [1440, 390]) {
+    await checkOfferReturn(width, "/download/");
+    await checkOfferReturn(width, "/docs/");
+  }
   await checkDemoMotion(browser, base);
   await checkTourHandOver(browser, base);
   results.push({ performanceCompact: await checkPerformanceCompact(browser, base, output) });

@@ -2547,7 +2547,9 @@ mod tests {
             .width
         };
         let mut reserve = WidthReserve::default();
-        let wide = width(&mut reserve, tenths, "64.0 KB/s", 0);
+        // Exceed the shared width sample so the format reset has extra
+        // room to discard.
+        let wide = width(&mut reserve, tenths, "1023.9 KB/s", 0);
         assert_eq!(width(&mut reserve, tenths, "1.0 KB/s", 1), wide);
         let after = width(&mut reserve, standard, "64 KB/s", 2);
         assert_eq!(
