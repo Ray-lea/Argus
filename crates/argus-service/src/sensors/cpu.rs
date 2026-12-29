@@ -7,6 +7,7 @@ mod board;
 mod counters;
 mod igpu;
 mod intel;
+mod intel_packages;
 mod intel_threads;
 mod known_smu;
 pub(super) mod memory;
@@ -312,10 +313,11 @@ fn module_for(id: Option<Identity>, sockets: u32) -> Result<(Identity, &'static 
         (false, 0x17..=0x1a) => AMD_ZEN,
         _ => return Err(UnsupportedCpu::Family.into()),
     };
-    // AMD's SMN module addresses node 0. Do not mislabel a socket as the
-    // whole machine on configurations outside the consumer single socket.
+    // Only the two verified Intel models have a separate package path.
+    // AMD's SMN module addresses node 0.
     match sockets {
         1 => Ok((id, blob)),
+        2 if intel_packages::supported(id) => Ok((id, blob)),
         // Windows did not say how many there are.
         0 => Err(SensorState::Unsupported.into()),
         _ => Err(UnsupportedCpu::Sockets.into()),
@@ -328,6 +330,7 @@ pub(super) struct CpuReader {
     processors: Vec<(u16, u8)>,
     smn_temperatures: smn::Temperatures,
     energy: counters::EnergyCounter,
+    dual: Option<intel_packages::Dual>,
     telemetry: telemetry::Telemetry,
     smu: smu::Smu,
     board: board::Board,
@@ -355,14 +358,27 @@ impl CpuReader {
     fn open_with_cores(with_cores: bool) -> Result<Self, Closed> {
         let info = argus_core::hardware::cpu_info();
         let (id, blob) = module_for(Identity::current(), info.sockets)?;
+        let dual = if info.sockets == 2 {
+            Some(intel_packages::Dual::new(&info).ok_or(UnsupportedCpu::Sockets)?)
+        } else {
+            None
+        };
         let module = Module::open(blob)?;
-        let processors: Vec<_> = (0..unsafe { GetActiveProcessorGroupCount() })
-            .flat_map(|group| {
-                (0..unsafe { GetActiveProcessorCount(group) }.min(64))
-                    .map(move |processor| (group, processor as u8))
-            })
-            .take(256)
-            .collect();
+        let processors: Vec<_> = if dual.is_some() {
+            // Use the exact group masks that passed package validation.
+            info.threads
+                .iter()
+                .map(|t| (t.group, t.processor))
+                .collect()
+        } else {
+            (0..unsafe { GetActiveProcessorGroupCount() })
+                .flat_map(|group| {
+                    (0..unsafe { GetActiveProcessorCount(group) }.min(64))
+                        .map(move |processor| (group, processor as u8))
+                })
+                .take(256)
+                .collect()
+        };
         let amd_offset = if !id.intel && id.family == 0x17 {
             if ["1600X", "1700X", "1800X"]
                 .iter()
@@ -391,6 +407,7 @@ impl CpuReader {
             processors,
             smn_temperatures: smn::Temperatures::new(id, amd_offset),
             energy: counters::EnergyCounter::default(),
+            dual,
             telemetry,
             smu: smu::Smu::default(),
             board: board::Board::default(),
@@ -404,6 +421,14 @@ impl CpuReader {
     pub fn sample(&mut self) -> CpuSensors {
         let started = Instant::now();
         let mut frame = CpuSensors::default();
+        if let Some(dual) = &mut self.dual {
+            // Single-package uncore, board and chipset layouts do not apply.
+            dual.sample(&self.module, self.id, &mut frame);
+            if let Some(readers) = &self.intel_threads {
+                readers.sample(&mut frame);
+            }
+            return finish(frame);
+        }
         let Some(_affinity) = Affinity::set(0, 0) else {
             return CpuSensors::unavailable(SensorState::NoData);
         };
@@ -434,12 +459,17 @@ impl CpuReader {
             self.pch.sample(&mut frame);
         }
         self.package_power(&mut frame);
+        self.smu.confirm_ppt(&mut frame, started);
         finish(frame)
     }
 
     /// Package readings stay responsive even when migration to a busy core stalls.
     pub fn sample_package(&mut self) -> CpuSensors {
         let mut frame = CpuSensors::default();
+        if let Some(dual) = &mut self.dual {
+            dual.sample(&self.module, self.id, &mut frame);
+            return finish(frame);
+        }
         self.intel(&mut frame, false);
         self.telemetry
             .sample_package(&self.module, self.id, &mut frame);

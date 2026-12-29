@@ -19,6 +19,8 @@ pub(super) struct Clocks {
 pub(super) enum Fallback {
     /// Not an Intel hybrid processor; the original path is the intended one.
     Unsupported,
+    /// Package data arrived without per-core readings yet.
+    NoCores,
     /// The frame's cores do not match the processor topology.
     Topology,
     /// A core has neither a usable active ratio nor a `PERF_STATUS` clock.
@@ -28,7 +30,7 @@ pub(super) enum Fallback {
 impl Fallback {
     pub(super) fn log(self) {
         let reason = match self {
-            Self::Unsupported => return,
+            Self::Unsupported | Self::NoCores => return,
             Self::Topology => "topology",
             Self::Reading => "missing reading",
         };
@@ -48,10 +50,10 @@ pub(super) fn active(cpu: &CpuInfo, sensors: &[CpuCoreSensors]) -> Result<Clocks
     {
         return Err(Fallback::Unsupported);
     }
-    if sensors.len() != cpu.cores as usize
-        || cpu.threads.len() != cpu.logical as usize
-        || sensors.is_empty()
-    {
+    if sensors.is_empty() {
+        return Err(Fallback::NoCores);
+    }
+    if sensors.len() != cpu.cores as usize || cpu.threads.len() != cpu.logical as usize {
         return Err(Fallback::Topology);
     }
     let mut physical = vec![0; sensors.len()];
@@ -282,6 +284,7 @@ mod tests {
         let mut amd = (*hw.cpu).clone();
         amd.vendor = "AuthenticAMD".into();
         assert!(matches!(active(&amd, &cores), Err(Fallback::Unsupported)));
+        assert!(matches!(active(&hw.cpu, &[]), Err(Fallback::NoCores)));
         cores[0].c0_percent = None;
         cores[0].clock_mhz = None;
         assert!(matches!(active(&hw.cpu, &cores), Err(Fallback::Reading)));

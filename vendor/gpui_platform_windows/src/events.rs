@@ -668,11 +668,8 @@ impl WindowsWindowInner {
         unsafe { ScreenToClient(handle, &mut cursor_point).ok().log_err() };
         let input = PlatformInput::Scroll(ScrollEvent {
             position: logical_point(cursor_point.x as f32, cursor_point.y as f32, scale_factor),
-            // Argus patch: lines, or pages under "one screen at a time".
-            delta: wheel_pages::wheel_delta(notches, wheel_scroll_amount, modifiers.shift),
             modifiers,
-            touch_phase: TouchPhase::Moved,
-            source: ScrollSource::Pointer,
+            ..wheel_pages::wheel_event(notches, wheel_scroll_amount, modifiers.shift)
         });
         let handled = !func(input).propagate;
         self.state.callbacks.input.set(Some(func));

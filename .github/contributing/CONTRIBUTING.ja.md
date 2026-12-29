@@ -13,6 +13,12 @@ Argus へのご関心ありがとうございます。Issue や Pull Request を
 - ハードウェアが未対応であると Argus に表示された場合は、ハードウェア対応テンプレートを使用してください。**バージョン情報 → ハードウェア対応**で**表示**をクリックし、続けて**レポートをコピー**をクリックして貼り付けます。ログの添付は不要です。レポートの内容とその後の流れは[ハードウェア対応](../../docs/guide/hardware-support.md)（中国語）を参照してください。対応コードを自分で書く前に[新しいハードウェアへの対応](../../docs/development/hardware-support.md)（中国語）をお読みください。
 - セキュリティの脆弱性は公開せず、[セキュリティ ポリシー](../SECURITY.md)（中国語）に従って非公開で報告してください。
 
+## 翻訳に貢献する
+
+Argus の組み込み表示言語は上限の 15 言語に達しています。ほかの言語の翻訳は `.argusplugin` ファイルにまとめ、[Language Plugins カテゴリ](https://github.com/Ray-lea/Argus/discussions/categories/language-plugins)で共有してください。公開と更新の手順は[固定ガイド（英語・中国語）](https://github.com/Ray-lea/Argus/discussions/913)をご覧ください。
+
+既存の翻訳を改善するには、**Translation issue** テンプレートで報告するか、`locales/` を修正する Pull Request を送ってください。
+
 ## Pull Request
 
 - 規模の大きい変更（新機能、アーキテクチャ変更、新規依存関係の追加）は、事前に[計画に含まれない要望](../../docs/not-planned.md)（中国語）を確認したうえで、Issue を開いて方針を議論してください。

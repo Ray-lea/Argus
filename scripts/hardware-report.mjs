@@ -11,10 +11,10 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { t } from "./lib/console-language.mjs";
-import { fixtures, reportLines, reportsIn } from "./lib/hardware-report.mjs";
+import { collectReports, fixtures, groupLines, reportIndex, reportLines } from "./lib/hardware-report.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const layoutsDir = join(root, "crates/argus-service/vendor/cpu-layouts");
@@ -38,61 +38,88 @@ function issueTexts(number) {
 
 let options;
 try {
-  options = parseArgs({ allowPositionals: true, options: { fixtures: { type: "string" } } });
+  options = parseArgs({ allowPositionals: true, options: {
+    fixtures: { type: "string" }, report: { type: "string" }, group: { type: "string" },
+    list: { type: "boolean" }, index: { type: "boolean" }, code: { type: "string" },
+  } });
 } catch (error) {
   options = { positionals: [], values: {}, error };
 }
-const [source, ...more] = options.positionals;
-if (options.error || !source || more.length) fail(`${options.error ? `${options.error.message}\n` : ""}usage: node scripts/hardware-report.mjs <${t("Issue 编号|文件", "issue number|file")}> [--fixtures <${t("目录", "directory")}>]`, 2);
-
-const reports = [];
+const sources = options.positionals;
+const opt = options.values;
+if (options.error || !sources.length || (opt.index && (opt.fixtures || opt.list))) fail(`${options.error ? `${options.error.message}\n` : ""}usage: node scripts/hardware-report.mjs <${t("Issue 编号|文件", "issue number|file")}>... [--list | --index] [--code CODE] [--report N|all] [--group N] [--fixtures DIR]`, 2);
+const id = (v) => /^[1-9]\d*$/.test(v) && Number.isSafeInteger(Number(v));
+if ((opt.report !== undefined && opt.report !== "all" && !id(opt.report)) || (opt.group !== undefined && !id(opt.group)))
+  fail(t("报告和组编号从 1 开始", "Report and group numbers start at 1"), 2);
+let reports;
 const warn = (origin, error) => {
   console.error(`${origin}: ${error.message}`);
   process.exitCode = 1;
 };
 try {
-  const texts = /^#?\d+$/.test(source) ? issueTexts(source.replace("#", "")) : [{ origin: t("文件", "file"), text: readFileSync(source, "utf8") }];
-  for (const { origin, text } of texts) {
-    const valid = reportsIn(text, (block, error) => warn(`${origin} · ${t("数据块", "block")} ${block}`, error));
-    reports.push(...valid.map((report) => ({ origin, report })));
-  }
+  const texts = sources.flatMap((source) => /^#?\d+$/.test(source)
+    ? issueTexts(source.replace("#", "")).map((x) => ({ ...x, origin: "#" + source.replace("#", "") + " " + x.origin }))
+    : [{ origin: basename(source), text: readFileSync(source, "utf8") }]);
+  reports = collectReports(texts, (origin, block, error) => warn(`${origin} · ${t("数据块", "block")} ${block}`, error));
 } catch (error) {
   fail(error.message);
 }
 if (!reports.length) fail(t("没有找到硬件适配报告。", "No hardware support report found."));
 
-const local = { layouts: readJson(join(layoutsDir, "amd-smu.json")), candidates: readJson(join(layoutsDir, "amd-smu-candidates.json")) };
-reports.forEach(({ report, origin }, index) => {
-  const label = `${origin} · ${t("报告", "Report")} ${index + 1} / ${reports.length}`;
-  if (reports.length > 1) console.log(`${index ? "\n" : ""}=== ${label} ===`);
-  try {
-    console.log(reportLines(report, local).join("\n"));
-  } catch (error) {
-    warn(label, error);
-  }
-});
-
-if (options.values.fixtures) {
-  // The latest report counts: an earlier one was asked to be sent again.
-  if (process.exitCode) fail(t("请先核对异常报告，未写入文件。", "Resolve report errors before exporting fixtures."));
-  let files;
-  try {
-    files = fixtures(reports.at(-1).report, local);
-  } catch (error) {
-    fail(error.message);
-  }
-  if (!files.length) fail(t("最后一份报告没有采样数据，未写入文件。", "The last report has no sampled table: nothing written."));
-  for (const { name } of files) {
-    if (existsSync(join(options.values.fixtures, name))) fail(t(`${name} 已存在，未写入文件。`, `${name} exists: nothing written.`));
-  }
-  mkdirSync(options.values.fixtures, { recursive: true });
-  console.log(`\n${t("已写入（manifest.json 中的校验值）", "Written (checksums for manifest.json)")}:`);
-  for (const { name, data } of files) {
+const selected = reports.filter(({ number, report }) =>
+  (!opt.report || opt.report === "all" || number === Number(opt.report)) &&
+  (!opt.code || report.items.some((i) => i.code.toLowerCase() === opt.code.toLowerCase())));
+if (!selected.length) fail(t("没有匹配的报告", "No matching report"), 2);
+const group = opt.group ? Number(opt.group) : undefined;
+if (group && (opt.index || selected.some((r) => !r.report.samples[group - 1])))
+  fail(t("组编号无效，请先用 --list 查看，再指定 --report 和 --group", "Invalid group. Use --list, then select --report and --group."), 2);
+if (opt.index) {
+  console.log(JSON.stringify(reportIndex(selected), null, 2));
+} else {
+  const local = { layouts: readJson(join(layoutsDir, "amd-smu.json")), candidates: readJson(join(layoutsDir, "amd-smu-candidates.json")) };
+  selected.forEach(({ report, origins, number }, index) => {
+    const origin = origins.map((r) => r.origin + ":" + r.block).join(", ");
+    const label = `${origin} · ${t("报告", "Report")} ${number} / ${reports.length}`;
+    console.log(`${index ? "\n" : ""}=== ${label} ===`);
     try {
-      writeFileSync(join(options.values.fixtures, name), data, { flag: "wx" });
+      const samples = group ? [report.samples[group - 1]] : report.samples;
+      if (opt.list) {
+        console.log(report.cpu.name, report.items.map((i) => i.code).join(" / "));
+        console.log(groupLines(samples).join("\n"));
+      } else {
+        console.log(reportLines({ ...report, samples }, local).join("\n"));
+      }
     } catch (error) {
-      fail(error.code === "EEXIST" ? t(`${name} 已存在，未覆盖。`, `${name} exists and was left alone.`) : error.message);
+      warn(label, error);
     }
-    console.log(`  "${name}": "${createHash("sha256").update(data).digest("hex")}"`);
+  });
+
+  if (opt.fixtures) {
+    // The latest report counts: an earlier one was asked to be sent again.
+    if (process.exitCode) fail(t("请先核对异常报告，未写入文件。", "Resolve report errors before exporting fixtures."));
+    let files;
+    try {
+      const all = opt.report === "all";
+      const chosen = all ? selected : [selected.reduce((a, b) => a.lastSeen > b.lastSeen ? a : b)];
+      if (!all && selected.length > 1)
+        console.error(t(`默认仅导出报告 ${chosen[0].number}。可用 --report N 或 --report all。`, `Exporting only report ${chosen[0].number}. Use --report N or --report all.`));
+      files = chosen.flatMap(({ report, number }) => fixtures(report, local, { group, prefix: all ? `r${number}-` : "" }));
+    } catch (error) {
+      fail(error.message);
+    }
+    if (!files.length) fail(t("所选报告没有采样数据，未写入文件。", "No sampled table in the selection: nothing written."));
+    for (const { name } of files) {
+      if (existsSync(join(opt.fixtures, name))) fail(t(`${name} 已存在，未写入文件。`, `${name} exists: nothing written.`));
+    }
+    mkdirSync(opt.fixtures, { recursive: true });
+    console.log(`\n${t("已写入（manifest.json 中的校验值）", "Written (checksums for manifest.json)")}:`);
+    for (const { name, data } of files) {
+      try {
+        writeFileSync(join(opt.fixtures, name), data, { flag: "wx" });
+      } catch (error) {
+        fail(error.code === "EEXIST" ? t(`${name} 已存在，未覆盖。`, `${name} exists and was left alone.`) : error.message);
+      }
+      console.log(`  "${name}": "${createHash("sha256").update(data).digest("hex")}"`);
+    }
   }
 }

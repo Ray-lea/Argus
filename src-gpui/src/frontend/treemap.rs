@@ -325,9 +325,8 @@ impl Desktop {
                         .into_any_element()
                 })
                 .or_else(|| {
-                    let glyph = theme::glyph(view.glyph?)
+                    let glyph = theme::icon(view.glyph?, p.ink.opacity(0.85))
                         .size(length)
-                        .text_color(p.ink.opacity(0.85))
                         .flex_shrink_0();
                     Some(glyph.into_any_element())
                 })
@@ -451,7 +450,7 @@ impl Desktop {
                             members: row.member_count(),
                             colour: tile_colour(&row.key, &p),
                             icon: picture.id,
-                            glyph: picture.glyph.or_else(|| windows_glyph(&lead.name)),
+                            glyph: windows_glyph(&lead.name).or(picture.glyph),
                             row: true,
                             selected: selected == Some(&row.key) || self.is_picked(&row.key),
                             rect: placed.rect,

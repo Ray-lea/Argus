@@ -35,6 +35,8 @@ pub const ORPHANED: u32 = 0x2000_000B;
 /// as a start waits: security software blocking it, as a report with
 /// Kaspersky showed from the first installation on.
 pub const START_DENIED: u32 = 0x2000_000C;
+/// The broker understood the protocol but rejected this client image before dispatch.
+pub const CLIENT_MISMATCH: u32 = 0x2000_000D;
 const UNSAFE_PATH_BASE: u32 = 0x2000_0020;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -159,6 +161,7 @@ pub enum ServiceIssue {
     },
     OtherOwner,
     Incompatible,
+    ClientMismatch,
     ForeignService,
     TaskManagerActive,
     TaskManagerConflict,
@@ -195,6 +198,7 @@ impl ServiceIssue {
             Self::UnsafePath { .. } => argus_core::diagnostics::code(UNSAFE_PATH).into(),
             Self::OtherOwner => argus_core::diagnostics::code(OTHER_OWNER).into(),
             Self::Incompatible => "incompatible protocol".into(),
+            Self::ClientMismatch => "client image mismatch".into(),
             Self::ForeignService => argus_core::diagnostics::code(FOREIGN_SERVICE).into(),
             Self::TaskManagerActive => argus_core::diagnostics::code(TASK_MANAGER_ACTIVE).into(),
             Self::TaskManagerConflict => {
@@ -247,6 +251,7 @@ pub fn issue_for_path(code: u32, path: Option<String>) -> ServiceIssue {
         },
         OTHER_OWNER => ServiceIssue::OtherOwner,
         INCOMPATIBLE => ServiceIssue::Incompatible,
+        CLIENT_MISMATCH => ServiceIssue::ClientMismatch,
         FOREIGN_SERVICE => ServiceIssue::ForeignService,
         TASK_MANAGER_ACTIVE => ServiceIssue::TaskManagerActive,
         TASK_MANAGER_CONFLICT => ServiceIssue::TaskManagerConflict,

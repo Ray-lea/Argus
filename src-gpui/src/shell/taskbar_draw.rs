@@ -105,6 +105,7 @@ impl Colors {
             Tone::Cpu => [0x46cff4, 0x0a8bbd],
             Tone::Memory => [0x9b8cff, 0x6a52ec],
             Tone::Gpu => [0xff7aa8, 0xd6336c],
+            Tone::Npu => [0x8eb2ff, 0x3a6fd6],
             Tone::Disk => [0xf4b446, 0xc27a00],
             Tone::Network => [0x4fd18b, 0x1f9d55],
             Tone::Battery => [0xa3d65c, 0x4f8a10],
@@ -392,6 +393,9 @@ fn sparkline(
 /// How much of a curve's own strength a curve behind labels keeps: the
 /// text drawn over it stays the loudest thing in its row.
 const BEHIND: f32 = 0.62;
+
+/// How strong the marks between groups are, of the ink.
+const DIVIDER: f32 = 0.24;
 
 /// The weight of names and of values: values as the interface's emphasis
 /// (Medium, which Segoe UI Variable draws at exactly 500 on its weight axis);
@@ -772,6 +776,18 @@ impl Painter {
                 );
             }
         }
+        for divider in &layout.dividers {
+            let [left, top, right, bottom] = divider.rect.map(|v| v as f32);
+            let radius = if divider.dot { (right - left) / 2. } else { 0. };
+            fill(
+                &mut scratch.pixels,
+                width,
+                [left, top, right, bottom],
+                radius,
+                colors.ink,
+                DIVIDER,
+            );
+        }
         // The mark counting the readings with no room: a capsule's fill on
         // a button's corners, its text a name's.
         if let Some(more) = &layout.more {
@@ -1130,7 +1146,7 @@ mod tests {
             cells: vec![rate("↓", down), rate("↑", up)],
             tone: Tone::Network,
             history: vec![0.1, 0.3],
-            pair: Vec::new(),
+            ..Group::default()
         }
     }
 
@@ -1272,9 +1288,14 @@ mod tests {
         assert_eq!(lit, lit_dim);
         let hover_opaque = painter.paint(&layout, false, Some(&lit), 1.25).unwrap();
         let hover_dim = painter.paint(&dim, false, Some(&lit_dim), 1.25).unwrap();
-        // Before the text, halfway down the line.
-        let [left, top, _, bottom] = lit.bounds();
-        let sample = (((top + bottom) / 2 * layout.width + left + 1) * 4) as usize;
+        // Sample the hover background away from ink. A glyph's left
+        // bearing can put text on the first pixel even inside the padding.
+        let [left, top, right, bottom] = lit.bounds();
+        let y = (top + bottom) / 2;
+        let x = (left + 1..right - 1)
+            .find(|&x| at(x, y)[3] == 1 && faded_at(x, y)[3] == 1)
+            .expect("unpainted background between text runs");
+        let sample = ((y * layout.width + x) * 4) as usize;
         assert_eq!(
             &hover_opaque[sample..sample + 4],
             &hover_dim[sample..sample + 4]
@@ -1313,7 +1334,7 @@ mod tests {
             }],
             tone,
             history,
-            pair: Vec::new(),
+            ..Group::default()
         };
         let mut network = rates("12.4 MB/s", "860 KB/s");
         network.history = wave(0.35, 0.3, 4.4);

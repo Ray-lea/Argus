@@ -777,6 +777,9 @@ impl Store {
             || (point.state != WatchState::Recording && point.has_any_metric())
             || point.cpu.is_some_and(|v| !v.is_finite() || v < 0.)
             || point.gpu.is_some_and(|v| !v.is_finite() || v < 0.)
+            || point.npu.is_some_and(|v| {
+                !(0.0..=100.).contains(&v) || point.gpu.is_some_and(|gpu| gpu > 100.)
+            })
         {
             return Err(WatchError::Invalid);
         }
@@ -829,6 +832,9 @@ impl Store {
                 || (point.state != WatchState::Recording && point.has_any_metric())
                 || point.cpu.is_some_and(|v| !v.is_finite() || v < 0.)
                 || point.gpu.is_some_and(|v| !v.is_finite() || v < 0.)
+                || point.npu.is_some_and(|v| {
+                    !(0.0..=100.).contains(&v) || point.gpu.is_some_and(|gpu| gpu > 100.)
+                })
             {
                 return Err(WatchError::Invalid);
             }

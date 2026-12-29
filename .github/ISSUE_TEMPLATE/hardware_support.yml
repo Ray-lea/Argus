@@ -41,20 +41,25 @@ body:
     attributes:
       label: 硬件适配报告 / Hardware support report
       description: |
-        在“关于”页的“硬件适配”中单击“查看”，再单击“复制报告”，然后粘贴到此处。报告不含序列号、账户名和路径，提交前可在 Argus 中预览全部内容。
+        在“关于”页的“硬件适配”中单击“查看”，选择主问题并预览。使用“复制并打开表单”或“复制报告”后，在此处粘贴一次完整报告，保留摘要及 JSON 数据块。下方对照读数栏无需重复粘贴。
         没有“硬件适配”的旧版本：在“关于”页单击“复制诊断信息”并粘贴，写明主板或笔记本型号与 BIOS 版本，再附上 `argus.log` 和显示该提示的截图。
 
-        On the About page, find "Hardware support", click "View", then click "Copy report" and paste the result here. The report has no serial numbers, account names or paths, and Argus shows all of it before you copy it.
+        In About, open Hardware support, choose the primary issue if prompted and review the preview. After "Copy and open form" or "Copy report", paste the full report here once, including the summary and JSON block. Keep the reference field for independent readings.
         If your version does not have "Hardware support": click "Copy diagnostic information" on the About page and paste the result. Give the motherboard or laptop model and the BIOS version. Then attach `argus.log` and a screenshot of the message.
     validations:
       required: true
+  - type: input
+    id: model
+    attributes:
+      label: 整机型号（选填）/ Computer model (optional)
+      description: 品牌机、笔记本或迷你主机可填写整机型号和机箱规格。请省略序列号、服务编号和设备名称。 / For a prebuilt, laptop or mini PC, include the model and form factor. Omit serial numbers, service tags and computer names.
   - type: textarea
     id: reference
     attributes:
       label: 对照读数（选填）/ Reference readings (optional)
       description: |
-        HWiNFO 等工具在同一时间的截图，注明工具名称和版本。空闲与高负载各一张更有帮助。截图可直接拖入此处，请先遮盖序列号。
-        Screenshots from a tool such as HWiNFO at the same time. Give the tool name and version. One screenshot at idle and one under high load help the most. Drag screenshots here. Hide serial numbers first.
+        请仅截取对应指标，遮住序列号、设备名和路径。注明工具、版本和负载，尽量与 Argus 同时读取。硬盘请附剩余寿命及带单位的主机读写总量。风扇请附原厂工具名称、风扇名称和 RPM，无需访问寄存器。
+        Crop screenshots to the readings and hide serial numbers, computer names and paths. Give the tool, version and workload at the time of the Argus reading. For drives, include remaining life and host totals with units. For fans, include the vendor tool, fan labels and RPM. No register access is needed.
   - type: dropdown
     id: testing
     attributes:

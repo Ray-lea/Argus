@@ -260,6 +260,7 @@ pub(crate) fn format_service_issue(issue: &ServiceIssue) -> String {
         ),
         ServiceIssue::OtherOwner => tr!("service.otherOwner"),
         ServiceIssue::Incompatible => tr!("service.incompatible"),
+        ServiceIssue::ClientMismatch => tr!("service.clientMismatch"),
         ServiceIssue::ForeignService => tr!("service.foreignService"),
         ServiceIssue::TaskManagerActive => tr!("service.taskManagerActive"),
         ServiceIssue::TaskManagerConflict => tr!("service.taskManagerConflict"),
@@ -627,7 +628,7 @@ pub(crate) fn service_issue_help(issue: &ServiceIssue) -> Option<Help> {
             other_owner: false, ..
         }
         | ServiceIssue::DamagedOwner => Some(Help::ServiceDamaged),
-        ServiceIssue::Incompatible => Some(Help::ServiceUpdate),
+        ServiceIssue::Incompatible | ServiceIssue::ClientMismatch => Some(Help::ServiceUpdate),
         ServiceIssue::ForeignService => Some(Help::ForeignService),
         ServiceIssue::TaskManagerConflict => Some(Help::TaskmgrConflict),
         ServiceIssue::AdminOutdated => Some(Help::AdminRepair),

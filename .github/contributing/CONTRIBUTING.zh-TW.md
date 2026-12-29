@@ -13,6 +13,12 @@
 - Argus 提示硬體尚未支援時，請使用硬體支援範本：在**關於 → 硬體支援**按一下**檢視**，再按一下**複製報告**後貼上，無需附上記錄檔。報告內容與後續流程請見[硬體支援](../../docs/guide/hardware-support.md)（簡體中文），自行撰寫支援程式碼前請閱讀[支援新硬體](../../docs/development/hardware-support.md)（簡體中文）。
 - 安全性漏洞請勿公開提交，請依[安全政策](../SECURITY.md)（簡體中文）私下回報。
 
+## 貢獻翻譯
+
+Argus 已達到 15 種內建介面語言的上限。如要新增語言，請將譯文製作成 `.argusplugin` 檔案，在 [Language Plugins 討論區](https://github.com/Ray-lea/Argus/discussions/categories/language-plugins)分享。發布與更新方式請參閱[中英文置頂指南](https://github.com/Ray-lea/Argus/discussions/913)。
+
+如要改善現有語言的譯文，可使用**翻譯問題**範本提交 Issue，或直接提交修改 `locales/` 的提取要求。
+
 ## 提取要求
 
 - 較大的變更（新功能、架構調整、新增相依套件）請先對照[不在計畫內的需求](../../docs/not-planned.md)（簡體中文），再開啟 Issue 討論方向。

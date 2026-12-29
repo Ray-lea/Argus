@@ -57,6 +57,7 @@ fn main() {
     let mut collector = Collector::new(MetaStore::new());
     // The counters only optional columns show, checked with the rest.
     collector.set_extra_counters(argus_core::ExtraCounters::All);
+    collector.set_process_user_names(true);
     let mut timings = Vec::new();
     let mut result = None;
     for _ in 0..12 {
@@ -71,6 +72,18 @@ fn main() {
             .iter()
             .find(|process| process.pid == std::process::id())
             .expect("self process present");
+        let named = sample
+            .processes
+            .iter()
+            .filter(|p| p.user_name.is_some())
+            .count();
+        if timings.len() == 12 {
+            let account = argus_core::details::query(own.pid, None)
+                .user
+                .expect("own account");
+            let user = own.user_name.as_deref().expect("own process user name");
+            assert!(account == user || account.rsplit('\\').next() == Some(user));
+        }
         assert!(own.counters.peak_working_set >= own.working_set);
         let split = own.counters.cpu_user_time + own.counters.cpu_kernel_time;
         assert!(own.cpu_time >= split && own.cpu_time - split <= 1);
@@ -111,7 +124,7 @@ fn main() {
         );
         assert!(json.get("extra").is_none());
         result = Some(
-            serde_json::json!({"processCount":sample.processes.len(),"counters":own.counters,"extra":extra,
+            serde_json::json!({"processCount":sample.processes.len(),"namedProcesses":named,"counters":own.counters,"extra":extra,
                 "nativeBefore":before,"nativeAfter":after,"validatedFields":["cpuUserTime","cpuKernelTime","peakWorkingSet","pageFaults","ioReadTotal","ioWriteTotal","ioOtherTotal","ioReadOpsTotal","ioWriteOpsTotal","ioOtherOpsTotal","peakCommit"]}),
         );
     }

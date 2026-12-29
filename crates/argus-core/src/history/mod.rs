@@ -112,6 +112,8 @@ use table::*;
 use usage::*;
 use writer::*;
 
+pub use catalog::npu_index;
+
 /// The live adapter index for a recorded `gpu.<id>.<metric>` device id.
 /// Only a unique match in the current hardware snapshot has a number.
 pub fn gpu_index(hw: &crate::hardware::Hardware, id: &str) -> Option<usize> {

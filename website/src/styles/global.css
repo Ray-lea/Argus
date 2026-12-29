@@ -38,6 +38,38 @@
   color: var(--ink-3);
 }
 
+/* The same source notice accompanies both ways to download Argus. */
+.source-notice {
+  min-width: 0;
+  max-width: 100%;
+  margin-top: 14px;
+  color: var(--ink-2);
+  font-size: 0.875rem;
+  text-align: center;
+}
+.source-notice span {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: top;
+  text-wrap: balance;
+}
+.source-notice strong {
+  color: var(--ink);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.source-notice svg {
+  display: inline;
+  margin-right: 6px;
+  vertical-align: -3px;
+  color: var(--accent-text);
+}
+@media (max-width: 341px) {
+  .source-notice {
+    font-size: 0.8125rem;
+  }
+}
+
 /* Buttons follow the app's Fluent controls: 1px stroke, a stronger lower edge. */
 .btn {
   display: inline-flex;

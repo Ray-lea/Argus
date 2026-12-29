@@ -7,7 +7,7 @@ import { useState, type ReactNode } from "react";
 import { Segments, Select, Switch } from "./widgets";
 import { Icon, type UiIcon } from "./icons";
 import { Readings, Styles } from "./MonitorReadings";
-import { setWidgets, setMonitor, useShared, type MonitorKind } from "./store";
+import { setWidgets, setMonitor, trayMetrics, useShared, type MonitorKind } from "./store";
 import "./monitors-layer.css";
 const sections: [string, string, UiIcon][] = [
   ["托盘", "托盘", "tray"],
@@ -41,8 +41,8 @@ const rowIcons: Record<string, UiIcon> = {
   瞭望台: "navTop",
 };
 const descriptions: Record<string, string> = {
-  托盘图标: "除应用图标外，各样式均实时反映 CPU 占用。走势、占比与数字按“阈值”中的 CPU 利用率变色；奔跑的颜色表示内存占用，70% 起琥珀色，90% 起红色。",
-  悬停卡片: "指针停留在托盘图标上时显示 CPU、内存、GPU 与网络的实时读数；关闭后显示系统提示。",
+  托盘图标: "应用图标保持静态，其他样式实时显示下方选择的指标。",
+  悬停卡片: "指针停留在托盘图标上时显示 CPU、内存、GPU、NPU 与网络的实时读数；关闭后显示系统提示。",
   右键单击托盘图标: "快捷面板显示实时读数、占用最高的进程与常用操作；菜单仅列出常用操作。",
   显示方式: "面板按设备分组竖排；横条横向排列，宽度不足时在组之间换行。",
   分组: "列表与曲线样式中区分各设备读数的方式。",
@@ -110,7 +110,7 @@ export default function Components({ tick }: { tick: number }) {
               <>
                 <Row
                   title="托盘图标"
-                  desc="除应用图标外，各样式均实时反映 CPU 占用。走势、占比与数字按“阈值”中的 CPU 利用率变色；奔跑的颜色表示内存占用，70% 起琥珀色，90% 起红色。"
+                  desc="应用图标保持静态，其他样式实时显示下方选择的指标。"
                 >
                   <Select
                     label="托盘图标"
@@ -119,9 +119,12 @@ export default function Components({ tick }: { tick: number }) {
                     options={opts(["应用图标", "走势", "占比", "数字", "奔跑"])}
                   />
                 </Row>
+                <Row title="显示指标" icon="gauge">
+                  <Select label="显示指标" value={w.trayMetric} onChange={(trayMetric) => setWidgets({ trayMetric })} options={trayMetrics} />
+                </Row>
                 <Row
                   title="悬停卡片"
-                  desc="指针停留在托盘图标上时显示 CPU、内存、GPU 与网络的实时读数；关闭后显示系统提示。"
+                  desc="指针停留在托盘图标上时显示 CPU、内存、GPU、NPU 与网络的实时读数；关闭后显示系统提示。"
                 >
                   <Switch state label="悬停卡片" checked={w.card} onChange={(card) => setWidgets({ card })} />
                 </Row>
@@ -260,6 +263,15 @@ export default function Components({ tick }: { tick: number }) {
                         />
                       </Row>
                     )}
+                    <Row title="间距" icon="columns">
+                      <Segments
+                        label="间距"
+                        i18n="spacing"
+                        value={w.taskbar.density}
+                        onChange={(density) => setMonitor("taskbar", { density })}
+                        items={opts(["紧凑", "标准", "宽松"])}
+                      />
+                    </Row>
                     {(w.taskbar.style === "标签" || w.taskbar.style === "双排曲线") && (
                       <Row title="数值颜色">
                         <Segments

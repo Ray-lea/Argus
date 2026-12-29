@@ -2,6 +2,19 @@
 use super::super::*;
 use widgets::{Handler, Toast, ToastKind, Tone};
 
+const GAP: f32 = 8.;
+const ENTER_OFFSET: f32 = 16.;
+
+/// Leave a compact confirmation entirely visible if the space above it
+/// holds a two-line notification with an action, including its entrance.
+fn protected_area(mut footer: Bounds<Pixels>, body_top: Pixels) -> Bounds<Pixels> {
+    if body_top >= px(112. + ENTER_OFFSET + 2. * GAP) && body_top < footer.top() {
+        footer.size.height += footer.top() - body_top;
+        footer.origin.y = body_top;
+    }
+    footer
+}
+
 impl Desktop {
     /// Apply tray navigation before the independent background-cadence notice.
     pub(in crate::frontend) fn restored(
@@ -246,10 +259,9 @@ impl Desktop {
             .then(|| px(self.details_display_width(window)) + px(28.))
             .filter(|&right| viewport.width - right >= width + px(20.));
         let mut animating = star_moving.unwrap_or(false);
+        let right = pane.unwrap_or(px(20.));
+        let bottom = px(40.);
         let stack = div()
-            .absolute()
-            .right(pane.unwrap_or(px(20.)))
-            .bottom(px(40.))
             .w(width)
             .flex()
             .flex_col()
@@ -280,9 +292,11 @@ impl Desktop {
                 };
                 div()
                     .id(("toast", id))
-                    .occlude()
+                    // Above a dialog the stack handles scrolling and shields
+                    // the dialog. A single card must let the wheel reach it.
+                    .when(self.overlay.modal.is_none(), |card| card.occlude())
                     .relative()
-                    .top(px((1. - entered) * 16.))
+                    .top(px((1. - entered) * ENTER_OFFSET))
                     .left(px(left * 24.))
                     .opacity(entered * (1. - left))
                     .flex()
@@ -398,13 +412,88 @@ impl Desktop {
         if animating {
             window.request_animation_frame();
         }
+        // Measure the stack after the top dialog has placed its footer. Moving
+        // it before prepaint keeps pointer hits and visible buttons together.
+        let (stack, priority) = if let Some(modal) = &self.overlay.modal {
+            let anchors = self.nav.anchors.clone();
+            let key = SharedString::from(format!("modal-{}-footer", modal.id));
+            let body = self
+                .overlay
+                .dialog_frames
+                .borrow()
+                .get(&modal.id)
+                .map(|frame| frame.scroll.clone());
+            let generation = self.overlay.toast_seq;
+            let dark = p.dark;
+            let layer = canvas(
+                move |_, window, cx| {
+                    let protected = anchors.borrow().get(&key).copied().map(|footer| {
+                        protected_area(footer, body.as_ref().map_or(px(0.), |s| s.bounds().top()))
+                    });
+                    // Long or numerous notices can exceed the space above a
+                    // compact dialog. Start at the newest and allow scrolling.
+                    let mut stack = if let Some(area) = protected {
+                        let scroll = scrollbar::fresh_handle("dialog-toasts", generation);
+                        // A wheel notch starts a glide before it changes the
+                        // offset. Pinning then would undo its first step.
+                        if !scroll.gliding() && scroll.max_offset().y + scroll.offset().y <= px(0.5)
+                        {
+                            scroll.scroll_to_bottom();
+                        }
+                        div()
+                            .id("dialog-toasts")
+                            .occlude()
+                            .w(width)
+                            .max_h((area.top() - px(2. * GAP + ENTER_OFFSET)).max(px(1.)))
+                            .overflow_y_scroll()
+                            .track_scroll(&scroll)
+                            .child(stack)
+                            .child(scrollbar::scrollbar(
+                                "dialog-toasts-scrollbar",
+                                &scroll,
+                                dark,
+                            ))
+                            .into_any_element()
+                    } else {
+                        stack.occlude().into_any_element()
+                    };
+                    let extent = stack.layout_as_root(
+                        size(AvailableSpace::Definite(width), AvailableSpace::MaxContent),
+                        window,
+                        cx,
+                    );
+                    let corner = point(viewport.width - right - width, viewport.height - bottom);
+                    let mut origin = point(corner.x, corner.y - extent.height);
+                    if let Some(area) = protected
+                        && Bounds::new(origin, extent).intersects(&area.dilate(px(GAP)))
+                    {
+                        origin.y = area.top() - px(GAP + ENTER_OFFSET) - extent.height;
+                    }
+                    stack.prepaint_at(origin, window, cx);
+                    stack
+                },
+                |_, mut stack, window, cx| stack.paint(window, cx),
+            )
+            .size_full();
+            (layer.into_any_element(), gpui_kit::base::TOP_PRIORITY - 1)
+        } else {
+            // On the page menus and drop-down lists stay above notifications.
+            (
+                stack
+                    .absolute()
+                    .right(right)
+                    .bottom(bottom)
+                    .into_any_element(),
+                50,
+            )
+        };
         Some(
             deferred(
                 anchored()
                     .position(point(px(0.), px(0.)))
                     .child(div().w(viewport.width).h(viewport.height).child(stack)),
             )
-            .with_priority(50)
+            .with_priority(priority)
             .into_any_element(),
         )
     }

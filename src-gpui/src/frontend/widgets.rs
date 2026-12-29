@@ -44,6 +44,8 @@ pub(in crate::frontend) struct OpenSelect {
     pub id: SharedString,
     /// The window it opened in, which alone draws it.
     pub window: WindowId,
+    /// The dialog that owns the control, if any.
+    pub modal_id: Option<u64>,
     pub options: Vec<String>,
     pub selected: Option<usize>,
     pub active: usize,
@@ -891,6 +893,23 @@ impl Desktop {
         window: &Window,
         cx: &App,
     ) -> Div {
+        let name = placeholder_text.clone();
+        self.labelled_text_field(state, input, placeholder_text, name, enabled, window, cx)
+    }
+
+    /// [`Self::text_field`] whose placeholder does not say what goes in it:
+    /// a screen reader reads `name`.
+    #[allow(clippy::too_many_arguments)]
+    pub(in crate::frontend) fn labelled_text_field(
+        &self,
+        state: &Entity<InputState>,
+        input: Input,
+        placeholder_text: SharedString,
+        name: SharedString,
+        enabled: bool,
+        window: &Window,
+        cx: &App,
+    ) -> Div {
         let p = self.nav.palette;
         let state = state.read(cx);
         let focused = enabled && state.focus_handle(cx).is_focused(window);
@@ -908,7 +927,7 @@ impl Desktop {
             .bg(p.control_face)
             .when(!focused, |d| d.child(control_edge(&p)))
             .when(empty, |d| {
-                d.child(placeholder(placeholder_text.clone(), pad, pad, &p))
+                d.child(placeholder(placeholder_text, pad, pad, &p))
             })
             .child(
                 input
@@ -916,7 +935,7 @@ impl Desktop {
                     .px_0()
                     .py_0()
                     .text_size(theme::font(13.))
-                    .aria_label(placeholder_text),
+                    .aria_label(name),
             );
         div()
             .relative()
@@ -1627,6 +1646,12 @@ impl Desktop {
         let mut open = OpenSelect {
             id,
             window: window.window_handle().window_id(),
+            modal_id: self
+                .overlay
+                .modal
+                .as_ref()
+                .filter(|_| window.window_handle() == self.main_window)
+                .map(|modal| modal.id),
             options,
             selected,
             active: 0,
@@ -1714,7 +1739,7 @@ impl Desktop {
         cx.notify();
     }
 
-    /// The open drop-down's listbox, over everything including dialogs.
+    /// The open drop-down's listbox, above its owning page or dialog.
     pub(in crate::frontend) fn select_overlay(
         &self,
         window: &mut Window,
@@ -1750,6 +1775,16 @@ impl Desktop {
             (Some(open), _) => (open, unrolled(open, Instant::now())),
             (None, Some((open, shown))) => (open, shown),
             (None, None) => return None,
+        };
+        // The list renders at the window root, outside the dialog's layer.
+        // Raise it only while its own dialog is on top.
+        let priority = if let Some(id) = open.modal_id {
+            if self.overlay.modal.as_ref()?.id != id {
+                return None;
+            }
+            gpui_kit::base::TOP_PRIORITY
+        } else {
+            gpui_kit::base::POPUP_PRIORITY + 2
         };
         let p = self.nav.palette;
         let viewport = window.viewport_size();
@@ -1865,7 +1900,7 @@ impl Desktop {
                         .child(list),
                 ),
             )
-            .with_priority(gpui_kit::base::POPUP_PRIORITY + 2)
+            .with_priority(priority)
             .into_any_element(),
         )
     }
@@ -2015,6 +2050,7 @@ mod select_tests {
         let mut cx = TestAppContext::single();
         let mut open = OpenSelect {
             window: Default::default(),
+            modal_id: None,
             id: "select".into(),
             options: (0..9).map(|i| i.to_string()).collect(),
             selected: Some(8),

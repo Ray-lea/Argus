@@ -1,7 +1,17 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
-import { correctedPages } from "../../website/scripts/content.mjs";
+import { correctedPages, documentPage } from "../../website/scripts/content.mjs";
+
+test("both release guides use the current QQ invite without replacing other release details", () => {
+  const { community } = JSON.parse(readFileSync(new URL("../../resources/app.json", import.meta.url), "utf8"));
+  for (const [docsDir, title] of [["docs", "QQ 群"], ["docs-en", "QQ group (Chinese)"]]) {
+    const row = `| ${title} | \`123456789\` | Feedback |\n| Other | \`123456789\` | Other |`;
+    const source = "# Guide\n\n" + row;
+    const page = documentPage(docsDir + "/guide/README.md", source, "stable", { docsDir });
+    assert.ok(page.markdown.endsWith(row.replace("`123456789`", `[${community.group}](${community.url})`)));
+  }
+});
 
 const table = { "v1.2.0": ["docs/guide/fix.md", "docs-en/guide/fix.md"] };
 const names = ["docs/README.md", "docs/guide/fix.md"];

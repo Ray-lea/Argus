@@ -77,15 +77,15 @@ Argus 以 Rust 直接呼叫 Windows 原生介面，使用 GPUI Kit 原生元件�
 
 <table>
 <tr>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-zh-TW-dark.svg"><img src="../docs/images/features/processes-zh-TW-light.svg" width="390" alt="處理程序頁從依應用程式檢視切換到處理程序樹，再搜尋 code，篩選出 Visual Studio Code 及其子處理程序"></picture><br><b>處理程序</b>：依應用程式、處理程序樹、清單或分佈檢視，支援搜尋、排序與結束處理程序樹；可多選批次結束或調整優先順序與 CPU 核心，支援處理程序檢查（控制代碼、模組、執行緒），並在名稱旁標出 32 位元、未簽署、沒有回應與疑似資源洩漏的程式。</td>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/performance-zh-TW-dark.svg"><img src="../docs/images/features/performance-zh-TW-light.svg" width="390" alt="效能頁顯示 CPU 使用率、速度、溫度與功耗，以及每個效能核心與效率核心的折線"></picture><br><b>效能</b>：CPU 各核心、時脈、溫度與功耗，網路速率，以及記憶體、磁碟（SMART）與顯示卡詳細資料</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-zh-TW-dark.svg"><img src="../docs/images/features/processes-zh-TW-light.svg" width="390" alt="處理程序頁從依應用程式檢視切換到處理程序樹，再搜尋 code，篩選出 Visual Studio Code 及其子處理程序"></picture><br><b>處理程序</b>：依應用程式、處理程序樹、清單或分佈檢視，支援組合多個欄位搜尋、依使用者名稱等欄位排序與結束處理程序樹；可多選批次結束或調整優先順序與 CPU 核心，支援處理程序檢查（控制代碼、模組、執行緒），並在名稱旁標出 32 位元、未簽署、沒有回應與疑似資源洩漏的程式。</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/performance-zh-TW-dark.svg"><img src="../docs/images/features/performance-zh-TW-light.svg" width="390" alt="效能頁顯示 CPU 使用率、速度、溫度與功耗，以及每個效能核心與效率核心的折線"></picture><br><b>效能</b>：CPU 各核心負載、時脈、溫度與功耗，網路速率、NPU 使用率，以及記憶體、磁碟（SMART）與顯示卡詳細資料</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/history-zh-TW-dark.svg"><img src="../docs/images/features/history-zh-TW-light.svg" width="390" alt="在歷程記錄頁的時間範圍清單中選擇 3 天，再先後按一下折線上的兩個時段，下方列出各時段最忙碌的處理程序"></picture><br><b>歷程記錄</b>：選擇時間範圍後按一下折線上的任意時刻，檢視當時最忙碌的處理程序</td>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/files-zh-TW-dark.svg"><img src="../docs/images/features/files-zh-TW-light.svg" width="390" alt="將試算表檔案拖放至視窗後，對話方塊列出使用它的 Excel 與檔案總管，並結束其中一個處理程序"></picture><br><b>檔案使用狀況</b>：將檔案或資料夾拖放至視窗，列出使用它的處理程序</td>
 </tr>
 <tr>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/rules-zh-TW-dark.svg"><img src="../docs/images/features/rules-zh-TW-light.svg" width="390" alt="以滑鼠右鍵按一下 HandBrake，將優先順序設為低，再開啟效率模式"></picture><br><b>快顯功能表</b>：設定優先順序、開啟效率模式，或新增規則於每次啟動時套用</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/rules-zh-TW-dark.svg"><img src="../docs/images/features/rules-zh-TW-light.svg" width="390" alt="以滑鼠右鍵按一下 HandBrake，將優先順序設為低，再開啟效率模式"></picture><br><b>快顯功能表</b>：設定優先順序或開啟效率模式。可用<a href="../docs/guide/settings/rules.md">處理程序規則</a>在每次啟動時自動設定 CPU 核心及 CPU、I/O 和記憶體優先順序</td>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/ports-zh-TW-dark.svg"><img src="../docs/images/features/ports-zh-TW-light.svg" width="390" alt="在連線頁搜尋 8080，找到接聽與連線該連接埠的處理程序，並中斷連線"></picture><br><b>連線與連接埠</b>：依連接埠尋找連線及所屬處理程序，可直接中斷</td>
 </tr>
 <tr>
@@ -96,14 +96,14 @@ Argus 以 Rust 直接呼叫 Windows 原生介面，使用 GPUI Kit 原生元件�
 <table>
 <tr>
 <td width="50%" valign="top"><b>服務與啟動項目</b><br>啟動、停止或刪除服務並修改啟動類型，啟用、停用或刪除啟動項目。啟動頁包含非系統排程工作，可依位置篩選。</td>
-<td width="50%" valign="top"><b>系統匣與監控</b><br>系統匣圖示即時顯示 CPU 使用率，桌面監控與工作列監控常駐顯示讀數；<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> 隨時顯示或隱藏視窗</td>
+<td width="50%" valign="top"><b>系統匣與監控</b><br>系統匣圖示可顯示 CPU、記憶體、GPU、顯示記憶體、磁碟使用時間或 NPU。桌面監控支援磚格與矩陣，工作列監控支援緊湊版面配置。<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> 隨時顯示或隱藏視窗</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><b>取代工作管理員</b><br>可<a href="../docs/architecture/task-manager.md">取代 Windows 工作管理員</a>並回應 <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd>（連結文件為簡體中文）；可執行新工作、重新啟動檔案總管。「執行新工作」提供五種執行身分。</td>
-<td width="50%" valign="top"><b>外觀與語言</b><br>Mica 材質，跟隨系統強調色與淺色、深色佈景主題；支援 15 種介面語言</td>
+<td width="50%" valign="top"><b>外觀與語言</b><br>Mica 材質跟隨系統強調色與淺色、深色佈景主題。內建 15 種介面語言，支援從檔案載入<a href="../docs/guide/settings/language-plugins.md">語言外掛程式</a>。</td>
 </tr>
 <tr>
-<td width="50%" valign="top"><b>應用程式內更新</b><br>穩定版與測試版通道，背景下載，可檢視更新內容</td>
+<td width="50%" valign="top"><b>應用程式內更新</b><br>可選穩定版或測試版，檢視更新內容。背景下載支援自動選擇路線、僅使用官方鏡像與續傳。</td>
 <td width="50%" valign="top"><b>權限與隱私</b><br>以標準權限即可檢視全部處理程序；特殊權限服務與系統管理員執行可依需要開啟。不含使用遙測與自動當機回報（<a href="../PRIVACY.md#简体中文">隱私權政策</a>，簡體中文）</td>
 </tr>
 </table>
@@ -114,7 +114,12 @@ Argus 以 Rust 直接呼叫 Windows 原生介面，使用 GPUI Kit 原生元件�
 
 ## 📦 下載
 
-可在 [GitHub Releases](https://github.com/Ray-lea/Argus/releases/latest) 或[官網下載頁](https://argustask.com/zh-TW/download/)取得最新版本。
+> [!IMPORTANT]
+> 從 v0.7.0 或更早的版本升級時，請先手動下載並執行 [v0.9.2](https://github.com/Ray-lea/Argus/releases/tag/v0.9.2)，再升級至最新版。使用安裝版時，請先完成 v0.9.2 的安裝並啟動一次。
+
+從 [GitHub Releases](https://github.com/Ray-lea/Argus/releases/latest) 或[官網下載頁](https://argustask.com/zh-TW/download/)取得最新版。
+
+[**argustask.com**](https://argustask.com/zh-TW/) 是唯一官網，沒有其他網域，也未與任何第三方網站合作散布。
 
 安裝版與免安裝版的差異、下載驗證與更新方式見[安裝與更新](../docs/start/install.md)（簡體中文）。
 
@@ -141,7 +146,8 @@ Argus 在本機處理處理程序、硬體、網路連線與資源使用資料�
 | --- | --- |
 | 切換頁面 | <kbd>Ctrl</kbd>+<kbd>1</kbd> … <kbd>Ctrl</kbd>+<kbd>9</kbd> |
 | 下一個 / 上一個頁面 | <kbd>Ctrl</kbd>+<kbd>Tab</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Tab</kbd> |
-| 搜尋目前頁面 | <kbd>Ctrl</kbd>+<kbd>F</kbd> |
+| 搜尋 | <kbd>Ctrl</kbd>+<kbd>F</kbd> 或 <kbd>/</kbd> |
+| 執行新工作 | <kbd>Ctrl</kbd>+<kbd>N</kbd>（輸入文字時無效） |
 | 暫時停止重新整理 | 按住 <kbd>Ctrl</kbd>，放開後恢復（處理程序頁、效能頁） |
 | 開啟詳細資料 | <kbd>Enter</kbd> |
 | 結束處理程序 | <kbd>Alt</kbd>+<kbd>E</kbd> 或 <kbd>Delete</kbd>（<kbd>Shift</kbd>+<kbd>Delete</kbd> 略過確認） |
@@ -170,7 +176,7 @@ Argus 在本機處理處理程序、硬體、網路連線與資源使用資料�
 
 ## 💬 交流與意見反應
 
-[![GitHub 討論區](https://img.shields.io/badge/GitHub-%E8%A8%8E%E8%AB%96%E5%8D%80-181717?logo=github&logoColor=white)](https://github.com/Ray-lea/Argus/discussions) [![官方 Discord 伺服器](https://img.shields.io/badge/Discord-Argus-5865F2?logo=discord&logoColor=white)](https://discord.gg/DUJzvrTNDq) [![QQ 群組 453803497](https://img.shields.io/badge/QQ-453803497-12B7F5?logo=qq&logoColor=white)](https://qm.qq.com/q/97YqJAQRNK) [![Telegram 頻道 @argustask](https://img.shields.io/badge/Telegram-%40argustask-26A5E4?logo=telegram&logoColor=white)](https://t.me/argustask)
+[![GitHub 討論區](https://img.shields.io/badge/GitHub-%E8%A8%8E%E8%AB%96%E5%8D%80-181717?logo=github&logoColor=white)](https://github.com/Ray-lea/Argus/discussions) [![官方 Discord 伺服器](https://img.shields.io/badge/Discord-Argus-5865F2?logo=discord&logoColor=white)](https://discord.gg/DUJzvrTNDq) [![QQ 群組 1102367945](https://img.shields.io/badge/QQ-1102367945-12B7F5?logo=qq&logoColor=white)](https://qm.qq.com/q/vDZcqepGZU) [![Telegram 頻道 @argustask](https://img.shields.io/badge/Telegram-%40argustask-26A5E4?logo=telegram&logoColor=white)](https://t.me/argustask)
 
 使用問題可在 [GitHub 討論區](https://github.com/Ray-lea/Argus/discussions/categories/q-a)提問。也歡迎加入[官方 Discord 伺服器](https://discord.gg/DUJzvrTNDq)或 QQ 群組回報問題、提出建議與交流使用心得，或加入 Telegram 頻道取得版本更新與專案動態。這三個入口也可在應用程式的「關於」頁（加入伺服器、加入 QQ 群、加入頻道）開啟。
 

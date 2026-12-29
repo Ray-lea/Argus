@@ -10,15 +10,18 @@ While Argus runs, it records one frame every 5 seconds containing the average of
 - **Memory and system**: Memory in use, committed, cached, compressed, paged and non-paged pool, plus process, thread, and handle counts; memory temperature records the hottest module via the privileged service.
 - **Storage and network**: Total disk read and write plus per-disk read/write, active time, average response time, and temperature; total network receive and send plus per-adapter receive/send. If any disk is missing a directional counter, the total for that direction is recorded as unknown.
 - **Graphics and battery**: Busiest GPU engine plus per-GPU utilization, dedicated and shared GPU memory, temperature, power, and clock, along with hotspot and VRAM temperatures when reported by the driver; battery charge (average across batteries), charge/discharge power (sum across batteries), voltage, and temperature.
-- **Processes**: Top processes by CPU, memory, I/O, disk, GPU, and network, recording CPU, private working set, I/O, disk read/write, GPU (plus per-GPU utilization on multi-GPU systems), dedicated GPU memory, network, power usage, threads, and handles.
+- NPU history stores usage per device and the highest value across devices. Turn off NPU recording under **What to record**.
+- For the busiest processes by CPU, memory, I/O, disk, GPU, NPU, or network, Argus records CPU, private working set, I/O, disk reads and writes, GPU usage (also per GPU on multi-GPU systems), dedicated GPU memory, NPU usage, network, power usage, thread count, and handle count.
 
 About 20 processes are recorded per frame by default, configurable in Settings to about 40 or all active processes. Per-process network traffic is recorded whenever local or privileged-service collection is available.
+
+If network collection keeps dropping events and receives no transfers, Argus tries to restart the collection session. When collection is unavailable and the selected interval contains no per-process traffic, the table explains how to enable collection for the current permissions. With an authorized service connection or administrator privileges, it shows that data is unavailable. An administrator window also reports exhausted event tracing slots when detected.
 
 Metrics not provided by hardware are not recorded and never stored as zero. Aside from system totals, individual metric groups can be disabled under **What to record** in **Settings → Data and history**. Every individual sample from the last 10 minutes is also kept in memory.
 
 Recording continues normally when the window is minimized or hidden in the tray; for background intervals and monitor overrides, see [Refresh intervals](settings/data.md#refresh-intervals), and for behavior while updates are paused, see [Pausing updates](README.md#pausing-updates).
 
-History stays empty while the system is suspended. On Modern Standby PCs, recording pauses from when the display turns off and resumes once the display is on and the system has resumed.
+History stays empty while the system is suspended. On Modern Standby PCs, recording pauses from when the display turns off and resumes once the display is on and the system has resumed. Recording continues with the local display off during Remote Desktop sessions.
 
 ## Charts
 
@@ -31,7 +34,7 @@ By default, the chart displays one CPU lane, overlaying CPU temperature on the r
 
 ### Metric Pills
 
-Pills along the top show CPU, memory, disk, network, GPU (one per GPU on multi-GPU systems), and battery values at the inspected time. GPU numbering matches the **Performance** page; if a GPU has been removed or cannot be matched, its recorded model name is shown. Values use fixed widths so pills never shift while hovering the chart. In narrow windows where pills with values do not fit on one row, pills show names only and overflow scrolls horizontally with the mouse wheel.
+Pills along the top show CPU, memory, disk, network, GPU (one per GPU on multi-GPU systems), NPU (one per device), and battery values at the inspected time. GPU numbering matches the **Performance** page; if a GPU has been removed or cannot be matched, its recorded model name is shown. Values use fixed widths so pills never shift while hovering the chart. In narrow windows where pills with values do not fit on one row, pills show names only and overflow scrolls horizontally with the mouse wheel.
 
 To place a metric onto a lane using pills:
 
@@ -65,7 +68,7 @@ When a point spans 10 seconds or more, a light shaded band shows the min-to-max 
 
 Unrecorded gaps appear with diagonal hatching and a label explaining the cause: sleep, shutdown or restart, Argus not running, recording off, or unknown reason. Curves break at hatched edges, extending the last value to the start of the gap. Brief gaps shorter than one merged bucket with data on both sides stay continuous without hatching.
 
-When background sampling runs every 10 or 30 seconds while the system stays awake with continuous records, those normal intervals are not marked as not running. Older records already compacted to 1-minute frames keep their original gap markers.
+Normal 10- or 30-second background intervals in a continuous recording on an awake system do not count as downtime. If the display turns off while the system stays awake and the same Argus session pauses sampling, the gap appears as “No records”. Older recordings already compacted to one-minute frames retain their previous gap markers.
 
 ### Time Ranges
 
@@ -83,15 +86,15 @@ At 5 minutes, each point is a single sample. Longer ranges aggregate into 1-seco
 
 The calendar displays one month at a time, with a thin bar under each day showing how much of that day has recorded data. Click one day to select it, then click a later day to select the full span between them; double-click a day to view that day immediately.
 
-You can also type start and end timestamps directly, such as `2026/11/19 16:40`. Checking **Follow the latest records when ending now** pins the start time while advancing the end time with the clock.
+Enter start and end times directly, for example `2026/11/19 16:40`. A time skipped by daylight saving time resolves to the transition instant. A repeated time uses its first occurrence. **Follow the latest records when ending now** keeps the start fixed while advancing the end with the clock.
 
 #### 30-Day Overview and Events
 
-Expanding **Show the 30-day overview and events** adds an events column on the right (scrolling internally when long) and an hourly 30-day heatmap below the calendar for CPU, GPU, memory usage, CPU temperature, or network receive. In narrow windows, events move below the heatmap.
+Expanding **Show the 30-day overview and events** adds an events column on the right (scrolling internally when long) and an hourly 30-day heatmap below the calendar for CPU, GPU, NPU, memory usage, CPU temperature, or network receive. In narrow windows, events move below the heatmap.
 
 Drag across the heatmap to select a time span, or click a date to select the full day. Skipped hours at the start of Daylight Saving Time stay blank, and repeated hours at the end of DST split into two cells so each can be selected separately.
 
-Detected events for the selected dates include high CPU load, high CPU temperature, memory pressure, sustained high GPU load, heavy downloads, busy disk, and unrecorded gaps—showing duration, peak value, and top process. Click an event to select the time span around it.
+Detected events for the selected dates include high CPU load, high CPU temperature, memory pressure, sustained high GPU or NPU load, heavy downloads, busy disk, and unrecorded gaps—showing duration, peak value, and top process. Click an event to select the time span around it.
 
 ### Following the Latest Readings
 
@@ -114,7 +117,7 @@ Click **Back to latest**, right-click the chart, or press End to resume live tra
 
 Hovering places a vertical hairline under the pointer inside the hovered lane only, with dots marking each curve's value there. The tooltip shows the timestamp and readings, displaying average and peak for merged buckets. While live, curves scroll beneath a stationary pointer while dots, values, and tooltips update live.
 
-When the primary metric is CPU utilization, memory in use, total disk read/write, total network send/receive, or GPU utilization, the tooltip lists the top 5 processes at that time. On multi-GPU systems, processes are ranked by their usage on that specific GPU; older recordings without per-GPU breakdown list usage across all GPUs with a note. Lanes such as compressed memory, temperature, or single-disk read/write omit the process list.
+When the primary metric is CPU utilization, memory in use, total disk read/write, total network send/receive, GPU utilization, or NPU utilization, the tooltip lists the top 5 processes at that time. On multi-GPU systems, processes are ranked by their usage on that specific GPU; older recordings without per-GPU breakdown list usage across all GPUs with a note. Lanes such as compressed memory, temperature, or single-disk read/write omit the process list.
 
 The **Dedicated GPU memory** lane plots the selected GPU's reading, while its hover list shows the top 5 programs by dedicated GPU memory in the recording. Each process uses the peak sum of its dedicated GPU memory across all GPUs in that frame or bucket, summing peaks for same-named processes (which may occur at different moments). Recordings without per-process dedicated GPU memory omit the list. The **Shared GPU memory** lane shows the recorded system reading only.
 
@@ -133,9 +136,11 @@ When a range crosses a Daylight Saving Time transition, timestamps append UTC of
 The process table has two modes:
 
 - **Moment**: While live with no pinned cursor, lists currently running processes (top 40 groups) updated every second; with a pinned cursor or paused tracking, lists processes recorded in that moment's frame.
-- **Range**: Lists processes across the selected range (or the visible chart span if no range is selected), showing average and peak CPU, peak memory, disk and network totals, average GPU, power usage, recorded duration, and a sparkline following the top lane's metric.
+- **Range**: Lists processes across the selected range (or the visible chart span if no range is selected), showing average and peak CPU, peak memory, disk and network totals, average GPU and NPU usage, power usage, recorded duration, and a sparkline following the top lane's metric.
 
-Same-named processes merge into one row; click to expand the top 4 instances plus a summary row for the rest. Press ↑ or ↓ to move the selection between rows of same-named processes, skipping group headers and expanded instances; Enter works like double-clicking, expanding or collapsing the row, or going to the Processes page when there is only one instance.
+As on Processes, the live process list [pauses sorting](processes.md#sorting-paused) while the pointer rests over it or a context menu or confirmation dialog is open. Readings continue updating in place. When all 40 group slots are full, new or busier groups can appear at the bottom only after an exit frees space. Moving the pointer away or closing the menu or dialog restores the top 40 groups.
+
+Processes with the same name share a row. Click to select and click again to deselect. Press ↑ or ↓ to move between rows, skipping group headers and expanded instances. Click the leading arrow, double-click the row, or press Enter to expand or collapse the four busiest instances and a total for the others. With just one instance, double-click or press Enter to go to Processes.
 
 When the selected columns exceed the table width, a horizontal scrollbar appears at the bottom so headers and rows scroll together; Shift+wheel and horizontal touchpad scrolling also work.
 
@@ -143,7 +148,7 @@ When sorted by Name, rows group into **Apps**, **Background processes**, and **W
 
 Names are followed by "32-bit", "Unsigned", and "Invalid signature" marks, the same as the Processes page's [marks beside names](processes.md#marks-beside-names). **Moment** judges by running instances; in **Range** and with a pinned cursor, Argus likewise remembers by name what it last saw when the program was running, and hovering shows the explanation. For programs with the same name but different paths, the most recently seen one applies; clearing history clears this as well.
 
-The search box filters by name (press Ctrl+F or / to focus, Esc to clear), and **Columns** chooses visible columns saved independently for each mode. Right-click a process to overlay its curve as a dashed line on matching lanes, or copy its name and PID. **Keyboard shortcuts** in the page bar's **More actions** menu lists all keyboard and mouse chart controls.
+The search box supports names, combined queries, and `name:` without suggestions. Press Ctrl+F or / to focus it and Esc to clear. **Columns** chooses visible columns independently for each mode. Right-click a process to overlay its curve as a dashed line on matching lanes or copy its name and PID. **Keyboard shortcuts** in the page bar's **More actions** menu lists all keyboard and mouse chart controls.
 
 ### Going to a Process
 
@@ -163,7 +168,7 @@ Right-click a process in the process list and choose **Watch process**, or click
 
 ### Observed Metrics
 
-Even when the process does not appear in System history's top lists, Argus records its readings alongside the main sampler: private working set, private commit, working set, CPU, GPU, dedicated GPU memory, disk read/write, I/O read/write, network receive/send (when per-process network collection is active), threads, and handles.
+Even when the process does not appear in System history's top lists, Argus records its readings alongside the main sampler: private working set, private commit, working set, CPU, GPU, NPU, dedicated GPU memory, disk read/write, I/O read/write, network receive/send (when per-process network collection is active), threads, and handles.
 
 Private working set is physical memory used exclusively by the process; working set also includes pages shareable with other processes; private commit is private committed memory.
 

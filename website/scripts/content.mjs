@@ -21,12 +21,14 @@ import {
 import { repo, repositoryStats } from "./release.mjs";
 import { prepareReplicaCatalogs } from "./locales.mjs";
 import { languages } from "../src/lib/languages.ts";
+import { releaseKinds } from "../src/lib/release-kinds.ts";
 import { labelTables, translateHtml } from "./translate-html.mjs";
 
 const git = (args) =>
   execFileSync("git", args, { cwd: root, maxBuffer: 32 * 1024 * 1024 });
 const fileAt = (ref, file) => git(["show", ref + ":" + file]);
 const markdown = new MarkdownIt({ html: false });
+const { group, url } = JSON.parse(readFileSync(join(root, "resources/app.json"), "utf8")).community;
 export const bases = { stable: "/docs/", dev: "/docs/dev/" };
 export const basesEn = { stable: "/en/docs/", dev: "/en/docs/dev/" };
 // Folders in parentheses add nothing to the URL: the stable edition lives at /docs/ (or /en/docs/).
@@ -99,6 +101,7 @@ const pageIcons = {
   "docs/guide/connections.md": "Network",
   "docs/guide/history.md": "History",
   "docs/guide/resident-mode.md": "Keyboard",
+  "docs/guide/community-language-plugins.md": "Languages",
   "docs/guide/settings.md": "Settings",
   "docs/guide/metrics.md": "Calculator",
   "docs/guide/hardware-data.md": "Cpu",
@@ -153,6 +156,9 @@ export function documentPage(file, text, id, { updated = "", label = "", opensFo
   let content = body.slice(heading.index + heading[0].length).trimStart();
   // The documentation index becomes cards for each chapter group; keep its introduction.
   if (file === docsDir + "/README.md") content = content.split(/^## /m)[0].trim() + "\n";
+  // Keep the release guide intact apart from the current QQ invitation.
+  if (id === "stable" && file === docsDir + "/guide/README.md")
+    content = content.replace(/^(\| QQ [^|\n]+ \| )[^|\n]+(?= \|)/m, `$1[${group}](${url})`);
   const lead = markdown
     .parse(content, {})
     .find((t) => t.type === "inline" && t.content.length > 25);
@@ -448,7 +454,7 @@ const plain = (text) =>
 // The section headings of each kind in every language, shared with the app and
 // scripts/release.mjs. Reverts and other sections read as "other".
 const changelogConf = JSON.parse(await readFile(join(root, "resources/changelog.json"), "utf8"));
-const groupKinds = ["feature", "fix", "performance", "breaking", "upgrade", "known"].map((kind) => [
+const groupKinds = releaseKinds.map((kind) => [
   kind,
   new Set(Object.values(changelogConf.sections[kind]).flat().map((name) => name.toLowerCase())),
 ]);
@@ -625,6 +631,7 @@ const fromReadme = (readmeFile, href) =>
 
 export async function prepareContent(release, { worktree = !process.env.ARGUS_DOCS_DEV_REF } = {}) {
   await prepareReplicaCatalogs();
+  await putIfChanged(contentDir, "qq.json", JSON.stringify({ group, url }));
   const written = new Set();
   const writtenEn = new Set();
   const assetsWritten = new Set();

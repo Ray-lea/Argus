@@ -57,6 +57,8 @@ pub trait Store {
     fn observe(&mut self) -> Result<Observation>;
     fn write_debugger(&mut self, value: Option<&Value>) -> Result<()>;
     fn save(&mut self, journal: &Journal) -> Result<()>;
+    /// Deletes the record.
+    fn discard(&mut self) -> Result<()>;
 }
 
 pub fn enable(
@@ -168,6 +170,10 @@ mod tests {
                 });
             }
             self.disk = Some(j.clone());
+            Ok(())
+        }
+        fn discard(&mut self) -> Result<()> {
+            self.disk = None;
             Ok(())
         }
         fn write_debugger(&mut self, value: Option<&Value>) -> Result<()> {

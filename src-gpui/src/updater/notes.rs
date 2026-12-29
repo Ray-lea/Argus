@@ -220,15 +220,21 @@ pub(super) async fn split_notes_in(
         let Ok(url) = source.release_file(version, &name) else {
             continue;
         };
-        let bytes =
-            match crate::update_transport::fetch(url, NOTES_TIMEOUT, MAX_NOTES_FILE_BYTES).await {
-                Ok(Some(bytes)) => bytes,
-                Ok(None) => continue,
-                Err(e) => {
-                    causes.push(cause(&e));
-                    continue;
-                }
-            };
+        let bytes = match crate::update_transport::fetch(
+            url,
+            NOTES_TIMEOUT,
+            MAX_NOTES_FILE_BYTES,
+            super::routing::policy(sources),
+        )
+        .await
+        {
+            Ok(Some(bytes)) => bytes,
+            Ok(None) => continue,
+            Err(e) => {
+                causes.push(cause(&e));
+                continue;
+            }
+        };
         let opened = serde_json::from_slice(&bytes)
             .ok()
             .and_then(signed_notes_in)

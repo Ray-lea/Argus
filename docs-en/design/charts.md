@@ -33,11 +33,15 @@ A single bitmap is at most 16,384 texels per side, and output pixels plus tempor
 
 When a Windows process overview card's chart reaches 65,536 physical pixels, vector anti-aliasing runs at native device-pixel density; smaller overview charts continue at 2x density. Native-density large charts store horizontal phases at device-pixel spacing over uniform backgrounds, while thin lines and complex background columns keep finer sampling.
 
-On Windows, color images and single-channel curves larger than standard 1024 px atlas pages receive dedicated pages aligned to 64 texels. Small long-lived icons, dots, and mini sparklines are kept out of dedicated wide pages so page switches or chart redraws do not pin large VRAM pages; dots and card fade sprites have separate capacity caps and are reclaimed on hide.
+On Windows, color images and single-channel charts larger than standard 1024 px atlas pages receive dedicated pages aligned to 64 texels. History zoom often cycles through similar sizes of single-channel strips over 1024 texels wide and up to 128 texels high. Reusing empty pages by physical dimensions and pixel format preserves tile origins and sampling precision.
 
-When the last tile is removed from a page, the page leaves the active atlas; within the same upload batch, a new tile with matching physical dimensions and pixel format can reuse that texture and its shader resource view. Up to 8 pages (16 MiB total) are staged, and remaining empty pages are freed at present time. Hiding the window, resizing, or rebuilding the graphics device also clears staged pages.
+Small long-lived icons, dots and sparklines stay off dedicated wide pages to avoid pinning large VRAM allocations across page switches or chart redraws. Dots and card fade sprites have separate caps and are reclaimed on hide.
 
-Both standard 1024 px image pages and dedicated pages participate in staging. On each sample, small charts remove their old tiles before drawing the new batch, leaving the page empty in between; reusing the same texture prevents process overview cards and multi-core grids from destroying and recreating atlas textures on every sample. Empty pages are never kept across presents, so switching pages or hiding the window holds no extra VRAM.
+Removing the final tile takes a page out of the active atlas. Within the same upload batch, a new tile of matching physical dimensions and pixel format can reuse the texture and its shader resource view. Staging holds up to 16 pages totaling 16 MiB.
+
+Empty single-channel pages wider than 1024 texels can survive multiple frames. Strips up to 128 texels high share 6 MiB. Taller charts share 5 MiB. Each class is retained only while images of that class remain visible. Drawing releases pages idle for 560 ms. Other empty pages are released before drawing. Hiding or resizing the window or recreating the device clears the retained pages.
+
+Standard 1024 px image pages survive only within one upload batch. Small charts remove all old tiles before drawing the new batch for a sample, briefly leaving the page empty. Reusing that texture avoids recreating atlas textures for process overview cards and multi-core grids on every sample.
 
 Windows draws vector paths using the upstream path-tile pipeline instead of allocating a full-window MSAA texture. Full-frame repaints allocate a depth buffer on demand for upstream opaque-rectangle pre-passes and unbind it once drawn; it is freed on hide and recreated on resize. Partial repairs, scroll copies, static-prefix/animated-suffix split draws, and chart compositing draw in painter's order without a depth buffer.
 
@@ -59,7 +63,7 @@ On first display, presentation waits up to 250 ms so the new texture appears in 
 
 ## Page transitions and grid layout
 
-Pages and charts lay out at their target positions. `ChartLayer` reuses each chart's bounds and clip rect and updates translation in the same frame as the page; the details pane uses the same offset and clip for its content and charts.
+Pages and charts lay out at their target positions. `ChartLayer` reuses each chart's bounds and clip and updates translation in the same frame as the page. The details pane and its charts share the same opacity throughout a fade.
 
 ### Overview cards
 
@@ -87,7 +91,9 @@ When charts share a drawing layer, the layer bounds equal the union of visible c
 
 The logical processor grid chooses its column count by chart readability (`model::core_grid_columns`). Charts are most readable around a 1.4:1 width-to-height ratio, similar to Windows Task Manager's tiles; before the page scrolls, charts are kept no flatter than 2.8:1, with that constraint lifted once height reaches 64 px. At equal readability, full grids without trailing empty slots are preferred, with more trailing empty slots penalized more heavily.
 
-Cards can narrow below the full header width: frequency is omitted first, then the entire header row is hidden so the chart claims that row; omitted frequency and utilization move to the hover tooltip. Headers are shown only when their row does not make the chart too flat, and a headerless layout replaces a headed layout only when it makes the chart noticeably larger.
+The grid records its column count only after layout in a visible window, avoiding sizes from a hidden startup window. During resize it usually keeps the previous count when two layouts score within 8%. If only one layout makes charts more than 1.4 times as tall as they are wide, the other takes precedence.
+
+As a card narrows, its header drops frequency first, then gives the entire row to the chart. The header appears only when it leaves enough chart height. In automatic layout a headerless arrangement must make the chart substantially larger to take precedence. Turning off **Show per-core metrics** skips header measurement and selects the column count for full-card charts. Hover reveals omitted frequency and utilization.
 
 Header changes transition together with column-count changes: headers and frequencies fade in or out while chart frames yield or claim the header row in the same live transform, without re-rasterizing chart textures during the transition.
 
@@ -95,13 +101,13 @@ Available grid height is the space it receives without page scrolling (grid heig
 
 ## Kernel time layer
 
-On CPU charts, kernel time is rasterized into the same texture as the utilization curve, adding neither extra chart images nor extra compositor layers. The overall chart uses a dashed line of the same color with a light fill; small multi-core tiles cannot fit dashes cleanly and use a 60%-opacity solid line with fill.
+After transitions, CPU charts draw kernel time and utilization in one texture. The overall chart uses a dashed line in the same color with a light fill. Smaller multi-core charts use a solid line at 60% opacity with fill because they lack space for dashes.
 
-Controlled by **Show kernel time**, this layer is excluded from the chart's content identity. Toggling it keeps the on-screen texture until the new texture is ready, avoiding blank frames and initial-display waits. The "Kernel time" legend item fades out while keeping its space so chart height stays unchanged.
+**Show kernel time** toggles this layer with the UI's 167 ms transition. Turning off **Interface animations** makes the switch immediate. The overall chart varies the opacity of kernel time and its legend in six steps. The legend retains its space so the chart height remains unchanged.
 
-Fading follows the UI's 167 ms transition, stepping the layer's opacity uniformly and re-rasterizing each texture that shows it; when **Interface animations** is off, it switches immediately. The step count decreases with chart count to keep total texture redraws around 40: 6 steps for the overall chart, 3 steps for 12 logical processors, 2 steps for 20, and an immediate switch for 28 or more. Capping total redraws prevents a single toggle from rasterizing hundreds of textures on high-core-count CPUs.
+During a multi-core transition, utilization and kernel time temporarily use separate textures with a common time axis, scale and clip. The chart layer updates a shared opacity each frame without rerasterizing the textures. When the transition ends, it releases the extra texture and resumes single-texture translation.
 
-During the transition, the page repaints every frame (on an i5-13500HX at 1240×800 in a 165 Hz **Smooth** mode release build, a 2-step multi-core fade drops only ~5 extra refresh cycles—comparable to existing page transitions and better than the 8–15 cycles dropped by timer-driven standalone full-page paints per step).
+Fade timing is independent of logical processor count and core type filters. New samples retain current progress. Reversing a fade starts at the current opacity and takes time proportional to the remaining change.
 
 ## Device list transitions
 
@@ -125,7 +131,7 @@ Segments are packed side by side in an opaque BGRA8 surface. When the total scan
 
 Identical backgrounds separated by vertical grid lines can share a single scrolling base bitmap. The GPU compares background columns row-by-row, and the renderer clips and composites only segments that differ from the reference column, reserving extra pan space only for those segments. When a multi-core grid has many clip regions, correction columns can also be placed in a virtual surface so each core chart moves only two layers. The renderer picks between layouts by size and budget, and both keep grid lines fixed on screen.
 
-Under hardware rendering, when all moving content in a large chart region consists of opaque strips with no extra foreground, the strips overlay the background bitmap directly without an offscreen compositing surface covering the whole chart area. Regions with translucent layers, bars, or extra foreground continue to composite as a group.
+Under hardware rendering, when all moving content in a large chart region consists of opaque strips with no extra foreground, the strips overlay the background bitmap directly. This saves an offscreen compositing surface covering the chart area. Regions with translucent layers or extra foreground still composite as a group.
 
 When peaks in process overview charts touch faded scale lines, adjacent columns with identical backgrounds can split on the few rows containing the scale line. The Windows renderer first checks the full-tree budget at full chart height. Once it passes, if complex column boundaries concentrate in a few horizontal scan bands, dense scroll phases are allocated only for those rows while identical columns above and below merge independently. Draw bounds and scroll positions remain identical before and after row splitting.
 
@@ -138,7 +144,7 @@ Charts fall back to drawing in the window scene when:
 - RGB subpixel glyphs drawn after the chart do not fall entirely onto an opaque solid-color box in the foreground (diagnostic event `gpu-chart-foreground-subpixel`); see [Static foreground](#static-foreground)
 - The cache exceeds budget
 
-Static content stays outside the compositor tree only when drawn after all overlapping moving primitives (chart textures, animated bars) and using only solid fills or ordinary images. Gradient fills or static content sandwiched between moving primitives also force charts back to frame-by-frame redraw. Small images moving with the curve every frame also noticeably increase CPU and GPU cost.
+Static content stays outside the compositor tree only when drawn after all overlapping moving chart textures and using only solid fills or ordinary images. Gradient fills or static content between moving charts also trigger frame-by-frame redraw. Small images moving with the chart every frame noticeably increase CPU and GPU cost.
 
 Whenever a window contains a vector path (`window.paint_path`), the renderer disables static-frame caching, stops handing charts to the compositor, and repaints the whole window every frame. Pages with moving charts (including the **History** page, which translates textures with `TimePlot::glide`) therefore render small charts into images via tiny-skia (`charts::sparkline_image`).
 
@@ -154,7 +160,7 @@ RGB subpixel glyphs carry separate coverage for each color channel, whereas a fo
 
 Subpixel glyphs drawn directly over curves or translucent backgrounds cannot be layered separately. The chart layer therefore renders text above curves in grayscale—namely in-frame labels, process overview card text, and chart readout box text (whose background is translucent)—so full repaints and composited frames use the exact same glyphs.
 
-Under hardware rendering, a single background scan records both foreground-included and pure-background column boundaries. The renderer estimates VRAM for both layouts from actual strip widths, surface heights, group bounds, and foreground textures. When there is meaningful savings, or only the separate-foreground layout fits the budget, the foreground is placed on its own layer above the charts; otherwise it stays composited into the strips. Foreground over animated bars is always layered separately. Foreground resources count toward the compositor tree budget and are reclaimed on hide, resize, or device change.
+Under hardware rendering, a single background scan records column boundaries with and without foreground. The renderer estimates VRAM for both layouts from actual strip widths, surface heights, group bounds and foreground textures. It places the foreground on a separate layer above the charts when the savings are significant or only that layout fits the budget. Otherwise it composites foreground into the strips. Foreground resources count toward the compositor tree budget and are reclaimed on hide, resize or device change.
 
 ### Compositing under software rendering
 
@@ -162,7 +168,7 @@ With **Hardware acceleration** off, chart surfaces are drawn on the CPU by WARP 
 
 Because chart surfaces live in system memory and integrated GPUs report little dedicated VRAM, the budget is at least the 48 MiB used for GPUs that report no dedicated VRAM. The CPU redraws these surfaces only when content changes (roughly once per sample) instead of repainting chart regions every frame.
 
-Text and masks above charts are always placed in a foreground layer above the compositing group. Compositing them column-wise would split text edges into narrow columns stored at one-eighth-pixel phases, inflating process overview chart surfaces roughly tenfold and forcing the CPU to redraw them every sample. This foreground layer covers only the clip rects of charts and bars; remaining foreground composites into the background to match full repaints pixel-for-pixel, and static changes outside clip rects still update only background rectangles.
+Text and masks above charts always use a foreground layer above the compositing group. Column-wise compositing would split text edges into narrow columns stored at one-eighth-pixel phases, making process overview chart surfaces about ten times as large and forcing the CPU to redraw them on each sample. The foreground layer covers only chart clips. The rest of the foreground composites into the background to match full repaints pixel for pixel. Static changes outside the clips still update only background rectangles.
 
 While displaying chart readouts, if the static background and scan bounds remain unchanged, the background scan initiated on the previous frame can be reused. When the dot lies entirely inside the separate foreground layer, the compositor moves it. When a readout box crosses a chart boundary, the renderer re-blends only the changed portion outside the clip rect onto the clean background. Layers are rebuilt whenever the static background changes.
 
@@ -172,19 +178,33 @@ When the physical client area reaches 4,194,304 pixels, a single BGRA back buffe
 
 Large-window chart background bitmaps track regions that differ from the static prefix. Handoffs between layers and full frames update old foreground, new charts, and changed background together. On initial setup, unknown pixel provenance, or differences covering at least half the window, the entire background is copied.
 
-Full-frame repaints and layer scrolling share one root visual and background bitmap. On sample updates, hover, or while waiting for caches, the renderer switches the background and child layers in the same commit. When scrolling resumes, peaks continue from their current-frame positions. After 2 continuous seconds of full-frame presentation replacing chart layers, the next present switches back to the swap chain and frees the old chart surface pool. Active layers are freed on minimize or hide, and caches are re-evaluated after device or size changes.
+When a header and table change together, one enclosing rectangle can span the window. During a full repaint of the static prefix on the same base color, the renderer can combine added, removed and changed primitives into at most four regions if the cached texture and both snapshots are available. If their total area is below three quarters of the window, only those regions update the prefix cache. A returning swap chain buffer then needs only missed updates and the animated suffix. Scrolling and layer handoff retain their own recovery paths.
+
+Continuous zoom may repaint the static prefix near a chart on the next frame. When a hardware composition swap chain presents a complete frame directly, copying a repair rectangle back to the cache can wait if it covers at least 262,144 pixels, the merged area is at most half the window and the animated suffix needs no prefix texture reads. The current frame still shows every change.
+
+The cache records the pending rectangle. The next frame merges it with new changes and redraws the combined area. When changes stop, the renderer completes the cache too. The compositor tree cannot use the texture until then. Active chart layers, scrolling and partial layer updates still write back immediately. If contents cannot be verified, the entire prefix is redrawn.
+
+### Handoff between composition bitmap and swap chain
+
+Full-frame repaints and layer scrolling share a root visual and background bitmap. For sample updates, hover and cache waits, the renderer switches the background and child layers in the same commit. Peaks continue moving from their current positions when scrolling resumes.
+
+After 48 consecutive full frames on the background bitmap, hardware rendering prefers switching back to the swap chain on a frame without new tile uploads to reduce copies and composition commits. Continuous uploads or software rendering retain the 2-second limit. A successful handoff releases the old chart surface pool. Minimizing or hiding frees active layers. Device and size changes trigger cache checks.
+
+During hardware animation on the composition swap chain, a busy queue preserves the current buffer and dirty regions for the next refresh. After two consecutive busy responses, the renderer submits the latest full frame without blocking at sync interval 0, allowing Windows to combine queued frames. The first success restores interval 1. The next four flips still report the entire window to replace stale compositor regions. Root visual handoff and new device binding retain synchronized presentation.
 
 Operations such as starting a scroll or expanding and collapsing rows switch the display from chart layers or the dialog scrim back to the swap chain. DWM composes the screen into its own few buffers and redraws only the regions reported as changed each time. If only the current frame's dirty rectangles are reported after the switch, buffers that have not yet been fully redrawn still hold the pre-switch image elsewhere: rows before expansion or sidebar values before scrolling flash on screen for one refresh cycle. Window capture does not see this frame; only filming the screen does. The 4 flips after switching back to the swap chain therefore report the whole window, after which dirty rectangles resume.
 
 On switching back, the swap chain still holds the image from its last flip, which may be several seconds old. DWM waits for this flip's frame to finish drawing before showing it, but the root visual commit takes effect at the next composition. The renderer therefore waits for the GPU to finish the current frame before committing the root visual, for at most 50 ms; the first binding of a new swap chain after changing the rendering device also waits and reports the whole window. On an i5-13500HX with an RTX 4060 Laptop GPU, one wait takes 0.06–1.4 ms; without waiting, 11 of 14 switches had not finished drawing at commit time.
 
-When Windows supports an independent surface factory, chart bitmaps share their own allocation pool. The pool is returned when window area shrinks to half or less of the pool's maximum viewport, when leaving a chart page, or when hiding the window. Leaving a page with moving charts also immediately frees the full-window static prefix texture, bar phase tables, and staged empty atlas pages. During handoff, the old frame stays visible and old surface releases are committed asynchronously after the new frame commits. Switching back to the swap chain during operations such as scrolling issues an extra commit as well: chart output is discarded only after that switch commit, and later frames only flip the swap chain—without the extra commit, the full-window background bitmap would hold VRAM until the next chart-layer commit.
+When Windows supports an independent surface factory, chart bitmaps share their own allocation pool. The pool is returned when the window shrinks to half or less of the pool's maximum viewport area, when leaving a chart page or when hiding the window. Leaving a page with moving charts also immediately frees the full-window static prefix texture and staged empty atlas pages. The old image stays visible during handoff. The renderer commits old surface releases asynchronously after the new frame commits. Switching back to the swap chain during scrolling also requires an extra commit. Chart output is discarded after the switch commit, and subsequent frames only flip the swap chain. Without the extra commit, the background bitmap would retain VRAM until the next chart-layer commit.
 
 When hiding or minimizing the window—regardless of whether the last visible page used chart layers—prefix and scroll-copy textures, backup snapshots, batch constant buffers, and grown instance buffers are freed, resource bindings are cleared, and `IDXGIDevice3::Trim` is called. One second after scrolling ends, a window timer frees the full-window scroll backup even if the page has stopped repainting.
 
 ## Partial repaints and display cadence
 
 The Windows renderer caches the static frame prior to the first animated primitive and reuses it via raw pixel copies, blending subsequent primitives in original order. Pages without animated primitives likewise diff against the previous frame and repaint only changed rectangles. Static snapshots retain at most 20,000 primitives and are freed when the window hides.
+
+For large scenes that need a static prefix repair and an animated suffix together, the renderer uploads only prefix primitives that can touch the repair rectangle, followed by the entire suffix in order. Clearing the repair area is optional when the interior of the first opaque solid rectangle covers it fully. Clip edges, rounded corners and borders are excluded from that interior. When a scroll copy expires, the window also releases temporary scroll matching tables and excess spare snapshots.
 
 ### Static primitive diffing
 
@@ -207,7 +227,9 @@ Shadows participate in diffing by their blur extent (three times the blur radius
 
 Draw batches that span the static/animated boundary are split in original order. The animated portion repaints only when its primitives change or intersect a region being restored. Frames that change only static content (such as hover backgrounds) no longer redraw charts: changed regions repaint only with the static primitives touching them, and the cache updates only the repaired rectangles.
 
-Shrinking bars or translating curves still cover their full clip bounds to prevent trails; sample arrivals and window changes re-verify draw order, bounds, and resources.
+When the same frame needs a background repair and a chart redraw, the renderer clears and repaints the background inside the repair rectangle. Full-window back buffer restoration subtracts the repair area and copies only the remainder. Partial restoration also excludes fully covered repairs. Outside the independent image composition path, the renderer can extend the draw clip to the whole restoration rectangle if its thin outer edges total at most one eighth of the repair area and at most 131,072 pixels. This avoids copying those edges. Cache writeback stays within the original repair rectangle and the compositor receives the complete changed region.
+
+Translating curves still cover their full clip bounds to prevent trails. New samples and window changes recheck drawing order, bounds and resources.
 
 ### Compositor tree updates
 
@@ -283,6 +305,8 @@ Allowed 8-bit per-channel rounding differences for pixel comparisons are:
 
 Windows 11 prefers the compositor clock to drive animations, capping each wait at twice the refresh interval clamped to 36–100 ms; Windows 10 uses `DwmFlush`. If a variable-refresh-rate display idles and times out the wait, that frame skips extra sleep, and two cumulative timeouts switch to `DwmFlush`. When the display is off or occluded, only the remaining refresh interval is slept while keeping the compositor clock.
 
+When Desktop Window Manager (`dwm.exe`) crashes or exits, DirectComposition windows count as hidden until it restarts. The frame clock suspends drawing for those windows and retains pending requests. Rendering resumes within about one second of compositor recovery. During the outage the compositor clock still signals and `Present1` succeeds, but the frame has no destination. On Windows build 26100 and later each submission leaves two handles in the process until graphics device destruction. Occasional draws outside the frame clock, such as direct `WM_PAINT` and resize handling, still submit.
+
 The swap chain presents with sync interval 1 and acknowledges the current request when drawing starts so the next sync signal arriving during drawing still takes effect. See [DCompositionWaitForCompositorClock](https://learn.microsoft.com/en-us/windows/win32/api/dcomp/nf-dcomp-dcompositionwaitforcompositorclock) and [IDXGISwapChain1::Present1](https://learn.microsoft.com/en-us/windows/win32/api/dxgi1_2/nf-dxgi1_2-idxgiswapchain1-present1).
 
 ## History charts
@@ -325,13 +349,45 @@ When switching to the **History** page, the window and navigator start directly 
 
 Hovering over the **History** tab starts the query early, so the page usually has curves and readings from its first frame.
 
+#### Drawing during slide-in
+
 During the slide-in, query results and command completions wait until the slide finishes before repainting the whole page; when a curve texture finishes, only the chart card repaints, and charts pause texture translation to move with the page. Previously, every full-page paint (~15 ms in a development build) stalled the first few frames of the slide-in.
+
+Curves stay stationary relative to their cards during slide-in. The card therefore draws the time window for the end of the transition so scrolling can resume from the same position. Using draw time would apply 250 ms of motion in one step at the end, about 1.1 device pixels on a 5-minute chart roughly 1,360 pixels wide. Slide timing restarts after the first frame and the card redraws once with the revised end time.
+
+Y-axis range, secondary reading and latest time bucket start at their destination during slide-in. The first draw of a query still pending on entry also skips easing. Subsequent changes ease normally. Overlapping easing and slide-in would regenerate textures each frame, increasing measured draw time from about 1.2 ms to 5–8 ms.
+
+#### Memory for readings and textures
+
+Each history reading occupies 8 bytes. Finite values retain their double-precision bit pattern. Missing and nonfinite values share a marker. Tracks and the navigator share the active window's readings, copying only when combining ranges or truncating the final bucket.
+
+After successful Windows texture uploads for history tracks and the navigator, the chart cache keeps only atlas keys and draw parameters for the current window and releases CPU pixel data immediately. Color images retain the same precision for ticks, curves and unrecorded intervals. Prepaint checks tile image IDs and regenerates invalidated textures from current readings after device recreation. On upload failure the renderer retains pixels and uses ordinary image drawing.
+
+Leaving **History** retains current window data and active table results. It releases trend sparklines, fading curves, temporary readings for other ranges and results from the other table mode. If the current readings cover the entire navigator range, the separate overview data is released too.
+
+After leaving **History** or **Performance** for 2 seconds, a background thread reclaims idle heap space. While off **Performance**, it first releases hidden chart series, device previews and layout data, keeping still-visible charts such as process overview and details charts. Another page switch during the delay cancels the pending reclamation.
+
+History records the departure time. After 2 seconds on the new page, the background thread first releases daily indexes, decoded data and recent file fragments last queried before that time. Later reads retain their indexes. If a lock is busy or the page changes again, the sampler still enforces its normal idle expiration.
+
+### History curve prefetching
+
+A time range change waits up to 500 ms for readings. Prefetched or cached readings start zoom immediately while a background query fills in new data.
+
+After 450 ms on the visible system history page, Argus can prefetch a three-day curve once for the current width and channel. This requires an unchanged range, over a day of records, a live window of one hour or less and enough available memory. Opening the range list reuses cached readings and pending requests. Process trends are queried only after selecting a range.
+
+When following the latest readings, the **Moment** table also retains up to 500 rows of process trends for the previous range. Returning to that range with the same trend metric and no pending request checks freshness from the original query time. Ranges up to six hours refresh every 10 seconds, longer ranges once per minute. Switching preserves the original deadline. Leaving releases the previous range's results.
+
+The trend column indexes by process name and aggregates only visible rows. Expanded instances match by name, PID and creation time. Changes to trends alone reuse grouping, sorting and cell text. New process snapshots update row data.
 
 ### Time-range and Y-axis transitions
 
-When changing the time range, the window stays in place until readings for the new range arrive, waiting at most 500 ms; readings prefetched when opening the dropdown or cached when switching back need no wait.
+Window width changes by a common factor each frame, easing in and out over 250–420 ms with longer transitions for larger ratios. The shared timestamp stays fixed, using the latest reading when following. Curves for both ranges move, scale and crossfade by timestamp. The outgoing curve shares readings with the cached range. When narrowing the window, the new curve covers only the trailing portion and fades in proportionally to its coverage.
 
-Window width changes by a constant factor per frame (ease-in-out, 250–420 ms, longer for larger ratios), anchored at the timestamp shared by both windows (the latest reading when following). The old range's curve keeps its original texture and the new range's curve rasterizes once for the new window; both move, scale, and cross-fade by timestamp. When narrowing the window, the new curve covers only the trailing portion and fades in proportionally to its coverage.
+On returning to a range that moves with the clock, tracks and the navigator rasterize textures at sample time and adjust position and scale each frame. If sample time differs from the target window end by more than 1/16 of its span, drawing uses the target window to avoid exceeding texture margins.
+
+While the new curve is fully transparent, a background thread begins rasterization and the UI can present the original curve. Once the new curve becomes visible, the first-draw waiting rules apply. After switching to a moving range, ticks and recording gaps draw separately for 100 ms before joining the curve texture. This avoids creating large color images immediately discarded during consecutive switches.
+
+A ready texture can upload before it becomes visible and join the scene when needed. While following the latest readings, a range change updates only labels and charts if the live process table's snapshot and trend results are unchanged. A change to either redraws the table.
 
 Y-axis grid lines, labels, and the navigator cross-fade between old and new sets in the same way.
 

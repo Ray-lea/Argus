@@ -16,7 +16,7 @@
 | NVMe 硬盘 | Windows 自带的 NVMe 驱动 | 使用标准接口，不区分型号 |
 | 显卡 | 显卡驱动 | 显示驱动提供的项目 |
 
-内核传感器用于单处理器插槽的 x64 电脑，不支持 ARM64 与多插槽系统。各项数据的来源与统计方法见[硬件数据的来源与限制](../hardware-data.md)。
+内核传感器支持单插槽 x64 电脑，以及下文列出的双路至强平台。ARM64 电脑使用 Windows 与驱动提供的数据。各项数据的来源与统计方法见[硬件数据的来源与限制](../hardware-data.md)。
 
 ## 处理器
 
@@ -24,7 +24,9 @@
 
 ### Intel 处理器
 
-支持 Family 6 的 Core、Pentium、Celeron、Atom 与同架构的至强。各项读数的范围如下：
+双路至强 E5-2600 v3、v4 支持分插槽的封装温度、每核读数及两颗处理器的合计封装功耗。Windows 需提供完整的核心与插槽对应关系。双路模式不采集 Ring、单封装功耗限制、主板和内存传感器。
+
+单插槽支持 Family 6 的 Core、Pentium、Celeron、Atom 与同架构的至强。各项读数的范围如下：
 
 | 读数 | 支持的系列 |
 | --- | --- |
@@ -47,7 +49,7 @@ Ring 与图形域的限制原因、硬件核心／封装 C-state 计数器、笔
 
 Family 17h–1Ah 均可读取 SMN 温度、每核及封装能量与 APERF／MPERF。功耗上限、供电轨、内存频率等扩展读数来自 SMU 表，仅支持以下系列：
 
-| 系列 | 代号 |
+| 系列 | 代号或支持范围 |
 | --- | --- |
 | Ryzen 2000G、3000G 系列 APU 及同代移动版 | Raven Ridge、Picasso、Dali |
 | Ryzen 3000 桌面版、Threadripper 3000 | Matisse、Castle Peak |
@@ -56,9 +58,11 @@ Family 17h–1Ah 均可读取 SMN 温度、每核及封装能量与 APERF／MPER
 | Ryzen 5000 系列 APU | Cezanne |
 | Ryzen 6000 与 7035 系列移动版 | Rembrandt |
 | Ryzen 7000 桌面版 | Raphael，仅部分表版本 |
+| Ryzen 7045HX、8040HX 系列移动版 | Dragon Range，部分表版本支持封装读数、每核温度、功耗与 C 状态驻留率 |
 | Ryzen 8000G 系列 | Phoenix 桌面版 |
 | Ryzen 9000 桌面版，含 Ryzen 9 9950X | Granite Ridge |
 | Ryzen AI 300 系列 | Strix Point |
+| Ryzen AI 9 HX 470 | 部分固件支持 PPT、TDC、EDC 上限和当前值 |
 | Threadripper 7000、9000 系列 | Storm Peak、Shimada Peak |
 
 SMU 表的版本随 BIOS 变化，同一处理器更新 BIOS 后可能使用尚未适配的版本。Argus 按精确版本匹配，未知版本保留 MSR／SMN 基础读数，不套用相邻版本的布局。
@@ -82,8 +86,12 @@ Zen 4／Zen 5 的供电电压取自 SVI3 遥测字段。存在禁用核心的型
 | --- | --- | --- |
 | Nuvoton | 5 | NCT6779D |
 | Nuvoton | 6 | NCT6791D、NCT6792D、NCT6792DA、NCT6793D、NCT6795D、NCT6796D |
-| Nuvoton | 7 | NCT6796DR、NCT6797D、NCT6798D、NCT6799D |
+| Nuvoton | 7 | NCT6701D、NCT6796DR、NCT6797D、NCT6798D、NCT6799D |
+| Nuvoton | 最多 16 | 微星主板上的 NCT6687D、NCT6687D-R，按固件启用的通道读取 |
+| ITE | 2 | IT8638E |
+| ITE | 最多 4 | IT8613E，按硬件编号显示第 2 至第 5 路 |
 | ITE | 5 | IT8728F |
+| ITE | 6 | IT8689E、IT8696E |
 
 主板的电压与温度按型号适配，目前仅支持 ASUS ROG STRIX X670E-A GAMING WIFI。Intel 平台另显示芯片组温度。读数的含义见[主板传感器](../hardware-data.md#主板传感器)。
 
@@ -97,13 +105,15 @@ Zen 4／Zen 5 的供电电压取自 SVI3 遥测字段。存在禁用核心的型
 | --- | --- |
 | Intel 第 2 代至第 5 代 Core | DDR3 |
 | Intel 第 6 代至第 9 代 Core、第 10 代 Core（Comet Lake） | DDR3、DDR4 |
+| Intel 第 10 代 Core（Comet Lake-U，如 i7-10710U） | LPDDR3 |
 | Intel 第 11 代 Core | DDR4；Tiger Lake 另支持 LPDDR4 |
 | Intel 第 12 代至第 14 代 Core | DDR4、DDR5、LPDDR4、LPDDR5 |
 | Intel Core Ultra 100、200 系列 | DDR5、LPDDR5 |
 | AMD Ryzen 1000 至 5000 系列 | DDR4 |
 | AMD Ryzen 6000 至 9000 系列、Ryzen AI 300 系列 | DDR5 |
+| AMD Ryzen 7 6800HS、Ryzen AI 9 HX 370 同型号的控制器 | LPDDR5 |
 
-第 10 代 Core 中的 Ice Lake、Intel HEDT 与服务器平台、Threadripper 3000 及之后的型号，以及 AMD 平台的 LPDDR 内存尚未适配。寄存器布局与依据见[内存控制器](../../architecture/core/hardware.md#内存控制器)。
+第 10 代 Core 中的 Ice Lake、Intel HEDT 与服务器平台、Threadripper 3000 及之后的型号，以及表外的 AMD LPDDR 组合尚未适配。寄存器布局与依据见[内存控制器](../../architecture/core/hardware.md#内存控制器)。
 
 内存温度支持装有温度传感器的 DDR4 与 DDR5 内存条，不含板载内存。Intel 服务器与 HEDT 平台不提供内存温度，原因见[内存条参数](../hardware-data.md#内存条参数)。
 
@@ -117,12 +127,14 @@ NVMe 硬盘使用标准接口，不需要按型号适配。SATA 硬盘与 USB �
 
 | 品牌 | 支持的系列 |
 | --- | --- |
-| 三星 | 750、830 至 870 系列；883 DCT、PM863、PM883、PM893、SM863、SM883；部分 OEM 型号 |
+| 三星 | 750、830 至 870 系列、883 DCT、PM863、PM883、PM893、SM863、SM883、PM851a mSATA 1 TB 及部分 OEM 型号 |
 | Crucial | MX100、MX200、MX300、MX500；BX100、BX200、BX300、BX500；M500、M550 |
 | 美光 | 1100、1300、M600、5100、5200、5210、5300、5400 |
 | Intel／Solidigm | X25-M、320、330、335、510、520、525、530、535、545s、730；DC S3500 至 S4620 |
 | 金士顿 | A400、KC310、KC400、KC600、UV400、UV500、DC500、HyperX Savage |
-| 西部数据／闪迪 | WD Blue、Green、Red 的 SATA 型号；SanDisk Ultra II、Ultra 3D |
+| 西部数据 | WD Blue、Green、Red 的 SATA 型号 |
+| 闪迪 | Ultra Plus 128 GB、Ultra II、Ultra 3D、SSD PLUS 240 GB 的部分版本 |
+| 闪迪 CloudSpeed Gen II | SDLF1CRR-019T-1HA1，固件和 SMART 属性须相符 |
 | 希捷 | BarraCuda SSD、IronWolf 110、IronWolf 125 与 IronWolf Pro 125 |
 | 东芝／铠侠 | TR150、TR200、TL100、EXCERIA SATA；THNSNC、THNSNJ、THNSNK、KSG60 |
 | SK hynix | Gold S31、SC311、SC313、SC401 |
@@ -134,13 +146,23 @@ NVMe 硬盘使用标准接口，不需要按型号适配。SATA 硬盘与 USB �
 | Patriot | Blast、Blaze、Burst、Burst Elite、Flare、Ignite |
 | Goodram | CX400、Iridium Pro、IRDM |
 | 惠普 | S600、S700 |
+| HPE | MK0800GCTZB 800 GB |
+| 金泰克 | tigo SSD 120GB |
+| 群联 | Phison SSO512GTLC9-SBC-4 |
+| ROMSIA | A400128G |
+| 通用型号 | 部分标为“SSD 1TB”或“SATA SSD”的慧荣主控硬盘 |
 | 其他品牌 | 梵想 S101、海康威视 E100、宏碁 SA100、微星 S270、Verbatim Vi550 与 Vi560、Corsair Force LE 等 |
 
 同一型号可能先后使用不同主控。威刚、惠普、致态、Lexar、PNY、Patriot、Goodram、“其他品牌”中的型号，以及 Crucial BX100 与 BX200，另须 SMART 属性或固件版本相符，不符时仍按未适配处理。
 
+PM851a mSATA 还需提供寿命和累计读写属性。SanDisk Ultra Plus、SSD PLUS、HPE、金泰克、群联、ROMSIA 与上述通用型号须同时匹配固件版本与 SMART 属性。经 USB 连接时，以硬盘报告的 ATA 型号为准。
+
 部分型号缺少个别读数：
 
 - **SK hynix**：不提供累计读写。
+- **HPE MK0800GCTZB**：显示剩余寿命、温度和通电时间，已适配固件的 SMART 属性中缺少累计读写。
+- **Phison SSO512GTLC9-SBC-4**：提供累计写入，缺少累计读取。
+- **致态 SC001 XT 2 TB**：部分版本提供剩余寿命、温度和通电统计，累计读写可在 SMART 表中查看原始值。
 - **Lexar NS100**：不提供剩余寿命。
 - **固件以 `S9` 开头的群联主控型号**：不提供累计读写。
 

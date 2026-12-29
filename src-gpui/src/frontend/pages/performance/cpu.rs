@@ -128,12 +128,13 @@ pub(in crate::frontend::pages::performance) fn has_die_temperature(
 }
 
 impl Desktop {
-    /// How much of the kernel time layer the CPU graphs draw: 1 while it is
-    /// shown, 0 while hidden, and a few steps between as it fades in the
-    /// `graphs` graphs on screen (`kernel_fade`).
-    fn kernel_layer(&self, graphs: usize, window: &mut Window, cx: &mut Context<Self>) -> f32 {
-        let shown = self.prefs.get(KERNEL_TIME, true);
-        // At an even pace, so that the steps are evenly apart.
+    /// The overall graph draws its dashed line and legend in six steps.
+    fn overall_kernel_layer(
+        &self,
+        shown: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> f32 {
         let level = gpui_kit::base::motion::transition(
             "cpu-kernel-layer",
             if shown { 1f32 } else { 0. },
@@ -141,7 +142,7 @@ impl Desktop {
             window,
             cx,
         );
-        kernel_fade::stepped(level, graphs)
+        (level.clamp(0., 1.) * 6.).round() / 6.
     }
 
     /// The core type the processors' grid shows: `all` or one of `kinds`.
@@ -494,15 +495,15 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let animate = !cx.reduce_motion();
-        let graphs = if logical {
-            self.snapshot
-                .as_deref()
-                .map_or(0, |snap| snap.system.cores.len())
-        } else {
-            1
-        };
-        let kernel = self.kernel_layer(graphs, window, cx);
+        let shown = self.prefs.get(KERNEL_TIME, true);
         let motions = self.charts.live_motions.clone();
+        let fade = window.use_keyed_state("cpu-core-kernel-fade", cx, |_, _| {
+            kernel_fade::Fade::new(shown, &motions)
+        });
+        let done = self.render_page_later(cx);
+        let kernel = fade.update(cx, |fade, _| {
+            fade.update(shown, logical && animate, &motions, done)
+        });
         let switch = window.use_keyed_state("cpu-view-switch", cx, |_, _| {
             cpu_motion::ViewSwitch::default()
         });
@@ -536,7 +537,7 @@ impl Desktop {
                 crate::frontend::state::ChartLivesGuard::push(&self.charts.lives, live.clone())
             });
             if logical {
-                let (graphs, placed) = self.core_grid(hybrid, filter, kernel, &cores, window, cx);
+                let (graphs, placed) = self.core_grid(hybrid, filter, &kernel, &cores, window, cx);
                 // A grid shown for the first time places its cards once it knows
                 // its size, a frame later: the switch begins when they are drawn.
                 if placed {
@@ -548,7 +549,7 @@ impl Desktop {
                 graphs
             } else {
                 cores.update(cx, |cores, _| cores.reset(&motions));
-                self.cpu_overall_chart(kernel, cx)
+                self.cpu_overall_chart(self.overall_kernel_layer(shown, window, cx), cx)
             }
         };
         let graphs = div()
@@ -585,7 +586,7 @@ impl Desktop {
                     };
                     self.core_layout(
                         hybrid,
-                        kernel,
+                        &kernel,
                         &cards,
                         caption,
                         None,
@@ -595,7 +596,7 @@ impl Desktop {
                         cx,
                     )
                 } else {
-                    self.cpu_overall_chart(kernel, cx)
+                    self.cpu_overall_chart(f32::from(shown), cx)
                 }
             };
             div()
@@ -643,7 +644,7 @@ impl Desktop {
             .into_any_element()
     }
 
-    /// The overall graph, with `kernel` of the kernel time layer (`kernel_layer`).
+    /// The overall graph at the current opacity of its kernel time layer.
     fn cpu_overall_chart(&self, kernel: f32, cx: &mut Context<Self>) -> AnyElement {
         let p = self.nav.palette;
         let mut lines = vec![Line::new("system.cpu", p.cpu).label(label("performance.cpu.total"))];
@@ -685,7 +686,7 @@ impl Desktop {
         &self,
         hybrid: bool,
         filter: &str,
-        kernel: f32,
+        kernel: &kernel_fade::Layer,
         cores: &Entity<cpu_motion::CoreMotion>,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -998,7 +999,7 @@ impl Desktop {
     fn core_layout(
         &self,
         hybrid: bool,
-        kernel: f32,
+        kernel: &kernel_fade::Layer,
         cards: &[(usize, cpu_motion::Card, Option<cpu_motion::Slot>)],
         caption: CardCaption,
         moving: Option<&cpu_motion::Rearrangement>,
@@ -1080,7 +1081,7 @@ impl Desktop {
         lives: Option<cpu_motion::CardLives>,
         caption: CardCaption,
         hybrid: bool,
-        kernel: f32,
+        kernel: &kernel_fade::Layer,
         interactive: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -1130,11 +1131,11 @@ impl Desktop {
             let _lives =
                 crate::frontend::state::ChartLivesGuard::extend(&self.charts.lives, &pushed);
             let mut lines = vec![Line::new(key, color)];
-            if kernel > 0. {
+            if kernel.visible {
                 lines.push(
                     Line::new(
                         format!("system.coreKernel.{index}"),
-                        color.opacity(CORE_KERNEL_LINE * kernel),
+                        color.opacity(CORE_KERNEL_LINE),
                     )
                     .fill(CORE_KERNEL_FILL)
                     .layer(),
@@ -1147,6 +1148,7 @@ impl Desktop {
                 ChartHeight::Fill,
                 Look {
                     frame: true,
+                    layer_opacity: kernel.opacity.clone(),
                     min_height: Some(px(1.)),
                     ..Look::default()
                 },

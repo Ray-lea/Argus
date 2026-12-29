@@ -2,9 +2,7 @@
 //! several controllers, so a drive needs a known name, the controller's own
 //! attributes and, where a name alone says too little, its firmware.
 //! Sources: docs/architecture/core/disk-details.md, "ATA 健康数据".
-use super::{AtaAttribute, Profile};
-
-const GIB: u64 = 1 << 30;
+use super::{Drive, GIB, MIB_32, Profile, raw_life};
 
 /// `@` stands for a capacity: digits, then G, GB, T, TB or nothing.
 fn is(pattern: &str, model: &str) -> bool {
@@ -105,30 +103,37 @@ fn phison_firmware(firmware: &str) -> bool {
 }
 
 /// `model` in capitals with single spaces.
-pub(super) fn profile(model: &str, firmware: &str, attributes: &[AtaAttribute]) -> Option<Profile> {
-    let has = |ids: &[u8]| {
-        ids.iter()
-            .all(|id| attributes.iter().any(|attribute| attribute.id == *id))
-    };
-    let firmware = firmware.trim().to_ascii_uppercase();
+pub(super) fn profile(drive: &Drive<'_>) -> Option<Profile> {
+    let has = |ids: &[u8]| drive.has(ids);
+    let model = drive.model;
+    let firmware = drive.firmware.to_ascii_uppercase();
     // Silicon Motion's block of attributes, which shares 167 to 169.
     if has(&[160]) || has(&[161]) {
         return None;
     }
+    // #1063: the 2 TB sample lacks A7. Sector units would imply less than
+    // 7 MiB written in 6015 hours. Keep F1/F2 raw pending an independent total.
+    if model == "ZHITAI SC001 XT 2000GB"
+        && firmware == "ZTA02001"
+        && !has(&[167])
+        && has(&[168, 169, 170, 173, 190, 206, 207, 208, 231, 233, 234])
+    {
+        return Some(Profile::standard(None));
+    }
     if has(&[167, 168, 169, 231]) {
-        // Both sources count these in sectors, whatever the firmware.
+        // The original SC001 layout reports sectors.
         if any(&["ZHITAI SC001 ACTIVE @ SSD", "ZHITAI SC001 XT @"], model) {
-            return Some(Profile::Maxio { unit: Some(512) });
+            return Some(Profile::standard(Some(512)));
         }
         if any(MAXIO, model) && begins(&firmware, MAXIO_FIRMWARE) {
             // CrystalDiskInfo counts Lexar's SN0 releases in another unit.
             let unit =
                 (!(model.starts_with("LEXAR") && firmware.starts_with("SN0"))).then_some(GIB);
-            return Some(Profile::Maxio { unit });
+            return Some(Profile::standard(unit));
         }
         // An older variant whose counters nobody has confirmed.
         if any(&["NT-@", "P3-@"], model) && begins(&firmware, &["S180718Z", "T18"]) {
-            return Some(Profile::Maxio { unit: None });
+            return Some(Profile::standard(None));
         }
     }
     // Reports no life left.
@@ -137,24 +142,35 @@ pub(super) fn profile(model: &str, firmware: &str, attributes: &[AtaAttribute]) 
         && is("LEXAR SSD NS100 @", model)
         && begins(&firmware, &["SN177", "V1.0.5A"])
     {
-        return Some(Profile::Maxio {
-            unit: Some(32 << 20),
+        return Some(Profile {
+            life_ids: &[],
+            ..Profile::standard(Some(MIB_32))
         });
     }
+    // #1100: the SSO512G firmware reports host writes only.
+    let sso = drive.matches("PHISON SSO512GTLC9-SBC-4", "SBFM61.3", &[241]);
     if has(&[168, 170, 173, 192, 218, 231])
-        && (any(PHISON, model) || any(PHISON_BY_FIRMWARE, model) && phison_firmware(&firmware))
+        && (sso
+            || any(PHISON, model)
+            || any(PHISON_BY_FIRMWARE, model) && phison_firmware(&firmware))
     {
         // The sources disagree on the unit of the S9 releases.
         let unit = (!firmware.starts_with("S9")).then_some(GIB);
-        return Some(Profile::Phison { unit });
+        return Some(Profile {
+            life: raw_life,
+            read_ids: if sso { &[] } else { &[242] },
+            ..Profile::standard(unit)
+        });
     }
     None
 }
 
 #[cfg(test)]
 mod tests {
-    use super::super::decode;
-    use super::super::tests::{attribute, details};
+    use super::super::super::{
+        AtaAttribute, decode,
+        tests::{attribute, details},
+    };
     use super::*;
     use crate::hardware::disk_details::DiskDetails;
 

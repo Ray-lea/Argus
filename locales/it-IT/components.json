@@ -9,7 +9,7 @@
   "tray": {
     "icon": {
       "title": "Icona area di notifica",
-      "desc": "Ogni stile tranne Icona app mostra l'utilizzo della CPU in tempo reale. Tendenza, Quota e Numero cambiano colore in base alla riga dell'utilizzo CPU in Soglie; il colore di Corridore indica l'uso della memoria: ambra dal 70%, rosso dal 90%.",
+      "desc": "L'icona dell'app rimane statica. Gli altri stili mostrano in tempo reale la metrica scelta sotto.",
       "logo": "Icona app",
       "load": "Tendenza",
       "share": "Quota",
@@ -18,7 +18,7 @@
     },
     "card": {
       "title": "Scheda al passaggio",
-      "desc": "Mostra le letture in tempo reale di CPU, memoria, GPU e rete mentre il puntatore sosta sull'icona dell'area di notifica. Quando è disattivata, viene mostrato il suggerimento di sistema."
+      "desc": "Mostra le letture in tempo reale di CPU, memoria, GPU, NPU e rete mentre il puntatore sosta sull'icona dell'area di notifica. Quando è disattivata, viene mostrato il suggerimento di sistema."
     },
     "menu": {
       "title": "Clic destro sull'icona",
@@ -53,6 +53,11 @@
       "keep": "Lascia in esecuzione",
       "quit": "Esci comunque",
       "dontAsk": "Non chiedere più"
+    },
+    "metric": {
+      "title": "Metrica visualizzata",
+      "desc": "Tendenza, Quota e Numero cambiano colore in base alle soglie di questa metrica.",
+      "runner": "Più alto è il valore, più veloce è il corridore. Diventa color ambra al 70% di utilizzo della memoria e rosso al 90%."
     }
   },
   "metrics": {
@@ -64,7 +69,8 @@
       "disk": "Disco",
       "network": "Rete",
       "board": "Scheda madre",
-      "other": "Altro"
+      "other": "Altro",
+      "npu": "NPU"
     },
     "all": {
       "disk": "Visualizzazione intelligente dischi",
@@ -210,6 +216,12 @@
       "numbered": "Vent. {index}",
       "short": "Vent.",
       "option": "Ventola"
+    },
+    "npu": {
+      "short": "NPU",
+      "option": "Utilizzo",
+      "tag": "Carico",
+      "name": "NPU"
     }
   },
   "desktop": {
@@ -237,7 +249,7 @@
       "classic": "Classico"
     },
     "grouping": {
-      "title": "Raggruppamento",
+      "title": "Aspetto dei gruppi",
       "cards": "Schede",
       "stripes": "Strisce colorate",
       "rules": "Divisori"
@@ -284,7 +296,7 @@
     },
     "graph": {
       "title": "Grafico",
-      "desc": "Ciò che i riquadri mostrano insieme ai valori. Una modifica qui si applica a tutti i dispositivi; per un singolo dispositivo è possibile sceglierne un altro in «Contenuto».",
+      "desc": "Ciò che i riquadri mostrano insieme ai valori. Una modifica qui si applica a tutti i gruppi; fai clic su un riquadro nell’anteprima per sceglierne un altro solo per esso.",
       "curve": "Curva",
       "bar": "Barra",
       "none": "Nessuno"
@@ -295,6 +307,12 @@
     "card": {
       "title": "Scheda delle letture al passaggio",
       "desc": "Quando il puntatore sosta su un gruppo di letture, mostra accanto una panoramica del dispositivo e le app che lo usano di più. Non viene mostrata quando «Ignora clic» è attivo."
+    },
+    "arrange": {
+      "title": "Disposizione",
+      "lead": "Una in evidenza",
+      "side": "Affiancate",
+      "lines": "Una per riga"
     }
   },
   "taskbar": {
@@ -448,6 +466,7 @@
       "allDiskRates": "Le velocità delle applicazioni sono totali su tutti i dischi.",
       "allNetworkRates": "Le velocità delle applicazioni sono totali su tutte le schede di rete.",
       "networkUnavailable": "I dati sul traffico di rete per processo non sono disponibili.",
+      "npuUnavailable": "Utilizzo della NPU per processo non disponibile.",
       "more": "Altre azioni",
       "performance": "Apri in Prestazioni",
       "history": "Visualizza cronologia"
@@ -519,7 +538,7 @@
   },
   "thresholds": {
     "title": "Alto e critico",
-    "desc": "Condivise dai monitor desktop e della barra delle applicazioni; l'icona dell'area di notifica segue la riga dell'utilizzo CPU, tranne Corridore. I valori diventano ambra su Alto e rossi su Critico; Durata imposta per quanto tempo un valore deve superare la soglia prima del cambio.",
+    "desc": "I monitor del desktop e della barra delle applicazioni e l'icona dell'area di notifica, tranne Corridore, condividono queste soglie. I valori diventano color ambra su Alto e rossi su Critico. Durata imposta per quanto tempo devono superare la soglia prima del cambio di colore.",
     "reading": "Lettura",
     "now": "Attuale",
     "high": "Alto",
@@ -542,12 +561,6 @@
     },
     "at": "{monitor} › {tab}",
     "openAt": "Apri nell'editor",
-    "tab": {
-      "content": "Contenuto",
-      "look": "Aspetto",
-      "window": "Finestra",
-      "place": "Posizione"
-    },
     "show": "Mostra",
     "nothing": "Nessuna lettura mostrata",
     "remove": "Rimuovi",
@@ -557,6 +570,7 @@
     "device": {
       "readings": "Letture",
       "names": "Nomi",
+      "hidden": "Non mostrato",
       "graph": "Grafico",
       "device": "Dispositivo",
       "single": "Standard",
@@ -579,11 +593,132 @@
       "night": "Sfondo scuro",
       "day": "Sfondo chiaro",
       "white": "Sfondo bianco",
-      "taskbar": "Barra delle applicazioni · {display}"
+      "taskbar": "Barra delle applicazioni · {display}",
+      "click": "Clic per modificare, trascina per spostare",
+      "gap": "Tra i gruppi: {width} px"
     },
     "title": {
       "desktop": "Modifica monitor desktop",
       "taskbar": "Modifica monitor barra delle applicazioni"
+    },
+    "sheet": {
+      "home": "Impostazioni comuni",
+      "shape": "Forma",
+      "text": "Testo e colore",
+      "order": "Ordine e gruppi",
+      "window": "Finestra",
+      "place": "Posizione"
+    },
+    "more": {
+      "title": "Altre impostazioni",
+      "usual": "Predefinito"
+    },
+    "set": {
+      "title": "Combinazioni",
+      "daily": "Quotidiano",
+      "gaming": "Gioco",
+      "temperatures": "Temperature",
+      "network": "Rete",
+      "everything": "Tutto"
+    },
+    "said": {
+      "removed": "“{name}” rimosso",
+      "set": "Ora è mostrato “{name}”",
+      "parted": "Separato",
+      "joined": "Unito al gruppo precedente",
+      "grouped": "Raggruppato di nuovo"
+    },
+    "card": {
+      "earlier": "Sposta prima",
+      "later": "Sposta dopo",
+      "name": "Nome",
+      "group": "Nel gruppo: {name}",
+      "more": "Altro",
+      "less": "Meno",
+      "alone": "In un gruppo a sé",
+      "split": "Dividi",
+      "join": "Unisci al gruppo precedente"
+    },
+    "undo": "Annulla",
+    "redo": "Ripeti",
+    "hints": {
+      "title": "Suggerimenti",
+      "step": "{at} / {count}",
+      "skip": "Salta",
+      "next": "Avanti",
+      "done": "Ho capito",
+      "reading": {
+        "title": "Fai clic su una lettura",
+        "text": "Accanto si apre una scheda per rinominarla, spostarla o rimuoverla."
+      },
+      "gap": {
+        "title": "Trascina uno spazio per regolarlo",
+        "text": "Tieni premuto tra due gruppi e trascina: cambia lo spazio tra tutti."
+      },
+      "more": {
+        "title": "Il resto è qui",
+        "text": "Ogni voce riporta l’impostazione attuale. Fai clic per modificarla."
+      },
+      "group": {
+        "title": "Trascina per riordinare e raggruppare",
+        "text": "Dalla maniglia o da un punto vuoto sposti tutto il gruppo. Trascina una lettura in un altro gruppo o in uno a sé."
+      }
+    },
+    "drag": {
+      "move": "Sposta qui",
+      "alone": "Gruppo a sé",
+      "into": "Aggiungi a “{name}”",
+      "off": "Rilascia per rimuovere",
+      "where": "Trascina accanto a una lettura o tra due gruppi"
+    },
+    "group": {
+      "count": "Letture: {count}",
+      "add": "Aggiungi una lettura",
+      "note": "Le letture nello stesso riquadro stanno insieme. Trascina per riordinare.",
+      "unshown": "Non mostrate: fai clic per aggiungere o trascina in alto",
+      "new": "Trascina qui per un gruppo a sé",
+      "summary": "Gruppi: {groups}, letture: {count}",
+      "by": {
+        "device": "Per dispositivo",
+        "use": "Per uso"
+      }
     }
+  },
+  "spacing": {
+    "title": "Spaziatura",
+    "overall": "Generale",
+    "desc": "La scelta ripristina anche gli spazi regolati singolarmente.",
+    "compact": "Compatta",
+    "standard": "Standard",
+    "loose": "Ampia",
+    "each": "Singoli spazi",
+    "adjusted": "Regolati: {count}",
+    "edge": "Bordi",
+    "ends": "Estremità",
+    "groups": "Tra i gruppi",
+    "inside": "Nelle schede",
+    "within": "Tra letture",
+    "name": "Nome e valore",
+    "unit": "Valore e unità",
+    "rows": "Tra righe",
+    "align": {
+      "title": "Allineamento",
+      "auto": "Auto",
+      "left": "Sinistra",
+      "center": "Centro",
+      "right": "Destra"
+    },
+    "separator": {
+      "title": "Separatore",
+      "none": "Nessuno",
+      "line": "Linea",
+      "dot": "Punto"
+    }
+  },
+  "group": {
+    "rates": "Velocità",
+    "load": "Carico",
+    "two": "{one} e {two}",
+    "other": "Altro"
   }
 }

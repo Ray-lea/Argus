@@ -80,6 +80,7 @@ fn machine() -> Fake {
         ..Default::default()
     };
     let mut browser = row(100, 4, "browser.exe", 30., 900);
+    browser.user_name = Some("process-account".into());
     browser.path = Some(format!(r"{HOME}\AppData\Local\Browser\browser.exe").into());
     browser.description = Some("Contoso Browser".into());
     snapshot.processes = vec![
@@ -230,6 +231,7 @@ fn no_answer_names_the_account_its_folders_addresses_or_command_lines() {
         for secret in [
             "Contoso\\\\",
             "alice",
+            "process-account",
             "CONTOSO-PC",
             "secret",
             "02-00-5E",
@@ -338,6 +340,49 @@ fn process_groups_and_child_names_use_the_same_case_mapping_as_search() {
     let parent = process(&fake, 4).unwrap();
     assert_eq!(parent["children"]["count"], 3);
     assert_eq!(parent["children"]["names"].as_array().unwrap().len(), 2);
+}
+
+#[test]
+fn npu_is_independent_from_gpu_and_groups_by_physical_engine() {
+    let mut fake = machine();
+    let snapshot = Arc::get_mut(fake.snapshot.as_mut().unwrap()).unwrap();
+    snapshot.hardware.npus.push(argus_core::hardware::NpuStats {
+        id: "91".into(),
+        name: "Contoso".into(),
+        util: Some(66.),
+    });
+    for (p, (node, load)) in snapshot.processes[1..4]
+        .iter_mut()
+        .zip([(0, 28.), (0, 26.), (1, 38.)])
+    {
+        p.npu = Some(Arc::new(argus_core::gpu_process::NpuUsage {
+            util: load,
+            engine: Some("Compute".into()),
+            engines: vec![argus_core::gpu_process::GpuEngineUsage {
+                id: format!("91:0:{node}").into(),
+                name: "Compute".into(),
+                util: load,
+            }],
+        }));
+    }
+    let overview = ask(&fake, Query::Overview).unwrap();
+    assert_eq!(overview["npus"][0]["utilizationPercent"], 66.);
+    let query = |by_name| {
+        ask(
+            &fake,
+            Query::Processes {
+                sort: ProcessSort::Npu,
+                limit: 5,
+                name: None,
+                by_name,
+            },
+        )
+        .unwrap()
+    };
+    assert_eq!(query(true)["programs"][0]["npuPercent"], 54.);
+    let list = query(false);
+    assert_eq!(list["processes"][0]["npuPercent"], 38.);
+    assert!(list["processes"][4]["npuPercent"].is_null());
 }
 
 #[test]

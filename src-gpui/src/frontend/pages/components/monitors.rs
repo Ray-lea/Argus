@@ -5,7 +5,7 @@
 use super::super::section_rail::SectionCard;
 use super::*;
 use crate::frontend::layout::anchor_probe;
-use crate::frontend::monitor_editor::{self, Tab};
+use crate::frontend::monitor_editor::{self, Sheet};
 use crate::frontend::monitors::{Monitor, MonitorPatch};
 use crate::settings::{
     DeskLayout, DeskStyle, DesktopMonitorPatch, TaskbarMonitorPatch, TaskbarStyle,
@@ -23,38 +23,38 @@ const CORNER: f32 = 5.;
 /// The monitor's picture while the monitor is off.
 const OFF: f32 = 0.45;
 
-/// A setting in the editor: its group, its icon, its title and what else it
+/// A setting in the editor: its page, its icon, its title and what else it
 /// is found by (`components.*`).
 struct Moved {
-    tab: Tab,
+    sheet: Sheet,
     glyph: &'static str,
     title: &'static str,
     terms: &'static [&'static str],
 }
 
 const fn moved(
-    tab: Tab,
+    sheet: Sheet,
     glyph: &'static str,
     title: &'static str,
     terms: &'static [&'static str],
 ) -> Moved {
     Moved {
-        tab,
+        sheet,
         glyph,
         title,
         terms,
     }
 }
 
-const DESKTOP: [Moved; 10] = [
+const DESKTOP: [Moved; 11] = [
     moved(
-        Tab::Content,
+        Sheet::Order,
         "SortIcon",
         "components.metrics.title",
         &["components.editor.device.names"],
     ),
     moved(
-        Tab::Look,
+        Sheet::Home,
         "AppsIcon",
         "components.desktop.style.title",
         &[
@@ -68,64 +68,77 @@ const DESKTOP: [Moved; 10] = [
         ],
     ),
     moved(
-        Tab::Look,
+        Sheet::Shape,
         "ChartIcon",
         "components.desktop.graph.title",
         &["components.desktop.graph.desc"],
     ),
     moved(
-        Tab::Look,
+        Sheet::Shape,
         "AppsIcon",
         "components.desktop.grouping.title",
         &[],
     ),
     moved(
-        Tab::Look,
+        Sheet::Shape,
         "FitWidthIcon",
         "components.desktop.width.title",
         &[],
     ),
     moved(
-        Tab::Look,
+        Sheet::Shape,
         "SearchIcon",
         "components.desktop.zoom.title",
         &[],
     ),
     moved(
-        Tab::Look,
+        Sheet::Text,
         "ThemeIcon",
         "components.desktop.color.title",
         &["components.desktop.color.desc"],
     ),
     moved(
-        Tab::Look,
+        Sheet::Text,
         "AppIcon",
         "components.desktop.background.title",
         &[],
     ),
     moved(
-        Tab::Look,
+        Sheet::Text,
         "EyeIcon",
         "components.desktop.opacity.title",
         &[],
     ),
     moved(
-        Tab::Place,
+        Sheet::Spacing,
+        "FitWidthIcon",
+        "components.spacing.title",
+        &[
+            "components.spacing.compact",
+            "components.spacing.loose",
+            "components.spacing.edge",
+            "components.spacing.groups",
+            "components.spacing.inside",
+            "components.spacing.within",
+        ],
+    ),
+    moved(
+        Sheet::Place,
         "PointerIcon",
         "components.desktop.card.title",
         &["components.desktop.card.desc"],
     ),
 ];
 
-const TASKBAR: [Moved; 13] = [
+const TASKBAR: [Moved; 16] = [
     moved(
-        Tab::Content,
+        Sheet::Order,
         "SortIcon",
         "components.metrics.title",
         &["components.editor.device.names"],
     ),
     moved(
-        Tab::Content,
+        Sheet::Text,
         "NumberFormatIcon",
         "components.taskbar.format.title",
         &[
@@ -137,13 +150,13 @@ const TASKBAR: [Moved; 13] = [
         ],
     ),
     moved(
-        Tab::Content,
+        Sheet::Place,
         "PointerIcon",
         "components.taskbar.card.title",
         &["components.taskbar.card.desc"],
     ),
     moved(
-        Tab::Look,
+        Sheet::Home,
         "AppsIcon",
         "components.taskbar.style.title",
         &[
@@ -155,55 +168,82 @@ const TASKBAR: [Moved; 13] = [
         ],
     ),
     moved(
-        Tab::Look,
+        Sheet::Shape,
         "ColumnsIcon",
         "components.taskbar.rows.title",
         &[],
     ),
     moved(
-        Tab::Look,
+        Sheet::Spacing,
+        "FitWidthIcon",
+        "components.spacing.title",
+        &[
+            "components.spacing.compact",
+            "components.spacing.loose",
+            "components.spacing.ends",
+            "components.spacing.groups",
+            "components.spacing.within",
+        ],
+    ),
+    moved(
+        Sheet::Shape,
+        "FitWidthIcon",
+        "components.spacing.align.title",
+        &[],
+    ),
+    moved(
+        Sheet::Shape,
+        "ColumnsIcon",
+        "components.spacing.separator.title",
+        &[
+            "components.spacing.separator.line",
+            "components.spacing.separator.dot",
+        ],
+    ),
+    moved(
+        Sheet::Text,
         "FontFamilyIcon",
         "components.taskbar.font.title",
         &[],
     ),
     moved(
-        Tab::Look,
+        Sheet::Text,
         "FontSizeIcon",
         "components.taskbar.size.title",
         &[],
     ),
     moved(
-        Tab::Look,
+        Sheet::Text,
         "FontSizeIcon",
         "components.taskbar.fontWeight.title",
         &[],
     ),
     moved(
-        Tab::Look,
+        Sheet::Text,
         "ThemeIcon",
         "components.taskbar.labelColor.title",
         &[],
     ),
     moved(
-        Tab::Look,
+        Sheet::Text,
         "ThemeIcon",
         "components.taskbar.color.title",
         &["components.taskbar.color.desc"],
     ),
     moved(
-        Tab::Look,
+        Sheet::Text,
         "EyeIcon",
         "components.taskbar.opacity.title",
         &[],
     ),
     moved(
-        Tab::Place,
+        Sheet::Place,
         "DisplayIcon",
         "components.taskbar.display.title",
         &["components.taskbar.display.desc"],
     ),
     moved(
-        Tab::Place,
+        Sheet::Place,
         "FitWidthIcon",
         "components.taskbar.place.title",
         &[
@@ -227,6 +267,7 @@ impl Desktop {
             "components.taskbar.rows.title" => {
                 self.held.settings.taskbar_monitor.style == TaskbarStyle::Labels
             }
+            "components.spacing.align.title" => self.bar_aligns(),
             _ => true,
         }
     }
@@ -255,13 +296,13 @@ impl Desktop {
             if !self.offers(setting.title) {
                 continue;
             }
-            let tab = setting.tab;
+            let sheet = setting.sheet;
             let id = format!("{key}-moved-{index}");
             let title = label(setting.title);
             let place = tr!(
                 "components.editor.at",
                 monitor = monitor_editor::monitor_name(monitor),
-                tab = tab.name(monitor)
+                tab = sheet.name(monitor)
             );
             let open = self
                 .btn(
@@ -274,7 +315,7 @@ impl Desktop {
                 .accessibility_label(format!("{}: {title}", label("components.editor.openAt")))
                 .child(anchor_probe(format!("{id}-open"), self.nav.anchors.clone()))
                 .on_click(cx.listener(move |this, _, window, cx| {
-                    this.open_editor(monitor, Some(tab), window, cx);
+                    this.open_editor(monitor, Some(sheet), window, cx);
                 }))
                 .into_any_element();
             let element = self.setting(
@@ -608,7 +649,7 @@ impl Desktop {
                     .overflow_hidden()
                     .child(monitor_editor::backdrop(self.stage_backdrop(), px(0.))),
             )
-            .child(self.taskbar_band(picture, 0).rounded_br(px(CORNER)))
+            .child(self.taskbar_band(picture, 0, true).rounded_br(px(CORNER)))
             .into_any_element()
     }
 }

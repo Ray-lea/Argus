@@ -77,6 +77,7 @@ pub(crate) struct NpuTracker {
     // Fields drop in declaration order: adapters, then list and factory, then the DLL.
     adapters: Vec<Adapter>,
     dxcore: Option<DxCore>,
+    pub(super) changed: bool,
 }
 
 // DXCore interfaces are free-threaded. The module handle can be released on any thread.
@@ -119,6 +120,7 @@ impl NpuTracker {
         }
         Some(Self {
             adapters: list.as_ref().map(enumerate_list).unwrap_or_default(),
+            changed: false,
             dxcore: Some(DxCore {
                 list,
                 factory,
@@ -134,6 +136,7 @@ impl NpuTracker {
 
     pub(crate) fn refresh(&mut self) {
         self.refresh_at(Instant::now(), true);
+        self.changed = false;
     }
 
     fn refresh_at(&mut self, now: Instant, force: bool) {
@@ -143,6 +146,7 @@ impl NpuTracker {
         // Remove invalid adapters even while list creation is backing off.
         let before = self.adapters.len();
         self.adapters.retain(|a| unsafe { a.dxcore.IsValid() });
+        self.changed |= before != self.adapters.len();
         if !force
             && before == self.adapters.len()
             && dxcore
@@ -160,7 +164,12 @@ impl NpuTracker {
             .query(now, || npu_list(&dxcore.factory).ok());
         let Some(list) = &dxcore.list else { return };
         let previous = std::mem::take(&mut self.adapters);
-        self.adapters = reconcile(previous, enumerate_list(list), |a| luid_key(a.luid)).0;
+        let found = enumerate_list(list);
+        self.changed |= previous
+            .iter()
+            .map(|a| luid_key(a.luid))
+            .ne(found.iter().map(|a| luid_key(a.luid)));
+        self.adapters = reconcile(previous, found, |a| luid_key(a.luid)).0;
         log::info!(target: "argus_diagnostics", "npu adapters enumerated again; listed={}", self.adapters.len());
     }
 

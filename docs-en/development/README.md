@@ -7,7 +7,7 @@ This page lists development environment requirements and common commands, explai
 Developing on Windows requires the following tools:
 
 - Visual Studio C++ Build Tools.
-- Rust: stable MSVC toolchain; see [Cargo.toml](../../Cargo.toml) for the minimum version.
+- Rust with the stable MSVC toolchain. See [Cargo.toml](../../Cargo.toml) for the minimum version and [.rust-version](../../.rust-version) for the CI version.
 - Node.js: see [.node-version](../../.node-version) for the version.
 - pnpm: see [package.json](../../package.json) for the version.
 - NSIS 3.13: required for building installers. Install to the default directory, or point `ARGUS_NSIS` to `makensis.exe`.
@@ -28,9 +28,10 @@ The table below lists commands used in daily development, all run from the repos
 | --- | --- |
 | `start.bat`, `start.bat dev` | Launch the native GPUI development build and watch Rust and resource changes |
 | `start-website.bat` | Start the website dev server for live preview of pages, components, styles, and dev docs |
-| `start.bat check` | Full check: locales, formatting, docs, script tests, Clippy, and Rust tests |
+| `start.bat check` | Check locales, formatting, docs, script tests, dependency features, Clippy, and Rust tests |
 | `pnpm verify [files...]` | Run only checks affected by changes; see [Running Checks by Changed Files](#running-checks-by-changed-files) |
 | `pnpm docs:lint [files...]` | Lint documentation; see [Linting Tools](docs-style.md#linting-tools) |
+| `node scripts/fuzz.mjs [targets…]` | Run [fuzz tests](#fuzz-testing) with a time limit |
 | `start.bat build` | Build the native release executable `target/release/argus.exe` with embedded Task Manager helpers |
 | `start.bat build installer` | Build the native release executable and generate the NSIS installer |
 | `start.bat clean` | Clean application outputs while keeping the dependency cache |
@@ -45,7 +46,8 @@ Checks mapped by file type:
 
 - Locales: Biome and translation checks.
 - Scripts: Syntax checks and script tests.
-- Rust: Formatting, Clippy, and tests. Clippy includes crates depending on modified crates; tests run under the same English locale as CI. When `argus-core`, `argus-view-logic`, or `argus-app` changes, Clippy also runs against the macOS target; see [Toolchain and Release Profile](build.md#toolchain-and-release-profile).
+- Rust changes trigger formatting checks, Clippy, and tests. Clippy also checks dependent crates. Tests use the English locale used in CI. Changes to `argus-plugin`, `argus-core`, `argus-view-logic`, or `argus-app` also trigger Clippy for a macOS target. See [Toolchain and Release Profile](build.md#toolchain-and-release-profile).
+- Dependency manifests trigger [dependency feature checks](build.md#dependency-feature-alignment) and verification of third-party notices.
 - UI: Affected UI step files.
 - Docs: Documentation lint.
 
@@ -56,8 +58,11 @@ Arguments for `pnpm verify`:
 | `--since <commit>` | Also include commits since `<commit>` |
 | `--no-ui` | Skip running UI step files |
 | `--plan` | List the checks to run without executing them |
+| `--local` | Run everything locally even when a build machine is configured |
 
 Path-to-check mappings are defined in `scripts/lib/verify.mjs`.
+
+With a build machine configured, Clippy and Rust tests run there. See [Building and testing on a remote machine](remote-build.md).
 
 ## Module Dependency Cycles
 
@@ -69,13 +74,88 @@ When a module introduces a cycle, the check fails and prints the offending refer
 - When a lower layer needs to notify an upper layer, pass a callback from the upper layer at installation time (such as `window_motion::install`); place multi-module flows at the crate root (such as `exit_now` in the host).
 - Keep the top-level state owner referencing only state types that do not depend back on it: the host's `Host` references `hotkey.rs` and `update_state.rs`, while system integrations that need `Host` live in `shell/hotkey.rs` and `updater.rs`.
 
-The script scans source text for `crate::` and `super::` paths, excluding test-only code. Names used directly after `use super::*` are not counted, so the report is a lower bound on actual dependencies.
+The script scans source text for `crate::` and `super::` paths outside test-only code. A path to a name imported or re-exported by the crate root counts as a reference to the module defining that name.
+
+The result is a lower bound on dependencies. The scan omits these references.
+
+- Unqualified names brought into scope by `use super::*` and names re-exported with a glob in the crate root (`pub use module::*`).
+- Functions and types defined in the crate root, and macros exported there.
+
+## Fuzz testing
+
+Fuzz tests randomly corrupt real examples of external data and pass them through parsers. They check for crashes, hangs, and excessive allocations caused by damaged length fields. A panic terminates a release build.
+
+Each target is a regular Rust test named `fuzz_*` alongside the code under test. `cargo test` runs a fixed number of cases with a fixed seed and no time limit, so machine load does not change the case sequence. Use the script for longer runs.
+
+```powershell
+node scripts/fuzz.mjs                              # All targets, 60 seconds each
+node scripts/fuzz.mjs history watch --seconds 600   # Names containing history or watch, 10 minutes each
+node scripts/fuzz.mjs --list                       # List targets
+```
+
+| Option | Purpose |
+| --- | --- |
+| `--seconds <seconds>` | Time per target, 60 by default |
+| `--seed <integer>` | Random seed, defaulting to the current time. Reuse a seed to replay cases in order. |
+| `--jobs <count>` | Concurrent targets, defaulting to half the processor count, up to eight |
+| `--output <directory>` | Logs and failing inputs, defaulting to `target/fuzz` |
+
+Timed runs check for hangs. An input fails if it takes over 1.5 seconds on three consecutive attempts. The script terminates a target if it fails to return within 45 seconds.
+
+### Reproduce a failure
+
+A failed target prints the failure location, stack trace, and minimized input. It saves the input in `<output>/<name>/<kind>-<number>.bin`, where `<name>` is the first argument to `Fuzz::new`. Set `ARGUS_FUZZ_INPUT` to run just that input.
+
+```powershell
+$env:ARGUS_FUZZ_INPUT = "D:\Argus\target\fuzz\host-import-time\panic-0.bin"
+cargo test -p argus --lib fuzz_import_dialog_time -- --nocapture
+```
+
+Commit a regular regression test explaining the failing case alongside the fix.
+
+### Add a target
+
+Write the target with `argus-fuzz`. The script discovers tests by name without registration.
+
+```rust
+#[test]
+fn fuzz_saved_columns() {
+    argus_fuzz::Fuzz::new("view-saved-columns", [r#"{"name":180}"#])
+        .json()
+        .run(|input| {
+            std::hint::black_box(parse(input));
+        });
+}
+```
+
+Follow these guidelines when writing a target.
+
+- Provide valid samples covering each variant of the format. Use `words` for keywords and `json` to mutate JSON values in half the cases.
+- For checksummed data, recalculate the checksum after mutation so cases reach the parser.
+- For functions that take numbers, use `Fuzz::values` and `Source` to extract values from the input.
+- For slow cases, use `cases` to keep the target within about one second in `cargo test`.
+- Keep the system unchanged and avoid accessing paths from inputs. They may point to network locations.
+
+Dependency restrictions keep `argus-fuzz` out of `argus-plugin`. Its `fuzz_language_plugins` target reads the same [environment variables](environment.md#fuzz-testing).
 
 ## Development Build
 
 The development build is started with `start.bat`. After each successful build, the dev script copies the EXE into an isolated directory and requests the previous dev instance to exit; if compilation fails, the running instance remains usable. Separate workspaces use separate settings and single-instance locks.
 
 The terminal displays the PID, build result, and exit status while continuing to watch source files. The dev build shows the main window by default, or starts hidden when passed `--hidden`. Press Ctrl+C to end the development session.
+
+### Development privileged service
+
+In the window launched by `start.bat`, open **Settings → Permissions** and install or update the development privileged service once. Keep the terminal running. After each successful rebuild, the script signs the executable copy with the session key. The installed service accepts subsequent builds with compatible protocols.
+
+> [!CAUTION]
+> The development service trusts builds signed during this watch session. Enable it only in a trusted workspace and protect the sources, build tools, and output directory. Signed copies retain access after the watcher exits until the service is updated or removed.
+
+Restarting `start.bat` generates a new key. When switching sessions or workspaces, click **Update service** in the target window. If the service is connected and the versions match, **Update manually** refreshes the service code when needed. Routine rebuilds retain access. Updating requires administrator approval.
+
+If every rebuild prompts for an update, look for “Automatic rebuilds share that authorization” in the startup terminal. A running watcher retains its original scripts. Press Ctrl+C in the original terminal, restart `start.bat`, and update the service once from the new window.
+
+`start.bat dev --once` and Cargo binaries launched directly use whole-file verification. The development service `ArgusPrivilegedDev` runs independently of the release service `ArgusPrivileged`. See [Client verification](../architecture/privileged-service.md#client-verification).
 
 ### Pausing Automatic Rebuilds
 
@@ -87,7 +167,7 @@ node scripts/dev-hold.mjs off                         # Resume automatic rebuild
 node scripts/dev-hold.mjs                             # Show current hold status
 ```
 
-The dev script coalesces all edits made during the hold into a single rebuild so the dev instance restarts only once. Holds expire automatically after 20 minutes by default (up to 120 minutes). Builds already in progress are not affected.
+The script combines edits during a hold into one rebuild and restart. Holds expire after 20 minutes by default, with a maximum of 120 minutes. An active build continues. Edits queued during compilation wait until the hold ends.
 
 ### Prompt Language
 
@@ -148,12 +228,15 @@ After UI updates, rerunning the same command produces directly comparable before
 
 ## Verifying Collected Data
 
-`argus-core` and `argus-service` include example binaries that print collected data directly to verify collection behavior and timing:
+Examples in `argus-core` and `argus-service` print collected data directly. The privileged service rejects direct requests from standalone example binaries because their executable files differ from Argus. Use Argus itself for service readings and [isolated pipe tests](../architecture/privileged-service.md#unit-tests) to check concurrency, authorization, and caching.
+
+Common examples include the following.
 
 ```powershell
 cargo run -p argus-core --example dump --release                                # Processes sorted by CPU
 cargo run -p argus-core --example cpu_idle --release -- 30                      # Second-by-second comparison of CPU usage vs. legacy idle counters, % Processor Time, Utility, process totals, and idle cycles
 cargo run -p argus-core --example process_columns --release                     # Extra process counters and sampling duration
+cargo run -p argus-service --example process_users                              # Compare counts of locally and service-resolved usernames without printing names
 cargo run -p argus-core --example sampling_cadence -- 120 --trace               # Snapshot intervals, per-stage durations, and stale process counts
 cargo build -p argus-core --example process_sources --release                   # Build standard-user process source comparison tool
 node scripts/process-sources.mjs comparison --samples 60 --interval 1000        # Alternating 3-way collection and value verification
@@ -161,8 +244,8 @@ cargo run -p argus-core --example gpu_memory --release -- <PID>                 
 cargo run -p argus-core --example hardware --release                            # CPU, sensors, memory, disks, network, GPU, NPU, battery, plus all energy meters and thermal zones (sensor sources line)
 cargo run -p argus-core --example hardware --release -- --details               # Per-slot memory parameters and six consecutive GPU detail samples
 cargo run -p argus-core --example disk_details --release -- 0                   # Single-shot details and query latency for disk 0
-cargo run -p argus-service --example network_cadence --release -- 500           # Half-second network rate comparison via existing service
-cargo run -p argus-service --example sensor_cadence -- 60                       # Sensor status, readings, and sampling latency via existing dev service
+cargo run -p argus-service --example network_cadence --release -- 500           # Compare network sampling paths
+cargo run -p argus-service --example sensor_cadence -- 60                       # Sensor client polling and service unavailability
 cargo run -p argus-core --example m3 --release                                  # Services, startup items, connections, and one file-lock query
 cargo run -p argus-core --example lockers -- C:\Windows\System32\ntdll.dll      # Processes locking a specific file
 cargo run -p argus-core --example gpu_processes --release                       # Per-process GPU usage and collection duration
@@ -170,6 +253,7 @@ cargo run -p argus-core --example gpu_diagnostics --release -- <PID> 10         
 cargo run -p argus-core --example gpu_compute --release                         # NVIDIA Turing and newer: bounded CUDA test workload
 cargo run -p argus-core --example app_windows --release                         # Processes grouped under Apps (with taskbar windows) and lookup duration
 cargo run -p argus-core --example sessions --release                            # Signed-in user sessions, process counts per session, and enumeration duration
+cargo run -p argus-core --example signatures --release                           # Count running images per signature status and time checks and cache hits
 cargo run -p argus-core --example history --release -- 60                       # Record 60 seconds of history: per-sample cost, frame size, query latency
 cargo run -p argus-core --example history_switch --release -- <history-copy>    # Query latency across History page ranges (5 min to 7 days) at chart width
 cargo run -p argus-core --example cpu_identity --release                        # CPU model, base clock and source, processor counts, and Windows idle-state residency
@@ -212,7 +296,7 @@ Each path's capability is determined from actual call outcomes, preserving raw e
 
 ### Sensors
 
-`sensor_cadence` reads once per second by default via the non-blocking client for `<count>` iterations (1–300). It queries only an already-running, authorized service—debug builds connect to the dev service and release builds connect to the production service—and never installs, starts, or updates the service or driver.
+`sensor_cadence` polls through the nonblocking client once per second by default. The argument sets the sample count (1–300). Development and release builds contact their respective services. The example leaves services and drivers untouched. A service with client verification rejects the example, so an unavailable result in this case is independent of driver health.
 
 Output includes sensor status, package temperature, valid counts per core field, core indices, metric kinds, and request latency. Arguments for `sensor_cadence`:
 
