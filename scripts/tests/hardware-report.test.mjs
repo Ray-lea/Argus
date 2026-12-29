@@ -1,6 +1,7 @@
 // scripts/lib/hardware-report.mjs on made-up reports: which blocks are read, which
 // are refused, how a table is held against the other sensors. No network.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { checkLayout, fixtures, readReport, reportLines, reportsIn, searchTable, usedBytes } from "../lib/hardware-report.mjs";
 
@@ -79,6 +80,36 @@ test("text of a report reaches the terminal without control characters", () => {
   const text = reportLines(readReport(value), { layouts: [], candidates: [LAYOUT] }).join("\n");
   assert.ok(text.includes("evil name"));
   assert.doesNotMatch(text, /[\u0000-\u0009\u000b-\u001f\u202e]/);
+});
+
+test("HX 470 power table uses the exact layout and compares PPT only with timely energy samples", () => {
+  const layouts = JSON.parse(readFileSync(new URL("../../crates/argus-service/vendor/cpu-layouts/amd-smu.json", import.meta.url), "utf8"));
+  const layout = layouts.find((l) => l.version === 0x5d000c);
+  assert.equal(layout.bytes, 0xd68);
+  const r = report();
+  r.cpu = { ...r.cpu, name: "Contoso", family: 0x1a, model: 0x24, cores: 12, logical: 24 };
+  r.items[0].code = "amd-smu:005D000C";
+  // Synthetic input using #1073's idle and load readings.
+  r.samples = [[15.648, 9.648, 92], [70.023, 61.271, 75.5]].map(([ppt, tdc, edc]) => {
+    const raw = Buffer.alloc(0xd68);
+    for (const [i, value] of [[2, 70], [7, ppt], [14, 70], [15, tdc], [30, 140], [35, edc]]) raw.writeFloatLE(value, 4 * i);
+    const frame = { ms: 0, table: raw.toString("base64"), referenceOffsetMs: 12, packageIntervalMs: 500, readings: { packageWatts: ppt } };
+    return { version: "005D000C", bytes: raw.length, frames: [frame] };
+  });
+  const fields = checkLayout(readReport(r), layout);
+  assert.deepEqual(fields.map(({ field, offset }) => [field, offset]), [
+    ["ppt_limit", 8], ["ppt", 28], ["tdc_limit", 56], ["tdc", 60], ["edc_limit", 120], ["edc", 140],
+  ]);
+  assert.deepEqual(fields.find((f) => f.field === "edc").values, [92, 75.5]);
+  assert.equal(verdicts(r, layout).ppt, "agrees");
+  const first = r.samples[0].frames[0];
+  first.readings.packageWatts = 9;
+  assert.equal(verdicts(r, layout).ppt, "differs");
+  first.packageIntervalMs = 1001;
+  assert.equal(verdicts(r, layout).ppt, "alone");
+  first.packageIntervalMs = 500;
+  first.referenceOffsetMs = 251;
+  assert.equal(verdicts(r, layout).ppt, "alone");
 });
 
 test("fields that agree with the other sensors, and those that do not", () => {

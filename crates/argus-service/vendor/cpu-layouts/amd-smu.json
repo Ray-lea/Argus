@@ -1011,6 +1011,28 @@
     "rails": 0
   },
   {
+    "version": 6094860,
+    "processor": { "family": 26, "first": 36, "last": 36 },
+    "bytes": 3432,
+    "power_header": {
+      "ppt_limit": 8, "ppt": 28,
+      "tdc_limit": 56, "tdc": 60,
+      "edc_limit": 120, "edc": 140
+    },
+    "fclk": -1,
+    "uclk": -1,
+    "mclk": -1,
+    "soc_voltage": -1,
+    "vddp": -1,
+    "vddg_iod": -1,
+    "vddg_ccd": -1,
+    "cores_power": -1,
+    "misc_voltage": -1,
+    "svi3": -1,
+    "stride": 0,
+    "rails": 0
+  },
+  {
     "version": 6422789,
     "processor": { "family": 26, "first": 64, "last": 79 },
     "bytes": 1828,

@@ -320,6 +320,21 @@ mod tests {
     }
 
     #[test]
+    fn supported_hx470_never_exports_the_power_table() {
+        let id = Identity {
+            family: 0x1a,
+            model: 0x24,
+            ..PHOENIX
+        };
+        let (sample, reads) = run(Some(0x5d000c), id, 1);
+        assert_eq!(sample.state, SmuSampleState::NotNeeded);
+        assert!(reads.is_empty() && sample.frames.is_empty());
+        let (sample, reads) = run(Some(0x5d000d), id, 1);
+        assert_eq!(sample.state, SmuSampleState::SizeUnknown);
+        assert!(reads.is_empty() && sample.frames.is_empty());
+    }
+
+    #[test]
     fn a_layout_confirmed_on_another_processor_is_sampled_at_its_own_size() {
         let raphael = Identity {
             model: 0x61,

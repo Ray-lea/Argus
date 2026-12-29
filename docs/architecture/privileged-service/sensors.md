@@ -88,13 +88,25 @@ Family 6 的 Haswell-EP（3Fh）与 Broadwell-EP（4Fh）支持两个插槽。`c
 
 ## SMU 与主板传感器
 
-SMU 按内嵌的 75 个精确版本布局解析，见 [CPU 布局目录](../../../crates/argus-service/vendor/cpu-layouts)。未知版本不套用相邻版本。字段经有限值与单位范围校验，总线繁忙时最多复用 3 秒内读数，APU 暂态拒绝更新时短暂等待后重试一次。
+SMU 按表的精确版本匹配 [CPU 布局目录](../../../crates/argus-service/vendor/cpu-layouts)中的条目。未知版本不套用相邻版本。字段经有限值与单位范围校验，总线繁忙时最多复用 3 秒内读数，APU 暂态拒绝更新时短暂等待后重试一次。
 
 周期读数只返回解析后的字段，完整表仅由[原始表采样](#原始表采样)返回。物理地址不进入 IPC。大型 Threadripper 表仅读取首个 4 KiB 页面。每核能量按物理核心计数，APERF／MPERF 按逻辑处理器采样后合并，SMT 共享功耗不重复相加。
 
 Granite Ridge `0x00620205`（双 CCD 16 槽位）、`0x00620105`（单 CCD 8 槽位）、单 CCD Raphael `0x00540104`（8 槽位）与 6 核 Vermeer `0x00380905` 各自独立映射。`0x00620205` 不套用 `0x00621202` 头部与供电布局，不把 FIT 当实时频率，区分 SoC 设定电压与 SVI3 遥测电压，也不显示未经确认的 EDC/VRM/L3 候选。
 
 含禁用核心的 CCD 通过现有 PawnIO 模块按 [ZenStates-Core 固定寄存器布局](https://github.com/irusanov/ZenStates-Core/blob/869b7e82572337e5a673e92230edc92bddf0e44b/Cpu.cs#L251) 读取禁用位图。服务逐 CCD 校验 CoreId 与槽位并跳过禁用槽位（零电压、100% CC6）；位图缺失或不一致时每核字段保留未知并重试，封装级读数照常显示。
+
+### Ryzen AI 9 HX 470
+
+[Ryzen AI 9 HX 470 的报告](https://github.com/Ray-lea/Argus/issues/1073)对应 Family 1Ah Model 24h 和表版本 `0x005D000C`。[OpenBlade](https://github.com/OpenBladeProject/openblade-core/blob/97c354cd011608706245dfd0966a97cbb6eb7769/src/OpenBlade.Protocol/CpuCurveNativeProfile.cs#L47-L59)列出的表长为 `0xD68`（3,432 字节）。常规采样经 [RyzenSMU 模块](https://github.com/namazso/PawnIO.Modules/blob/40a95f0c812b09f78e05b2d5aa4614cbcef67b0a/RyzenSMU.p#L735-L744)读取前 144 字节，覆盖 [SMUDebugTool](https://github.com/irusanov/SMUDebugTool/blob/63ffcf07f1ebc376e82aeb9b022691510c086d06/Utils/PowerLimitMap.cs#L142-L144)列出的六个单精度浮点数。
+
+| 指标 | 上限偏移 | 当前值偏移 | 单位 |
+| --- | --- | --- | --- |
+| PPT | `0x08` | `0x1C` | W |
+| TDC | `0x38` | `0x3C` | A |
+| EDC | `0x78` | `0x8C` | A |
+
+[前一版表的实测记录](https://github.com/dwdcth/mechrevo-xingyao14-linux-tweaks/blob/dd40f0f70a3074da05c37849c033e246f2f64df1/docs/notes/ryzen-smu-5d000b-pm-table.md#L16-L21)中，`0x1C` 处的值始终为 0。服务对本版的 PPT 当前值另作核对。读数须为正数，来自本轮采样，距核对时刻最多 250 ms。同期 MSR 封装能量的计量间隔须为 1 至 1,250 ms，涵盖默认的 1 秒轮询间隔及请求耗时。两者的功耗差在 0.5 W 或封装功耗的 5% 以内（取较大值）时，才显示 PPT 当前值和占比。
 
 ### Dragon Range
 

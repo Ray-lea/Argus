@@ -49,7 +49,7 @@ Ring 与图形域的限制原因、硬件核心／封装 C-state 计数器、笔
 
 Family 17h–1Ah 均可读取 SMN 温度、每核及封装能量与 APERF／MPERF。功耗上限、供电轨、内存频率等扩展读数来自 SMU 表，仅支持以下系列：
 
-| 系列 | 代号 |
+| 系列 | 代号或支持范围 |
 | --- | --- |
 | Ryzen 2000G、3000G 系列 APU 及同代移动版 | Raven Ridge、Picasso、Dali |
 | Ryzen 3000 桌面版、Threadripper 3000 | Matisse、Castle Peak |
@@ -62,6 +62,7 @@ Family 17h–1Ah 均可读取 SMN 温度、每核及封装能量与 APERF／MPER
 | Ryzen 8000G 系列 | Phoenix 桌面版 |
 | Ryzen 9000 桌面版，含 Ryzen 9 9950X | Granite Ridge |
 | Ryzen AI 300 系列 | Strix Point |
+| Ryzen AI 9 HX 470 | 部分固件支持 PPT、TDC、EDC 上限和当前值 |
 | Threadripper 7000、9000 系列 | Storm Peak、Shimada Peak |
 
 SMU 表的版本随 BIOS 变化，同一处理器更新 BIOS 后可能使用尚未适配的版本。Argus 按精确版本匹配，未知版本保留 MSR／SMN 基础读数，不套用相邻版本的布局。

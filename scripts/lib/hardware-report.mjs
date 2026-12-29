@@ -205,6 +205,25 @@ export function checkLayout(report, layout) {
   const result = [];
   const add = (field, offset, unit, values, verdict, against) => result.push({ field, offset, unit, values, verdict: !verifiedModel && verdict === "agrees" ? "unverified" : verdict, against });
 
+  // Byte offsets shared with the service. Check PPT against independent
+  // package energy only when both clocks and the measurement interval fit.
+  if (layout.power_header) {
+    for (const [field, offset] of Object.entries(layout.power_header)) {
+      const values = series(offset);
+      const unit = field.startsWith("ppt") ? "W" : "A";
+      const low = field.endsWith("_limit") ? 1 : 0;
+      if (!values.every((v) => within(v, low, 2000))) {
+        add(field, offset, unit, values, "range", `${low}–2000`);
+      } else if (field === "ppt" && frames.every((f) => f.readings.packageWatts > 0)) {
+        const agrees = values.every((v, i) => v > 0 && near(v, frames[i].readings.packageWatts, 0.05, 0.5));
+        add(field, offset, unit, values, agrees ? "agrees" : "differs", t("封装功耗", "package power"));
+      } else {
+        add(field, offset, unit, values, "alone");
+      }
+    }
+    return result;
+  }
+
   // The memory clock idles below the rated one, so the highest frame counts.
   const rated = report.memory.speed ? report.memory.speed / 2 : null;
   const mclk = series(layout.mclk);
