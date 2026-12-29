@@ -138,6 +138,7 @@ pub enum SupportGap {
         id: u16,
         code: String,
         failure: Option<BoardProbeFailure>,
+        ec_customer: Option<u16>,
     },
     /// The memory timings: this processor's controller is not read for this
     /// type of memory.
@@ -318,6 +319,9 @@ fn gaps(cpu: &CpuInfo, sensors: &CpuSensors, board: bool) -> Vec<SupportGap> {
         found.push(SupportGap::BoardChip {
             id,
             failure: sensors.board_probe_failure,
+            ec_customer: sensors
+                .board_ec_customer
+                .filter(|v| !matches!(v, 0 | 0xffff)),
             code: format!("superio:{id:04X}"),
         });
     }

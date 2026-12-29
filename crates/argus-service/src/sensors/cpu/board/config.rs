@@ -4,7 +4,8 @@ mod companion;
 pub(super) use companion::detect_companion;
 
 use super::{
-    BLOB, Chip, Module, Monitor, Ports, SampleError, ite, nct67xx, nct668x, wiring, write_port,
+    BLOB, Chip, Module, Monitor, Ports, ProbeStatus, SampleError, ite, nct67xx, nct668x, wiring,
+    write_port,
 };
 
 fn read_config(module: &Module, register: u8) -> Option<u8> {
@@ -182,12 +183,9 @@ pub(super) fn with_monitor_access<T>(
     result.filter(|_| restored).ok_or(SampleError::Read)
 }
 
-/// The supported chip, else the ID of the first other one in `unknown`. The
+/// The supported chip, else the ID of the first other one in `status`. The
 /// ID is the one that detection reads anyway: nothing more is asked of it.
-pub(super) fn detect(
-    unknown: &mut Option<u16>,
-    failure: &mut Option<argus_core::hardware::BoardProbeFailure>,
-) -> Option<Chip> {
+pub(super) fn detect(status: &mut ProbeStatus) -> Option<Chip> {
     for (slot, port) in [(0, 0x2e), (1, 0x4e)] {
         let module = Module::open(BLOB).ok()?;
         if !module.call(b"ioctl_select_slot", &[slot], &mut []) {
@@ -197,7 +195,7 @@ pub(super) fn detect(
         let probe = if left_in_configuration(&module) {
             Nuvoton::TryIte
         } else {
-            nuvoton_session(&module, port, unknown)
+            nuvoton_session(&module, port, &mut status.id)
         };
         let (base, monitor) = match probe {
             Nuvoton::Skip => continue,
@@ -213,16 +211,15 @@ pub(super) fn detect(
                     wiring::identity,
                 ) {
                     Ok(profile) => profile,
-                    Err(reason) => {
-                        *unknown = Some(id);
-                        *failure = Some(reason);
+                    Err(problem) => {
+                        *status = problem;
                         continue;
                     }
                 };
                 (base, Monitor::Nct668x(profile))
             }
             Nuvoton::TryIte => {
-                let Some((base, mut profile)) = ite_session(&module, port, unknown) else {
+                let Some((base, mut profile)) = ite_session(&module, port, &mut status.id) else {
                     continue;
                 };
                 profile.wiring = wiring::gigabyte::detect(profile.name);

@@ -1,8 +1,8 @@
 //! The second ASRock controller has its own slot, BAR and PawnIO session.
 //! Both probes run under the same Super I/O guard and ISA bus lock.
 use super::{
-    BLOB, Chip, Config, ConfigIo, Module, Monitor, Ports, Vendor, answered, base_address, ite_id,
-    nct67xx, nct668x, wiring,
+    BLOB, Chip, Config, ConfigIo, Module, Monitor, Ports, ProbeStatus, Vendor, answered,
+    base_address, ite_id, nct67xx, nct668x, wiring,
 };
 use argus_core::hardware::BoardProbeFailure;
 use wiring::Pair;
@@ -54,9 +54,7 @@ fn session(io: &dyn ConfigIo, primary: u16, target: Target) -> Option<(u16, u16)
     (base != primary && config.finish()).then_some((id, base))
 }
 
-pub(in super::super) fn detect_companion(
-    first: &Chip,
-) -> Result<Option<Chip>, (u16, BoardProbeFailure)> {
+pub(in super::super) fn detect_companion(first: &Chip) -> Result<Option<Chip>, ProbeStatus> {
     if first.port != 0x2e {
         return Ok(None);
     }
@@ -93,10 +91,9 @@ pub(in super::super) fn detect_companion(
                 base,
             },
             || Some((vendor, product)),
-        )
-        .map_err(|reason| (id, reason))?;
+        )?;
         if !profile.has_wiring() {
-            return Err((id, BoardProbeFailure::Firmware));
+            return Err(profile.failure(BoardProbeFailure::Firmware));
         }
         Monitor::Nct668x(profile)
     } else {

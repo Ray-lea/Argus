@@ -2,7 +2,7 @@
 //! customer IDs, fan input enables and big-endian RPM pairs (#866, #976).
 mod fans;
 mod sensors;
-use super::{MonitorIo, Readings};
+use super::{MonitorIo, ProbeStatus, Readings};
 use argus_core::hardware::BoardProbeFailure as Failure;
 use sensors::Wiring;
 
@@ -60,18 +60,21 @@ pub(super) fn probe(
     id: u16,
     io: &impl MonitorIo,
     identity: impl FnOnce() -> Option<(String, String)>,
-) -> Result<Profile, Failure> {
-    let mut name = model(id).ok_or(Failure::Firmware)?;
-    let customer = word(io, CUSTOMER).ok_or(Failure::Read)?;
+) -> Result<Profile, ProbeStatus> {
+    let mut name = model(id).ok_or(ProbeStatus::failed(id, Failure::Firmware, None))?;
+    let customer = word(io, CUSTOMER)
+        .filter(|v| !matches!(v, 0 | 0xffff))
+        .ok_or(ProbeStatus::failed(id, Failure::Read, None))?;
+    let failure = |reason| ProbeStatus::failed(id, reason, Some(customer));
     if !known_customer(customer) {
-        return Err(Failure::Firmware);
+        return Err(failure(Failure::Firmware));
     }
     if matches!(id, 0xd590 | 0xd592) && customer == MSI_DR {
         name = "NCT6687D-R";
     }
     let mut enabled = 0;
     for index in 0..16 {
-        let config = byte(io, FAN_INPUT + index).ok_or(Failure::Read)?;
+        let config = byte(io, FAN_INPUT + index).ok_or_else(|| failure(Failure::Read))?;
         if config != 0xff && config & 0x80 != 0 {
             enabled |= 1 << index;
         }
@@ -88,16 +91,20 @@ pub(super) fn probe(
             enabled,
             wiring,
         })
-        .ok_or(Failure::NoInputs)
+        .ok_or_else(|| failure(Failure::NoInputs))
 }
 
 impl Profile {
+    pub(super) fn failure(&self, reason: Failure) -> ProbeStatus {
+        ProbeStatus::failed(self.id, reason, Some(self.customer))
+    }
+
     pub(super) fn has_wiring(&self) -> bool {
         self.wiring.is_some()
     }
 
-    pub(super) fn missing_fans(&self) -> Option<u16> {
-        (self.enabled == 0).then_some(self.id)
+    pub(super) fn missing_fans(&self) -> Option<ProbeStatus> {
+        (self.enabled == 0).then(|| self.failure(Failure::NoInputs))
     }
 
     pub(super) fn read(&self, io: &impl MonitorIo) -> Option<Readings> {
@@ -124,7 +131,7 @@ mod tests {
     use std::cell::Cell;
 
     fn probe(id: u16, io: &impl MonitorIo) -> Result<Profile, Failure> {
-        super::probe(id, io, || None)
+        super::probe(id, io, || None).map_err(|problem| problem.failure.unwrap())
     }
 
     #[derive(Default)]
@@ -222,13 +229,21 @@ mod tests {
     #[test]
     fn unknown_customer_changed_device_and_short_reads_fail_closed() {
         let io = Ec::default();
-        for id in [0, 0xffff, 0x0202] {
-            io.customer.set(id);
-            assert_eq!(probe(0xd592, &io).err(), Some(Failure::Firmware));
+        for (customer, reason, expected) in [
+            (0, Failure::Read, None),
+            (0xffff, Failure::Read, None),
+            (0x0202, Failure::Firmware, Some(0x0202)),
+        ] {
+            io.customer.set(customer);
+            let problem = super::probe(0xd592, &io, || unreachable!()).err().unwrap();
+            assert_eq!(problem, ProbeStatus::failed(0xd592, reason, expected));
         }
         io.customer.set(0x020d);
         io.disabled.set(true);
-        assert_eq!(probe(0xd592, &io).err(), Some(Failure::NoInputs));
+        assert_eq!(
+            super::probe(0xd592, &io, || None).err(),
+            Some(ProbeStatus::failed(0xd592, Failure::NoInputs, Some(MSI_DR)))
+        );
         io.disabled.set(false);
         io.failed.set(Some(0x1cf));
         assert_eq!(probe(0xd592, &io).err(), Some(Failure::Read));

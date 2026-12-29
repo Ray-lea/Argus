@@ -413,7 +413,10 @@ fn an_unlisted_board_keeps_only_fans_and_no_inputs_keeps_the_report() {
     assert!(!io.reads.borrow().contains(&0x1b0));
     io.data[0x1c0..=0x1cf].fill(0);
     let chip = io.probe(0xd592, MSI_NAME, B650E);
-    assert_eq!(chip.missing_fans(), Some(0xd592));
+    assert_eq!(
+        chip.missing_fans(),
+        Some(chip.failure(nct668x::Failure::NoInputs))
+    );
     let frame = chip.read(&io).unwrap();
     assert!(frame.fans.iter().all(Option::is_none));
     assert_eq!(frame.metrics.len(), 11);

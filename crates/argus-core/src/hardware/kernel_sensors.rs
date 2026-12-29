@@ -531,6 +531,9 @@ pub struct CpuSensors {
     pub unknown_board_chip: Option<u16>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub board_probe_failure: Option<super::BoardProbeFailure>,
+    /// Firmware customer ID of the EC in the compatibility report, if read.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub board_ec_customer: Option<u16>,
     pub board_fans: Vec<CpuFanReading>,
     pub board_metrics: Vec<BoardMetric>,
     /// Separate optional array so clients predating these inputs keep all

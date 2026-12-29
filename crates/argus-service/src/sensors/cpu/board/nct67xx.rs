@@ -14,6 +14,7 @@ enum Layout {
 }
 
 pub(super) struct Profile {
+    pub(super) id: u16,
     pub name: &'static str,
     layout: Layout,
     pins: u8,
@@ -42,6 +43,7 @@ pub(super) fn profile(id: u16) -> Option<Profile> {
         _ => return None,
     };
     Some(Profile {
+        id,
         name,
         pins: if matches!(layout, Bank4(_)) { 0xff } else { 0 },
         layout,

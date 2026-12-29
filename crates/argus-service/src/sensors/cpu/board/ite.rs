@@ -17,6 +17,7 @@ const FANS: [(u8, u8, u8); 6] = [
 ];
 
 pub(super) struct Profile {
+    pub(super) id: u16,
     pub name: &'static str,
     pub wiring: Option<gigabyte::Wiring>,
     registers: &'static [(u8, u8, u8)],
@@ -58,6 +59,7 @@ pub(super) fn profile(id: u16) -> Option<Profile> {
         _ => return None,
     };
     Some(Profile {
+        id,
         name,
         wiring: None,
         registers: &FANS[..count],

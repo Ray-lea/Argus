@@ -8,7 +8,7 @@ mod wiring;
 
 use std::time::{Duration, Instant};
 
-use argus_core::hardware::{BoardMetric, CpuFanReading, CpuSensors};
+use argus_core::hardware::{BoardMetric, BoardProbeFailure as Failure, CpuFanReading, CpuSensors};
 
 use self::config::{detect, detect_companion};
 use super::{Module, valid};
@@ -37,6 +37,40 @@ enum Monitor {
     Ite(ite::Profile),
     Nct67xx(nct67xx::Profile),
     Nct668x(nct668x::Profile),
+}
+
+/// Only identification fields already read by the probe, never raw EC data.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct ProbeStatus {
+    id: Option<u16>,
+    failure: Option<Failure>,
+    customer: Option<u16>,
+}
+
+impl ProbeStatus {
+    fn failed(id: u16, failure: Failure, customer: Option<u16>) -> Self {
+        Self {
+            id: Some(id),
+            failure: Some(failure),
+            customer,
+        }
+    }
+
+    fn publish(self, frame: &mut CpuSensors) {
+        frame.unknown_board_chip = self.id;
+        frame.board_probe_failure = self.failure;
+        frame.board_ec_customer = self.customer;
+    }
+}
+
+impl Monitor {
+    fn failure(&self, reason: Failure) -> ProbeStatus {
+        match self {
+            Self::Ite(chip) => ProbeStatus::failed(chip.id, reason, None),
+            Self::Nct67xx(chip) => ProbeStatus::failed(chip.id, reason, None),
+            Self::Nct668x(chip) => chip.failure(reason),
+        }
+    }
 }
 
 struct Chip {
@@ -146,9 +180,16 @@ impl Readings {
 struct State {
     seen: u32,
     failed_at: Option<Instant>,
+    consecutive_failures: u8,
 }
 
 impl State {
+    // A transient selector conflict or one missed read isn't a hardware gap.
+    // A second failed read has already waited through the 30 s backoff.
+    fn persistent_failure(&self) -> bool {
+        self.consecutive_failures >= 2
+    }
+
     fn sample(
         &mut self,
         frame: &mut CpuSensors,
@@ -166,6 +207,7 @@ impl State {
             Err(SampleError::Setup) => return,
             Err(SampleError::Read) => {
                 self.failed_at = Some(Instant::now());
+                self.consecutive_failures = self.consecutive_failures.saturating_add(1);
                 return;
             }
         };
@@ -176,6 +218,7 @@ impl State {
         label.push_str(name);
         readings.publish(frame, &mut self.seen, offset);
         self.failed_at = None;
+        self.consecutive_failures = 0;
     }
 }
 
@@ -184,14 +227,25 @@ pub(super) struct Board {
     chips: [Option<Chip>; 2],
     states: [State; 2],
     attempted: bool,
-    /// The ID of a chip that answered and is not supported.
-    unknown: Option<u16>,
-    failure: Option<argus_core::hardware::BoardProbeFailure>,
+    probe: ProbeStatus,
 }
 impl Board {
+    fn status(&self) -> ProbeStatus {
+        if self.probe.id.is_some() {
+            return self.probe;
+        }
+        for (chip, state) in self.chips.iter().zip(&self.states) {
+            if let Some(chip) = chip
+                && state.persistent_failure()
+            {
+                return chip.monitor.failure(Failure::Read);
+            }
+        }
+        ProbeStatus::default()
+    }
+
     pub fn sample(&mut self, frame: &mut CpuSensors) {
-        frame.unknown_board_chip = self.unknown;
-        frame.board_probe_failure = self.failure;
+        self.status().publish(frame);
         // Detection is recorded on disk (`guard`) before the bus is waited
         // for; without the record it is not tried in this process.
         if !self.attempted && !crate::sensors::guard::admit(Probe::SuperIo) {
@@ -207,32 +261,25 @@ impl Board {
                 return;
             }
             self.attempted = true;
-            if let Some(first) = detect(&mut self.unknown, &mut self.failure) {
+            if let Some(first) = detect(&mut self.probe) {
                 let companion = detect_companion(&first);
                 self.chips[0] = Some(first);
                 match companion {
                     Ok(second) => {
                         self.chips[1] = second;
-                        self.unknown =
-                            self.chips
-                                .iter()
-                                .flatten()
-                                .find_map(|chip| match &chip.monitor {
-                                    Monitor::Nct668x(profile) => profile.missing_fans(),
-                                    _ => None,
-                                });
-                        self.failure = self
-                            .unknown
-                            .map(|_| argus_core::hardware::BoardProbeFailure::NoInputs);
+                        self.probe = self
+                            .chips
+                            .iter()
+                            .flatten()
+                            .find_map(|chip| match &chip.monitor {
+                                Monitor::Nct668x(profile) => profile.missing_fans(),
+                                _ => None,
+                            })
+                            .unwrap_or_default();
                     }
-                    Err((id, reason)) => {
-                        self.unknown = Some(id);
-                        self.failure = Some(reason);
-                    }
+                    Err(problem) => self.probe = problem,
                 }
             }
-            frame.unknown_board_chip = self.unknown;
-            frame.board_probe_failure = self.failure;
         }
         // Preserve the existing 0..15 IDs, including for a single controller
         // found on port 0x4e. A companion always has its own block of IDs.
@@ -241,6 +288,7 @@ impl Board {
                 self.states[slot].sample(frame, slot as u8 * u16::BITS as u8, || chip.read());
             }
         }
+        self.status().publish(frame);
     }
 }
 
@@ -295,6 +343,30 @@ mod tests {
         fn page(&self, _: u8) -> bool {
             panic!("banked chip used the EC page port")
         }
+    }
+
+    #[test]
+    fn persistent_failures_are_reported_until_the_next_valid_read() {
+        let mut state = State::default();
+        let mut frame = CpuSensors::default();
+        let monitor = Monitor::Nct67xx(nct67xx::profile(0xd806).unwrap());
+        state.sample(&mut frame, 0, || Err(SampleError::Setup));
+        state.sample(&mut frame, 0, || Err(SampleError::Read));
+        state.sample(&mut frame, 0, || unreachable!());
+        assert!(!state.persistent_failure());
+        state.failed_at = Instant::now().checked_sub(Duration::from_secs(31));
+        state.sample(&mut frame, 0, || Err(SampleError::Read));
+        assert!(state.persistent_failure());
+        monitor.failure(Failure::Read).publish(&mut frame);
+        assert_eq!(frame.unknown_board_chip, Some(0xd806));
+        assert_eq!(frame.board_probe_failure, Some(Failure::Read));
+        assert_eq!(frame.board_ec_customer, None);
+        state.failed_at = Instant::now().checked_sub(Duration::from_secs(31));
+        state.sample(&mut frame, 0, || Ok(("NCT6701D", Readings::default())));
+        assert!(!state.persistent_failure());
+        ProbeStatus::default().publish(&mut frame);
+        assert_eq!(frame.unknown_board_chip, None);
+        assert_eq!(frame.board_probe_failure, None);
     }
 
     #[test]
