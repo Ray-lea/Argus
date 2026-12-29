@@ -251,7 +251,7 @@
       "classic": "Clásico"
     },
     "grouping": {
-      "title": "Agrupación",
+      "title": "Aspecto de los grupos",
       "cards": "Tarjetas",
       "stripes": "Franjas de color",
       "rules": "Divisores"
@@ -298,7 +298,7 @@
     },
     "graph": {
       "title": "Gráfico",
-      "desc": "Lo que los mosaicos muestran junto a sus valores. El cambio afecta a todos los dispositivos; elija otro para uno solo en Contenido.",
+      "desc": "Lo que los mosaicos muestran junto a sus valores. El cambio afecta a todos los grupos; haga clic en un mosaico de la vista previa para elegir otro solo para él.",
       "curve": "Curva",
       "bar": "Barra",
       "none": "Ninguno"
@@ -309,6 +309,12 @@
     "card": {
       "title": "Tarjeta de lecturas al pasar el puntero",
       "desc": "Mientras el puntero está sobre un grupo de lecturas, muestra al lado un resumen del dispositivo y las aplicaciones más activas. No aparece con «Dejar pasar los clics» activado."
+    },
+    "arrange": {
+      "title": "Disposición",
+      "lead": "Una destacada",
+      "side": "En paralelo",
+      "lines": "Una por línea"
     }
   },
   "taskbar": {
@@ -346,7 +352,6 @@
       "two": "Dos filas",
       "one": "Una fila"
     },
-    "compactLayout": "Diseño compacto",
     "color": {
       "title": "Color de los valores",
       "desc": "Color de los valores en estado normal; cambia según los umbrales al superarlos.",
@@ -558,12 +563,6 @@
     },
     "at": "{monitor} › {tab}",
     "openAt": "Abrir en el editor",
-    "tab": {
-      "content": "Contenido",
-      "look": "Apariencia",
-      "window": "Ventana",
-      "place": "Posición"
-    },
     "show": "Mostrar",
     "nothing": "Sin lecturas mostradas",
     "remove": "Quitar",
@@ -573,6 +572,7 @@
     "device": {
       "readings": "Lecturas",
       "names": "Nombres",
+      "hidden": "No se muestra",
       "graph": "Gráfico",
       "device": "Dispositivo",
       "single": "Estándar",
@@ -581,8 +581,7 @@
     "look": {
       "size": "Tamaño",
       "colors": "Color y opacidad",
-      "text": "Texto",
-      "layout": "Diseño"
+      "text": "Texto"
     },
     "place": {
       "end": "Lado",
@@ -596,11 +595,132 @@
       "night": "Fondo oscuro",
       "day": "Fondo claro",
       "white": "Fondo blanco",
-      "taskbar": "Barra de tareas · {display}"
+      "taskbar": "Barra de tareas · {display}",
+      "click": "Clic para cambiar, arrastre para mover",
+      "gap": "Entre grupos: {width} px"
     },
     "title": {
       "desktop": "Editar monitor de escritorio",
       "taskbar": "Editar monitor en la barra de tareas"
+    },
+    "sheet": {
+      "home": "Ajustes comunes",
+      "shape": "Forma",
+      "text": "Texto y color",
+      "order": "Orden y grupos",
+      "window": "Ventana",
+      "place": "Posición"
+    },
+    "more": {
+      "title": "Más ajustes",
+      "usual": "Predeterminado"
+    },
+    "set": {
+      "title": "Conjuntos",
+      "daily": "Diario",
+      "gaming": "Juegos",
+      "temperatures": "Temperaturas",
+      "network": "Red",
+      "everything": "Todo"
+    },
+    "said": {
+      "removed": "Se quitó «{name}»",
+      "set": "Ahora se muestra «{name}»",
+      "parted": "Separado",
+      "joined": "Unido al grupo anterior",
+      "grouped": "Reagrupado"
+    },
+    "card": {
+      "earlier": "Mover antes",
+      "later": "Mover después",
+      "name": "Nombre",
+      "group": "En el grupo: {name}",
+      "more": "Más",
+      "less": "Menos",
+      "alone": "A un grupo propio",
+      "split": "Separar",
+      "join": "Unir al grupo anterior"
+    },
+    "undo": "Deshacer",
+    "redo": "Rehacer",
+    "hints": {
+      "title": "Consejos",
+      "step": "{at} / {count}",
+      "skip": "Omitir",
+      "next": "Siguiente",
+      "done": "Entendido",
+      "reading": {
+        "title": "Haga clic en una lectura",
+        "text": "Al lado se abre una tarjeta para cambiar el nombre, moverla o quitarla."
+      },
+      "gap": {
+        "title": "Arrastre un hueco para cambiar el espacio",
+        "text": "Mantenga pulsado entre dos grupos y arrastre: cambia el espacio entre todos."
+      },
+      "more": {
+        "title": "Lo demás está aquí",
+        "text": "Cada entrada indica el ajuste actual. Haga clic para cambiarlo."
+      },
+      "group": {
+        "title": "Arrastre para reorganizar y agrupar",
+        "text": "Arrastre el tirador o una parte vacía para mover todo el grupo. Arrastre una lectura a otro grupo o fuera, a uno propio."
+      }
+    },
+    "drag": {
+      "move": "Mover aquí",
+      "alone": "Grupo propio",
+      "into": "Añadir a «{name}»",
+      "off": "Suelte para quitar",
+      "where": "Arrastre junto a una lectura o entre grupos"
+    },
+    "group": {
+      "count": "Lecturas: {count}",
+      "add": "Agregar una lectura",
+      "note": "Las lecturas de un mismo cuadro van juntas. Arrastre para reorganizar.",
+      "unshown": "No se muestran: haga clic para agregar o arrastre hacia arriba",
+      "new": "Arrastre aquí para un grupo propio",
+      "summary": "Grupos: {groups}, lecturas: {count}",
+      "by": {
+        "device": "Por dispositivo",
+        "use": "Por uso"
+      }
     }
+  },
+  "spacing": {
+    "title": "Espaciado",
+    "overall": "General",
+    "desc": "Al elegir una opción también se restablecen los espacios ajustados por separado.",
+    "compact": "Compacto",
+    "standard": "Estándar",
+    "loose": "Amplio",
+    "each": "Espacios individuales",
+    "adjusted": "Ajustados: {count}",
+    "edge": "Bordes",
+    "ends": "Ambos extremos",
+    "groups": "Entre grupos",
+    "inside": "Dentro de tarjetas",
+    "within": "Entre lecturas",
+    "name": "Nombre y valor",
+    "unit": "Valor y unidad",
+    "rows": "Entre filas",
+    "align": {
+      "title": "Alineación",
+      "auto": "Auto",
+      "left": "Izquierda",
+      "center": "Centro",
+      "right": "Derecha"
+    },
+    "separator": {
+      "title": "Separador",
+      "none": "Ninguno",
+      "line": "Línea",
+      "dot": "Punto"
+    }
+  },
+  "group": {
+    "rates": "Velocidades",
+    "load": "Carga",
+    "two": "{one} y {two}",
+    "other": "Otros"
   }
 }

@@ -4,6 +4,13 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
+mod groups;
+mod spacing;
+pub use groups::{
+    MonitorGroup, free_id, in_order, numbered, regrouped, shown_readings, tidy, whole_readings,
+};
+pub use spacing::{Align, Density, Gap, Gaps, Separator};
+
 /// A reading the desktop and taskbar monitors can show.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -249,45 +256,132 @@ impl Thresholds {
 /// dedicated memory, disk and network rates add up every disk and adapter,
 /// and a disk's active time and temperature are the busiest and the hottest
 /// disk's. Saved as the metric's name, followed by `@` and the device's key
-/// when it has one: `diskTemperature@disk:nvme|Samsung SSD 990 PRO 2TB|2000398934016`.
+/// when it has one: `diskTemperature@disk:nvme|Samsung SSD 990 PRO 2TB|2000398934016`;
+/// one rate of a pair, which only a group arranged by hand holds
+/// (`MonitorGroup`), after `in:` or `out:`.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Reading {
     pub metric: Metric,
     /// The device's key, as the interface makes it from what the device
     /// reports (its model, its name), so that it outlasts restarts.
     pub device: Option<String>,
+    /// The one rate of a pair it is; none for both, and for a metric of one
+    /// value.
+    pub rate: Option<Rate>,
 }
 
-impl From<Metric> for Reading {
-    fn from(metric: Metric) -> Self {
-        Self {
-            metric,
-            device: None,
+/// One rate of a pair.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Rate {
+    /// Received, or read.
+    In,
+    /// Sent, or written.
+    Out,
+}
+
+impl Rate {
+    pub const BOTH: [Self; 2] = [Self::In, Self::Out];
+
+    /// Before the reading, as saved.
+    fn mark(self) -> &'static str {
+        match self {
+            Self::In => "in:",
+            Self::Out => "out:",
         }
     }
 }
 
+impl From<Metric> for Reading {
+    fn from(metric: Metric) -> Self {
+        Self::of(metric, None)
+    }
+}
+
 impl Reading {
-    /// A reading as saved; none for a metric this version does not know. A
-    /// device on a metric that reads none is left out.
+    /// `metric` of `device`, a pair of rates whole.
+    pub fn of(metric: Metric, device: Option<String>) -> Self {
+        Self {
+            metric,
+            device,
+            rate: None,
+        }
+    }
+
+    /// It with both rates of its pair.
+    pub fn whole(&self) -> Self {
+        Self {
+            rate: None,
+            ..self.clone()
+        }
+    }
+
+    /// The two rates of a pair each by itself; any other reading as it is.
+    pub fn halves(&self) -> Vec<Self> {
+        if self.rate.is_some() || !self.metric.paired() {
+            return vec![self.clone()];
+        }
+        Rate::BOTH
+            .map(|rate| Self {
+                rate: Some(rate),
+                ..self.clone()
+            })
+            .into()
+    }
+
+    /// What tells its device apart: the kind, and which one where it names
+    /// one. The motherboard's fans count as one device.
+    pub fn device_key(&self) -> String {
+        let kind = match self.metric {
+            Metric::Cpu | Metric::CpuTemperature | Metric::CpuClock | Metric::CpuPower => "cpu",
+            Metric::Memory | Metric::MemoryUsed | Metric::MemoryTemperature => "memory",
+            Metric::Gpu
+            | Metric::GpuTemperature
+            | Metric::GpuHotspot
+            | Metric::GpuMemoryTemperature
+            | Metric::GpuMemory
+            | Metric::GpuClock
+            | Metric::GpuPower
+            | Metric::GpuFan => "gpu",
+            Metric::Npu => "npu",
+            Metric::Disk | Metric::DiskActive | Metric::DiskTemperature => "disk",
+            Metric::Network => "network",
+            Metric::BoardFan => return "fan".into(),
+            Metric::Battery | Metric::BatteryPower => "battery",
+            Metric::Uptime => "uptime",
+        };
+        match &self.device {
+            Some(device) => format!("{kind}@{device}"),
+            None => kind.into(),
+        }
+    }
+
+    /// A reading as saved; none for a metric this version does not know, or
+    /// for one rate of a metric that has none. A device on a metric that
+    /// reads none is left out.
     pub fn parse(text: &str) -> Option<Self> {
+        let rate = Rate::BOTH
+            .into_iter()
+            .find(|rate| text.starts_with(rate.mark()));
+        let text = rate.map_or(text, |rate| &text[rate.mark().len()..]);
         let (name, device) = match text.split_once('@') {
             Some((name, device)) => (name, Some(device)),
             None => (text, None),
         };
         let metric: Metric = serde_json::from_value(serde_json::Value::String(name.into())).ok()?;
-        Some(Self {
+        (rate.is_none() || metric.paired()).then(|| Self {
             metric,
             device: device
                 .filter(|device| !device.is_empty() && metric.per_device())
                 .map(str::to_owned),
+            rate,
         })
     }
 
     pub fn text(&self) -> String {
+        let mark = self.rate.map_or("", Rate::mark);
         match &self.device {
-            Some(device) => format!("{}@{device}", self.metric.name()),
-            None => self.metric.name(),
+            Some(device) => format!("{mark}{}@{device}", self.metric.name()),
+            None => format!("{mark}{}", self.metric.name()),
         }
     }
 }
@@ -313,6 +407,7 @@ pub fn lenient_metrics<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<Rea
     if let serde_json::Value::Array(names) = serde_json::Value::deserialize(d)? {
         for name in names {
             if let Some(reading) = name.as_str().and_then(Reading::parse)
+                && reading.rate.is_none()
                 && !readings.contains(&reading)
             {
                 readings.push(reading);
@@ -432,6 +527,21 @@ named! {
 }
 
 named! {
+    /// How the desktop monitor's tiles set a group's readings out.
+    DeskArrange {
+        /// The first large where they are of one device, else side by side.
+        #[default]
+        Auto = "auto",
+        /// The first large, the others small.
+        Lead = "lead",
+        /// Alike in columns, each under its name.
+        Side = "side",
+        /// Alike, a line each.
+        Lines = "lines",
+    }
+}
+
+named! {
     /// How much of each device the desktop monitor's matrix shows.
     DeskColumns {
         /// Its first two values.
@@ -480,6 +590,11 @@ pub struct DesktopMonitor {
     /// keeps to it.
     #[serde(deserialize_with = "lenient_order")]
     pub order: Vec<Metric>,
+    /// Its readings as grouped by hand; empty while each device's are a
+    /// group. They then say what it shows (`readings`), and `metrics` names
+    /// the same.
+    #[serde(deserialize_with = "lenient_monitor")]
+    pub groups: Vec<MonitorGroup>,
     pub layout: DeskLayout,
     pub style: DeskStyle,
     pub grouping: DeskGrouping,
@@ -512,11 +627,22 @@ pub struct DesktopMonitor {
     #[serde(deserialize_with = "lenient_tiles_width")]
     pub tiles_width: u16,
     pub columns: DeskColumns,
+    /// How dense the tiles and the matrix are, and the gaps set by hand
+    /// over that.
+    #[serde(deserialize_with = "lenient_monitor")]
+    pub density: Density,
+    #[serde(deserialize_with = "lenient_monitor")]
+    pub gaps: Gaps,
     /// What the tiles show beside their values, and the devices that show
     /// another, by group (`desk_blocks::Block::key`).
     pub graph: DeskGraph,
     #[serde(deserialize_with = "lenient_monitor")]
     pub graphs: BTreeMap<String, DeskGraph>,
+    /// How the tiles set their readings out, and the groups set out another
+    /// way.
+    pub arrange: DeskArrange,
+    #[serde(deserialize_with = "lenient_monitor")]
+    pub arranges: BTreeMap<String, DeskArrange>,
     /// The devices whose tile takes the room of two, by group.
     #[serde(deserialize_with = "lenient_monitor")]
     pub wide: BTreeSet<String>,
@@ -550,6 +676,7 @@ impl Default for DesktopMonitor {
             .map(Reading::from)
             .to_vec(),
             order: Vec::new(),
+            groups: Vec::new(),
             layout: DeskLayout::default(),
             style: DeskStyle::default(),
             grouping: DeskGrouping::default(),
@@ -564,8 +691,12 @@ impl Default for DesktopMonitor {
             zoom: 100,
             tiles_width: DEFAULT_TILES_WIDTH,
             columns: DeskColumns::default(),
+            density: Density::default(),
+            gaps: Gaps::default(),
             graph: DeskGraph::default(),
             graphs: BTreeMap::new(),
+            arrange: DeskArrange::default(),
+            arranges: BTreeMap::new(),
             wide: BTreeSet::new(),
             titles: BTreeMap::new(),
             names: BTreeMap::new(),
@@ -581,6 +712,25 @@ impl DesktopMonitor {
         self.enabled && !self.metrics.is_empty()
     }
 
+    /// What it shows, in turn, a pair of rates whole or in its halves.
+    pub fn readings(&self) -> Vec<Reading> {
+        shown_readings(&self.metrics, &self.groups)
+    }
+
+    /// Groups its readings as `groups` has them, which then say what it
+    /// shows; with none, each device's are a group again.
+    pub fn set_groups(&mut self, groups: Vec<MonitorGroup>) {
+        self.groups = group(&mut self.metrics, groups);
+    }
+
+    /// Shows `metrics` in place of what it showed: groups made by hand stay
+    /// for what is still shown.
+    pub fn set_metrics(&mut self, metrics: Vec<Reading>) {
+        self.metrics = metrics;
+        let groups = regrouped(&self.groups, &self.metrics);
+        self.set_groups(groups);
+    }
+
     /// Whether dragging its left or right edge changes its width: the
     /// tiles take any, the matrix the one of its forms (`DeskColumns`).
     pub fn stretches(&self) -> bool {
@@ -592,6 +742,11 @@ impl DesktopMonitor {
         self.graphs.get(group).copied().unwrap_or(self.graph)
     }
 
+    /// How the tile of `group` sets its readings out.
+    pub fn arrange_of(&self, group: &str) -> DeskArrange {
+        self.arranges.get(group).copied().unwrap_or(self.arrange)
+    }
+
     /// Sizes and names out of range (a hand edit) as the nearest on offer.
     pub fn sanitize(&mut self) {
         self.background = self.background.min(100);
@@ -600,23 +755,43 @@ impl DesktopMonitor {
             .tiles_width
             .clamp(*TILES_WIDTH.start(), *TILES_WIDTH.end());
         // One that says what every device shows anyway says nothing.
-        let graph = self.graph;
+        let (graph, arrange) = (self.graph, self.arrange);
         self.graphs.retain(|_, own| *own != graph);
+        self.arranges.retain(|_, own| *own != arrange);
         self.titles = own_names(&self.titles, |group| Some(group.to_owned()));
         self.names = own_names(&self.names, desk_name_key);
         self.swapped = taskbar_swapped(&self.swapped);
+        let metrics = std::mem::take(&mut self.metrics);
+        self.set_metrics(metrics);
+        // What was set for a group made by hand goes with it, or the next
+        // one made would take it over; a device's stays for its return.
+        let there =
+            |id: &String| numbered(id).is_none() || self.groups.iter().any(|group| group.id == *id);
+        self.graphs.retain(|id, _| there(id));
+        self.arranges.retain(|id, _| there(id));
+        self.wide.retain(there);
+        self.titles.retain(|id, _| there(id));
     }
 }
 
+/// `groups` tidied, with `metrics` naming what they show.
+fn group(metrics: &mut Vec<Reading>, groups: Vec<MonitorGroup>) -> Vec<MonitorGroup> {
+    let groups = tidy(groups);
+    if !groups.is_empty() {
+        *metrics = whole_readings(shown_readings(&[], &groups));
+    }
+    groups
+}
+
 /// Own names as kept: each under the key `key` makes of its own, cut as
-/// `taskbar_name` cuts it; one without a key, or with nothing left, goes.
+/// `taskbar_name` cuts it; one without a key goes.
 fn own_names(
     names: &BTreeMap<String, String>,
     key: impl Fn(&str) -> Option<String>,
 ) -> BTreeMap<String, String> {
     names
         .iter()
-        .filter_map(|(of, name)| Some((key(of)?, taskbar_name(name)?)))
+        .filter_map(|(of, name)| Some((key(of)?, taskbar_name(name))))
         .collect()
 }
 
@@ -624,12 +799,14 @@ fn own_names(
 const SECOND: char = '+';
 
 /// What `DesktopMonitor::names` holds the own name of `reading`'s value
-/// `at` under: the reading as saved, after a `+` for a pair's second rate.
+/// `at` under: the reading as saved, after a `+` for a pair's second rate,
+/// whether it stands with the first or by itself.
 pub fn desk_name_of(reading: &Reading, at: usize) -> String {
-    if at == 0 {
-        reading.text()
+    let whole = reading.whole().text();
+    if at == 0 && reading.rate != Some(Rate::Out) {
+        whole
     } else {
-        format!("{SECOND}{}", reading.text())
+        format!("{SECOND}{whole}")
     }
 }
 
@@ -971,6 +1148,9 @@ pub struct TaskbarMonitor {
     /// How its readings were arranged, as the desktop monitor's `order`.
     #[serde(deserialize_with = "lenient_order")]
     pub order: Vec<Metric>,
+    /// Its readings as grouped by hand, as the desktop monitor's `groups`.
+    #[serde(deserialize_with = "lenient_monitor")]
+    pub groups: Vec<MonitorGroup>,
     /// Where it was chosen to sit; none until a place is chosen, which
     /// leaves it to the taskbar it sits on (`TaskbarPlace::usual`).
     #[serde(deserialize_with = "lenient_place")]
@@ -998,6 +1178,18 @@ pub struct TaskbarMonitor {
     /// Tighter spacing, independent of type size and value format.
     #[serde(deserialize_with = "lenient_monitor")]
     pub compact_layout: bool,
+    /// Wider spacing, where it is not compact (`TaskbarMonitor::density`).
+    #[serde(deserialize_with = "lenient_monitor")]
+    pub loose_layout: bool,
+    /// The gaps set by hand over those of its density.
+    #[serde(deserialize_with = "lenient_monitor")]
+    pub gaps: Gaps,
+    /// Which side a column's text keeps to.
+    #[serde(deserialize_with = "lenient_monitor")]
+    pub align: Align,
+    /// What stands between two devices.
+    #[serde(deserialize_with = "lenient_monitor")]
+    pub separator: Separator,
     /// How taskbar labels are colored (`monochrome`, `colored`, `custom`).
     #[serde(deserialize_with = "lenient_monitor")]
     pub label_color_mode: ColorMode,
@@ -1027,9 +1219,10 @@ pub struct TaskbarMonitor {
     pub format: ValueFormat,
     /// Readings' own names on the taskbar, by reading as saved in
     /// `metrics`: one stands for the reading's device name and its
-    /// parameter's, which follow the language. A name stays while its
-    /// reading is not shown, for when it shows again. A map that does not
-    /// read (a hand edit) is empty, keeping the other settings.
+    /// parameter's, which follow the language, and an empty one hides them.
+    /// A name stays while its reading is not shown, for when it shows
+    /// again. A map that does not read (a hand edit) is empty, keeping the
+    /// other settings.
     #[serde(deserialize_with = "lenient_monitor")]
     pub names: BTreeMap<String, String>,
     /// Pairs of rates shown the other way up on the taskbar, sent above
@@ -1040,13 +1233,50 @@ pub struct TaskbarMonitor {
     pub swapped: BTreeSet<String>,
 }
 
+impl TaskbarMonitor {
+    /// What it shows, as `DesktopMonitor::readings`.
+    pub fn readings(&self) -> Vec<Reading> {
+        shown_readings(&self.metrics, &self.groups)
+    }
+
+    /// As `DesktopMonitor::set_groups`.
+    pub fn set_groups(&mut self, groups: Vec<MonitorGroup>) {
+        self.groups = group(&mut self.metrics, groups);
+    }
+
+    /// As `DesktopMonitor::set_metrics`.
+    pub fn set_metrics(&mut self, metrics: Vec<Reading>) {
+        self.metrics = metrics;
+        let groups = regrouped(&self.groups, &self.metrics);
+        self.set_groups(groups);
+    }
+
+    /// How dense it is: compact as versions before the loose spacing save
+    /// it, which reads the same in either.
+    pub fn density(&self) -> Density {
+        if self.compact_layout {
+            Density::Compact
+        } else if self.loose_layout {
+            Density::Loose
+        } else {
+            Density::Standard
+        }
+    }
+
+    pub fn set_density(&mut self, density: Density) {
+        self.compact_layout = density == Density::Compact;
+        self.loose_layout = density == Density::Loose;
+    }
+}
+
 /// The most characters a reading's own name on the taskbar takes.
 pub const MAX_TASKBAR_NAME: usize = 12;
 
 /// A reading's own name on the taskbar as typed: control characters as
-/// spaces, without spaces around it, cut to `MAX_TASKBAR_NAME` characters;
-/// none when nothing is left, for the reading's usual name.
-pub fn taskbar_name(typed: &str) -> Option<String> {
+/// spaces, without spaces around it, cut to `MAX_TASKBAR_NAME` characters.
+/// Empty when nothing is left: the reading then shows no name, where one
+/// without a name of its own shows its usual one.
+pub fn taskbar_name(typed: &str) -> String {
     let plain = typed
         .chars()
         .map(|c| if c.is_control() { ' ' } else { c })
@@ -1056,8 +1286,7 @@ pub fn taskbar_name(typed: &str) -> Option<String> {
         .chars()
         .take(MAX_TASKBAR_NAME)
         .collect::<String>();
-    let name = name.trim_end();
-    (!name.is_empty()).then(|| name.to_owned())
+    name.trim_end().to_owned()
 }
 
 /// Font family names longer than this are no family's: DirectWrite has no
@@ -1077,11 +1306,11 @@ pub fn font_family(typed: &str) -> Option<String> {
 
 /// Readings' own names as kept: each by its reading as saved
 /// (`Reading::text`), cut as `taskbar_name` cuts it; a name for no reading
-/// this version knows, or with nothing left, goes.
+/// this version knows goes.
 pub fn taskbar_names(names: &BTreeMap<String, String>) -> BTreeMap<String, String> {
     names
         .iter()
-        .filter_map(|(key, name)| Some((Reading::parse(key)?.text(), taskbar_name(name)?)))
+        .filter_map(|(key, name)| Some((Reading::parse(key)?.text(), taskbar_name(name))))
         .collect()
 }
 
@@ -1093,7 +1322,7 @@ pub fn taskbar_swapped(swapped: &BTreeSet<String>) -> BTreeSet<String> {
         .iter()
         .filter_map(|key| Reading::parse(key))
         .filter(|reading| reading.metric.paired())
-        .map(|reading| reading.text())
+        .map(|reading| reading.whole().text())
         .collect()
 }
 
@@ -1105,6 +1334,7 @@ impl Default for TaskbarMonitor {
                 .map(Reading::from)
                 .to_vec(),
             order: Vec::new(),
+            groups: Vec::new(),
             place: None,
             offsets: TaskbarOffsets::default(),
             style: TaskbarStyle::default(),
@@ -1113,6 +1343,10 @@ impl Default for TaskbarMonitor {
             font_weight: 0,
             rows: 2,
             compact_layout: false,
+            loose_layout: false,
+            gaps: Gaps::default(),
+            align: Align::default(),
+            separator: Separator::default(),
             label_color_mode: ColorMode::Colored,
             label_color: DEFAULT_LABEL_COLOR.to_owned(),
             value_color_mode: ColorMode::Monochrome,
@@ -1189,8 +1423,13 @@ mod tests {
         assert_eq!(edited.graph_of("memory"), DeskGraph::Bar);
         // What every device shows is not kept for one of them.
         assert!(!edited.graphs.contains_key("memory"));
-        assert_eq!(edited.titles.len(), 1);
-        assert_eq!(edited.titles["cpu"], "处理器");
+        // An empty title hides the device's.
+        assert_eq!(
+            edited.titles,
+            [("cpu", "处理器"), ("memory", "")]
+                .map(|(key, name)| (key.to_owned(), name.to_owned()))
+                .into()
+        );
         // A pair's two rates each have one; a single value has no second.
         assert_eq!(
             edited.names.keys().collect::<Vec<_>>(),
@@ -1272,15 +1511,15 @@ mod tests {
 
     #[test]
     fn names_are_cut_as_kept_and_a_map_that_does_not_read_is_empty() {
-        assert_eq!(taskbar_name("  CPU 温度 "), Some("CPU 温度".into()));
-        assert_eq!(taskbar_name("a\tb\n"), Some("a b".into()));
-        assert_eq!(taskbar_name(" \u{7} "), None);
+        assert_eq!(taskbar_name("  CPU 温度 "), "CPU 温度");
+        assert_eq!(taskbar_name("a\tb\n"), "a b");
+        assert_eq!(taskbar_name(" \u{7} "), "");
         // Cut to twelve characters, not bytes, without a space at the end.
         assert_eq!(
             taskbar_name("显卡温度显卡温度显卡温度显卡"),
-            Some("显卡温度显卡温度显卡温度".into())
+            "显卡温度显卡温度显卡温度"
         );
-        assert_eq!(taskbar_name("Graphics     d"), Some("Graphics".into()));
+        assert_eq!(taskbar_name("Graphics     d"), "Graphics");
         let names = BTreeMap::from([
             ("cpuTemperature".to_owned(), " CPU 温度 ".to_owned()),
             ("gpu@pci:10de".to_owned(), "dGPU".to_owned()),
@@ -1295,6 +1534,8 @@ mod tests {
                 ("cpu".to_owned(), "CPU".to_owned()),
                 ("cpuTemperature".to_owned(), "CPU 温度".to_owned()),
                 ("gpu@pci:10de".to_owned(), "dGPU".to_owned()),
+                // An empty one hides the name.
+                ("memory".to_owned(), String::new()),
             ])
         );
         let read = |names: serde_json::Value| -> TaskbarMonitor {

@@ -329,11 +329,16 @@ fn fuzz_view_layout() {
             1 => {
                 let wide = s.list(40, Source::bool);
                 let width = s.f32();
-                let (columns, rows) = crate::desk_blocks::tile_rows(width, &wide);
+                let mut look = argus_core::monitors::DesktopMonitor::default();
+                for gap in argus_core::monitors::Gap::ALL {
+                    look.gaps.set(gap, s.bool().then(|| s.below(256) as u8));
+                }
+                let spaces = &crate::desk_spacing::Spaces::of(&look);
+                let (columns, rows) = crate::desk_blocks::tile_rows(width, spaces, &wide);
                 for row in &rows {
                     assert_eq!(row.iter().map(|(_, span)| span).sum::<usize>(), columns);
                 }
-                black_box(crate::desk_blocks::dragged_width(width));
+                black_box(crate::desk_blocks::dragged_width(width, spaces));
                 let widths = [DeskColumns::Full, DeskColumns::Brief, DeskColumns::Double];
                 let widths = widths.map(|form| (form, s.f32()));
                 crate::desk_blocks::dragged_columns(width, widths, widths[s.below(3)].0);
@@ -613,9 +618,11 @@ fn fuzz_view_monitors() {
                 .flatten()
                 .filter_map(|m| Reading::parse(m.as_str()?))
                 .collect();
-            for metrics in [&taskbar.metrics, &desktop.metrics, &typed] {
-                let readings =
-                    projection::arrange(Some(&snapshot), &taskbar.order, metrics.clone());
+            let arranged = [&taskbar.metrics, &desktop.metrics, &typed].map(|metrics| {
+                projection::arrange(Some(&snapshot), &taskbar.order, metrics.clone())
+            });
+            let by_hand = [taskbar.readings(), desktop.readings()];
+            for readings in arranged.into_iter().chain(by_hand) {
                 let mut gauges = projection::gauges(
                     Some(&snapshot),
                     &readings,
@@ -630,13 +637,9 @@ fn fuzz_view_monitors() {
                     Some(snapshot.seq),
                 );
                 projection::settle(&mut Default::default(), &mut gauges, Instant::now());
-                black_box(projection::usual_names(
-                    &gauges,
-                    taskbar.style,
-                    taskbar.rows,
-                ));
-                let groups = projection::taskbar_groups(&gauges, Some(&timeline));
-                let groups = projection::with_names(groups, &gauges, &taskbar.names);
+                projection::caption(&mut gauges, &desktop.groups);
+                black_box(projection::usual_names(&gauges, &taskbar));
+                let groups = projection::taskbar_shown(&gauges, Some(&timeline), &taskbar);
                 let look = Look::from(&taskbar);
                 let laid = lay_out_within(&groups, height, scale, look, &Plain, None, room);
                 assert!(laid.width >= 0 && laid.width < 1 << 20, "{}", laid.width);
@@ -646,7 +649,7 @@ fn fuzz_view_monitors() {
                     Some(&timeline),
                     &desktop,
                 ));
-                projection::groups(&gauges);
+                projection::grouped(&gauges, &desktop.groups);
             }
             for key in ["cpu", "gpu", "disk", "network"] {
                 for percent in [false, true] {

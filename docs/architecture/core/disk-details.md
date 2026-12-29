@@ -21,7 +21,7 @@
 | `usb_bridge.rs` | USB 桥接的型号表、Realtek／JMicron／ASMedia 专用命令的构造与应答校验，以及每次连接的读取结果记录，见 [USB 桥接](#usb-桥接) |
 | `ata.rs` | 解析 ATA IDENTIFY 与 SMART 扇区，厂商的原始字节按原样保留 |
 | `scsi.rs` | 解析有长度限制的 SCSI INQUIRY 与 LOG SENSE 应答 |
-| `ata_health.rs`、`ata_health/hdd.rs` | 按型号解释现有的 SMART 属性，机械硬盘单独处理，见 [ATA 健康数据](#ata-健康数据) |
+| `ata_health.rs`、`ata_health/` | 共用解码器汇总 SMART 属性，`ssd.rs` 选择固态硬盘布局，`hdd.rs` 处理机械硬盘，见 [ATA 健康数据](#ata-健康数据) |
 
 ## 调用流程
 
@@ -146,25 +146,48 @@ USB 硬盘盒中的 NVMe 硬盘经 USB→PCIe 桥接芯片连接。Windows 的 U
 
 ### 适配范围与换算原则
 
-`ata_health.rs` 及 `ata_health/` 下的 `hdd.rs`、`oem.rs` 按厂商大类与已确认的属性布局解析读数，未识别型号保留原始属性、不猜测单位：
+`ata_health/ssd.rs` 统一型号中的空格和大小写，再按顺序匹配厂商或主控。`Profile` 集中指定属性编号、寿命算法和主机读写单位。`ata_health.rs` 按顺序取每项读数的首个可用属性，并将该属性的编号交给界面。单位未知时保留原始计数。
 
 - **固态硬盘大类**：覆盖 Samsung、Crucial/Micron、Intel/Solidigm、Kingston、WD/SanDisk、SMI 主控、Plextor、东芝/铠侠、Seagate 与 SK hynix（仅解析寿命）。采用 SMI 映射（ADATA、HP 与部分 Crucial）须同时报告 160、161 与 169 号属性，防止同名换主控误判。
-- **共用主控的品牌**：`oem.rs` 覆盖联芸（Maxio）与群联（Phison）主控的多品牌型号，规则见[共用主控的品牌](#共用主控的品牌)。
-- **主机读写单位与寿命**：主机读写按厂商/主控大类分别以 512 字节、32 MiB 或 GiB 换算；寿命按已确认属性的归一化值或原始字节解析，零寿命保留为 0%，缺失或无效保持 `null`。具体型号与固件例外映射见 `crates/argus-core/src/hardware/disk_details/ata_health.rs`。
+- **共用主控的品牌**：`ssd/oem.rs` 识别联芸（Maxio）和群联（Phison），`ssd/smi.rs` 识别慧荣（SMI）。匹配条件见[共用主控的品牌](#共用主控的品牌)。
+- **主机读写单位与寿命**：按厂商或主控以 512 字节、32 MiB 或 GiB 换算读写。寿命取归一化值或指定的原始字节，零寿命保留为 0%，缺失或无效保持 `null`。各型号的规则见 [SSD 适配目录](../../../crates/argus-core/src/hardware/disk_details/ata_health/ssd)。
 - **机械硬盘大类**：覆盖 Seagate ST、WD/HGST/Ultrastar、东芝及部分旧式 Samsung/Maxtor/Fujitsu/Hitachi ATA 系列，显示运行与扇区计数。存在重映射、待映射或离线不可校正扇区时显示“注意”；特定旧型号的时间、温度与扇区换算见 `ata_health/hdd.rs`。
 
 ### 共用主控的品牌
 
-致态、梵想、SPCC、PNY 等品牌的部分型号使用相同的主控，同一型号名也可能先后使用不同主控。`oem.rs` 要求型号与主控特有的属性编号同时相符，名称过于笼统的型号另须固件版本相符，如“SPCC Solid State Disk”。含有 SMI 主控的 160 或 161 号属性时不采用。
+致态、梵想、SPCC、PNY 等品牌的部分型号使用相同的主控，同一型号名也可能先后使用不同主控。`ssd/oem.rs` 要求型号与主控特有的属性编号同时相符，名称过于笼统的型号另须固件版本相符，如“SPCC Solid State Disk”。含有 SMI 主控的 160 或 161 号属性时跳过联芸和群联规则。
 
 | 主控 | 剩余寿命 | 主机读写的单位 |
 | --- | --- | --- |
-| 联芸，致态 SC001 | 231 号的归一化值 | 512 字节 |
+| 联芸，提供 167 号属性的致态 SC001 | 231 号的归一化值 | 512 字节 |
 | 联芸 MAS0902、MAS1102 的多数型号 | 231 号的归一化值 | GiB |
 | 联芸，Lexar NS100 | 不提供 | 32 MiB |
 | 群联 S10、S11 | 231 号的原始值 | GiB |
+| 慧荣，指定型号和固件的贴牌硬盘 | 169 号的原始值，范围为 0–100 | 32 MiB |
 
-smartmontools 与 CrystalDiskInfo 的单位不一致时，累计读写保持未知，例如固件以 `S9` 开头的群联型号。SMI 主控的其他贴牌型号在两份资料中的单位与寿命含义不一致，暂不解析。
+smartmontools 与 CrystalDiskInfo 的单位不一致时，累计读写保持未知，例如固件以 `S9` 开头的群联型号。慧荣贴牌硬盘另须满足下表的型号与固件组合，且同时提供 160、161、163–169、241、242 和 245 号属性。
+
+### 型号与固件特例
+
+表中主机写入和读取分别对应 241 和 242 号属性。245 号属性的含义由主控决定。慧荣主控用它记录 NAND 写入量，闪迪 CloudSpeed 用它记录剩余寿命。
+
+| 型号 | 匹配条件 | 寿命与读写依据 |
+| --- | --- | --- |
+| 三星 PM851a mSATA 1 TB | 177、241、242 号属性 | [报告 979](https://github.com/Ray-lea/Argus/issues/979) 的 177 号归一化值和 512 字节计数 |
+| SanDisk SSD PLUS 240 GB | 固件 `UF4304RL` 与 Marvell 属性组合 | [报告 1010](https://github.com/Ray-lea/Argus/issues/1010) 的 230 号原始值第 2 字节为已用百分比，计数单位为 GiB |
+| SanDisk Ultra Plus SDSSDHP128G | 固件 `X2306RL` 与 Marvell 属性组合 | [报告 1093](https://github.com/Ray-lea/Argus/issues/1093) 的 230 号原始值第 2 字节为已用百分比，通电小时数取 9 号的低 24 位，主机读写以 GiB 计 |
+| SanDisk CloudSpeed Gen II SDLF1CRR-019T-1HA1 | 固件 `ZR08RPA1` 与 CloudSpeed 属性组合 | [报告 1064](https://github.com/Ray-lea/Argus/issues/1064) 的 245 号归一化值，读写单位为十进制 GB |
+| HPE MK0800GCTZB | 固件 `5DV1HPG4` 与八个特征属性 | [报告 1099](https://github.com/Ray-lea/Argus/issues/1099) 的 173 号归一化值与 HWiNFO 剩余寿命一致，原始值为 0。该组属性缺少主机读写计数 |
+| Phison SSO512GTLC9-SBC-4 | 固件 `SBFM61.3` 与群联属性组合 | [报告 1100](https://github.com/Ray-lea/Argus/issues/1100) 的 231 号原始值与 241 号主机写入量（GiB）均与 CrystalDiskInfo 相符 |
+| 致态 SC001 XT 2 TB | 固件 `ZTA02001`、缺少 167 号属性且有 206–208 号擦除计数等 | [报告 1063](https://github.com/Ray-lea/Argus/issues/1063) 的 231 号归一化值，累计读写保留原始值 |
+| SSD 1TB | 固件 `HPS2227P` 与慧荣属性组合 | [报告 974](https://github.com/Ray-lea/Argus/issues/974) 的寿命、主机读写与 HWiNFO 对照 |
+| ROMSIA A400128G | 固件 `T0910A0` 与慧荣属性组合 | [报告 1007](https://github.com/Ray-lea/Argus/issues/1007) 的慧荣属性布局 |
+| SATA SSD | 固件 `U0409A0` 与慧荣属性组合 | [报告 1020](https://github.com/Ray-lea/Argus/issues/1020) 的慧荣属性布局 |
+| tigo SSD 120GB | 固件 `R0724A0` 与慧荣属性组合 | [报告 1094](https://github.com/Ray-lea/Argus/issues/1094) 的 169 号原始值为剩余寿命，主机读写以 32 MiB 计 |
+
+慧荣贴牌硬盘沿用 CrystalDiskInfo 的[主控识别](https://github.com/hiyohiyo/CrystalDiskInfo/blob/99f885efb57bd98ccce8c2c24188f93c81383cec/AtaSmart.cpp#L5933)、[寿命取值](https://github.com/hiyohiyo/CrystalDiskInfo/blob/99f885efb57bd98ccce8c2c24188f93c81383cec/AtaSmart.cpp#L4879)和[写入换算](https://github.com/hiyohiyo/CrystalDiskInfo/blob/99f885efb57bd98ccce8c2c24188f93c81383cec/AtaSmart.cpp#L4598)。SanDisk 的计数单位见 [smartmontools 的 Marvell 条目](https://github.com/smartmontools/smartmontools/blob/6771be608a569b939ac1be09d794b16a1f8889e0/drivedb/drivedb.h#L2383)。
+
+CloudSpeed 的 [SMART 属性定义](https://github.com/smartmontools/smartmontools/blob/6771be608a569b939ac1be09d794b16a1f8889e0/drivedb/drivedb.h#L2477-L2505)将 13 号用于不可校正错误，191 和 192 号分别记录正常和异常关机。通电时间取 9 号原始值的低 24 位。按同型号硬盘的 [SMART 计数](https://github.com/linuxhw/EnterpriseDrive/blob/66faf203c101ca6b6bb96b5eb84610374b37e7ad/SSD/SanDisk/SDLF1/SDLF1CRR-019T-1HA1/21ACBC18CB6B#L77-L80)与 [ATA 设备统计](https://github.com/linuxhw/EnterpriseDrive/blob/66faf203c101ca6b6bb96b5eb84610374b37e7ad/SSD/SanDisk/SDLF1/SDLF1CRR-019T-1HA1/21ACBC18CB6B#L233-L238)核对，主机读写总量以 64 GB 为步长递增，原始值乘 10 亿即为字节数。
 
 ### 映射依据
 

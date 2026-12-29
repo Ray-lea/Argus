@@ -1,5 +1,5 @@
-//! The desktop monitor's matrix: a line a device, its name and its first
-//! value in aligned columns, its other readings right after; no
+//! The desktop monitor's matrix: a line a device, its name and its values
+//! in columns, those of single values apart from those of pairs; no
 //! curves and no bars. It is as wide as its readings at their widest: with
 //! the first two of each device, with all of them, or with all in two
 //! columns; in a strip each device takes two lines. A device's mark turns
@@ -11,14 +11,10 @@ use super::blocks::{
 use super::*;
 use crate::settings::DeskColumns;
 use argus_view_logic::desk_blocks::{Block, Cell as Value};
+use argus_view_logic::desk_spacing::Spaces;
 
-/// A line's height, and around the lines.
+/// A line's height with the usual gap between lines.
 const LINE: f32 = 22.;
-const SIDE: f32 = 9.;
-const EDGE: f32 = 6.;
-/// Between columns, and between the two halves of the double form.
-const GAP: f32 = 6.;
-const HALVES: f32 = 14.;
 /// A device's mark, and what lies between it and its name.
 const MARK: f32 = 8.;
 /// The names' column: as wide as the longest, within these. A name of one's
@@ -42,25 +38,44 @@ const STRIP: Face = Face {
     display: false,
 };
 
-/// The columns of some of the devices: how wide the names and the first
-/// values are, and what the lines take in all.
+/// The columns of some of the devices: how wide the names, the first values
+/// and each of those after them are, and what the lines take in all. A pair
+/// has columns apart from the single values', which would else all take a
+/// rate's width.
 struct Columns {
     names: f32,
     single: f32,
     pair: f32,
+    after_single: Vec<f32>,
+    after_pair: Vec<f32>,
     width: f32,
+}
+
+/// The time since the start alone in its line: it is far wider than any
+/// other first value, and nothing follows it.
+fn lone_uptime(block: &Block) -> bool {
+    block.metric == Metric::Uptime && block.rest.is_empty()
 }
 
 impl Columns {
     // Align the two directions across devices without making short
-    // percentages take a rate's width. Uptime has no following reading.
+    // percentages take a rate's width.
     fn leading(&self, block: &Block) -> f32 {
         if block.main.len() > 1 {
             self.pair
-        } else if block.metric == Metric::Uptime {
+        } else if lone_uptime(block) {
             0.
         } else {
             self.single
+        }
+    }
+
+    /// How wide the columns after the first are for `block`.
+    fn after(&self, block: &Block) -> &[f32] {
+        if block.main.len() > 1 {
+            &self.after_pair
+        } else {
+            &self.after_single
         }
     }
 }
@@ -119,7 +134,13 @@ fn leading(block: &Block, window: &Window, cx: &App) -> (String, f32) {
     (text, mark_width(first, window, cx) + room)
 }
 
-fn columns(blocks: &[Block], form: DeskColumns, window: &Window, cx: &App) -> Columns {
+fn columns(
+    blocks: &[Block],
+    form: DeskColumns,
+    spaces: &Spaces,
+    window: &Window,
+    cx: &App,
+) -> Columns {
     let names = blocks
         .iter()
         .map(|block| text_width(&block.brief, TITLE, FontWeight::MEDIUM, false, window, cx))
@@ -130,13 +151,27 @@ fn columns(blocks: &[Block], form: DeskColumns, window: &Window, cx: &App) -> Co
         names: whole_pixels(names, scale),
         single: 0.,
         pair: 0.,
+        after_single: Vec::new(),
+        after_pair: Vec::new(),
         width: 0.,
     };
     for block in blocks {
+        let after = if block.main.len() > 1 {
+            &mut columns.after_pair
+        } else {
+            &mut columns.after_single
+        };
+        for (at, value) in others(block, form).into_iter().enumerate() {
+            let room = whole_pixels(other_width(block, value, window, cx), scale);
+            match after.get_mut(at) {
+                Some(column) => *column = column.max(room),
+                None => after.push(room),
+            }
+        }
         let room = whole_pixels(leading(block, window, cx).1, scale);
         if block.main.len() > 1 {
             columns.pair = columns.pair.max(room);
-        } else if block.metric == Metric::Uptime {
+        } else if lone_uptime(block) {
             columns.width = columns.width.max(room);
         } else {
             columns.single = columns.single.max(room);
@@ -145,14 +180,12 @@ fn columns(blocks: &[Block], form: DeskColumns, window: &Window, cx: &App) -> Co
     let values = blocks
         .iter()
         .map(|block| {
-            let after = others(block, form)
-                .into_iter()
-                .map(|value| GAP + other_width(block, value, window, cx))
-                .sum::<f32>();
-            columns.leading(block) + after
+            let count = others(block, form).len();
+            let after = columns.after(block)[..count].iter();
+            columns.leading(block) + after.map(|column| spaces.within + column).sum::<f32>()
         })
         .fold(columns.width, f32::max);
-    columns.width = MARK + columns.names + GAP + values;
+    columns.width = MARK + columns.names + spaces.within + values;
     columns
 }
 
@@ -169,24 +202,31 @@ fn halves(blocks: &[Block], form: DeskColumns) -> Vec<&[Block]> {
 }
 
 /// How wide the matrix is in `form`.
-pub(super) fn width(blocks: &[Block], form: DeskColumns, window: &Window, cx: &App) -> f32 {
+pub(super) fn width(
+    blocks: &[Block],
+    form: DeskColumns,
+    spaces: &Spaces,
+    window: &Window,
+    cx: &App,
+) -> f32 {
     let halves = halves(blocks, form);
-    let gaps = HALVES * (halves.len() - 1) as f32;
+    let gaps = spaces.groups * (halves.len() - 1) as f32;
     let lines = halves
         .into_iter()
-        .map(|half| columns(half, form, window, cx).width)
+        .map(|half| columns(half, form, spaces, window, cx).width)
         .sum::<f32>();
-    whole_pixels(2. * SIDE + gaps + lines, window.scale_factor())
+    whole_pixels(2. * spaces.edge + gaps + lines, window.scale_factor())
 }
 
 /// How wide each form is, for an edge dragged from one to another.
 pub(in crate::frontend) fn widths(
     blocks: &[Block],
+    spaces: &Spaces,
     window: &Window,
     cx: &App,
 ) -> [(DeskColumns, f32); 3] {
     [DeskColumns::Brief, DeskColumns::Full, DeskColumns::Double]
-        .map(|form| (form, width(blocks, form, window, cx)))
+        .map(|form| (form, width(blocks, form, spaces, window, cx)))
 }
 
 /// A device's mark: a stroke in its colour, a ▲ once a reading of it is
@@ -220,7 +260,7 @@ fn mark(block: &Block, height: f32, i: &Inks, p: &Palette) -> Div {
 
 /// A value of the first size: its mark, then `text`.
 fn first(value: &Value, text: &str, size: Face, i: &Inks) -> Div {
-    div()
+    let line = div()
         .flex()
         .flex_none()
         .items_baseline()
@@ -230,24 +270,27 @@ fn first(value: &Value, text: &str, size: Face, i: &Inks) -> Div {
                     .mr(px(MARK_GAP)),
             )
         })
-        .child(written(text, value, size, FontWeight::SEMIBOLD, i))
+        .child(written(text, value, size, FontWeight::SEMIBOLD, i));
+    noted(line, || value.key.clone())
 }
 
 /// The matrix in the form chosen.
 pub(super) fn panel(shown: &Shown, p: &Palette, window: &Window, cx: &App) -> Div {
     let form = shown.look.columns;
     let i = &shown.inks;
+    let spaces = &Spaces::of(shown.look);
+    let tall = theme::font(LINE + spaces.more());
     let line = |block: &Block, columns: &Columns| {
         let (text, _) = leading(block, window, cx);
         div()
             .relative()
             .flex()
             .items_baseline()
-            .gap(px(GAP))
+            .gap(px(spaces.within))
             // The smaller unit has a different baseline. A missing rate
             // has no unit and must not shorten the row.
-            .h(theme::font(LINE))
-            .line_height(theme::font(LINE))
+            .h(tall)
+            .line_height(tall)
             .child(
                 div()
                     .flex()
@@ -272,37 +315,46 @@ pub(super) fn panel(shown: &Shown, p: &Palette, window: &Window, cx: &App) -> Di
                     .min_w(px(columns.leading(block)))
                     .child(first(&block.main[0], &text, MAIN, i)),
             )
-            .children(others(block, form).into_iter().map(|value| {
-                let room = other_width(block, value, window, cx);
-                if block.main.iter().any(|main| main.key == value.key) {
-                    first(value, &value.text, MAIN, i).min_w(px(room))
-                } else {
-                    // Its ▲ is the device's: here the colour is enough.
-                    let plain = Value {
-                        level: Level::Normal,
-                        ..value.clone()
-                    };
-                    match i.level(value.level) {
-                        Some(_) => first(value, &value.text, SMALL, i),
-                        None => rest(&plain, SMALL, i),
-                    }
-                    .min_w(px(room))
-                }
-            }))
+            .children(
+                others(block, form)
+                    .into_iter()
+                    .enumerate()
+                    .map(|(at, value)| {
+                        let room = columns.after(block)[at];
+                        if block.main.iter().any(|main| main.key == value.key) {
+                            // A pair's second value starts its column with its mark,
+                            // as the first does; any other ends it.
+                            first(value, &value.text, MAIN, i).min_w(px(room))
+                        } else {
+                            // Its ▲ is the device's: here the colour is enough.
+                            let plain = Value {
+                                level: Level::Normal,
+                                ..value.clone()
+                            };
+                            match i.level(value.level) {
+                                Some(_) => first(value, &value.text, SMALL, i),
+                                None => rest(&plain, SMALL, i),
+                            }
+                            .justify_end()
+                            .min_w(px(room))
+                        }
+                    }),
+            )
             .when_some(shown.spots.as_ref(), |line, spots| {
                 line.child(spot_probe(spots, block.first.clone()))
             })
     };
     let halves = halves(shown.blocks, form);
     div()
-        .w(px(width(shown.blocks, form, window, cx)))
+        .w(px(width(shown.blocks, form, spaces, window, cx)))
         .flex()
         .items_start()
-        .gap(px(HALVES))
-        .px(px(SIDE))
-        .py(px(EDGE))
+        .gap(px(spaces.groups))
+        .px(px(spaces.edge))
+        // The lines' own height leaves some room over them and under them.
+        .py(px((spaces.edge - 3.).max(0.)))
         .children(halves.into_iter().map(|half| {
-            let columns = columns(half, form, window, cx);
+            let columns = columns(half, form, spaces, window, cx);
             div()
                 .flex()
                 .flex_none()
@@ -323,6 +375,7 @@ pub(super) fn strip(
     cx: &App,
 ) -> Div {
     let i = &shown.inks;
+    let spaces = Spaces::of(shown.look);
     let small = REST;
     let upper = || {
         div()
@@ -336,7 +389,7 @@ pub(super) fn strip(
         div()
             .flex()
             .items_baseline()
-            .gap(px(GAP))
+            .gap(px(spaces.within))
             .h(theme::font(18.))
             .line_height(theme::font(18.))
     };
@@ -383,7 +436,7 @@ pub(super) fn strip(
                 .child(
                     div()
                         .flex()
-                        .gap(px(GAP))
+                        .gap(px(spaces.within))
                         .child(div().flex().flex_col().child(head).child(main))
                         .children(others),
                 )
@@ -392,5 +445,5 @@ pub(super) fn strip(
                 })
         })
         .collect();
-    flow(blocks, room, GAP, EDGE, extent)
+    flow(blocks, room, spaces.groups, spaces.edge, extent)
 }

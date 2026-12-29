@@ -33,7 +33,8 @@
 //! The layout measures text through `Fonts`; the interface sets and draws it
 //! with DirectWrite (`shell/taskbar_draw.rs` in `src-gpui`, its `Painter`).
 use argus_core::monitors::{
-    ColorMode, Metric, Reading, TaskbarMonitor, TaskbarSize, TaskbarStyle as Style, parse_hex_color,
+    Align, ColorMode, Density, Gap, Gaps, Metric, Reading, Separator, TaskbarMonitor, TaskbarSize,
+    TaskbarStyle as Style, parse_hex_color,
 };
 use std::collections::{HashMap, VecDeque};
 use std::time::{Duration, Instant};
@@ -41,7 +42,10 @@ use std::time::{Duration, Instant};
 pub use crate::heat::Level;
 
 mod column;
+mod spacing;
 pub use column::lay_out_column;
+use spacing::{Between, UnitSet, aligned};
+pub use spacing::{Divider, aligns, gap_width};
 
 /// One reading on the taskbar.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -138,6 +142,9 @@ pub struct Group {
     /// A pair's rates kept apart, one series to a row of `graphs`; empty
     /// for one value.
     pub pair: Vec<Vec<f32>>,
+    /// Which of the groups made by hand it is in; none where the readings
+    /// of each device go together.
+    pub bunch: Option<usize>,
 }
 
 /// The card a reading opens: its device's kind (by its tone), which one of
@@ -159,11 +166,59 @@ impl Group {
         let device = reading.and_then(|reading| reading.device);
         Some((self.tone, device, memory))
     }
+
+    /// `self` and `other` each show one value, both of the same device.
+    fn beside(&self, other: &Group) -> bool {
+        self.cells.len() == 1 && other.cells.len() == 1 && self.akin(other)
+    }
+
+    /// `self` and `other` are of one device, whatever they show of it.
+    fn akin(&self, other: &Group) -> bool {
+        let device = |group: &Group| {
+            let reading = Reading::parse(&group.cells.first()?.key)?;
+            Some((group.tone, reading.device))
+        };
+        device(self).is_some_and(|of| device(other) == Some(of))
+    }
+}
+
+/// Whether the groups at `a` and `b` of `groups` go together, of one device
+/// or in one group made by hand: the gap between them is then the one
+/// within it.
+fn together(groups: &[Group], a: usize, b: usize) -> bool {
+    match (groups[a].bunch, groups[b].bunch) {
+        (Some(one), Some(other)) => one == other,
+        _ => a == b || groups[a].akin(&groups[b]),
+    }
+}
+
+/// The readings that stand together in `groups` as they are laid out where
+/// none was grouped by hand, by their places: those of a device in turn and,
+/// where labels take two `rows`, what shares a column with one of them. A
+/// group made by hand of each is laid out the same.
+pub fn standing(groups: &[Group], rows: usize) -> Vec<Vec<usize>> {
+    let mut found: Vec<Vec<usize>> = Vec::new();
+    for column in columns(groups, rows) {
+        let mut places = column.iter().map(|(_, place)| *place).collect::<Vec<_>>();
+        places.dedup();
+        let last = found.last().and_then(|places| places.last()).copied();
+        let joins = last.is_some_and(|last| together(groups, last, places[0]));
+        match found.last_mut() {
+            Some(found) if joins => {
+                found.extend(places.into_iter().filter(|place| Some(*place) != last));
+            }
+            _ => found.push(places),
+        }
+    }
+    found
 }
 
 /// Arranges the groups in columns of `rows` cells, each cell with the group
 /// it is of: a group's cells stay together, and single cells share a column
-/// in order.
+/// in order. A device's single values next to one another start a column of
+/// their own rather than be parted by one already open; only what is left
+/// over of them shares its column with the next device's. Groups made by hand
+/// share none, and each is filled in its order.
 fn columns(groups: &[Group], rows: usize) -> Vec<Vec<(&Cell, usize)>> {
     let mut columns: Vec<Vec<(&Cell, usize)>> = Vec::new();
     // The column a single cell opened, which the next single cell fills.
@@ -172,6 +227,12 @@ fn columns(groups: &[Group], rows: usize) -> Vec<Vec<(&Cell, usize)>> {
         if rows < 2 {
             columns.extend(group.cells.iter().map(|cell| vec![(cell, place)]));
             continue;
+        }
+        // Groups arranged by hand open their own columns.
+        if group.bunch.is_some()
+            && (group.cells.len() > 1 || place == 0 || groups[place - 1].bunch != group.bunch)
+        {
+            open = None;
         }
         // Keep disks in the order chosen in the editor. A single value may
         // share the preceding column, but must not jump back across a pair
@@ -183,13 +244,20 @@ fn columns(groups: &[Group], rows: usize) -> Vec<Vec<(&Cell, usize)>> {
         }
         match group.cells.as_slice() {
             [] => {}
-            [cell] => match open.take() {
-                Some(index) => columns[index].push((cell, place)),
-                None => {
-                    open = Some(columns.len());
-                    columns.push(vec![(cell, place)]);
+            [cell] => {
+                let follows = place > 0 && groups[place - 1].beside(group);
+                let leads = groups.get(place + 1).is_some_and(|next| group.beside(next));
+                if leads && !follows && group.bunch.is_none() {
+                    open = None;
                 }
-            },
+                match open.take() {
+                    Some(index) => columns[index].push((cell, place)),
+                    None => {
+                        open = Some(columns.len());
+                        columns.push(vec![(cell, place)]);
+                    }
+                }
+            }
             cells => columns.extend(
                 cells
                     .chunks(rows)
@@ -355,6 +423,8 @@ pub struct Spot {
 pub struct Lit {
     /// The block it is of (`Spot::target`).
     pub target: Target,
+    /// The reading itself, of which a pair in two rows has two.
+    pub reading: Target,
     /// Left, top, right and bottom, in pixels of the image.
     pub rect: [i32; 4],
     pub shape: Shape,
@@ -403,6 +473,12 @@ pub struct Layout {
     pub tiles: Vec<Tile>,
     pub bands: Vec<Band>,
     pub pills: Vec<Pill>,
+    /// What stands between two devices.
+    pub dividers: Vec<Divider>,
+    /// The gaps between two devices along a horizontal taskbar, as high as
+    /// it: left, top, right and bottom. The monitor's editor takes hold of
+    /// them; a vertical taskbar's are not noted.
+    pub seams: Vec<[i32; 4]>,
     /// The labels' text size, pixels.
     pub font: i32,
     /// How much of the text and tiles shows, percent; the taskbar's own
@@ -435,6 +511,8 @@ impl Default for Layout {
             tiles: Vec::new(),
             bands: Vec::new(),
             pills: Vec::new(),
+            dividers: Vec::new(),
+            seams: Vec::new(),
             font: 0,
             opacity: 100,
             vertical: false,
@@ -490,10 +568,23 @@ impl Layout {
         })
     }
 
+    /// Notes the gap between two devices that starts at `x`, and puts what
+    /// stands between them, if anything does, into it.
+    fn divide(&mut self, x: i32, between: Between) {
+        self.seams.push([x, 0, x + between.groups(), self.height]);
+        if let Some(([left, right], [top, bottom], dot)) = between.mark(x, self.height / 2) {
+            self.dividers.push(Divider {
+                rect: [left, top, right, bottom],
+                dot,
+            });
+        }
+    }
+
     /// Notes what lights up of the reading `key` shows.
     fn light(&mut self, key: &str, rect: [i32; 4], shape: Shape) {
         self.lit.push(Lit {
             target: Target::Reading(key.to_owned()),
+            reading: Target::Reading(key.to_owned()),
             rect,
             shape,
         });
@@ -509,6 +600,7 @@ impl Layout {
         if let Some(more) = &self.more {
             self.lit.push(Lit {
                 target: Target::More,
+                reading: Target::More,
                 rect: more.rect,
                 shape: Shape::Button,
             });
@@ -605,7 +697,7 @@ pub fn span_of(spots: &[Spot], target: &Target) -> Option<[i32; 4]> {
 /// The spots of the readings in `ends` (a column of labels each, or a
 /// reading), each reaching halfway into the gaps beside it, the first from
 /// the left edge and the last to the right edge at `width`, or to the mark
-/// after it where `more`, whose spot takes the rest. Two readings in a
+/// `gap` after it where `more`, whose spot takes the rest. Two readings in a
 /// column of labels take its upper and lower half; a pair of rates, the
 /// whole column.
 fn spots_along(
@@ -619,10 +711,10 @@ fn spots_along(
     let mut before: &[usize] = &[];
     let mut left = 0;
     for (index, end) in ends.iter().enumerate() {
-        let right = if index + 1 == ends.len() && !more {
-            width
-        } else {
-            end.x + gap / 2
+        let right = match ends.get(index + 1) {
+            Some(next) => end.x + next.gap / 2,
+            None if more => end.x + gap / 2,
+            None => width,
         };
         let mut rows: Vec<&str> = Vec::new();
         for (place, group) in groups.iter().enumerate() {
@@ -681,7 +773,11 @@ fn spots_along(
 pub struct Look {
     pub style: Style,
     pub size: TaskbarSize,
-    pub compact_layout: bool,
+    /// How dense it is, and the gaps set by hand over that (`spacing`).
+    pub density: Density,
+    pub gaps: Gaps,
+    pub align: Align,
+    pub separator: Separator,
     /// One row of labels or two on a horizontal taskbar; the other styles
     /// ignore it.
     pub rows: u8,
@@ -702,7 +798,10 @@ impl Default for Look {
         Self {
             style: Style::default(),
             size: TaskbarSize::default(),
-            compact_layout: false,
+            density: Density::default(),
+            gaps: Gaps::default(),
+            align: Align::default(),
+            separator: Separator::default(),
             rows: 2,
             label_color_mode: ColorMode::Colored,
             label_color: [0, 0, 0],
@@ -720,7 +819,10 @@ impl From<&TaskbarMonitor> for Look {
         Self {
             style: monitor.style,
             size: monitor.size,
-            compact_layout: monitor.compact_layout,
+            density: monitor.density(),
+            gaps: monitor.gaps,
+            align: monitor.align,
+            separator: monitor.separator,
             rows: monitor.rows,
             label_color_mode: monitor.label_color_mode,
             label_color: parse_hex_color(&monitor.label_color).unwrap_or([0, 0, 0]),
@@ -730,12 +832,6 @@ impl From<&TaskbarMonitor> for Look {
             font_weight: monitor.font_weight,
             card: monitor.card,
         }
-    }
-}
-
-impl Look {
-    fn spacing(self, normal: f32, compact: f32) -> f32 {
-        if self.compact_layout { compact } else { normal }
     }
 }
 
@@ -771,13 +867,14 @@ fn split(value: &str) -> (&str, &str) {
 }
 
 /// The room a value takes as `figure` lays it out.
-fn figure_width(fonts: &impl Fonts, value: &str, size: i32, unit: i32) -> i32 {
+fn figure_width(fonts: &impl Fonts, value: &str, size: i32, unit: UnitSet) -> i32 {
     let (figure, rest) = split(value);
-    fonts.width(figure, size, true) + fonts.width(rest, unit, true)
+    let (rest, apart) = unit.after(figure, rest);
+    fonts.width(figure, size, true) + apart + fonts.width(rest, unit.size, true)
 }
 
 /// Lays out a value ending at `right`: its figure `size` pixels high, its
-/// unit `unit` pixels high and quieter.
+/// unit set as `unit` says and quieter.
 #[allow(clippy::too_many_arguments)]
 fn figure(
     runs: &mut Vec<Run>,
@@ -786,17 +883,18 @@ fn figure(
     right: i32,
     baseline: i32,
     size: i32,
-    unit: i32,
+    unit: UnitSet,
     paint: Paint,
 ) {
     let (figure, rest) = split(&cell.value);
-    let rest_width = fonts.width(rest, unit, true);
+    let (rest, apart) = unit.after(figure, rest);
+    let rest_width = fonts.width(rest, unit.size, true);
     if !rest.is_empty() {
         runs.push(Run {
             text: rest.into(),
             x: right - rest_width,
             baseline,
-            size: unit,
+            size: unit.size,
             value: true,
             paint,
             shade: Shade::Unit,
@@ -804,7 +902,7 @@ fn figure(
     }
     runs.push(Run {
         text: figure.into(),
-        x: right - rest_width - fonts.width(figure, size, true),
+        x: right - rest_width - apart - fonts.width(figure, size, true),
         baseline,
         size,
         value: true,
@@ -863,6 +961,20 @@ pub struct Reserve {
 /// How long a value's width holds its room.
 const KEEP: Duration = Duration::from_secs(60);
 
+/// How long it holds the mark before it (a rate's arrow) away: long enough
+/// that the mark does not move with every sample, short enough that a peak
+/// soon leaves no gap between the two.
+const NEAR: Duration = Duration::from_secs(5);
+
+/// What a value takes, in device pixels.
+#[derive(Clone, Copy, Default)]
+struct Room {
+    /// The room it keeps: its recent peak.
+    kept: i32,
+    /// How far from its right edge the mark before it stands.
+    near: i32,
+}
+
 impl Reserve {
     /// Drops widths measured at another font size (a change of text size,
     /// DPI or taskbar thickness), and those of values no longer shown for a
@@ -879,14 +991,24 @@ impl Reserve {
     }
 
     /// The room for the value `key` names, `width` wide `now`.
-    fn room(&mut self, key: String, width: i32, now: Instant) -> i32 {
+    fn room(&mut self, key: String, width: i32, now: Instant) -> Room {
         let seen = self.widths.entry(key).or_default();
         match seen.back_mut() {
             Some(last) if last.1 == width => last.0 = now,
             _ => seen.push_back((now, width)),
         }
         seen.retain(|(at, _)| now.saturating_duration_since(*at) <= KEEP);
-        seen.iter().map(|(_, width)| *width).max().unwrap_or(width)
+        let peak = |within: Duration| {
+            seen.iter()
+                .filter(|(at, _)| now.saturating_duration_since(*at) <= within)
+                .map(|(_, width)| *width)
+                .max()
+                .unwrap_or(width)
+        };
+        Room {
+            kept: peak(KEEP),
+            near: peak(NEAR),
+        }
     }
 }
 
@@ -897,10 +1019,13 @@ fn held(
     key: String,
     width: i32,
     widest: i32,
-) -> i32 {
+) -> Room {
     match reserve.as_mut() {
         Some((reserve, now)) => reserve.room(key, width, *now),
-        None => width.max(widest),
+        None => Room {
+            kept: width.max(widest),
+            near: width,
+        },
     }
 }
 
@@ -932,11 +1057,13 @@ pub fn lay_out_within(
 ) -> Layout {
     let low = height < (36. * scale).round() as i32;
     let style = if low { Style::Labels } else { look.style };
+    let look = Look { style, ..look };
     let bar_scale = scale;
     let scale = size_scale(height, scale) * look.size.factor();
-    // Lays out `laid`, noting where each reading (each column of labels)
-    // ends.
-    let mut pass = |laid: &[Group]| {
+    // Lays out the first `shown` groups, noting where each reading (each
+    // column of labels) ends.
+    let mut pass = |shown: usize| {
+        let laid = &groups[..shown];
         let mut layout = Layout {
             height,
             font: font_size(scale),
@@ -954,7 +1081,8 @@ pub fn lay_out_within(
             Style::Labels => labels(
                 &mut layout,
                 &mut ends,
-                laid,
+                groups,
+                shown,
                 scale,
                 bar_scale,
                 low,
@@ -966,7 +1094,8 @@ pub fn lay_out_within(
             Style::Graphs => labels(
                 &mut layout,
                 &mut ends,
-                laid,
+                groups,
+                shown,
                 scale,
                 bar_scale,
                 low,
@@ -975,13 +1104,13 @@ pub fn lay_out_within(
                 reserve,
                 true,
             ),
-            Style::Curves => curves(&mut layout, &mut ends, laid, scale, look, fonts),
+            Style::Curves => curves(&mut layout, &mut ends, laid, scale, look, fonts, reserve),
             Style::Capsules => capsules(&mut layout, &mut ends, laid, scale, look, fonts, reserve),
             Style::Figures => figures(&mut layout, &mut ends, laid, scale, look, fonts, reserve),
         };
         (layout, ends)
     };
-    let (mut layout, ends) = pass(groups);
+    let (mut layout, ends) = pass(groups.len());
     // The padding after the last reading, as after any.
     let Some(last) = ends.list.last() else {
         return layout;
@@ -1032,7 +1161,7 @@ pub fn lay_out_within(
             return nothing_fits(layout, groups);
         };
         let laid = &groups[..shown];
-        let (layout, ends) = pass(laid);
+        let (layout, ends) = pass(shown);
         return cut_after(layout, &ends, laid, ends.list.len() - 1, Vec::new(), more);
     }
     // Elsewhere a reading ends where it ends among all of them: the ends of
@@ -1092,6 +1221,8 @@ impl CutShort<'_> {
         layout.tiles.truncate(end.tiles);
         layout.bands.truncate(end.bands);
         layout.pills.truncate(end.pills);
+        layout.dividers.truncate(end.dividers);
+        layout.seams.truncate(end.seams);
         layout.cut = keys(groups, cut.into_iter().chain(laid.len()..groups.len()));
         layout.width = end.x + pad;
         if let Some((text, width)) = more {
@@ -1117,6 +1248,8 @@ fn nothing_fits(mut layout: Layout, groups: &[Group]) -> Layout {
     layout.tiles.clear();
     layout.bands.clear();
     layout.pills.clear();
+    layout.dividers.clear();
+    layout.seams.clear();
     layout.lit.clear();
     layout.width = 0;
     layout.cut = keys(groups, 0..groups.len());
@@ -1124,7 +1257,8 @@ fn nothing_fits(mut layout: Layout, groups: &[Group]) -> Layout {
 }
 
 /// Where the columns of labels, or the readings in the other styles, end
-/// along the taskbar as they are laid out, and the space between two.
+/// along the taskbar as they are laid out, and the space before the mark
+/// after them.
 #[derive(Default)]
 struct Ends {
     /// Extra width contributed by each group in a two-row label layout.
@@ -1133,17 +1267,23 @@ struct Ends {
     /// How many cells of each group (by its place) were laid out so far.
     laid: Vec<usize>,
     gap: i32,
+    /// The gap before the column or the reading being laid out.
+    before: i32,
 }
 
 /// Where a column of labels, or a reading in the other styles, ends: how
-/// many runs, tiles and capsules were laid out by then, and how many cells
-/// of each group.
+/// many runs, tiles, capsules, dividers and seams were laid out by then, and
+/// how many cells of each group.
 struct End {
     x: i32,
+    /// The gap before it.
+    gap: i32,
     runs: usize,
     tiles: usize,
     bands: usize,
     pills: usize,
+    dividers: usize,
+    seams: usize,
     laid: Vec<usize>,
 }
 
@@ -1159,12 +1299,34 @@ impl Ends {
         }
         self.list.push(End {
             x,
+            gap: std::mem::take(&mut self.before),
             runs: layout.runs.len(),
             tiles: layout.tiles.len(),
             bands: layout.bands.len(),
             pills: layout.pills.len(),
+            dividers: layout.dividers.len(),
+            seams: layout.seams.len(),
             laid: self.laid.clone(),
         });
+    }
+
+    /// The gap before the reading at `place` of `groups`, which starts after
+    /// the one at `last` that ended at `x`; what stands between two devices
+    /// goes into it.
+    fn before(
+        &mut self,
+        layout: &mut Layout,
+        groups: &[Group],
+        [last, place]: [usize; 2],
+        x: i32,
+        between: Between,
+    ) -> i32 {
+        let same = together(groups, last, place);
+        if !same {
+            layout.divide(x, between);
+        }
+        self.before = between.gap(same);
+        self.before
     }
 
     /// Notes that the reading of the group at `place` ends at `x`, whole.
@@ -1248,25 +1410,43 @@ impl Mark {
 struct LabelValue<'a> {
     number: &'a str,
     suffix: &'a str,
+    /// The suffix's size: a unit's, or for a percent sign the figure's.
+    unit: i32,
     advance: i32,
     width: i32,
 }
 
 impl<'a> LabelValue<'a> {
-    fn new(text: &'a str, fonts: &impl Fonts, font: i32, unit: i32, space: i32) -> Self {
+    /// `text` with its unit `space` after its figure; a percent sign, which
+    /// is written against the figure, only where the gap was set by hand
+    /// (`apart`).
+    fn new(
+        text: &'a str,
+        fonts: &impl Fonts,
+        font: i32,
+        unit: i32,
+        space: i32,
+        apart: bool,
+    ) -> Self {
         let (number, suffix) = split(text);
-        let Some(suffix) = suffix.strip_prefix(' ') else {
-            return Self {
-                number: text,
-                suffix: "",
-                advance: 0,
-                width: fonts.width(text, font, true),
-            };
+        let (suffix, unit) = match suffix.strip_prefix(' ') {
+            Some(suffix) => (suffix, unit),
+            None if apart && !number.is_empty() && !suffix.is_empty() => (suffix, font),
+            None => {
+                return Self {
+                    number: text,
+                    suffix: "",
+                    unit,
+                    advance: 0,
+                    width: fonts.width(text, font, true),
+                };
+            }
         };
         let advance = fonts.width(number, font, true) + space;
         Self {
             number,
             suffix,
+            unit,
             advance,
             width: advance + fonts.width(suffix, unit, true),
         }
@@ -1308,12 +1488,15 @@ impl<'a> LabelValue<'a> {
 }
 
 /// Labels: names and values in columns of two rows (or one); with
-/// `behind`, each reading over its recent curve. The layout's width.
+/// `behind`, each reading over its recent curve. Only the first `shown` of
+/// `groups` are laid out, in the columns all of them make, so that cutting
+/// the others moves none of these. The layout's width.
 #[allow(clippy::too_many_arguments)]
 fn labels(
     layout: &mut Layout,
     ends: &mut Ends,
     groups: &[Group],
+    shown: usize,
     scale: f32,
     bar_scale: f32,
     low: bool,
@@ -1332,34 +1515,40 @@ fn labels(
         look.rows.clamp(1, 2) as usize
     };
     let margin = (4. * bar_scale).round() as i32;
-    let line =
-        ((font as f32 * 4. / 3.).round() as i32).min((height - margin).max(font) / rows as i32);
+    let line = match look.rows_gap() {
+        Some(gap) if rows > 1 => font + px(gap),
+        _ => (font as f32 * 4. / 3.).round() as i32,
+    }
+    .min((height - margin).max(font) / rows as i32);
     // The capitals' middle on the row's middle.
     let baseline = ((line as f32 + fonts.cap(font)) / 2.).round() as i32;
     // Leave a separator after the right-aligned units.
-    let pad = px(look.spacing(2., 1.));
-    let inner = px(look.spacing(2., 1.));
-    let gap = px(look.spacing(3., 1.)).max(1);
+    let pad = px(look.gap(Gap::Edge, false));
+    let inner = px(look.gap(Gap::Name, false));
+    let between = Between::new(look, false, |logical| px(logical).max(1));
     // Keep percentages intact. Longer suffixes share the figure's baseline
     // at a smaller size, both in the width sample and on screen.
     let unit = px(12.);
-    let space = px(look.spacing(1., 0.));
+    let space = px(look.gap(Gap::Unit, false));
+    let apart = look.gaps.get(Gap::Unit).is_some();
     // The gap before the unit is part of the measured value.
-    let reserve_key = if look.compact_layout {
-        "compact-labels"
-    } else {
-        "labels"
-    };
+    let reserve_key = format!("labels-{space}{apart}");
     // Leave a gap between the highlights of adjacent columns.
-    let around = px(2.).min((gap / 2 - 1).max(0));
-    ends.gap = gap;
+    let around = px(2.).min((between.least() / 2 - 1).max(0));
+    ends.gap = between.groups();
     let mut x = pad;
-    let columns = columns(groups, rows);
+    let mut columns = columns(groups, rows);
+    for column in &mut columns {
+        column.retain(|(_, place)| *place < shown);
+    }
+    columns.retain(|column| !column.is_empty());
     if rows == 2 {
         ends.label_growth.resize(groups.len(), 0);
     }
     for (index, column) in columns.iter().enumerate() {
-        if index > 0 {
+        let mut gap = 0;
+        if let Some((_, last)) = index.checked_sub(1).and_then(|last| columns[last].last()) {
+            gap = ends.before(layout, groups, [*last, column[0].1], x, between);
             x += gap;
         }
         let tags = (0..column.len())
@@ -1372,21 +1561,24 @@ fn labels(
         let values = column
             .iter()
             .map(|(cell, _)| {
-                let mut value = LabelValue::new(&cell.value, fonts, font, unit, space);
-                let mut widest = LabelValue::new(&cell.widest, fonts, font, unit, space);
+                let measure = |text| LabelValue::new(text, fonts, font, unit, space, apart);
+                let mut value = measure(&cell.value);
+                let mut widest = measure(&cell.widest);
                 value.fit_rate(&mut widest, fonts, font, unit, space);
                 (value, widest.width)
             })
             .collect::<Vec<_>>();
         let mut width = 0;
+        let mut near = 0;
         for (row, (((cell, place), name), (value, widest))) in
             column.iter().zip(&names).zip(&values).enumerate()
         {
-            let room = held(&mut reserve, cell.kept(reserve_key), value.width, *widest);
+            let room = held(&mut reserve, cell.kept(&reserve_key), value.width, *widest);
+            near = near.max(room.near);
             let row_width = if tags[row].is_empty() {
-                room
+                room.kept
             } else {
-                name + inner + room
+                name + inner + room.kept
             };
             if rows == 2 {
                 // The second row can widen an earlier column without opening a new one.
@@ -1397,6 +1589,20 @@ fn labels(
             }
             width = width.max(row_width);
         }
+        // Unless aligned otherwise, a name starts the column and its value
+        // ends it; a pair's marks stand one over the other right before its
+        // values, as names do in a column aligned.
+        let marks = names.iter().copied().max().unwrap_or(0);
+        let block = (marks + if marks > 0 { inner } else { 0 } + near).min(width);
+        let pair = groups[column[0].1].cells.len() > 1;
+        let (from, to) = match look.align {
+            Align::Auto if pair => (x + width - block, x + width),
+            Align::Auto => (x, x + width),
+            align => {
+                let from = aligned(align, [x, x + width], block);
+                (from, from + block)
+            }
+        };
         // A lone cell sits in the middle of the column's height.
         let top = (height - column.len() as i32 * line) / 2;
         for (row, ((cell, place), tag)) in column.iter().zip(&tags).enumerate() {
@@ -1422,7 +1628,7 @@ fn labels(
                 let (paint, shade) = label_paint(look, group.tone);
                 layout.runs.push(Run {
                     text: tag.clone(),
-                    x,
+                    x: from,
                     baseline: y,
                     size: font,
                     value: false,
@@ -1432,7 +1638,7 @@ fn labels(
             }
             let paint = value_paint(cell, group.tone, look);
             let value = &values[row].0;
-            let left = x + width - value.width;
+            let left = to - value.width;
             layout.runs.push(Run {
                 text: value.number.to_owned(),
                 x: left,
@@ -1447,10 +1653,15 @@ fn labels(
                     text: value.suffix.to_owned(),
                     x: left + value.advance,
                     baseline: y,
-                    size: unit,
+                    size: value.unit,
                     value: true,
                     paint,
-                    shade: Shade::Unit,
+                    // As large as the figure, it is part of it.
+                    shade: if value.unit == font {
+                        cell.value_shade()
+                    } else {
+                        Shade::Unit
+                    },
                 });
             }
         }
@@ -1471,46 +1682,52 @@ fn curves(
     scale: f32,
     look: Look,
     fonts: &impl Fonts,
+    mut reserve: Option<(&mut Reserve, Instant)>,
 ) -> i32 {
     let px = |logical: f32| (logical * scale).round() as i32;
     let (small, body) = (px(12.), px(14.));
     let tall = px(40.).min(layout.height);
     let top = (layout.height - tall) / 2;
     let bottom = top + tall;
-    let pad = px(look.spacing(5., 3.));
-    let inside = px(look.spacing(4., 3.));
-    let gap = px(look.spacing(2., 1.));
-    ends.gap = gap;
+    let pad = px(look.gap(Gap::Edge, false));
+    let inside = px(look.dense([3., 4., 7.]));
+    let unit = look.unit(small, px);
+    let key = look.key("curves", unit);
+    let between = Between::new(look, false, px);
+    ends.gap = between.groups();
     let mut x = pad;
+    let mut last = None;
     for (place, group) in groups.iter().enumerate() {
         if group.cells.is_empty() {
             continue;
         }
-        if !layout.tiles.is_empty() {
-            x += gap;
+        if let Some(last) = last.replace(place) {
+            x += ends.before(layout, groups, [last, place], x, between);
         }
         let paint = curve_paint(group);
         let (width, curve) = match group.cells.as_slice() {
             [cell] => {
-                let name = fonts.width(cell.tag(), small, false);
-                let room = figure_width(fonts, &cell.widest, body, small).max(figure_width(
+                let room = figure_width(fonts, &cell.widest, body, unit).max(figure_width(
                     fonts,
                     &cell.value,
                     body,
-                    small,
+                    unit,
                 ));
-                let width = inside + name + px(look.spacing(5., 3.)) + room + inside;
+                let mut width = inside + room + inside;
                 let baseline = top + px(15.);
                 let (tag_paint, tag_shade) = label_paint(look, group.tone);
-                layout.runs.push(Run {
-                    text: cell.tag().to_owned(),
-                    x: x + inside,
-                    baseline,
-                    size: small,
-                    value: false,
-                    paint: tag_paint,
-                    shade: tag_shade,
-                });
+                if !cell.tag().is_empty() {
+                    width += fonts.width(cell.tag(), small, false) + px(look.gap(Gap::Name, false));
+                    layout.runs.push(Run {
+                        text: cell.tag().to_owned(),
+                        x: x + inside,
+                        baseline,
+                        size: small,
+                        value: false,
+                        paint: tag_paint,
+                        shade: tag_shade,
+                    });
+                }
                 figure(
                     &mut layout.runs,
                     fonts,
@@ -1518,7 +1735,7 @@ fn curves(
                     x + width - inside,
                     baseline,
                     body,
-                    small,
+                    unit,
                     value_paint(cell, group.tone, look),
                 );
                 (width, top + px(20.))
@@ -1532,22 +1749,33 @@ fn curves(
                 let room = cells
                     .iter()
                     .map(|cell| {
-                        figure_width(fonts, &cell.widest, small, small).max(figure_width(
+                        figure_width(fonts, &cell.widest, small, unit).max(figure_width(
                             fonts,
                             &cell.value,
                             small,
-                            small,
+                            unit,
                         ))
                     })
                     .max()
                     .unwrap_or(0);
-                let width = inside + marks + px(look.spacing(4., 2.)) + room + inside;
+                // The tile keeps the room of its widest values; the marks
+                // stand right before the present ones.
+                let near = cells
+                    .iter()
+                    .map(|cell| {
+                        let now = figure_width(fonts, &cell.value, small, unit);
+                        held(&mut reserve, cell.kept(&key), now, now).near
+                    })
+                    .max()
+                    .unwrap_or(0);
+                let marked = px(look.gap_or(Gap::Name, [2., 4., 6.]));
+                let width = inside + marks + marked + room + inside;
                 for (row, cell) in cells.iter().take(2).enumerate() {
                     let baseline = top + [px(13.), px(26.)][row];
                     let (lbl_paint, lbl_shade) = label_paint(look, group.tone);
                     layout.runs.push(Run {
                         text: cell.label.clone(),
-                        x: x + inside,
+                        x: x + inside + (room - near).max(0),
                         baseline,
                         size: small,
                         value: true,
@@ -1561,7 +1789,7 @@ fn curves(
                         x + width - inside,
                         baseline,
                         small,
-                        small,
+                        unit,
                         value_paint(cell, group.tone, look),
                     );
                 }
@@ -1598,16 +1826,18 @@ fn capsules(
     mut reserve: Option<(&mut Reserve, Instant)>,
 ) -> i32 {
     let px = |logical: f32| (logical * scale).round() as i32;
-    let (name_size, value_size, unit) = (px(13.), px(14.), px(12.));
+    let (name_size, value_size, unit) = (px(13.), px(14.), look.unit(px(12.), px));
+    let key = look.key("capsules", unit);
     let tall = px(30.).min(layout.height - px(4.));
     let y = (layout.height - tall) / 2;
     let baseline = y + ((tall as f32 + fonts.cap(value_size)) / 2.).round() as i32;
-    let pad = px(look.spacing(5., 3.));
-    let inside = px(look.spacing(5., 4.));
-    let dot = px(look.spacing(6., 5.));
-    let gap = px(look.spacing(2., 1.));
-    let inner = px(look.spacing(4., 2.5));
-    ends.gap = gap;
+    let pad = px(look.gap(Gap::Edge, false));
+    let inside = px(look.dense([4., 5., 8.]));
+    let dot = px(look.dense([5., 6., 6.]));
+    let dot_gap = px(look.dense([2.5, 4., 5.]));
+    let inner = px(look.gap(Gap::Name, false));
+    let between = Between::new(look, false, px);
+    ends.gap = between.groups();
     let mut room = |key: String, cell: &Cell| {
         held(
             &mut reserve,
@@ -1617,31 +1847,34 @@ fn capsules(
         )
     };
     let mut x = pad;
+    let mut last = None;
     for (place, group) in groups.iter().enumerate() {
         if group.cells.is_empty() {
             continue;
         }
-        if !layout.pills.is_empty() {
-            x += gap;
+        if let Some(last) = last.replace(place) {
+            x += ends.before(layout, groups, [last, place], x, between);
         }
         let start = x;
         x += inside;
         let dot_at = match group.cells.as_slice() {
             [cell] => {
                 let centre = [x as f32 + dot as f32 / 2., y as f32 + tall as f32 / 2.];
-                x += dot + inner;
+                x += dot + dot_gap;
                 let (tag_paint, tag_shade) = label_paint(look, group.tone);
-                layout.runs.push(Run {
-                    text: cell.tag().to_owned(),
-                    x,
-                    baseline,
-                    size: name_size,
-                    value: false,
-                    paint: tag_paint,
-                    shade: tag_shade,
-                });
-                x += fonts.width(cell.tag(), name_size, false) + inner;
-                x += room(cell.kept("capsules"), cell);
+                if !cell.tag().is_empty() {
+                    layout.runs.push(Run {
+                        text: cell.tag().to_owned(),
+                        x,
+                        baseline,
+                        size: name_size,
+                        value: false,
+                        paint: tag_paint,
+                        shade: tag_shade,
+                    });
+                    x += fonts.width(cell.tag(), name_size, false) + inner;
+                }
+                x += room(cell.kept(&key), cell).kept;
                 figure(
                     &mut layout.runs,
                     fonts,
@@ -1657,12 +1890,15 @@ fn capsules(
             cells => {
                 for (row, cell) in cells.iter().enumerate() {
                     if row > 0 {
-                        x += px(look.spacing(3., 2.));
+                        x += px(look.gap_or(Gap::Within, [2., 3., 5.]));
                     }
                     let (lbl_paint, lbl_shade) = label_paint(look, group.tone);
+                    let room = room(cell.kept(&key), cell);
                     layout.runs.push(Run {
                         text: cell.label.clone(),
-                        x,
+                        // Right before the value: what is left of its room
+                        // comes before the mark.
+                        x: x + room.kept - room.near,
                         baseline,
                         size: name_size,
                         value: true,
@@ -1670,7 +1906,7 @@ fn capsules(
                         shade: lbl_shade,
                     });
                     x += fonts.width(&cell.label, name_size, true) + inner;
-                    x += room(cell.kept("capsules"), cell);
+                    x += room.kept;
                     figure(
                         &mut layout.runs,
                         fonts,
@@ -1698,7 +1934,9 @@ fn capsules(
     if layout.pills.is_empty() { 0 } else { x + pad }
 }
 
-/// Figures: a small name above a right-aligned figure, or two rows of rates.
+/// Figures: a small name above a large figure, each in the middle of the
+/// room the reading keeps unless aligned otherwise, or two rows of rates. A
+/// figure without a name takes the middle of the height.
 fn figures(
     layout: &mut Layout,
     ends: &mut Ends,
@@ -1709,47 +1947,62 @@ fn figures(
     mut reserve: Option<(&mut Reserve, Instant)>,
 ) -> i32 {
     let px = |logical: f32| (logical * scale).round() as i32;
-    let (name_size, large, unit, body) = (px(12.), px(20.), px(12.), px(14.));
+    let (name_size, large, unit, body) = (px(12.), px(20.), look.unit(px(12.), px), px(14.));
+    let key = look.key("figures", unit);
     let middle = layout.height / 2;
-    let (pad, gap) = (px(look.spacing(5., 3.)), px(look.spacing(3., 1.)));
-    let around = px(4.).min(gap / 2);
-    ends.gap = gap;
+    let pad = px(look.gap(Gap::Edge, false));
+    let between = Between::new(look, false, px);
+    let around = px(4.).min(between.least() / 2);
+    // The baselines over and under the middle, of a name and its figure and
+    // of two rates: the gap set between them opens to either side.
+    let more = look.rows_gap().map_or(0., |gap| {
+        // As much further apart as the taskbar's height lets them be.
+        let most = (layout.height as f32 / 2. / scale - 18.).max(0.);
+        ((gap - spacing::ROWS) / 2.).min(most)
+    });
+    let rows = |up: f32| (middle - px(up + more), middle + px(14. + more));
+    let (name_line, figure_line) = rows(5.);
+    let (first_line, second_line) = rows(3.);
+    ends.gap = between.groups();
     let mut x = pad;
-    let mut any = false;
+    let mut last = None;
     for (place, group) in groups.iter().enumerate() {
         if group.cells.is_empty() {
             continue;
         }
-        if any {
-            x += gap;
+        if let Some(last) = last.replace(place) {
+            x += ends.before(layout, groups, [last, place], x, between);
         }
-        any = true;
         let start = x;
         match group.cells.as_slice() {
             [cell] => {
-                let room = held(
-                    &mut reserve,
-                    cell.kept("figures"),
-                    figure_width(fonts, &cell.value, large, unit),
-                    figure_width(fonts, &cell.widest, large, unit),
-                );
-                let width = fonts.width(cell.tag(), name_size, false).max(room);
+                let now = figure_width(fonts, &cell.value, large, unit);
+                let widest = figure_width(fonts, &cell.widest, large, unit);
+                let room = held(&mut reserve, cell.kept(&key), now, widest);
+                let name = fonts.width(cell.tag(), name_size, false);
+                let width = name.max(room.kept);
+                let at = |content| aligned(look.align, [x, x + width], content);
                 let (tag_paint, tag_shade) = label_paint(look, group.tone);
-                layout.runs.push(Run {
-                    text: cell.tag().to_owned(),
-                    x,
-                    baseline: middle - px(5.),
-                    size: name_size,
-                    value: false,
-                    paint: tag_paint,
-                    shade: tag_shade,
-                });
+                let baseline = if cell.tag().is_empty() {
+                    middle + (fonts.cap(large) / 2.).round() as i32
+                } else {
+                    layout.runs.push(Run {
+                        text: cell.tag().to_owned(),
+                        x: at(name),
+                        baseline: name_line,
+                        size: name_size,
+                        value: false,
+                        paint: tag_paint,
+                        shade: tag_shade,
+                    });
+                    figure_line
+                };
                 figure(
                     &mut layout.runs,
                     fonts,
                     cell,
-                    x + width,
-                    middle + px(14.),
+                    at(now) + now,
+                    baseline,
                     large,
                     unit,
                     value_paint(cell, group.tone, look),
@@ -1762,25 +2015,32 @@ fn figures(
                     .map(|cell| fonts.width(&cell.label, body, true))
                     .max()
                     .unwrap_or(0);
-                let room = cells
-                    .iter()
-                    .map(|cell| {
-                        held(
-                            &mut reserve,
-                            cell.kept("figures"),
-                            figure_width(fonts, &cell.value, body, unit),
-                            figure_width(fonts, &cell.widest, body, unit),
-                        )
-                    })
-                    .max()
-                    .unwrap_or(0);
-                let width = marks + px(look.spacing(4., 2.)) + room;
+                let mut room = Room::default();
+                for cell in cells {
+                    let one = held(
+                        &mut reserve,
+                        cell.kept(&key),
+                        figure_width(fonts, &cell.value, body, unit),
+                        figure_width(fonts, &cell.widest, body, unit),
+                    );
+                    room.kept = room.kept.max(one.kept);
+                    room.near = room.near.max(one.near);
+                }
+                let inner = px(look.gap(Gap::Name, false));
+                let width = marks + inner + room.kept;
+                // The marks, one over the other, stand right before the
+                // values, both at the right unless aligned otherwise.
+                let block = marks + inner + room.near;
+                let from = match look.align {
+                    Align::Auto => x + width - block,
+                    align => aligned(align, [x, x + width], block),
+                };
                 for (row, cell) in cells.iter().take(2).enumerate() {
-                    let baseline = middle + [-px(3.), px(14.)][row];
+                    let baseline = [first_line, second_line][row];
                     let (lbl_paint, lbl_shade) = label_paint(look, group.tone);
                     layout.runs.push(Run {
                         text: cell.label.clone(),
-                        x,
+                        x: from,
                         baseline,
                         size: body,
                         value: true,
@@ -1791,7 +2051,7 @@ fn figures(
                         &mut layout.runs,
                         fonts,
                         cell,
-                        x + width,
+                        from + block,
                         baseline,
                         body,
                         unit,
@@ -1807,7 +2067,7 @@ fn figures(
         layout.light(&group.cells[0].key, rect, Shape::Button);
         ends.whole(x, layout, place, group);
     }
-    if any { x + pad } else { 0 }
+    if last.is_some() { x + pad } else { 0 }
 }
 
 #[cfg(test)]
@@ -1816,7 +2076,9 @@ mod tests {
         Cell, Fonts, Group, Layout, Level, Look, Paint, Run, Shade, Tone, columns, font_size,
         lay_out, lay_out_within, size_scale, split,
     };
-    use argus_core::monitors::{ColorMode, TaskbarSize, TaskbarStyle as Style};
+    use argus_core::monitors::{
+        Align, ColorMode, Density, Gap, Separator, TaskbarSize, TaskbarStyle as Style,
+    };
 
     fn look(style: Style) -> Look {
         Look {
@@ -1871,7 +2133,7 @@ mod tests {
             cells: vec![cell(label, value)],
             tone: Tone::Cpu,
             history: vec![0.2, 0.6, 0.4],
-            pair: Vec::new(),
+            ..Group::default()
         }
     }
 
@@ -1887,6 +2149,7 @@ mod tests {
             tone: Tone::Network,
             history: vec![0.1, 0.3],
             pair: vec![vec![0.1, 0.2], vec![0.2, 0.4]],
+            bunch: None,
         }
     }
 
@@ -2406,6 +2669,153 @@ mod tests {
     }
 
     #[test]
+    fn a_device_is_not_parted_by_a_column_already_open() {
+        let of = |keys: &[&str]| {
+            keys.iter()
+                .map(|key| match *key {
+                    "network" => keyed(rates("1 KB/s", "2 KB/s"), key),
+                    _ => keyed(single(key, "1%"), key),
+                })
+                .collect::<Vec<_>>()
+        };
+        let positions = |keys: &[&str]| {
+            columns(&of(keys), 2)
+                .iter()
+                .map(|column| column.iter().map(|(_, place)| *place).collect::<Vec<_>>())
+                .collect::<Vec<_>>()
+        };
+        // The memory alone, then the GPU over its temperature.
+        assert_eq!(
+            positions(&["cpu", "cpuTemperature", "memory", "gpu", "gpuTemperature"]),
+            [vec![0, 1], vec![2], vec![3, 4]]
+        );
+        // What is left over of a device shares its column.
+        assert_eq!(
+            positions(&["cpu", "cpuTemperature", "cpuPower", "memory", "gpu"]),
+            [vec![0, 1], vec![2, 3], vec![4]]
+        );
+        // Two GPUs are two devices; a reading apart from its device's
+        // others is on its own.
+        assert_eq!(
+            positions(&["memory", "gpu@1", "gpu@2", "gpuTemperature@2"]),
+            [vec![0, 1], vec![2, 3]]
+        );
+        assert_eq!(
+            positions(&["cpu", "memory", "cpuTemperature", "network", "gpu"]),
+            [vec![0, 1], vec![2, 4], vec![3, 3]]
+        );
+        assert_eq!(
+            positions(&["cpu", "network", "gpu", "gpuTemperature"]),
+            [vec![0], vec![1, 1], vec![2, 3]]
+        );
+        // Cut short in the middle of a device, the readings left stay
+        // where they are among all of them.
+        let groups = of(&["memory", "gpu", "gpuTemperature", "network"]);
+        for style in [Style::Labels, Style::Graphs] {
+            let whole = lay_out(&groups, 48, 1., look(style), &Even, None);
+            let gpu = whole.runs.iter().find(|run| run.text == "gpu").unwrap();
+            let short = lay_out_within(&groups, 48, 1., look(style), &Even, None, gpu.x + 110);
+            assert_eq!(short.cut, ["gpuTemperature", "network"], "{style:?}");
+            let kept = short.runs.iter().find(|run| run.text == "gpu").unwrap();
+            assert_eq!(kept.x, gpu.x, "{style:?}");
+            assert!(short.width <= gpu.x + 110, "{style:?}");
+        }
+    }
+
+    #[test]
+    fn a_rates_mark_stands_right_before_its_value() {
+        use std::time::{Duration, Instant};
+        let start = Instant::now();
+        // The room from the mark to the present value, less the gap both
+        // styles keep there.
+        let apart = |layout: &Layout| {
+            let mark = layout.runs.iter().find(|run| run.text == "↓").unwrap();
+            let value = layout.runs.iter().find(|run| run.text == "1").unwrap();
+            value.x - mark.x - 10
+        };
+        for style in [
+            Style::Labels,
+            Style::Graphs,
+            Style::Curves,
+            Style::Capsules,
+            Style::Figures,
+        ] {
+            let mut reserve = super::Reserve::default();
+            let mut at = |down: &str, up: &str, seconds: u64| {
+                let groups = [keyed(rates(down, up), "network")];
+                let now = start + Duration::from_secs(seconds);
+                let reserve = Some((&mut reserve, now));
+                lay_out(&groups, 48, 1., look(style), &Even, reserve)
+            };
+            let close = apart(&at("1 KB/s", "1 KB/s", 0));
+            assert!((0..=5).contains(&close), "{style:?} {close}");
+            // A peak holds the mark for a moment, so that it does not move
+            // with every sample, then lets it go; the width stays.
+            let peak = at("250.5 KB/s", "1 KB/s", 1);
+            let after = at("1 KB/s", "1 KB/s", 2);
+            assert_eq!(after.width, peak.width, "{style:?}");
+            assert_eq!(apart(&after), close + 40, "{style:?}");
+            let later = at("1 KB/s", "1 KB/s", 9);
+            assert_eq!(later.width, peak.width, "{style:?}");
+            assert_eq!(apart(&later), close, "{style:?}");
+        }
+    }
+
+    #[test]
+    fn a_reading_without_a_name_takes_no_room_for_one() {
+        let named = keyed(single("CPU", "41%"), "cpu");
+        let mut bare = named.clone();
+        bare.cells[0].label.clear();
+        for style in [
+            Style::Labels,
+            Style::Graphs,
+            Style::Curves,
+            Style::Capsules,
+            Style::Figures,
+        ] {
+            let of = |group: &Group| {
+                lay_out(
+                    std::slice::from_ref(group),
+                    48,
+                    1.,
+                    look(style),
+                    &Even,
+                    None,
+                )
+            };
+            let (named, bare) = (of(&named), of(&bare));
+            assert!(bare.runs.iter().all(|run| !run.text.is_empty()));
+            assert_eq!(bare.runs.len(), named.runs.len() - 1, "{style:?}");
+            // The name and the gap after it go; a figure is no wider than
+            // its value anyway.
+            if style == Style::Figures {
+                assert_eq!(bare.width, named.width);
+                // Its capitals in the middle of the height.
+                assert_eq!(values(&bare.runs)[0].baseline, 24 + 7);
+            } else {
+                assert!(bare.width < named.width - 30, "{style:?}");
+            }
+            let column = super::lay_out_column(
+                std::slice::from_ref(&keyed(
+                    {
+                        let mut group = single("CPU", "41%");
+                        group.cells[0].label.clear();
+                        group
+                    },
+                    "cpu",
+                )),
+                48,
+                1.,
+                look(style),
+                &Even,
+                None,
+                480,
+            );
+            assert!(column.runs.iter().all(|run| !run.text.is_empty()));
+        }
+    }
+
+    #[test]
     fn single_readings_pair_up_and_rates_keep_their_own_column() {
         let groups = vec![
             single("CPU", "1%"),
@@ -2791,9 +3201,19 @@ mod tests {
             (figure.text.as_str(), figure.size, figure.baseline),
             ("41", 20, 24 + 14)
         );
-        // The figure ends at the right edge of the column.
-        assert_eq!(figure.x, name.x + 10);
+        // Both lie in the middle of the 40 px the widest value takes, the
+        // figure with its unit.
         assert_eq!(layout.width, 5 + 40 + 5);
+        assert_eq!((name.x, figure.x), (5 + 5, 5 + 5));
+        let one = lay_out(
+            &[single("CPU", "7%")],
+            48,
+            1.,
+            look(Style::Figures),
+            &Even,
+            None,
+        );
+        assert_eq!((one.runs[0].x, values(&one.runs)[0].x), (5 + 5, 5 + 10));
         // Each column fits both its name and its current reading.
         let mut reserve = super::Reserve::default();
         let now = std::time::Instant::now();
@@ -2971,7 +3391,11 @@ mod tests {
         ] {
             let normal = look(style);
             let compact = Look {
-                compact_layout: true,
+                density: Density::Compact,
+                ..normal
+            };
+            let loose = Look {
+                density: Density::Loose,
                 ..normal
             };
             for scale in [1., 1.25, 1.5, 2.] {
@@ -2999,6 +3423,248 @@ mod tests {
                 assert!(tight.height < tall.height, "{style:?}");
                 assert_eq!(type_sizes(&tight), type_sizes(&tall));
                 assert_eq!(tight.spots.len(), groups.len());
+                let (roomy, airy) = (row(loose), column(loose));
+                assert!(roomy.width > wide.width, "{style:?}");
+                assert_eq!(type_sizes(&roomy), type_sizes(&wide));
+                assert!(airy.height > tall.height, "{style:?}");
+                assert_eq!(type_sizes(&airy), type_sizes(&tall));
+            }
+        }
+    }
+
+    const STYLES: [Style; 5] = [
+        Style::Labels,
+        Style::Graphs,
+        Style::Curves,
+        Style::Capsules,
+        Style::Figures,
+    ];
+
+    /// `look` with `gap` set by hand to `width`.
+    fn with_gap(look: Look, gap: Gap, width: u8) -> Look {
+        let mut gaps = look.gaps;
+        gaps.set(gap, Some(width));
+        Look { gaps, ..look }
+    }
+
+    #[test]
+    fn a_gap_set_as_its_style_has_it_moves_nothing() {
+        use super::gap_width;
+        let groups = [
+            keyed(single("CPU", "45%"), "cpu"),
+            keyed(single("CPU", "62 °C"), "cpuTemperature"),
+            keyed(single("RAM", "88%"), "memory"),
+            keyed(rates("1.2 MB/s", "0 KB/s"), "disk"),
+        ];
+        for style in STYLES {
+            for density in Density::ALL {
+                let look = Look {
+                    density,
+                    ..look(style)
+                };
+                let row = |look| lay_out(&groups, 48, 1., look, &Even, None);
+                let column = |look| super::lay_out_column(&groups, 76, 1., look, &Even, None, 4096);
+                // The gaps that are whole pixels in the style and the same
+                // wherever it has them.
+                for (gap, vertical) in [
+                    (Gap::Edge, false),
+                    (Gap::Groups, false),
+                    (Gap::Edge, true),
+                    (Gap::Groups, true),
+                ] {
+                    let usual = gap_width(look, gap, vertical).unwrap();
+                    let set = with_gap(look, gap, usual);
+                    assert_eq!(gap_width(set, gap, vertical), Some(usual));
+                    if vertical {
+                        assert_eq!(column(set), column(look), "{style:?} {gap:?}");
+                    } else {
+                        assert_eq!(row(set), row(look), "{style:?} {gap:?}");
+                    }
+                }
+                if style != Style::Curves && style != Style::Capsules {
+                    let rows = with_gap(look, Gap::Rows, 5);
+                    if density != Density::Loose {
+                        assert_eq!(row(rows), row(look), "{style:?}");
+                    }
+                }
+            }
+        }
+        // One row of labels has none between rows, and tiles no choice.
+        let one = Look {
+            rows: 1,
+            ..look(Style::Labels)
+        };
+        assert_eq!(gap_width(one, Gap::Rows, false), None);
+        assert_eq!(gap_width(look(Style::Curves), Gap::Rows, false), None);
+    }
+
+    #[test]
+    fn devices_and_the_readings_of_one_are_set_apart_on_their_own() {
+        let groups = [
+            keyed(single("CPU", "45%"), "cpu"),
+            keyed(single("CPU", "62 °C"), "cpuTemperature"),
+            keyed(single("RAM", "88%"), "memory"),
+        ];
+        for style in [Style::Curves, Style::Capsules, Style::Figures] {
+            let usual = look(style);
+            let row = |look| lay_out(&groups, 48, 1., look, &Even, None);
+            let column = |look| super::lay_out_column(&groups, 76, 1., look, &Even, None, 4096);
+            let edge = |layout: &Layout, place: usize| layout.lit[place].rect;
+            for (gap, moved) in [(Gap::Within, [20, 20]), (Gap::Groups, [0, 20])] {
+                let at = super::gap_width(usual, gap, false).unwrap();
+                let (before, after) = (row(usual), row(with_gap(usual, gap, at + 20)));
+                assert_eq!(after.width, before.width + 20, "{style:?}");
+                for (place, moved) in moved.into_iter().enumerate() {
+                    let centre = |layout: &Layout| {
+                        let [left, _, right, _] = edge(layout, place + 1);
+                        (left + right) / 2
+                    };
+                    assert_eq!(centre(&after), centre(&before) + moved, "{style:?} {gap:?}");
+                }
+                let at = super::gap_width(usual, gap, true).unwrap();
+                let (before, after) = (column(usual), column(with_gap(usual, gap, at + 20)));
+                // A wide taskbar sets everything larger, its gaps too.
+                let px = |width: u8| (f32::from(width) * size_scale(76, 1.)).round() as i32;
+                assert_eq!(after.height - before.height, px(at + 20) - px(at));
+                // Each gap still belongs to the readings beside it.
+                for layout in [&before, &after] {
+                    for pair in layout.spots.windows(2) {
+                        assert_eq!(pair[0].rect[3], pair[1].rect[1]);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_unit_is_as_far_from_its_figure_as_set() {
+        let groups = [
+            keyed(single("CPU", "45%"), "cpu"),
+            keyed(single("CPU", "62 °C"), "cpuTemperature"),
+        ];
+        for style in STYLES {
+            for vertical in [false, true] {
+                let ends = |width| {
+                    let look = with_gap(look(style), Gap::Unit, width);
+                    let layout = if vertical {
+                        super::lay_out_column(&groups, 120, 1., look, &Even, None, 4096)
+                    } else {
+                        lay_out(&groups, 48, 1., look, &Even, None)
+                    };
+                    ["45", "62"].map(|figure| {
+                        let at = layout
+                            .runs
+                            .iter()
+                            .position(|run| run.text == figure)
+                            .unwrap();
+                        // Its unit is the one drawn beside it.
+                        let unit = [at.wrapping_sub(1), at + 1]
+                            .into_iter()
+                            .filter_map(|at| layout.runs.get(at))
+                            .find(|run| matches!(run.text.as_str(), "%" | "°C"))
+                            .unwrap();
+                        unit.x - layout.runs[at].x - 20
+                    })
+                };
+                assert_eq!(ends(0), [0, 0], "{style:?}");
+                let across = if vertical { 120 } else { 48 };
+                let set = (6. * size_scale(across, 1.)).round() as i32;
+                assert_eq!(ends(6), [set, set], "{style:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn readings_keep_to_the_side_chosen() {
+        // Each column as wide as its widest value; the present ones narrower.
+        let groups = [
+            keyed(single("CPU", "5%"), "cpu"),
+            keyed(single("RAM", "8%"), "memory"),
+            keyed(rates("1 KB/s", "2 KB/s"), "disk"),
+        ];
+        for style in STYLES {
+            for vertical in [false, true] {
+                let extent = |align| {
+                    let look = Look {
+                        align,
+                        ..look(style)
+                    };
+                    let layout = if vertical {
+                        super::lay_out_column(&groups, 160, 1., look, &Even, None, 4096)
+                    } else {
+                        lay_out(&groups, 48, 1., look, &Even, None)
+                    };
+                    let value = layout.runs.iter().find(|run| run.text.starts_with('5'));
+                    (value.unwrap().x, layout.width)
+                };
+                let [left, middle, right] = [Align::Left, Align::Center, Align::Right].map(&extent);
+                assert_eq!([left.1, middle.1], [right.1; 2]);
+                assert_eq!(extent(Align::Auto).1, right.1);
+                if super::aligns(style, vertical) {
+                    assert!(left.0 < middle.0 && middle.0 < right.0, "{style:?}");
+                } else {
+                    assert_eq!([left, middle], [right; 2], "{style:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn what_stands_between_devices_lies_in_their_gap() {
+        let groups = [
+            keyed(single("CPU", "45%"), "cpu"),
+            keyed(single("CPU", "62 °C"), "cpuTemperature"),
+            keyed(single("RAM", "88%"), "memory"),
+            keyed(rates("1.2 MB/s", "0 KB/s"), "disk"),
+        ];
+        for style in STYLES {
+            for (separator, dot) in [(Separator::Line, false), (Separator::Dot, true)] {
+                for width in [0, 2, 30] {
+                    let look = Look {
+                        separator,
+                        ..with_gap(look(style), Gap::Groups, width)
+                    };
+                    let row = lay_out(&groups, 48, 1., look, &Even, None);
+                    let column = super::lay_out_column(&groups, 76, 1., look, &Even, None, 4096);
+                    for (layout, [from, to]) in [(&row, [0, 2]), (&column, [1, 3])] {
+                        assert_eq!(layout.dividers.len(), 2, "{style:?}");
+                        for divider in &layout.dividers {
+                            assert_eq!(divider.dot, dot);
+                            assert!(divider.rect[from] < divider.rect[to]);
+                            // Clear of what lights up on either side.
+                            for lit in &layout.lit {
+                                assert!(
+                                    lit.rect[to] <= divider.rect[from]
+                                        || lit.rect[from] >= divider.rect[to],
+                                    "{style:?} {lit:?} {divider:?}"
+                                );
+                            }
+                        }
+                    }
+                    // Each stands in a seam, which nothing shown reaches into.
+                    assert_eq!(row.seams.len(), 2, "{style:?}");
+                    for (divider, [left, _, right, _]) in row.dividers.iter().zip(&row.seams) {
+                        assert!(*left <= divider.rect[0] && divider.rect[2] <= *right);
+                        // What lights up may reach a little into it.
+                        let texts = row.runs.iter().map(|run| {
+                            let width = Even.width(&run.text, run.size, run.value);
+                            [run.x, run.x + width]
+                        });
+                        let tiles = row.tiles.iter().map(|tile| tile.rect);
+                        let pills = row.pills.iter().map(|pill| pill.rect);
+                        let boxes = tiles.chain(pills).map(|rect| [rect[0], rect[2]]);
+                        for [from, to] in texts.chain(boxes) {
+                            assert!(to <= *left || from >= *right, "{style:?} {from}–{to}");
+                        }
+                    }
+                    // Cut short, those between the readings left go too.
+                    let short = lay_out_within(&groups, 48, 1., look, &Even, None, row.width - 1);
+                    assert!(short.dividers.len() < 2, "{style:?}");
+                    assert_eq!(short.seams.len(), short.dividers.len(), "{style:?}");
+                    for divider in &short.dividers {
+                        assert!(divider.rect[2] < short.width);
+                    }
+                }
             }
         }
     }
@@ -3026,7 +3692,7 @@ mod tests {
             Style::Curves,
         ] {
             for scale in [1., 1.25, 1.5] {
-                for compact_layout in [false, true] {
+                for density in Density::ALL {
                     let mut reserve = Reserve::default();
                     let mut at = |text, seconds| {
                         lay_out(
@@ -3034,7 +3700,7 @@ mod tests {
                             (48. * scale) as i32,
                             scale,
                             Look {
-                                compact_layout,
+                                density,
                                 rows: 2,
                                 ..look(style)
                             },
@@ -3065,12 +3731,12 @@ mod tests {
         use std::time::{Duration, Instant};
         let mut reserve = Reserve::default();
         let start = Instant::now();
-        for (seconds, compact_layout, watts, rate) in [
-            (0, false, "95 W", "719.2 MB/s"),
-            (1, true, "0 W", "0 KB/s"),
-            (2, true, "357 W", "1023.99 GB/s"),
-            (64, true, "19 W", "129.7 MB/s"),
-            (65, false, "19 W", "0 KB/s"),
+        for (seconds, density, watts, rate) in [
+            (0, Density::Standard, "95 W", "719.2 MB/s"),
+            (1, Density::Compact, "0 W", "0 KB/s"),
+            (2, Density::Compact, "357 W", "1023.99 GB/s"),
+            (64, Density::Compact, "19 W", "129.7 MB/s"),
+            (65, Density::Standard, "19 W", "0 KB/s"),
         ] {
             let mut power = keyed(single("CPU", watts), "cpuPower");
             power.cells[0].widest = "888 W".into();
@@ -3080,12 +3746,16 @@ mod tests {
             }
             let groups = [power, pair];
             let look = Look {
-                compact_layout,
+                density,
                 ..look(Style::Labels)
             };
             let now = start + Duration::from_secs(seconds);
             let live = lay_out(&groups, 48, 1., look, &Even, Some((&mut reserve, now)));
-            let (inner, spacing, margins) = if compact_layout { (1, 0, 3) } else { (2, 1, 7) };
+            let (inner, spacing, margins) = if density == Density::Compact {
+                (1, 0, 3)
+            } else {
+                (2, 1, 7)
+            };
             let power_slot = 30 + inner + watts.replace(' ', "").len() as i32 * 10 + spacing;
             let rate_chars = if seconds == 2 {
                 8
@@ -3128,10 +3798,16 @@ mod tests {
             Style::Capsules,
             Style::Figures,
         ] {
-            for (rows, compact_layout) in [(1, false), (2, false), (1, true), (2, true)] {
+            for (rows, density) in [
+                (1, Density::Standard),
+                (2, Density::Standard),
+                (1, Density::Compact),
+                (2, Density::Compact),
+                (2, Density::Loose),
+            ] {
                 let look = Look {
                     rows,
-                    compact_layout,
+                    density,
                     ..look(style)
                 };
                 let full = lay_out(&busy, 48, 1., look, &Even, None);

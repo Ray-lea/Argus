@@ -1,7 +1,10 @@
 {
   "暂无可显示的更新内容，可在 GitHub 上查看。": "updates.json:dialog.empty",
   "显示指标": "components.json:tray.metric.title",
-  "紧凑布局": "components.json:taskbar.compactLayout",
+  "间距": "components.json:spacing.title",
+  "spacing:紧凑": "components.json:spacing.compact",
+  "spacing:标准": "components.json:spacing.standard",
+  "spacing:宽松": "components.json:spacing.loose",
   "走势、占比和数字按所选指标的阈值变色。": "components.json:tray.metric.desc",
   "指标越高，奔跑越快。内存占用达到 70% 时变为琥珀色，达到 90% 时变为红色。": "components.json:tray.metric.runner",
   "资源值": "processes.json:columns.resourceValues",

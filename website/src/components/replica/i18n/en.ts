@@ -4,7 +4,10 @@
 export const exact: Record<string, string> = {
   "暂无可显示的更新内容，可在 GitHub 上查看。": "No release notes to show here; see the releases on GitHub.",
   "显示指标": "Metric to show",
-  "紧凑布局": "Compact layout",
+  "间距": "Spacing",
+  "spacing:紧凑": "Compact",
+  "spacing:标准": "Standard",
+  "spacing:宽松": "Loose",
   "走势、占比和数字按所选指标的阈值变色。": "Trend, Share and Number change color at the thresholds for this metric.",
   "指标越高，奔跑越快。内存占用达到 70% 时变为琥珀色，达到 90% 时变为红色。": "Higher values make the runner faster. It turns amber at 70% memory usage and red at 90%.",
   "资源值": "Resource values",

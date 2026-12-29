@@ -34,7 +34,10 @@ pub(crate) use status::{image_version, older};
 
 pub const LAUNCHER: &str = "argus-taskmgr-launcher.exe";
 pub const RECOVER: &str = "argus-taskmgr-recover.exe";
-/// The interface copy the replacement starts.
+/// The interface copy the replacement starts. Argus 0.5 and earlier gave each
+/// copy a name of its own (`legacy_image`). Versions up to 0.9.2 renamed it in
+/// the record of an enabled replacement only, so the record of one turned off
+/// since may still name it.
 pub const INTERFACE: &str = "argus-taskmgr-ui.exe";
 const INTERFACE_STEM: &str = "argus-taskmgr-ui";
 const RECOVERY_TEXT: &str = "taskmgr-recovery.txt";
@@ -52,9 +55,18 @@ pub fn id() -> Result<String> {
     .to_ascii_lowercase())
 }
 
-/// What a recovery record may name: `INTERFACE`.
+/// What a recovery record may name: `INTERFACE`, or a copy of Argus 0.5 or
+/// earlier.
 fn valid_image(name: &str) -> bool {
-    name.eq_ignore_ascii_case(INTERFACE)
+    name.eq_ignore_ascii_case(INTERFACE) || legacy_image(name)
+}
+
+/// `argus-taskmgr-ui-<GUID>.exe`, as Argus 0.5 and earlier named its copies.
+fn legacy_image(name: &str) -> bool {
+    name.to_ascii_lowercase()
+        .strip_prefix("argus-taskmgr-ui-")
+        .and_then(|s| s.strip_suffix(".exe"))
+        .is_some_and(|s| s.len() == 36 && s.bytes().all(|b| b.is_ascii_hexdigit() || b == b'-'))
 }
 
 /// Whether `name` is an interface copy's: one a record may name, or the name
@@ -112,7 +124,7 @@ mod tests {
     use super::errors::{
         ConflictDebugger, ConflictFound, TaskmgrDetail, TaskmgrError, TaskmgrState,
     };
-    use super::follow::{Files, can_discard_recovery, follow, remove_images};
+    use super::follow::{Files, can_discard_recovery, follow, remove_images, settle_record};
     use super::state::{Journal, Observation, Phase, Store};
     use super::status::{
         conflict_found, found_log, held_by_other, journal_state, make_failure, make_status,
@@ -309,7 +321,7 @@ mod tests {
             "argus-taskmgr-ui-x.exe",
             "argus-taskmgr-ui.exe.tmp",
         ];
-        let replaced = ["argus-taskmgr-ui.old.exe", "argus-taskmgr-ui.old-2.exe"];
+        let replaced = ["argus-taskmgr-ui.old.exe", LEGACY];
         let running = "argus-taskmgr-ui.old-3.exe";
         for name in others
             .into_iter()
@@ -338,6 +350,9 @@ mod tests {
         fs::remove_dir_all(dir).unwrap();
     }
 
+    /// A copy of Argus 0.5 or earlier.
+    const LEGACY: &str = "argus-taskmgr-ui-01234567-89ab-cdef-0123-456789abcdef.exe";
+
     fn journal(phase: Phase) -> Journal {
         Journal {
             version: 1,
@@ -354,6 +369,7 @@ mod tests {
         let dir = crate::layout::root().unwrap();
         for copy in [
             INTERFACE,
+            LEGACY,
             "argus-taskmgr-ui.old.exe",
             "argus-taskmgr-ui.old-3.exe",
         ] {
@@ -374,9 +390,10 @@ mod tests {
         assert!(!is_interface_copy(&dir.join(probe::PROGRAM)));
         assert!(!is_interface_copy(&dir.join("argus-taskmgr-ui-x.exe")));
         assert!(!is_interface_copy(&dir.join("argus.exe")));
-        // Only the fixed name is what a record may name; a replaced copy is
-        // not.
+        // Only the fixed name and an earlier version's copy are what a record
+        // may name; a replaced copy is not.
         assert!(valid_image(INTERFACE) && valid_image("ARGUS-TASKMGR-UI.EXE"));
+        assert!(valid_image(LEGACY));
         assert!(!valid_image("argus-taskmgr-ui.old.exe"));
     }
 
@@ -468,7 +485,7 @@ mod tests {
         let saved = serde_json::to_value(&record.saved).unwrap();
         let files = disk.clone();
         assert_eq!(journal_state(&journal, &record.live), TaskmgrState::Revoked);
-        assert!(!follow(&mut record, &mut disk, &journal, b"ui 2", NEW).unwrap());
+        assert!(!follow(&mut record, &mut disk, &mut journal, b"ui 2", NEW).unwrap());
         assert_eq!(record.live, journal.before);
         assert_eq!(serde_json::to_value(&record.saved).unwrap(), saved);
         assert_eq!(disk, files);
@@ -514,6 +531,8 @@ mod tests {
     struct Record {
         live: Observation,
         saved: Option<Journal>,
+        fail_save: bool,
+        discarded: bool,
     }
 
     impl Store for Record {
@@ -524,7 +543,16 @@ mod tests {
             panic!("following an update never writes the entry")
         }
         fn save(&mut self, journal: &Journal) -> Result<()> {
+            if self.fail_save {
+                return Err(TaskmgrError::Text {
+                    message: "disk failure".into(),
+                });
+            }
             self.saved = Some(journal.clone());
+            Ok(())
+        }
+        fn discard(&mut self) -> Result<()> {
+            self.discarded = true;
             Ok(())
         }
     }
@@ -624,6 +652,7 @@ mod tests {
                 filtered: false,
             },
             saved: Some(j.clone()),
+            ..Default::default()
         };
         let mut disk = Disk::default();
         for (name, bytes) in [
@@ -637,12 +666,141 @@ mod tests {
         (record, disk, j)
     }
 
+    /// `enabled` by Argus 0.5 or earlier, and never updated since: the record
+    /// names a copy of its own.
+    fn enabled_by_0_5() -> (Record, Disk, Journal) {
+        let (mut record, mut disk, mut j) = enabled();
+        j.image = LEGACY.into();
+        record.saved = Some(j.clone());
+        disk.remove(INTERFACE);
+        disk.insert(LEGACY, b"ui 1");
+        (record, disk, j)
+    }
+
+    #[test]
+    fn a_record_of_argus_0_5_holds_up_nothing_and_names_the_fixed_copy_from_then_on() {
+        // Turned off since, which versions up to 0.9.2 left as it was.
+        let old = Journal {
+            image: LEGACY.into(),
+            ..journal(Phase::Restored)
+        };
+        let settle =
+            |record: &mut Record| settle_record(record, Ok(Some(old.clone())), &old.replacement);
+        let mut record = Record::default();
+        assert_eq!(settle(&mut record), Ok(()));
+        let saved = record.saved.unwrap();
+        assert_eq!(saved.image, INTERFACE);
+        assert_eq!(saved.phase, Phase::Restored);
+        assert_eq!(saved.owner, old.owner);
+        // The name is no reason to refuse a service: either one can be read.
+        let mut record = Record {
+            fail_save: true,
+            ..Default::default()
+        };
+        assert_eq!(settle(&mut record), Ok(()));
+
+        // One already naming it is not written again.
+        let mut record = Record::default();
+        let current = journal(Phase::Restored);
+        let ours = current.replacement.clone();
+        assert_eq!(settle_record(&mut record, Ok(Some(current)), &ours), Ok(()));
+        assert!(record.saved.is_none());
+
+        // On still: the new copy takes the fixed name, and the record with it.
+        let (mut record, mut disk, mut j) = enabled_by_0_5();
+        let entry = record.live.clone();
+        assert!(follow(&mut record, &mut disk, &mut j, b"ui 2", NEW).unwrap());
+        assert_eq!(j.image, INTERFACE);
+        assert_eq!(record.saved.unwrap().image, INTERFACE);
+        assert_eq!(record.live, entry);
+        assert_eq!(disk.read(INTERFACE), Some(b"ui 2".as_slice()));
+        // The old one waits for the sweep.
+        assert_eq!(disk.read(LEGACY), Some(b"ui 1".as_slice()));
+        assert_eq!(disk.read(LAUNCHER), Some(NEW.0));
+
+        // The launcher runs, or the record cannot be written: it names the
+        // old copy as before, and the new one does not stay.
+        for fail_save in [false, true] {
+            let (mut record, mut disk, mut j) = enabled_by_0_5();
+            record.fail_save = fail_save;
+            if !fail_save {
+                disk.run(LAUNCHER);
+            }
+            assert!(follow(&mut record, &mut disk, &mut j, b"ui 2", NEW).is_err());
+            assert_eq!(j.image, LEGACY, "{fail_save}");
+            assert_eq!(record.saved.unwrap().image, LEGACY, "{fail_save}");
+            assert_eq!(disk.read(LEGACY), Some(b"ui 1".as_slice()), "{fail_save}");
+            assert_eq!(disk.read(INTERFACE), None, "{fail_save}");
+        }
+    }
+
+    #[test]
+    fn an_unusable_record_holds_up_nothing_while_the_entry_is_empty() {
+        let ours = journal(Phase::Active).replacement;
+        let holding = |debugger: Option<Value>, filtered| Observation { debugger, filtered };
+        let unusable = [
+            TaskmgrError::RecordTooLong,
+            TaskmgrError::RecordCorrupt,
+            TaskmgrError::RecordMismatch,
+        ];
+        for error in &unusable {
+            let mut record = Record::default();
+            assert_eq!(
+                settle_record(&mut record, Err(error.clone()), &ours),
+                Ok(()),
+                "{error:?}"
+            );
+            assert!(record.discarded, "{error:?}");
+
+            // Argus's value, another program's, or a filter: all still there.
+            for live in [
+                holding(Some(ours.clone()), false),
+                holding(Some(Value::string("procexp64.exe")), false),
+                holding(None, true),
+            ] {
+                let mut record = Record {
+                    live,
+                    ..Default::default()
+                };
+                assert_eq!(
+                    settle_record(&mut record, Err(error.clone()), &ours),
+                    Err(error.clone())
+                );
+                assert!(!record.discarded);
+            }
+        }
+
+        // A file that is not safe or possible to read says nothing about what
+        // it holds.
+        for error in [
+            TaskmgrError::service_code(crate::util::UNSAFE_PATH, None),
+            TaskmgrError::service_code(5, None),
+        ] {
+            let mut record = Record::default();
+            assert_eq!(
+                settle_record(&mut record, Err(error.clone()), &ours),
+                Err(error)
+            );
+            assert!(!record.discarded);
+        }
+
+        // No record, though the entry is Argus's.
+        let mut record = Record {
+            live: holding(Some(ours.clone()), false),
+            ..Default::default()
+        };
+        assert_eq!(
+            settle_record(&mut record, Ok(None), &ours),
+            Err(TaskmgrError::LauncherKept)
+        );
+    }
+
     #[test]
     fn an_enabled_replacement_follows_a_new_build_in_place() {
-        let (mut record, mut disk, j) = enabled();
+        let (mut record, mut disk, mut j) = enabled();
         let entry = record.live.clone();
         let saved = serde_json::to_value(&record.saved).unwrap();
-        assert!(follow(&mut record, &mut disk, &j, b"ui 2", NEW).unwrap());
+        assert!(follow(&mut record, &mut disk, &mut j, b"ui 2", NEW).unwrap());
         // The record already names the copy: it is not written again.
         assert_eq!(serde_json::to_value(&record.saved).unwrap(), saved);
         assert_eq!(record.live, entry);
@@ -654,14 +812,14 @@ mod tests {
         assert_eq!(disk.names(), [LAUNCHER, RECOVER, INTERFACE, RECOVERY_TEXT]);
         // Already this build: nothing is written again.
         let before = disk.clone();
-        assert!(follow(&mut record, &mut disk, &j, b"ui 2", NEW).unwrap());
+        assert!(follow(&mut record, &mut disk, &mut j, b"ui 2", NEW).unwrap());
         assert_eq!(disk, before);
 
         // An Argus the replacement opened still runs: its file stays under
         // another name until it exits, and the copy in place is the new one.
-        let (mut record, mut disk, j) = enabled();
+        let (mut record, mut disk, mut j) = enabled();
         disk.run(INTERFACE);
-        assert!(follow(&mut record, &mut disk, &j, b"ui 2", NEW).unwrap());
+        assert!(follow(&mut record, &mut disk, &mut j, b"ui 2", NEW).unwrap());
         assert_eq!(disk.read(INTERFACE), Some(b"ui 2".as_slice()));
         assert_eq!(
             disk.read("argus-taskmgr-ui.old.exe"),
@@ -694,7 +852,7 @@ mod tests {
             }
             let before = disk.clone();
             assert!(
-                !follow(&mut record, &mut disk, &j, b"ui 2", NEW).unwrap(),
+                !follow(&mut record, &mut disk, &mut j, b"ui 2", NEW).unwrap(),
                 "{phase:?}"
             );
             assert_eq!(disk, before, "{phase:?}");
@@ -706,23 +864,23 @@ mod tests {
         // Whether an Argus the replacement opened runs the copy meanwhile.
         for running in [false, true] {
             // The launcher is running: the copy the record names stays.
-            let (mut record, mut disk, j) = enabled();
+            let (mut record, mut disk, mut j) = enabled();
             disk.run(LAUNCHER);
             if running {
                 disk.run(INTERFACE);
             }
             let names: Vec<String> = disk.names().iter().map(|name| name.to_string()).collect();
-            assert!(follow(&mut record, &mut disk, &j, b"ui 2", NEW).is_err());
+            assert!(follow(&mut record, &mut disk, &mut j, b"ui 2", NEW).is_err());
             assert_eq!(disk.names(), names, "{running}");
             assert_eq!(disk.read(INTERFACE), Some(b"ui 1".as_slice()), "{running}");
             assert_eq!(disk.read(LAUNCHER), Some(b"launcher 1".as_slice()));
         }
 
         // The copy was gone before: the new one does not stay either.
-        let (mut record, mut disk, j) = enabled();
+        let (mut record, mut disk, mut j) = enabled();
         disk.remove(INTERFACE);
         disk.run(LAUNCHER);
-        assert!(follow(&mut record, &mut disk, &j, b"ui 2", NEW).is_err());
+        assert!(follow(&mut record, &mut disk, &mut j, b"ui 2", NEW).is_err());
         assert_eq!(disk.names(), [LAUNCHER, RECOVER, RECOVERY_TEXT]);
     }
 

@@ -8,13 +8,16 @@
 use std::ops::Range;
 
 use argus_core::monitors::{
-    DeskColumns, DeskGraph, DesktopMonitor, Metric, Reading, TILES_WIDTH, desk_name_of,
+    DeskArrange, DeskColumns, DeskGraph, DesktopMonitor, Metric, Reading, TILES_WIDTH, desk_name_of,
 };
+use argus_core::tr;
 
+use crate::desk_spacing::Spaces;
 use crate::heat::Level;
 use crate::model::Timeline;
 use crate::monitor_projection::{
-    CURVE_SAMPLES, Gauge, RATE_FLOOR, combined, desk_curve, groups, metric_key, pair_level, scaled,
+    CURVE_SAMPLES, Gauge, RATE_FLOOR, captions, combined, desk_curve, device_brief, device_title,
+    grouped, groups, metric_key, mixed_title, one_device, pair_level, scaled,
 };
 
 /// A curve's values and a bar's length, of this many steps: finer than a
@@ -30,8 +33,11 @@ pub struct Cell {
     /// What its own name is kept under (`DesktopMonitor::names`).
     pub key: String,
     pub metric: Metric,
-    /// What it is called in full: its own name, or its usual one.
+    /// What it is called in full: its own name, or its usual one; empty
+    /// where its own hides it.
     pub name: String,
+    /// Its name where there is little room.
+    pub brief: String,
     /// Before its value: a rate's mark, a name of its own, or what it is
     /// where its unit does not tell; empty otherwise.
     pub mark: String,
@@ -50,7 +56,7 @@ pub struct Cell {
     pub fill: Option<u16>,
 }
 
-/// A device's readings.
+/// A device's readings, or those of a group made by hand.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Block {
     /// What its settings are kept under (`DesktopMonitor::graphs`).
@@ -64,30 +70,33 @@ pub struct Block {
     pub brief: String,
     /// Its first value, or a pair: two rates, two fans.
     pub main: Vec<Cell>,
-    /// The others, temperatures first.
+    /// The others, in their order.
     pub rest: Vec<Cell>,
     pub graph: DeskGraph,
+    /// How its tile sets them out; never `DeskArrange::Auto`.
+    pub arrange: DeskArrange,
     /// Its tile takes the room of two.
     pub wide: bool,
-    /// The recent values of `main`, oldest first, of `STEPS`; empty unless
-    /// its tile shows a curve.
+    /// The recent values of `main`, or of every value where the tile shows
+    /// them alike, oldest first, of `STEPS`; empty unless its tile shows a
+    /// curve.
     pub curve: Vec<Vec<u16>>,
+}
+
+impl Block {
+    /// Its values in turn.
+    pub fn cells(&self) -> impl Iterator<Item = &Cell> {
+        self.main.iter().chain(&self.rest)
+    }
+
+    /// The recent values of its first alone.
+    pub fn leading_curve(&self) -> &[Vec<u16>] {
+        &self.curve[..self.curve.len().min(self.main.len())]
+    }
 }
 
 fn text(key: &str) -> String {
     argus_core::i18n::text(key)
-}
-
-fn temperature(metric: Metric) -> bool {
-    matches!(
-        metric,
-        Metric::CpuTemperature
-            | Metric::MemoryTemperature
-            | Metric::GpuTemperature
-            | Metric::GpuHotspot
-            | Metric::GpuMemoryTemperature
-            | Metric::DiskTemperature
-    )
 }
 
 /// The unit of `metric` does not say what it is of its device: another
@@ -120,37 +129,9 @@ fn turns(metric: Metric) -> bool {
     matches!(metric, Metric::BoardFan | Metric::GpuFan)
 }
 
-/// What the settings of the block `reading` belongs to are kept under: its
-/// kind of device, and which one where it names one. The motherboard's fans
-/// share a block.
-pub fn block_key(reading: &Reading) -> String {
-    let kind = match reading.metric {
-        Metric::Cpu | Metric::CpuTemperature | Metric::CpuClock | Metric::CpuPower => "cpu",
-        Metric::Memory | Metric::MemoryUsed | Metric::MemoryTemperature => "memory",
-        Metric::Gpu
-        | Metric::GpuTemperature
-        | Metric::GpuHotspot
-        | Metric::GpuMemoryTemperature
-        | Metric::GpuMemory
-        | Metric::GpuClock
-        | Metric::GpuPower
-        | Metric::GpuFan => "gpu",
-        Metric::Npu => "npu",
-        Metric::Disk | Metric::DiskActive | Metric::DiskTemperature => "disk",
-        Metric::Network => "network",
-        Metric::BoardFan => return "fan".into(),
-        Metric::Battery | Metric::BatteryPower => "battery",
-        Metric::Uptime => "uptime",
-    };
-    match &reading.device {
-        Some(device) => format!("{kind}@{device}"),
-        None => kind.into(),
-    }
-}
-
 /// `gauges` by device: as the panel groups them, the motherboard's fans
 /// together.
-fn devices(gauges: &[Gauge]) -> Vec<Range<usize>> {
+pub fn devices(gauges: &[Gauge]) -> Vec<Range<usize>> {
     let fan = |range: &Range<usize>| gauges[range.start].reading.metric == Metric::BoardFan;
     let mut ranges = groups(gauges);
     ranges.dedup_by(|next, kept| {
@@ -197,10 +178,9 @@ fn titles(gauges: &[Gauge]) -> (String, String) {
         metric => metric,
     };
     let name = text(&format!("components.metric.{}.name", metric_key(named)));
-    // Time since the start has a long name and a short one.
     let short = match metric {
         Metric::Uptime => text("components.metric.uptime.short"),
-        _ => name.clone(),
+        _ => device_brief(first),
     };
     (name, short)
 }
@@ -250,139 +230,230 @@ fn steps(value: f64) -> u16 {
 /// The blocks of `gauges` as `look` says; without a timeline, or before it
 /// keeps a reading, without its curve.
 pub fn blocks(gauges: &[Gauge], timeline: Option<&Timeline>, look: &DesktopMonitor) -> Vec<Block> {
-    devices(gauges)
+    bunches(gauges, look)
         .into_iter()
-        .map(|range| {
-            let gauges = &gauges[range];
-            let first = &gauges[0];
-            let fans = first.reading.metric == Metric::BoardFan && gauges.len() > 1;
-            let key = block_key(&first.reading);
-            let graph = look.graph_of(&key);
-            let leading = if fans { 2 } else { 1 };
-            let mut curve = if graph == DeskGraph::None {
-                Vec::new()
-            } else {
-                recent(&gauges[..leading], timeline)
-            };
-            let missing = text("format.missing");
-            let cell = |gauge: &Gauge, at: usize, leads: bool, fill: Option<f64>| {
-                let part = &gauge.parts[at];
-                let metric = gauge.reading.metric;
-                let key = desk_name_of(&gauge.reading, at);
-                let own = look.names.get(&key).cloned();
-                let paired = gauge.parts.len() > 1;
-                let usual = if paired {
-                    part.mark.clone()
-                } else if fans {
-                    fan_mark(&gauge.reading)
-                } else {
-                    text(&format!("components.metric.{}.option", metric_key(metric)))
-                };
-                let alone = leads && !paired && !fans;
-                let mark = if alone {
-                    String::new()
-                } else if paired || fans || part.quiet || part.text == missing || unclear(metric) {
-                    // Without a value there is no unit to tell by either.
-                    own.clone().unwrap_or_else(|| usual.clone())
-                } else {
-                    own.clone().unwrap_or_default()
-                };
-                Cell {
-                    key,
-                    metric,
-                    name: own.unwrap_or(usual),
-                    mark,
-                    text: part.text.clone(),
-                    widest: part.widest.clone(),
-                    level: if paired {
-                        pair_level(gauge, at)
-                    } else {
-                        gauge.level
-                    },
-                    rate_warning: paired
-                        && gauge.bounds.is_some_and(|bounds| {
-                            bounds.high.is_some() || bounds.critical.is_some()
-                        }),
-                    quiet: part.quiet,
-                    bar: gauge.bar || (leads && (paired || turns(metric))),
-                    fill: fill.map(steps),
-                }
-            };
-            let last = |at: usize| {
-                curve
-                    .get(at)
-                    .and_then(|series| series.last())
-                    .map(|value| f64::from(*value))
-            };
-            let mut main = if first.parts.len() > 1 {
-                (0..first.parts.len())
-                    .map(|at| {
-                        let known = first.parts[at].value.is_some();
-                        cell(first, at, true, last(at).filter(|_| known))
-                    })
-                    .collect::<Vec<_>>()
-            } else {
-                gauges[..leading]
-                    .iter()
-                    .enumerate()
-                    .map(|(at, gauge)| {
-                        let turned = turns(gauge.reading.metric) && gauge.value.is_some();
-                        let fill = gauge.fraction.or_else(|| last(at).filter(|_| turned));
-                        cell(gauge, 0, true, fill)
-                    })
-                    .collect()
-            };
-            let mut rest = gauges[leading..]
-                .iter()
-                .flat_map(|gauge| (0..gauge.parts.len()).map(move |at| (gauge, at)))
-                .map(|(gauge, at)| cell(gauge, at, false, gauge.fraction))
-                .collect::<Vec<_>>();
-            rest.sort_by_key(|cell| !temperature(cell.metric));
-            if graph != DeskGraph::Curve {
-                curve.clear();
-            }
-            if first.parts.len() == 2 && look.swapped.contains(&first.reading.text()) {
-                main.reverse();
-                curve.reverse();
-            }
-            let (title, brief) = match look.titles.get(&key) {
-                Some(own) => (own.clone(), own.clone()),
-                None => titles(gauges),
-            };
-            Block {
-                first: first.reading.text(),
-                metric: first.reading.metric,
-                title,
-                brief,
-                main,
-                rest,
-                graph,
-                wide: look.wide.contains(&key),
-                curve: curve
-                    .into_iter()
-                    .map(|series| series.into_iter().map(|v| steps(f64::from(v))).collect())
-                    .collect(),
-                key,
-            }
-        })
+        .map(|(key, range)| block(key, &gauges[range], timeline, look))
         .collect()
 }
 
-/// The room between two tiles, and around them.
-pub const TILE_GAP: f32 = 8.;
-/// The least a tile takes.
+/// `gauges` as they are grouped by hand in `look`, or by device: each group
+/// with what its settings are kept under.
+fn bunches(gauges: &[Gauge], look: &DesktopMonitor) -> Vec<(String, Range<usize>)> {
+    let held = look.groups.iter().map(|group| group.readings.len());
+    if !look.groups.is_empty() && held.sum::<usize>() == gauges.len() {
+        let ids = look.groups.iter().map(|group| group.id.clone());
+        return ids.zip(grouped(gauges, &look.groups)).collect();
+    }
+    devices(gauges)
+        .into_iter()
+        .map(|range| (gauges[range.start].reading.device_key(), range))
+        .collect()
+}
+
+/// The block `gauges` make.
+fn block(
+    key: String,
+    gauges: &[Gauge],
+    timeline: Option<&Timeline>,
+    look: &DesktopMonitor,
+) -> Block {
+    let first = &gauges[0];
+    let one = one_device(gauges);
+    let fans = one && first.reading.metric == Metric::BoardFan && gauges.len() > 1;
+    let graph = look.graph_of(&key);
+    let arrange = match look.arrange_of(&key) {
+        // One value is set out one way.
+        _ if gauges.len() == 1 && first.parts.len() == 1 => DeskArrange::Lead,
+        DeskArrange::Auto if one => DeskArrange::Lead,
+        DeskArrange::Auto => DeskArrange::Side,
+        own => own,
+    };
+    let alike = arrange != DeskArrange::Lead;
+    let leading = if fans { 2 } else { 1 };
+    let drawn = match graph {
+        DeskGraph::None => 0,
+        _ if alike => gauges.len(),
+        _ => leading,
+    };
+    // The recent values of each value drawn, by gauge and by part.
+    let series = if fans {
+        let turning = recent(&gauges[..drawn.max(1)], timeline);
+        turning
+            .into_iter()
+            .take(drawn)
+            .map(|one| vec![one])
+            .collect()
+    } else {
+        let each = gauges[..drawn].iter();
+        each.map(|gauge| recent(std::slice::from_ref(gauge), timeline))
+            .collect::<Vec<_>>()
+    };
+    let captions = captions(gauges);
+    let missing = text("format.missing");
+    let cell = |index: usize, at: usize| {
+        let gauge = &gauges[index];
+        let part = &gauge.parts[at];
+        let metric = gauge.reading.metric;
+        let leads = index < leading;
+        let key = desk_name_of(&gauge.reading, at);
+        let own = look.names.get(&key).cloned();
+        let paired = gauge.parts.len() > 1;
+        // A pair, or one rate of it.
+        let rated = paired || gauge.reading.rate.is_some();
+        let usual = if paired && one {
+            part.mark.clone()
+        } else if paired {
+            tr!(
+                "components.metric.onDevice",
+                device = captions[index].clone(),
+                metric = part.mark.clone()
+            )
+        } else if fans {
+            fan_mark(&gauge.reading)
+        } else {
+            captions[index].clone()
+        };
+        let mark = if leads && one && !rated && !fans {
+            String::new()
+        } else if !one || rated || fans || part.quiet || part.text == missing || unclear(metric) {
+            // Without a value there is no unit to tell by either.
+            own.clone().unwrap_or_else(|| usual.clone())
+        } else {
+            own.clone().unwrap_or_default()
+        };
+        // Beside other devices' values it goes by its device, which may have
+        // a short name.
+        let device = !one && own.is_none() && usual == device_title(gauge);
+        let brief = device.then(|| device_brief(gauge));
+        let series = series.get(index).and_then(|parts| parts.get(at));
+        let last = series
+            .and_then(|series| series.last())
+            .map(|value| f64::from(*value));
+        let fill = if rated {
+            last.filter(|_| part.value.is_some())
+        } else {
+            let turned = turns(metric) && gauge.value.is_some();
+            gauge.fraction.or_else(|| last.filter(|_| turned))
+        };
+        let name = own.unwrap_or(usual);
+        Cell {
+            key,
+            metric,
+            brief: brief.unwrap_or_else(|| name.clone()),
+            name,
+            mark,
+            text: part.text.clone(),
+            widest: part.widest.clone(),
+            level: if paired {
+                pair_level(gauge, at)
+            } else {
+                gauge.level
+            },
+            rate_warning: rated
+                && gauge
+                    .bounds
+                    .is_some_and(|bounds| bounds.high.is_some() || bounds.critical.is_some()),
+            quiet: part.quiet,
+            bar: gauge.bar || ((leads || alike) && (rated || turns(metric))),
+            fill: fill.map(steps),
+        }
+    };
+    // A gauge's parts, the other way round where so chosen.
+    let order = |index: usize| {
+        let gauge: &Gauge = &gauges[index];
+        let mut parts = (0..gauge.parts.len()).collect::<Vec<_>>();
+        if parts.len() == 2 && look.swapped.contains(&gauge.reading.text()) {
+            parts.reverse();
+        }
+        parts.into_iter().map(move |at| (index, at))
+    };
+    let cells = |range: Range<usize>| {
+        range
+            .flat_map(order)
+            .map(|(index, at)| cell(index, at))
+            .collect::<Vec<_>>()
+    };
+    let curve = match graph {
+        DeskGraph::Curve => (0..drawn)
+            .flat_map(order)
+            .map(|(index, at)| {
+                let series = series[index].get(at);
+                let values = series.into_iter().flatten();
+                values.map(|value| steps(f64::from(*value))).collect()
+            })
+            .collect::<Vec<Vec<u16>>>(),
+        _ => Vec::new(),
+    };
+    let (title, brief) = match look.titles.get(&key) {
+        Some(own) => (own.clone(), own.clone()),
+        None if one => titles(gauges),
+        None => {
+            let title = mixed_title(gauges);
+            (title.clone(), title)
+        }
+    };
+    Block {
+        first: first.reading.text(),
+        metric: first.reading.metric,
+        title,
+        brief,
+        main: cells(0..leading),
+        rest: cells(leading..gauges.len()),
+        graph,
+        arrange,
+        wide: look.wide.contains(&key),
+        curve: if curve.iter().all(Vec::is_empty) {
+            Vec::new()
+        } else {
+            curve
+        },
+        key,
+    }
+}
+
+/// How many of `count` values of one width, each `width` wide and `gap`
+/// apart, stand beside each other in `room`: as many as it holds, but no
+/// more than fill the rows they take evenly; at least one.
+pub fn abreast(count: usize, width: f32, gap: f32, room: f32) -> usize {
+    let holds = ((room + gap) / (width + gap)).floor().max(1.) as usize;
+    let rows = count.max(1).div_ceil(holds);
+    count.max(1).div_ceil(rows)
+}
+
+/// The least a tile takes with its usual padding.
 const TILE_LEAST: f32 = 144.;
 /// A tile as wide as the default width makes it, two to a row.
 const TILE: f32 = 156.;
 
-/// Where the tiles go in `width`: the rows in turn, each tile its index and
-/// how many columns it takes; and how many columns there are. A tile takes
-/// two when `wide` says so and there are two; the last of a row takes what
-/// is left of it.
-pub fn tile_rows(width: f32, wide: &[bool]) -> (usize, Vec<Vec<(usize, usize)>>) {
+/// The least a tile takes: its values need their room whatever its padding.
+fn least_tile(spaces: &Spaces) -> f32 {
+    TILE_LEAST + 2. * (spaces.inside - 10.)
+}
+
+/// The gap between tiles, and around them, that `TILE` and `TILE_LEAST` go
+/// with.
+const TILE_GAP: f32 = 8.;
+
+/// How wide the tiles are: `chosen`, or as much wider as those that go in a
+/// row of it at the usual gaps need where theirs are larger. Another spacing
+/// then moves no tile to another row.
+pub fn tiles_width(chosen: u16, spaces: &Spaces) -> f32 {
+    let chosen = f32::from(chosen);
+    let columns = ((chosen - TILE_GAP) / (TILE_LEAST + TILE_GAP)).floor();
+    let columns = columns.max(1.);
+    let needed = columns * least_tile(spaces) + (columns - 1.) * spaces.groups + 2. * spaces.edge;
+    chosen.max(needed.min(f32::from(*TILES_WIDTH.end())))
+}
+
+/// Where the tiles go in `width`, set apart as `spaces` says: the rows in
+/// turn, each tile its index and how many columns it takes; and how many
+/// columns there are. A tile takes two when `wide` says so and there are
+/// two; the last of a row takes what is left of it.
+pub fn tile_rows(width: f32, spaces: &Spaces, wide: &[bool]) -> (usize, Vec<Vec<(usize, usize)>>) {
     let asked = |wide: bool| if wide { 2 } else { 1 };
     let units = wide.iter().map(|wide| asked(*wide)).sum::<usize>().max(1);
-    let fit = ((width - TILE_GAP) / (TILE_LEAST + TILE_GAP)).floor();
+    let (gap, around) = (spaces.groups, 2. * spaces.edge);
+    let fit = ((width - around + gap) / (least_tile(spaces) + gap)).floor();
     let columns = (fit.max(1.) as usize).min(units);
     let mut rows: Vec<Vec<(usize, usize)>> = Vec::new();
     let mut left = 0;
@@ -406,20 +477,25 @@ pub fn tile_rows(width: f32, wide: &[bool]) -> (usize, Vec<Vec<(usize, usize)>>)
     (columns, rows)
 }
 
-/// The width the tiles take as an edge is dragged to `width`: a whole
-/// number of tiles at their usual width where that is near, within what is
-/// offered.
-pub fn dragged_width(width: f32) -> u16 {
+/// The width the tiles, set apart as `spaces` says, take as an edge is
+/// dragged to `width`: a whole number of tiles at their usual width where
+/// that is near, within what is offered.
+pub fn dragged_width(width: f32, spaces: &Spaces) -> u16 {
     const NEAR: f32 = 10.;
-    let (least, most) = (*TILES_WIDTH.start(), *TILES_WIDTH.end());
-    let width = width.clamp(f32::from(least), f32::from(most));
-    let step = TILE + TILE_GAP;
-    let whole = ((width - TILE_GAP) / step).round().max(1.) * step + TILE_GAP;
-    if (width - whole).abs() <= NEAR && whole <= f32::from(most) {
+    let least = tiles_width(*TILES_WIDTH.start(), spaces);
+    let most = f32::from(*TILES_WIDTH.end());
+    let width = width.clamp(least, most);
+    let step = TILE + spaces.groups;
+    // What the tiles, each with the gap after it, take less than the whole.
+    let around = 2. * spaces.edge - spaces.groups;
+    let whole = ((width - around) / step).round().max(1.) * step + around;
+    let width = if (width - whole).abs() <= NEAR && (least..=most).contains(&whole) {
         whole as u16
     } else {
         width.round() as u16
-    }
+    };
+    // As wide as it will show.
+    tiles_width(width, spaces) as u16
 }
 
 /// The matrix as an edge is dragged to `width`: the form whose width, as
@@ -449,11 +525,13 @@ pub fn dragged_columns(
 
 #[cfg(test)]
 mod tests {
-    use super::{STEPS, block_key, blocks, dragged_columns, dragged_width, tile_rows};
+    use super::{STEPS, blocks, dragged_columns, dragged_width, tile_rows, tiles_width};
+    use crate::desk_spacing::Spaces;
     use crate::monitor_projection::gauges;
     use argus_core::hardware::{CpuFanReading, CpuSensors, DiskStats, Hardware, NicStats};
     use argus_core::monitors::{
-        DeskColumns, DeskGraph, DesktopMonitor, Metric, Reading, Thresholds,
+        Density, DeskColumns, DeskGraph, DeskStyle, DesktopMonitor, Metric, MonitorGroup, Reading,
+        Thresholds,
     };
     use argus_core::{Snapshot, SystemStats};
 
@@ -502,7 +580,7 @@ mod tests {
     }
 
     #[test]
-    fn a_device_is_a_block_with_its_temperature_before_its_other_readings() {
+    fn a_device_is_a_block_with_its_other_readings_in_their_order() {
         let look = DesktopMonitor::default();
         let shown = shown(
             &["cpu", "cpuClock", "cpuTemperature", "memory", "network"],
@@ -517,13 +595,31 @@ mod tests {
         assert_eq!(cpu.main[0].fill, Some(67));
         assert_eq!(
             cpu.rest.iter().map(|cell| cell.metric).collect::<Vec<_>>(),
-            [Metric::CpuTemperature, Metric::CpuClock]
+            [Metric::CpuClock, Metric::CpuTemperature]
         );
         // Their units say what they are; a clock has no limit to fill to.
         assert!(cpu.rest.iter().all(|cell| cell.mark.is_empty()));
-        assert!(cpu.rest[0].bar && !cpu.rest[1].bar);
+        assert!(!cpu.rest[0].bar && cpu.rest[1].bar);
         assert_eq!(shown[2].main.len(), 2);
         assert_eq!(shown[2].main[0].mark, "↓");
+    }
+
+    #[test]
+    fn a_reading_among_other_devices_has_a_short_name() {
+        let readings = ["cpu", "memory", "cpuClock"].map(|text| Reading::parse(text).unwrap());
+        let mut look = DesktopMonitor::default();
+        look.set_groups(vec![MonitorGroup::new("1", readings.to_vec())]);
+        look.names.insert("cpu".into(), "Main".into());
+        let shown = shown(&["cpu", "memory", "cpuClock"], &look);
+        let cells = shown[0].cells().collect::<Vec<_>>();
+        let named = |key: &str| argus_core::i18n::text(&format!("components.metric.memory.{key}"));
+        assert_eq!(
+            (&cells[1].name, &cells[1].brief),
+            (&named("name"), &named("short"))
+        );
+        // Its own name stands as it is, and what is not its device's too.
+        assert_eq!(cells[0].brief, "Main");
+        assert_eq!(cells[2].brief, cells[2].name);
     }
 
     #[test]
@@ -594,37 +690,95 @@ mod tests {
     }
 
     #[test]
+    fn an_empty_name_hides_a_devices_a_values_or_a_mark() {
+        let mut look = DesktopMonitor::default();
+        look.titles.insert("network".into(), String::new());
+        look.names.insert("network".into(), String::new());
+        look.names.insert("gpuTemperature".into(), String::new());
+        let shown = shown(&["network", "gpu", "gpuTemperature"], &look);
+        let network = &shown[0];
+        assert_eq!((network.title.as_str(), network.brief.as_str()), ("", ""));
+        let marks = network.main.iter().map(|cell| cell.mark.as_str());
+        assert_eq!(marks.collect::<Vec<_>>(), ["", "↑"]);
+        // Without a value too, where it would say what is missing.
+        let temperature = &shown[1].rest[0];
+        assert_eq!(temperature.text, argus_core::i18n::text("format.missing"));
+        assert!(temperature.name.is_empty() && temperature.mark.is_empty());
+    }
+
+    #[test]
     fn a_block_keeps_its_settings_by_its_device() {
-        let key = |text: &str| block_key(&Reading::parse(text).unwrap());
+        let key = |text: &str| Reading::parse(text).unwrap().device_key();
         assert_eq!(key("gpuClock"), "gpu");
         assert_eq!(key("gpuClock@gpu:x"), "gpu@gpu:x");
         assert_eq!(key("boardFan@fan:1"), key("boardFan@fan:6"));
     }
 
+    fn tile_spaces(density: Density) -> Spaces {
+        Spaces::of(&DesktopMonitor {
+            style: DeskStyle::Tiles,
+            density,
+            ..DesktopMonitor::default()
+        })
+    }
+
+    #[test]
+    fn tiles_keep_their_rows_and_their_least_width_whatever_the_gaps() {
+        let usual = tile_spaces(Density::Standard);
+        for density in Density::ALL {
+            let spaces = tile_spaces(density);
+            let around = 2. * spaces.edge;
+            for width in (164..=1000).step_by(7) {
+                let shown = tiles_width(width, &spaces);
+                if density == Density::Standard {
+                    assert_eq!(shown, f32::from(width));
+                }
+                assert_eq!(
+                    f32::from(dragged_width(shown, &spaces)),
+                    tiles_width(dragged_width(shown, &spaces), &spaces)
+                );
+                let (columns, _) = tile_rows(shown, &spaces, &[false; 8]);
+                if density == Density::Loose {
+                    assert_eq!(
+                        columns,
+                        tile_rows(shown.min(f32::from(width)), &usual, &[false; 8]).0
+                    );
+                }
+                let gaps = spaces.groups * (columns - 1) as f32;
+                let tile = (shown - around - gaps) / columns as f32;
+                assert!(tile + 0.01 >= super::least_tile(&spaces), "{width} {tile}");
+            }
+            // An edge dragged near two tiles at their usual width takes it.
+            let two = 2. * 156. + spaces.groups + around;
+            assert_eq!(f32::from(dragged_width(two + 6., &spaces)), two);
+        }
+    }
+
     #[test]
     fn tiles_fill_every_row() {
+        let spaces = tile_spaces(Density::Standard);
         let six = [false; 6];
         // Two columns at the usual width, one where only one fits.
-        let (columns, rows) = tile_rows(336., &six);
+        let (columns, rows) = tile_rows(336., &spaces, &six);
         assert_eq!((columns, rows.len()), (2, 3));
-        assert_eq!(tile_rows(172., &six).1.len(), 6);
+        assert_eq!(tile_rows(172., &spaces, &six).1.len(), 6);
         // The last of a row takes what is left of it.
         assert_eq!(
-            tile_rows(500., &[false; 4]).1,
+            tile_rows(500., &spaces, &[false; 4]).1,
             [vec![(0, 1), (1, 1), (2, 1)], vec![(3, 3)]]
         );
         assert_eq!(
-            tile_rows(336., &[false, true, false]).1,
+            tile_rows(336., &spaces, &[false, true, false]).1,
             [vec![(0, 2)], vec![(1, 2)], vec![(2, 2)]]
         );
         // One asked to be wide takes the one column there is.
-        assert_eq!(tile_rows(172., &[true]).1, [vec![(0, 1)]]);
+        assert_eq!(tile_rows(172., &spaces, &[true]).1, [vec![(0, 1)]]);
         // No more columns than tiles.
-        assert_eq!(tile_rows(1000., &[false, false]).0, 2);
-        assert!(tile_rows(336., &[]).1.is_empty());
+        assert_eq!(tile_rows(1000., &spaces, &[false, false]).0, 2);
+        assert!(tile_rows(336., &spaces, &[]).1.is_empty());
         for width in 164..=1000 {
             let wide = [false, true, false, false, true, false, true];
-            let (columns, rows) = tile_rows(width as f32, &wide);
+            let (columns, rows) = tile_rows(width as f32, &spaces, &wide);
             for row in &rows {
                 assert_eq!(row.iter().map(|(_, span)| span).sum::<usize>(), columns);
             }
@@ -634,12 +788,13 @@ mod tests {
 
     #[test]
     fn a_dragged_edge_snaps_to_whole_tiles_and_to_the_nearest_form() {
-        assert_eq!(dragged_width(330.), 336);
-        assert_eq!(dragged_width(345.), 336);
-        assert_eq!(dragged_width(360.), 360);
-        assert_eq!(dragged_width(20.), 172);
-        assert_eq!(dragged_width(9000.), 992);
-        assert_eq!(dragged_width(980.), 980);
+        let spaces = tile_spaces(Density::Standard);
+        assert_eq!(dragged_width(330., &spaces), 336);
+        assert_eq!(dragged_width(345., &spaces), 336);
+        assert_eq!(dragged_width(360., &spaces), 360);
+        assert_eq!(dragged_width(20., &spaces), 172);
+        assert_eq!(dragged_width(9000., &spaces), 992);
+        assert_eq!(dragged_width(980., &spaces), 980);
         let forms = [
             (DeskColumns::Brief, 204.),
             (DeskColumns::Full, 268.),

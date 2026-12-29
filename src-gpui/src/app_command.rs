@@ -1360,8 +1360,8 @@ pub enum UiCommand {
         theme: Theme,
     },
     SetTray(TrayPatch),
-    SetDesktopMonitor(DesktopMonitorPatch),
-    SetTaskbarMonitor(TaskbarMonitorPatch),
+    SetDesktopMonitor(Box<DesktopMonitorPatch>),
+    SetTaskbarMonitor(Box<TaskbarMonitorPatch>),
 }
 
 impl UiCommand {
@@ -1453,12 +1453,14 @@ impl UiCommand {
             Self::OpenUserAccounts => (AppCommand::OpenUserAccounts, RequestMeta::default()),
             Self::SetTheme { theme } => (AppCommand::SetTheme { theme }, RequestMeta::default()),
             Self::SetTray(patch) => (AppCommand::SetTray(patch), RequestMeta::default()),
-            Self::SetDesktopMonitor(patch) => {
-                (AppCommand::SetDesktopMonitor(patch), RequestMeta::default())
-            }
-            Self::SetTaskbarMonitor(patch) => {
-                (AppCommand::SetTaskbarMonitor(patch), RequestMeta::default())
-            }
+            Self::SetDesktopMonitor(patch) => (
+                AppCommand::SetDesktopMonitor(*patch),
+                RequestMeta::default(),
+            ),
+            Self::SetTaskbarMonitor(patch) => (
+                AppCommand::SetTaskbarMonitor(*patch),
+                RequestMeta::default(),
+            ),
         }
     }
 }

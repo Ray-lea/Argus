@@ -16,6 +16,7 @@ struct CpuIdentity {
     model: u32,
     stepping: u32,
     cores: u32,
+    sockets: u32,
 }
 
 impl CpuIdentity {
@@ -27,6 +28,7 @@ impl CpuIdentity {
             model: cpu.model,
             stepping: cpu.stepping,
             cores: cpu.cores,
+            sockets: cpu.sockets,
         }
     }
 }
@@ -57,6 +59,7 @@ pub struct PresentedLimit {
 pub struct PresentedCpuSensors {
     pub state: SensorState,
     pub package_celsius: Option<f32>,
+    pub socket_celsius: Vec<Option<f32>>,
     pub control_celsius: Option<f32>,
     pub core_temperatures: Vec<CoreTemperature>,
     pub ccd_temperatures: Vec<CcdTemperature>,
@@ -110,6 +113,9 @@ impl SensorFieldMask {
         }
         if sensors.control_celsius.is_some() {
             self.fields.insert("controlCelsius");
+        }
+        if hardware.cpu.sockets == 2 && sensors.socket_celsius.len() == 2 {
+            self.fields.insert("socketCelsius");
         }
         for metric in &sensors.metrics {
             self.metrics.insert(metric.kind, metric.source);
@@ -257,6 +263,13 @@ impl SensorFieldMask {
         Some(PresentedCpuSensors {
             state: current.state,
             package_celsius: current.package_celsius,
+            socket_celsius: if self.has_field("socketCelsius") {
+                (0..2)
+                    .map(|i| current.socket_celsius.get(i).copied().flatten())
+                    .collect()
+            } else {
+                Vec::new()
+            },
             control_celsius: current.control_celsius,
             core_temperatures: current.core_temperatures.clone(),
             ccd_temperatures: current.ccd_temperatures.clone(),
@@ -319,6 +332,26 @@ mod tests {
         assert_eq!(sensor_group_rows(&[7], 6), [vec![4]]);
         assert_eq!(sensor_group_rows(&[2, 1], 1), [vec![1], vec![1]]);
         assert!(sensor_group_rows(&[], 4).is_empty());
+    }
+
+    #[test]
+    fn package_positions_survive_a_missed_frame_but_values_do_not() {
+        let mut mask = SensorFieldMask::default();
+        let mut hw = Hardware::default();
+        Arc::make_mut(&mut hw.cpu).sockets = 2;
+        hw.cpu_sensors = Some(CpuSensors {
+            state: SensorState::Ready,
+            socket_celsius: vec![None, Some(59.)],
+            ..Default::default()
+        });
+        mask.observe(&hw);
+        assert_eq!(mask.current().unwrap().socket_celsius, [None, Some(59.)]);
+        hw.cpu_sensors = Some(CpuSensors::unavailable(SensorState::Pending));
+        mask.observe(&hw);
+        assert_eq!(mask.current().unwrap().socket_celsius, [None, None]);
+        Arc::make_mut(&mut hw.cpu).sockets = 1;
+        mask.observe(&hw);
+        assert!(mask.current().unwrap().socket_celsius.is_empty());
     }
 
     #[test]

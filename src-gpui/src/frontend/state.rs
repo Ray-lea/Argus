@@ -165,8 +165,6 @@ pub(in crate::frontend) struct PerformanceState {
     pub core_grid_size: Rc<Cell<(Size<Pixels>, Pixels)>>,
     pub core_columns: Cell<usize>,
     pub core_caption: Cell<model::CoreCaption>,
-    /// Kind of reading or individual reading dragged on Components to arrange a monitor.
-    pub readings_order: reorder::Reorder,
     /// The history subpage shown, the system's or the observation's
     /// (`HistoryState::source`).
     pub history: pages::history::HistoryState,

@@ -263,12 +263,13 @@ export default function Components({ tick }: { tick: number }) {
                         />
                       </Row>
                     )}
-                    <Row title="紧凑布局" icon="columns">
-                      <Switch
-                        state
-                        label="紧凑布局"
-                        checked={w.taskbar.compactLayout}
-                        onChange={(compactLayout) => setMonitor("taskbar", { compactLayout })}
+                    <Row title="间距" icon="columns">
+                      <Segments
+                        label="间距"
+                        i18n="spacing"
+                        value={w.taskbar.density}
+                        onChange={(density) => setMonitor("taskbar", { density })}
+                        items={opts(["紧凑", "标准", "宽松"])}
                       />
                     </Row>
                     {(w.taskbar.style === "标签" || w.taskbar.style === "双排曲线") && (

@@ -45,6 +45,46 @@ pub struct MemoryTiming {
     pub rrd_l: Option<u16>,
 }
 
+impl MemoryTiming {
+    /// Timing names and clock counts shared by the details page and a report.
+    pub fn entries(&self, kind: Option<&str>) -> Vec<(&'static str, u32)> {
+        let lp = matches!(kind, Some("LPDDR3" | "LPDDR4" | "LPDDR5"));
+        let mut row = vec![("tCL", self.cl.into())];
+        if let Some(wr) = self.rcd_wr {
+            row.extend([("tRCDRD", self.rcd.into()), ("tRCDWR", wr.into())]);
+        } else {
+            row.push(("tRCD", self.rcd.into()));
+        }
+        row.extend([
+            (if lp { "tRPpb" } else { "tRP" }, self.rp.into()),
+            ("tRAS", self.ras.into()),
+        ]);
+        for (name, v) in [
+            ("tCWL", self.cwl),
+            ("tRC", self.rc),
+            ("tRFC", self.rfc),
+            ("tFAW", self.faw),
+            ("tRRD_S", self.rrd_s),
+            (
+                if kind == Some("LPDDR3") {
+                    "tRRD"
+                } else {
+                    "tRRD_L"
+                },
+                self.rrd_l,
+            ),
+        ] {
+            if let Some(v) = v {
+                row.push((name, v.into()))
+            }
+        }
+        if let Some(v) = self.refi {
+            row.push(("tREFI", v))
+        }
+        row
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MemoryTemperature {

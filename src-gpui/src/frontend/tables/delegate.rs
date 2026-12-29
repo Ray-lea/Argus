@@ -60,8 +60,6 @@ pub(in crate::frontend) struct NativeTable {
     /// Whether Argus draws this frame's rows (`body`), settled by the frame
     /// before the table renders; the component's table then has none.
     pub(super) own_rows: bool,
-    /// The row the table selected last, which the keys go on from (`body`).
-    pub(super) selected_row: Option<usize>,
     /// The rows picked together with the selected one (`picks`), drawn
     /// selected as it is; the desktop keeps them in step with its picks.
     pub(super) picked: Rc<HashSet<usize>>,
@@ -112,7 +110,6 @@ impl NativeTable {
             laid_rows: 0,
             body: None,
             own_rows: false,
-            selected_row: None,
             picked: Rc::default(),
             near: None,
             near_due: false,

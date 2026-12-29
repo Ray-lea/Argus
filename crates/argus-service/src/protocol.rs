@@ -458,6 +458,46 @@ mod tests {
     }
 
     #[test]
+    fn report_metadata_is_optional_and_slots_only_travel_with_the_sample() {
+        use argus_core::hardware::{
+            CpuCoreSensors, CpuSensors, SmuRead, SmuTableFrame, SmuTableSample,
+        };
+        let legacy:SmuTableSample = serde_json::from_str(r#"{"version":4980743,"state":"sampled","frames":[{"words":[1],"readings":{"cores":[{"core":2}]}}]}"#).unwrap();
+        assert!(legacy.attempts.is_empty());
+        assert!(legacy.frames[0].smu_slots.is_empty());
+        assert!(legacy.sensor_failure.is_none());
+        let snapshot = CpuSensors {
+            cores: vec![CpuCoreSensors {
+                core: 2,
+                smu_slot: Some(5),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let sample = SmuTableSample {
+            attempts: vec![SmuRead::Read, SmuRead::BusBusy, SmuRead::Empty],
+            frames: vec![SmuTableFrame {
+                words: vec![1],
+                readings: snapshot,
+                smu_slots: vec![5],
+                ..Default::default()
+            }],
+            ..legacy
+        };
+        let bytes = serde_json::to_vec(&Reply::SmuTable(Box::new(sample))).unwrap();
+        let Reply::SmuTable(decoded) = serde_json::from_slice(&bytes).unwrap() else {
+            panic!("unexpected reply")
+        };
+        assert_eq!(decoded.frames[0].readings.cores[0].core, 2);
+        assert_eq!(decoded.frames[0].readings.cores[0].smu_slot, None);
+        assert_eq!(decoded.frames[0].smu_slots, [5]);
+        assert_eq!(
+            decoded.attempts,
+            [SmuRead::Read, SmuRead::BusBusy, SmuRead::Empty]
+        );
+    }
+
+    #[test]
     fn io_and_memory_priority_refuse_reserved_levels_and_protected_targets() {
         let io = |pid, create_time, priority| Operation::IoPriority {
             pid,
@@ -628,6 +668,7 @@ mod tests {
         };
         let value = CpuCoreSensors {
             core: 255,
+            smu_slot: Some(255),
             group: 3,
             processor: 63,
             celsius: Some(125.0),
