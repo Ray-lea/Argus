@@ -80,6 +80,10 @@ Zen 4／Zen 5 的供电电压取自 SVI3 遥测字段。存在禁用核心的型
 
 ## 主板传感器芯片
 
+风扇转速按监测芯片适配，电压与温度还须核对主板接线。
+
+### 主板风扇
+
 主板风扇转速取自以下芯片，按硬件通道编号显示：
 
 | 厂商 | 风扇通道 | 芯片 |
@@ -100,7 +104,17 @@ Zen 4／Zen 5 的供电电压取自 SVI3 遥测字段。存在禁用核心的型
 
 NCT668x 系列按固件启用的通道读取。已识别的固件来自微星、华擎、Intel、AMD 和神达。
 
-主板的电压与温度按型号适配，支持 ASUS ROG STRIX X670E-A GAMING WIFI 和部分技嘉主板。技嘉主板包括 B450M S2H、B550M AORUS ELITE、B650 EAGLE AX、X870 AORUS ELITE WIFI7、B760M D DDR4 和 Z790 GAMING X AX 等。可在[技嘉主板清单](../../../crates/argus-service/vendor/cpu-layouts/gigabyte-ite.json)中搜索完整型号，同组的 `chip` 须与主板监测芯片一致。
+### 主板电压与温度
+
+下列主板按接线显示电源电压、主板温度、供电温度或芯片组温度。各型号可用的项目不同。可在清单中搜索固件报告的完整型号，同组的 `chip` 须与主板监测芯片一致。
+
+| 厂商 | 部分已适配型号 | 清单 |
+| --- | --- | --- |
+| 华硕 | PRIME B650-PLUS、ROG STRIX X670E-A／E／F GAMING WIFI、ROG STRIX X870-I GAMING WIFI | [Nuvoton](../../../crates/argus-service/vendor/cpu-layouts/nuvoton-boards.json) |
+| 微星 | B450M MORTAR、B450-A PRO、Z270 PC MATE、X570-A PRO | [Nuvoton](../../../crates/argus-service/vendor/cpu-layouts/nuvoton-boards.json) |
+| 华擎 | B450M Pro4、B550 Steel Legend、B650M-HDV/M.2、X870E Taichi 和 X870E Nova WiFi | [Nuvoton](../../../crates/argus-service/vendor/cpu-layouts/nuvoton-boards.json) |
+| 技嘉（AMD） | B450M S2H、B550M AORUS ELITE、B650 EAGLE AX、X870 AORUS ELITE WIFI7 | [ITE](../../../crates/argus-service/vendor/cpu-layouts/gigabyte-ite.json) |
+| 技嘉（Intel） | B760M D DDR4、Z790 GAMING X AX | [ITE](../../../crates/argus-service/vendor/cpu-layouts/gigabyte-ite.json) |
 
 Intel 平台另支持直接读取芯片组温度。读数的含义见[主板传感器](../hardware-data.md#主板传感器)。
 

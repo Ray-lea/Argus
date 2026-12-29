@@ -195,7 +195,7 @@ mod tests {
     fn nct6701_checks_vendor_and_restores_bank_even_after_a_failed_read() {
         let chip = profile(0xd806).unwrap();
         assert_eq!(chip.name, "NCT6701D");
-        assert!(wiring::detect(0xd806).is_none());
+        assert!(chip.wiring.is_none());
         for failure in [None, Some(0x4cd), Some(0x004f)] {
             let io = BankedIo::new(BANK, 3, |reg| match reg {
                 0x804f => Some(0x5c),

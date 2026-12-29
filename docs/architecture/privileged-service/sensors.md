@@ -169,7 +169,17 @@ IT8613E 的转速输入从第 2 路开始。按 [Linux it87 的引脚选择规�
 
 风扇按硬件通道编号输出。服务按位记录曾经转动的通道，保留停转后的零值。读取失败时该帧缺测，空缺通道不影响后续编号。
 
-`board/wiring.rs` 按芯片 ID、主板厂商和型号选择接线。匹配后才读取主板电压和温度。ROG STRIX X670E-A 的电压使用对应分压，温度先核对多路复用源，再读取固定备用寄存器。电池监测沿用固件当前的启用状态。
+`board/wiring.rs` 按芯片 ID、主板厂商和完整型号选择接线，匹配后才读取主板电压和温度。华擎 X870E Nova WiFi 的两颗芯片与其他型号[共用 ID](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/issues/2005)，在该主板上将 `D802h` 和 `D42Ah` 分别识别为 NCT6796D-S 和 NCT5585D。B650M-HDV/M.2 的 `D802h` 也对应 NCT6796D-S。
+
+#### Nuvoton 的电压与温度
+
+[接线表](../../../crates/argus-service/vendor/cpu-layouts/nuvoton-boards.json)中的 `source` 指向 [LibreHardwareMonitor 的主板配置](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/ba9a4df0d5c0395bc993509d8bfc8520e393c3e2/LibreHardwareMonitorLib/Hardware/Motherboard/SuperIOHardware.cs#L8136-L10877)行号或 [lm-sensors 的板型文件](https://github.com/lm-sensors/lm-sensors/tree/cb9a02a34035bfac3029cc1f4d981d099586a2cf/configs)。NCT6776F 从 `20h` 起读取电压，待机与电池输入位于 `550h` 和 `551h`。其余已适配型号从 `480h` 起读取电压。每步 8 mV，按板型指定的输入编号和分压系数换算。电池监测沿用 `5Dh` 最低位的设置。
+
+温度先核对多路复用源，优先使用带半度位的读数，缺失时再读取同一来源的备用寄存器。NCT6701D 的主板与供电温度按[固定温度输入](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/ba9a4df0d5c0395bc993509d8bfc8520e393c3e2/LibreHardwareMonitorLib/Hardware/Motherboard/Lpc/Nct677X.cs#L254-L285)读取，使用 AUXTIN4 的型号另核对 `621h` 的来源。NCT6776F 的选择器与温度寄存器见 [Linux nct6775-core](https://github.com/torvalds/linux/blob/ec4bfec84a86f7dc056c3d44d7bf27e394e2c2d7/drivers/hwmon/nct6775-core.c#L163-L179)。
+
+ROG MAXIMUS XI FORMULA 的 +12 V 和内存电压与[同一主板的对照读数](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/issues/2614)差异很大，接线表省略这两项。ROG STRIX X670E-A／E／F 的核心电压与终端电压分压仍待核对。
+
+#### 技嘉主板的 ITE 接线
 
 技嘉主板按 [LibreHardwareMonitor 的接线](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/ba9a4df0d5c0395bc993509d8bfc8520e393c3e2/LibreHardwareMonitorLib/Hardware/Motherboard/SuperIOHardware.cs#L1662-L6550)读取 VIN1、VIN2、VIN3 和 VIN7，分别对应 +3.3 V、+12 V、+5 V 与待机电压。每步为 12 mV，分压系数依次为板型指定值、6、2.5 和 2。IT8689E 和 IT8696E 另取[第 2 组的电压低位](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/ba9a4df0d5c0395bc993509d8bfc8520e393c3e2/LibreHardwareMonitorLib/Hardware/Motherboard/Lpc/IT87XX.cs#L458-L470)，从 `2Dh` 补齐前三项的低两位，每步为 3 mV。该字节读取失败时保留待机电压、温度与转速。
 
