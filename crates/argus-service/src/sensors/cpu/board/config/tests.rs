@@ -267,6 +267,34 @@ fn restores_monitor_access_latch_and_logical_device_on_success_and_failure() {
 }
 
 #[test]
+fn winbond_checks_activation_and_address_without_a_latch_or_an_ite_key() {
+    for id in [0x8852, 0x8861, 0xa021, 0xa230, 0xb072, 0xa513, 0xb350] {
+        for (enabled, base) in [(false, 0x290), (true, 0x290), (true, 0x295), (true, 0xcf8)] {
+            let io = FakeConfig {
+                id,
+                enabled,
+                base,
+                ldn: 6.into(),
+                options: 0xd5.into(),
+                fail_options_read: true,
+                last_port: 0.into(),
+            };
+            let mut unknown = None;
+            let detection = shared_session(&io, 0x2e, &mut unknown);
+            if enabled && base == 0x290 {
+                assert!(matches!(detection,Detection::Winbond(0x290, p) if p.id==id));
+            } else {
+                assert!(matches!(detection, Detection::Skip));
+            }
+            assert_eq!(unknown, None);
+            assert_eq!(io.ldn.get(), 6);
+            assert_eq!(io.options.get(), 0xd5);
+            assert_eq!(io.last_port.get(), 0xaa);
+        }
+    }
+}
+
+#[test]
 fn banked_monitors_require_activation_and_a_readable_mapping_latch() {
     for id in [0xc560, 0xd423, 0xd42a, 0xd802, 0xd806] {
         let io = FakeConfig {

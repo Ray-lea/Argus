@@ -107,6 +107,8 @@ Zen 4／Zen 5 的供电电压取自 SVI3 遥测字段。存在禁用核心的型
 | Fintek | 3 | F71808E、F71808A、F71858FG、F71858AD、F71862FG、F71869、F71869A／F71811 |
 | Fintek | 3 | F71868A／F71878AD、F71889F、F71889ED、F71889AD、F81768D、F81866A、F81966、F81968 |
 | Fintek | 4 | F71882FG、F8000 |
+| Winbond | 2 | W83627UHG |
+| Winbond | 最多 5 | W83627EHF、W83627EHG、W83627DHG、W83627DHG-P、W83667HG、W83667HG-B |
 
 NCT668x 系列按固件启用的通道读取。已识别的固件来自微星、华擎、Intel、AMD 和神达。主板尚未列入接线表时，若固件明确且唯一地标出了 +3.3 V、待机电源、模拟待机电源、CMOS 电池和芯片组温度中的某一项，也可显示该项。
 
@@ -137,6 +139,7 @@ NCT668x 系列按固件启用的通道读取。已识别的固件来自微星、
 | 华硕 | PRIME X870-P WIFI、PRIME Z890-P WIFI、B850M AYW GAMING WIFI、ROG CROSSHAIR X870E DARK HERO | [NCT6701D 的 3.3 V、待机电压、电池电压与主板温度](../../../crates/argus-service/vendor/cpu-layouts/nuvoton-boards.json) |
 | 微星 | B450M MORTAR、B450-A PRO、Z270 PC MATE、X570-A PRO、MEG X570 ACE 和 UNIFY | [Nuvoton](../../../crates/argus-service/vendor/cpu-layouts/nuvoton-boards.json) |
 | 微星 | Z77 MPower、Z77A-GD55／GD65／GD80、Z68A-GD80、P67A-GD80 | [Fintek F71889AD](../../../crates/argus-service/src/sensors/cpu/board/fintek.rs) |
+| 华硕、微星、华擎 | P5B-E、P5E3、P6T、P6X58D-E、945P Neo2-F、975X Platinum、880GMH/USB3、G41C-GS | [Winbond](../../../crates/argus-service/src/sensors/cpu/board/winbond/wiring.rs) |
 | 微星 | MAG B550M／B650M MORTAR、B650E GAMING WIFI、MEG Z690 UNIFY、MEG X870E GODLIKE | [NCT6687D 系列](../../../crates/argus-service/vendor/cpu-layouts/nct668x-boards.json) |
 | 华擎 | B450M Pro4、B550 Steel Legend、B650M-HDV/M.2、X870E Taichi 和 X870E Nova WiFi | [Nuvoton](../../../crates/argus-service/vendor/cpu-layouts/nuvoton-boards.json) |
 | 华擎 | A620M Pro RS、B650M Pro RS WiFi、B850M Riptide WiFi、X670E Pro RS、X870 Pro RS | [NCT6796D-S](../../../crates/argus-service/vendor/cpu-layouts/nuvoton-boards.json) |
@@ -148,7 +151,7 @@ NCT668x 系列按固件启用的通道读取。已识别的固件来自微星、
 | 技嘉（AMD） | B450M S2H、B550M AORUS ELITE、B650 EAGLE AX、X870 AORUS ELITE WIFI7 | [ITE](../../../crates/argus-service/vendor/cpu-layouts/gigabyte-ite.json) |
 | 技嘉（Intel） | B760M D DDR4、Z790 GAMING X AX | [ITE](../../../crates/argus-service/vendor/cpu-layouts/gigabyte-ite.json) |
 
-微星 NCT6687D 系列和华擎 NCT6686D 还须匹配固件客户 ID 及输入来源。微星主板按含 `MS-` 编号的完整型号匹配。Intel 平台另支持直接读取芯片组温度。读数的含义见[主板传感器](../hardware-data.md#主板传感器)。
+微星 NCT6687D 系列和华擎 NCT6686D 还须匹配固件客户 ID 及输入来源。微星 NCT6687D 系列按含 `MS-` 编号的完整型号匹配。Intel 平台另支持直接读取芯片组温度。读数的含义见[主板传感器](../hardware-data.md#主板传感器)。
 
 部分型号还可显示 Vcore、CPU SoC、CPU VDDIO、DRAM、AVSB 和 CPU 插座温度。华擎 X870E Taichi、X870E Taichi Lite、X870E Nova WiFi、Z890 Taichi、Z890 Taichi Lite、Z890 Taichi AQUA 与 Z890 Nova WiFi 支持三路外接温度探头。微星 MEG Z690 UNIFY 支持两路外接温度探头，MEG X870E GODLIKE 系列还可显示第二颗芯片组的温度。
 

@@ -135,11 +135,11 @@ Granite Ridge `0x00620205`（双 CCD 16 槽位）、`0x00620105`（单 CCD 8 槽
 
 ### 主板监测芯片
 
-Nuvoton、ITE 和 Fintek 共用 `Global\Access_ISABUS.HTP.Method`，等待不超过 20 ms。`board/config.rs` 负责配置模式、芯片识别和监测基址校验。芯片 ID 匹配后，经 PawnIO 的 LpcIO 模块核对 BAR，两次读取的基址须一致。服务退出配置模式前恢复原逻辑设备。接口不提供 PWM、风扇曲线或任意端口写入。
+Nuvoton、ITE、Fintek 和 Winbond 共用 `Global\Access_ISABUS.HTP.Method`，等待不超过 20 ms。`board/config.rs` 负责配置模式、芯片识别和监测基址校验。芯片 ID 匹配后，经 PawnIO 的 LpcIO 模块核对 BAR，两次读取的基址须一致。服务退出配置模式前恢复原逻辑设备。接口不提供 PWM、风扇曲线或任意端口写入。
 
 在匹配的华擎主板上，服务先确认 `2Eh` 端口的芯片与接线，再用独立的 LpcIO 会话核对 `4Eh` 端口。第二颗芯片须与[芯片组合表](../../../crates/argus-service/src/sensors/cpu/board/config/companion.rs)相符、监测逻辑设备已启用、基址与第一颗不同。已在配置模式中响应的端口原样保留。两颗芯片分别记录转动状态和读取失败后的 30 秒等待期。第一颗芯片占用通道 ID 0 至 15，第二颗占用 16 至 31。单独在 `4Eh` 检出的芯片仍从 0 编号。
 
-各芯片的风扇读数来自三种寄存器布局。
+不同监测芯片的识别条件和风扇读法见下表。
 
 | 文件 | 识别条件 | 读取方法 |
 | --- | --- | --- |
@@ -147,8 +147,17 @@ Nuvoton、ITE 和 Fintek 共用 `Global\Access_ISABUS.HTP.Method`，等待不超
 | `nct668x.rs` | 逻辑设备 11 已启用，EC 客户 ID 已知 | 按启用位读取最多 16 个大端序转速值 |
 | `ite.rs` | 逻辑设备 4 已启用，寄存器 `58h` 为 `90h` | 按低字节、高字节的顺序读 16 位计数 |
 | `fintek.rs` | 厂商 ID 为 `1934h`，相应监测功能已启用 | 按高字节、低字节的顺序读转速计数 |
+| `winbond.rs` | 逻辑设备 11 已启用、厂商 ID 为 `5CA3h`、监测已开启 | 读取 8 位计数和每路分频，恢复原寄存器组 |
 
 普通探测在一次配置会话内完成。需要临时调整监测 I/O 门控时，服务先退出配置模式读取传感器，再进入配置模式恢复原值。门控原本已开放时跳过门控写入。恢复前须成功选中监测逻辑设备，避免把配置写到其他设备。
+
+#### Winbond 的风扇分频与接线
+
+W83627EHF 等芯片的[风扇输入](https://docs.kernel.org/hwmon/w83627ehf.html)位于 `28h`、`29h`、`2Ah`、`3Fh` 和 `553h`。W83627UHG 只有前两路。第四、第五路须同时符合[引脚复用和输入方向](https://github.com/torvalds/linux/blob/v6.12/drivers/hwmon/w83627ehf.c#L1291-L1334)。按[分频寄存器](https://github.com/torvalds/linux/blob/v6.12/drivers/hwmon/w83627ehf.c#L516-L535)取每路三位指数，转速为 1 350 000 除以计数和分频值的乘积。分频值为 1 至 128 的二次幂，沿用固件设置。
+
+电压按[内部比例](https://github.com/torvalds/linux/blob/v6.12/drivers/hwmon/w83627ehf.c#L279-L289)或板型分压换算。W83627UHG 的 `23h` 是 5 V 输入，每步 34.24 mV。其余型号该位置是 3.3 V 输入，每步 16 mV。电池监测、外接温度和风扇各自检查启用条件。[处理器测温点](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/ba9a4df0d5c0395bc993509d8bfc8520e393c3e2/LibreHardwareMonitorLib/Hardware/Motherboard/Lpc/W836XX.cs#L54-L82)切换到 PECI 后省略插座温度。
+
+[华硕 P6T 和华擎 880GMH/USB3](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/ba9a4df0d5c0395bc993509d8bfc8520e393c3e2/LibreHardwareMonitorLib/Hardware/Motherboard/SuperIOHardware.cs#L11023-L11108) 的 +12 V 分别取输入 1 和 6。另按 [P5B-E](https://github.com/lm-sensors/lm-sensors/blob/cb9a02a34035bfac3029cc1f4d981d099586a2cf/configs/Asus/P5B-E.conf)、[P5E3](https://github.com/lm-sensors/lm-sensors/blob/cb9a02a34035bfac3029cc1f4d981d099586a2cf/configs/Asus/P5E3.conf)、[G41C-GS](https://github.com/lm-sensors/lm-sensors/blob/cb9a02a34035bfac3029cc1f4d981d099586a2cf/configs/ASRock/G41C-GS.conf)、[AM2NF3-VSTA](https://github.com/lm-sensors/lm-sensors/blob/cb9a02a34035bfac3029cc1f4d981d099586a2cf/configs/ASRock/M2NF3-VSTA.conf) 和[微星 945P Neo2-F](https://github.com/lm-sensors/lm-sensors/blob/cb9a02a34035bfac3029cc1f4d981d099586a2cf/configs/MSI/945P-Neo2-F.conf) 的接线匹配。[975X Platinum](https://github.com/lm-sensors/lm-sensors/blob/cb9a02a34035bfac3029cc1f4d981d099586a2cf/configs/MSI/975X-Platinum.conf) 的两路外部分压标有疑问，暂不换算。[P5PE-VM](https://github.com/lm-sensors/lm-sensors/blob/cb9a02a34035bfac3029cc1f4d981d099586a2cf/configs/Asus/P5PE-VM.conf) 存在固件并发访问风险，识别到板型后跳过监测端口。
 
 #### Fintek 的识别与读数
 

@@ -5,7 +5,7 @@ pub(super) use companion::detect_companion;
 
 use super::{
     BLOB, Chip, Module, Monitor, Ports, ProbeStatus, SampleError, fintek, ite, nct67xx, nct668x,
-    wiring, write_port,
+    winbond, wiring, write_port,
 };
 
 fn read_config(module: &Module, register: u8) -> Option<u8> {
@@ -216,6 +216,12 @@ pub(super) fn detect(status: &mut ProbeStatus) -> Option<Chip> {
                 (base, Monitor::Fintek(profile))
             }
             Detection::Banked(base, profile) => (base, Monitor::Nct67xx(profile)),
+            Detection::Winbond(base, mut profile) => {
+                if !profile.allow_monitor() {
+                    continue;
+                }
+                (base, Monitor::Winbond(profile))
+            }
             Detection::Ec(base, id) => {
                 // Only access EC ports after configuration mode has been left.
                 let profile = match nct668x::probe(
@@ -278,6 +284,7 @@ enum Detection {
     TryIte,
     Skip,
     Fintek(u16, fintek::Profile),
+    Winbond(u16, winbond::Profile),
     Banked(u16, nct67xx::Profile),
     Ec(u16, u16),
 }
@@ -307,7 +314,8 @@ fn shared_session(io: &dyn ConfigIo, port: u16, unknown: &mut Option<u16>) -> De
         };
     }
     let mut banked = nct67xx::profile(id);
-    if banked.is_none() && nct668x::model(id).is_none() {
+    let mut winbond = winbond::profile(id);
+    if banked.is_none() && winbond.is_none() && nct668x::model(id).is_none() {
         if answered(id) {
             unknown.get_or_insert(id);
         }
@@ -318,11 +326,12 @@ fn shared_session(io: &dyn ConfigIo, port: u16, unknown: &mut Option<u16>) -> De
     if !io.find_bars() || !io.write(0x07, 0x0b) {
         return Detection::Skip;
     }
-    if let Some(profile) = &mut banked {
-        if profile.resolve_pins(|reg| io.read(reg)).is_none() {
-            return Detection::Skip;
-        }
-    } else if io.read(0x30).is_none_or(|v| v == 0xff || v & 1 == 0) {
+    let enabled = match (&mut banked, &mut winbond) {
+        (Some(chip), _) => chip.resolve_pins(|reg| io.read(reg)).is_some(),
+        (_, Some(chip)) => chip.resolve_pins(|reg| io.read(reg)).is_some(),
+        _ => io.read(0x30).is_some_and(|v| v != 0xff && v & 1 != 0),
+    };
+    if !enabled {
         return Detection::Skip;
     }
     let Some(base) = base_address(io) else {
@@ -331,13 +340,14 @@ fn shared_session(io: &dyn ConfigIo, port: u16, unknown: &mut Option<u16>) -> De
     if !config.finish() {
         return Detection::Skip;
     }
-    match banked {
-        Some(mut profile) => {
+    match (banked, winbond) {
+        (Some(mut profile), _) => {
             // Query the board identity only after leaving configuration mode.
             wiring::detect(&mut profile, port);
             Detection::Banked(base, profile)
         }
-        None => Detection::Ec(base, id),
+        (_, Some(profile)) => Detection::Winbond(base, profile),
+        _ => Detection::Ec(base, id),
     }
 }
 

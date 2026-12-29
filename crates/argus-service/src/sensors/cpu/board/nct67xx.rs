@@ -1,11 +1,10 @@
 //! Nuvoton banked tachometer counters (Linux nct6775, LibreHardwareMonitor
 //! Nct677X). The NCT668x EC uses a different protocol and reports RPM directly.
 mod fixed;
-use super::{MonitorIo, Readings, wiring};
+use super::{MonitorIo, Readings, banked, wiring};
 
 const FAN_REGISTERS: [u16; 7] = [0x4b0, 0x4b2, 0x4b4, 0x4b6, 0x4b8, 0x4ba, 0x4cc];
 const NCT6775_FANS: [u16; 5] = [0x630, 0x632, 0x634, 0x636, 0x638];
-const BANK: u8 = 0x4e;
 
 enum Layout {
     Nct610x,
@@ -119,29 +118,16 @@ impl Profile {
     }
 
     pub(super) fn read(&self, io: &impl MonitorIo) -> Option<Readings> {
-        let bank = io.read(BANK)?;
-        let result = self.read_banks(io);
-        if !io.select_bank(BANK, bank) {
-            return None;
-        }
-        result
-    }
-
-    fn read_banks(&self, io: &impl MonitorIo) -> Option<Readings> {
-        let byte = |register: u16| {
-            if !io.select_bank(BANK, (register >> 8) as u8) {
-                return None;
-            }
-            io.read(register as u8)
-        };
         let vendor = if matches!(self.layout, Layout::Nct610x) {
             0xfe
         } else {
             0x4f
         };
-        if u16::from_be_bytes([byte(0x8000 | vendor)?, byte(vendor)?]) != 0x5ca3 {
-            return None;
-        }
+        banked::read(io, vendor, || self.read_banks(io))
+    }
+
+    fn read_banks(&self, io: &impl MonitorIo) -> Option<Readings> {
+        let byte = |reg| banked::byte(io, reg);
         let divisors = if matches!(self.layout, Layout::Nct6775) {
             let first = byte(0x506)?;
             let second = if self.pins & 0x0c != 0 {
@@ -202,6 +188,7 @@ pub(super) fn fan_rpm(high: u8, low: u8) -> Option<f32> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::banked::BANK;
     use super::super::tests::BankedIo;
     use super::*;
 

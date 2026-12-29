@@ -1,10 +1,12 @@
 //! Super I/O detection, sampling policy and stable hardware channel numbers.
 //! Each controller owns its register map and its sampling state.
+mod banked;
 mod config;
 mod fintek;
 mod ite;
 mod nct668x;
 mod nct67xx;
+mod winbond;
 mod wiring;
 
 use std::time::{Duration, Instant};
@@ -39,6 +41,7 @@ enum Monitor {
     Ite(ite::Profile),
     Nct67xx(nct67xx::Profile),
     Nct668x(nct668x::Profile),
+    Winbond(winbond::Profile),
 }
 
 /// Only identification fields already read by the probe, never raw EC data.
@@ -72,6 +75,7 @@ impl Monitor {
             Self::Ite(chip) => ProbeStatus::failed(chip.id, reason, None),
             Self::Nct67xx(chip) => ProbeStatus::failed(chip.id, reason, None),
             Self::Nct668x(chip) => chip.failure(reason),
+            Self::Winbond(chip) => ProbeStatus::failed(chip.id, reason, None),
         }
     }
 }
@@ -144,6 +148,7 @@ impl Chip {
                 config::with_monitor_access(&self.module, self.port, || chip.read(&io))?,
             ),
             Monitor::Nct67xx(chip) => (chip.name, chip.read(&io).ok_or(SampleError::Read)?),
+            Monitor::Winbond(chip) => (chip.name, chip.read(&io).ok_or(SampleError::Read)?),
         })
     }
 }
