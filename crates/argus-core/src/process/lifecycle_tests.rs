@@ -415,7 +415,7 @@ fn user_names_follow_the_column_and_match_the_process_account() {
     let account = crate::details::query(pid, None).user.unwrap();
     let rows = fresh_counters(&mut tracker, Instant::now());
     assert!(rows.iter().all(|row| row.user_name.is_none()));
-    tracker.set_user_names(true);
+    tracker.set_user_names(true, None);
     let deadline = Instant::now() + PATIENCE;
     loop {
         let rows = fresh_counters(&mut tracker, Instant::now());
@@ -429,7 +429,7 @@ fn user_names_follow_the_column_and_match_the_process_account() {
         assert!(Instant::now() < deadline, "missing process account");
         std::thread::sleep(Duration::from_millis(20));
     }
-    tracker.set_user_names(false);
+    tracker.set_user_names(false, None);
     let rows = fresh_counters(&mut tracker, Instant::now());
     assert!(rows.iter().all(|row| row.user_name.is_none()));
 }

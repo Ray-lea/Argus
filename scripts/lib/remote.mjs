@@ -53,8 +53,10 @@ export const runsRemotely = (check) => check.command === "cargo" && ["clippy", "
 /** Tests open windows and use the GPU, which the SSH session has none of. */
 export const needsDesktop = (command, args) => command === "cargo" && args[0] === "test";
 
-/** The variables of this process that the command there gets too: Argus's and Rust's own, never a signing key. */
-export const forwarded = (environment) => Object.fromEntries(Object.entries(environment).filter(([name]) => /^(ARGUS_(?!SIGNING_|LAB_)|RUST_)/.test(name)));
+/** Keep signing material, lab settings and private website policy on this machine. */
+export const forwarded = (environment) => Object.fromEntries(
+  Object.entries(environment).filter(([name]) => /^(ARGUS_(?!(?:PQ_)?SIGNING_|LAB_|EDGE_POLICY(?:_|$))|RUST_)/i.test(name)),
+);
 
 function run(program, args, options = {}) {
   const result = spawnSync(program, args, { cwd: repository, encoding: "utf8", windowsHide: true, maxBuffer: 256 * 1024 * 1024, ...options });

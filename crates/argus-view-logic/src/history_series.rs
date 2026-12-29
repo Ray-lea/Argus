@@ -891,6 +891,7 @@ pub fn live_process_value(process: &argus_core::ProcessRow, key: &str) -> Option
         "io" => Column::Io,
         "net" => Column::Net,
         "gpu" => Column::Gpu,
+        "npu" => Column::Npu,
         "gpuMem" => Column::GpuDedicated,
         "power" => Column::Power,
         "threads" => Column::Threads,
@@ -920,6 +921,10 @@ mod tests {
             io_other: 3,
             disk_read: Some(5),
             gpu: 7.0,
+            npu: Some(std::sync::Arc::new(argus_core::gpu_process::NpuUsage {
+                util: 22.,
+                ..Default::default()
+            })),
             gpu_dedicated: Some(9),
             net_sent: 10,
             net_received: 20,
@@ -936,6 +941,7 @@ mod tests {
             ("diskRead", 5.),
             ("net", 30.),
             ("gpu", 7.),
+            ("npu", 22.),
             ("gpuMem", 9.),
             ("power", 0.5),
             ("threads", 11.),

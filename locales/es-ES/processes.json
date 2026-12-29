@@ -79,11 +79,13 @@
     },
     "cpu": {
       "label": "CPU",
-      "title": "Porcentaje de la capacidad total del procesador"
+      "title": "Porcentaje de la capacidad total del procesador",
+      "alternateTitle": "Tiempo de CPU por segundo sumado entre todos los procesadores lógicos."
     },
     "mem": {
       "label": "Memoria",
-      "title": "Conjunto de trabajo privado: memoria física utilizada solo por este proceso"
+      "title": "Conjunto de trabajo privado: memoria física utilizada solo por este proceso",
+      "alternateTitle": "El encabezado muestra el uso de memoria del sistema. Cada fila muestra el conjunto de trabajo privado como porcentaje de la memoria física total."
     },
     "diskRead": {
       "label": "Lectura de disco",
@@ -99,11 +101,13 @@
     },
     "gpu": {
       "label": "GPU",
-      "title": "Porcentaje de tiempo que el proceso utiliza su motor GPU más ocupado"
+      "title": "Porcentaje de tiempo que el proceso utiliza su motor GPU más ocupado",
+      "alternateTitle": "Tiempo por segundo en el motor de GPU más ocupado."
     },
     "net": {
       "label": "Red",
-      "title": "Bytes enviados y recibidos por segundo, sin el bucle invertido"
+      "title": "Bytes enviados y recibidos por segundo, sin el bucle invertido",
+      "alternateTitle": "Estimación según la tasa del proceso y la velocidad de enlace del adaptador con más tráfico, con preferencia por los adaptadores físicos."
     },
     "threads": {
       "label": "Subprocesos",
@@ -387,11 +391,21 @@
     },
     "disk": {
       "label": "Disco",
-      "title": "Total de bytes leídos y escritos en disco por segundo, sin incluir la red ni las operaciones de I/O de otros dispositivos"
+      "title": "Total de bytes leídos y escritos en disco por segundo, sin incluir la red ni las operaciones de I/O de otros dispositivos",
+      "alternateTitle": "Tiempo de actividad del disco más ocupado, repartido según los bytes leídos y escritos. ≈ indica una estimación."
     },
     "userName": {
       "label": "Nombre de usuario",
       "title": "Cuenta de Windows con la que se ejecuta el proceso."
+    },
+    "npuEngine": {
+      "title": "El motor NPU más ocupado del proceso.",
+      "label": "Motor de NPU"
+    },
+    "npu": {
+      "label": "NPU",
+      "title": "Porcentaje de tiempo que el proceso utiliza su motor NPU más ocupado",
+      "alternateTitle": "Tiempo por segundo en el motor de NPU más ocupado."
     }
   },
   "noMatch": "Ningún proceso coincide con “{query}”",
@@ -407,7 +421,12 @@
   "section": {
     "apps": "Aplicaciones",
     "background": "Procesos en segundo plano",
-    "windows": "Procesos de Windows"
+    "windows": "Procesos de Windows",
+    "entries": {
+      "one": "{count} elemento",
+      "many": "{count} elementos",
+      "other": "{count} elementos"
+    }
   },
   "user": {
     "system": "Sistema",
@@ -499,6 +518,9 @@
     "section": "Suma de los conjuntos de trabajo privados de esta categoría. La memoria compartida y la del sistema se contabilizan aparte."
   },
   "columns": {
+    "resourceValues": "Valores de recursos",
+    "percentages": "Porcentajes",
+    "values": "Valores",
     "choose": "Seleccionar columnas",
     "autoWidth": "Ancho automático",
     "fullWidth": "Ancho completo",
@@ -514,7 +536,7 @@
     "hide": "Ocultar columna {name}",
     "description": "Arrastre los elementos de la lista de la derecha o los encabezados para reordenar las columnas.",
     "networkUnavailable": "Las columnas de red seleccionadas aparecen cuando los datos de tráfico están disponibles.",
-    "networkSlotsFull": "Windows no tiene sesiones de seguimiento de eventos disponibles, por lo que no se puede medir el tráfico de red por proceso por ahora. Argus vuelve a intentarlo automáticamente; las sesiones que dejan otros programas también ocupan espacios, y reiniciar el equipo los libera.",
+    "networkSlotsFull": "Windows no tiene sesiones de seguimiento de eventos disponibles, por lo que no se puede medir el tráfico de red por proceso por ahora. Las sesiones que dejan otros programas también ocupan espacios, y reiniciar el equipo los libera.",
     "gpuUnavailable": "No se detectó ninguna GPU. Las columnas de GPU seleccionadas están ocultas.",
     "category": {
       "general": "General",
@@ -523,7 +545,8 @@
       "io": "Disco y I/O",
       "network": "Red",
       "gpu": "GPU",
-      "all": "Todos"
+      "all": "Todos",
+      "npu": "NPU"
     },
     "order": "Orden de columnas",
     "moveUp": "Subir",
@@ -535,7 +558,8 @@
     "noMatch": "No hay columnas coincidentes",
     "fixed": "Fija",
     "selectionSummary": "Seleccionadas: {count}",
-    "virtualAliases": "memoria virtual bytes virtuales reserva de direcciones"
+    "virtualAliases": "memoria virtual bytes virtuales reserva de direcciones",
+    "npuUnavailable": "No se detectó ninguna NPU. Las columnas de NPU seleccionadas están ocultas."
   },
   "basePriorityBetween": "Prioridad base establecida por Windows, entre {below} y {above}.",
   "basePriorityCustom": "Prioridad base establecida por Windows para este proceso.",

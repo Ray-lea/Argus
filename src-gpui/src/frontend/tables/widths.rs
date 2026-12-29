@@ -74,6 +74,12 @@ impl Natural {
     }
 }
 
+#[derive(Clone, Copy, Default)]
+pub(super) struct AppHeadingWidths {
+    pub full: f32,
+    pub compact: f32,
+}
+
 #[derive(Default)]
 pub(super) struct AutoWidths {
     /// Each measured column's widths, by key.
@@ -121,6 +127,14 @@ fn in_units(samples: &'static [&'static str]) -> Vec<Cow<'static, str>> {
 /// The widest figures in practice, in traditional byte symbols: the decimal
 /// units count no higher than the binary ones, and IEC symbols are relabelled.
 fn figures_envelope(field: &Field, bits: bool) -> &'static [&'static str] {
+    if let Some(scale) = field.scale {
+        return match scale {
+            columns::ResourceScale::BusyTime(1) => &["1000 ms/s"],
+            columns::ResourceScale::BusyTime(_) => &["88888 ms/s"],
+            columns::ResourceScale::Memory(_) => &["100%", "8.8%"],
+            _ => &["≈100%", "≈8.8%"],
+        };
+    }
     match field.kind {
         CellKind::Percent => &["100%", "8.8%"],
         CellKind::Memory if crate::frontend::columns::byte_count(field.key) => {
@@ -142,7 +156,7 @@ fn figures_envelope(field: &Field, bits: bool) -> &'static [&'static str] {
 /// start rather than widening, and cutting the total short, as they climb.
 fn total_envelope(field: &Field, bits: bool) -> Vec<Cow<'static, str>> {
     in_units(match field.key {
-        "cpu" | "mem" | "gpu" => &["100%"],
+        "cpu" | "mem" | "gpu" | "npu" => &["100%"],
         _ if field.kind != CellKind::Percent => figures_envelope(field, bits),
         _ => &[],
     })
@@ -162,6 +176,10 @@ enum NameShape {
     User,
     /// A category heading, with how many entries it counts.
     Section { nested: bool, count: u64 },
+    AppSection {
+        nested: bool,
+        counts: model::AppCounts,
+    },
     Process {
         nested: bool,
         depth: usize,
@@ -192,6 +210,11 @@ impl<'a> Name<'a> {
     ) -> Self {
         let shape = if row.user.is_some() {
             NameShape::User
+        } else if let Some(counts) = row.app_section_counts() {
+            NameShape::AppSection {
+                nested: row.nested,
+                counts,
+            }
         } else if row.section.is_some() {
             NameShape::Section {
                 nested: row.nested,
@@ -663,6 +686,60 @@ impl AutoWidths {
         self.measure(digits, role, system, cx)
     }
 
+    pub(super) fn app_heading_widths(
+        &mut self,
+        groups: &[groups::Group],
+        rows: &[Row],
+        system: &gpui_kit::gpui::WindowTextSystem,
+        cx: &App,
+    ) -> AppHeadingWidths {
+        let mut widest = AppHeadingWidths::default();
+        for group in groups {
+            let row = &rows[group.heading];
+            if let Some(counts) = row.app_section_counts() {
+                let w = self.app_heading(&row.title, counts, system, cx);
+                widest.full = widest.full.max(w.full);
+                widest.compact = widest.compact.max(w.compact);
+            }
+        }
+        widest
+    }
+
+    /// Width with both counts, and with just the process badge. The fold
+    /// control, square, four gaps and badge padding stay put.
+    fn app_heading(
+        &mut self,
+        title: &str,
+        counts: model::AppCounts,
+        system: &gpui_kit::gpui::WindowTextSystem,
+        cx: &App,
+    ) -> AppHeadingWidths {
+        let processes = totals::processes(counts.processes);
+        let entries = totals::entries(counts.entries);
+        let compact = 6.
+            + CELL_PADDING
+            + 18.
+            + 8.
+            + 4. * 8.
+            + self.measure(title, Role::Heading, system, cx)
+            + (self.measure_figures(&processes, Role::Badge, system, cx) + 14.).max(22.);
+        let full = compact + 8. + self.measure_figures(&entries, Role::Label, system, cx) + 12.;
+        AppHeadingWidths { full, compact }
+    }
+
+    pub(super) fn app_header_width(
+        &mut self,
+        total: &totals::Total,
+        system: &gpui_kit::gpui::WindowTextSystem,
+        cx: &App,
+    ) -> f32 {
+        self.measure_figures(&total.text, Role::Total, system, cx)
+            + total.entries.as_ref().map_or(0., |items| {
+                4. + self.measure("· ", Role::Label, system, cx)
+                    + self.measure_figures(items, Role::Label, system, cx)
+            })
+    }
+
     /// What a name cell takes, laid out as `NativeTable::name_cell` draws
     /// it: the indent, the fold button or its space, the icon, the name and
     /// whatever follows it.
@@ -686,6 +763,9 @@ impl AutoWidths {
                     + self.measure(name.title, Role::Heading, system, cx)
                     + GAP
                     + self.measure(name.detail, Role::Label, system, cx);
+            }
+            NameShape::AppSection { nested, counts } => {
+                return inset(nested) + self.app_heading(name.title, counts, system, cx).full;
             }
             NameShape::Section { nested, count } => {
                 return edges
@@ -894,7 +974,13 @@ impl AutoWidths {
             .get(field.key)
             .map(|total| total.text.as_str())
             .unwrap_or("");
-        let mut total = if numeric(field.kind) {
+        let mut total = if let Some(total) = contents
+            .totals
+            .get(field.key)
+            .filter(|t| t.entries.is_some())
+        {
+            self.app_header_width(total, system, cx)
+        } else if numeric(field.kind) {
             self.measure_figures(shown, Role::Total, system, cx)
         } else {
             self.measure(shown, Role::Total, system, cx)

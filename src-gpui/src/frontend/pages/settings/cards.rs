@@ -2,7 +2,7 @@
 //! the outline of a card pointed out from elsewhere) and the controls they
 //! share: toggles that run a command, segmented choices, inline text boxes.
 //! The About and Components pages and the history's settings use them too.
-use super::super::section_rail::SectionCard;
+use super::super::section_rail::{CardLayout, SectionCard};
 use super::*;
 use crate::frontend::layout::anchor_probe;
 
@@ -31,20 +31,21 @@ impl Desktop {
             .into_any_element()
     }
 
-    /// The outline a card pointed out from elsewhere wears for a moment.
-    pub(super) fn located_tint(&self, id: &str) -> f32 {
+    /// Keep measuring the target after its outline fades, until the
+    /// location expires. Other cards have no outline or measurement.
+    pub(super) fn located_tint(&self, id: &str) -> Option<f32> {
         self.nav
             .located
             .as_ref()
-            .filter(|(target, _)| target == id)
-            .map(|(_, at)| 1. - theme::ease_out((at.elapsed().as_secs_f32() / 1.8).min(1.)))
-            .unwrap_or(0.)
+            .filter(|located| located.item == id)
+            .map(|located| 1. - theme::ease_out((located.at.elapsed().as_secs_f32() / 1.8).min(1.)))
     }
 
     /// A located card's border and fill: eased
     /// from the accent and from 12 % accent back to the card's own.
-    pub(super) fn located_colors(&self, tint: f32) -> (Hsla, Hsla) {
+    pub(super) fn located_colors(&self, tint: Option<f32>) -> (Hsla, Hsla) {
         let p = self.nav.palette;
+        let tint = tint.unwrap_or_default();
         if tint <= 0. {
             return (p.stroke, p.layer);
         }
@@ -54,11 +55,24 @@ impl Desktop {
         )
     }
 
+    /// The scroll of the page that a card is pointed out on.
+    pub(in crate::frontend) fn located_scroll(&self) -> &ScrollHandle {
+        if self.nav.page == Page::Components {
+            &self.nav.components_rail.scroll
+        } else {
+            &self.nav.settings_rail.scroll
+        }
+    }
+
     /// A located card's 1 px accent ring just outside its border (the
     /// keyframe's `box-shadow: 0 0 0 1px`), fading with it. Absolute inside
     /// the card: a GPUI shadow would tint the translucent card under it.
-    pub(super) fn located_ring(&self, tint: f32) -> Option<AnyElement> {
-        (tint > 0.).then(|| {
+    /// It notes where the card is, for the page to scroll to.
+    pub(super) fn located_ring(&self, tint: Option<f32>) -> Option<AnyElement> {
+        let tint = tint?;
+        let layout = self.nav.located.as_ref()?.layout.clone();
+        let scroll = self.located_scroll().clone();
+        Some(
             div()
                 .absolute()
                 .top(px(-2.))
@@ -68,8 +82,22 @@ impl Desktop {
                 .rounded(px(7.))
                 .border_1()
                 .border_color(self.nav.palette.accent.opacity(tint))
-                .into_any_element()
-        })
+                .child(
+                    canvas(
+                        move |ring, _, _| {
+                            let offset = scroll.offset();
+                            layout.set(Some(CardLayout {
+                                bounds: ring - offset,
+                                scroll_y: offset.y,
+                            }));
+                        },
+                        |_, _, _, _| {},
+                    )
+                    .absolute()
+                    .inset_0(),
+                )
+                .into_any_element(),
+        )
     }
 
     /// A card's failure as the card shows it (in its own color, set by the

@@ -35,6 +35,59 @@ fn using(pid: u32, name: &str, engines: Vec<GpuEngineUsage>) -> ProcessRow {
     p
 }
 
+#[test]
+fn four_busy_gpus_do_not_displace_the_process_npu_total() {
+    use crate::gpu_process::NpuUsage;
+    use crate::hardware::NpuStats;
+
+    let dir = temp_dir("four-gpu-and-npu");
+    let base = DAY * DAY_MS;
+    let mut rec = HistoryRecorder::new(dir.clone());
+    for i in 0..12 {
+        let mut p = using(
+            10,
+            "Compute.exe",
+            (1..=4).map(|id| engine(id, 0, 6.)).collect(),
+        );
+        // The four slots are full before the first reading, including an
+        // explicit zero that must remain distinct from a missing reading.
+        if i >= 5 {
+            p.npu = Some(Arc::new(NpuUsage {
+                util: if i == 5 { 0. } else { 60. },
+                ..Default::default()
+            }));
+        }
+        let mut s = snapshot(base + i * FRAME_MS, 5., vec![p]);
+        s.hardware.gpus = (1..=4)
+            .map(|id| gpu(id, &format!("Contoso GPU {id}"), 6.))
+            .collect();
+        s.hardware.npus.push(NpuStats {
+            id: "12".into(),
+            name: "Contoso NPU".into(),
+            util: Some(if i >= 6 { 60. } else { 0. }),
+        });
+        rec.record(&s);
+    }
+    drop(rec);
+    forget(&dir);
+    let early = frame(&dir, base).unwrap();
+    assert_eq!(early.processes[0].gpu_adapters.len(), 4);
+    assert_eq!(early.processes[0].npu, None);
+    let idle = frame(&dir, base + 5 * FRAME_MS).unwrap();
+    assert_eq!(idle.processes[0].npu, Some(0.));
+    let late = frame(&dir, base + 8 * FRAME_MS).unwrap();
+    assert_eq!(late.processes[0].gpu, 6.);
+    assert_eq!(late.processes[0].npu, Some(60.));
+    minute::merge(&dir, DAY, 20).unwrap();
+    forget(&dir);
+    let merged = frame(&dir, base).unwrap();
+    let p = &merged.processes[0];
+    assert_eq!(p.npu, Some(30.));
+    assert_eq!(p.gpu, 6.);
+    assert_eq!(p.gpu_untold, 6.);
+    fs::remove_dir_all(dir).unwrap();
+}
+
 /// Half an hour, one sample a frame: a game on the discrete adapter that
 /// touches the integrated one every other frame, and a shell on the
 /// integrated adapter only.

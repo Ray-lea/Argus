@@ -155,6 +155,7 @@ pub(in crate::frontend) struct Busy {
     pid: Value,
     create_time: Value,
     image: Option<Arc<Image>>,
+    glyph: Option<&'static str>,
 }
 
 impl PartialEq for Busy {
@@ -163,6 +164,7 @@ impl PartialEq for Busy {
             && self.cpu.to_bits() == other.cpu.to_bits()
             && self.pid == other.pid
             && self.create_time == other.create_time
+            && self.glyph == other.glyph
             && match (&self.image, &other.image) {
                 (Some(a), Some(b)) => Arc::ptr_eq(a, b),
                 (None, None) => true,
@@ -171,7 +173,7 @@ impl PartialEq for Busy {
     }
 }
 
-/// A resource tile: its figure, a reading beside its name, and its recent
+/// A resource tile: its figure, a secondary reading, and its recent
 /// curve on a 0–1 scale.
 #[derive(Clone, Default, PartialEq)]
 pub(in crate::frontend) struct Tile {
@@ -188,9 +190,11 @@ pub(in crate::frontend) struct Readings {
     cpu: f64,
     memory: f64,
     gpu: Option<f64>,
+    npu: Option<f64>,
+    has_npu: bool,
     received: String,
     sent: String,
-    tiles: [Tile; 4],
+    tiles: [Tile; 5],
     busiest: Vec<Busy>,
     update: Option<String>,
     paused: bool,
@@ -992,6 +996,20 @@ impl Flyout {
         if let Some(gpu) = r.gpu {
             rows.push(row(gpu_name, gpu, p.gpu));
         }
+        if r.has_npu {
+            let title = label("common.resource.npu");
+            if let Some(value) = r.npu {
+                rows.push(row(title, value, p.npu));
+            } else {
+                rows.push(
+                    div()
+                        .flex()
+                        .justify_between()
+                        .child(name(title))
+                        .child(label("format.missing")),
+                );
+            }
+        }
         div()
             .p(px(12.))
             .flex()
@@ -1135,6 +1153,9 @@ impl Flyout {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let tile = self.readings.tiles[index].clone();
+        // The capacity pair needs more space than a translated memory
+        // label leaves in the heading. Pair it with the percentage instead.
+        let memory = tile.device == "memory";
         let curve = tile.curve.clone();
         let line = color;
         let area = color.opacity(0.12);
@@ -1209,16 +1230,35 @@ impl Flyout {
                 .text_color(p.muted)
                 .child(icon(glyph, color).size(px(14.)))
                 .child(name)
-                .child(div().ml_auto().truncate().child(tile.detail)),
+                .when(!memory && !tile.detail.is_empty(), |row| {
+                    row.child(div().ml_auto().truncate().child(tile.detail.clone()))
+                }),
         )
         .child(
             div()
                 .relative()
                 .px(px(12.))
                 .pt(px(2.))
-                .text_size(theme::font(20.))
-                .font_weight(FontWeight::SEMIBOLD)
-                .child(tile.figure),
+                .flex()
+                .items_center()
+                .gap(px(4.))
+                .child(
+                    div()
+                        .flex_shrink_0()
+                        .text_size(theme::font(20.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(tile.figure),
+                )
+                .when(memory, |row| {
+                    row.child(
+                        div()
+                            .ml_auto()
+                            .truncate()
+                            .text_size(theme::font(12.))
+                            .text_color(p.muted)
+                            .child(tile.detail),
+                    )
+                }),
         )
         .into_any_element()
     }
@@ -1338,7 +1378,7 @@ impl Flyout {
                 .gap(px(10.))
                 .child(match busy.image.clone() {
                     Some(image) => img(image).size(px(16.)).flex_shrink_0().into_any_element(),
-                    None => icon("AppIcon", p.muted)
+                    None => icon(busy.glyph.unwrap_or("AppIcon"), p.muted)
                         .size(px(16.))
                         .flex_shrink_0()
                         .into_any_element(),
@@ -1379,6 +1419,16 @@ impl Flyout {
             .child(header)
             .children(update)
             .child(tiles)
+            .when(!r.tiles[4].device.is_empty(), |panel| {
+                panel.child(div().pt(px(8.)).px(px(12.)).child(self.tile(
+                    4,
+                    "CpuIcon",
+                    label("common.resource.npu"),
+                    p.npu,
+                    p,
+                    cx,
+                )))
+            })
             .child(
                 div()
                     .flex()
@@ -1589,7 +1639,7 @@ impl Desktop {
 
     /// What the flyouts show now. `full_panel` adds the four 60-sample curves
     /// and the three busiest processes that only the quick panel displays.
-    fn tray_readings(&self, full_panel: bool) -> Readings {
+    fn tray_readings(&self, full_panel: bool, scale: f32) -> Readings {
         let menu = self.held.settings.tray_menu == TrayMenu::Menu;
         let Some(snapshot) = self.snapshot.as_ref() else {
             return Readings {
@@ -1608,6 +1658,7 @@ impl Desktop {
         let bits = self.prefs.get::<String>("netUnit", "bytes".into()) == "bits";
         let mem_total = (sys.mem_total as f64).max(1.);
         let mem_used = sys.mem_used as f64;
+        let npu = argus_view_logic::monitor_projection::busiest_npu(hw);
         let gpu =
             hw.gpus.iter().fold(
                 None::<&argus_core::hardware::GpuStats>,
@@ -1638,6 +1689,8 @@ impl Desktop {
                 cpu: f64::from(sys.cpu),
                 memory: mem_used / mem_total * 100.,
                 gpu: gpu.map(|g| f64::from(g.util)),
+                npu: npu.and_then(|n| n.util).map(f64::from),
+                has_npu: npu.is_some(),
                 received: rx_text,
                 sent: tx_text,
                 update,
@@ -1706,6 +1759,15 @@ impl Desktop {
                         .unwrap_or_default()
                 ),
             },
+            Tile {
+                figure: npu
+                    .and_then(|n| n.util)
+                    .map(|v| format!("{}%", v.round()))
+                    .unwrap_or_else(|| label("format.missing")),
+                detail: String::new(),
+                curve: npu.map_or_else(Vec::new, |_| history(&model::SeriesKey::TotalsNpu, 100.)),
+                device: npu.map(|n| format!("npu:{}", n.id)).unwrap_or_default(),
+            },
         ];
         let mut top: [Option<&argus_core::ProcessRow>; 3] = [None; 3];
         for p in snapshot.processes.iter().filter(|p| p.pid > 0) {
@@ -1720,23 +1782,29 @@ impl Desktop {
         let busiest = top
             .into_iter()
             .flatten()
-            .map(|p| Busy {
-                name: p
-                    .description
-                    .as_deref()
-                    .filter(|d| !d.trim().is_empty())
-                    .unwrap_or(&p.name)
-                    .to_owned(),
-                cpu: f64::from(p.cpu),
-                pid: json!(p.pid),
-                create_time: json!(p.create_time.0),
-                image: p.icon.and_then(|id| self.process_image(id)),
+            .map(|p| {
+                let picture = self.process_picture(p, 16. * scale);
+                Busy {
+                    name: p
+                        .description
+                        .as_deref()
+                        .filter(|d| !d.trim().is_empty())
+                        .unwrap_or(&p.name)
+                        .to_owned(),
+                    cpu: f64::from(p.cpu),
+                    pid: json!(p.pid),
+                    create_time: json!(p.create_time.0),
+                    image: picture.id.and_then(|id| self.process_image(id)),
+                    glyph: picture.glyph,
+                }
             })
             .collect();
         Readings {
             cpu: f64::from(sys.cpu),
             memory: mem_used / mem_total * 100.,
             gpu: gpu.map(|g| f64::from(g.util)),
+            npu: npu.and_then(|n| n.util).map(f64::from),
+            has_npu: npu.is_some(),
             received: rx_text,
             sent: tx_text,
             tiles,
@@ -1835,7 +1903,7 @@ impl Desktop {
                 json!({"event":"tray-flyout","phase":"made","ms":started.elapsed().as_secs_f64()*1000.})
             );
         }
-        let readings = self.tray_readings(true);
+        let readings = self.tray_readings(true, window.scale_factor());
         let _ = flyout_window.update(cx, |_, window, cx| {
             flyout.update(cx, |flyout, cx| flyout.prime(readings, window, cx))
         });
@@ -1913,8 +1981,8 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) {
         let readings = match kind {
-            Kind::Card => self.tray_readings(false),
-            Kind::Panel => self.tray_readings(true),
+            Kind::Card => self.tray_readings(false, anchor.scale),
+            Kind::Panel => self.tray_readings(true, anchor.scale),
             Kind::Monitor | Kind::Detail | Kind::Adjust => Readings::default(),
             Kind::Cut => self.cut_readings(),
         };
@@ -2201,7 +2269,9 @@ impl Desktop {
             .map(|detail| detail.reading.clone());
         let readings = match kind {
             Kind::Cut => self.cut_readings(),
-            Kind::Detail => match reading.and_then(|reading| self.reading_detail(&reading)) {
+            Kind::Detail => match reading
+                .and_then(|reading| self.reading_detail(&reading, flyout.anchor.scale))
+            {
                 Some(detail) => Readings {
                     detail: Some(detail),
                     ..Readings::default()
@@ -2211,7 +2281,7 @@ impl Desktop {
                     return;
                 }
             },
-            kind => self.tray_readings(kind == Kind::Panel),
+            kind => self.tray_readings(kind == Kind::Panel, flyout.anchor.scale),
         };
         // Room for every reading again: the card of those without goes.
         if kind == Kind::Cut && readings.cut.is_empty() {
@@ -2333,13 +2403,15 @@ impl Desktop {
             crate::shell::TaskbarTarget::More => Some(self.cut_readings())
                 .filter(|readings| !readings.cut.is_empty())
                 .map(|readings| (Kind::Cut, readings)),
-            crate::shell::TaskbarTarget::Reading(key) => self.reading_detail(&key).map(|detail| {
-                let readings = Readings {
-                    detail: Some(detail),
-                    ..Readings::default()
-                };
-                (Kind::Detail, readings)
-            }),
+            crate::shell::TaskbarTarget::Reading(key) => {
+                self.reading_detail(&key, anchor.scale).map(|detail| {
+                    let readings = Readings {
+                        detail: Some(detail),
+                        ..Readings::default()
+                    };
+                    (Kind::Detail, readings)
+                })
+            }
         };
         let shown = self.tray.open.clone().and_then(|open| {
             let flyout = open.flyout.read(cx);

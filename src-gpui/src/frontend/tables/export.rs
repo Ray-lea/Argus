@@ -180,6 +180,54 @@ mod tests {
     use std::sync::Arc;
 
     #[test]
+    fn resource_units_follow_the_exported_column_even_after_the_table_changes() {
+        use crate::frontend::columns::ResourceScale;
+        use argus_core::{ProcessRow, Snapshot};
+        let snapshot = Arc::new(Snapshot {
+            processes: vec![ProcessRow {
+                private_ws: 256,
+                disk_read: Some(100),
+                net_sent: 125,
+                cpu: 5.,
+                gpu: 25.,
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+        let fields = [
+            ("cpu", CellKind::Percent, ResourceScale::BusyTime(4)),
+            ("mem", CellKind::Memory, ResourceScale::Memory(1024)),
+            (
+                "disk",
+                CellKind::Rate,
+                ResourceScale::Disk {
+                    active: Some(80.),
+                    rate: 400.,
+                },
+            ),
+            ("net", CellKind::NetworkRate, ResourceScale::Network(2000)),
+            ("gpu", CellKind::Percent, ResourceScale::BusyTime(1)),
+        ]
+        .map(|(key, kind, scale)| Field {
+            key,
+            kind,
+            scale: Some(scale),
+            label: key.into(),
+            track: Track::Fixed(100.),
+            end: true,
+        });
+        let table = CsvTable {
+            fields: fields.into(),
+            rows: Arc::new(vec![Row::process_row(snapshot, 0, 0)]),
+            bits: true,
+        };
+        let mut output = Vec::new();
+        table.write_to(&mut output).unwrap();
+        let csv = String::from_utf8(output).unwrap();
+        assert_eq!(csv.lines().nth(1), Some("200 ms/s,25%,≈20%,≈50%,250 ms/s"));
+    }
+
+    #[test]
     fn filenames_use_local_time_and_distinguish_pages_views_and_row_counts() {
         crate::catalog::register();
         let now = time::OffsetDateTime::from_unix_timestamp(0)
@@ -204,6 +252,7 @@ mod tests {
         let field = |key, kind| Field {
             key,
             kind,
+            scale: None,
             label: key.to_owned(),
             track: Track::Fixed(80.),
             end: false,
@@ -245,6 +294,7 @@ mod tests {
         let field = |label: &str| Field {
             key: "name",
             kind: CellKind::Name,
+            scale: None,
             label: label.into(),
             track: Track::Fixed(80.),
             end: false,
@@ -275,6 +325,7 @@ mod tests {
             fields: vec![Field {
                 key: "protocol",
                 kind: CellKind::Protocol,
+                scale: None,
                 label: "protocol".into(),
                 track: Track::Fixed(80.),
                 end: false,

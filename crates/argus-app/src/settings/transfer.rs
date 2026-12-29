@@ -304,7 +304,7 @@ pub fn write_file(path: &Path, bytes: &[u8]) -> Result<(), TransferError> {
 }
 
 fn write_atomic(path: &Path, bytes: &[u8], stage: &mut &'static str) -> std::io::Result<()> {
-    let (temp, mut file) = crate::staging::create(path)?;
+    let (temp, mut file) = crate::staging::create_export(path)?;
     let written = (|| -> std::io::Result<()> {
         *stage = "write temporary config export file";
         file.write_all(bytes)?;
@@ -353,6 +353,39 @@ mod tests {
         ));
         std::fs::create_dir_all(&dir).unwrap();
         dir
+    }
+
+    #[test]
+    fn export_leaves_unrelated_files_in_the_destination_directory_alone() {
+        use std::fs;
+        use std::time::{Duration, SystemTime};
+
+        let dir = crate::test_dir::TestDir::new("export-neighbors");
+        let path = dir.path().join("backup.json");
+        let other = dir.path().join("backup.json.2026-01.tmp");
+        fs::write(&other, b"keep").unwrap();
+        fs::File::options()
+            .write(true)
+            .open(&other)
+            .unwrap()
+            .set_modified(SystemTime::now() - Duration::from_secs(3600))
+            .unwrap();
+        fs::create_dir(&path).unwrap();
+        assert!(write_file(&path, b"config").is_err());
+        assert_eq!(fs::read(&other).unwrap(), b"keep");
+        fs::remove_dir(&path).unwrap();
+        write_file(&path, b"config").unwrap();
+        assert_eq!(fs::read(&path).unwrap(), b"config");
+        assert_eq!(fs::read(&other).unwrap(), b"keep");
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 2);
+    }
+
+    #[test]
+    fn export_supports_long_destination_names() {
+        let dir = crate::test_dir::TestDir::new("export-long");
+        let path = dir.path().join(format!("{}.json", "a".repeat(248)));
+        write_file(&path, b"config").unwrap();
+        assert_eq!(std::fs::read(path).unwrap(), b"config");
     }
 
     fn custom_local_settings() -> Settings {

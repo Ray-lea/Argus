@@ -8,7 +8,7 @@ import { language, translate } from "./i18n";
 import { Icon, Logo, type UiIcon } from "./icons";
 import { appVersion } from "./model";
 import type { ThemeChoice } from "./Pages";
-import { setMonitor, setWidgets, useShared } from "./store";
+import { setMonitor, setWidgets, trayMetrics, useShared } from "./store";
 import { Button, Segments, Select, slideIn, Switch, useIsoLayoutEffect, useRefreshRate } from "./widgets";
 
 // The onboarding (onboarding.rs `onboarding_dialog`), as the demo runs it: as
@@ -266,8 +266,11 @@ export default function Welcome({
     components: (
       <>
         <Heading icon="blocks" title="托盘与监控" body="无需打开窗口也能掌握系统状态：托盘、任务栏与桌面均可实时显示读数。" />
-        <Row title="托盘图标" hint="除应用图标外，其余样式均实时反映 CPU 占用。">
+        <Row title="托盘图标" hint="选择动态样式可实时查看下方指标。">
           <Select label="托盘图标" value={widgets.icon} onChange={(icon) => setWidgets({ icon })} options={trayIcons} />
+        </Row>
+        <Row title="显示指标">
+          <Select label="显示指标" value={widgets.trayMetric} onChange={(trayMetric) => setWidgets({ trayMetric })} options={trayMetrics} />
         </Row>
         <Row title="任务栏监控" hint="在任务栏上常驻显示 CPU、内存等读数。">
           <Switch state label="任务栏监控" checked={widgets.taskbar.enabled} onChange={(enabled) => setMonitor("taskbar", { enabled })} />
@@ -280,7 +283,7 @@ export default function Welcome({
     ),
     update: (
       <>
-        <Heading icon="update" title="保持最新" body="Argus 从 GitHub Releases 获取新版本。安装包须通过签名校验，安装前需手动确认。" />
+        <Heading icon="update" title="保持最新" body="Argus 按所选线路获取更新。安装包须通过签名校验，安装前需手动确认。" />
         <Row title="自动检查更新" hint="启动约 1 分钟后检查一次，此后每天检查一次。">
           <Switch state label="自动检查更新" checked={values.check} onChange={(v) => set("check", v)} />
         </Row>
@@ -306,11 +309,13 @@ export default function Welcome({
             options={[
               { value: "auto", label: "自动" },
               { value: "direct", label: "仅连接 GitHub" },
+              { value: "official", label: "仅使用官方镜像" },
               { value: "proxy", label: "仅使用加速代理" },
             ]}
           />
         </Row>
-        {values.route !== "direct" && (
+        {values.route === "official" && <Note>仅从 Argus 官方镜像获取更新。镜像不可用时，请稍后重试或更换线路。</Note>}
+        {(values.route === "auto" || values.route === "proxy") && (
           <Note>加速代理由第三方提供，可获知本机的 IP 地址及所下载的文件；安装包须通过签名与版本号校验。</Note>
         )}
       </>
@@ -338,13 +343,13 @@ export default function Welcome({
           items={[
             "结束、暂停或恢复其他用户的进程（系统关键进程除外）",
             "设置进程优先级与效率模式（包括由规则自动应用），以及 I/O 与内存优先级",
-            "查询文件占用与磁盘 SMART 信息，采集每进程的网络流量与磁盘读写",
+            "查询进程用户名、文件占用与磁盘 SMART 信息，采集每进程的网络流量与磁盘读写",
             "控制与删除 Windows 服务，断开网络连接",
             "为内核传感器提供采集通道（驱动另行启用）",
           ]}
         />
         <Note warning>
-          授权属于当前 Windows 账户：此账户下的任何程序都能调用这些功能，相当于获得部分管理员权限。请只在自己使用的账户上安装。
+          仅当前 Windows 账户下通过验证的 Argus 可调用此服务。安装后，Argus 无需再次确认即可执行上述操作，可能影响安全软件或中断备份。请确认 Argus 来源可信。
         </Note>
         <State text={`已连接 · ${appVersion}`} hint="接下来可以选择内核传感器和系统任务管理器替换。" done />
       </>

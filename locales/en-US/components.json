@@ -18,7 +18,7 @@
     },
     "card": {
       "title": "Hover card",
-      "desc": "Shows live CPU, memory, GPU and network readings while the pointer rests on the tray icon. When off, the system tooltip shows instead."
+      "desc": "Shows live CPU, memory, GPU, NPU and network readings while the pointer rests on the tray icon. When off, the system tooltip shows instead."
     },
     "menu": {
       "title": "Right-clicking the tray icon",
@@ -69,7 +69,8 @@
       "disk": "Disk",
       "network": "Network",
       "board": "Motherboard",
-      "other": "Other"
+      "other": "Other",
+      "npu": "NPU"
     },
     "all": {
       "disk": "Smart disk display",
@@ -215,6 +216,12 @@
       "numbered": "Fan {index}",
       "short": "Fan",
       "option": "Fan"
+    },
+    "npu": {
+      "short": "NPU",
+      "option": "Utilization",
+      "tag": "Load",
+      "name": "NPU"
     }
   },
   "desktop": {
@@ -242,7 +249,7 @@
       "classic": "Classic"
     },
     "grouping": {
-      "title": "Grouping",
+      "title": "Group look",
       "cards": "Cards",
       "stripes": "Color strips",
       "rules": "Dividers"
@@ -289,7 +296,7 @@
     },
     "graph": {
       "title": "Graph",
-      "desc": "What tiles show with their values. A change here applies to every device; choose another for a single one under Content.",
+      "desc": "What tiles show with their values. A change here applies to every group; click a tile in the preview to choose another for it.",
       "curve": "Curve",
       "bar": "Bar",
       "none": "None"
@@ -300,6 +307,12 @@
     "card": {
       "title": "Reading card on hover",
       "desc": "While the pointer rests on a group of readings, shows an overview of its device and the busiest apps beside it. Not shown while “Click-through” is on."
+    },
+    "arrange": {
+      "title": "Arrangement",
+      "lead": "One leads",
+      "side": "Side by side",
+      "lines": "One per line"
     }
   },
   "taskbar": {
@@ -337,7 +350,6 @@
       "two": "Two rows",
       "one": "One row"
     },
-    "compactLayout": "Compact layout",
     "color": {
       "title": "Value color",
       "desc": "Value color in normal state; changes by thresholds when exceeded.",
@@ -451,6 +463,7 @@
       "allDiskRates": "Application rates are totals across all disks.",
       "allNetworkRates": "Application rates are totals across all network adapters.",
       "networkUnavailable": "Per-process network traffic data is unavailable.",
+      "npuUnavailable": "Per-process NPU usage is unavailable.",
       "more": "More actions",
       "performance": "Open in Performance",
       "history": "View history"
@@ -543,12 +556,6 @@
     },
     "at": "{monitor} › {tab}",
     "openAt": "Open in editor",
-    "tab": {
-      "content": "Content",
-      "look": "Appearance",
-      "window": "Window",
-      "place": "Position"
-    },
     "show": "Show",
     "nothing": "No readings shown",
     "remove": "Remove",
@@ -558,6 +565,7 @@
     "device": {
       "readings": "Readings",
       "names": "Names",
+      "hidden": "Not shown",
       "graph": "Graph",
       "device": "Device",
       "single": "Standard",
@@ -566,8 +574,7 @@
     "look": {
       "size": "Size",
       "colors": "Color and opacity",
-      "text": "Text",
-      "layout": "Layout"
+      "text": "Text"
     },
     "place": {
       "end": "Side",
@@ -581,11 +588,132 @@
       "night": "Dark background",
       "day": "Light background",
       "white": "White background",
-      "taskbar": "Taskbar · {display}"
+      "taskbar": "Taskbar · {display}",
+      "click": "Click to change, drag to move",
+      "gap": "Between groups: {width} px"
     },
     "title": {
       "desktop": "Edit desktop monitor",
       "taskbar": "Edit taskbar monitor"
+    },
+    "sheet": {
+      "home": "Common settings",
+      "shape": "Shape",
+      "text": "Text and color",
+      "order": "Order and groups",
+      "window": "Window",
+      "place": "Position"
+    },
+    "more": {
+      "title": "More settings",
+      "usual": "Default"
+    },
+    "set": {
+      "title": "Presets",
+      "daily": "Everyday",
+      "gaming": "Gaming",
+      "temperatures": "Temperatures",
+      "network": "Network",
+      "everything": "Everything"
+    },
+    "said": {
+      "removed": "Removed “{name}”",
+      "set": "Now showing “{name}”",
+      "parted": "Separated",
+      "joined": "Joined to the previous group",
+      "grouped": "Regrouped"
+    },
+    "card": {
+      "earlier": "Move earlier",
+      "later": "Move later",
+      "name": "Name",
+      "group": "In group: {name}",
+      "more": "More",
+      "less": "Less",
+      "alone": "Give it its own group",
+      "split": "Split up",
+      "join": "Join the previous group"
+    },
+    "undo": "Undo",
+    "redo": "Redo",
+    "hints": {
+      "title": "Tips",
+      "step": "{at} / {count}",
+      "skip": "Skip",
+      "next": "Next",
+      "done": "Got it",
+      "reading": {
+        "title": "Click a reading to change it",
+        "text": "A card opens beside it where you can rename it, move it or remove it."
+      },
+      "gap": {
+        "title": "Drag a gap to change the spacing",
+        "text": "Hold between two groups and drag: the space between all of them changes together."
+      },
+      "more": {
+        "title": "The rest is here",
+        "text": "Each entry says what is set now. Click one to change it."
+      },
+      "group": {
+        "title": "Drag to rearrange and group",
+        "text": "Hold a group’s handle or its empty part to drag all of it. Drag one reading into another group, or out into its own."
+      }
+    },
+    "drag": {
+      "move": "Move here",
+      "alone": "Its own group",
+      "into": "Add to “{name}”",
+      "off": "Release to remove",
+      "where": "Drag beside a reading or between groups"
+    },
+    "group": {
+      "count": "Readings: {count}",
+      "add": "Add a reading",
+      "note": "Readings in one box stand together. Drag to rearrange.",
+      "unshown": "Not shown: click to add, or drag it up",
+      "new": "Drag here for a group of its own",
+      "summary": "Groups: {groups}, readings: {count}",
+      "by": {
+        "device": "By device",
+        "use": "By use"
+      }
     }
+  },
+  "spacing": {
+    "title": "Spacing",
+    "overall": "Overall",
+    "desc": "Choosing one also resets the gaps you adjusted individually.",
+    "compact": "Compact",
+    "standard": "Standard",
+    "loose": "Loose",
+    "each": "Individual gaps",
+    "adjusted": "Adjusted: {count}",
+    "edge": "Edges",
+    "ends": "Both ends",
+    "groups": "Between groups",
+    "inside": "Inside cards",
+    "within": "Between readings",
+    "name": "Name to value",
+    "unit": "Value to unit",
+    "rows": "Between rows",
+    "align": {
+      "title": "Alignment",
+      "auto": "Auto",
+      "left": "Left",
+      "center": "Center",
+      "right": "Right"
+    },
+    "separator": {
+      "title": "Separator",
+      "none": "None",
+      "line": "Line",
+      "dot": "Dot"
+    }
+  },
+  "group": {
+    "rates": "Rates",
+    "load": "Load",
+    "two": "{one} and {two}",
+    "other": "Other"
   }
 }

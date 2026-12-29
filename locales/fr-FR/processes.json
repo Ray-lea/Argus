@@ -79,11 +79,13 @@
     },
     "cpu": {
       "label": "CPU",
-      "title": "Part de la capacité totale du processeur"
+      "title": "Part de la capacité totale du processeur",
+      "alternateTitle": "Temps CPU par seconde, tous processeurs logiques confondus."
     },
     "mem": {
       "label": "Mémoire",
-      "title": "Plage de travail privée : mémoire physique utilisée par ce processus seul"
+      "title": "Plage de travail privée : mémoire physique utilisée par ce processus seul",
+      "alternateTitle": "L’en-tête indique l’utilisation de la mémoire du système. Chaque ligne indique le jeu de travail privé en pourcentage de la mémoire physique totale."
     },
     "diskRead": {
       "label": "Lecture disque",
@@ -99,11 +101,13 @@
     },
     "gpu": {
       "label": "GPU",
-      "title": "Part du temps pendant lequel le processus utilise son moteur GPU le plus occupé"
+      "title": "Part du temps pendant lequel le processus utilise son moteur GPU le plus occupé",
+      "alternateTitle": "Temps passé par seconde sur le moteur GPU le plus sollicité."
     },
     "net": {
       "label": "Réseau",
-      "title": "Octets envoyés et reçus par seconde, hors bouclage"
+      "title": "Octets envoyés et reçus par seconde, hors bouclage",
+      "alternateTitle": "Estimation selon le débit du processus et la vitesse de liaison de la carte réseau la plus sollicitée, en privilégiant les cartes physiques."
     },
     "threads": {
       "label": "Threads",
@@ -387,11 +391,21 @@
     },
     "disk": {
       "label": "Disque",
-      "title": "Total des octets lus et écrits sur le disque par seconde, hors I/O du réseau et des autres périphériques"
+      "title": "Total des octets lus et écrits sur le disque par seconde, hors I/O du réseau et des autres périphériques",
+      "alternateTitle": "Temps d’activité du disque le plus sollicité, réparti selon les octets lus et écrits. ≈ indique une estimation."
     },
     "userName": {
       "label": "Nom d’utilisateur",
       "title": "Compte Windows sous lequel le processus s’exécute."
+    },
+    "npuEngine": {
+      "title": "Le moteur NPU le plus chargé du processus.",
+      "label": "Moteur NPU"
+    },
+    "npu": {
+      "label": "NPU",
+      "title": "Part du temps pendant lequel le processus utilise son moteur NPU le plus occupé",
+      "alternateTitle": "Temps passé par seconde sur le moteur NPU le plus sollicité."
     }
   },
   "noMatch": "Aucun processus ne correspond à « {query} »",
@@ -407,7 +421,12 @@
   "section": {
     "apps": "Applications",
     "background": "Processus en arrière-plan",
-    "windows": "Processus Windows"
+    "windows": "Processus Windows",
+    "entries": {
+      "one": "{count} élément",
+      "many": "{count} éléments",
+      "other": "{count} éléments"
+    }
   },
   "user": {
     "system": "Système",
@@ -499,6 +518,9 @@
     "section": "Somme des plages de travail privées de cette catégorie. La mémoire partagée et celle du système sont comptées séparément."
   },
   "columns": {
+    "resourceValues": "Valeurs des ressources",
+    "percentages": "Pourcentages",
+    "values": "Valeurs",
     "choose": "Choisir les colonnes",
     "autoWidth": "Largeur automatique",
     "fullWidth": "Pleine largeur",
@@ -514,7 +536,7 @@
     "hide": "Masquer la colonne {name}",
     "description": "Faites glisser les éléments de la liste de droite ou les en-têtes pour réorganiser les colonnes.",
     "networkUnavailable": "Les colonnes du réseau sélectionnées apparaissent lorsque les données de trafic sont disponibles.",
-    "networkSlotsFull": "Windows n’a plus de session de suivi d’événements disponible : le trafic réseau par processus ne peut pas être mesuré pour le moment. Argus réessaie automatiquement ; les sessions laissées par d’autres programmes occupent aussi des places, et redémarrer l’ordinateur les libère.",
+    "networkSlotsFull": "Windows n’a plus de session de suivi d’événements disponible : le trafic réseau par processus ne peut pas être mesuré pour le moment. Les sessions laissées par d’autres programmes occupent aussi des places, et redémarrer l’ordinateur les libère.",
     "gpuUnavailable": "Aucun GPU détecté. Les colonnes GPU sélectionnées sont masquées.",
     "category": {
       "general": "Général",
@@ -523,7 +545,8 @@
       "io": "Disque et I/O",
       "network": "Réseau",
       "gpu": "GPU",
-      "all": "Tous"
+      "all": "Tous",
+      "npu": "NPU"
     },
     "order": "Ordre des colonnes",
     "moveUp": "Monter",
@@ -535,7 +558,8 @@
     "noMatch": "Aucune colonne correspondante",
     "fixed": "Fixe",
     "selectionSummary": "Sélectionnées : {count}",
-    "virtualAliases": "mémoire virtuelle octets virtuels réservation d’adresses"
+    "virtualAliases": "mémoire virtuelle octets virtuels réservation d’adresses",
+    "npuUnavailable": "Aucun NPU détecté. Les colonnes NPU sélectionnées sont masquées."
   },
   "basePriorityBetween": "Priorité de base définie par Windows, entre {below} et {above}.",
   "basePriorityCustom": "Priorité de base définie par Windows pour ce processus.",

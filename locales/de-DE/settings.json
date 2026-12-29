@@ -218,7 +218,7 @@
     "devClientMismatch": "Der Entwicklungsdienst konnte diesen Build nicht prüfen. Erscheint der Hinweis nach jedem Build, starten Sie start.bat neu und aktualisieren Sie den Dienst einmal im neuen Fenster.",
     "install": {
       "title": "Privilegierten Dienst aktivieren?",
-      "body": "Der Dienst startet mit Windows. Argus kann ohne erneute Freigabe:\n· Prozesse beliebiger Benutzer beenden, anhalten oder fortsetzen, ausgenommen kritische Systemprozesse, und deren Priorität, CPU-Kerne und Effizienzmodus ändern;\n· beliebige Windows-Dienste starten, beenden und löschen und ihren Starttyp ändern, einschließlich Diensten von Sicherheitssoftware und Windows Update;\n· beliebige IPv4 TCP-Verbindungen schließen und Dateisperren, Netzwerkverkehr sowie Datenträger-Lese- und Schreibzugriffe aller Prozesse abfragen;\n· SMART-Daten der Datenträger und Kernelsensoren ausschließlich lesend abfragen.\n\nNur geprüfte Argus-Kopien dieses Kontos können den Dienst nutzen. Nur für ein persönliches Konto installieren. Die Installation erfordert Administratorrechte. Der Dienst lässt sich in den Einstellungen entfernen.",
+      "body": "Der Dienst startet mit Windows. Argus kann ohne erneute Freigabe:\n· Prozesse beliebiger Benutzer beenden, anhalten oder fortsetzen, ausgenommen kritische Systemprozesse, und deren Priorität, CPU-Kerne und Effizienzmodus ändern;\n· beliebige Windows-Dienste starten, beenden und löschen und ihren Starttyp ändern, einschließlich Diensten von Sicherheitssoftware und Windows Update;\n· beliebige IPv4 TCP-Verbindungen schließen und Benutzernamen, Dateisperren, Netzwerkverkehr sowie Datenträger-Lese- und Schreibzugriffe aller Prozesse abfragen;\n· SMART-Daten der Datenträger und Kernelsensoren ausschließlich lesend abfragen.\n\nNur geprüfte Argus-Kopien dieses Kontos können den Dienst nutzen. Nur für ein persönliches Konto installieren. Die Installation erfordert Administratorrechte. Der Dienst lässt sich in den Einstellungen entfernen.",
       "portableWarning": "Sie nutzen die portable Version ohne Windows-Deinstallationseintrag. Die Installation registriert einen Autostart-Dienst unter Program Files\\Argus Privileged; deinstallieren Sie den Dienst oder nutzen Sie „Systemkomponenten bereinigen“ in den Einstellungen, bevor Sie diese Datei löschen. Für den Alltag wird die installierte Version empfohlen.",
       "action": "Installieren und aktivieren"
     },
@@ -385,6 +385,8 @@
         "nicsDesc": "Empfangs- und Senderate",
         "gpus": "Jede GPU",
         "gpusDesc": "Auslastung, dedizierter GPU-Speicher, Leistung",
+        "npus": "NPU",
+        "npusDesc": "NPU-Auslastung pro Gerät und Prozess",
         "batteryDetail": "Akku im Detail",
         "batteryDetailDesc": "Spannung und Temperatur",
         "processDisk": "Prozesse: Datenträger",
@@ -579,8 +581,10 @@
     "route": {
       "label": "Downloadquelle",
       "desc": "GitHub-Proxys werden von Dritten betrieben. Sie können die IP-Adresse dieses PCs und die heruntergeladenen Dateien sehen. Installationspakete müssen die Signatur- und Versionsprüfung bestehen.",
+      "mirrorOnly": "Updates nur vom offiziellen Argus-Spiegelserver abrufen. Wenn er nicht erreichbar ist, später erneut versuchen oder die Quelle wechseln.",
       "auto": "Automatisch (GitHub, offizieller Spiegel, dann Proxys)",
       "direct": "Nur GitHub",
+      "official": "Nur offizieller Spiegelserver",
       "proxy": "Nur über GitHub-Proxy"
     },
     "proxy": {
@@ -915,7 +919,24 @@
     "clear": "Messungen löschen",
     "kept": "Rohdatensätze im Bericht: {groups}. Frames je Satz: {frames}.",
     "retryFailed": "Messung fehlgeschlagen. Die bisherigen Rohdaten sind weiter im Bericht enthalten.",
-    "recopy": "Der Bericht hat sich geändert. Prüfen und kopieren Sie ihn erneut."
+    "recopy": "Der Bericht hat sich geändert. Prüfen und kopieren Sie ihn erneut.",
+    "feedback": "Falsche Messwerte melden",
+    "metric": "Messwert",
+    "life": "Restlebensdauer",
+    "notProvided": "Vom Gerät nicht geliefert",
+    "primary": "Hauptproblem",
+    "copyOpen": "Kopieren und Formular öffnen",
+    "paste": "Bericht prüfen und auf GitHub unter „Hardware support report“ einfügen. Screenshots auf Messwerte zuschneiden und Seriennummern verdecken.",
+    "diskCompare": "Restlebensdauer und gesamte Lese- und Schreibmengen zum selben Zeitpunkt mit Einheiten vergleichen.",
+    "ec": "Ein eingebetteter Controller steuert die Lüfter. Im Formular Gerätemodell, Herstellerprogramm und Drehzahlen angeben.",
+    "x99": "Das Modul erreicht die X99-Timingregister nicht. Erneutes Erfassen liefert keine weiteren Daten.",
+    "firmwareMismatch": "Die Firmware dieser Lüftersteuerung wird noch nicht unterstützt.",
+    "noInputs": "Keine aktivierten Lüftereingänge erkannt.",
+    "readFailed": "Lesefehler. Später erneut versuchen.",
+    "sizeUnknown": "Tabellengröße unbekannt. Bericht ohne Rohdaten senden. Erneutes Erfassen ist unnötig.",
+    "quality": "Gruppen {groups} · Messungen {frames} · für Leistungsvergleich geeignet {usable}",
+    "pasteReading": "Bericht auf GitHub unter „Incorrect value“ einfügen und Vergleichswert sowie Diagnoseprotokolle beifügen. Screenshots zuschneiden und Seriennummern verdecken.",
+    "busBusy": "Der Hardwarebus ist belegt. Andere Überwachungsprogramme anhalten und nach 10 Sekunden erneut messen."
   },
   "plugins": {
     "title": "Sprach-Plug-ins",

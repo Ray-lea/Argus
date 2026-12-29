@@ -218,7 +218,7 @@
     "devClientMismatch": "El servicio de desarrollo no pudo verificar esta compilación. Si pide una actualización tras cada compilación, reinicie start.bat y actualice el servicio una vez en la nueva ventana.",
     "install": {
       "title": "¿Habilitar el servicio privilegiado?",
-      "body": "El servicio se inicia con Windows y permite a Argus, sin nueva autorización:\n· finalizar, suspender o reanudar procesos de cualquier usuario, excepto los críticos del sistema, y cambiar su prioridad, núcleos de CPU y modo de eficiencia;\n· iniciar, detener y eliminar cualquier servicio de Windows y cambiar su tipo de inicio, incluidos los del software de seguridad y Windows Update;\n· cerrar cualquier conexión IPv4 TCP y consultar los archivos en uso, el tráfico de red y las lecturas y escrituras de disco de todos los procesos;\n· consultar, en modo de solo lectura, los datos SMART de los discos y los sensores del núcleo.\n\nSolo las copias verificadas de Argus de esta cuenta pueden usar el servicio. Instálelo solo en una cuenta personal. Se requiere autorización de administrador. Puede desinstalarlo en Configuración.",
+      "body": "El servicio se inicia con Windows y permite a Argus, sin nueva autorización:\n· finalizar, suspender o reanudar procesos de cualquier usuario, excepto los críticos del sistema, y cambiar su prioridad, núcleos de CPU y modo de eficiencia;\n· iniciar, detener y eliminar cualquier servicio de Windows y cambiar su tipo de inicio, incluidos los del software de seguridad y Windows Update;\n· cerrar cualquier conexión IPv4 TCP y consultar los nombres de usuario, los archivos en uso, el tráfico de red y las lecturas y escrituras de disco de todos los procesos;\n· consultar, en modo de solo lectura, los datos SMART de los discos y los sensores del núcleo.\n\nSolo las copias verificadas de Argus de esta cuenta pueden usar el servicio. Instálelo solo en una cuenta personal. Se requiere autorización de administrador. Puede desinstalarlo en Configuración.",
       "portableWarning": "Estás usando la versión portátil, que no tiene entrada de desinstalación en Windows. La instalación registra un servicio de inicio automático en Program Files\\Argus Privileged; desinstala el servicio o usa «Limpiar componentes del sistema» en Ajustes antes de eliminar este archivo. Para uso diario se recomienda el instalador.",
       "action": "Instalar y habilitar"
     },
@@ -385,6 +385,8 @@
         "nicsDesc": "Velocidad de recepción y envío",
         "gpus": "Cada GPU",
         "gpusDesc": "Uso, memoria de GPU dedicada, potencia",
+        "npus": "NPU",
+        "npusDesc": "Uso de la NPU por dispositivo y proceso",
         "batteryDetail": "Detalle de batería",
         "batteryDetailDesc": "Voltaje y temperatura",
         "processDisk": "Procesos: disco",
@@ -588,8 +590,10 @@
     "route": {
       "label": "Origen de descarga",
       "desc": "Los proxies de GitHub son operados por terceros y pueden conocer la dirección IP de este equipo y los archivos que descarga. Los instaladores deben superar la comprobación de firma y de versión.",
+      "mirrorOnly": "Las actualizaciones se obtienen solo del servidor espejo oficial de Argus. Si no está disponible, inténtalo más tarde o cambia de origen.",
       "auto": "Automático (GitHub, espejo oficial, luego proxies)",
       "direct": "GitHub solamente",
+      "official": "Solo el servidor oficial",
       "proxy": "Solo mediante proxy de GitHub"
     },
     "proxy": {
@@ -925,7 +929,24 @@
     "clear": "Borrar muestras",
     "kept": "Muestras sin procesar en el informe: {groups}. Fotogramas por muestra: {frames}.",
     "retryFailed": "El muestreo falló. El informe conserva los datos sin procesar anteriores.",
-    "recopy": "El informe ha cambiado. Revísalo y vuelve a copiarlo."
+    "recopy": "El informe ha cambiado. Revísalo y vuelve a copiarlo.",
+    "feedback": "Informar de lecturas incorrectas",
+    "metric": "Lectura",
+    "life": "Vida útil restante",
+    "notProvided": "El dispositivo no lo proporciona",
+    "primary": "Problema principal",
+    "copyOpen": "Copiar y abrir formulario",
+    "paste": "Revisa el informe y pégalo en «Hardware support report» en GitHub. Recorta las capturas para mostrar solo las lecturas y oculta los números de serie.",
+    "diskCompare": "Compara la vida útil restante y los totales de lectura y escritura del mismo momento. Indica las unidades.",
+    "ec": "Un controlador integrado gestiona los ventiladores. Indica el modelo del equipo, la herramienta del fabricante y las velocidades.",
+    "x99": "El módulo actual no accede a los registros de tiempos de X99. Repetir el muestreo no aporta datos.",
+    "firmwareMismatch": "El firmware del controlador de ventiladores aún no es compatible.",
+    "noInputs": "No se detectaron entradas de ventilador activadas.",
+    "readFailed": "Error de lectura. Inténtalo más tarde.",
+    "sizeUnknown": "Tamaño de tabla desconocido. Envía el informe sin la tabla original. No hace falta repetir el muestreo.",
+    "quality": "Grupos {groups} · muestras {frames} · válidas para comparar potencia {usable}",
+    "pasteReading": "Pega el informe en «Incorrect value» de GitHub y añade el valor de referencia y los registros de diagnóstico. Recorta las capturas y oculta los números de serie.",
+    "busBusy": "El bus de hardware está ocupado. Pausa las demás herramientas de supervisión y vuelve a tomar una muestra en 10 segundos."
   },
   "plugins": {
     "title": "Complementos de idioma",

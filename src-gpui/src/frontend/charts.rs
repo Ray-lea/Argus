@@ -2404,7 +2404,7 @@ pub(super) fn series_format(key: &str) -> MetricFormat {
         || key.contains(".cores.")
         || matches!(
             field,
-            "cpu" | "cpuKernel" | "util" | "percent" | "active" | "battery" | "gpu"
+            "cpu" | "cpuKernel" | "util" | "percent" | "active" | "battery" | "gpu" | "npu"
         )
     {
         MetricFormat::Percent

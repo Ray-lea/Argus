@@ -54,11 +54,13 @@
     },
     "cpu": {
       "label": "CPU",
-      "title": "佔全部處理器能力的百分比"
+      "title": "佔全部處理器能力的百分比",
+      "alternateTitle": "每秒使用的 CPU 時間，加總所有邏輯處理器。"
     },
     "mem": {
       "label": "記憶體",
-      "title": "專用工作集：處理程序獨占的實體記憶體"
+      "title": "專用工作集：處理程序獨占的實體記憶體",
+      "alternateTitle": "欄首顯示全機記憶體使用率。各列顯示私人工作集占實體記憶體總量的比例。"
     },
     "diskRead": {
       "label": "磁碟讀取",
@@ -74,11 +76,13 @@
     },
     "gpu": {
       "label": "GPU",
-      "title": "處理程序在最忙碌的 GPU 引擎上佔用的時間比例"
+      "title": "處理程序在最忙碌的 GPU 引擎上佔用的時間比例",
+      "alternateTitle": "每秒使用最忙碌 GPU 引擎的時間。"
     },
     "net": {
       "label": "網路",
-      "title": "每秒傳送和接收的位元組數，不含本機回送"
+      "title": "每秒傳送和接收的位元組數，不含本機回送",
+      "alternateTitle": "依程序速率與流量最大之網路介面卡的連線速度估算使用率，優先採用實體介面卡。"
     },
     "threads": {
       "label": "執行緒",
@@ -362,11 +366,21 @@
     },
     "disk": {
       "label": "磁碟",
-      "title": "每秒磁碟讀取和寫入的位元組數合計，不包含網路及其他裝置 I/O"
+      "title": "每秒磁碟讀取和寫入的位元組數合計，不包含網路及其他裝置 I/O",
+      "alternateTitle": "依讀寫位元組數占比分攤最忙碌磁碟的使用時間。≈ 表示估計值。"
     },
     "userName": {
       "label": "使用者名稱",
       "title": "執行此處理程序的 Windows 帳戶。"
+    },
+    "npuEngine": {
+      "title": "處理程序目前最忙碌的 NPU 引擎。",
+      "label": "NPU 引擎"
+    },
+    "npu": {
+      "label": "NPU",
+      "title": "處理程序在最忙碌的 NPU 引擎上佔用的時間比例",
+      "alternateTitle": "每秒使用最忙碌 NPU 引擎的時間。"
     }
   },
   "noMatch": "沒有與「{query}」相符的處理程序",
@@ -378,7 +392,8 @@
   "section": {
     "apps": "應用程式",
     "background": "背景處理程序",
-    "windows": "Windows 處理程序"
+    "windows": "Windows 處理程序",
+    "entries": "{count} 項"
   },
   "user": {
     "system": "系統",
@@ -466,6 +481,9 @@
     "section": "此分類的專用工作集合計。共用記憶體與系統記憶體另計。"
   },
   "columns": {
+    "resourceValues": "資源值",
+    "percentages": "百分比",
+    "values": "數值",
     "choose": "選取資料欄",
     "autoWidth": "自動調整寬度",
     "fullWidth": "全寬",
@@ -481,7 +499,7 @@
     "hide": "隱藏「{name}」欄",
     "description": "拖曳右側清單項目或欄標題即可調整欄位順序。",
     "networkUnavailable": "已選取的網路欄將在擷取可用時顯示。",
-    "networkSlotsFull": "Windows 的事件追蹤工作階段名額已滿，暫時無法統計各處理程序的網路流量。Argus 會自動重試；其他程式遺留的工作階段也會佔用名額，重新啟動電腦即可釋放。",
+    "networkSlotsFull": "Windows 的事件追蹤工作階段名額已滿，暫時無法統計各處理程序的網路流量。其他程式遺留的工作階段也會佔用名額，重新啟動電腦即可釋放。",
     "gpuUnavailable": "未偵測到 GPU，已選取的 GPU 欄暫不顯示。",
     "category": {
       "general": "基本資訊",
@@ -490,7 +508,8 @@
       "io": "磁碟與 I/O",
       "network": "網路",
       "gpu": "GPU",
-      "all": "全部"
+      "all": "全部",
+      "npu": "NPU"
     },
     "order": "顯示順序",
     "moveUp": "上移",
@@ -502,7 +521,8 @@
     "noMatch": "沒有相符的資料欄",
     "fixed": "固定",
     "selectionSummary": "已選取 {count} 欄",
-    "virtualAliases": "虛擬記憶體 虛擬位元組 位址保留"
+    "virtualAliases": "虛擬記憶體 虛擬位元組 位址保留",
+    "npuUnavailable": "未偵測到 NPU，已選取的 NPU 欄暫不顯示。"
   },
   "visibility": {
     "toggle": "隱藏系統處理程序",

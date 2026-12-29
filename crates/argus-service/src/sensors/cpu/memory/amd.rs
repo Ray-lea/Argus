@@ -1,8 +1,13 @@
 //! Client Zen UMC. SMN is addressed on node zero while holding Access_PCI.
+mod lpddr5;
+
 use super::{Dram, MemoryTiming, checked};
 
 pub(super) fn supported(family: u32, model: u32, kind: Dram) -> bool {
     // Client chiplets and APUs only. Do not probe more nodes on server parts.
+    if kind == Dram::Lp5 {
+        return lpddr5::supported(family, model);
+    }
     matches!((family,model,kind),
         (0x17,0x01|0x08|0x11|0x18|0x20|0x60|0x68|0x71|0x90|0xa0,Dram::Ddr4) |
         (0x19,0x21|0x50,Dram::Ddr4) |
@@ -28,7 +33,7 @@ fn channel(kind: Dram, mut read: impl FnMut(u32) -> Option<u32>) -> Option<Memor
     if ranks == 0 {
         return None;
     }
-    let ddr5 = kind == Dram::Ddr5;
+    let ddr5 = matches!(kind, Dram::Ddr5 | Dram::Lp5);
     let state = reg(0xd6c)? & 7;
     if state > 3 {
         return None;
@@ -36,6 +41,9 @@ fn channel(kind: Dram, mut read: impl FnMut(u32) -> Option<u32>) -> Option<Memor
     let bank = state * 0x100;
     let misc = reg(bank + 0x200)?;
     if misc & (if ddr5 { 0xffff } else { 0xff }) == 0 {
+        return None;
+    }
+    if kind == Dram::Lp5 && !lpddr5::matches_channel(reg(0x100)?, misc) {
         return None;
     }
     let first = reg(bank + 0x204)?;
@@ -59,7 +67,11 @@ fn channel(kind: Dram, mut read: impl FnMut(u32) -> Option<u32>) -> Option<Memor
         }
         rfc = value;
     }
-    if reg(0xd6c)? & 7 != state || reg(bank + 0x200)? != misc || reg(bank + 0x204)? != first {
+    if reg(0xd6c)? & 7 != state
+        || reg(bank + 0x200)? != misc
+        || reg(bank + 0x204)? != first
+        || (kind == Dram::Lp5 && reg(bank + 0x208)? != second)
+    {
         return None;
     }
     let rcd = bits(first, 16, 6);
@@ -70,7 +82,8 @@ fn channel(kind: Dram, mut read: impl FnMut(u32) -> Option<u32>) -> Option<Memor
             ras: bits(first, 8, 7),
             rcd,
             rcd_wr: (wr != rcd).then_some(wr),
-            rp: bits(second, 16, 6),
+            // The LPDDR timing column is tRPpb, not all-bank tRP.
+            rp: bits(second, if kind == Dram::Lp5 { 24 } else { 16 }, 6),
             rc: Some(bits(second, 0, 8)),
             rrd_s: third.map(|x| bits(x, 0, 5)),
             rrd_l: third.map(|x| bits(x, 8, 5)),
@@ -85,7 +98,9 @@ fn channel(kind: Dram, mut read: impl FnMut(u32) -> Option<u32>) -> Option<Memor
 }
 
 pub(super) fn sample(kind: Dram, mut read: impl FnMut(u32) -> Option<u32>) -> Vec<MemoryTiming> {
-    (0u8..2)
+    // The mobile LPDDR layout can have four 32-bit UMC channels.
+    let controllers = if kind == Dram::Lp5 { 4 } else { 2 };
+    (0u8..controllers)
         .filter_map(|controller| {
             let base = 0x50000 + (u32::from(controller) << 20);
             let t = channel(kind, |addr| read(base + addr))?;

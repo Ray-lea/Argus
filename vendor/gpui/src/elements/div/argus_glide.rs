@@ -1,6 +1,6 @@
 //! Argus patch: wheel glides driven through a scroll handle.
 use super::*;
-use crate::ScrollDelta;
+use crate::ScrollEvent;
 
 impl ScrollHandle {
     /// Argus patch: whether the scrolled children are mirrored (a
@@ -26,10 +26,9 @@ impl ScrollHandle {
     /// Argus patch: scrolls by pages of the scroller as a notch does under
     /// a wheel set to scroll one screen at a time, gliding like
     /// [`Self::scroll_by_lines`]. A page is the scroller's size when last
-    /// painted, at the window's `scale_factor` (see [`ScrollDelta::pixel_delta_in`]).
+    /// painted, at the window's `scale_factor` (see [`ScrollEvent::pixel_delta_in`]).
     pub fn scroll_by_pages(&self, pages: Point<f32>, scale_factor: f32) -> bool {
-        let delta =
-            ScrollDelta::Pages(pages).pixel_delta_in(px(0.), self.bounds().size, scale_factor);
+        let delta = ScrollEvent::page_pixels(pages, self.bounds().size, scale_factor);
         self.glide_by(delta)
     }
 

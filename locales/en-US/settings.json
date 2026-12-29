@@ -218,7 +218,7 @@
     "devClientMismatch": "The development service couldn’t verify this build. If each rebuild prompts for an update, restart start.bat, then update the service once in the new window.",
     "install": {
       "title": "Enable the privileged service?",
-      "body": "The service starts with Windows and lets Argus perform these actions without further approval:\n· end, suspend or resume processes of any user (except critical system processes) and change their priority, CPU cores and efficiency mode;\n· start, stop and delete any Windows service and change its startup type, including services of security software and Windows Update;\n· close any IPv4 TCP connection, and see every process's file locks, network traffic, and disk reads and writes;\n· query disk SMART and kernel sensor data, read-only.\n\nOnly verified copies of Argus running under this account can use the service. Install it only on a personal account. Installation requires administrator approval. You can uninstall it in Settings.",
+      "body": "The service starts with Windows and lets Argus perform these actions without further approval:\n· end, suspend or resume processes of any user (except critical system processes) and change their priority, CPU cores and efficiency mode;\n· start, stop and delete any Windows service and change its startup type, including services of security software and Windows Update;\n· close any IPv4 TCP connection, and see every process's user name, file locks, network traffic, and disk reads and writes;\n· query disk SMART and kernel sensor data, read-only.\n\nOnly verified copies of Argus running under this account can use the service. Install it only on a personal account. Installation requires administrator approval. You can uninstall it in Settings.",
       "portableWarning": "You are running the portable build, which has no Windows uninstall entry. Installing registers an auto-start service under Program Files\\Argus Privileged; uninstall the service or use “Clean up system components” in Settings before deleting this file. The installer is recommended for daily use.",
       "action": "Install and enable"
     },
@@ -385,6 +385,8 @@
         "nicsDesc": "Receive and send rates",
         "gpus": "Each GPU",
         "gpusDesc": "Utilization, dedicated GPU memory, power",
+        "npus": "NPU",
+        "npusDesc": "NPU utilization by device and process",
         "batteryDetail": "Battery details",
         "batteryDetailDesc": "Voltage and temperature",
         "processDisk": "Processes: disk",
@@ -579,8 +581,10 @@
     "route": {
       "label": "Download source",
       "desc": "GitHub proxies are run by third parties and can see this PC's IP address and the files it downloads. Installers must pass signature and version checks.",
+      "mirrorOnly": "Get updates only from the official Argus mirror. If it is unavailable, try again later or switch sources.",
       "auto": "Automatic (GitHub, official mirror, then proxies)",
       "direct": "GitHub only",
+      "official": "Official mirror only",
       "proxy": "GitHub proxy only"
     },
     "proxy": {
@@ -915,7 +919,24 @@
     "clear": "Clear samples",
     "kept": "Raw samples in this report: {groups}. Frames per sample: {frames}.",
     "retryFailed": "Sampling failed. The report still includes the previous raw data.",
-    "recopy": "The report changed. Review it and copy it again."
+    "recopy": "The report changed. Review it and copy it again.",
+    "feedback": "Report incorrect readings",
+    "metric": "Reading",
+    "life": "Remaining life",
+    "notProvided": "Not provided by device",
+    "primary": "Primary issue",
+    "copyOpen": "Copy and open form",
+    "paste": "Review the report below and paste it into “Hardware support report” on GitHub. Crop screenshots to the readings and hide serial numbers.",
+    "diskCompare": "Compare remaining life and total reads and writes at the same time. Include units.",
+    "ec": "An embedded controller manages the fans. Include the computer model, manufacturer’s tool and fan speeds in the form.",
+    "x99": "The current module cannot access X99 timing registers. Sampling again adds no data.",
+    "firmwareMismatch": "This fan controller firmware is not supported yet.",
+    "noInputs": "No enabled fan inputs detected.",
+    "readFailed": "Read failed. Try again later.",
+    "sizeUnknown": "Table size unknown. Submit the report without the raw table. No need to sample again.",
+    "quality": "Samples {groups} · frames {frames} · usable for power comparison {usable}",
+    "pasteReading": "Paste the report into “Incorrect value” on GitHub and add a reference value and diagnostic logs. Crop screenshots to the readings and hide serial numbers.",
+    "busBusy": "The hardware bus is busy. Pause other monitoring tools, wait 10 seconds and sample again."
   },
   "plugins": {
     "title": "Language plugins",

@@ -34,6 +34,7 @@ import {
   gpus,
   logical,
   machine,
+  npuLoad,
   noise,
   rate,
   rateCeiling,
@@ -469,7 +470,6 @@ export default function Performance(p: Props) {
   const used = (s.mem / 100) * totalMemory;
   const battery = batteryLevel;
   const discharge = batteryDischarge;
-  const npuLoad=(t:number)=>3+sampleAt(t).gpu*.17;
   const series = (f: (t: number) => number) => seriesOf(samples, f, p.tick);
   // The list's readings change with the samples only: drags and other state
   // render the page again without making them anew.

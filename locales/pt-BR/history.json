@@ -128,7 +128,8 @@
       "batteryTemp": "Temperatura da bateria",
       "processes": "Processos",
       "threads": "Threads",
-      "handles": "Identificadores"
+      "handles": "Identificadores",
+      "npu": "Utilização da NPU"
     },
     "short": {
       "cpuKernel": "Tempo de kernel",
@@ -278,7 +279,8 @@
       "gpuMem": "Memória GPU dedicada",
       "power": "Uso de energia",
       "threads": "Threads",
-      "handles": "Identificadores"
+      "handles": "Identificadores",
+      "npu": "NPU"
     },
     "range": {
       "cpu": "CPU média",
@@ -294,7 +296,8 @@
       "power": "Uso de energia",
       "seen": "Tempo registrado",
       "threads": "Threads",
-      "handles": "Identificadores"
+      "handles": "Identificadores",
+      "npu": "NPU média"
     },
     "trend": "Tend. · {name}",
     "trendTitle": "Variação no intervalo selecionado, conforme a leitura da faixa superior"
@@ -304,7 +307,8 @@
     "mem": "Memória",
     "disk": "Disco",
     "net": "Rede",
-    "gpu": "GPU"
+    "gpu": "GPU",
+    "npu": "NPU"
   },
   "clearCursor": "Limpar cursor (Esc)",
   "selection": {
@@ -359,7 +363,8 @@
       "gpu": "Uso da GPU",
       "mem": "Uso de memória",
       "temp": "Temperatura da CPU",
-      "net": "Recebimento de rede"
+      "net": "Recebimento de rede",
+      "npu": "Uso da NPU"
     },
     "eventsTitle": "Eventos",
     "eventsCount": {
@@ -377,7 +382,8 @@
       "gpu": "GPU",
       "net": "Rede",
       "disk": "Disco",
-      "gap": "Sem registros"
+      "gap": "Sem registros",
+      "npu": "NPU"
     },
     "event": {
       "cpu": "Carga alta da CPU",
@@ -385,7 +391,8 @@
       "mem": "Pressão de memória",
       "gpu": "Carga alta prolongada da GPU",
       "net": "Download intenso",
-      "disk": "Disco ocupado"
+      "disk": "Disco ocupado",
+      "npu": "Carga alta prolongada da NPU"
     },
     "eventPeak": "{time} · pico {peak}"
   },

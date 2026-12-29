@@ -34,7 +34,7 @@
   },
   "update": {
     "title": "Aktuell bleiben",
-    "body": "Argus bezieht neue Versionen aus GitHub Releases. Installationspakete müssen die Signaturprüfung bestehen und werden erst nach Bestätigung installiert.",
+    "body": "Argus sucht über die gewählte Quelle nach Updates. Die Signaturen des Installationsprogramms werden geprüft. Vor der Installation ist eine Bestätigung erforderlich.",
     "checkHint": "Etwa eine Minute nach dem Start, danach einmal täglich.",
     "notifyHint": "Per Windows-Benachrichtigung, wenn Argus im Hintergrund ist.",
     "betaHint": "Beta erhält auch Vorabversionen: neue Funktionen früher, aber möglicherweise weniger stabil.",
@@ -48,7 +48,7 @@
     "features": {
       "end": "Prozesse anderer Benutzer beenden, anhalten oder fortsetzen, ausgenommen kritische Systemprozesse",
       "tune": "CPU-, I/O- und Speicherpriorität sowie Effizienzmodus setzen, auch per Regel",
-      "inspect": "Dateisperren, Netzwerkverkehr sowie Datenträgerzugriffe aller Prozesse und SMART-Daten der Datenträger anzeigen",
+      "inspect": "Benutzernamen, Dateisperren, Netzwerk- und Datenträgerzugriffe pro Prozess sowie SMART-Daten anzeigen",
       "control": "Windows-Dienste steuern und löschen sowie Netzwerkverbindungen schließen",
       "sensors": "Zugriff auf Kernelsensoren bereitstellen; der Treiber wird separat aktiviert"
     },

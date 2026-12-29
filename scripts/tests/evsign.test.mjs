@@ -311,7 +311,7 @@ test("fetchCliBinary enforces HTTPS allowlisted hosts across redirects and verif
         return {
           status: 302,
           ok: false,
-          headers: new Headers({ location: "https://down.evsign.cn/software/evsign_v3.0.0.exe" }),
+          headers: new Headers({ location: "https://down.evsign.cn/software/evsign_cli_v3.0.2.exe" }),
           body: { cancel: async () => {} },
         };
       }
@@ -324,5 +324,5 @@ test("fetchCliBinary enforces HTTPS allowlisted hosts across redirects and verif
     },
   });
   assert.equal(fetched.sha256, digest);
-  assert.equal(fetched.finalUrl, "https://down.evsign.cn/software/evsign_v3.0.0.exe");
+  assert.equal(fetched.finalUrl, "https://down.evsign.cn/software/evsign_cli_v3.0.2.exe");
 });

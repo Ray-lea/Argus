@@ -8,13 +8,10 @@ use super::blocks::{
     rest_width, shared_unit, track, trailing_warning, warning, written, written_width,
 };
 use super::*;
-use crate::settings::DeskGraph;
-use argus_view_logic::desk_blocks::{Block, Cell as Value, TILE_GAP, tile_rows};
+use crate::settings::{DeskArrange, DeskGraph};
+use argus_view_logic::desk_blocks::{Block, Cell as Value, abreast, tile_rows};
+use argus_view_logic::desk_spacing::Spaces;
 
-/// Beside a tile's content.
-const SIDE: f32 = 10.;
-/// Over it and under it.
-const EDGE: f32 = 9.;
 const TITLE: f32 = 12.5;
 
 const fn display(figure: f32, unit: f32) -> Face {
@@ -45,16 +42,24 @@ const COLUMN_BAR: Face = Face {
     unit: 11.,
     display: false,
 };
-const COLUMN_GAP: f32 = 12.;
-/// Between a tile's name and what stands beside it, and between the halves
-/// of a pair with bars.
+/// Between a tile's name and what stands beside it, and between readings
+/// after one another; as they usually are, the density sets them wider or
+/// narrower (`Spaces::apart`).
 const HEAD_GAP: f32 = 7.;
+const FOOT_GAP: f32 = 7.;
+/// Between the two of a pair, and between readings each over its bar.
 const HALVES_GAP: f32 = 8.;
-const RATE_GAP: f32 = 8.;
+
+/// The room of a mark `mark` wide and of what lies between it and its
+/// value; none for a value whose mark is hidden.
+fn marked(mark: f32) -> f32 {
+    if mark > 0. { mark + MARK_GAP } else { 0. }
+}
 
 /// What every tile is drawn with.
 struct Tiles<'a> {
     i: Inks,
+    s: Spaces,
     p: &'a Palette,
     window: &'a Window,
     cx: &'a App,
@@ -62,29 +67,32 @@ struct Tiles<'a> {
 
 /// The tiles in rows across `width`.
 pub(super) fn panel(shown: &Shown, width: f32, p: &Palette, window: &Window, cx: &App) -> Div {
+    let spaces = Spaces::of(shown.look);
     let tiles = Tiles {
         i: shown.inks,
+        s: spaces,
         p,
         window,
         cx,
     };
     let wide = shown.blocks.iter().map(|b| b.wide).collect::<Vec<_>>();
-    let (columns, rows) = tile_rows(width, &wide);
-    let column = (width - TILE_GAP * (columns + 1) as f32) / columns as f32;
+    let (columns, rows) = tile_rows(width, &spaces, &wide);
+    let gap = spaces.groups;
+    let column = (width - 2. * spaces.edge - gap * (columns - 1) as f32) / columns as f32;
     div()
         .w(px(width))
         .flex()
         .flex_col()
-        .gap(px(TILE_GAP))
-        .p(px(TILE_GAP))
+        .gap(px(gap))
+        .p(px(spaces.edge))
         .children(rows.into_iter().map(|row| {
             div()
                 .flex()
                 .items_stretch()
-                .gap(px(TILE_GAP))
+                .gap(px(gap))
                 .children(row.into_iter().map(|(index, span)| {
                     let block = &shown.blocks[index];
-                    let wide = column * span as f32 + TILE_GAP * (span - 1) as f32;
+                    let wide = column * span as f32 + gap * (span - 1) as f32;
                     tiles
                         .tile(block, wide, span > 1)
                         // Alone in its row it takes what room there is: the
@@ -107,8 +115,10 @@ pub(super) fn strip(
     window: &Window,
     cx: &App,
 ) -> Div {
+    let spaces = Spaces::of(shown.look);
     let tiles = Tiles {
         i: shown.inks,
+        s: spaces,
         p,
         window,
         cx,
@@ -118,7 +128,7 @@ pub(super) fn strip(
         .iter()
         .map(|block| tiles.piece(block).children(spot(shown, block)))
         .collect();
-    flow(blocks, room, TILE_GAP, TILE_GAP, extent)
+    flow(blocks, room, spaces.groups, spaces.edge, extent)
 }
 
 /// Notes where `block` is drawn, in the monitor's window.
@@ -132,6 +142,12 @@ impl Tiles<'_> {
         metric_color(block.metric, *self.p)
     }
 
+    /// Over a tile's content and under it: the line's own height leaves a
+    /// little more there than beside it.
+    fn edge(&self) -> f32 {
+        self.s.inside - 1.
+    }
+
     /// What `block` is called: its short title where `room` does not hold
     /// the whole one.
     fn title(&self, block: &Block, room: f32) -> Div {
@@ -142,11 +158,28 @@ impl Tiles<'_> {
             .cut(self.i.write(title.clone(), TITLE, weight, self.i.title()))
     }
 
+    /// The line over a tile's value: its name, in `room`, and the reading
+    /// `beside` it; none where the name is hidden and nothing stands beside.
+    fn head(&self, block: &Block, room: f32, beside: Option<&Value>) -> Option<Div> {
+        (!block.title.is_empty() || beside.is_some()).then(|| {
+            div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap(px(self.s.apart(HEAD_GAP)))
+                .h(theme::font(17.))
+                .child(self.title(block, room))
+                .children(beside.map(|value| rest(value, REST, &self.i)))
+        })
+    }
+
     /// A tile `width` wide; `spans` more than one column.
     fn tile(&self, block: &Block, width: f32, spans: bool) -> Div {
-        let inner = width - 2. * (SIDE + 1.);
-        let content = match block.graph {
-            DeskGraph::Bar => self.barred(block, inner, spans),
+        let inner = width - 2. * (self.s.inside + 1.);
+        let content = match (block.arrange, block.graph) {
+            (DeskArrange::Side, _) => self.beside(block, inner),
+            (DeskArrange::Lines, _) => self.lines(block, inner),
+            (_, DeskGraph::Bar) => self.barred(block, inner, spans),
             _ => self.plotted(block, inner, spans),
         };
         self.i
@@ -156,12 +189,23 @@ impl Tiles<'_> {
             .child(content)
     }
 
+    /// What stands before `value`, where its device's name does not tell
+    /// what it is.
+    fn mark(&self, value: &Value) -> Option<Div> {
+        (!value.mark.is_empty()).then(|| {
+            self.i
+                .write(value.mark.clone(), 11.5, FontWeight::NORMAL, self.i.title())
+                .mr(px(MARK_GAP))
+        })
+    }
+
     /// The value of a block of one, ▲ after it past a limit.
     fn single(&self, value: &Value, size: Face) -> Div {
-        div()
+        let single = div()
             .flex()
             .flex_none()
             .items_baseline()
+            .children(self.mark(value))
             .child(written(
                 &value.text,
                 value,
@@ -169,23 +213,27 @@ impl Tiles<'_> {
                 FontWeight::SEMIBOLD,
                 &self.i,
             ))
-            .children(warning(value.level, 10., &self.i).map(|mark| mark.ml(px(7.)).self_center()))
+            .children(warning(value.level, 10., &self.i).map(|mark| mark.ml(px(7.)).self_center()));
+        noted(single, || value.key.clone())
     }
 
     /// One of a pair: its mark, `mark` wide, then its value, written `text`.
     fn half(&self, value: &Value, text: &str, size: Face, mark: f32) -> Div {
-        div()
+        let half = div()
             .flex()
             .flex_none()
             .items_baseline()
-            .child(
-                self.i
-                    .write(value.mark.clone(), 11.5, FontWeight::NORMAL, self.i.title())
-                    .min_w(px(mark))
-                    .mr(px(MARK_GAP)),
-            )
+            .when(mark > 0., |half| {
+                half.child(
+                    self.i
+                        .write(value.mark.clone(), 11.5, FontWeight::NORMAL, self.i.title())
+                        .min_w(px(mark))
+                        .mr(px(MARK_GAP)),
+                )
+            })
             .child(written(text, value, size, FontWeight::SEMIBOLD, &self.i))
-            .children(trailing_warning(value, &self.i))
+            .children(trailing_warning(value, &self.i));
+        noted(half, || value.key.clone())
     }
 
     fn mark_width(&self, block: &Block) -> f32 {
@@ -211,7 +259,7 @@ impl Tiles<'_> {
             div()
                 .flex()
                 .flex_wrap()
-                .gap_x(px(7.))
+                .gap_x(px(self.s.apart(FOOT_GAP)))
                 .children(values.iter().map(|value| {
                     rest(value, REST, &self.i)
                         .min_w(px(rest_width(value, REST, self.window, self.cx)))
@@ -242,37 +290,43 @@ impl Tiles<'_> {
             ))
         };
         let widths = block.rest.iter().map(width).collect::<Vec<_>>();
-        let taken = widths.iter().sum::<f32>() + COLUMN_GAP * (widths.len() as f32 - 1.);
+        let gap = self.s.within;
+        let taken = widths.iter().sum::<f32>() + gap * (widths.len() as f32 - 1.);
         (!widths.is_empty() && taken <= room).then(|| {
-            let columns = div().flex().flex_none().gap(px(COLUMN_GAP)).children(
-                block.rest.iter().zip(widths).map(|(value, width)| {
-                    let name = value.name.clone();
-                    div()
-                        .flex()
-                        .flex_col()
-                        .items_end()
-                        .min_w(px(width))
-                        .child(
-                            div()
-                                .flex()
-                                .items_center()
-                                .h(theme::font(17.))
-                                .children(
-                                    warning(value.level, 8., &self.i).map(|mark| mark.mr(px(3.))),
-                                )
-                                .child(self.i.write(
-                                    name,
-                                    11.5,
-                                    FontWeight::NORMAL,
-                                    self.i.title(),
-                                )),
-                        )
-                        .child(
-                            written(&value.text, value, COLUMN, FontWeight::SEMIBOLD, &self.i)
-                                .h(theme::font(19.)),
-                        )
-                }),
-            );
+            let columns =
+                div()
+                    .flex()
+                    .flex_none()
+                    .gap(px(gap))
+                    .children(block.rest.iter().zip(widths).map(|(value, width)| {
+                        let name = value.name.clone();
+                        let column = div()
+                            .flex()
+                            .flex_col()
+                            .items_end()
+                            .min_w(px(width))
+                            .child(
+                                div()
+                                    .flex()
+                                    .items_center()
+                                    .h(theme::font(17.))
+                                    .children(
+                                        warning(value.level, 8., &self.i)
+                                            .map(|mark| mark.mr(px(3.))),
+                                    )
+                                    .child(self.i.write(
+                                        name,
+                                        11.5,
+                                        FontWeight::NORMAL,
+                                        self.i.title(),
+                                    )),
+                            )
+                            .child(
+                                written(&value.text, value, COLUMN, FontWeight::SEMIBOLD, &self.i)
+                                    .h(theme::font(19.)),
+                            );
+                        noted(column, || value.key.clone())
+                    }));
             (columns, taken)
         })
     }
@@ -291,33 +345,36 @@ impl Tiles<'_> {
             .iter()
             .map(|value| {
                 let (size, mark) = if pair {
-                    (PAIR, marks + MARK_GAP + rate_warning_width(value))
+                    (PAIR, marked(marks) + rate_warning_width(value))
                 } else {
-                    (size, 0.)
+                    (size, marked(marks))
                 };
                 mark + reserved(value, size, FontWeight::SEMIBOLD, self.window, self.cx)
             })
             .collect::<Vec<_>>();
+        let (gap, apart) = (self.s.within, self.s.apart(HALVES_GAP));
         let values_width = if pair && wide {
-            value_widths.iter().sum::<f32>() + RATE_GAP
+            value_widths.iter().sum::<f32>() + apart
         } else {
             value_widths.iter().copied().fold(0., f32::max)
         };
         let columns = wide
-            .then(|| self.columns(block, inner - values_width - COLUMN_GAP))
+            .then(|| self.columns(block, inner - values_width - gap))
             .flatten();
         let (columns, columns_width) = match columns {
-            Some((columns, width)) => (Some(columns), width + COLUMN_GAP),
+            Some((columns, width)) => (Some(columns), width + gap),
             None => (None, 0.),
         };
         // One temperature stands beside the name, where the tile has one.
         let (beside, under) = self.split(block, columns.is_some());
+        // The lines leave their usual gaps themselves.
+        let more = self.s.more();
         let values = if pair {
             div()
                 .flex()
                 .mt(px(1.))
-                .when(!wide, |values| values.flex_col())
-                .when(wide, |values| values.gap(px(RATE_GAP)))
+                .when(!wide, |values| values.flex_col().gap(px(more.max(0.))))
+                .when(wide, |values| values.gap(px(apart)))
                 .children(block.main.iter().zip(&value_widths).map(|(value, width)| {
                     self.half(value, &value.text, PAIR, marks)
                         .h(theme::font(if wide { 26. } else { 19. }))
@@ -335,41 +392,40 @@ impl Tiles<'_> {
             .iter()
             .map(|value| rest_width(value, REST, self.window, self.cx))
             .sum::<f32>()
-            + 7. * under.len().saturating_sub(1) as f32;
-        let head = div()
-            .flex()
-            .items_center()
-            .justify_between()
-            .gap(px(HEAD_GAP))
-            .h(theme::font(17.))
-            .child(self.title(block, inner - columns_width - self.beside_width(beside)))
-            .children(beside.map(|value| rest(value, REST, &self.i)));
+            + self.s.apart(FOOT_GAP) * under.len().saturating_sub(1) as f32;
+        let head = self.head(
+            block,
+            inner - columns_width - self.beside_width(beside),
+            beside,
+        );
         let has_columns = columns.is_some();
+        let has_head = head.is_some();
+        let (side, edge) = (self.s.inside, self.edge());
         let text = div()
             .relative()
             .flex()
             .justify_between()
-            .gap(px(COLUMN_GAP))
-            .px(px(SIDE))
-            .py(px(EDGE))
+            .gap(px(gap))
+            .px(px(side))
+            .py(px(edge))
             .child(
                 div()
                     .flex()
                     .flex_col()
                     .flex_1()
                     .min_w_0()
-                    .child(head)
-                    .child(values)
-                    .children(self.foot(&under)),
+                    .children(head)
+                    .child(div().when(has_head, |line| line.mt(px(more))).child(values))
+                    .children(self.foot(&under).map(|foot| foot.mt(px(more)))),
             )
             .children(columns);
         let title_height = f32::from(theme::font(17.));
         let behind = Behind {
-            side: SIDE + values_width.max(foot_width.min(inner)).min(inner * 0.72),
+            side: side + values_width.max(foot_width.min(inner)).min(inner * 0.72),
             band: if has_columns {
-                EDGE + f32::from(theme::font(36.))
+                edge + f32::from(theme::font(36.))
             } else if beside.is_some() {
-                EDGE + title_height
+                edge + title_height
             } else {
                 0.
             },
@@ -389,7 +445,7 @@ impl Tiles<'_> {
     /// What a reading beside a tile's name takes of its line.
     fn beside_width(&self, beside: Option<&Value>) -> f32 {
         beside.map_or(0., |value| {
-            HEAD_GAP + rest_width(value, REST, self.window, self.cx)
+            self.s.apart(HEAD_GAP) + rest_width(value, REST, self.window, self.cx)
         })
     }
 
@@ -400,12 +456,11 @@ impl Tiles<'_> {
             return (None, Vec::new());
         }
         let mut rest = block.rest.iter().collect::<Vec<_>>();
-        // The temperatures come first; one without a name says enough by
-        // its unit.
+        // The first temperature without a name: its unit says enough.
         let beside = rest
-            .first()
-            .is_some_and(|value| value.mark.is_empty() && value.text.contains('°'))
-            .then(|| rest.remove(0));
+            .iter()
+            .position(|value| value.mark.is_empty() && value.text.contains('°'))
+            .map(|at| rest.remove(at));
         (beside, rest)
     }
 
@@ -414,7 +469,7 @@ impl Tiles<'_> {
     /// a tile too narrow for any, one under the other.
     fn halves(&self, block: &Block, shared: bool, inner: f32) -> (Face, bool) {
         const SIZES: [Face; 3] = [PAIR_BAR, display(13.5, 10.5), display(12.5, 10.)];
-        let half = (inner - HALVES_GAP) / 2.;
+        let half = (inner - self.s.apart(HALVES_GAP)) / 2.;
         let holds = |size: &Face| {
             block.main.iter().all(|value| {
                 let mark = text_width(
@@ -466,7 +521,9 @@ impl Tiles<'_> {
         } else {
             block.main.first().map_or(0., |value| {
                 let weight = FontWeight::SEMIBOLD;
-                HEAD_GAP + reserved(value, VALUE_BAR, weight, self.window, self.cx)
+                self.s.apart(HEAD_GAP)
+                    + marked(self.mark_width(block))
+                    + reserved(value, VALUE_BAR, weight, self.window, self.cx)
             })
         };
         let head =
@@ -474,7 +531,7 @@ impl Tiles<'_> {
                 .flex()
                 .items_baseline()
                 .justify_between()
-                .gap(px(HEAD_GAP))
+                .gap(px(self.s.apart(HEAD_GAP)))
                 .line_height(theme::font(if pair { 18. } else { 21. }))
                 .child(
                     div()
@@ -490,7 +547,7 @@ impl Tiles<'_> {
                 .children(beside.map(|value| rest(value, REST, &self.i)))
                 .when(!pair, |head| {
                     head.children(block.main.first().map(|value| {
-                        div()
+                        let single = div()
                             .flex()
                             .flex_none()
                             .items_baseline()
@@ -498,27 +555,29 @@ impl Tiles<'_> {
                                 warning(value.level, 9., &self.i)
                                     .map(|mark| mark.mr(px(5.)).self_center()),
                             )
+                            .children(self.mark(value))
                             .child(written(
                                 &value.text,
                                 value,
                                 VALUE_BAR,
                                 FontWeight::SEMIBOLD,
                                 &self.i,
-                            ))
+                            ));
+                        noted(single, || value.key.clone())
                     }))
                 });
         let bars = if pair {
             let (size, abreast) = self.halves(block, unit.is_some(), inner);
             div()
                 .flex()
-                .when(!abreast, |bars| bars.flex_col().gap(px(4.)))
-                .when(abreast, |bars| bars.gap(px(HALVES_GAP)))
+                .when(!abreast, |bars| bars.flex_col().gap(px(self.s.rows)))
+                .when(abreast, |bars| bars.gap(px(self.s.apart(HALVES_GAP))))
                 .children(block.main.iter().map(|value| {
                     let text = match &unit {
                         Some(_) => figures(&value.text),
                         None => value.text.clone(),
                     };
-                    div()
+                    let half = div()
                         .when(abreast, |half| half.flex_1())
                         .min_w_0()
                         .child(
@@ -536,7 +595,8 @@ impl Tiles<'_> {
                                 ))
                                 .child(written(&text, value, size, FontWeight::SEMIBOLD, &self.i)),
                         )
-                        .child(track(value, 6., color, &self.i).mt(px(3.)))
+                        .child(track(value, 6., color, &self.i).mt(px(3.)));
+                    noted(half, || value.key.clone())
                 }))
         } else {
             div().children(
@@ -556,10 +616,14 @@ impl Tiles<'_> {
             .size_full()
             .flex()
             .flex_col()
-            .gap(px(4.))
-            .px(px(SIDE))
-            .py(px(EDGE))
-            .child(head)
+            .gap(px(self.s.rows))
+            .px(px(self.s.inside))
+            .py(px(self.edge()))
+            // A pair's name may be hidden, with nothing beside it.
+            .when(
+                !pair || !block.title.is_empty() || unit.is_some() || beside.is_some(),
+                |tile| tile.child(head),
+            )
             .child(bars)
             .children(foot)
     }
@@ -567,7 +631,7 @@ impl Tiles<'_> {
     /// A column a reading, its name before its value, a bar under both where
     /// it has a limit; none where `room` does not hold them all.
     fn bar_columns(&self, block: &Block, room: f32, color: Hsla) -> Option<Div> {
-        const GAP: f32 = 8.;
+        let gap = self.s.apart(HALVES_GAP);
         let widths = block
             .rest
             .iter()
@@ -577,13 +641,13 @@ impl Tiles<'_> {
                 name + MARK_GAP + reserved(value, COLUMN_BAR, regular, self.window, self.cx)
             })
             .collect::<Vec<_>>();
-        let taken = widths.iter().sum::<f32>() + GAP * (widths.len() as f32 - 1.);
+        let taken = widths.iter().sum::<f32>() + gap * (widths.len() as f32 - 1.);
         (!widths.is_empty() && taken <= room).then(|| {
             div()
                 .flex()
-                .gap(px(GAP))
+                .gap(px(gap))
                 .children(block.rest.iter().zip(widths).map(|(value, width)| {
-                    div()
+                    let column = div()
                         .w(px(width))
                         .flex_grow(1.)
                         .flex_shrink_0()
@@ -610,27 +674,230 @@ impl Tiles<'_> {
                         )
                         .when(value.bar && !value.quiet, |column| {
                             column.child(track(value, 4., color, &self.i).mt(px(2.)))
-                        })
+                        });
+                    noted(column, || value.key.clone())
                 }))
         })
+    }
+
+    /// What a tile that shows its values alike has under one of them, the
+    /// one at `index`: a bar or its recent values, `height` high.
+    fn drawn_under(&self, block: &Block, index: usize, value: &Value, height: f32) -> Option<Div> {
+        let color = metric_color(value.metric, *self.p);
+        match block.graph {
+            DeskGraph::None => None,
+            DeskGraph::Bar => Some(
+                div()
+                    .h(px(height))
+                    .flex()
+                    .items_center()
+                    .when(value.bar && !value.quiet, |bar| {
+                        bar.child(track(value, 5., color, &self.i))
+                    }),
+            ),
+            DeskGraph::Curve => {
+                let series = block.curve.get(index).cloned().unwrap_or_default();
+                // Beside the text rather than behind it.
+                let behind = Behind {
+                    side: f32::MIN,
+                    band: 0.,
+                };
+                Some(
+                    div()
+                        .relative()
+                        .h(px(height))
+                        .child(curve(vec![series], behind, color).absolute().inset_0()),
+                )
+            }
+        }
+    }
+
+    /// The name over a tile's values where they are alike.
+    fn over(&self, block: &Block, inner: f32) -> Option<Div> {
+        self.head(block, inner, None)
+            .map(|head| head.mb(px(self.s.more().max(0.))))
+    }
+
+    /// A tile that shows its values alike, in columns of one width: each its
+    /// name over its value, and what the tile draws under that.
+    fn beside(&self, block: &Block, inner: f32) -> Div {
+        const SIZES: [Face; 3] = [PAIR, display(13.5, 10.5), display(12.5, 10.)];
+        let gap = self.s.within;
+        let cells = block.cells().collect::<Vec<_>>();
+        let name = |value: &Value| {
+            let normal = FontWeight::NORMAL;
+            text_width(&value.name, 11.5, normal, false, self.window, self.cx)
+        };
+        let room = |size: Face| {
+            let value = |value: &&Value| {
+                rate_warning_width(value)
+                    + reserved(value, size, FontWeight::SEMIBOLD, self.window, self.cx)
+            };
+            cells.iter().map(value).fold(0., f32::max)
+        };
+        // As large as leaves two beside each other, where any size does.
+        let size = SIZES
+            .into_iter()
+            .find(|size| abreast(cells.len(), room(*size), gap, inner) > 1)
+            .unwrap_or(PAIR);
+        let columns = abreast(cells.len(), room(size), gap, inner);
+        let width = ((inner - gap * (columns - 1) as f32) / columns as f32).max(0.);
+        let each = |(index, value): (usize, &&Value)| {
+            let caption = if name(value) <= width || value.brief.is_empty() {
+                &value.name
+            } else {
+                &value.brief
+            };
+            let cell =
+                div()
+                    .w(px(width))
+                    .flex_none()
+                    .child(div().flex().h(theme::font(16.)).items_center().child(
+                        self.i.cut(self.i.write(
+                            caption.clone(),
+                            11.5,
+                            FontWeight::NORMAL,
+                            self.i.title(),
+                        )),
+                    ))
+                    .child(
+                        div()
+                            .flex()
+                            .h(theme::font(20.))
+                            .items_center()
+                            .child(written(
+                                &value.text,
+                                value,
+                                size,
+                                FontWeight::SEMIBOLD,
+                                &self.i,
+                            ))
+                            .children(trailing_warning(value, &self.i)),
+                    )
+                    .children(self.drawn_under(
+                        block,
+                        index,
+                        value,
+                        if block.graph == DeskGraph::Curve {
+                            18.
+                        } else {
+                            7.
+                        },
+                    ));
+            noted(cell, || value.key.clone())
+        };
+        let cells = cells.iter().enumerate().map(each).collect::<Vec<_>>();
+        self.even(block, inner).child(
+            div()
+                .flex()
+                .flex_wrap()
+                .gap_x(px(gap))
+                .gap_y(px(self.s.rows + 2.))
+                .children(cells),
+        )
+    }
+
+    /// What a tile's values, alike, stand in: under its name.
+    fn even(&self, block: &Block, inner: f32) -> Div {
+        div()
+            .relative()
+            .flex()
+            .flex_col()
+            .px(px(self.s.inside))
+            .py(px(self.edge()))
+            .children(self.over(block, inner))
+    }
+
+    /// A tile that shows its values alike, a line each: its name, what the
+    /// tile draws of it, and its value at the end.
+    fn lines(&self, block: &Block, inner: f32) -> Div {
+        let gap = self.s.apart(HALVES_GAP);
+        let normal = FontWeight::NORMAL;
+        let widest = |width: &dyn Fn(&Value) -> f32| block.cells().map(width).fold(0., f32::max);
+        let values = widest(&|value| {
+            rate_warning_width(value)
+                + reserved(value, COLUMN, FontWeight::SEMIBOLD, self.window, self.cx)
+        });
+        let names =
+            widest(&|value| text_width(&value.name, 12., normal, false, self.window, self.cx));
+        let names = whole_pixels(
+            names.min((inner - values - gap).max(0.)),
+            self.window.scale_factor(),
+        );
+        // What is left between the two is for the bars or curves.
+        let between = inner - names - values - 2. * gap;
+        let line = |(index, value): (usize, &Value)| {
+            let drawn = (between >= 24.)
+                .then(|| self.drawn_under(block, index, value, 14.))
+                .flatten();
+            let line =
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(gap))
+                    .h(theme::font(20. + self.s.more()))
+                    .child(
+                        div()
+                            .flex()
+                            .map(|name| match &drawn {
+                                Some(_) => name.flex_none().w(px(names)),
+                                None => name.flex_1().min_w_0(),
+                            })
+                            .child(self.i.cut(self.i.write(
+                                value.name.clone(),
+                                12.,
+                                normal,
+                                self.i.title(),
+                            ))),
+                    )
+                    .children(drawn.map(|drawn| drawn.flex_1().min_w_0()))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_none()
+                            .justify_end()
+                            .min_w(px(values))
+                            .child(written(
+                                &value.text,
+                                value,
+                                COLUMN,
+                                FontWeight::SEMIBOLD,
+                                &self.i,
+                            ))
+                            .children(trailing_warning(value, &self.i)),
+                    );
+            noted(line, || value.key.clone())
+        };
+        self.even(block, inner)
+            .children(block.cells().enumerate().map(line).collect::<Vec<_>>())
     }
 
     /// A tile of the strip, as wide as its values at their widest.
     fn piece(&self, block: &Block) -> Div {
         let color = self.color(block);
         let bars = block.graph == DeskGraph::Bar;
-        let pair = block.main.len() > 1;
-        let (beside, under) = self.split(block, false);
+        // All of them alike, or its first and the others after it.
+        let alike = block.arrange != DeskArrange::Lead;
+        let pair = alike || block.main.len() > 1;
+        let leading = if alike {
+            block.cells().collect::<Vec<_>>()
+        } else {
+            block.main.iter().collect()
+        };
+        let (beside, under) = self.split(block, alike);
         let room = |value: &Value, size: Face| {
             reserved(value, size, FontWeight::SEMIBOLD, self.window, self.cx)
         };
-        let bar = |value: &Value| track(value, 5., color, &self.i).mt(px(2.));
+        let bar = |value: &Value| {
+            let color = metric_color(value.metric, *self.p);
+            track(value, 5., color, &self.i).mt(px(2.))
+        };
         let values = div()
             .flex()
             .items_start()
-            .gap(px(RATE_GAP))
+            .gap(px(self.s.within))
             .line_height(theme::font(23.))
-            .children(block.main.iter().map(|value| {
+            .children(leading.iter().map(|value| {
                 let (shown, width) = if pair {
                     let mark = text_width(
                         &value.mark,
@@ -642,10 +909,13 @@ impl Tiles<'_> {
                     );
                     (
                         self.half(value, &value.text, PAIR, mark),
-                        mark + MARK_GAP + room(value, PAIR) + rate_warning_width(value),
+                        marked(mark) + room(value, PAIR) + rate_warning_width(value),
                     )
                 } else {
-                    (self.single(value, VALUE_STRIP), room(value, VALUE_STRIP))
+                    (
+                        self.single(value, VALUE_STRIP),
+                        marked(self.mark_width(block)) + room(value, VALUE_STRIP),
+                    )
                 };
                 // Each of a pair over its own bar.
                 div()
@@ -665,32 +935,20 @@ impl Tiles<'_> {
             .flex()
             .flex_col()
             .justify_center()
-            .px(px(8.))
-            .py(px(7.))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .gap(px(HEAD_GAP))
-                    .h(theme::font(17.))
-                    .child(self.title(block, f32::MAX))
-                    .children(beside.map(|value| rest(value, REST, &self.i))),
-            )
+            .px(px(self.s.inside))
+            .py(px(self.edge()))
+            .children(self.head(block, f32::MAX, beside))
             .child(values)
             // A single value's goes under all the tile holds.
             .when(bars && !pair, |tile| {
                 tile.children(block.main.first().filter(|value| value.bar).map(bar))
             });
+        let recent = block.leading_curve();
         self.i
             .tiled(div())
             .overflow_hidden()
-            .when(block.curve.iter().any(|series| series.len() > 1), |tile| {
-                tile.child(
-                    curve(block.curve.clone(), behind, color)
-                        .absolute()
-                        .inset_0(),
-                )
+            .when(recent.iter().any(|series| series.len() > 1), |tile| {
+                tile.child(curve(recent.to_vec(), behind, color).absolute().inset_0())
             })
             .child(text)
     }

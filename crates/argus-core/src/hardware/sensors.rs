@@ -7,6 +7,8 @@
 
 #[cfg(windows)]
 mod energy;
+#[cfg(any(windows, test))]
+mod hv_clock;
 mod hybrid;
 #[cfg(windows)]
 mod worker;
@@ -582,6 +584,7 @@ impl EnergyPdhState {
 
 #[cfg(windows)]
 pub(crate) struct Sensors {
+    hv_clocks: Option<hv_clock::Worker>,
     raw_clocks: Option<clock::Query>,
     cpu_pdh: Option<BoundedWorker<CpuPdhRequest, CpuPdhReading>>,
     energy_pdh: Option<energy::Worker>,
@@ -596,6 +599,7 @@ pub(crate) struct Sensors {
 #[cfg(windows)]
 impl Sensors {
     pub fn new(cpu: Arc<CpuInfo>) -> Self {
+        let hv_clocks = hv_clock::spawn(cpu.clone());
         let raw_clocks = clock::Query::open(&cpu);
         let need_direct_freq = raw_clocks.is_none();
         let cpu_for_pdh = cpu.clone();
@@ -607,6 +611,7 @@ impl Sensors {
         );
         let energy_pdh = energy::spawn();
         Self {
+            hv_clocks,
             raw_clocks,
             cpu_pdh,
             energy_pdh,
@@ -618,6 +623,9 @@ impl Sensors {
     }
 
     pub(super) fn defer_counter_init(&mut self) {
+        if let Some(worker) = &mut self.hv_clocks {
+            worker.defer_init();
+        }
         if let Some(worker) = &mut self.cpu_pdh {
             worker.defer_init();
         }
@@ -629,6 +637,10 @@ impl Sensors {
     pub fn sample(&mut self) -> SensorSample {
         let mut out = SensorSample::default();
         let poll_started = Instant::now();
+        let power_epoch = energy::active();
+        if let (Some(worker), Some(epoch)) = (&mut self.hv_clocks, power_epoch) {
+            worker.start_poll(epoch);
+        }
         let raw_measured = self.raw_clocks.as_mut().map(|raw| raw.sample(&self.cpu));
         let need_perf = match &raw_measured {
             Some((_, cores)) => cores.len() != self.cpu.logical as usize || cores.contains(&0),
@@ -638,11 +650,15 @@ impl Sensors {
         if let Some(worker) = &mut self.cpu_pdh {
             worker.start_poll(req);
         }
-        let meter_epoch = energy::active();
-        if let (Some(worker), Some(epoch)) = (&mut self.energy_pdh, meter_epoch) {
+        if let (Some(worker), Some(epoch)) = (&mut self.energy_pdh, power_epoch) {
             worker.start_poll((epoch, meter_request_ms()));
         }
 
+        let hv_reading = if let (Some(worker), Some(epoch)) = (&mut self.hv_clocks, power_epoch) {
+            hv_clock::finish(worker, poll_started, epoch)
+        } else {
+            None
+        };
         let cpu_reading = self
             .cpu_pdh
             .as_mut()
@@ -652,36 +668,49 @@ impl Sensors {
         {
             self.last_perf = cpu_reading.map_or_else(Vec::new, |reading| reading.perf.clone());
         }
-        let measured = raw_measured.unwrap_or_else(|| {
-            cpu_reading
-                .and_then(|reading| reading.direct_clocks.clone())
-                .unwrap_or_else(|| (None, vec![0; self.cpu.threads.len()]))
-        });
-        (out.cpu_mhz, out.core_mhz) = finish_clocks_each(
-            &self.cpu,
-            measured,
-            || {
-                self.nominal_mhz
-                    .get_or_init(|| {
-                        super::cpu::nominal_frequencies(
-                            &self.cpu.threads,
-                            performance_reference(&self.cpu),
-                        )
-                    })
-                    .as_slice()
-            },
-            |visit| {
-                if let Some(reading) = cpu_reading {
-                    for (name, value) in &reading.perf {
-                        visit(name, *value);
+        if let Some(hv) = hv_reading {
+            hv_clock::log_comparison(&self.cpu, hv, raw_measured.as_ref());
+            out.cpu_mhz = Some(hv.overall);
+            out.core_mhz = hv.cores.clone();
+        } else {
+            let measured = raw_measured.unwrap_or_else(|| {
+                cpu_reading
+                    .and_then(|reading| reading.direct_clocks.clone())
+                    .unwrap_or_else(|| (None, vec![0; self.cpu.threads.len()]))
+            });
+            (out.cpu_mhz, out.core_mhz) = finish_clocks_each(
+                &self.cpu,
+                measured,
+                || {
+                    self.nominal_mhz
+                        .get_or_init(|| {
+                            super::cpu::nominal_frequencies(
+                                &self.cpu.threads,
+                                performance_reference(&self.cpu),
+                            )
+                        })
+                        .as_slice()
+                },
+                |visit| {
+                    if let Some(reading) = cpu_reading {
+                        for (name, value) in &reading.perf {
+                            visit(name, *value);
+                        }
                     }
-                }
-            },
-        );
+                },
+            );
+        }
+        if self
+            .hv_clocks
+            .as_ref()
+            .is_some_and(BoundedWorker::is_stopped)
+        {
+            self.hv_clocks = None;
+        }
         if let Some(reading) = cpu_reading {
             out.idle = reading.idle.clone();
         }
-        if let (Some(worker), Some(epoch)) = (&mut self.energy_pdh, meter_epoch) {
+        if let (Some(worker), Some(epoch)) = (&mut self.energy_pdh, power_epoch) {
             (out.power, out.meter_power_origin) = energy::finish(worker, poll_started, epoch);
         }
         if self
@@ -1178,6 +1207,42 @@ mod tests {
             q.collect();
         }
         println!("{}", cpu.name);
+        if sensors.hv_clocks.is_some() {
+            // Prime once if the worker finished opening after Sensors::new().
+            let _ = sensors.sample();
+            std::thread::sleep(std::time::Duration::from_millis(600));
+            let started = std::time::Instant::now();
+            let sample = sensors.sample();
+            let elapsed = started.elapsed();
+            let cores = sample.core_mhz.iter().filter(|v| **v > 0).count();
+            println!(
+                "Hyper-V: sample_us={}; selected={:?}; cores={cores}/{}",
+                elapsed.as_micros(),
+                sample.cpu_mhz,
+                cpu.logical
+            );
+            if cpu.performance_cores > 0 && (cpu.efficiency_cores > 0 || cpu.low_power_cores > 0) {
+                for (label, efficient) in [("P", false), ("E", true)] {
+                    let vals: Vec<u64> = cpu
+                        .threads
+                        .iter()
+                        .zip(&sample.core_mhz)
+                        .filter(|(t, mhz)| t.efficient == efficient && **mhz > 0)
+                        .map(|(_, mhz)| u64::from(*mhz))
+                        .collect();
+                    if !vals.is_empty() {
+                        println!(
+                            "  {label}-cores: avg={} MHz ({} active)",
+                            vals.iter().sum::<u64>() / vals.len() as u64,
+                            vals.len()
+                        );
+                    }
+                }
+            }
+            assert!(sample.cpu_mhz.is_some());
+            assert!(cores > 0);
+            sensors.hv_clocks = None;
+        }
         let mut saved = None;
         for path in [
             "PCW",

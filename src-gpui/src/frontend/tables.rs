@@ -35,6 +35,8 @@ mod paging;
 mod rows;
 mod schema;
 mod sorting;
+mod startup;
+pub(super) use startup::StartupOrder;
 mod totals;
 mod tracks;
 mod view;
@@ -53,7 +55,7 @@ pub(super) use sorting::{
 };
 pub(super) use tracks::list_widths_preference;
 use tracks::{ListEntries, TableLayout, WidthGlide};
-pub(super) use view::TableFrame;
+pub(super) use view::{TableFrame, bind_keys};
 pub(super) use width_rows::WIDTH_ROWS_EVERY;
 pub(in crate::frontend) use width_rows::WidthRows;
 pub(in crate::frontend) use widths::WidthRow;

@@ -34,7 +34,7 @@
   },
   "update": {
     "title": "Rimani aggiornato",
-    "body": "Argus ottiene le nuove versioni da GitHub Releases. I programmi di installazione devono superare una verifica della firma e nulla viene installato senza conferma.",
+    "body": "Argus cerca aggiornamenti dall’origine selezionata. Verifica le firme del programma di installazione e chiede conferma prima di installare.",
     "checkHint": "Circa un minuto dopo l'avvio, poi una volta al giorno.",
     "notifyHint": "Usa le notifiche di Windows mentre Argus è nascosto o inattivo.",
     "betaHint": "Beta riceve anche le pre-release: nuove funzionalità prima, ma potenzialmente meno stabili.",
@@ -48,7 +48,7 @@
     "features": {
       "end": "Terminare, sospendere o riprendere i processi di altri utenti (eccetto i processi critici di sistema)",
       "tune": "Impostare priorità e modalità efficienza (anche tramite regole) e priorità di I/O e memoria",
-      "inspect": "Vedere i blocchi sui file, il traffico di rete e disco per processo e i dati SMART dei dischi",
+      "inspect": "Visualizzare nome utente, file bloccati e attività di rete e disco per processo e dati SMART dei dischi",
       "control": "Controllare ed eliminare i servizi di Windows e chiudere le connessioni di rete",
       "sensors": "Fornire l'accesso ai sensori del kernel (il driver viene attivato separatamente)"
     },

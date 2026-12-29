@@ -34,7 +34,7 @@
   },
   "update": {
     "title": "Rester à jour",
-    "body": "Argus récupère les nouvelles versions sur GitHub Releases. Leur signature est vérifiée et rien n’est installé sans confirmation.",
+    "body": "Argus recherche les mises à jour auprès de la source choisie. Il vérifie les signatures du programme d’installation et demande confirmation avant l’installation.",
     "checkHint": "Environ une minute après le démarrage, puis une fois par jour.",
     "notifyHint": "Par notification Windows quand Argus est en arrière-plan.",
     "betaHint": "Le canal Bêta reçoit aussi les préversions. Il donne accès plus tôt aux nouvelles fonctions, mais peut être moins stable.",
@@ -48,7 +48,7 @@
     "features": {
       "end": "Terminer, suspendre ou reprendre les processus d’autres utilisateurs, sauf les processus système critiques",
       "tune": "Régler la priorité et le mode d’efficacité (y compris par des règles), ainsi que les priorités d’I/O et mémoire",
-      "inspect": "Afficher les fichiers utilisés, le trafic réseau et les lectures et écritures disque de chaque processus, ainsi que les données SMART des disques",
+      "inspect": "Afficher le nom d’utilisateur, les fichiers ouverts et l’activité réseau et disque par processus, ainsi que les données SMART des disques",
       "control": "Contrôler et supprimer les services Windows, et fermer les connexions réseau",
       "sensors": "Accéder aux capteurs du noyau ; le pilote est activé séparément"
     },

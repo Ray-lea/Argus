@@ -61,8 +61,8 @@ pub use sensors::{CpuIdle, CpuPower, MeterPowerOrigin};
 #[cfg(windows)]
 pub use smooth_motion::smooth_motion_enabled;
 pub use support::{
-    SmuSampleState, SmuTableFrame, SmuTableSample, SupportGap, SupportLog, UnsupportedCpu,
-    UnsupportedSmuTable, disk_gap, support_gaps,
+    BoardProbeFailure, SmuRead, SmuSampleState, SmuTableFrame, SmuTableSample, SupportGap,
+    SupportLog, UnsupportedCpu, UnsupportedSmuTable, disk_gap, model_code, support_gaps,
 };
 pub use vendor_gpu::GpuPowerSource;
 
@@ -72,8 +72,11 @@ pub use vendor_gpu::GpuPowerSource;
 #[cfg(windows)]
 pub fn gpu_adapters() -> GpuAdapters {
     let npus = npu::NpuTracker::new();
-    gpu::GpuTracker::new_with_vendor(false, gpu::DirectXTiming::OnEnumeration, &npus.luids())
-        .adapters()
+    let mut adapters =
+        gpu::GpuTracker::new_with_vendor(false, gpu::DirectXTiming::OnEnumeration, &npus.luids())
+            .adapters();
+    adapters.npus = npus.luids();
+    adapters
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -214,10 +217,12 @@ impl HardwareTracker {
         self.gpus.node_engine(luid, node)
     }
     pub(crate) fn gpu_adapters(&self) -> GpuAdapters {
-        self.gpus.adapters()
+        let mut adapters = self.gpus.adapters();
+        adapters.npus = self.npus.luids();
+        adapters
     }
     pub(crate) fn gpu_needs_refresh(&self) -> bool {
-        self.gpus.needs_refresh()
+        self.gpus.needs_refresh() || self.npus.changed
     }
     /// Enumerates the GPUs again; see `GpuTracker::refresh`.
     pub(crate) fn refresh_gpus(&mut self, unknown: &HashSet<u64>) {

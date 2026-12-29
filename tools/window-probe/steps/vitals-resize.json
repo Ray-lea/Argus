@@ -29,6 +29,10 @@
     {"control":{"navPosition":"top","uiScale":125,"theme":"light","fontSize":20},"capture":"large-text"},
     {"drag":{"at":"vitals-splitter","dy":24,"steps":6,"interval":30}},
     {"inspect":"layout","label":"rescaled","expect":{"vitals.target":90,"vitals.settled":true},"capture":"rescaled"},
-    {"control":{"keys":["end"]},"inspect":"layout","label":"key-maximum","expect":{"vitals.target":138,"vitals.settled":true}}
+    {"control":{"keys":["end"]},"inspect":"layout","label":"key-maximum","expect":{"vitals.target":138,"vitals.settled":true}},
+    {"control":{"preference":{"vitalsMode":"show","vitalsHeight":56},"nativeResize":[1000,480],"contentZoom":1.3},"wait":300,"inspect":"layout","label":"short-window","expect":{"vitals.target":66,"vitals.settled":true},"capture":"short-window"},
+    {"control":{"pointer":{"at":"vitals-splitter","event":"double"}},"inspect":"layout","label":"short-window-double","expect":{"vitals.targetVisible":true,"vitals.settled":true},"capture":"short-window-double"},
+    {"control":{"keys":["up"]}},
+    {"control":{"keys":["end"]},"inspect":"layout","label":"short-window-end","expect":{"vitals.targetVisible":true,"vitals.settled":true},"expectSame":{"vitals.height":"short-window-double"}}
   ]
 }

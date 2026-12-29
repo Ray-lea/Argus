@@ -77,11 +77,13 @@
     },
     "cpu": {
       "label": "CPU",
-      "title": "Anteil an der gesamten Prozessorkapazität"
+      "title": "Anteil an der gesamten Prozessorkapazität",
+      "alternateTitle": "CPU-Zeit pro Sekunde über alle logischen Prozessoren."
     },
     "mem": {
       "label": "Arbeitsspeicher",
-      "title": "Privater Arbeitssatz: physischer Speicher, der nur von diesem Prozess verwendet wird"
+      "title": "Privater Arbeitssatz: physischer Speicher, der nur von diesem Prozess verwendet wird",
+      "alternateTitle": "Der Spaltenkopf zeigt die Speicherauslastung des Systems. Jede Zeile zeigt den privaten Arbeitssatz in Prozent des gesamten physischen Speichers."
     },
     "diskRead": {
       "label": "Datenträger lesen",
@@ -97,11 +99,13 @@
     },
     "gpu": {
       "label": "GPU",
-      "title": "Anteil der Zeit, in der der Prozess seine am stärksten ausgelastete GPU-Engine verwendet"
+      "title": "Anteil der Zeit, in der der Prozess seine am stärksten ausgelastete GPU-Engine verwendet",
+      "alternateTitle": "Zeit pro Sekunde auf dem am stärksten ausgelasteten GPU-Modul."
     },
     "net": {
       "label": "Netzwerk",
-      "title": "Gesendete und empfangene Bytes pro Sekunde, ohne Loopback"
+      "title": "Gesendete und empfangene Bytes pro Sekunde, ohne Loopback",
+      "alternateTitle": "Schätzung anhand der Datenrate des Prozesses und der Verbindungsgeschwindigkeit des Netzwerkadapters mit dem meisten Datenverkehr. Physische Adapter haben Vorrang."
     },
     "threads": {
       "label": "Threads",
@@ -385,11 +389,21 @@
     },
     "disk": {
       "label": "Datenträger",
-      "title": "Pro Sekunde insgesamt vom Datenträger gelesene und darauf geschriebene Bytes, ohne Netzwerk- und sonstige Geräte-I/O"
+      "title": "Pro Sekunde insgesamt vom Datenträger gelesene und darauf geschriebene Bytes, ohne Netzwerk- und sonstige Geräte-I/O",
+      "alternateTitle": "Die Aktivitätszeit des am stärksten ausgelasteten Datenträgers wird nach gelesenen und geschriebenen Bytes aufgeteilt. ≈ kennzeichnet Schätzwerte."
     },
     "userName": {
       "label": "Benutzername",
       "title": "Windows-Konto, unter dem der Prozess ausgeführt wird."
+    },
+    "npuEngine": {
+      "title": "Die am stärksten ausgelastete NPU-Engine des Prozesses.",
+      "label": "NPU-Engine"
+    },
+    "npu": {
+      "label": "NPU",
+      "title": "Anteil der Zeit, in der der Prozess seine am stärksten ausgelastete NPU-Engine verwendet",
+      "alternateTitle": "Zeit pro Sekunde auf dem am stärksten ausgelasteten NPU-Modul."
     }
   },
   "noMatch": "Keine Prozesse stimmen mit „{query}“ überein.",
@@ -404,7 +418,11 @@
   "section": {
     "apps": "Apps",
     "background": "Hintergrundprozesse",
-    "windows": "Windows-Prozesse"
+    "windows": "Windows-Prozesse",
+    "entries": {
+      "one": "{count} Eintrag",
+      "other": "{count} Einträge"
+    }
   },
   "user": {
     "system": "System",
@@ -495,6 +513,9 @@
     "section": "Summe der privaten Arbeitssätze in dieser Kategorie. Gemeinsamer Speicher und Systemspeicher werden separat gezählt."
   },
   "columns": {
+    "resourceValues": "Ressourcenwerte",
+    "percentages": "Prozent",
+    "values": "Werte",
     "choose": "Spalten auswählen",
     "autoWidth": "Automatische Breite",
     "fullWidth": "Volle Breite",
@@ -510,7 +531,7 @@
     "hide": "{name}-Spalte ausblenden",
     "description": "Zum Ändern der Spaltenreihenfolge Einträge in der rechten Liste oder die Spaltenköpfe ziehen.",
     "networkUnavailable": "Ausgewählte Netzwerkspalten werden angezeigt, wenn Verkehrsdaten verfügbar sind.",
-    "networkSlotsFull": "Windows hat keine freien Ereignisablaufverfolgungssitzungen mehr, daher kann der Netzwerkverkehr pro Prozess vorerst nicht gemessen werden. Argus versucht es automatisch erneut; von anderen Programmen zurückgelassene Sitzungen belegen ebenfalls Plätze, ein Neustart des Computers gibt sie frei.",
+    "networkSlotsFull": "Windows hat keine freien Ereignisablaufverfolgungssitzungen mehr, daher kann der Netzwerkverkehr pro Prozess vorerst nicht gemessen werden. Von anderen Programmen zurückgelassene Sitzungen belegen ebenfalls Plätze, ein Neustart des Computers gibt sie frei.",
     "gpuUnavailable": "Keine GPU erkannt. Ausgewählte GPU-Spalten sind ausgeblendet.",
     "category": {
       "general": "Allgemein",
@@ -519,7 +540,8 @@
       "io": "Datenträger und I/O",
       "network": "Netzwerk",
       "gpu": "GPU",
-      "all": "Alle"
+      "all": "Alle",
+      "npu": "NPU"
     },
     "order": "Spaltenreihenfolge",
     "moveUp": "Nach oben",
@@ -531,7 +553,8 @@
     "noMatch": "Keine passenden Spalten",
     "fixed": "Fest",
     "selectionSummary": "{count} ausgewählt",
-    "virtualAliases": "Virtueller Speicher virtuelle Bytes Adressreservierung"
+    "virtualAliases": "Virtueller Speicher virtuelle Bytes Adressreservierung",
+    "npuUnavailable": "Keine NPU erkannt. Ausgewählte NPU-Spalten sind ausgeblendet."
   },
   "basePriorityBetween": "Von Windows festgelegte Basispriorität zwischen {below} und {above}.",
   "basePriorityCustom": "Von Windows festgelegte Basispriorität dieses Prozesses.",

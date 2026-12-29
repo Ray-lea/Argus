@@ -1,0 +1,40 @@
+{
+  "about": "CPU 详情用 sample 模拟读数数量不同的四组传感器。缩窄窗口后，用触控板、Shift+滚轮和横向滚轮分别滚动三张表，通过 inspectLayout 的 performance.sensorScroll 核对各表与页面的偏移。再放宽窗口，核对暂时缺失的读数与表格复位。最后核对双路封装温度、核心所属插槽和单路缺测。",
+  "window": [1664, 950],
+  "steps": [
+    {"control":{"page":"performance","device":"cpu","cpuMode":"details","motion":"off","uiMotion":"off","theme":"dark","pointerOutside":true,
+      "sample":{"set":{"/hardware/cpuSensors":{"state":"ready","packageCelsius":68,"coreVid":1.278,
+        "metrics":[
+          {"kind":"pl1Watts","value":100},{"kind":"pl2Watts","value":157},{"kind":"pl1Seconds","value":56},{"kind":"pl2Seconds","value":0.002},{"kind":"tdpWatts","value":55},
+          {"kind":"ringMhz","value":3584},{"kind":"ringMinMhz","value":796},{"kind":"ringMaxMhz","value":4281},{"kind":"ringMultiplier","value":36},{"kind":"averageMhz","value":3854},{"kind":"effectiveMhz","value":1463},{"kind":"busMhz","value":99.56},
+          {"kind":"thermalLimitCelsius","value":100}
+        ],
+        "cores":[
+          {"core":0,"clockMhz":4280,"effectiveMhz":1660,"celsius":64,"distanceToLimit":36,"vid":1.237,"multiplier":43,"c0Percent":38.9,"limits":[{"reason":"current","active":true}],"smuC0Percent":42,"c1Percent":30,"c6Percent":28,"osC1Percent":15,"osC2Percent":20,"osC3Percent":23},
+          {"core":1,"efficient":true,"clockMhz":3480,"effectiveMhz":1390,"celsius":57,"distanceToLimit":43,"vid":1.278,"multiplier":35,"c0Percent":40.1,"limits":[{"reason":"current"}],"smuC0Percent":40,"c1Percent":23,"c6Percent":37,"osC1Percent":25,"osC2Percent":21,"osC3Percent":14}
+        ]
+      }}}}},
+    {"control":{"wheel":{"x":550,"y":440,"pixels":-3000}},"capture":"wide"},
+    {"probe":"size 820 820"},
+    {"control":{"wheel":{"x":550,"y":440,"pixels":-3000}},"inspect":"layout","label":"start","expect":{"performance.sensorScroll.core":0,"performance.sensorScroll.idle":0},"capture":"narrow"},
+    {"control":{"wheel":{"x":500,"y":395,"pixelsX":-1500},"scrollTrace":1000},"inspect":"layout","label":"core","expectNot":{"performance.sensorScroll.core":0},"expect":{"performance.sensorScroll.idle":0},"expectSame":{"performance.sensorScroll.top":"start"},"capture":"core-end"},
+    {"control":{"wheel":{"x":500,"y":690,"lines":-50,"shift":true}},"inspect":"layout","label":"idle","expectNot":{"performance.sensorScroll.idle":0},"expectSame":{"performance.sensorScroll.core":"core","performance.sensorScroll.top":"start"},"capture":"idle-end"},
+    {"control":{"wheel":{"x":500,"y":395,"linesX":50}},"inspect":"layout","label":"back","expect":{"performance.sensorScroll.core":0},"expectSame":{"performance.sensorScroll.idle":"idle","performance.sensorScroll.top":"start"}},
+    {"control":{"wheel":{"x":500,"y":395,"pixelsX":90}},"inspect":"layout","label":"edge","expectSame":{"performance.sensorScroll.top":"start"}},
+    {"control":{"wheel":{"x":500,"y":395,"lines":50}},"inspect":"layout","label":"up","expect":{"performance.sensorScroll.top":0},"expectSame":{"performance.sensorScroll.idle":"idle"}},
+    {"control":{"pointerOutside":true},"probe":"size 1664 950"},
+    {"control":{"sample":{"set":{"/hardware/cpuSensors/coreVid":null,"/hardware/cpuSensors/metrics":[]}}}},
+    {"control":{"wheel":{"x":550,"y":440,"pixels":-3000}},"inspect":"layout","label":"restored","expect":{"performance.sensorScroll.core":0,"performance.sensorScroll.idle":0},"capture":"missing"},
+    {"control":{"theme":"light","preference":{"uiScale":125},"sample":{"set":{"/hardware/cpu/model":180,"/hardware/cpuIdle":[],"/hardware/cpuSensors":{"state":"ready","coreVid":1.1,"limits":[{"reason":"criticalTemperature","active":true},{"reason":"powerLimit1"}]}}}},"probe":"size 660 920"},
+    {"control":{"wheel":{"x":420,"y":400,"pixels":-3000}},"inspect":"layout","label":"limits","capture":"limits"},
+    {"control":{"wheel":{"x":420,"y":620,"linesX":-50}},"inspect":"layout","label":"limits-end","expectNot":{"performance.sensorScroll.limits":0},"expectSame":{"performance.sensorScroll.top":"limits"},"capture":"limits-end"},
+    {"probe":"size 1140 890","control":{"pointerOutside":true,"preference":{"uiScale":100},"sample":{"set":{
+      "/hardware/cpu/name":"Contoso Dual Processor","/hardware/cpu/vendor":"GenuineIntel","/hardware/cpu/family":6,"/hardware/cpu/model":63,
+      "/hardware/cpu/sockets":2,"/hardware/cpu/cores":4,"/hardware/cpu/logical":8,"/hardware/cpu/coreSockets":[0,0,1,1],
+      "/hardware/power/package":105,"/hardware/cpuSensors":{"state":"ready","packageCelsius":71,"socketCelsius":[71,57],"packageWatts":105,
+        "cores":[{"core":0,"celsius":69,"clockMhz":3200},{"core":1,"celsius":67,"clockMhz":3180},{"core":2,"celsius":53,"clockMhz":2400},{"core":3,"celsius":56,"clockMhz":2470}]}
+    }}}},
+    {"control":{"wheel":{"x":650,"y":440,"pixels":-3000}},"capture":"dual"},
+    {"control":{"sample":{"set":{"/hardware/cpuSensors/socketCelsius":[null,57],"/hardware/cpuSensors/packageCelsius":57,"/hardware/power/package":null,"/hardware/cpuSensors/packageWatts":null}}},"capture":"dual-missing"}
+  ]
+}

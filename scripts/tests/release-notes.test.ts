@@ -153,6 +153,15 @@ test("a reworded entry heading is no entry and is reported", () => {
   assert.deepEqual(versions("## [v0.2.0](link) - 2026-10-20"), ["v0.2.0", "0.1.0"]);
 });
 
+test("an unfinished comparison link cannot swallow the next release", () => {
+  const broken = "## [0.2.0](compare - 2026-10-20";
+  const previous = "## [0.1.0](https://github.com/o/r/releases/tag/v0.1.0) - 2026-10-16";
+  const changelog = [broken, "", "Draft.", "", previous, "", "First."].join("\r\n");
+
+  assert.deepEqual(changelogEntries(changelog), [{ version: "0.1.0", date: "2026-10-16", notes: "First." }]);
+  assert.deepEqual(strayHeadings(changelog), [{ line: 1, text: broken }]);
+});
+
 test("a second-level heading inside an entry is reported", () => {
   const changelog = "## 0.2.0 - 2026-10-20\r\n\r\n## 亮点\r\n\r\n- One\r\n\r\n### 修复\r\n\r\n##\r\n";
   // Part of the entry, but no different from a reworded entry heading, so

@@ -25,9 +25,14 @@ mod type_grouping;
 mod user_groups;
 pub use app_keys::{AppKeys, app_key, lead_order};
 pub use core_grid::{CoreArrangement, CoreCaption, CoreGrid, core_grid_columns};
-pub use process_rows::{process_rows, scoped_key, split_scope, summarize_services, window_key};
+pub use process_rows::{
+    AppCounts, ProcessListing, process_listing, process_rows, scoped_key, split_scope,
+    summarize_services, window_key,
+};
 pub use process_tree::tree_parents;
-pub use sensor_layout::{PresentedCpuSensors, PresentedLimit, PresentedMetric, SensorFieldMask};
+pub use sensor_layout::{
+    PresentedCpuSensors, PresentedLimit, PresentedMetric, SensorFieldMask, sensor_group_rows,
+};
 pub use timeline::{CPU_TEMPERATURE_SERIES, SeriesKey, Timeline, battery_power, cpu_temperature};
 pub use type_grouping::{TYPE_GROUPING, TypeGrouping};
 pub use user_groups::{
@@ -333,6 +338,7 @@ pub enum GroupKind {
     Section {
         kind: SectionKind,
         entry_count: usize,
+        by_app: bool,
     },
 }
 
@@ -361,6 +367,8 @@ pub enum RowKind {
     Connection(Arc<Connection>),
     ConnectionGroup {
         pid: Option<u32>,
+        /// The first owner supplies the icon even when actions need a single PID.
+        icon_pid: Option<u32>,
         icon: Option<u32>,
         count: usize,
         app_key: String,
@@ -478,6 +486,7 @@ impl Row {
 
     pub fn connection_group(
         pid: Option<u32>,
+        icon_pid: Option<u32>,
         icon: Option<u32>,
         count: usize,
         app_key: String,
@@ -487,6 +496,7 @@ impl Row {
         Self::empty_item(
             RowKind::ConnectionGroup {
                 pid,
+                icon_pid,
                 icon,
                 count,
                 app_key,
@@ -575,7 +585,11 @@ impl Row {
         let mut row = Self::process_group(
             snapshot,
             indices,
-            GroupKind::Section { kind, entry_count },
+            GroupKind::Section {
+                kind,
+                entry_count,
+                by_app: false,
+            },
             format!("s:{section}"),
             title,
             String::new(),
@@ -666,6 +680,26 @@ impl Row {
             RowKind::Startup(_) => None,
             RowKind::Connection(c) => Some(c.pid),
             RowKind::ConnectionGroup { pid, .. } => *pid,
+        }
+    }
+
+    /// Only app categories distinguish top-level entries from processes.
+    pub fn app_section_counts(&self) -> Option<AppCounts> {
+        match &self.kind {
+            RowKind::ProcessGroup {
+                group:
+                    GroupKind::Section {
+                        entry_count,
+                        by_app: true,
+                        ..
+                    },
+                indices,
+                ..
+            } => Some(AppCounts {
+                entries: *entry_count,
+                processes: indices.len(),
+            }),
+            _ => None,
         }
     }
 
@@ -769,6 +803,7 @@ impl Row {
                 | ProcessColumn::Elevated
                 | ProcessColumn::Type
                 | ProcessColumn::Gpu
+                | ProcessColumn::Npu
                 | ProcessColumn::GpuDedicated
                 | ProcessColumn::GpuShared
                 | ProcessColumn::Net
@@ -812,6 +847,11 @@ impl Row {
                 .map(|p| (p.net_received + p.net_sent) as f64)
                 .reduce(|sum, value| sum + value);
         }
+        if col == ProcessColumn::Npu
+            && let Some(usage) = &self.gpu
+        {
+            return usage.npu.as_deref().map(|n| n.gpu);
+        }
         if col == ProcessColumn::Gpu
             && let Some(usage) = &self.gpu
         {
@@ -826,6 +866,11 @@ impl Row {
     pub fn column_text(&self, col: ProcessColumn) -> Option<&str> {
         if self.section.is_some() {
             return None;
+        }
+        if col == ProcessColumn::NpuEngine
+            && let Some(usage) = &self.gpu
+        {
+            return usage.npu.as_deref()?.engine.as_deref();
         }
         if col == ProcessColumn::GpuEngine
             && let Some(usage) = &self.gpu

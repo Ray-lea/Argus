@@ -8,7 +8,7 @@ Argus 静态链接了 Rust 标准库，其许可证为 MIT OR Apache-2.0，
 
 本文件由 scripts/notices.mjs 生成，请勿手动编辑。
 
-Rust 组件（334 个）
+Rust 组件（332 个）
   accesskit 0.24.1（MIT OR Apache-2.0）https://github.com/AccessKit/accesskit
   accesskit_consumer 0.38.0（MIT OR Apache-2.0）https://github.com/AccessKit/accesskit
   accesskit_windows 0.34.0（MIT OR Apache-2.0）https://github.com/AccessKit/accesskit
@@ -91,7 +91,6 @@ Rust 组件（334 个）
   globset 0.4.22（Unlicense OR MIT）https://github.com/BurntSushi/ripgrep/tree/master/crates/globset
   gpui 0.3.0（Apache-2.0）https://github.com/zed-industries/gpui
   gpui_http_client 0.3.0（Apache-2.0）https://github.com/zed-industries/gpui
-  gpui_platform 0.3.0（Apache-2.0）https://github.com/zed-industries/gpui
   gpui_platform_windows 0.3.0（Apache-2.0）https://github.com/zed-industries/gpui
   gpui_refineable 0.3.0（Apache-2.0）https://github.com/zed-industries/gpui
   gpui_renderer_d3d11 0.3.0（Apache-2.0）https://github.com/zed-industries/gpui
@@ -99,10 +98,9 @@ Rust 组件（334 个）
   gpui_shared_string 0.3.0（Apache-2.0）https://github.com/zed-industries/gpui
   gpui_sum_tree 0.3.0（Apache-2.0）https://github.com/zed-industries/gpui
   gpui_util 0.3.0（Apache-2.0）https://github.com/zed-industries/gpui
-  gpui-base 1.0.0（Apache-2.0）https://github.com/longbridge/gpui-kit
-  gpui-component 1.0.0（Apache-2.0）https://github.com/longbridge/gpui-kit
-  gpui-kit 1.0.0（Apache-2.0）https://github.com/longbridge/gpui-kit
-  gpui-kit-assets 1.0.0（Apache-2.0）https://github.com/longbridge/gpui-kit
+  gpui-base 1.1.0（Apache-2.0）https://github.com/longbridge/gpui-kit
+  gpui-component 1.1.0（Apache-2.0）https://github.com/longbridge/gpui-kit
+  gpui-kit-assets 1.1.0（Apache-2.0）https://github.com/longbridge/gpui-kit
   harfrust 0.12.0（MIT）https://github.com/harfbuzz/harfrust
   hash32 0.3.1（MIT OR Apache-2.0）https://github.com/japaric/hash32
   hashbrown 0.16.1（MIT OR Apache-2.0）https://github.com/rust-lang/hashbrown
@@ -1286,7 +1284,7 @@ This project is dual-licensed under the Unlicense and MIT licenses.
 You may use this code under the terms of either license.
 
 ================================================================================
-适用于：gpui 0.3.0、gpui_http_client 0.3.0、gpui_platform 0.3.0、gpui_platform_windows 0.3.0、gpui_refineable 0.3.0、gpui_renderer_d3d11 0.3.0、gpui_scheduler 0.3.0、gpui_shared_string 0.3.0、gpui_sum_tree 0.3.0、gpui_util 0.3.0、gpui-base 1.0.0、gpui-component 1.0.0
+适用于：gpui 0.3.0、gpui_http_client 0.3.0、gpui_platform_windows 0.3.0、gpui_refineable 0.3.0、gpui_renderer_d3d11 0.3.0、gpui_scheduler 0.3.0、gpui_shared_string 0.3.0、gpui_sum_tree 0.3.0、gpui_util 0.3.0、gpui-base 1.1.0、gpui-component 1.1.0
 ================================================================================
 
 Copyright 2022 - 2025 Zed Industries, Inc.
@@ -5192,7 +5190,7 @@ necessary.  Here is a sample; alter the names:
 That's all there is to it!
 
 ================================================================================
-适用于：gpui-kit-assets 1.0.0
+适用于：gpui-kit-assets 1.1.0
 ================================================================================
 
 Copyright (c) 2013-present Cole Bemis
@@ -6153,7 +6151,6 @@ at your option.
   accesskit 0.24.1（MIT OR Apache-2.0）https://github.com/AccessKit/accesskit
   accesskit_consumer 0.38.0（MIT OR Apache-2.0）https://github.com/AccessKit/accesskit
   accesskit_windows 0.34.0（MIT OR Apache-2.0）https://github.com/AccessKit/accesskit
-  gpui-kit 1.0.0（Apache-2.0）https://github.com/longbridge/gpui-kit
   lyon_geom 1.0.20（MIT OR Apache-2.0）https://github.com/nical/lyon
   lyon_path 1.0.19（MIT OR Apache-2.0）https://github.com/nical/lyon
   mac 0.1.1（MIT/Apache-2.0）https://github.com/reem/rust-mac.git

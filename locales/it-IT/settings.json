@@ -218,7 +218,7 @@
     "devClientMismatch": "Il servizio di sviluppo non ha potuto verificare questa build. Se viene richiesto un aggiornamento dopo ogni compilazione, riavviare start.bat e aggiornare il servizio una volta nella nuova finestra.",
     "install": {
       "title": "Abilitare il servizio privilegiato?",
-      "body": "Il servizio si avvia con Windows e consente ad Argus, senza altre conferme, di:\n· di terminare, sospendere o riprendere i processi di qualsiasi utente (eccetto i processi critici di sistema) e di modificarne priorità, core CPU e modalità efficienza;\n· di avviare, arrestare ed eliminare qualsiasi servizio di Windows e di modificarne il tipo di avvio, inclusi i servizi di software di sicurezza e Windows Update;\n· di chiudere qualsiasi connessione TCP IPv4 e di visualizzare i file bloccati, il traffico di rete e le letture e scritture su disco di ogni processo;\n· di leggere i dati SMART dei dischi e i sensori del kernel, in sola lettura.\n\nSolo le copie verificate di Argus in questo account possono usare il servizio. Installarlo solo su un account personale. L'installazione richiede diritti di amministratore. Il servizio può essere rimosso in Impostazioni.",
+      "body": "Il servizio si avvia con Windows e consente ad Argus, senza altre conferme, di:\n· di terminare, sospendere o riprendere i processi di qualsiasi utente (eccetto i processi critici di sistema) e di modificarne priorità, core CPU e modalità efficienza;\n· di avviare, arrestare ed eliminare qualsiasi servizio di Windows e di modificarne il tipo di avvio, inclusi i servizi di software di sicurezza e Windows Update;\n· di chiudere qualsiasi connessione TCP IPv4 e di visualizzare il nome utente, i file bloccati, il traffico di rete e le letture e scritture su disco di ogni processo;\n· di leggere i dati SMART dei dischi e i sensori del kernel, in sola lettura.\n\nSolo le copie verificate di Argus in questo account possono usare il servizio. Installarlo solo su un account personale. L'installazione richiede diritti di amministratore. Il servizio può essere rimosso in Impostazioni.",
       "portableWarning": "È in esecuzione la versione portatile, che non ha una voce di disinstallazione in Windows. L'installazione registra un servizio ad avvio automatico in Program Files\\Argus Privileged; prima di eliminare questo file, disinstallare il servizio o usare «Pulisci componenti di sistema» in Impostazioni. Per l'uso quotidiano si consiglia la versione installata.",
       "action": "Installa e abilita"
     },
@@ -385,6 +385,8 @@
         "nicsDesc": "Velocità di ricezione e invio",
         "gpus": "Ogni GPU",
         "gpusDesc": "Utilizzo, memoria GPU dedicata, potenza",
+        "npus": "NPU",
+        "npusDesc": "Utilizzo della NPU per dispositivo e processo",
         "batteryDetail": "Dettagli batteria",
         "batteryDetailDesc": "Tensione e temperatura",
         "processDisk": "Processi: disco",
@@ -588,8 +590,10 @@
     "route": {
       "label": "Origine di download",
       "desc": "I proxy GitHub sono gestiti da terze parti e possono vedere l'indirizzo IP di questo PC e i file scaricati. I programmi di installazione devono comunque superare i controlli di firma e versione.",
+      "mirrorOnly": "Scarica gli aggiornamenti solo dal mirror ufficiale di Argus. Se non è disponibile, riprova più tardi o cambia origine.",
       "auto": "Automatica (GitHub, mirror ufficiale, poi proxy)",
       "direct": "Solo GitHub",
+      "official": "Solo mirror ufficiale",
       "proxy": "Solo proxy GitHub"
     },
     "proxy": {
@@ -925,7 +929,24 @@
     "clear": "Cancella campioni",
     "kept": "Serie di dati grezzi nel rapporto: {groups}. Frame per serie: {frames}.",
     "retryFailed": "Campionamento non riuscito. Il rapporto contiene ancora i dati grezzi precedenti.",
-    "recopy": "Il rapporto è cambiato. Verificarlo e copiarlo di nuovo."
+    "recopy": "Il rapporto è cambiato. Verificarlo e copiarlo di nuovo.",
+    "feedback": "Segnala letture errate",
+    "metric": "Lettura",
+    "life": "Vita residua",
+    "notProvided": "Non fornito dal dispositivo",
+    "primary": "Problema principale",
+    "copyOpen": "Copia e apri il modulo",
+    "paste": "Verifica il rapporto e incollalo in “Hardware support report” su GitHub. Ritaglia le schermate sulle letture e nascondi i numeri di serie.",
+    "diskCompare": "Confronta la vita residua e i dati totali letti e scritti nello stesso momento. Indica le unità.",
+    "ec": "Un controller integrato gestisce le ventole. Indica il modello del PC, lo strumento del produttore e la velocità delle ventole.",
+    "x99": "Il modulo non può leggere i registri dei tempi X99. Ripetere la misura non aggiunge dati.",
+    "firmwareMismatch": "Il firmware di questo controller delle ventole non è ancora supportato.",
+    "noInputs": "Nessun ingresso ventola attivo rilevato.",
+    "readFailed": "Lettura non riuscita. Riprova più tardi.",
+    "sizeUnknown": "Dimensione della tabella sconosciuta. Invia il rapporto senza la tabella originale. Non serve ripetere la misura.",
+    "quality": "Gruppi {groups} · campioni {frames} · utilizzabili per il confronto della potenza {usable}",
+    "pasteReading": "Incolla il rapporto in “Incorrect value” su GitHub e aggiungi il valore di confronto e i registri di diagnostica. Ritaglia le schermate e nascondi i numeri di serie.",
+    "busBusy": "Il bus hardware è occupato. Sospendi gli altri strumenti di monitoraggio e ripeti il campionamento tra 10 secondi."
   },
   "plugins": {
     "title": "Plugin di lingua",

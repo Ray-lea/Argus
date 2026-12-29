@@ -10,6 +10,7 @@ struct Row {
     program: Program,
     description: String,
     image: Option<Arc<Image>>,
+    glyph: Option<&'static str>,
 }
 
 impl Desktop {
@@ -121,11 +122,13 @@ impl Desktop {
                     .process
                     .and_then(|index| self.snapshot.as_deref()?.processes.get(index));
                 let described = process.and_then(|process| process.description.as_deref());
+                let picture = process
+                    .map(|p| self.process_picture(p, 20. * window.scale_factor()))
+                    .unwrap_or_default();
                 Row {
                     description: described.unwrap_or_default().to_owned(),
-                    image: process
-                        .and_then(|process| process.icon)
-                        .and_then(|id| self.process_image(id)),
+                    image: picture.id.and_then(|id| self.process_image(id)),
+                    glyph: picture.glyph,
                     program,
                 }
             })
@@ -270,10 +273,14 @@ fn program_row(row: &Row, p: Palette) -> Div {
             .size(px(20.))
             .flex_shrink_0()
             .into_any_element(),
-        None => icon(if *running == 0 { "PlusIcon" } else { "AppIcon" }, p.muted)
-            .size(px(20.))
-            .flex_shrink_0()
-            .into_any_element(),
+        None => icon(
+            row.glyph
+                .unwrap_or(if *running == 0 { "PlusIcon" } else { "AppIcon" }),
+            p.muted,
+        )
+        .size(px(20.))
+        .flex_shrink_0()
+        .into_any_element(),
     };
     let told = if *running == 0 {
         label("processes.featured.notRunning")

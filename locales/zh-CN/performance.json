@@ -325,6 +325,7 @@
     "title": "磁盘 {index}",
     "titleVolumes": "磁盘 {index} ({volumes})",
     "removableMedia": "可移动",
+    "ramDisk": "内存盘",
     "activeTime": "活动时间",
     "transferRate": "磁盘传输速率",
     "read": "读取",

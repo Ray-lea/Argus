@@ -18,7 +18,7 @@
     },
     "card": {
       "title": "Hoverkarte",
-      "desc": "Zeigt aktuelle Werte für CPU, Arbeitsspeicher, GPU und Netzwerk, solange der Mauszeiger auf dem Symbol ruht. Ausgeschaltet erscheint die QuickInfo des Systems."
+      "desc": "Zeigt aktuelle Werte für CPU, Arbeitsspeicher, GPU, NPU und Netzwerk, solange der Mauszeiger auf dem Symbol ruht. Ausgeschaltet erscheint die QuickInfo des Systems."
     },
     "menu": {
       "title": "Rechtsklick auf das Symbol",
@@ -69,7 +69,8 @@
       "disk": "Laufwerk",
       "network": "Netzwerk",
       "board": "Motherboard",
-      "other": "Sonstiges"
+      "other": "Sonstiges",
+      "npu": "NPU"
     },
     "all": {
       "disk": "Datenträger (smart)",
@@ -215,6 +216,12 @@
       "numbered": "Lüfter {index}",
       "short": "Lüfter",
       "option": "Lüfter"
+    },
+    "npu": {
+      "short": "NPU",
+      "option": "Auslastung",
+      "tag": "Last",
+      "name": "NPU"
     }
   },
   "desktop": {
@@ -242,7 +249,7 @@
       "classic": "Klassisch"
     },
     "grouping": {
-      "title": "Gruppierung",
+      "title": "Aussehen der Gruppen",
       "cards": "Karten",
       "stripes": "Farbstreifen",
       "rules": "Trennlinien"
@@ -289,7 +296,7 @@
     },
     "graph": {
       "title": "Grafik",
-      "desc": "Was die Kacheln neben ihren Werten zeigen. Eine Änderung gilt für alle Geräte; für einzelne lässt sich unter „Inhalt“ etwas anderes wählen.",
+      "desc": "Was die Kacheln neben ihren Werten zeigen. Eine Änderung gilt für alle Gruppen; klicken Sie in der Vorschau auf eine Kachel, um für sie etwas anderes zu wählen.",
       "curve": "Kurve",
       "bar": "Balken",
       "none": "Keine"
@@ -300,6 +307,12 @@
     "card": {
       "title": "Messwertkarte beim Daraufzeigen",
       "desc": "Ruht der Mauszeiger auf einer Gruppe von Werten, erscheint daneben eine Übersicht des Geräts mit den Apps mit der höchsten Auslastung. Nicht verfügbar, solange „Klicks durchlassen“ aktiviert ist."
+    },
+    "arrange": {
+      "title": "Anordnung",
+      "lead": "Eine führt",
+      "side": "Nebeneinander",
+      "lines": "Zeilenweise"
     }
   },
   "taskbar": {
@@ -337,7 +350,6 @@
       "two": "Zwei Zeilen",
       "one": "Eine Zeile"
     },
-    "compactLayout": "Kompaktes Layout",
     "color": {
       "title": "Wertfarbe",
       "desc": "Farbe der Werte im Normalzustand; bei Überschreitung gelten die Schwellenwerte.",
@@ -451,6 +463,7 @@
       "allDiskRates": "Die Datenraten je Anwendung werden über alle Datenträger summiert.",
       "allNetworkRates": "Die Datenraten je Anwendung werden über alle Netzwerkadapter summiert.",
       "networkUnavailable": "Für den Netzwerkverkehr pro Prozess sind keine Daten verfügbar.",
+      "npuUnavailable": "Die NPU-Auslastung pro Prozess ist nicht verfügbar.",
       "more": "Weitere Aktionen",
       "performance": "In Leistung öffnen",
       "history": "Verlauf anzeigen"
@@ -543,12 +556,6 @@
     },
     "at": "{monitor} › {tab}",
     "openAt": "Im Editor öffnen",
-    "tab": {
-      "content": "Inhalt",
-      "look": "Darstellung",
-      "window": "Fenster",
-      "place": "Position"
-    },
     "show": "Anzeigen",
     "nothing": "Keine Werte angezeigt",
     "remove": "Entfernen",
@@ -558,6 +565,7 @@
     "device": {
       "readings": "Werte",
       "names": "Namen",
+      "hidden": "Nicht angezeigt",
       "graph": "Grafik",
       "device": "Gerät",
       "single": "Standard",
@@ -566,8 +574,7 @@
     "look": {
       "size": "Größe",
       "colors": "Farbe und Deckkraft",
-      "text": "Text",
-      "layout": "Layout"
+      "text": "Text"
     },
     "place": {
       "end": "Seite",
@@ -581,11 +588,132 @@
       "night": "Dunkler Hintergrund",
       "day": "Heller Hintergrund",
       "white": "Weißer Hintergrund",
-      "taskbar": "Taskleiste · {display}"
+      "taskbar": "Taskleiste · {display}",
+      "click": "Klicken zum Ändern, ziehen zum Verschieben",
+      "gap": "Zwischen Gruppen: {width} px"
     },
     "title": {
       "desktop": "Desktopanzeige bearbeiten",
       "taskbar": "Taskleistenanzeige bearbeiten"
+    },
+    "sheet": {
+      "home": "Häufige Einstellungen",
+      "shape": "Form",
+      "text": "Text und Farbe",
+      "order": "Reihenfolge und Gruppen",
+      "window": "Fenster",
+      "place": "Position"
+    },
+    "more": {
+      "title": "Weitere Einstellungen",
+      "usual": "Standard"
+    },
+    "set": {
+      "title": "Vorlagen",
+      "daily": "Alltag",
+      "gaming": "Gaming",
+      "temperatures": "Temperaturen",
+      "network": "Netzwerk",
+      "everything": "Alles"
+    },
+    "said": {
+      "removed": "„{name}“ entfernt",
+      "set": "„{name}“ wird angezeigt",
+      "parted": "Getrennt",
+      "joined": "Mit der vorigen Gruppe vereint",
+      "grouped": "Neu gruppiert"
+    },
+    "card": {
+      "earlier": "Weiter nach vorn",
+      "later": "Weiter nach hinten",
+      "name": "Name",
+      "group": "In Gruppe: {name}",
+      "more": "Mehr",
+      "less": "Weniger",
+      "alone": "In eigene Gruppe",
+      "split": "Aufteilen",
+      "join": "Mit voriger Gruppe vereinen"
+    },
+    "undo": "Rückgängig",
+    "redo": "Wiederholen",
+    "hints": {
+      "title": "Tipps",
+      "step": "{at} / {count}",
+      "skip": "Überspringen",
+      "next": "Weiter",
+      "done": "Verstanden",
+      "reading": {
+        "title": "Wert anklicken und ändern",
+        "text": "Daneben öffnet sich eine Karte zum Umbenennen, Verschieben oder Entfernen."
+      },
+      "gap": {
+        "title": "Lücke ziehen, um Abstände zu ändern",
+        "text": "Zwischen zwei Gruppen gedrückt halten und ziehen: Alle Abstände ändern sich gemeinsam."
+      },
+      "more": {
+        "title": "Hier ist alles Weitere",
+        "text": "Unter jedem Eintrag steht die aktuelle Einstellung. Zum Ändern anklicken."
+      },
+      "group": {
+        "title": "Ziehen zum Umordnen und Gruppieren",
+        "text": "Am Griff oder an einer freien Stelle ziehen Sie die ganze Gruppe. Einen einzelnen Wert ziehen Sie in eine andere oder eine eigene Gruppe."
+      }
+    },
+    "drag": {
+      "move": "Hierher verschieben",
+      "alone": "Eigene Gruppe",
+      "into": "In „{name}“ einfügen",
+      "off": "Loslassen zum Entfernen",
+      "where": "Neben einen Wert oder zwischen Gruppen ziehen"
+    },
+    "group": {
+      "count": "Werte: {count}",
+      "add": "Wert hinzufügen",
+      "note": "Werte in einem Kasten stehen zusammen. Zum Umordnen ziehen.",
+      "unshown": "Nicht angezeigt: zum Hinzufügen klicken oder nach oben ziehen",
+      "new": "Für eine eigene Gruppe hierher ziehen",
+      "summary": "Gruppen: {groups}, Werte: {count}",
+      "by": {
+        "device": "Nach Gerät",
+        "use": "Nach Art"
+      }
     }
+  },
+  "spacing": {
+    "title": "Abstände",
+    "overall": "Insgesamt",
+    "desc": "Eine Auswahl setzt auch einzeln angepasste Abstände zurück.",
+    "compact": "Kompakt",
+    "standard": "Standard",
+    "loose": "Weit",
+    "each": "Einzelne Abstände",
+    "adjusted": "Angepasst: {count}",
+    "edge": "Rand",
+    "ends": "Beide Enden",
+    "groups": "Zwischen Gruppen",
+    "inside": "In Karten",
+    "within": "Zwischen Messwerten",
+    "name": "Name zu Wert",
+    "unit": "Wert zu Einheit",
+    "rows": "Zeilenabstand",
+    "align": {
+      "title": "Ausrichtung",
+      "auto": "Auto",
+      "left": "Links",
+      "center": "Mitte",
+      "right": "Rechts"
+    },
+    "separator": {
+      "title": "Trennzeichen",
+      "none": "Keins",
+      "line": "Linie",
+      "dot": "Punkt"
+    }
+  },
+  "group": {
+    "rates": "Datenraten",
+    "load": "Auslastung",
+    "two": "{one} und {two}",
+    "other": "Sonstiges"
   }
 }

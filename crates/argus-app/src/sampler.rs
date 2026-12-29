@@ -560,7 +560,10 @@ impl Sampler {
                             true
                         }
                         Ok(Control::SetProcessUserNames(enabled)) => {
-                            collector.set_process_user_names(enabled);
+                            collector.set_process_user_names_with(
+                                enabled,
+                                argus_service::process_user_names,
+                            );
                             continue;
                         }
                         Ok(Control::SetExtraCounters { rows, fill }) => {

@@ -168,6 +168,8 @@ pub(in crate::frontend) enum FrontendAction {
     /// Writes the taskbar monitor's readings this way, or shows what a
     /// format of one's own is made of.
     TaskbarFormat(Option<crate::settings::ValueFormat>),
+    /// Turns the monitors' editor to this one.
+    EditMonitor(monitors::Monitor),
     Dialog(String, Value),
     Popup(Vec<MenuItem>),
     /// Persisted preference key and new value.
@@ -176,6 +178,8 @@ pub(in crate::frontend) enum FrontendAction {
     FitProcessColumn(String),
     /// Resets process columns to defaults.
     ProcessColumnsReset,
+    /// Changes the unit of one primary resource column.
+    ResourcePercentage(columns::ProcessColumn, bool),
     /// Orders the process list by a column, in the direction given.
     ProcessSort {
         column: columns::ProcessColumn,
@@ -219,6 +223,8 @@ pub(in crate::frontend) enum FrontendAction {
     Pin(Option<String>),
     /// Navigates to Settings and selects a section.
     SettingsSection(String),
+    /// Navigates to a card of a Settings section (both by key), pointing it out.
+    LocateSetting(&'static str, &'static str),
     /// Hides or unhides a performance device in the rail.
     SetDeviceHidden(Value),
     /// Shows or leaves out a performance device's name in the rail.
@@ -626,6 +632,7 @@ impl Desktop {
                 sections,
                 user_folds,
                 rows: Arc::new(vec![]),
+                app_counts: Default::default(),
                 rows_epoch: 0,
                 rows_deferred: false,
                 width_rows: None,
@@ -675,7 +682,6 @@ impl Desktop {
                 core_grid_size: Rc::new(Cell::new((size(px(0.), px(0.)), px(0.)))),
                 core_columns: Cell::new(0),
                 core_caption: Cell::new(model::CoreCaption::Full),
-                readings_order: Default::default(),
                 history: Default::default(),
                 history_parked: pages::history::HistoryState::watch(),
                 history_glide_queued: false,
@@ -714,6 +720,7 @@ impl Desktop {
                 filters,
                 pointer_in_table: false,
                 held_order: false,
+                startup_order: Default::default(),
                 reveal: None,
                 horizontal: 0.,
                 header_bounds: Rc::new(RefCell::new(HashMap::new())),
@@ -779,6 +786,7 @@ impl Desktop {
                     cx.notify();
                 }
                 InputEvent::Focus => {
+                    this.leave_startup_keyboard(cx);
                     this.process.search_suggest.reset();
                     let value = this.process.search.read(cx).value().to_string();
                     let cursor = this.process.search.read(cx).cursor();
@@ -997,6 +1005,7 @@ pub(crate) fn run(
         .with_assets(assets::Assets)
         .run(move |cx| {
             gpui_kit::init(cx);
+            tables::bind_keys(cx);
             // GPUI Base takes the layout direction from the system's preferred
             // language: on an Arabic or Hebrew system the components laid out
             // with logical sides (table rows, menus) would mirror while the rest

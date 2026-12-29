@@ -88,6 +88,8 @@ pub struct ProcessRow {
     pub gpu_engine: Option<Arc<str>>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub gpu_engines: Vec<crate::gpu_process::GpuEngineUsage>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub npu: Option<Arc<crate::gpu_process::NpuUsage>>,
     /// Resident GPU memory, bytes; absent while the provider cannot report it.
     pub gpu_dedicated: Option<u64>,
     pub gpu_shared: Option<u64>,
@@ -127,8 +129,8 @@ pub struct ProcessRow {
     /// Detaches from a different-named parent in the apps view without
     /// promoting the process into "Apps": set once the instance has owned a
     /// taskbar window (sticky after minimizing to tray) or while it owns a
-    /// visible, uncloaked, non-zero-area top-level window (such as a tray
-    /// app's auxiliary window).
+    /// qualifying visible top-level window or a hidden main window belonging
+    /// to a separate application.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub window_detached: bool,
     /// PID of the terminal host owning this process's visible
@@ -260,6 +262,7 @@ impl Clone for ProcessRow {
             gpu: self.gpu,
             gpu_engine: self.gpu_engine.clone(),
             gpu_engines: self.gpu_engines.clone(),
+            npu: self.npu.clone(),
             gpu_dedicated: self.gpu_dedicated,
             gpu_shared: self.gpu_shared,
             net_sent: self.net_sent,
@@ -339,6 +342,7 @@ impl Clone for ProcessRow {
             gpu,
             gpu_engine,
             gpu_engines,
+            npu,
             gpu_dedicated,
             gpu_shared,
             net_sent,
@@ -408,6 +412,7 @@ impl Clone for ProcessRow {
         self.gpu = *gpu;
         clone_arc_opt(&mut self.gpu_engine, gpu_engine);
         self.gpu_engines.clone_from(gpu_engines);
+        self.npu.clone_from(npu);
         self.gpu_dedicated = *gpu_dedicated;
         self.gpu_shared = *gpu_shared;
         self.net_sent = *net_sent;
@@ -494,6 +499,7 @@ struct ProcessRowWire {
     gpu: f32,
     gpu_engine: Option<Arc<str>>,
     gpu_engines: Vec<crate::gpu_process::GpuEngineUsage>,
+    npu: Option<Arc<crate::gpu_process::NpuUsage>>,
     #[serde(deserialize_with = "crate::serde_intern::flex_opt_u64")]
     gpu_dedicated: Option<u64>,
     #[serde(deserialize_with = "crate::serde_intern::flex_opt_u64")]
@@ -655,6 +661,7 @@ impl<'de> Deserialize<'de> for ProcessRow {
             gpu: w.gpu,
             gpu_engine: w.gpu_engine,
             gpu_engines: w.gpu_engines,
+            npu: w.npu,
             gpu_dedicated: w.gpu_dedicated,
             gpu_shared: w.gpu_shared,
             net_sent: w.net_sent,
@@ -945,6 +952,10 @@ mod tests {
                 util: 6.5,
             }],
             gpu_dedicated: Some(7),
+            npu: Some(Arc::new(crate::gpu_process::NpuUsage {
+                util: 14.,
+                ..Default::default()
+            })),
             gpu_shared: Some(8),
             net_sent: 9,
             net_received: 10,

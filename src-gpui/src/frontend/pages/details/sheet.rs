@@ -545,6 +545,28 @@ impl Desktop {
         if self
             .snapshot
             .as_ref()
+            .is_some_and(|s| !s.hardware.npus.is_empty())
+        {
+            use argus_view_logic::gpu_usage::{GpuUsage, aggregate};
+            let mut readings = members
+                .iter()
+                .filter_map(|m| GpuUsage::of_npu(m, None))
+                .peekable();
+            let usage = readings.peek().is_some().then(|| aggregate(readings));
+            facts.push(
+                Fact::plain(
+                    label("common.resource.npu"),
+                    usage
+                        .as_ref()
+                        .map(|n| format!("{}%", theme::cpu(n.gpu)))
+                        .unwrap_or_else(missing),
+                )
+                .quiet(usage.and_then(|n| n.engine)),
+            );
+        }
+        if self
+            .snapshot
+            .as_ref()
             .is_some_and(|s| !s.hardware.gpus.is_empty())
         {
             let busiest = members

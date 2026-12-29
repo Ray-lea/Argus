@@ -218,7 +218,7 @@
     "devClientMismatch": "Geliştirme hizmeti bu derlemeyi doğrulayamadı. Her derlemede güncelleme isteniyorsa start.bat dosyasını yeniden çalıştırıp yeni pencerede hizmeti bir kez güncelleyin.",
     "install": {
       "title": "Ayrıcalıklı hizmet etkinleştirilsin mi?",
-      "body": "Hizmet Windows ile başlar ve Argus’un yeniden onay almadan şunları yapmasını sağlar:\n· herhangi bir kullanıcının işlemlerini (kritik sistem işlemleri hariç) sonlandırma, askıya alma veya sürdürme ve önceliklerini, CPU çekirdeklerini ve verimlilik modlarını değiştirme;\n· güvenlik yazılımlarına ve Windows Update'e ait olanlar dahil herhangi bir Windows hizmetini başlatma, durdurma ve silme ve başlangıç türünü değiştirme;\n· herhangi bir IPv4 TCP bağlantısını kapatma ve her işlemin dosya kilitlerini, ağ trafiğini, disk okuma ve yazmalarını görme;\n· disk SMART ve çekirdek sensörü verilerini salt okunur olarak sorgulama.\n\nHizmeti yalnızca bu hesaptaki doğrulanmış Argus kopyaları kullanabilir. Yalnızca kişisel hesabınıza yükleyin. Kurulum yönetici onayı gerektirir. Hizmeti Ayarlar’dan kaldırabilirsiniz.",
+      "body": "Hizmet Windows ile başlar ve Argus’un yeniden onay almadan şunları yapmasını sağlar:\n· herhangi bir kullanıcının işlemlerini (kritik sistem işlemleri hariç) sonlandırma, askıya alma veya sürdürme ve önceliklerini, CPU çekirdeklerini ve verimlilik modlarını değiştirme;\n· güvenlik yazılımlarına ve Windows Update'e ait olanlar dahil herhangi bir Windows hizmetini başlatma, durdurma ve silme ve başlangıç türünü değiştirme;\n· herhangi bir IPv4 TCP bağlantısını kapatma ve her işlemin kullanıcı adını, dosya kilitlerini, ağ trafiğini, disk okuma ve yazmalarını görme;\n· disk SMART ve çekirdek sensörü verilerini salt okunur olarak sorgulama.\n\nHizmeti yalnızca bu hesaptaki doğrulanmış Argus kopyaları kullanabilir. Yalnızca kişisel hesabınıza yükleyin. Kurulum yönetici onayı gerektirir. Hizmeti Ayarlar’dan kaldırabilirsiniz.",
       "portableWarning": "Windows kaldırma girdisi olmayan taşınabilir sürümü kullanıyorsunuz. Kurulum, Program Files\\Argus Privileged altında otomatik başlayan bir hizmet kaydeder; bu dosyayı silmeden önce hizmeti kaldırın veya Ayarlar'da “Sistem bileşenlerini temizle” seçeneğini kullanın. Günlük kullanım için yükleyici önerilir.",
       "action": "Yükle ve etkinleştir"
     },
@@ -385,6 +385,8 @@
         "nicsDesc": "Alma ve gönderme hızları",
         "gpus": "Her GPU",
         "gpusDesc": "Kullanım, ayrılmış GPU belleği, güç",
+        "npus": "NPU",
+        "npusDesc": "Cihaz ve işlem başına NPU kullanımı",
         "batteryDetail": "Pil ayrıntıları",
         "batteryDetailDesc": "Voltaj ve sıcaklık",
         "processDisk": "İşlemler: disk",
@@ -579,8 +581,10 @@
     "route": {
       "label": "İndirme kaynağı",
       "desc": "GitHub proxy'leri üçüncü taraflarca işletilir ve bu bilgisayarın IP adresini ve indirdiği dosyaları görebilir. Yükleyiciler imza ve sürüm denetimlerinden geçmek zorundadır.",
+      "mirrorOnly": "Güncellemeler yalnızca resmî Argus yansısından alınır. Yansıya ulaşılamıyorsa daha sonra yeniden deneyin veya kaynağı değiştirin.",
       "auto": "Otomatik (GitHub, resmi yansı, ardından proxy'ler)",
       "direct": "Yalnızca GitHub",
+      "official": "Yalnızca resmî yansı",
       "proxy": "Yalnızca GitHub proxy'si"
     },
     "proxy": {
@@ -915,7 +919,24 @@
     "clear": "Örnekleri temizle",
     "kept": "Rapordaki ham örnek sayısı: {groups}. Örnek başına kare sayısı: {frames}.",
     "retryFailed": "Örnekleme başarısız oldu. Önceki ham veriler raporda tutuldu.",
-    "recopy": "Rapor değişti. Kontrol edip yeniden kopyalayın."
+    "recopy": "Rapor değişti. Kontrol edip yeniden kopyalayın.",
+    "feedback": "Hatalı ölçüm bildir",
+    "metric": "Ölçüm",
+    "life": "Kalan ömür",
+    "notProvided": "Cihaz sağlamıyor",
+    "primary": "Ana sorun",
+    "copyOpen": "Kopyala ve formu aç",
+    "paste": "Raporu kontrol edip GitHub’daki “Hardware support report” alanına yapıştırın. Görüntüleri yalnızca ölçümleri gösterecek şekilde kırpıp seri numaralarını gizleyin.",
+    "diskCompare": "Kalan ömrü ve toplam okuma ve yazma miktarlarını aynı anda karşılaştırın. Birimleri belirtin.",
+    "ec": "Fanları yerleşik denetleyici yönetir. Bilgisayar modelini, üreticinin aracını ve fan hızlarını belirtin.",
+    "x99": "Modül X99 zamanlama yazmaçlarına erişemiyor. Tekrar örnekleme yeni veri sağlamaz.",
+    "firmwareMismatch": "Bu fan denetleyicisi donanım yazılımı henüz desteklenmiyor.",
+    "noInputs": "Etkin fan girişi bulunamadı.",
+    "readFailed": "Okuma başarısız. Daha sonra tekrar deneyin.",
+    "sizeUnknown": "Tablo boyutu bilinmiyor. Raporu ham tablo olmadan gönderin. Tekrar örnekleme gerekmez.",
+    "quality": "Grup {groups} · örnek {frames} · güç karşılaştırmasına uygun {usable}",
+    "pasteReading": "Raporu GitHub’daki “Incorrect value” alanına yapıştırıp karşılaştırma değerini ve tanılama günlüklerini ekleyin. Görüntüleri kırpıp seri numaralarını gizleyin.",
+    "busBusy": "Donanım veri yolu meşgul. Diğer izleme araçlarını duraklatın ve 10 saniye sonra tekrar örnek alın."
   },
   "plugins": {
     "title": "Dil eklentileri",

@@ -1,20 +1,55 @@
 # Rules
 
-Rules automatically set process priority or Efficiency mode when a program starts. This page describes how to create rules in the **Rules** section on the Settings page, what each rule contains, how matching works, and how execution results are reported.
+Process rules automatically apply CPU priority, Efficiency mode, CPU cores, I/O priority, and memory priority when a program starts. Manage them in the separate **Process rules** window.
 
-Enter a program name at the top of the section (for example, `chrome.exe`) and click **Add** to create a rule. You can also right-click a process in the process list and choose **Advanced → Add rule** to create one prefilled with that process's priority and Efficiency mode.
+## Open the rules window
 
-Each rule includes:
+Use any of these entry points to open the window or bring an existing window to the front.
 
-- **Program name**: Case-insensitive; applies to all processes with the same executable name. While the program is running, its icon appears beside the rule.
-- **Priority**: Keep priority, or one of Realtime, High, Above normal, Normal, Below normal, or Low.
-- **Efficiency mode**: Keep efficiency mode, On, or Off.
-- **Enable switch**: Controls whether the rule is applied. Disabling a rule keeps its configuration saved.
+- Click **Manage rules** under **Settings → Rules**.
+- Choose **Process rules** from **More actions** at the right end of the page bar.
+- Right-click a process and choose **Advanced → Add rule**.
 
-Saved rules apply immediately to matching running processes, and apply again whenever the program starts later. Rules run on a background thread and keep working while Argus is hidden in the tray; during slow requests, Argus retains the latest process list.
+The left side lists rules and summaries. The right side edits the selected rule. With the list focused, press ↑ or ↓ to move and Delete to remove a rule. A filter appears above the list when there are more than eight rules. Changes save immediately without confirmation.
 
-Rules match by executable filename. When multiple applications share the same host executable or different install paths contain an executable with the same name, Argus notes the broader scope of the rule.
+Hiding the main window in the tray closes the rules window.
 
-Beneath each rule, Argus reports how many processes succeeded, were denied access, or failed to apply; counts reset when rules are saved or when the permission source changes. Existing processes are rechecked after the privileged service is installed, stopped, or restarted.
+## Create a rule
 
-If a reply is lost after a request is sent, Argus does not repeat the operation automatically; check the service status and save the rules again to retry.
+Click **Add rule** or press Ctrl+N. Running programs appear on the right, with programs that have windows first. Click a program to create its rule. Type to filter. For a program that is not running, enter its name (for example, `chrome.exe`) or paste its path and press Enter. Press Esc to return to the list.
+
+A new rule starts empty and has no effect until an action is chosen. Each program has one rule. Selecting a program with an existing rule opens that rule.
+
+When adding a rule from the process context menu, Argus copies nondefault CPU priority, Efficiency mode, CPU cores, I/O priority, and memory priority from the current process.
+
+## Rule settings
+
+Every setting defaults to **No change**, preserving the program's own value.
+
+- **CPU priority** offers Low, Below normal, Normal, Above normal, High, and Realtime. Realtime can make the system unresponsive. Windows reduces it to High under standard permissions.
+- **Efficiency mode** can be on or off. Turning it on lowers CPU priority unless the rule specifies a priority.
+- **CPU cores** accepts all cores, a group such as performance cores, efficiency cores, or a CCD, or individual choices on the **Custom** core map. For a subset, choose **CPU Sets** or **CPU affinity**. See [Choosing CPU cores](../processes.md#choosing-cpu-cores).
+- **I/O priority** offers Very low, Low, and Normal.
+- **Memory priority** offers Very low, Low, Medium, Below normal, and Normal.
+
+A group selection stores the type of group so it maps to the corresponding cores after a processor change. If the group is missing or individual cores were chosen on another processor, the window explains why the core setting was skipped. Other settings still apply.
+
+The switch beside the rule name controls whether it runs. Turning it off preserves its settings.
+
+## Matching and application
+
+Rules match the executable filename regardless of case and apply to all processes sharing that name. For shared hosts such as `node.exe` or `msedgewebview2.exe`, the window highlights the scope.
+
+Saving a rule immediately applies it to matching running processes. Argus applies it again whenever the program starts, including when Argus runs in the tray. A background thread handles the work and keeps the latest process list during slow requests.
+
+Turning off or deleting a rule or selecting **No change** leaves applied settings in place until the program restarts. To restore all cores for a running program, set **CPU cores** to **All**.
+
+After deletion, click **Undo** below the list within eight seconds to restore the rule.
+
+## Results
+
+Counts below the program name show successful applications, other restrictions, access denials, and failures. They reset on saving or changing permission source. A warning mark appears for access denials or failures.
+
+- A job object or another restriction may keep a process from using only the selected cores.
+- Access denials can occur for processes belonging to other users or the system. Enable the [privileged service](permissions.md) to apply the rule. Installing, stopping, or restarting the service triggers a recheck of existing processes.
+- A lost response counts as a failure. Argus does not repeat the operation automatically. Check service status and save the rule again to retry.

@@ -34,7 +34,7 @@
   },
   "update": {
     "title": "Mantener actualizado",
-    "body": "Argus obtiene las nuevas versiones de GitHub Releases. Los instaladores deben superar la verificación de firma y requieren confirmación antes de instalarse.",
+    "body": "Argus busca actualizaciones en el origen elegido. Verifica las firmas del instalador y solicita confirmación antes de instalar.",
     "checkHint": "Un minuto después de iniciar y, luego, una vez al día.",
     "notifyHint": "Notificación de Windows con Argus en segundo plano.",
     "betaHint": "Beta también recibe prelanzamientos: nuevas funciones antes, pero posiblemente menos estables.",
@@ -48,7 +48,7 @@
     "features": {
       "end": "Finalizar, suspender o reanudar procesos de otros usuarios, excepto procesos críticos del sistema",
       "tune": "Ajustar la prioridad y el modo de eficiencia (también mediante reglas), y la prioridad de I/O y de memoria",
-      "inspect": "Consultar archivos en uso, tráfico de red y lecturas y escrituras de disco de cada proceso, y los datos SMART de los discos",
+      "inspect": "Consultar el usuario, los archivos en uso y la actividad de red y disco de cada proceso, y los datos SMART de los discos",
       "control": "Controlar y eliminar servicios de Windows y cerrar conexiones de red",
       "sensors": "Acceder a los sensores del kernel; el controlador se activa por separado"
     },

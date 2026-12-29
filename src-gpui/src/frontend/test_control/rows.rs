@@ -96,6 +96,7 @@ impl Desktop {
                         "nested": row.nested,
                         "cpu": row.metric(columns::ProcessColumn::Cpu),
                         "gpu": row.metric(columns::ProcessColumn::Gpu),
+                        "npu": row.metric(columns::ProcessColumn::Npu),
                     })
                 })
                 .collect();

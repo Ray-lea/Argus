@@ -18,7 +18,7 @@
     },
     "card": {
       "title": "悬停卡片",
-      "desc": "指针停留在托盘图标上时显示 CPU、内存、GPU 与网络的实时读数；关闭后显示系统提示。"
+      "desc": "指针停留在托盘图标上时显示 CPU、内存、GPU、NPU 与网络的实时读数；关闭后显示系统提示。"
     },
     "menu": {
       "title": "右键单击托盘图标",
@@ -69,7 +69,8 @@
       "disk": "磁盘",
       "network": "网络",
       "board": "主板",
-      "other": "其他"
+      "other": "其他",
+      "npu": "NPU"
     },
     "all": {
       "disk": "磁盘智能显示",
@@ -215,6 +216,12 @@
       "numbered": "风扇{index}",
       "short": "风扇",
       "option": "风扇"
+    },
+    "npu": {
+      "short": "NPU",
+      "option": "利用率",
+      "tag": "利用率",
+      "name": "NPU"
     }
   },
   "desktop": {
@@ -242,7 +249,7 @@
       "classic": "经典"
     },
     "grouping": {
-      "title": "分组",
+      "title": "组的外观",
       "cards": "卡片",
       "stripes": "色条",
       "rules": "分隔线"
@@ -289,7 +296,7 @@
     },
     "graph": {
       "title": "图形",
-      "desc": "磁贴中随数值显示的图形。更改后作用于所有设备，单个设备可在“内容”中另行选择。",
+      "desc": "磁贴中随数值显示的图形。更改后作用于所有组；单击预览中的磁贴，可为单个组另行选择。",
       "curve": "曲线",
       "bar": "条",
       "none": "无"
@@ -300,6 +307,12 @@
     "card": {
       "title": "悬停时显示读数卡片",
       "desc": "指针停留在一组读数上时，在旁边显示该设备的概况与占用最高的应用。开启“鼠标穿透”后不显示。"
+    },
+    "arrange": {
+      "title": "排列方式",
+      "lead": "主次",
+      "side": "并列",
+      "lines": "逐行"
     }
   },
   "taskbar": {
@@ -337,7 +350,6 @@
       "two": "两行",
       "one": "一行"
     },
-    "compactLayout": "紧凑布局",
     "color": {
       "title": "数值颜色",
       "desc": "正常状态的数值颜色，超限时按阈值变色。",
@@ -442,6 +454,7 @@
       "allDiskRates": "应用速率按全部磁盘合计。",
       "allNetworkRates": "应用速率按全部网卡合计。",
       "networkUnavailable": "暂无逐进程网络流量数据。",
+      "npuUnavailable": "暂无逐进程 NPU 利用率数据。",
       "more": "更多操作",
       "performance": "在性能页打开",
       "history": "查看历史"
@@ -528,12 +541,6 @@
     "showsMore": "{style} · {names}等 {count} 项",
     "at": "{monitor} › {tab}",
     "openAt": "在编辑窗口中打开",
-    "tab": {
-      "content": "内容",
-      "look": "外观",
-      "window": "窗口",
-      "place": "位置"
-    },
     "show": "显示",
     "nothing": "未显示读数",
     "remove": "移除",
@@ -543,6 +550,7 @@
     "device": {
       "readings": "读数",
       "names": "名称",
+      "hidden": "不显示",
       "graph": "图形",
       "device": "设备",
       "single": "标准",
@@ -551,8 +559,7 @@
     "look": {
       "size": "尺寸",
       "colors": "颜色与不透明度",
-      "text": "文字",
-      "layout": "布局"
+      "text": "文字"
     },
     "place": {
       "end": "停靠位置",
@@ -566,11 +573,132 @@
       "night": "深色背景",
       "day": "浅色背景",
       "white": "白色背景",
-      "taskbar": "任务栏 · {display}"
+      "taskbar": "任务栏 · {display}",
+      "click": "单击可修改，拖动可移动",
+      "gap": "组间距：{width} px"
     },
     "title": {
       "desktop": "编辑桌面监控",
       "taskbar": "编辑任务栏监控"
+    },
+    "sheet": {
+      "home": "常用设置",
+      "shape": "外形",
+      "text": "文字与颜色",
+      "order": "顺序与分组",
+      "window": "窗口",
+      "place": "位置"
+    },
+    "more": {
+      "title": "更多设置",
+      "usual": "默认"
+    },
+    "set": {
+      "title": "常用组合",
+      "daily": "日常",
+      "gaming": "游戏",
+      "temperatures": "温度",
+      "network": "网速",
+      "everything": "全部"
+    },
+    "said": {
+      "removed": "已移除“{name}”",
+      "set": "已换成“{name}”组合",
+      "parted": "已拆开",
+      "joined": "已并入前一组",
+      "grouped": "已重新分组"
+    },
+    "card": {
+      "earlier": "前移",
+      "later": "后移",
+      "name": "名称",
+      "group": "所在的组：{name}",
+      "more": "更多",
+      "less": "收起",
+      "alone": "单独成组",
+      "split": "拆开",
+      "join": "并入前一组"
+    },
+    "undo": "撤销",
+    "redo": "重做",
+    "hints": {
+      "title": "操作提示",
+      "step": "{at} / {count}",
+      "skip": "跳过",
+      "next": "下一步",
+      "done": "知道了",
+      "reading": {
+        "title": "单击读数即可修改",
+        "text": "旁边会打开一张卡片，可修改名称、调整顺序或移除。"
+      },
+      "gap": {
+        "title": "拖动间隙调整间距",
+        "text": "在两组之间按住并拖动，所有组的间距会一起改变。"
+      },
+      "more": {
+        "title": "其他设置在这里",
+        "text": "每个入口下方写着当前的设置，单击即可修改。"
+      },
+      "group": {
+        "title": "拖动可重新排列与分组",
+        "text": "在组的把手或空白处按住可拖动整组；拖动一项读数，可放入其他组或单独成组。"
+      }
+    },
+    "drag": {
+      "move": "移到这里",
+      "alone": "单独成组",
+      "into": "放入“{name}”",
+      "off": "松开后移除",
+      "where": "拖到读数旁或两组之间"
+    },
+    "group": {
+      "count": "{count} 项读数",
+      "add": "添加读数",
+      "note": "同一框内的读数靠在一起显示，拖动可调整。",
+      "unshown": "未显示的读数，单击添加或拖到上方",
+      "new": "拖到这里单独成组",
+      "summary": "{groups} 组，{count} 项",
+      "by": {
+        "device": "按设备",
+        "use": "按用途"
+      }
     }
+  },
+  "spacing": {
+    "title": "间距",
+    "overall": "整体",
+    "desc": "选择一档会同时恢复单独调整过的间距。",
+    "compact": "紧凑",
+    "standard": "标准",
+    "loose": "宽松",
+    "each": "各处间距",
+    "adjusted": "已调整 {count} 项",
+    "edge": "边缘留白",
+    "ends": "两端留白",
+    "groups": "组之间",
+    "inside": "卡片内边距",
+    "within": "读数之间",
+    "name": "名称与数值",
+    "unit": "数值与单位",
+    "rows": "行距",
+    "align": {
+      "title": "对齐",
+      "auto": "自动",
+      "left": "左",
+      "center": "居中",
+      "right": "右"
+    },
+    "separator": {
+      "title": "组间分隔",
+      "none": "无",
+      "line": "细线",
+      "dot": "圆点"
+    }
+  },
+  "group": {
+    "rates": "速率",
+    "load": "负载",
+    "two": "{one}、{two}",
+    "other": "其他"
   }
 }

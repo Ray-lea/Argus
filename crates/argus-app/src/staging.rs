@@ -8,6 +8,23 @@ use std::{
 
 static NEXT: AtomicU64 = AtomicU64::new(0);
 
+/// Stages a write in Argus's own data directory and reclaims abandoned files.
+pub(crate) fn create(path: &Path) -> io::Result<(PathBuf, fs::File)> {
+    let name = path
+        .file_name()
+        .ok_or_else(|| io::Error::other("file name missing"))?
+        .to_string_lossy();
+    let created = create_beside(path, &name)?;
+    sweep(path, &name);
+    Ok(created)
+}
+
+/// Export folders belong to the user. Never scan them for old files. A short
+/// prefix also leaves room for a destination name at the filesystem limit.
+pub(crate) fn create_export(path: &Path) -> io::Result<(PathBuf, fs::File)> {
+    create_beside(path, ".argus-export")
+}
+
 /// Creates a new, empty file beside `path` that no other writer has open: its
 /// name carries the process id and a counter, and it is created only if it
 /// does not exist yet.
@@ -15,29 +32,23 @@ static NEXT: AtomicU64 = AtomicU64::new(0);
 /// Two writers sharing one temporary name, in one process or in two, would
 /// each truncate it and write from the start; the shorter content would then
 /// keep the end of the longer one after it and replace `path` that way.
-pub(crate) fn create(path: &Path) -> io::Result<(PathBuf, fs::File)> {
-    let name = path
-        .file_name()
-        .ok_or_else(|| io::Error::other("file name missing"))?
-        .to_string_lossy()
-        .into_owned();
+fn create_beside(path: &Path, name: &str) -> io::Result<(PathBuf, fs::File)> {
     let mut taken = None;
-    // A name can only be taken by a file a process with the same id left.
     for _ in 0..8 {
         let staging = path.with_file_name(format!(
             "{name}.{}-{}.tmp",
             std::process::id(),
             NEXT.fetch_add(1, Ordering::Relaxed)
         ));
+        if staging == path {
+            continue;
+        }
         match fs::OpenOptions::new()
             .write(true)
             .create_new(true)
             .open(&staging)
         {
-            Ok(file) => {
-                sweep(path, &name);
-                return Ok((staging, file));
-            }
+            Ok(file) => return Ok((staging, file)),
             Err(error) if error.kind() == io::ErrorKind::AlreadyExists => taken = Some(error),
             Err(error) => return Err(error),
         }

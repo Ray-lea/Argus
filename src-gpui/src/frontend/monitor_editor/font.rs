@@ -207,31 +207,15 @@ impl Desktop {
             ),
         };
         let notes = self.font_notes(FontTarget::Taskbar, used.as_deref(), window, cx);
-        let back = label("components.editor.back");
-        let head = div()
-            .flex()
-            .flex_none()
-            .items_center()
-            .gap(px(8.))
-            .child(
-                self.btn_small("editor-fonts-back", "", Some("ChevronLeft"), Tone::Ghost)
-                    .relative()
-                    .accessibility_label(back.clone())
-                    .tooltip(move |window, cx| widgets::tooltip(back.clone(), window, cx))
-                    .children(self.editor_anchor("editor-fonts-back"))
-                    .on_click(cx.listener(|this, _, _, cx| {
-                        this.editor.fonts.close();
-                        this.notify_editor(cx);
-                    })),
-            )
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .font_weight(theme::LABEL_WEIGHT)
-                    .child(label("components.taskbar.font.title")),
-            );
+        let head = self.page_head(
+            "editor-fonts-back",
+            label("components.taskbar.font.title"),
+            |this, cx| {
+                this.editor.fonts.close();
+                this.notify_editor(cx);
+            },
+            cx,
+        );
         let field = self.text_field(
             &search,
             widgets::input(&search).cleanable(true),

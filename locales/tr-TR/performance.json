@@ -337,6 +337,7 @@
     "title": "Disk {index}",
     "titleVolumes": "Disk {index} ({volumes})",
     "removableMedia": "Çıkarılabilir",
+    "ramDisk": "RAM diski",
     "activeTime": "Etkin süre",
     "transferRate": "Disk aktarım hızı",
     "read": "Okuma",

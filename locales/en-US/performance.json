@@ -337,6 +337,7 @@
     "title": "Disk {index}",
     "titleVolumes": "Disk {index} ({volumes})",
     "removableMedia": "Removable",
+    "ramDisk": "RAM disk",
     "activeTime": "Active time",
     "transferRate": "Disk transfer rate",
     "read": "Read",

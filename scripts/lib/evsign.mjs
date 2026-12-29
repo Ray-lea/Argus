@@ -5,8 +5,8 @@ import { createHash } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { peOffset, verifyPeArchitecture } from "./windows-target.mjs";
 
-export const DEFAULT_CLI_URL = "https://down.evsign.cn/software/evsign_v3.0.0.exe";
-const CLI_SHA256 = "5eb05d25b29474debc93d3b288e9a81431fd3692c08b2ae9e800dc6c476df445";
+export const DEFAULT_CLI_URL = "https://down.evsign.cn/software/evsign_cli_v3.0.2.exe";
+const CLI_SHA256 = "0a004a07dbd3fa6233b3f2cc5b7e4557bbad02352ab060f7223540cc13434c11";
 export const ALLOWED_CLI_HOSTS = new Set(["mc.evsign.cn", "down.evsign.cn"]);
 const ALLOWED_TIMESTAMPS = new Set(["auto", "cloud", "digicert"]);
 const ALLOWED_NETWORKS = new Set(["direct", "cdn"]);

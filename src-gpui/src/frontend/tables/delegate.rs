@@ -60,8 +60,6 @@ pub(in crate::frontend) struct NativeTable {
     /// Whether Argus draws this frame's rows (`body`), settled by the frame
     /// before the table renders; the component's table then has none.
     pub(super) own_rows: bool,
-    /// The row the table selected last, which the keys go on from (`body`).
-    pub(super) selected_row: Option<usize>,
     /// The rows picked together with the selected one (`picks`), drawn
     /// selected as it is; the desktop keeps them in step with its picks.
     pub(super) picked: Rc<HashSet<usize>>,
@@ -112,7 +110,6 @@ impl NativeTable {
             laid_rows: 0,
             body: None,
             own_rows: false,
-            selected_row: None,
             picked: Rc::default(),
             near: None,
             near_due: false,
@@ -601,6 +598,21 @@ impl TableDelegate for NativeTable {
                     .tooltip(move |window, cx| widgets::tooltip(tip.clone(), window, cx))
             });
             let room = theme::font(15.) * FIGURES_ROOM;
+            let entries = total.entries.as_ref().and_then(|entries| {
+                let width = self.columns.get(index)?.width;
+                let reserved = CELL_PADDING * 2.
+                    + if app.process.searching() { 17. } else { 0. }
+                    + if alerts > 0 { 56. } else { 0. };
+                let needed = self
+                    .auto_widths
+                    .app_header_width(&total, window.text_system(), cx);
+                (f32::from(width) >= needed + reserved).then(|| {
+                    div()
+                        .text_size(theme::font(12.))
+                        .text_color(p.muted)
+                        .child(format!("· {entries}"))
+                })
+            });
             cell = cell.child(
                 div()
                     .flex()
@@ -629,6 +641,7 @@ impl TableDelegate for NativeTable {
                         )
                     })
                     .child(raised_brackets(total.text, theme::font(15.)))
+                    .children(entries)
                     .children(leak_mark),
             );
         }
@@ -703,14 +716,33 @@ impl TableDelegate for NativeTable {
             .when(self.page == Page::Processes && !resizing, |button| {
                 // The memory header's figure is whole-system usage, its rows
                 // private working sets: the hint names both.
-                let title = theme::label(&if key == "mem" {
+                let title = theme::label(&if field.scale.is_some()
+                    && let Some(col) = columns::ProcessColumn::from_key(field.key)
+                {
+                    format!("processes.column.{}.alternateTitle", col.resource().key())
+                } else if key == "mem" {
                     "processes.memoryScope.header".to_owned()
                 } else {
                     format!("processes.column.{key}.title")
                 });
+                let app_total = self
+                    .totals
+                    .get(field.key)
+                    .filter(|t| t.entries.is_some())
+                    .map(|t| (self.owner.clone(), t.full_text()));
                 // Wrapped like the cells' tips: some descriptions run to a few sentences.
                 button.tooltip(move |window, cx| {
-                    widgets::wrapping_tooltip(title.clone().into(), px(420.), window, cx)
+                    let text = match &app_total {
+                        Some((owner, total)) => {
+                            let counts = owner.upgrade().map_or_else(
+                                || total.clone(),
+                                |app| app.read(cx).with_hidden_processes(total.clone()),
+                            );
+                            format!("{counts}\n{title}")
+                        }
+                        None => title.clone(),
+                    };
+                    widgets::wrapping_tooltip(text.into(), px(420.), window, cx)
                 })
             })
             .child(cell.child(label))
@@ -852,8 +884,14 @@ impl TableDelegate for NativeTable {
                     size(lane.size.width - inset, lane.size.height),
                 )
             });
+        // A switch's keyed state also lives under the row's element namespace.
+        let row_id = if self.page == Page::Startup {
+            (ElementId::from("startup-row"), row.key.clone()).into()
+        } else {
+            ElementId::from(("native-row", index))
+        };
         let tr = div()
-            .id(("native-row", index))
+            .id(row_id)
             .relative()
             .border_b_0()
             .rounded(px(4.))
@@ -872,6 +910,17 @@ impl TableDelegate for NativeTable {
                 .tips
                 .target(tr, tips::id((&self.page, &row.key, "row")), hint),
             None => tr,
+        };
+        let tr = if self.page == Page::Startup
+            && let Some(owner) = self.owner.upgrade()
+        {
+            owner
+                .read(cx)
+                .table_chrome
+                .startup_order
+                .draw(tr, index, window, cx)
+        } else {
+            tr
         };
         tr.when_some(refold, |d, refold| d.on_click(refold))
             .when(self.page == Page::Processes && selected && !picked, |d| {

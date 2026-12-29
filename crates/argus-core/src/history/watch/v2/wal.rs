@@ -102,7 +102,15 @@ pub(in crate::history::watch) fn encode_wal_slot(entry: &Entry) -> [u8; WAL_SLOT
     let cpu = if has(3) && p.cpu > 0.0 { p.cpu } else { 0.0 };
     let gpu = if has(4) && p.gpu > 0.0 { p.gpu } else { 0.0 };
     out[102..106].copy_from_slice(&cpu.to_le_bytes());
-    out[106..110].copy_from_slice(&gpu.to_le_bytes());
+    // Presence bit 14 opts into two canonical 1/400 percent readings in
+    // the legacy GPU word. Slots without NPU data retain the exact v2 bytes.
+    if has(14) {
+        let pct = |v: f32| (f64::from(v) * 400.).round_ties_even() as u16;
+        out[106..108].copy_from_slice(&pct(gpu).to_le_bytes());
+        out[108..110].copy_from_slice(&pct(p.npu).to_le_bytes());
+    } else {
+        out[106..110].copy_from_slice(&gpu.to_le_bytes());
+    }
 
     let threads = if has(12) { p.threads } else { 0 };
     let handles = if has(13) { p.handles } else { 0 };
@@ -172,7 +180,16 @@ pub(in crate::history::watch) fn decode_wal_slot(raw: &[u8; WAL_SLOT_BYTES]) -> 
     let cpu_bits = u32::from_le_bytes(raw[102..106].try_into().ok()?);
     let gpu_bits = u32::from_le_bytes(raw[106..110].try_into().ok()?);
     let cpu = f32::from_bits(cpu_bits);
-    let gpu = f32::from_bits(gpu_bits);
+    let (gpu, npu) = if has(14) {
+        let gpu = gpu_bits as u16;
+        let npu = (gpu_bits >> 16) as u16;
+        if gpu > 40000 || npu > 40000 {
+            return None;
+        }
+        (f32::from(gpu) / 400., f32::from(npu) / 400.)
+    } else {
+        (f32::from_bits(gpu_bits), 0.)
+    };
     let check_pct = |bit: u16, v: f32, bits: u32| -> bool {
         if !has(bit) {
             bits == 0
@@ -180,7 +197,7 @@ pub(in crate::history::watch) fn decode_wal_slot(raw: &[u8; WAL_SLOT_BYTES]) -> 
             v.is_finite() && v >= 0.0 && (v > 0.0 || bits == 0)
         }
     };
-    if !check_pct(3, cpu, cpu_bits) || !check_pct(4, gpu, gpu_bits) {
+    if !check_pct(3, cpu, cpu_bits) || !check_pct(4, gpu, gpu.to_bits()) {
         return None;
     }
 
@@ -208,6 +225,7 @@ pub(in crate::history::watch) fn decode_wal_slot(raw: &[u8; WAL_SLOT_BYTES]) -> 
             net_sent,
             cpu,
             gpu,
+            npu,
             threads,
             handles,
             present,
