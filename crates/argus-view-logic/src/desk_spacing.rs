@@ -141,7 +141,7 @@ impl Spaces {
                 DeskGrouping::Cards => self.inside,
                 // The stripe and the gap after it.
                 DeskGrouping::Stripes => 6.,
-                DeskGrouping::Rules => 4.,
+                DeskGrouping::Rules | DeskGrouping::Plain => 4.,
             }
     }
 }

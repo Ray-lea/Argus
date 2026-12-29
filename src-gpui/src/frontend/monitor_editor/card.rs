@@ -5,10 +5,14 @@
 use super::arrange::{Shelf, Subject};
 use super::*;
 use crate::frontend::mirror::PlacedAt as _;
-use crate::frontend::monitors::metric_color;
 use crate::frontend::widgets::{ButtonExt, Handler};
+use crate::settings::DeskStyle;
 
 const WIDTH: f32 = 330.;
+/// How wide it is with choices as pictures in it, three beside each other or
+/// two, and what of that is around them.
+const PICTURED: [f32; 2] = [552., 376.];
+const AROUND: f32 = 30.;
 /// How far it stays from what was clicked, and from the window's edges.
 const APART: f32 = 10.;
 const MARGIN: f32 = 10.;
@@ -21,6 +25,9 @@ pub(super) struct Card {
     at: Bounds<Pixels>,
     /// What is done less often shows as well.
     more: bool,
+    scroll: ScrollHandle,
+    /// That was just asked for: it comes into view.
+    reveal: bool,
 }
 
 /// What a card is of.
@@ -41,9 +48,27 @@ impl Card {
         }
     }
 
+    /// The reading it is of, if of one.
+    pub fn reading(&self) -> Option<&Reading> {
+        match &self.what {
+            About::Held(Subject::Reading(reading)) => Some(reading),
+            _ => None,
+        }
+    }
+
     pub fn is_of(&self, what: &Subject) -> bool {
         matches!(&self.what, About::Held(of) if of == what)
     }
+}
+
+/// What a card holds: its title and, under what scrolls where the window is
+/// too low for all of it, what it ends with.
+struct Parts {
+    head: AnyElement,
+    body: Vec<AnyElement>,
+    /// Where in the body what is done less often starts.
+    less_often: usize,
+    foot: Option<AnyElement>,
 }
 
 /// Where a card as wide as `width` goes for what is at `at` (left, top,
@@ -67,6 +92,27 @@ fn placed(at: [f32; 4], view: (f32, f32), width: f32, beside: bool, mirrored: bo
     };
     let x = ways.into_iter().find(|x| fits(*x)).unwrap_or(ways[0]);
     (x.clamp(MARGIN, most), (top - MARGIN).max(MARGIN))
+}
+
+/// How wide a card with pictures in it is for what is at `at` in a window
+/// `view` wide: as wide as fits, `beside` what it is of where it stands there.
+fn pictured(at: [f32; 4], view: f32, beside: bool) -> f32 {
+    let [left, _, right, _] = at;
+    let room = if beside {
+        (view - right).max(left) - APART - MARGIN
+    } else {
+        view - 2. * MARGIN
+    };
+    let fits = PICTURED.into_iter().find(|width| *width <= room);
+    fits.unwrap_or(PICTURED[1])
+}
+
+/// The sides a card keeps clear of: those of the `whole` monitor where a
+/// window `view` wide has the room for a card beside it, or those of what was
+/// clicked, `at`.
+fn clear_of(at: [f32; 2], whole: [f32; 2], view: f32) -> [f32; 2] {
+    let room = (view - whole[1]).max(whole[0]) - APART - MARGIN;
+    if room >= PICTURED[1] { whole } else { at }
 }
 
 /// `panel` over the window at `left`, its top at `top` or, where it is too
@@ -106,12 +152,14 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let at = self.nav.anchors.borrow().get(anchor.as_str()).copied();
+        let at = self.card_beside(&anchor, window);
         self.editor.card = Some(Card {
             what,
             anchor,
-            at: at.unwrap_or_default(),
+            at,
             more: false,
+            scroll: ScrollHandle::new(),
+            reveal: false,
         });
         self.editor.said = None;
         self.editor.lifting = None;
@@ -123,11 +171,31 @@ impl Desktop {
         self.notify_editor(cx);
     }
 
+    /// What the card opened by `anchor` stands beside: that alone, or all of
+    /// the monitor on the stage where the window has the room, for what the
+    /// card changes to stay in sight.
+    fn card_beside(&self, anchor: &str, window: &Window) -> Bounds<Pixels> {
+        let anchors = self.nav.anchors.borrow();
+        let at = anchors.get(anchor).copied().unwrap_or_default();
+        let whole = anchors.get("editor-monitor").copied();
+        let whole = whole.filter(|_| anchor.starts_with("stage-"));
+        whole.map_or(at, |whole| {
+            let [left, right] = clear_of(
+                [at.left(), at.right()].map(f32::from),
+                [whole.left(), whole.right()].map(f32::from),
+                f32::from(window.viewport_size().width),
+            )
+            .map(px);
+            Bounds::from_corners(point(left, at.top()), point(right, at.bottom()))
+        })
+    }
+
     /// Turns the card to `what`, where it is.
     fn turn_card(&mut self, what: Subject, cx: &mut Context<Self>) {
         if let Some(card) = &mut self.editor.card {
             card.what = About::Held(what);
             card.more = false;
+            card.scroll = ScrollHandle::new();
         }
         self.notify_editor(cx);
     }
@@ -153,8 +221,25 @@ impl Desktop {
             return None;
         };
         let (about, at, more) = (card.what.clone(), card.at, card.more);
+        let at = [at.left(), at.top(), at.right(), at.bottom()].map(f32::from);
+        let desktop = &self.held.settings.desktop_monitor;
+        let beside = monitor == Monitor::Desktop && desktop.layout == DeskLayout::Panel;
+        // What the taskbar and the tiles draw of a reading is to choose; the
+        // other styles leave but its colour.
+        let pictures = match (&about, monitor) {
+            (About::Unshown, _) => false,
+            (_, Monitor::Taskbar) => true,
+            (_, Monitor::Desktop) => desktop.style == DeskStyle::Tiles,
+        };
+        let width = if pictures {
+            pictured(at, f32::from(window.viewport_size().width), beside)
+        } else {
+            WIDTH
+        };
         let parts = match about {
-            About::Held(what) => self.held_parts(monitor, &what, more, window, cx),
+            About::Held(what) => {
+                self.held_parts(monitor, &what, (more, width - AROUND), window, cx)
+            }
             About::Unshown => {
                 self.sync_names(&[], window, cx);
                 self.unshown_parts(monitor, cx)
@@ -166,17 +251,21 @@ impl Desktop {
             self.sync_names(&[], window, cx);
             return None;
         };
+        let scroll = self.editor.card.as_mut().map(|card| {
+            if std::mem::take(&mut card.reveal) {
+                card.scroll.scroll_to_top_of_item(parts.less_often);
+            }
+            card.scroll.clone()
+        });
+        let scroll = scroll.unwrap_or_default();
         let p = self.nav.palette;
         let view = window.viewport_size();
         let panel = div()
             .id("editor-card")
             .flex_shrink_0()
             .max_h(view.height - px(2. * MARGIN))
-            .overflow_y_scroll()
-            .p(px(14.))
             .flex()
             .flex_col()
-            .gap(px(14.))
             .border_1()
             .border_color(p.stroke_strong)
             .rounded(px(8.))
@@ -185,16 +274,40 @@ impl Desktop {
             .occlude()
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_mouse_down_out(cx.listener(|this, _, _, cx| {
+                // The colour picker stands over it.
+                if this.overlay.color_picker.is_some() {
+                    return;
+                }
                 this.editor.card = None;
                 this.notify_editor(cx);
             }))
-            .children(parts);
-        let beside = monitor == Monitor::Desktop
-            && self.held.settings.desktop_monitor.layout == DeskLayout::Panel;
+            .child(div().flex_none().p(px(14.)).child(parts.head))
+            .child(
+                div()
+                    .relative()
+                    .min_h_0()
+                    .flex()
+                    .flex_col()
+                    .child(
+                        div()
+                            .id("editor-card-body")
+                            .min_h_0()
+                            .overflow_y_scroll()
+                            .track_scroll(&scroll)
+                            .px(px(14.))
+                            .pb(px(14.))
+                            .flex()
+                            .flex_col()
+                            .gap(px(14.))
+                            .children(parts.body),
+                    )
+                    .child(scrollbar::scrollbar("editor-card-scroll", &scroll, p.dark)),
+            )
+            .children(parts.foot);
         let place = placed(
-            [at.left(), at.top(), at.right(), at.bottom()].map(f32::from),
+            at,
             (f32::from(view.width), f32::from(view.height)),
-            WIDTH,
+            width,
             beside,
             gpui_kit::gpui::is_right_to_left_interface(),
         );
@@ -202,7 +315,7 @@ impl Desktop {
             deferred(
                 anchored()
                     .position(point(px(0.), px(0.)))
-                    .child(over_window(panel, place, WIDTH, window)),
+                    .child(over_window(panel, place, width, window)),
             )
             .with_priority(gpui_kit::base::POPUP_PRIORITY - 2)
             .into_any_element(),
@@ -210,7 +323,7 @@ impl Desktop {
     }
 
     /// What the card of the readings not shown holds: a chip each.
-    fn unshown_parts(&self, monitor: Monitor, cx: &mut Context<Self>) -> Option<Vec<AnyElement>> {
+    fn unshown_parts(&self, monitor: Monitor, cx: &mut Context<Self>) -> Option<Parts> {
         let head = self.card_head(
             label("components.editor.group.add"),
             String::new(),
@@ -218,19 +331,24 @@ impl Desktop {
             cx,
         );
         let chips = self.unshown_chips(monitor, "card-add", cx);
-        Some(vec![head, chips])
+        Some(Parts {
+            head,
+            body: vec![chips],
+            less_often: 0,
+            foot: None,
+        })
     }
 
-    /// What the card of `what` holds; none once the monitor does not show
-    /// it.
+    /// What the card of `what` holds in `room`, with what is done less often
+    /// where `more` shows; none once the monitor does not show it.
     fn held_parts(
         &mut self,
         monitor: Monitor,
         what: &Subject,
-        more: bool,
+        (more, room): (bool, f32),
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> Option<Vec<AnyElement>> {
+    ) -> Option<Parts> {
         let shelves = self.shelves(monitor);
         let of = match what {
             Subject::Reading(reading) => shelves
@@ -265,22 +383,29 @@ impl Desktop {
                 .children(swap)
                 .into_any_element()
         });
-        let mut parts = Vec::new();
-        parts.extend(named);
+        let mut body = Vec::new();
+        body.extend(named);
+        let dress = match what {
+            Subject::Reading(reading) => {
+                self.reading_dress(monitor, (of, shelf), reading, room, window, cx)
+            }
+            Subject::Group(_) => self.group_dress(monitor, of, shelf, room, window, cx),
+        };
+        body.extend(dress.first);
         let (title, said, color) = match what {
             Subject::Reading(reading) => {
-                parts.push(self.card_home(monitor, shelf, cx));
+                body.push(self.card_home(monitor, shelf, cx));
                 let mut values = Vec::new();
                 for item in &shelf.items {
                     if item.saved == *reading {
                         values.push(item.value.clone());
                     }
                 }
-                let color = metric_color(reading.metric, p);
+                let color = self.reading_color(monitor, reading);
                 (self.full_name(reading), values.join("  "), color)
             }
             Subject::Group(_) => {
-                parts.extend(self.group_parts(monitor, of, shelf, cx));
+                body.push(self.group_readings(shelf, cx));
                 let count = shelf.readings().len();
                 (
                     self.titled(monitor, shelf),
@@ -291,8 +416,8 @@ impl Desktop {
         };
         let head = self.card_head(title, said, color, cx);
         let acts = self.card_acts(what, of, shelf, cx);
-        let opens = !acts.is_empty();
-        let acts = (opens && more).then(|| {
+        let opens = !acts.is_empty() || !dress.more.is_empty();
+        let acts = (!acts.is_empty() && more).then(|| {
             div()
                 .flex()
                 .flex_wrap()
@@ -301,10 +426,17 @@ impl Desktop {
                 .into_any_element()
         });
         let foot = self.card_foot(what, opens.then_some(more), cx);
-        parts.insert(0, head);
-        parts.extend(acts);
-        parts.push(foot);
-        Some(parts)
+        let less_often = body.len();
+        body.extend(acts);
+        if more {
+            body.extend(dress.more);
+        }
+        Some(Parts {
+            head,
+            body,
+            less_often,
+            foot: Some(foot),
+        })
     }
 
     /// A card's `title` beside its `color`, what is `said` of it, and what
@@ -400,15 +532,8 @@ impl Desktop {
             .into_any_element()
     }
 
-    /// What can be set of the group at `index`: its readings, which lead to
-    /// their own cards, and how its tile looks.
-    fn group_parts(
-        &self,
-        monitor: Monitor,
-        index: usize,
-        shelf: &Shelf,
-        cx: &mut Context<Self>,
-    ) -> Vec<AnyElement> {
+    /// The readings of a group, which lead to their own cards.
+    fn group_readings(&self, shelf: &Shelf, cx: &mut Context<Self>) -> AnyElement {
         let p = self.nav.palette;
         let mut chips = Vec::new();
         let mut last = None;
@@ -435,15 +560,10 @@ impl Desktop {
             );
         }
         let chips = div().flex().flex_wrap().gap(px(6.)).children(chips);
-        let mut parts = Vec::new();
-        if monitor == Monitor::Desktop {
-            parts.extend(self.block_parts(index, cx));
-        }
-        parts.push(self.card_part(
+        self.card_part(
             "components.editor.device.readings",
             chips.into_any_element(),
-        ));
-        parts
+        )
     }
 
     /// What is done less often with `what`, of the group at `index`.
@@ -532,9 +652,9 @@ impl Desktop {
         });
         let removed = what.clone();
         div()
-            .mx(px(-14.))
+            .flex_none()
             .px(px(14.))
-            .pt(px(12.))
+            .py(px(12.))
             .border_t_1()
             .border_color(p.stroke)
             .flex()
@@ -568,6 +688,7 @@ impl Desktop {
                 .on_click(cx.listener(move |this, _, _, cx| {
                     if let Some(card) = &mut this.editor.card {
                         card.more = !more;
+                        card.reveal = card.more;
                     }
                     this.notify_editor(cx);
                 }))
@@ -578,7 +699,7 @@ impl Desktop {
 
 #[cfg(test)]
 mod tests {
-    use super::{APART, MARGIN, placed};
+    use super::{APART, MARGIN, PICTURED, clear_of, pictured, placed};
 
     const VIEW: (f32, f32) = (1000., 700.);
 
@@ -588,6 +709,24 @@ mod tests {
         assert_eq!(under(400., 500.), (300., 140. + APART));
         assert_eq!(under(0., 40.).0, MARGIN);
         assert_eq!(under(950., 1000.).0, 1000. - 300. - MARGIN);
+    }
+
+    #[test]
+    fn a_card_leaves_the_monitor_in_sight_where_there_is_room() {
+        assert_eq!(clear_of([80., 120.], [60., 390.], 1000.), [60., 390.]);
+        assert_eq!(clear_of([80., 120.], [60., 700.], 1000.), [80., 120.]);
+        assert_eq!(clear_of([700., 740.], [600., 950.], 1000.), [600., 950.]);
+    }
+
+    #[test]
+    fn a_card_with_pictures_is_as_wide_as_leaves_what_it_is_of_in_sight() {
+        let [three, two] = PICTURED;
+        assert_eq!(pictured([400., 100., 500., 140.], 1000., false), three);
+        assert_eq!(pictured([20., 100., 380., 140.], 1000., true), three);
+        assert_eq!(pictured([20., 100., 480., 140.], 1000., true), two);
+        assert_eq!(pictured([400., 100., 500., 140.], 500., false), two);
+        // On the other side of it where that has more room.
+        assert_eq!(pictured([700., 0., 900., 50.], 1000., true), three);
     }
 
     #[test]

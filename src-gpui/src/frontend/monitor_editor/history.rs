@@ -63,7 +63,10 @@ impl Look {
                 &settings.desktop_monitor,
                 then,
             )),
-            Self::Taskbar(then) => MonitorPatch::Taskbar(TaskbarMonitorPatch::restoring(then)),
+            Self::Taskbar(then) => MonitorPatch::Taskbar(TaskbarMonitorPatch::restoring(
+                &settings.taskbar_monitor,
+                then,
+            )),
         }
     }
 }

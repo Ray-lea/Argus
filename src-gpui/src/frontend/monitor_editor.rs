@@ -31,13 +31,19 @@ mod board;
 mod card;
 mod color_picker;
 mod content;
+mod dress;
 mod font;
+mod glide;
 mod history;
 mod home;
+mod lift;
 mod look;
+mod looks;
 mod names;
 mod offset;
 mod parts;
+mod restage;
+mod shots;
 mod spacing;
 mod stage;
 mod tour;
@@ -63,6 +69,8 @@ const SETTINGS: f32 = 570.;
 const AROUND: f32 = 20.;
 /// Under the stage they stand in two columns from this width on.
 const TWO_COLUMNS: f32 = 780.;
+/// How much wider the first is than the second, but on the first page.
+const FIRST_PART: f32 = 1.35;
 
 /// A page of a monitor's settings.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -165,7 +173,7 @@ pub(in crate::frontend) struct Editor {
     spreading: Option<stage::Spreading>,
     /// A reading or a group pressed, and dragged once the pointer has moved
     /// (`arrange`).
-    lifting: Option<arrange::Lifting>,
+    lifting: Option<lift::Lifting>,
     /// One was let go just now: the click that ends with it is no click.
     dropped: bool,
     /// The size the strip took when it was last laid out.
@@ -174,12 +182,19 @@ pub(in crate::frontend) struct Editor {
     /// laid out, from the monitor's top left corner.
     spots: Rc<RefCell<stage::Spots>>,
     values: Rc<RefCell<stage::Spots>>,
-    /// The taskbar's monitor as drawn on the stage, and in each style.
+    /// The taskbar's monitor as drawn on the stage, and the choices as they
+    /// would have either monitor look.
     bar: monitors::BarImage,
-    styles: Option<monitors::StylePreviews>,
+    shots: shots::Shots,
+    /// What moves on the stage and on the page of groups as the monitor is
+    /// arranged anew.
+    glides: Rc<glide::Glides>,
+    board_glides: Rc<glide::Glides>,
+    /// The gap whose row the pointer is on: marked on the stage.
+    pointed: Option<crate::settings::Gap>,
     /// The items of a number format of one's own are shown.
     format_open: bool,
-    /// The families the taskbar's text can be set in are listed.
+    /// The families the monitor's text can be set in are listed.
     fonts: font::Chooser,
     /// What glides as the window draws: the main window steps its own.
     motions: shift::LiveMotions,
@@ -283,10 +298,13 @@ impl Desktop {
         let editor = &mut self.editor;
         let another = editor.subject != monitor;
         if another {
+            editor.glides.clear();
+            editor.board_glides.clear();
             editor.subject = monitor;
             editor.said = None;
             editor.tour = None;
             editor.lifting = None;
+            editor.format_open = false;
             editor.spots.borrow_mut().clear();
             editor.values.borrow_mut().clear();
             editor.stage_scroll.set_offset(Point::default());
@@ -416,8 +434,13 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         self.editor.motions.tick(Instant::now(), cx);
-        self.scroll_lift(window);
+        self.scroll_lift(window, cx);
         self.note_monitors();
+        // What is dragged is drawn from the monitor as it is; the stage and
+        // the page of groups show the monitor as it would be.
+        let lift = self.lift_layer(window, cx);
+        let board = self.editor.sheet == Sheet::Order;
+        let mut kept = self.preview_lift();
         let p = self.nav.palette;
         let monitor = self.editor.subject;
         let width = f32::from(window.viewport_size().width);
@@ -427,6 +450,11 @@ impl Desktop {
             Monitor::Desktop => self.desk_stage(window, cx),
             Monitor::Taskbar => self.bar_stage(window, cx),
         };
+        if !board {
+            self.end_preview(kept.take());
+            // They learn nothing until the page shows.
+            self.editor.board_glides.clear();
+        }
         // Wider, the window gives the stage more room, never the settings.
         let settings_width = if beside {
             SETTINGS.min(width * 0.58)
@@ -456,8 +484,13 @@ impl Desktop {
         let title = self.editor_title(window, cx);
         let card = self.card_layer(window, cx);
         let hint = self.hint_layer(window, cx);
-        let lift = self.lift_layer(window);
-        if self.editor.motions.active() {
+        self.end_preview(kept);
+        self.editor.shots.tidy(window);
+        let now = Instant::now();
+        let glides = [&self.editor.glides, &self.editor.board_glides];
+        // Armed, they may glide once this is laid out.
+        let gliding = glides.map(|glides| glides.active(now) || glides.armed());
+        if self.editor.motions.active() || gliding.contains(&true) {
             window.request_animation_frame();
         }
         div()
@@ -603,17 +636,28 @@ impl Desktop {
         if self.editor.fonts.open {
             return self.font_chooser(window, cx);
         }
+        // As the columns below share the room.
+        let shares = (room - AROUND) / (FIRST_PART + 1.);
+        let (first_room, second_room) = if two {
+            (shares * FIRST_PART, shares)
+        } else {
+            (room, room)
+        };
         let mut under = None;
         let (first, second) = match (sheet, monitor) {
             (Sheet::Home, _) => {
                 under = Some(self.more_sheets(room, cx));
                 let column = if two { (room - AROUND) / 2. } else { room };
-                self.home_cards(column, window, cx)
+                self.home_cards((two, column), window, cx)
             }
-            (Sheet::Shape, Monitor::Desktop) => (self.desk_shape_cards(window, cx), Vec::new()),
-            (Sheet::Shape, Monitor::Taskbar) => (self.bar_shape_cards(cx), Vec::new()),
-            (Sheet::Spacing, _) => self.spacing_cards(two, window, cx),
-            (Sheet::Text, Monitor::Desktop) => (self.desk_color_cards(window, cx), Vec::new()),
+            (Sheet::Shape, Monitor::Desktop) => {
+                (self.desk_shape_cards(first_room, window, cx), Vec::new())
+            }
+            (Sheet::Shape, Monitor::Taskbar) => {
+                (self.bar_shape_cards(first_room, window, cx), Vec::new())
+            }
+            (Sheet::Spacing, _) => self.spacing_cards(two.then_some(second_room), room, window, cx),
+            (Sheet::Text, Monitor::Desktop) => self.desk_text_cards(window, cx),
             (Sheet::Text, Monitor::Taskbar) => self.bar_text_cards(window, cx),
             (Sheet::Order, _) => (self.group_cards(monitor, room, cx), Vec::new()),
             (Sheet::Place, Monitor::Desktop) => (self.desk_window_cards(window, cx), Vec::new()),
@@ -639,7 +683,7 @@ impl Desktop {
         let cards = if two && sheet != Sheet::Order {
             // The second stands empty where there is but one: rows as wide as
             // the window leave a title far from its control.
-            let first_part = if sheet == Sheet::Home { 1. } else { 1.35 };
+            let first_part = if sheet == Sheet::Home { 1. } else { FIRST_PART };
             div()
                 .flex()
                 .items_start()
@@ -700,7 +744,7 @@ impl Desktop {
         if key != "escape" || modifiers.modified() {
             return;
         }
-        if self.cancel_lift() {
+        if self.cancel_lift(cx) {
             // What is dragged goes back first.
         } else if self.overlay.color_picker.is_some() {
             self.close_color_picker(false, window, cx);
@@ -792,6 +836,7 @@ impl Desktop {
             "said": editor.said,
             "hint": editor.tour.map(tour::Hint::key),
             "steps": editor.history.ways(monitor),
+            "looks": self.looks_test_state(monitor),
             "fonts": editor.fonts.open,
             "settingsScrolls": editor.open.is_some() && !editor.fonts.open
                 && editor.scroll.max_offset().y >= px(0.5),

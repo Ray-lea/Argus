@@ -66,42 +66,25 @@ impl Desktop {
         let text = self.bar_text_rows(&monitor, cx);
         let text = self.editor_card(Some(label("components.editor.look.text")), text);
         let mut first = vec![text];
-        first.extend(self.format_cards(cx));
+        first.push(self.format_card(Monitor::Taskbar, cx));
         let mut colors = self.bar_color_rows(&monitor, cx);
         colors.push(self.slide_row(Slide::BarOpacity, window, cx));
         let colors = self.editor_card(Some(label("components.editor.look.colors")), colors);
         (first, vec![colors])
     }
 
-    /// How the taskbar monitor's readings stand: in how many lines, to which
-    /// side, and with what between two devices.
-    pub(super) fn bar_shape_cards(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+    /// How the taskbar monitor's readings stand: in how many lines, with what
+    /// drawn of them and behind them, to which side, and with what between two
+    /// groups.
+    pub(super) fn bar_shape_cards(
+        &mut self,
+        room: f32,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
         let monitor = self.held.settings.taskbar_monitor.clone();
-        let mut rows = self.bar_layout_rows(&monitor, cx);
-        rows.extend(self.arrangement_rows(&monitor, cx));
+        let rows = self.bar_dress_rows(&monitor, room, window, cx);
         vec![self.editor_card(None, rows)]
-    }
-
-    fn bar_layout_rows(&self, monitor: &TaskbarMonitor, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let mut rows = Vec::new();
-        if monitor.style == TaskbarStyle::Labels {
-            let lines = self.bar_segments(
-                "setting-taskbarRows",
-                [("rows.two", 2u8), ("rows.one", 1u8)]
-                    .into_iter()
-                    .map(|(text, rows)| {
-                        let patch = TaskbarMonitorPatch {
-                            rows: Some(rows),
-                            ..Default::default()
-                        };
-                        (text, patch, monitor.rows.clamp(1, 2) == rows)
-                    })
-                    .collect(),
-                cx,
-            );
-            rows.push(self.editor_row(label("components.taskbar.rows.title"), None, vec![lines]));
-        }
-        rows
     }
 
     fn bar_text_rows(&self, monitor: &TaskbarMonitor, cx: &mut Context<Self>) -> Vec<AnyElement> {
@@ -142,7 +125,7 @@ impl Desktop {
             cx,
         );
         vec![
-            self.bar_font_row(cx),
+            self.font_row(cx),
             self.editor_row(label("components.taskbar.size.title"), None, vec![size]),
             self.editor_row(
                 label("components.taskbar.fontWeight.title"),

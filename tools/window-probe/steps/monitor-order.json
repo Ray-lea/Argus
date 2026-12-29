@@ -9,7 +9,7 @@
     {"control":{"in":"editor","reveal":"editor-more"},"wait":400},
     {"control":{"in":"editor","clickAnchor":"editor-more-order","pointerOutside":true},"wait":500},
     {"captureWindow":{"name":"order-before-dark","class":"Zed::Window","title":"编辑桌面监控"}},
-    {"note":"a group held by its name: a line shows where it goes, and the monitor stays as it is until it is let go"},
+    {"note":"a group held by its name: the stage and the page show the monitor as it would be, which changes only once it is let go"},
     {"control":{"in":"editor","pointer":{"at":"board-head-gpu","event":"down"}},"wait":100},
     {"control":{"in":"editor","pointer":{"event":"move","dx":12,"dy":-12}},"wait":100},
     {"control":{"in":"editor","pointer":{"event":"move","dx":60,"dy":-80}},"wait":300},

@@ -252,7 +252,8 @@
       "title": "Aspect des groupes",
       "cards": "Cartes",
       "stripes": "Bandes de couleur",
-      "rules": "Séparateurs"
+      "rules": "Séparateurs",
+      "plain": "Aucun"
     },
     "topmost": {
       "title": "Toujours au premier plan"
@@ -298,7 +299,9 @@
       "title": "Graphique",
       "desc": "Ce que les vignettes affichent avec leurs valeurs. Le changement s’applique à tous les groupes ; cliquez sur une vignette de l’aperçu pour lui en choisir un autre.",
       "curve": "Courbe",
+      "side": "Courbe à côté",
       "bar": "Barre",
+      "ring": "Anneau",
       "none": "Aucun"
     },
     "devices": {
@@ -312,7 +315,11 @@
       "title": "Disposition",
       "lead": "Une en avant",
       "side": "Côte à côte",
-      "lines": "Une par ligne"
+      "lines": "Une par ligne",
+      "auto": "Auto"
+    },
+    "corner": {
+      "title": "Arrondi des angles"
     }
   },
   "taskbar": {
@@ -378,7 +385,7 @@
       "title": "Format des valeurs",
       "standard": {
         "title": "Standard",
-        "desc": "Comme sur le moniteur de bureau"
+        "desc": "Décimales selon l’unité"
       },
       "compact": {
         "title": "Compact",
@@ -400,10 +407,11 @@
       },
       "decimals": {
         "title": "Décimales",
-        "desc": "Décimales des pourcentages, températures et débits ; Automatique reprend le moniteur de bureau.",
+        "desc": "Décimales des pourcentages, températures et débits ; Auto dépend de l’unité.",
         "auto": "Automatique",
         "none": "0",
-        "one": "1"
+        "one": "1",
+        "even": "Régulier"
       },
       "percent": {
         "title": "Signe pour cent",
@@ -422,7 +430,12 @@
         "megabytes": "Au moins {unit}",
         "whole": "Nombres entiers",
         "tenths": "1 décimale",
+        "even": "trois chiffres",
         "bare": "Sans signe %"
+      },
+      "even": {
+        "title": "Régulier",
+        "desc": "Débits à trois chiffres, de largeur presque constante"
       }
     },
     "cut": {
@@ -511,6 +524,12 @@
     "card": {
       "title": "Fiche de mesure au survol",
       "desc": "Lorsque le pointeur reste sur une mesure, affiche un aperçu du périphérique et les applications les plus actives ; sur « +N », énumère les mesures non affichées."
+    },
+    "plate": {
+      "title": "Arrière-plan",
+      "none": "Aucun",
+      "card": "Carte",
+      "capsule": "Pastille"
     }
   },
   "planned": {
@@ -571,7 +590,6 @@
       "readings": "Mesures",
       "names": "Noms",
       "hidden": "Non affiché",
-      "graph": "Graphique",
       "device": "Appareil",
       "single": "Standard",
       "double": "Double"
@@ -626,7 +644,11 @@
       "set": "Ensemble affiché : « {name} »",
       "parted": "Séparé",
       "joined": "Réuni au groupe précédent",
-      "grouped": "Regroupé"
+      "grouped": "Regroupé",
+      "plain": "Style rétabli",
+      "kept": "Enregistré sous « {name} »",
+      "look": "« {name} » utilisé",
+      "dropped": "« {name} » supprimé"
     },
     "card": {
       "earlier": "Avancer",
@@ -637,7 +659,12 @@
       "less": "Moins",
       "alone": "Mettre dans un groupe séparé",
       "split": "Séparer",
-      "join": "Réunir au groupe précédent"
+      "join": "Réunir au groupe précédent",
+      "color": "Couleur",
+      "own": "Réglage propre",
+      "asRest": "Reprendre le réglage de tout le moniteur",
+      "unit": "Afficher l’unité",
+      "raised": "Afficher dans l’angle supérieur"
     },
     "undo": "Annuler",
     "redo": "Rétablir",
@@ -682,6 +709,25 @@
         "device": "Par appareil",
         "use": "Par usage"
       }
+    },
+    "tone": {
+      "usual": "Couleur de l’appareil",
+      "cyan": "Cyan",
+      "violet": "Violet",
+      "pink": "Rose",
+      "amber": "Ambre",
+      "green": "Vert",
+      "blue": "Bleu",
+      "any": "Autre couleur"
+    },
+    "own": {
+      "title": "Mes styles",
+      "name": "Mon style {number}",
+      "made": "Modifié par rapport au style",
+      "plain": "Rétablir",
+      "keep": "Enregistrer comme mon style",
+      "full": "{most} au maximum",
+      "drop": "Supprimer « {name} »"
     }
   },
   "spacing": {

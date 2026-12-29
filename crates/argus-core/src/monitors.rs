@@ -4,10 +4,46 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
+/// Settings stored by name: a name this version does not know reads as the
+/// default.
+macro_rules! named {
+    ($(#[$meta:meta])* $name:ident { $($(#[$variant_meta:meta])* $variant:ident = $text:literal),+ $(,)? }) => {
+        $(#[$meta])*
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+        #[serde(from = "String", into = "String")]
+        pub enum $name {
+            $($(#[$variant_meta])* $variant),+
+        }
+
+        impl From<String> for $name {
+            fn from(name: String) -> Self {
+                match name.as_str() {
+                    $($text => $name::$variant,)+
+                    _ => $name::default(),
+                }
+            }
+        }
+
+        impl From<$name> for String {
+            fn from(value: $name) -> Self {
+                match value {
+                    $($name::$variant => $text,)+
+                }
+                .into()
+            }
+        }
+    };
+}
+
 mod groups;
+mod look;
 mod spacing;
 pub use groups::{
     MonitorGroup, free_id, in_order, numbered, regrouped, shown_readings, tidy, whole_readings,
+};
+pub use look::{
+    BarGraph, BarPlate, DEFAULT_CORNER, DesktopLook, MAX_CORNER, MAX_LOOK_NAME, MAX_LOOKS,
+    SavedLook, TaskbarLook, by_reading, distinct_looks, look_name, own_of, reading_tones,
 };
 pub use spacing::{Align, Density, Gap, Gaps, Separator};
 
@@ -436,37 +472,6 @@ pub fn lenient_order<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<Metri
 /// The window opacities the monitors offer, percent.
 pub const MONITOR_OPACITIES: [u8; 5] = [100, 90, 80, 70, 60];
 
-/// Settings stored by name: a name this version does not know reads as the
-/// default.
-macro_rules! named {
-    ($(#[$meta:meta])* $name:ident { $($(#[$variant_meta:meta])* $variant:ident = $text:literal),+ $(,)? }) => {
-        $(#[$meta])*
-        #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-        #[serde(from = "String", into = "String")]
-        pub enum $name {
-            $($(#[$variant_meta])* $variant),+
-        }
-
-        impl From<String> for $name {
-            fn from(name: String) -> Self {
-                match name.as_str() {
-                    $($text => $name::$variant,)+
-                    _ => $name::default(),
-                }
-            }
-        }
-
-        impl From<$name> for String {
-            fn from(value: $name) -> Self {
-                match value {
-                    $($name::$variant => $text,)+
-                }
-                .into()
-            }
-        }
-    };
-}
-
 named! {
     /// How the desktop monitor lays its readings out.
     DeskLayout {
@@ -520,9 +525,23 @@ named! {
         /// The recent values, the tile's top edge their upper limit.
         #[default]
         Curve = "curve",
+        /// The same beside the values rather than behind them.
+        Side = "side",
         /// A bar filled as far as the latest value goes towards that limit.
         Bar = "bar",
+        /// A ring filled as far.
+        Ring = "ring",
         None = "none",
+    }
+}
+
+impl DeskGraph {
+    /// In the order they are offered.
+    pub const ALL: [Self; 5] = [Self::None, Self::Curve, Self::Side, Self::Bar, Self::Ring];
+
+    /// It draws recent values.
+    pub fn curves(self) -> bool {
+        matches!(self, Self::Curve | Self::Side)
     }
 }
 
@@ -562,10 +581,13 @@ pub const DEFAULT_TILES_WIDTH: u16 = 336;
 pub const DESK_ZOOM: std::ops::RangeInclusive<u8> = 75..=160;
 
 named! {
-    /// How the panel's list and curves set one group apart from the next.
+    /// How the panel's tiles, list and curves set one group apart from the
+    /// next.
     DeskGrouping {
         #[default]
         Cards = "cards",
+        /// Nothing but the space between them.
+        Plain = "plain",
         /// A strip in the device's colour before each group.
         Stripes = "stripes",
         /// A line between groups.
@@ -598,6 +620,17 @@ pub struct DesktopMonitor {
     pub layout: DeskLayout,
     pub style: DeskStyle,
     pub grouping: DeskGrouping,
+    /// The same for the tiles, which had cards alone before.
+    pub plate: DeskGrouping,
+    /// How far the corners of its cards are rounded, pixels at 100 % scale.
+    #[serde(deserialize_with = "lenient_corner")]
+    pub corner: u8,
+    /// Which side the tiles keep their values to, and the groups that keep
+    /// to another.
+    #[serde(deserialize_with = "lenient_monitor")]
+    pub align: Align,
+    #[serde(deserialize_with = "look::lenient_own")]
+    pub aligns: BTreeMap<String, Align>,
     /// It stays above other windows.
     pub topmost: bool,
     /// It cannot be dragged.
@@ -638,6 +671,10 @@ pub struct DesktopMonitor {
     pub graph: DeskGraph,
     #[serde(deserialize_with = "lenient_monitor")]
     pub graphs: BTreeMap<String, DeskGraph>,
+    /// Readings drawn another way than the rest of their tile, where it
+    /// shows its values alike; as `TaskbarMonitor::graphs`.
+    #[serde(deserialize_with = "look::lenient_own")]
+    pub drawn: BTreeMap<String, DeskGraph>,
     /// How the tiles set their readings out, and the groups set out another
     /// way.
     pub arrange: DeskArrange,
@@ -656,6 +693,25 @@ pub struct DesktopMonitor {
     /// `TaskbarMonitor::swapped`.
     #[serde(deserialize_with = "lenient_monitor")]
     pub swapped: BTreeSet<String>,
+    /// Readings' own colours, and those without their units, as the
+    /// taskbar monitor's.
+    #[serde(deserialize_with = "look::lenient_own")]
+    pub tones: BTreeMap<String, String>,
+    #[serde(deserialize_with = "lenient_monitor")]
+    pub unitless: BTreeSet<String>,
+    /// Readings put beside their tile's name (true) or kept from there; the
+    /// first temperature stands there of itself.
+    #[serde(deserialize_with = "look::lenient_own")]
+    pub raised: BTreeMap<String, bool>,
+    /// The family its text is set in, and how its values are written, as the
+    /// taskbar monitor's.
+    #[serde(deserialize_with = "lenient_monitor")]
+    pub font: String,
+    #[serde(deserialize_with = "lenient_monitor")]
+    pub format: ValueFormat,
+    /// Looks of one's own.
+    #[serde(deserialize_with = "look::lenient_looks")]
+    pub looks: Vec<SavedLook<DesktopLook>>,
     /// Its top-left corner on the virtual screen, physical pixels; none
     /// until it was first moved (it then opens at the top right of the
     /// primary display).
@@ -680,6 +736,10 @@ impl Default for DesktopMonitor {
             layout: DeskLayout::default(),
             style: DeskStyle::default(),
             grouping: DeskGrouping::default(),
+            plate: DeskGrouping::default(),
+            corner: DEFAULT_CORNER,
+            align: Align::default(),
+            aligns: BTreeMap::new(),
             topmost: true,
             locked: false,
             click_through: false,
@@ -695,12 +755,19 @@ impl Default for DesktopMonitor {
             gaps: Gaps::default(),
             graph: DeskGraph::default(),
             graphs: BTreeMap::new(),
+            drawn: BTreeMap::new(),
             arrange: DeskArrange::default(),
             arranges: BTreeMap::new(),
             wide: BTreeSet::new(),
             titles: BTreeMap::new(),
             names: BTreeMap::new(),
             swapped: BTreeSet::new(),
+            tones: BTreeMap::new(),
+            unitless: BTreeSet::new(),
+            raised: BTreeMap::new(),
+            font: String::new(),
+            format: ValueFormat::default(),
+            looks: Vec::new(),
             position: None,
         }
     }
@@ -751,13 +818,22 @@ impl DesktopMonitor {
     pub fn sanitize(&mut self) {
         self.background = self.background.min(100);
         self.zoom = self.zoom.clamp(*DESK_ZOOM.start(), *DESK_ZOOM.end());
+        self.corner = self.corner.min(MAX_CORNER);
+        self.format = self.format.sanitized();
+        self.font = font_family(&self.font).unwrap_or_default();
         self.tiles_width = self
             .tiles_width
             .clamp(*TILES_WIDTH.start(), *TILES_WIDTH.end());
         // One that says what every device shows anyway says nothing.
-        let (graph, arrange) = (self.graph, self.arrange);
+        let (graph, arrange, align) = (self.graph, self.arrange, self.align);
         self.graphs.retain(|_, own| *own != graph);
         self.arranges.retain(|_, own| *own != arrange);
+        self.aligns.retain(|_, own| *own != align);
+        self.drawn = by_reading(std::mem::take(&mut self.drawn));
+        self.raised = by_reading(std::mem::take(&mut self.raised));
+        self.tones = reading_tones(std::mem::take(&mut self.tones));
+        self.unitless = known_readings(&self.unitless);
+        self.looks = distinct_looks(std::mem::take(&mut self.looks));
         self.titles = own_names(&self.titles, |group| Some(group.to_owned()));
         self.names = own_names(&self.names, desk_name_key);
         self.swapped = taskbar_swapped(&self.swapped);
@@ -769,6 +845,7 @@ impl DesktopMonitor {
             |id: &String| numbered(id).is_none() || self.groups.iter().any(|group| group.id == *id);
         self.graphs.retain(|id, _| there(id));
         self.arranges.retain(|id, _| there(id));
+        self.aligns.retain(|id, _| there(id));
         self.wide.retain(there);
         self.titles.retain(|id, _| there(id));
     }
@@ -823,6 +900,13 @@ pub fn desk_name_key(key: &str) -> Option<String> {
 fn lenient_percent<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u8, D::Error> {
     let value = serde_json::Value::deserialize(d)?;
     Ok(serde_json::from_value(value).unwrap_or(100))
+}
+
+/// How far corners are rounded as saved; one that does not read is the
+/// default.
+fn lenient_corner<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u8, D::Error> {
+    let value = serde_json::Value::deserialize(d)?;
+    Ok(serde_json::from_value(value).unwrap_or(DEFAULT_CORNER))
 }
 
 /// The tiles' width as saved; one that does not read is the default.
@@ -1011,6 +1095,9 @@ pub enum Decimals {
     None,
     /// Tenths.
     One,
+    /// Rates to three figures (1.25, 12.5, 125), as wide whatever they are;
+    /// percents and degrees as `Auto`.
+    Even,
 }
 
 impl From<String> for Decimals {
@@ -1018,6 +1105,7 @@ impl From<String> for Decimals {
         match name.as_str() {
             "0" => Decimals::None,
             "1" => Decimals::One,
+            "even" => Decimals::Even,
             _ => Decimals::Auto,
         }
     }
@@ -1029,6 +1117,7 @@ impl From<Decimals> for String {
             Decimals::Auto => "auto",
             Decimals::None => "0",
             Decimals::One => "1",
+            Decimals::Even => "even",
         }
         .into()
     }
@@ -1156,6 +1245,32 @@ pub struct TaskbarMonitor {
     #[serde(deserialize_with = "lenient_monitor")]
     pub offsets: TaskbarOffsets,
     pub style: TaskbarStyle,
+    /// What it draws of its values and puts behind them, in place of what
+    /// its style does.
+    #[serde(deserialize_with = "lenient_monitor")]
+    pub graph: Option<BarGraph>,
+    #[serde(deserialize_with = "lenient_monitor")]
+    pub plate: Option<BarPlate>,
+    /// Readings drawn another way, by reading as saved in `metrics`; a rate
+    /// by itself is drawn as its pair is unless it is here too.
+    #[serde(deserialize_with = "look::lenient_own")]
+    pub graphs: BTreeMap<String, BarGraph>,
+    /// Groups with something else behind them, or that keep to another side
+    /// than `align` says, by group (`monitor_groups::bar_groups`).
+    #[serde(deserialize_with = "look::lenient_own")]
+    pub plates: BTreeMap<String, BarPlate>,
+    #[serde(deserialize_with = "look::lenient_own")]
+    pub aligns: BTreeMap<String, Align>,
+    /// Readings' own colours, `#RRGGBB`: of what is drawn of them and of
+    /// their names. By reading, as `graphs`.
+    #[serde(deserialize_with = "look::lenient_own")]
+    pub tones: BTreeMap<String, String>,
+    /// Readings whose values show without their units, by reading.
+    #[serde(deserialize_with = "lenient_monitor")]
+    pub unitless: BTreeSet<String>,
+    /// Looks of one's own.
+    #[serde(deserialize_with = "look::lenient_looks")]
+    pub looks: Vec<SavedLook<TaskbarLook>>,
     /// The text's size, for every style.
     pub size: TaskbarSize,
     /// The family its text is set in, by the name the system lists it
@@ -1263,6 +1378,42 @@ impl TaskbarMonitor {
         self.compact_layout = density == Density::Compact;
         self.loose_layout = density == Density::Loose;
     }
+
+    /// What was set of single readings and groups, and the looks saved, as
+    /// kept (a hand edit).
+    pub fn sanitize(&mut self) {
+        self.graphs = by_reading(std::mem::take(&mut self.graphs));
+        self.tones = reading_tones(std::mem::take(&mut self.tones));
+        self.unitless = known_readings(&self.unitless);
+        self.looks = distinct_looks(std::mem::take(&mut self.looks));
+        // One that says what the style or every reading or group has anyway
+        // says nothing.
+        self.graph = self.graph.filter(|own| *own != self.style.graph());
+        self.plate = self.plate.filter(|own| *own != self.style.plate());
+        let (graph, plate, align) = (self.graph(), self.plate(), self.align);
+        // A rate that differs from its pair is not one of these.
+        let pairs = self.graphs.clone();
+        self.graphs.retain(|key, own| {
+            let pair = Reading::parse(key).map(|reading| reading.whole().text());
+            let of = pair.filter(|pair| pair != key);
+            *own != of
+                .and_then(|pair| pairs.get(&pair))
+                .copied()
+                .unwrap_or(graph)
+        });
+        let groups = &self.groups;
+        let there =
+            |id: &String| numbered(id).is_none() || groups.iter().any(|group| group.id == *id);
+        self.plates.retain(|id, own| *own != plate && there(id));
+        self.aligns.retain(|id, own| *own != align && there(id));
+    }
+}
+
+/// Readings marked as kept: each as saved (`Reading::text`); one this
+/// version does not know goes.
+fn known_readings(marked: &BTreeSet<String>) -> BTreeSet<String> {
+    let known = marked.iter().filter_map(|key| Reading::parse(key));
+    known.map(|reading| reading.text()).collect()
 }
 
 /// The most characters a reading's own name on the taskbar takes.
@@ -1334,6 +1485,14 @@ impl Default for TaskbarMonitor {
             place: None,
             offsets: TaskbarOffsets::default(),
             style: TaskbarStyle::default(),
+            graph: None,
+            plate: None,
+            graphs: BTreeMap::new(),
+            plates: BTreeMap::new(),
+            aligns: BTreeMap::new(),
+            tones: BTreeMap::new(),
+            unitless: BTreeSet::new(),
+            looks: Vec::new(),
             size: TaskbarSize::default(),
             font: String::new(),
             font_weight: 0,

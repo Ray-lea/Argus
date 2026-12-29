@@ -252,7 +252,8 @@
       "title": "Group look",
       "cards": "Cards",
       "stripes": "Color strips",
-      "rules": "Dividers"
+      "rules": "Dividers",
+      "plain": "None"
     },
     "topmost": {
       "title": "Always on top"
@@ -298,7 +299,9 @@
       "title": "Graph",
       "desc": "What tiles show with their values. A change here applies to every group; click a tile in the preview to choose another for it.",
       "curve": "Curve",
+      "side": "Side curve",
       "bar": "Bar",
+      "ring": "Ring",
       "none": "None"
     },
     "devices": {
@@ -312,7 +315,11 @@
       "title": "Arrangement",
       "lead": "One leads",
       "side": "Side by side",
-      "lines": "One per line"
+      "lines": "One per line",
+      "auto": "Auto"
+    },
+    "corner": {
+      "title": "Rounded corners"
     }
   },
   "taskbar": {
@@ -378,7 +385,7 @@
       "title": "Number format",
       "standard": {
         "title": "Standard",
-        "desc": "As on the desktop monitor"
+        "desc": "As many decimals as the unit calls for"
       },
       "compact": {
         "title": "Compact",
@@ -400,10 +407,11 @@
       },
       "decimals": {
         "title": "Decimals",
-        "desc": "Decimal places of percents, temperatures and rates; Auto matches the desktop monitor.",
+        "desc": "Decimal places of percents, temperatures and rates; Auto follows the unit.",
         "auto": "Auto",
         "none": "0",
-        "one": "1"
+        "one": "1",
+        "even": "Even"
       },
       "percent": {
         "title": "Percent sign",
@@ -422,7 +430,12 @@
         "megabytes": "At least {unit}",
         "whole": "Whole numbers",
         "tenths": "1 decimal",
+        "even": "three figures",
         "bare": "No % sign"
+      },
+      "even": {
+        "title": "Even",
+        "desc": "Rates with three figures, so that they stay about as wide"
       }
     },
     "cut": {
@@ -507,6 +520,12 @@
     "card": {
       "title": "Reading card on hover",
       "desc": "While the pointer rests on a reading, shows an overview of its device and the busiest apps; on “+N”, lists the readings not shown."
+    },
+    "plate": {
+      "title": "Background",
+      "none": "None",
+      "card": "Card",
+      "capsule": "Capsule"
     }
   },
   "planned": {
@@ -566,7 +585,6 @@
       "readings": "Readings",
       "names": "Names",
       "hidden": "Not shown",
-      "graph": "Graph",
       "device": "Device",
       "single": "Standard",
       "double": "Double"
@@ -621,7 +639,11 @@
       "set": "Now showing “{name}”",
       "parted": "Separated",
       "joined": "Joined to the previous group",
-      "grouped": "Regrouped"
+      "grouped": "Regrouped",
+      "plain": "The style is back as it comes",
+      "kept": "Saved as “{name}”",
+      "look": "Now in “{name}”",
+      "dropped": "Deleted “{name}”"
     },
     "card": {
       "earlier": "Move earlier",
@@ -632,7 +654,12 @@
       "less": "Less",
       "alone": "Give it its own group",
       "split": "Split up",
-      "join": "Join the previous group"
+      "join": "Join the previous group",
+      "color": "Color",
+      "own": "Set here",
+      "asRest": "Use the setting of the whole monitor",
+      "unit": "Show the unit",
+      "raised": "Show in the top corner"
     },
     "undo": "Undo",
     "redo": "Redo",
@@ -677,6 +704,25 @@
         "device": "By device",
         "use": "By use"
       }
+    },
+    "tone": {
+      "usual": "Device color",
+      "cyan": "Cyan",
+      "violet": "Violet",
+      "pink": "Pink",
+      "amber": "Amber",
+      "green": "Green",
+      "blue": "Blue",
+      "any": "Another color"
+    },
+    "own": {
+      "title": "My styles",
+      "name": "My style {number}",
+      "made": "Changed from the style as it comes",
+      "plain": "Restore default",
+      "keep": "Save as my style",
+      "full": "No room for more than {most}",
+      "drop": "Delete “{name}”"
     }
   },
   "spacing": {

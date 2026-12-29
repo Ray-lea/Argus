@@ -13,6 +13,7 @@
 //! the coverage uncorrected: light text on a dark taskbar looked ragged and
 //! soft.
 use super::pixels::{Rgb, blend, hex, rounded};
+use argus_core::monitors::BarPlate;
 pub(crate) use argus_view_logic::taskbar_layout::*;
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -125,6 +126,21 @@ impl Colors {
             Paint::High => self.high,
             Paint::Critical => self.critical,
             Paint::Tone(tone) => self.tone(tone),
+        }
+    }
+
+    /// How round and how strong what lies behind a reading or a group in
+    /// `rect` is, if anything is there.
+    fn plate(
+        &self,
+        plate: BarPlate,
+        [_, top, _, bottom]: [f32; 4],
+        scale: f32,
+    ) -> Option<(f32, f32)> {
+        match plate {
+            BarPlate::None => None,
+            BarPlate::Card => Some((6. * scale, self.tile)),
+            BarPlate::Capsule => Some(((bottom - top) / 2., self.pill)),
         }
     }
 
@@ -396,6 +412,9 @@ const BEHIND: f32 = 0.62;
 
 /// How strong the marks between groups are, of the ink.
 const DIVIDER: f32 = 0.24;
+
+/// How strong a bar's track is, of the ink.
+const TRACK: f32 = 0.16;
 
 /// The weight of names and of values: values as the interface's emphasis
 /// (Medium, which Segoe UI Variable draws at exactly 500 on its weight axis);
@@ -726,14 +745,17 @@ impl Painter {
         scratch.pixels.clear();
         scratch.pixels.resize(len, [0f32; 4]);
         for tile in &layout.tiles {
-            fill(
-                &mut scratch.pixels,
-                width,
-                tile.rect.map(|v| v as f32),
-                6. * scale,
-                colors.ink,
-                colors.tile,
-            );
+            let rect = tile.rect.map(|v| v as f32);
+            if let Some((radius, strength)) = colors.plate(tile.plate, rect, scale) {
+                fill(
+                    &mut scratch.pixels,
+                    width,
+                    rect,
+                    radius,
+                    colors.ink,
+                    strength,
+                );
+            }
             sparkline(
                 &mut scratch.pixels,
                 width,
@@ -742,6 +764,29 @@ impl Painter {
                 colors.paint(tile.paint),
                 colors.curve,
             );
+        }
+        for pill in &layout.pills {
+            let rect = pill.rect.map(|v| v as f32);
+            if let Some((radius, strength)) = colors.plate(pill.plate, rect, scale) {
+                fill(
+                    &mut scratch.pixels,
+                    width,
+                    rect,
+                    radius,
+                    colors.ink,
+                    strength,
+                );
+            }
+            if let Some(([x, y], radius)) = pill.dot {
+                fill(
+                    &mut scratch.pixels,
+                    width,
+                    [x - radius, y - radius, x + radius, y + radius],
+                    radius,
+                    colors.paint(pill.paint),
+                    1.,
+                );
+            }
         }
         for band in &layout.bands {
             // Behind the labels' text, so faint that every glyph stays
@@ -755,23 +800,26 @@ impl Painter {
                 (colors.curve.0 * BEHIND, colors.curve.1 * BEHIND),
             );
         }
-        for pill in &layout.pills {
-            let [left, top, right, bottom] = pill.rect.map(|v| v as f32);
+        for meter in &layout.meters {
+            let [left, top, right, bottom] = meter.rect.map(|v| v as f32);
+            let radius = (bottom - top) / 2.;
             fill(
                 &mut scratch.pixels,
                 width,
                 [left, top, right, bottom],
-                (bottom - top) / 2.,
+                radius,
                 colors.ink,
-                colors.pill,
+                TRACK,
             );
-            if let Some(([x, y], radius)) = pill.dot {
+            // Any value at all shows as a dot at least.
+            if meter.share > 0. {
+                let long = ((right - left) * meter.share).max(bottom - top);
                 fill(
                     &mut scratch.pixels,
                     width,
-                    [x - radius, y - radius, x + radius, y + radius],
+                    [left, top, left + long, bottom],
                     radius,
-                    colors.paint(pill.paint),
+                    colors.paint(meter.paint),
                     1.,
                 );
             }

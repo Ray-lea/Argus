@@ -1625,7 +1625,9 @@ impl Desktop {
                     self.request(cmd, None, meta, window, cx);
                 }
             },
-            FrontendAction::TaskbarFormat(format) => self.choose_format(format, window, cx),
+            FrontendAction::MonitorFormat(monitor, format) => {
+                self.choose_format(monitor, format, window, cx);
+            }
             FrontendAction::EditMonitor(monitor) => self.turn_editor(monitor, window, cx),
             FrontendAction::Dialog(kind, args) => self.open_dialog(&kind, args, window, cx),
             FrontendAction::Popup(items) => {

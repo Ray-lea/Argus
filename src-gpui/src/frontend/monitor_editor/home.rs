@@ -1,18 +1,21 @@
-//! The first page of the editor: the styles as they look, how dense the
-//! monitor is, the readings of each device it shows with the sets that
-//! replace them, and the way to the other pages, each with what is set there.
+//! The first page of the editor: the styles as they look, the readings of
+//! each device the monitor shows with the sets that replace them, how dense it
+//! is, the looks of one's own (`looks`), and the way to the other pages, each
+//! with what is set there.
+use super::shots::{Frame, Pick, View};
 use super::*;
 use crate::frontend::layout::anchor_probe;
 use crate::frontend::monitors::{DeviceOrder, metric_color};
 use crate::frontend::pages::FontTarget;
-use crate::frontend::pages::components::{TASKBAR_STYLES, TaskbarChoice};
+use crate::frontend::pages::components::TASKBAR_STYLES;
 use crate::frontend::theme::Chosen;
-use crate::settings::{Align, ColorMode, Density, Gap, Separator, TaskbarPlace};
+use crate::settings::{
+    Align, BarGraph, BarPlate, Density, DeskStyle, Gap, Separator, TaskbarPlace,
+};
 use argus_view_logic::reading_sets::{ReadingSet, same_readings};
 
-/// The height a style's preview has, and how many of them stand in a line.
-const PREVIEW: f32 = 44.;
-const STYLES: u16 = 3;
+/// How high the desktop's monitor shows at each density.
+const DENSITY: f32 = 124.;
 /// The names of the devices before their readings, in one column: the least
 /// and the most it takes, and what is in it before a name.
 const DEVICE: (f32, f32) = (92., 150.);
@@ -44,37 +47,35 @@ fn names_width(names: &[SharedString], window: &Window, cx: &App) -> f32 {
     (MARK + widest.ceil() + 1.).clamp(DEVICE.0, DEVICE.1)
 }
 
-/// The marks of a density's drawing: how wide each is and how far apart.
-fn marks(density: Density) -> (f32, f32) {
-    match density {
-        Density::Compact => (3., 2.),
-        Density::Standard => (3., 4.),
-        Density::Loose => (3., 7.),
-    }
-}
-
 impl Desktop {
-    /// The first page, in two columns each `room` wide: the look, and what
-    /// the monitor shows.
+    /// The first page, in columns `room` wide: the look, and what the monitor
+    /// shows. In one rather than `two`, that comes right under the styles.
     pub(super) fn home_cards(
         &mut self,
-        room: f32,
+        (two, room): (bool, f32),
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> (Vec<AnyElement>, Vec<AnyElement>) {
         let monitor = self.editor.subject;
         let styles = match monitor {
-            Monitor::Desktop => self.desk_styles(cx),
+            Monitor::Desktop => self.desk_styles(room, window, cx),
             Monitor::Taskbar => self.bar_styles(room, window, cx),
         };
-        let density = self.density_card(label("components.spacing.title"), monitor, cx);
+        let heading = label("components.spacing.title");
+        let density = self.density_card(heading, monitor, room, window, cx);
+        // It comes and goes with the choices made: nothing over it moves.
+        let looks = self.looks_card(monitor, room, window, cx);
         let (chosen, _) = self.monitor_readings(monitor);
         let sensors = self.chosen_sensor_bar(content::sensors_bar(monitor), chosen, cx);
         let shown = self.shown_card(monitor, window, cx);
-        (
-            vec![styles, density],
-            sensors.into_iter().chain([shown]).collect(),
-        )
+        let shown = sensors.into_iter().chain([shown]);
+        let own = std::iter::once(density).chain(looks);
+        if two {
+            let look = std::iter::once(styles).chain(own);
+            (look.collect(), shown.collect())
+        } else {
+            (vec![styles], shown.chain(own).collect())
+        }
     }
 
     /// `body` under a quiet heading with `controls` at its end.
@@ -113,159 +114,58 @@ impl Desktop {
     /// The taskbar monitor's styles, each as its first readings look in it,
     /// in a column `room` wide.
     fn bar_styles(&mut self, room: f32, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let mut kept = self.editor.styles.take();
-        self.window_style_previews(&mut kept, window);
-        self.editor.styles = kept;
-        let p = self.nav.palette;
-        let scale = window.scale_factor();
-        let previews = self.editor.styles.as_ref().map(|(_, drawn)| drawn);
-        let ground = monitors::taskbar_ground(crate::shell::taskbar_light());
         let chosen = self.held.settings.taskbar_monitor.style;
-        let columns = f32::from(STYLES);
-        let across = (room - 8. * (columns - 1.)) / columns - 14.;
-        let choices = TASKBAR_STYLES.iter().enumerate().map(|(index, &style)| {
-            let on = TaskbarStyle::from(style.to_owned()) == chosen;
-            let id = SharedString::from(format!("taskbarStyle-{style}"));
-            let name = label(&format!("components.taskbar.style.{style}"));
-            let preview = previews.and_then(|drawn| drawn.get(index).cloned().flatten());
-            let preview = preview.map(|image| {
-                let size = image.size(0);
-                let (width, height) = (
-                    u32::from(size.width) as f32 / scale,
-                    u32::from(size.height) as f32 / scale,
-                );
-                let fit = (across / width).min(PREVIEW / height).min(1.);
-                img(image).w(px(width * fit)).h(px(height * fit))
-            });
-            Button::new(id.clone())
-                .relative()
-                .min_w_0()
-                .flex_col()
-                .items_stretch()
-                .justify_start()
-                .rounded(px(7.))
-                .border_1()
-                .border_color(if on { p.accent } else { p.stroke_strong })
-                .bg(if on {
-                    p.accent.opacity(0.14)
-                } else {
-                    p.control_face
-                })
-                .hover(move |card| {
-                    card.bg(if on {
-                        p.accent.opacity(0.18)
-                    } else {
-                        p.control_hover
-                    })
-                })
-                .active(move |card| card.bg(p.press))
-                .role(Role::RadioButton)
-                .aria_toggled(if on { Toggled::True } else { Toggled::False })
-                .accessibility_label(name.clone())
-                .child(
-                    div()
-                        .m(px(3.))
-                        .h(px(PREVIEW + 4.))
-                        .rounded(px(4.))
-                        .bg(ground)
-                        .overflow_hidden()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .children(preview),
-                )
-                .child(
-                    div()
-                        .pt(px(2.))
-                        .pb(px(6.))
-                        .text_size(theme::font(12.))
-                        .line_height(theme::line_height())
-                        .text_color(if on { p.ink } else { p.muted })
-                        .text_center()
-                        .child(name),
-                )
-                .children(self.editor_anchor(id))
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    if !on {
-                        this.taskbar_choice(TaskbarChoice::Style(style), window, cx);
-                    }
-                }))
-        });
-        let choices = choices.collect::<Vec<_>>();
-        let choices = div()
-            .grid()
-            .grid_cols(STYLES)
-            .gap(px(8.))
-            .children(choices)
-            .into_any_element();
+        let choices = TASKBAR_STYLES
+            .iter()
+            .map(|&key| {
+                let style = TaskbarStyle::from(key.to_owned());
+                Pick {
+                    key,
+                    name: label(&format!("components.taskbar.style.{key}")),
+                    patch: MonitorPatch::Taskbar(TaskbarMonitorPatch {
+                        style: Some(style),
+                        ..Default::default()
+                    }),
+                    on: style == chosen,
+                }
+            })
+            .collect();
+        let (view, frame) = (View::First(2, 1), Frame::new(room, Frame::BAR));
+        let choices = self.editor_picks("taskbarStyle", choices, &view, frame, window, cx);
         self.headed(label("components.taskbar.style.title"), Vec::new(), choices)
     }
 
-    /// Compact, standard or loose, each drawn as marks that far apart:
-    /// another puts back the gaps set by hand.
+    /// Compact, standard or loose, each as the monitor's first groups look so
+    /// dense, in a column `room` wide: another puts back the gaps set by hand.
     pub(super) fn density_card(
-        &self,
+        &mut self,
         heading: String,
         monitor: Monitor,
+        room: f32,
+        window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let p = self.nav.palette;
         let settings = &self.held.settings;
-        let now = match monitor {
-            Monitor::Desktop => settings.desktop_monitor.density,
-            Monitor::Taskbar => settings.taskbar_monitor.density(),
+        let (now, high) = match monitor {
+            Monitor::Desktop => (settings.desktop_monitor.density, DENSITY),
+            Monitor::Taskbar => (settings.taskbar_monitor.density(), Frame::BAR),
         };
-        let choices = Density::ALL.into_iter().map(|density| {
-            let on = density == now;
-            let id = SharedString::from(format!("density-{}", density.name()));
-            let name = label(&format!("components.spacing.{}", density.name()));
-            let color = if on { p.accent } else { p.muted };
-            let (wide, apart) = marks(density);
-            Button::new(id.clone())
-                .relative()
-                .flex_1()
-                .min_w(px(96.))
-                .h(px(36.))
-                .px(px(8.))
-                .gap(px(10.))
-                .rounded(px(6.))
-                .border_1()
-                .border_color(if on { p.accent } else { p.stroke_strong })
-                .bg(if on {
-                    p.accent.opacity(0.14)
-                } else {
-                    p.control_face
-                })
-                .hover(move |choice| {
-                    choice.bg(if on {
-                        p.accent.opacity(0.18)
-                    } else {
-                        p.control_hover
-                    })
-                })
-                .active(move |choice| choice.bg(p.press))
-                .text_size(theme::font(13.))
-                .line_height(theme::line_height())
-                .text_color(if on { p.ink } else { p.muted })
-                .role(Role::RadioButton)
-                .aria_toggled(if on { Toggled::True } else { Toggled::False })
-                .accessibility_label(name.clone())
-                .child(div().flex().flex_none().gap(px(apart)).children(
-                    (0..4).map(|_| div().w(px(wide)).h(px(12.)).rounded(px(1.)).bg(color)),
-                ))
-                .child(name)
-                .children(self.editor_anchor(id))
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    let patch = spacing::density_patch(monitor, density);
-                    this.change_monitor(patch, window, cx);
-                }))
-        });
-        let choices = choices.collect::<Vec<_>>();
-        let choices = div()
-            .flex()
-            .gap(px(8.))
-            .children(choices)
-            .into_any_element();
+        let choices = Density::ALL
+            .into_iter()
+            .map(|density| Pick {
+                key: density.name(),
+                name: label(&format!("components.spacing.{}", density.name())),
+                patch: spacing::density_patch(monitor, density),
+                on: density == now,
+            })
+            .collect();
+        // Drawn as large as each other, for the gaps to compare.
+        let frame = Frame {
+            whole: false,
+            ..Frame::new(room, high)
+        };
+        let view = View::First(2, 2);
+        let choices = self.editor_picks("density", choices, &view, frame, window, cx);
         self.headed(heading, Vec::new(), choices)
     }
 
@@ -512,6 +412,11 @@ impl Desktop {
         match (sheet, monitor) {
             (Sheet::Home, _) => {}
             (Sheet::Shape, Monitor::Desktop) => {
+                if desktop.style == DeskStyle::Tiles {
+                    let graph = String::from(desktop.graph);
+                    let graph = of(&format!("desktop.graph.{graph}"));
+                    words.push(format!("{} {graph}", of("desktop.graph.title")));
+                }
                 words.push(format!("{} {}%", of("desktop.zoom.title"), desktop.zoom));
             }
             (Sheet::Shape, Monitor::Taskbar) => {
@@ -522,6 +427,18 @@ impl Desktop {
                         "taskbar.rows.two"
                     }));
                 }
+                let graph = match bar.graph() {
+                    BarGraph::None => None,
+                    BarGraph::Curve => Some("curve"),
+                    BarGraph::Bar => Some("bar"),
+                };
+                words.extend(graph.map(|graph| of(&format!("desktop.graph.{graph}"))));
+                let plate = match bar.plate() {
+                    BarPlate::None => None,
+                    BarPlate::Card => Some("card"),
+                    BarPlate::Capsule => Some("capsule"),
+                };
+                words.extend(plate.map(|plate| of(&format!("taskbar.plate.{plate}"))));
                 let align = match bar.align {
                     Align::Auto => None,
                     Align::Left => Some("left"),
@@ -550,18 +467,13 @@ impl Desktop {
                     words.push(tr!("components.spacing.adjusted", count = set));
                 }
             }
-            (Sheet::Text, Monitor::Desktop) => {
-                words.push(of(match desktop.value_color_mode {
-                    ColorMode::Custom => "desktop.color.custom",
-                    _ => "desktop.color.default",
-                }));
-            }
-            (Sheet::Text, Monitor::Taskbar) => {
-                let target = FontTarget::Taskbar;
+            (Sheet::Text, _) => {
+                let target = FontTarget::Monitor(monitor);
                 words.push(match self.chosen_font(target) {
                     Chosen::Applied(name) => self.shown_family(&name),
                     _ => target.default_family().to_string(),
                 });
+                words.extend(self.format_says(monitor));
             }
             (Sheet::Order, _) => {
                 let shelves = self.shelves(monitor);

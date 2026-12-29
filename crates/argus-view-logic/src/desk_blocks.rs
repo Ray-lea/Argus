@@ -8,7 +8,8 @@
 use std::ops::Range;
 
 use argus_core::monitors::{
-    DeskArrange, DeskColumns, DeskGraph, DesktopMonitor, Metric, Reading, TILES_WIDTH, desk_name_of,
+    Align, DeskArrange, DeskColumns, DeskGraph, DesktopMonitor, Metric, Reading, TILES_WIDTH,
+    desk_name_of, own_of,
 };
 use argus_core::tr;
 
@@ -17,8 +18,9 @@ use crate::heat::Level;
 use crate::model::Timeline;
 use crate::monitor_projection::{
     CURVE_SAMPLES, Gauge, RATE_FLOOR, captions, combined, desk_curve, device_brief, device_title,
-    grouped, groups, metric_key, mixed_title, one_device, pair_level, scaled,
+    grouped, groups, marks, metric_key, mixed_title, one_device, pair_level, scaled,
 };
+use crate::value_format::Unit;
 
 /// A curve's values and a bar's length, of this many steps: finer than a
 /// tile is high, so that a change too small to see is none.
@@ -54,6 +56,10 @@ pub struct Cell {
     /// How far its value goes towards that limit, of `STEPS`; none while
     /// it is unknown.
     pub fill: Option<u16>,
+    /// Its own colour, in place of its device's.
+    pub tone: Option<[u8; 3]>,
+    /// What its tile draws of it.
+    pub graph: DeskGraph,
 }
 
 /// A device's readings, or those of a group made by hand.
@@ -72,7 +78,13 @@ pub struct Block {
     pub main: Vec<Cell>,
     /// The others, in their order.
     pub rest: Vec<Cell>,
+    /// Which of those stands beside its title, where one value leads.
+    pub raised: Option<usize>,
+    /// What its tile draws of its first value, or of every value that has
+    /// nothing else drawn of it where it shows them alike.
     pub graph: DeskGraph,
+    /// Which side its tile keeps its values to; never `Align::Auto`.
+    pub align: Align,
     /// How its tile sets them out; never `DeskArrange::Auto`.
     pub arrange: DeskArrange,
     /// Its tile takes the room of two.
@@ -260,7 +272,6 @@ fn block(
     let first = &gauges[0];
     let one = one_device(gauges);
     let fans = one && first.reading.metric == Metric::BoardFan && gauges.len() > 1;
-    let graph = look.graph_of(&key);
     let arrange = match look.arrange_of(&key) {
         // One value is set out one way.
         _ if gauges.len() == 1 && first.parts.len() == 1 => DeskArrange::Lead,
@@ -270,11 +281,20 @@ fn block(
     };
     let alike = arrange != DeskArrange::Lead;
     let leading = if fans { 2 } else { 1 };
-    let drawn = match graph {
-        DeskGraph::None => 0,
-        _ if alike => gauges.len(),
-        _ => leading,
+    let graph = if alike {
+        look.graph_of(&key)
+    } else {
+        look.graph_for(&key, &first.reading)
     };
+    // What is drawn of each reading.
+    let graphs = (gauges.iter().enumerate())
+        .map(|(index, gauge)| match alike {
+            true => look.graph_for(&key, &gauge.reading),
+            false if index < leading => graph,
+            false => DeskGraph::None,
+        })
+        .collect::<Vec<_>>();
+    let drawn = (graphs.iter().rposition(|graph| *graph != DeskGraph::None)).map_or(0, |at| at + 1);
     // The recent values of each value drawn, by gauge and by part.
     let series = if fans {
         let turning = recent(&gauges[..drawn.max(1)], timeline);
@@ -284,9 +304,12 @@ fn block(
             .map(|one| vec![one])
             .collect()
     } else {
-        let each = gauges[..drawn].iter();
-        each.map(|gauge| recent(std::slice::from_ref(gauge), timeline))
-            .collect::<Vec<_>>()
+        let each = gauges[..drawn].iter().zip(&graphs);
+        each.map(|(gauge, graph)| match graph {
+            DeskGraph::None => Vec::new(),
+            _ => recent(std::slice::from_ref(gauge), timeline),
+        })
+        .collect::<Vec<_>>()
     };
     let captions = captions(gauges);
     let missing = text("format.missing");
@@ -315,8 +338,15 @@ fn block(
         };
         let mark = if leads && one && !rated && !fans {
             String::new()
-        } else if !one || rated || fans || part.quiet || part.text == missing || unclear(metric) {
-            // Without a value there is no unit to tell by either.
+        } else if !one
+            || rated
+            || fans
+            || part.quiet
+            || part.text == missing
+            || unclear(metric)
+            || marks(&look.unitless, &gauge.reading)
+        {
+            // Without a value or its unit there is nothing to tell by.
             own.clone().unwrap_or_else(|| usual.clone())
         } else {
             own.clone().unwrap_or_default()
@@ -356,6 +386,8 @@ fn block(
             quiet: part.quiet,
             bar: gauge.bar || ((leads || alike) && (rated || turns(metric))),
             fill: fill.map(steps),
+            tone: gauge.tone,
+            graph: graphs[index],
         }
     };
     // A gauge's parts, the other way round where so chosen.
@@ -373,16 +405,38 @@ fn block(
             .map(|(index, at)| cell(index, at))
             .collect::<Vec<_>>()
     };
-    let curve = match graph {
-        DeskGraph::Curve => (0..drawn)
-            .flat_map(order)
-            .map(|(index, at)| {
-                let series = series[index].get(at);
-                let values = series.into_iter().flatten();
-                values.map(|value| steps(f64::from(*value))).collect()
-            })
-            .collect::<Vec<Vec<u16>>>(),
-        _ => Vec::new(),
+    let curve = (0..drawn)
+        .flat_map(order)
+        .map(|(index, at)| {
+            let curved = graphs[index].curves();
+            let series = series[index].get(at).filter(|_| curved);
+            let values = series.into_iter().flatten();
+            values.map(|value| steps(f64::from(*value))).collect()
+        })
+        .collect::<Vec<Vec<u16>>>();
+    // Beside the title goes what was put there, or else a temperature under
+    // its device's name: its unit says enough.
+    let raised = {
+        let after = (leading..gauges.len()).flat_map(order).collect::<Vec<_>>();
+        let own = |index: usize| own_of(&look.raised, &gauges[index].reading).copied();
+        let single = |index: usize| gauges[index].parts.len() == 1;
+        let warm = |index: usize| {
+            let (gauge, part) = (&gauges[index], &gauges[index].parts[0]);
+            one && part.unit == Some(Unit::Celsius)
+                && part.value.is_some()
+                && !unclear(gauge.reading.metric)
+                && !look.names.contains_key(&desk_name_of(&gauge.reading, 0))
+        };
+        (after
+            .iter()
+            .position(|(index, _)| single(*index) && own(*index) == Some(true)))
+        .or_else(|| {
+            (after
+                .iter()
+                .position(|(index, _)| single(*index) && warm(*index)))
+            .filter(|at| own(after[*at].0) != Some(false))
+        })
+        .filter(|_| !alike)
     };
     let (title, brief) = match look.titles.get(&key) {
         Some(own) => (own.clone(), own.clone()),
@@ -399,7 +453,12 @@ fn block(
         brief,
         main: cells(0..leading),
         rest: cells(leading..gauges.len()),
+        raised,
         graph,
+        align: match look.align_of(&key) {
+            Align::Auto => Align::Left,
+            own => own,
+        },
         arrange,
         wide: look.wide.contains(&key),
         curve: if curve.iter().all(Vec::is_empty) {
@@ -530,8 +589,8 @@ mod tests {
     use crate::monitor_projection::gauges;
     use argus_core::hardware::{CpuFanReading, CpuSensors, DiskStats, Hardware, NicStats};
     use argus_core::monitors::{
-        Density, DeskColumns, DeskGraph, DeskStyle, DesktopMonitor, Metric, MonitorGroup, Reading,
-        Thresholds,
+        Align, Density, DeskArrange, DeskColumns, DeskGraph, DeskStyle, DesktopMonitor, Metric,
+        MonitorGroup, Reading, Thresholds,
     };
     use argus_core::{Snapshot, SystemStats};
 
@@ -620,6 +679,87 @@ mod tests {
         // Its own name stands as it is, and what is not its device's too.
         assert_eq!(cells[0].brief, "Main");
         assert_eq!(cells[2].brief, cells[2].name);
+    }
+
+    #[test]
+    fn a_reading_is_drawn_its_own_way_where_its_tile_shows_all_alike() {
+        let mut look = DesktopMonitor {
+            graph: DeskGraph::Bar,
+            ..Default::default()
+        };
+        look.drawn = [
+            ("cpuTemperature".into(), DeskGraph::Ring),
+            ("cpu".into(), DeskGraph::None),
+        ]
+        .into();
+        let readings = ["cpu", "cpuTemperature", "cpuClock"];
+        let graphs = |look: &DesktopMonitor| {
+            let shown = shown(&readings, look);
+            let of = shown[0].cells().map(|cell| cell.graph).collect::<Vec<_>>();
+            (shown[0].graph, of)
+        };
+        // One value leads: it alone is drawn, and has what it was given.
+        let none = DeskGraph::None;
+        assert_eq!(graphs(&look), (none, vec![none, none, none]));
+        look.drawn.remove("cpu");
+        assert_eq!(
+            graphs(&look),
+            (DeskGraph::Bar, vec![DeskGraph::Bar, none, none])
+        );
+        look.arranges = [("cpu".into(), DeskArrange::Side)].into();
+        assert_eq!(
+            graphs(&look),
+            (
+                DeskGraph::Bar,
+                vec![DeskGraph::Bar, DeskGraph::Ring, DeskGraph::Bar]
+            )
+        );
+        // What its group has goes before what all have.
+        look.graphs = [("cpu".into(), none)].into();
+        assert_eq!(graphs(&look), (none, vec![none, DeskGraph::Ring, none]));
+    }
+
+    #[test]
+    fn one_value_stands_beside_the_title() {
+        let mut look = DesktopMonitor::default();
+        let raised = |look: &DesktopMonitor, readings: &[&str]| shown(readings, look)[0].raised;
+        let all = ["cpu", "cpuClock", "cpuTemperature"];
+        // A temperature of itself, by its unit.
+        assert_eq!(raised(&look, &all), Some(1));
+        assert_eq!(raised(&look, &["cpu", "cpuClock"]), None);
+        look.raised = [("cpuTemperature".into(), false)].into();
+        assert_eq!(raised(&look, &all), None);
+        look.raised = [("cpuClock".into(), true)].into();
+        assert_eq!(raised(&look, &all), Some(0));
+        // All shown alike, none does.
+        look.arranges = [("cpu".into(), DeskArrange::Lines)].into();
+        assert_eq!(raised(&look, &all), None);
+    }
+
+    #[test]
+    fn a_reading_without_its_unit_goes_by_its_name() {
+        let look = DesktopMonitor {
+            unitless: ["cpuClock".into()].into(),
+            ..Default::default()
+        };
+        let shown = shown(&["cpu", "cpuClock", "cpuTemperature"], &look);
+        let marks = shown[0].rest.iter().map(|cell| cell.mark.is_empty());
+        assert_eq!(marks.collect::<Vec<_>>(), [false, true]);
+    }
+
+    #[test]
+    fn a_tile_keeps_its_values_to_the_side_chosen_for_it() {
+        let mut look = DesktopMonitor {
+            aligns: [("memory".into(), Align::Right)].into(),
+            ..Default::default()
+        };
+        let aligns = |look: &DesktopMonitor| {
+            let shown = shown(&["cpu", "memory"], look);
+            shown.iter().map(|block| block.align).collect::<Vec<_>>()
+        };
+        assert_eq!(aligns(&look), [Align::Left, Align::Right]);
+        look.align = Align::Center;
+        assert_eq!(aligns(&look), [Align::Center, Align::Right]);
     }
 
     #[test]

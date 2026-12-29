@@ -439,6 +439,8 @@ pub(in crate::frontend) enum ColorTarget {
     DesktopValue,
     TaskbarLabel,
     TaskbarValue,
+    /// The reading whose card is open in the editor.
+    Reading,
 }
 
 /// Active mouse drag inside the colour picker popover.

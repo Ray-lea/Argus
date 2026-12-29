@@ -639,7 +639,7 @@ fn fuzz_view_monitors() {
                 projection::settle(&mut Default::default(), &mut gauges, Instant::now());
                 projection::caption(&mut gauges, &desktop.groups);
                 black_box(projection::usual_names(&gauges, &taskbar));
-                let groups = projection::taskbar_shown(&gauges, Some(&timeline), &taskbar);
+                let groups = crate::monitor_groups::bar_shown(&gauges, Some(&timeline), &taskbar);
                 let look = Look::from(&taskbar);
                 let laid = lay_out_within(&groups, height, scale, look, &Plain, None, room);
                 assert!(laid.width >= 0 && laid.width < 1 << 20, "{}", laid.width);

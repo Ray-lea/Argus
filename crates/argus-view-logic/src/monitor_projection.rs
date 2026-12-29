@@ -7,16 +7,16 @@ use std::time::Instant;
 
 use argus_core::monitors::{
     DeskStyle, Metric, MonitorGroup, Rate, Reading, TaskbarMonitor, TaskbarStyle, Thresholds,
-    ValueFormat,
+    ValueFormat, own_of, parse_hex_color,
 };
 use argus_core::tr;
 
 use crate::heat::{Bounds, DISK_WARNING, GPU_HOT, HIGH, Heat, LOW_BATTERY, Level};
 use crate::model;
 use crate::sensor_gap::SensorGap;
-use crate::taskbar_layout::{Cell as TaskbarCell, Group as TaskbarGroup, Tone as TaskbarTone};
+use crate::taskbar_layout::{Cell as TaskbarCell, Group as TaskbarGroup, Own, Tone as TaskbarTone};
 use crate::units::{ByteUnit, ByteUnitExt, GIGA, status_uptime, watts};
-use crate::value_format;
+use crate::value_format::{self, figure_of};
 pub use crate::value_format::{Figure, Recent, Unit};
 
 mod device_order;
@@ -767,6 +767,9 @@ pub struct Gauge {
     pub trend: Option<Trend>,
     /// A pair's two rates kept apart, for the desktop monitor's two curves.
     pub pair: Option<[Trend; 2]>,
+    /// Its own colour on the desktop monitor, in place of its device's
+    /// (`with_tones`).
+    pub tone: Option<[u8; 3]>,
 }
 
 /// The graphics card the GPU readings without a device follow: the one
@@ -1445,6 +1448,7 @@ pub fn gauges(
                 bounds,
                 trend,
                 pair,
+                tone: None,
             };
             match reading.rate {
                 Some(rate) => half(gauge, rate),
@@ -2021,6 +2025,7 @@ pub fn taskbar_groups(gauges: &[Gauge], timeline: Option<&model::Timeline>) -> V
                     .map(|(pair, timeline)| pair_history(timeline, pair, CURVE))
                     .unwrap_or_default(),
                 bunch: None,
+                own: Own::default(),
                 cells: match gauge.parts.as_slice() {
                     [part] => vec![TaskbarCell {
                         label: format!("{}{}", gauge.short, part.mark),
@@ -2057,6 +2062,39 @@ pub fn taskbar_groups(gauges: &[Gauge], timeline: Option<&model::Timeline>) -> V
             }
         })
         .collect()
+}
+
+/// Whether `marked` names `reading`, or the pair it is one rate of.
+pub fn marks(marked: &BTreeSet<String>, reading: &Reading) -> bool {
+    !marked.is_empty()
+        && (marked.contains(&reading.text()) || marked.contains(&reading.whole().text()))
+}
+
+/// Gives `gauges` the colours `tones` has for them
+/// (`DesktopMonitor::tones`).
+pub fn with_tones(gauges: &mut [Gauge], tones: &BTreeMap<String, String>) {
+    if tones.is_empty() {
+        return;
+    }
+    for gauge in gauges {
+        gauge.tone = own_of(tones, &gauge.reading).and_then(|tone| parse_hex_color(tone));
+    }
+}
+
+/// Has the values of `gauges` that `unitless` names show without their
+/// units: `TaskbarMonitor::unitless`, a rate by itself as its pair.
+pub fn without_units(gauges: &mut [Gauge], unitless: &BTreeSet<String>) {
+    if unitless.is_empty() {
+        return;
+    }
+    for gauge in gauges {
+        if marks(unitless, &gauge.reading) {
+            for part in gauge.parts.iter_mut().filter(|part| !part.quiet) {
+                part.text = figure_of(&part.text).to_owned();
+                part.widest = figure_of(&part.widest).to_owned();
+            }
+        }
+    }
 }
 
 /// Has the pairs of rates of `gauges` that `swapped` names show the other

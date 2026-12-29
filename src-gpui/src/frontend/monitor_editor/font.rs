@@ -1,5 +1,5 @@
-//! The family of the taskbar monitor's text, chosen in its editor: the
-//! installed families in place of the settings, beside the stage on which
+//! The family of a monitor's text, chosen in its editor: the installed
+//! families in place of the settings, beside the stage on which
 //! the one chosen shows at once.
 use super::*;
 use crate::frontend::pages::FontTarget;
@@ -26,9 +26,13 @@ impl Chooser {
 impl Desktop {
     /// The row of the family in use: a button to the list of them, and one
     /// back to the default.
-    pub(super) fn bar_font_row(&self, cx: &mut Context<Self>) -> AnyElement {
+    pub(super) fn font_row(&self, cx: &mut Context<Self>) -> AnyElement {
         let p = self.nav.palette;
-        let target = FontTarget::Taskbar;
+        let target = self.font_target();
+        let id = match self.editor.subject {
+            Monitor::Desktop => "desktopFont",
+            Monitor::Taskbar => "taskbarFont",
+        };
         let title = label("components.taskbar.font.title");
         let chosen = self.chosen_font(target);
         let (shown, face) = match &chosen {
@@ -49,7 +53,7 @@ impl Desktop {
             Chosen::Default | Chosen::Applied(_) => None,
         };
         let choose = self
-            .btn("setting-taskbarFont-choose", "", None, Tone::Plain)
+            .btn(format!("setting-{id}-choose"), "", None, Tone::Plain)
             .relative()
             .pl(px(11.))
             .pr(px(10.))
@@ -67,13 +71,13 @@ impl Desktop {
                     .child(shown),
             )
             .child(icon("ChevronRight", p.muted).size(px(12.)))
-            .children(self.editor_anchor("taskbarFont-choose"))
+            .children(self.editor_anchor(format!("{id}-choose")))
             .on_click(cx.listener(|this, _, window, cx| this.open_fonts(window, cx)))
             .into_any_element();
         let tip = label("settings.appearance.reset");
         let reset = self
             .btn_small(
-                "setting-taskbarFont-reset",
+                format!("setting-{id}-reset"),
                 "",
                 Some("ResetIcon"),
                 Tone::Ghost,
@@ -84,12 +88,16 @@ impl Desktop {
             .inert_dimmed(chosen == Chosen::Default)
             .accessibility_label(format!("{title}: {tip}"))
             .tooltip(move |window, cx| widgets::tooltip(tip.clone(), window, cx))
-            .children(self.editor_anchor("taskbarFont-reset"))
-            .on_click(cx.listener(|this, _, window, cx| {
-                this.save_font(FontTarget::Taskbar, None, window, cx);
+            .children(self.editor_anchor(format!("{id}-reset")))
+            .on_click(cx.listener(move |this, _, window, cx| {
+                this.save_font(target, None, window, cx);
             }))
             .into_any_element();
         self.editor_row(title, unused, vec![choose, reset])
+    }
+
+    fn font_target(&self) -> FontTarget {
+        FontTarget::Monitor(self.editor.subject)
     }
 
     fn open_fonts(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -129,15 +137,15 @@ impl Desktop {
 
     /// Uses the family `delta` rows from the one in use, which stays in
     /// view; the first where that is not listed.
-    fn step_bar_font(&mut self, delta: isize, window: &mut Window, cx: &mut Context<Self>) {
+    fn step_editor_font(&mut self, delta: isize, window: &mut Window, cx: &mut Context<Self>) {
         let query = self.font_query(cx);
         let Some(rows) = self
-            .font_rows(FontTarget::Taskbar, &query)
+            .font_rows(self.font_target(), &query)
             .filter(|rows| !rows.is_empty())
         else {
             return;
         };
-        let used = self.saved_font(FontTarget::Taskbar);
+        let used = self.saved_font(self.font_target());
         let next = rows
             .iter()
             .position(|row| row.name.as_deref() == used.as_deref())
@@ -148,7 +156,7 @@ impl Desktop {
             .fonts
             .scroll
             .scroll_to_item(next, ScrollStrategy::Nearest);
-        self.use_bar_font(rows[next].name.clone(), window, cx);
+        self.use_editor_font(rows[next].name.clone(), window, cx);
     }
 
     fn font_query(&self, cx: &App) -> String {
@@ -160,15 +168,16 @@ impl Desktop {
     }
 
     /// Sets the monitor's text in `name`, or in the default family.
-    fn use_bar_font(
+    fn use_editor_font(
         &mut self,
         name: Option<SharedString>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         let name = name.map(String::from);
-        if name != self.saved_font(FontTarget::Taskbar) {
-            self.save_font(FontTarget::Taskbar, name, window, cx);
+        let target = self.font_target();
+        if name != self.saved_font(target) {
+            self.save_font(target, name, window, cx);
         }
         self.notify_editor(cx);
     }
@@ -183,11 +192,12 @@ impl Desktop {
         let p = self.nav.palette;
         let search = self.font_search(window, cx);
         let query = search.read(cx).value().to_string();
-        let rows = self.font_rows(FontTarget::Taskbar, &query);
+        let target = self.font_target();
+        let rows = self.font_rows(target, &query);
         if rows.is_none() {
             self.read_fonts(window, cx);
         }
-        let used = self.saved_font(FontTarget::Taskbar).map(SharedString::from);
+        let used = self.saved_font(target).map(SharedString::from);
         let list = match rows {
             None => self
                 .font_list_note(label("settings.fonts.loading"))
@@ -200,13 +210,13 @@ impl Desktop {
                 used.clone(),
                 self.editor.fonts.scroll.clone(),
                 Rc::new(|this: &mut Desktop, name, _, window, cx| {
-                    this.use_bar_font(name, window, cx);
+                    this.use_editor_font(name, window, cx);
                 }),
                 window,
                 cx,
             ),
         };
-        let notes = self.font_notes(FontTarget::Taskbar, used.as_deref(), window, cx);
+        let notes = self.font_notes(target, used.as_deref(), window, cx);
         let head = self.page_head(
             "editor-fonts-back",
             label("components.taskbar.font.title"),
@@ -248,7 +258,7 @@ impl Desktop {
                     }
                     _ => return,
                 };
-                this.step_bar_font(delta, window, cx);
+                this.step_editor_font(delta, window, cx);
                 cx.stop_propagation();
             }))
             .child(head)

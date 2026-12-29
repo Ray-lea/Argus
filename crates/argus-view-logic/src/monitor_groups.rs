@@ -8,14 +8,16 @@ use std::collections::{BTreeMap, BTreeSet};
 use argus_core::Snapshot;
 use argus_core::monitors::{
     DesktopMonitor, Metric, MonitorGroup, Rate, Reading, TaskbarMonitor, TaskbarStyle, free_id,
-    numbered, shown_readings, tidy, whole_readings,
+    numbered, own_of, parse_hex_color, shown_readings, tidy, whole_readings,
 };
 
 use crate::desk_blocks::devices;
+use crate::model::Timeline;
 use crate::monitor_projection::{
-    DeviceOrder, Gauge, arranged, groups, label_rows, taskbar_groups, with_kinds, with_metrics,
+    DeviceOrder, Gauge, arranged, groups, label_rows, taskbar_groups, taskbar_shown, with_kinds,
+    with_metrics,
 };
-use crate::taskbar_layout::standing;
+use crate::taskbar_layout::{Group, Own, standing};
 
 /// Where a reading goes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -58,6 +60,35 @@ pub fn bar_groups(monitor: &TaskbarMonitor, gauges: &[Gauge]) -> Vec<MonitorGrou
         _ => 1,
     };
     named(gauges, standing(&taskbar_groups(gauges, None), rows))
+}
+
+/// What the taskbar's `monitor` shows of `gauges` (`taskbar_shown`), each
+/// with what it or its group has of its own.
+pub fn bar_shown(
+    gauges: &[Gauge],
+    timeline: Option<&Timeline>,
+    monitor: &TaskbarMonitor,
+) -> Vec<Group> {
+    let mut shown = taskbar_shown(gauges, timeline, monitor);
+    for (group, gauge) in shown.iter_mut().zip(gauges) {
+        let tone = own_of(&monitor.tones, &gauge.reading);
+        group.own = Own {
+            graph: own_of(&monitor.graphs, &gauge.reading).copied(),
+            tone: tone.and_then(|tone| parse_hex_color(tone)),
+            ..Own::default()
+        };
+    }
+    if monitor.plates.is_empty() && monitor.aligns.is_empty() {
+        return shown;
+    }
+    for of in bar_groups(monitor, gauges) {
+        let held = |gauge: &Gauge| of.readings.contains(&gauge.reading);
+        for (group, _) in shown.iter_mut().zip(gauges).filter(|(_, g)| held(g)) {
+            group.own.plate = monitor.plates.get(&of.id).copied();
+            group.own.align = monitor.aligns.get(&of.id).copied();
+        }
+    }
+    shown
 }
 
 /// The readings of `gauges` at each of `places`, under their first's device.
@@ -484,12 +515,12 @@ impl Arranged {
 
 #[cfg(test)]
 mod tests {
-    use super::{Arranged, Place, bar_groups, desk_groups, kept};
-    use crate::monitor_projection::{gauges, taskbar_shown};
+    use super::{Arranged, Place, bar_groups, bar_shown, desk_groups, kept};
+    use crate::monitor_projection::{gauges, without_units};
     use crate::taskbar_layout::{Fonts, Look, lay_out};
     use argus_core::monitors::{
-        DeskStyle, DesktopMonitor, Metric, MonitorGroup, Reading, TaskbarMonitor, TaskbarStyle,
-        Thresholds,
+        Align, BarGraph, BarPlate, DeskStyle, DesktopMonitor, Metric, MonitorGroup, Reading,
+        TaskbarMonitor, TaskbarStyle, Thresholds,
     };
 
     fn read(text: &str) -> Reading {
@@ -533,6 +564,44 @@ mod tests {
         let (same, turned) = again.finish();
         assert_eq!(same, groups);
         assert_eq!(turned, [("network".to_owned(), true)].into());
+    }
+
+    #[test]
+    fn a_taskbar_reading_has_its_own_and_what_its_group_has() {
+        let monitor = TaskbarMonitor {
+            graphs: [("cpuTemperature".into(), BarGraph::Bar)].into(),
+            tones: [("network".into(), "#102030".into())].into(),
+            plates: [("cpu".into(), BarPlate::Card)].into(),
+            aligns: [("network".into(), Align::Center)].into(),
+            ..Default::default()
+        };
+        let readings = ["cpu", "cpuTemperature", "network"].map(read);
+        let gauges = gauges(None, &readings, false, &Thresholds::default());
+        let shown = bar_shown(&gauges, None, &monitor);
+        let of = |at: usize| shown[at].own;
+        assert_eq!(of(0).graph, None);
+        assert_eq!(of(1).graph, Some(BarGraph::Bar));
+        assert_eq!(of(2).tone, Some([0x10, 0x20, 0x30]));
+        let plates = [0, 1, 2].map(|at| of(at).plate);
+        assert_eq!(plates, [Some(BarPlate::Card), Some(BarPlate::Card), None]);
+        let aligns = [0, 1, 2].map(|at| of(at).align);
+        assert_eq!(aligns, [None, None, Some(Align::Center)]);
+    }
+
+    #[test]
+    fn a_reading_shows_without_its_unit_and_keeps_less_room() {
+        let readings = ["cpu", "network"].map(read);
+        let mut shown = gauges(None, &readings, false, &Thresholds::default());
+        let before = shown.clone();
+        without_units(&mut shown, &["out:network".to_owned()].into());
+        // Of the pair one rate alone: not as the pair shows.
+        assert_eq!(shown, before);
+        without_units(&mut shown, &["network".to_owned()].into());
+        assert_eq!(shown[0], before[0]);
+        for (part, whole) in shown[1].parts.iter().zip(&before[1].parts) {
+            assert!(whole.widest.starts_with(&part.widest));
+            assert!(part.widest.len() < whole.widest.len());
+        }
     }
 
     #[test]
@@ -766,7 +835,7 @@ mod tests {
                     gauges(None, &monitor.readings(), false, &Thresholds::default())
                 };
                 let drawn = |monitor: &TaskbarMonitor| {
-                    let shown = taskbar_shown(&read(monitor), None, monitor);
+                    let shown = bar_shown(&read(monitor), None, monitor);
                     let laid = lay_out(&shown, 48, 1., Look::from(monitor), &Plain, None);
                     (laid.width, laid.runs, laid.dividers, laid.seams)
                 };

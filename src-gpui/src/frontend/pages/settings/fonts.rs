@@ -2,14 +2,14 @@
 //! and appearance, and the dialog that chooses a family (`ModalKind::Fonts`):
 //! the installed families, searched, beside a sample of the one picked and
 //! what to expect of it (characters it lacks, digits of unequal width). The
-//! taskbar monitor's is chosen from the same list in the monitor's editor
+//! monitors' are chosen from the same list in their editor
 //! (`monitor_editor::font`).
 //!
 //! The list names each family in the interface's own face; only the picked
 //! one is drawn in its face, so that scrolling past hundreds of families
 //! loads none of them.
 use super::*;
-use crate::frontend::monitors::MonitorPatch;
+use crate::frontend::monitors::{Monitor, MonitorPatch};
 use crate::frontend::theme::Chosen;
 use crate::frontend::widgets::{ButtonExt, Tone};
 use argus_view_logic::fonts::{self, Family, FontRole};
@@ -73,12 +73,12 @@ impl FontChange {
 }
 
 /// What a family is chosen for: one of the theme's (the preferences
-/// `fontFamily` and `monoFontFamily`), or the taskbar monitor's
-/// (`TaskbarMonitor::font`), which the monitor draws itself.
+/// `fontFamily` and `monoFontFamily`), or a monitor's
+/// (`TaskbarMonitor::font`), which it draws itself.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::frontend) enum FontTarget {
     Theme(FontRole),
-    Taskbar,
+    Monitor(Monitor),
 }
 
 impl FontTarget {
@@ -92,12 +92,12 @@ impl FontTarget {
         )
     }
 
-    /// The families offered: the taskbar shows readings and names, as the
+    /// The families offered: the monitors show readings and names, as the
     /// interface does.
     fn offers(self) -> FontRole {
         match self {
             Self::Theme(role) => role,
-            Self::Taskbar => FontRole::Interface,
+            Self::Monitor(_) => FontRole::Interface,
         }
     }
 
@@ -105,28 +105,31 @@ impl FontTarget {
     pub fn default_family(self) -> SharedString {
         match self {
             Self::Theme(role) => theme::theme_font(role),
-            Self::Taskbar => crate::shell::taskbar_default_family().into(),
+            Self::Monitor(Monitor::Taskbar) => crate::shell::taskbar_default_family().into(),
+            // The interface's, whichever that is.
+            Self::Monitor(Monitor::Desktop) => match theme::chosen_font(FontRole::Interface) {
+                Chosen::Applied(name) => name,
+                _ => theme::theme_font(FontRole::Interface),
+            },
         }
     }
 }
 
 std::thread_local! {
-    /// What became of the taskbar monitor's family, by its name: looked up
-    /// again when the name changes or the installed families are read again.
-    static TASKBAR_CHOSEN: RefCell<Option<(String, Chosen)>> = const { RefCell::new(None) };
+    /// What became of the families chosen for the monitors, by their names:
+    /// looked up again when the installed families are read again.
+    static MONITORS_CHOSEN: RefCell<HashMap<String, Chosen>> = RefCell::new(HashMap::new());
 }
 
-/// Whether the taskbar monitor's family `name` (empty for none) is in use,
-/// as `theme::chosen_font` says of the theme's: the monitor sets its text in
+/// Whether a monitor's family `name` (empty for none) is in use, as
+/// `theme::chosen_font` says of the theme's: the monitor sets its text in
 /// the default while the system lacks it or it cannot show the readings.
-fn taskbar_chosen(name: &str) -> Chosen {
+pub(in crate::frontend) fn monitor_family(name: &str) -> Chosen {
     if name.is_empty() {
         return Chosen::Default;
     }
-    TASKBAR_CHOSEN.with_borrow_mut(|known| {
-        if let Some((known, chosen)) = known.as_ref()
-            && known == name
-        {
+    MONITORS_CHOSEN.with_borrow_mut(|known| {
+        if let Some(chosen) = known.get(name) {
             return chosen.clone();
         }
         let shared = SharedString::from(name.to_owned());
@@ -135,7 +138,7 @@ fn taskbar_chosen(name: &str) -> Chosen {
             Some(false) => Chosen::Unsuitable(shared),
             None => Chosen::Missing(shared),
         };
-        *known = Some((name.to_owned(), chosen.clone()));
+        known.insert(name.to_owned(), chosen.clone());
         chosen
     })
 }
@@ -145,8 +148,12 @@ impl Desktop {
     pub(in crate::frontend) fn saved_font(&self, target: FontTarget) -> Option<String> {
         match target {
             FontTarget::Theme(role) => appearance::saved_family(&self.prefs, role),
-            FontTarget::Taskbar => {
-                argus_core::monitors::font_family(&self.held.settings.taskbar_monitor.font)
+            FontTarget::Monitor(monitor) => {
+                let settings = &self.held.settings;
+                argus_core::monitors::font_family(match monitor {
+                    Monitor::Desktop => &settings.desktop_monitor.font,
+                    Monitor::Taskbar => &settings.taskbar_monitor.font,
+                })
             }
         }
     }
@@ -155,7 +162,7 @@ impl Desktop {
     pub(in crate::frontend) fn chosen_font(&self, target: FontTarget) -> Chosen {
         match target {
             FontTarget::Theme(role) => theme::chosen_font(role),
-            FontTarget::Taskbar => taskbar_chosen(&self.saved_font(target).unwrap_or_default()),
+            FontTarget::Monitor(_) => monitor_family(&self.saved_font(target).unwrap_or_default()),
         }
     }
 
@@ -169,14 +176,24 @@ impl Desktop {
     ) {
         match target {
             FontTarget::Theme(role) => self.preference(role.key(), json!(name), window, cx),
-            FontTarget::Taskbar => self.change_monitor(
-                MonitorPatch::Taskbar(crate::settings::TaskbarMonitorPatch {
-                    font: Some(name.unwrap_or_default()),
-                    ..Default::default()
-                }),
-                window,
-                cx,
-            ),
+            FontTarget::Monitor(monitor) => {
+                let font = Some(name.unwrap_or_default());
+                let patch = match monitor {
+                    Monitor::Desktop => {
+                        MonitorPatch::Desktop(crate::settings::DesktopMonitorPatch {
+                            font,
+                            ..Default::default()
+                        })
+                    }
+                    Monitor::Taskbar => {
+                        MonitorPatch::Taskbar(crate::settings::TaskbarMonitorPatch {
+                            font,
+                            ..Default::default()
+                        })
+                    }
+                };
+                self.change_monitor(patch, window, cx);
+            }
         }
     }
 
@@ -379,8 +396,8 @@ impl Desktop {
                 this.overlay.fonts.families = Some((language, Rc::new(families)));
                 this.overlay.fonts.reading = None;
                 this.follow_font_query(FontChange::Catalog, cx);
-                // The taskbar monitor's family may have been installed since.
-                TASKBAR_CHOSEN.with_borrow_mut(|known| *known = None);
+                // A monitor's family may have been installed since.
+                MONITORS_CHOSEN.with_borrow_mut(HashMap::clear);
                 this.notify_editor(cx);
                 cx.notify();
             });

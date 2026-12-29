@@ -165,9 +165,9 @@ pub(in crate::frontend) enum FrontendAction {
     CpuMode(CpuMode),
     CpuPage(DevicePage),
     Invoke(crate::app_command::UiCommand),
-    /// Writes the taskbar monitor's readings this way, or shows what a
-    /// format of one's own is made of.
-    TaskbarFormat(Option<crate::settings::ValueFormat>),
+    /// Writes a monitor's readings this way, or shows what a format of one's
+    /// own is made of.
+    MonitorFormat(monitors::Monitor, Option<crate::settings::ValueFormat>),
     /// Turns the monitors' editor to this one.
     EditMonitor(monitors::Monitor),
     Dialog(String, Value),

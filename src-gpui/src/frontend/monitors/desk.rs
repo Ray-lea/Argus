@@ -5,7 +5,8 @@
 //! too narrow. The tiles and the matrix draw blocks (`blocks`), the others
 //! the readings themselves, here.
 use super::*;
-use crate::settings::{DeskGrouping, DeskLayout, DeskStyle};
+use crate::frontend::theme::Chosen;
+use crate::settings::{DeskGrouping, DeskLayout, DeskStyle, Gap};
 use gpui_kit::component::{ActiveTheme, ThemeMode};
 use gpui_kit::gpui::{Text, ceil_to_device_pixel};
 use std::cell::{Cell, RefCell};
@@ -13,6 +14,8 @@ use std::rc::Rc;
 
 mod blocks;
 mod matrix;
+mod ring;
+mod staging;
 mod tiles;
 
 pub(in crate::frontend) use blocks::{
@@ -22,6 +25,9 @@ pub(in crate::frontend) use matrix::widths as matrix_widths;
 
 use argus_core::monitors::desk_name_of;
 pub(in crate::frontend) use argus_view_logic::monitor_projection::{CURVE_SAMPLES, Curve, pieces};
+use ring::ring;
+use staging::{Spaced as _, noted, noted_part, set_down};
+pub(in crate::frontend) use staging::{Staging, desk_group_key, desk_value_key, stage};
 
 /// What the monitor draws: its readings, their curves (none unless it
 /// shows curves) and how; and, in its window, where it drew each group.
@@ -33,6 +39,8 @@ pub(in crate::frontend) struct Drawn<'a> {
     pub curves: &'a [Curve],
     pub style: DeskStyle,
     pub grouping: DeskGrouping,
+    /// How far the corners of its cards are rounded, pixels.
+    pub corner: f32,
     pub spaces: Spaces,
     pub value_color: Option<[u8; 3]>,
     /// How opaque the background is, 0–1.
@@ -44,6 +52,25 @@ thread_local! {
     static VALUE_COLOR: Cell<Option<[u8; 3]>> = const { Cell::new(None) };
     /// Behind the text of the list, the curves, the gauges and their strip.
     static HALO: Cell<Option<Hsla>> = const { Cell::new(None) };
+    /// The family of one's own everything is set in, if any.
+    static FAMILY: RefCell<Option<SharedString>> = const { RefCell::new(None) };
+}
+
+/// Sets what is drawn and measured from here on in the family of `look`, or
+/// in the interface's while the system lacks that; the element that holds it
+/// takes the one returned.
+pub(in crate::frontend) fn set_family(look: &DesktopMonitor) -> Option<SharedString> {
+    let family = match crate::frontend::pages::monitor_family(&look.font) {
+        Chosen::Applied(family) => Some(family),
+        _ => None,
+    };
+    FAMILY.set(family.clone());
+    family
+}
+
+/// The family of the figures drawn large.
+fn display_family() -> SharedString {
+    FAMILY.with_borrow(|family| family.clone().unwrap_or_else(theme::display_font))
 }
 
 /// How opaque the monitor's background is, 0–1. A window that cannot let
@@ -100,7 +127,7 @@ fn faded(p: &Palette, background: f32) -> Palette {
     p
 }
 
-fn custom_hsla([r, g, b]: [u8; 3]) -> Hsla {
+pub(in crate::frontend) fn custom_hsla([r, g, b]: [u8; 3]) -> Hsla {
     gpui_kit::gpui::rgba((u32::from(r) << 24) | (u32::from(g) << 16) | (u32::from(b) << 8) | 0xFF)
         .into()
 }
@@ -118,33 +145,6 @@ fn spot_probe(spots: &Spots, reading: String) -> Canvas<()> {
     )
     .absolute()
     .inset_0()
-}
-
-thread_local! {
-    /// Where the values drawn are noted, for the monitor's editor.
-    static VALUES: RefCell<Option<Spots>> = const { RefCell::new(None) };
-}
-
-/// Notes from here on where each value is drawn, in `values`, or no longer
-/// does.
-pub(in crate::frontend) fn note_values(values: Option<Spots>) {
-    VALUES.set(values);
-}
-
-/// `drawn`, what shows the value that `key` (`desk_name_of`) is of: noted
-/// while values are.
-fn noted(drawn: Div, key: impl FnOnce() -> String) -> Div {
-    VALUES.with_borrow(|values| match values {
-        Some(values) => drawn.relative().child(spot_probe(values, key())),
-        None => drawn,
-    })
-}
-
-/// `noted` for part `at` of `gauge`.
-fn noted_part(drawn: Div, gauge: &Gauge, at: usize) -> Div {
-    noted(drawn, || {
-        desk_name_of(&gauge.reading, if gauge.turned { 1 - at } else { at })
-    })
 }
 
 /// How a value is drawn: its figures and its units, in pixels at the
@@ -212,8 +212,9 @@ fn text_width(
         return 0.;
     }
     let font_px = theme::font(size);
+    let family = FAMILY.with_borrow(Clone::clone);
     let key = super::super::charts::hash_of((
-        argus_core::i18n::shown_tag(),
+        (argus_core::i18n::shown_tag(), &family),
         f32::from(font_px).to_bits(),
         window.scale_factor().to_bits(),
         display,
@@ -229,7 +230,9 @@ fn text_width(
         return cached;
     }
     let mut run = theme::text_run(text, weight, cx);
-    if display {
+    if let Some(family) = family {
+        run.font.family = family;
+    } else if display {
         run.font.family = theme::display_font();
     }
     let width = f32::from(
@@ -289,7 +292,7 @@ fn value_width(text: &str, size: Face, window: &Window, cx: &App) -> f32 {
 /// A value: figures in `color`, units smaller in `unit` (the same colour
 /// when the reading is high), on one baseline, left to right in any interface.
 fn value(text: &str, size: Face, color: Hsla, unit: Hsla) -> Div {
-    let display = size.display.then(theme::display_font);
+    let display = size.display.then(display_family);
     let value = div()
         .flex()
         .flex_none()
@@ -354,10 +357,18 @@ fn reserve(gauge: &Gauge, size: Face, window: &Window, cx: &App) -> f32 {
     })
 }
 
-/// The colour of a gauge's device, or amber when it is high, red when
-/// critical.
+/// The colour of a reading: its own, or its device's.
+fn own_color(tone: Option<[u8; 3]>, metric: Metric, p: &Palette) -> Hsla {
+    tone.map_or_else(|| metric_color(metric, *p), custom_hsla)
+}
+
+fn gauge_color(gauge: &Gauge, p: &Palette) -> Hsla {
+    own_color(gauge.tone, gauge.reading.metric, p)
+}
+
+/// The colour of a gauge, or amber when it is high, red when critical.
 fn tint(gauge: &Gauge, p: &Palette) -> Hsla {
-    level_color(gauge.level, p).unwrap_or_else(|| metric_color(gauge.reading.metric, *p))
+    level_color(gauge.level, p).unwrap_or_else(|| gauge_color(gauge, p))
 }
 
 /// A reading's name, truncated.
@@ -412,7 +423,7 @@ fn rate(gauge: &Gauge, at: usize, size: Face, p: &Palette) -> Div {
             div()
                 .text_size(theme::font(13.))
                 .font_weight(FontWeight::SEMIBOLD)
-                .text_color(metric_color(gauge.reading.metric, *p)),
+                .text_color(gauge_color(gauge, p)),
             part.mark.clone().into(),
             HALO.get(),
         ))
@@ -448,6 +459,7 @@ fn stats(gauges: &[&Gauge], columns: u16, gap: f32, p: &Palette) -> Div {
         .grid()
         .grid_cols(columns)
         .gap(px(gap))
+        .spaced(Gap::Within, gap)
         .children(gauges.iter().map(|gauge| {
             let cell = div()
                 .flex()
@@ -481,8 +493,9 @@ fn floor(cx: &App) -> Hsla {
 /// What the monitor's window shows under its content.
 pub(in crate::frontend) fn ground(look: &DesktopMonitor, p: &Palette, cx: &App) -> Hsla {
     let ground = match (look.layout, look.style, look.grouping) {
-        // Tiles stand on a floor; the matrix has none of its own.
-        (_, DeskStyle::Tiles, _) => floor(cx),
+        // Cards stand on a floor; the matrix has none of its own.
+        (_, DeskStyle::Tiles, _) if look.plate == DeskGrouping::Cards => floor(cx),
+        (_, DeskStyle::Tiles, _) => widgets::solid(p.flyout),
         (_, DeskStyle::Matrix, _) if p.dark => floor(cx),
         (_, DeskStyle::Matrix, _) => widgets::solid(p.flyout),
         (DeskLayout::Panel, DeskStyle::Gauges, _) | (DeskLayout::Panel, _, DeskGrouping::Cards) => {
@@ -519,11 +532,10 @@ pub(in crate::frontend) fn panel(
                 // A tile left alone in the last row takes the whole row.
                 let wide = index + 1 == count && count % 2 == 1;
                 let gauges = &shown.gauges[range];
-                tile(gauges, wide, spaces, p)
-                    .relative()
-                    .when_some(shown.spots.as_ref(), |tile, spots| {
-                        tile.child(spot_probe(spots, gauges[0].reading.text()))
-                    })
+                let tile = tile(gauges, wide, spaces, p)
+                    .rounded(px(shown.corner))
+                    .relative();
+                set_down(tile, shown.spots.as_ref(), gauges[0].reading.text())
             }));
     }
     let grouping = shown.grouping;
@@ -543,6 +555,7 @@ pub(in crate::frontend) fn panel(
             .pr(px(spaces.edge + 2.))
             .gap(px(spaces.groups)),
         DeskGrouping::Rules => div().px(edge),
+        DeskGrouping::Plain => div().p(edge).gap(px(spaces.groups)),
     };
     sized(container)
         .flex()
@@ -555,7 +568,7 @@ pub(in crate::frontend) fn panel(
                     let text = curves_text(gauges, spaces, p, window, cx);
                     let text = match grouping {
                         DeskGrouping::Cards => text.px(inside).py(over),
-                        DeskGrouping::Stripes => text.pr(px(10.)),
+                        DeskGrouping::Stripes | DeskGrouping::Plain => text.pr(px(10.)),
                         DeskGrouping::Rules => text.pr(px(10.)).py(over),
                     };
                     let wide = match grouping {
@@ -567,13 +580,17 @@ pub(in crate::frontend) fn panel(
                 _ => list_group(gauges, inner, spaces, p, window, cx),
             };
             let curves = shown.style == DeskStyle::Curves;
-            let group = div().relative().flex_none().overflow_hidden();
-            match grouping {
+            let group = div().relative().flex_none();
+            // Close lines are lower than their figures' own height, which
+            // goes over the edge of a group without padding.
+            let padded = matches!(grouping, DeskGrouping::Cards | DeskGrouping::Rules);
+            let group = group.when(padded, |group| group.overflow_hidden());
+            let group = match grouping {
                 DeskGrouping::Cards => group
                     .bg(p.layer_strong)
                     .border_1()
                     .border_color(p.stroke)
-                    .rounded(px(6.))
+                    .rounded(px(shown.corner))
                     .when(!curves, |group| group.px(inside).py(over)),
                 DeskGrouping::Stripes => group.pl(px(11.)).child(
                     div()
@@ -583,18 +600,17 @@ pub(in crate::frontend) fn panel(
                         .bottom(px(2.))
                         .w(px(3.))
                         .rounded(px(1.5))
-                        .bg(metric_color(gauges[0].reading.metric, *p)),
+                        .bg(gauge_color(&gauges[0], p)),
                 ),
                 DeskGrouping::Rules => group
                     .when(!curves, |group| group.py(over))
                     .when(index > 0, |group| {
                         group.border_t_1().border_color(p.stroke_strong)
                     }),
-            }
-            .child(content)
-            .when_some(shown.spots.as_ref(), |group, spots| {
-                group.child(spot_probe(spots, gauges[0].reading.text()))
-            })
+                DeskGrouping::Plain => group,
+            };
+            let first = gauges[0].reading.text();
+            set_down(group.child(content), shown.spots.as_ref(), first)
         }))
 }
 
@@ -617,7 +633,7 @@ fn list_group(
         .iter()
         .filter(|gauge| !barred(gauge))
         .collect::<Vec<_>>();
-    let mut group = div().flex().flex_col();
+    let mut group = div().flex().flex_col().spaced(Gap::Rows, spaces.rows);
     if first.parts.len() == 2 {
         // Reserve the localized label before choosing the fixed rate columns.
         // Long custom names can still elide without moving either rate.
@@ -759,6 +775,7 @@ fn curves_text(gauges: &[Gauge], spaces: &Spaces, p: &Palette, window: &Window, 
         .flex_col()
         .justify_center()
         .min_w_0()
+        .spaced(Gap::Rows, spaces.rows)
         .child(head)
         .children(gauges[1..].iter().map(|gauge| {
             if gauge.parts.len() == 2 {
@@ -784,7 +801,7 @@ fn curves_group(first: &Gauge, curve: Curve, text: Div, wide: f32, p: &Palette) 
     if first.trend.is_none() {
         return div().flex().child(text.flex_1());
     }
-    let color = metric_color(first.reading.metric, *p);
+    let color = gauge_color(first, p);
     let grid = p.stroke;
     div()
         .flex()
@@ -898,7 +915,12 @@ fn tile(gauges: &[Gauge], wide: bool, spaces: &Spaces, p: &Palette) -> Div {
                 .gap(px(10.))
                 .min_w_0()
                 .when(first.bar, |top| {
-                    top.child(ring(first.fraction, tint(first, p), p.stroke_strong))
+                    top.child(ring(
+                        [46., 6.],
+                        first.fraction,
+                        tint(first, p),
+                        p.stroke_strong,
+                    ))
                 })
                 .child(
                     div()
@@ -936,81 +958,11 @@ fn tile(gauges: &[Gauge], wide: bool, spaces: &Spaces, p: &Palette) -> Div {
         .bg(p.layer_strong)
         .border_1()
         .border_color(p.stroke)
-        .rounded(px(6.))
         .child(top)
         .when(!rest.is_empty(), |tile| {
             let columns = if wide { 4 } else { 2 };
             tile.child(stats(&rest, columns, spaces.within, p))
         })
-}
-
-/// A ring 46 px across filled clockwise from the top to `fraction`.
-fn ring(fraction: Option<f64>, color: Hsla, track: Hsla) -> impl IntoElement {
-    const STROKE: f32 = 6.;
-    let fraction = fraction.unwrap_or(0.).clamp(0., 1.) as f32;
-    canvas(
-        |_, _, _| {},
-        move |bounds, _, window, _| {
-            let center = bounds.center();
-            let radius = f32::from(bounds.size.width) / 2. - STROKE / 2.;
-            let at = |angle: f32, radius: f32| {
-                point(
-                    center.x + px(radius * angle.cos()),
-                    center.y + px(radius * angle.sin()),
-                )
-            };
-            let tau = std::f32::consts::TAU;
-            let arc = |from: f32, sweep: f32| {
-                let mut path = PathBuilder::stroke(px(STROKE));
-                let steps = ((sweep / tau) * 72.).ceil().max(2.) as usize;
-                for step in 0..=steps {
-                    let point = at(from + sweep * step as f32 / steps as f32, radius);
-                    if step == 0 {
-                        path.move_to(point);
-                    } else {
-                        path.line_to(point);
-                    }
-                }
-                path.build().ok()
-            };
-            // Round ends, as the strokes end square.
-            let dot = |angle: f32| {
-                let middle = at(angle, radius);
-                let mut path = PathBuilder::fill();
-                for step in 0..=24 {
-                    let around = tau * step as f32 / 24.;
-                    let point = point(
-                        middle.x + px(STROKE / 2. * around.cos()),
-                        middle.y + px(STROKE / 2. * around.sin()),
-                    );
-                    if step == 0 {
-                        path.move_to(point);
-                    } else {
-                        path.line_to(point);
-                    }
-                }
-                path.close();
-                path.build().ok()
-            };
-            if let Some(path) = arc(0., tau) {
-                window.paint_path(path, track);
-            }
-            if fraction > 0. {
-                let start = -tau / 4.;
-                let sweep = tau * fraction;
-                if let Some(path) = arc(start, sweep) {
-                    window.paint_path(path, color);
-                }
-                for angle in [start, start + sweep] {
-                    if let Some(path) = dot(angle) {
-                        window.paint_path(path, color);
-                    }
-                }
-            }
-        },
-    )
-    .size(px(46.))
-    .flex_none()
 }
 
 /// Where the strip's groups were laid out, by index, for the lines between
@@ -1081,7 +1033,7 @@ pub(in crate::frontend) fn strip(
                             let mark = haloed(
                                 div()
                                     .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(metric_color(gauge.reading.metric, *p)),
+                                    .text_color(gauge_color(gauge, p)),
                                 part.mark.clone().into(),
                                 HALO.get(),
                             );
@@ -1106,12 +1058,13 @@ pub(in crate::frontend) fn strip(
             });
             let placed = placed.clone();
             let spots = shown.spots.clone();
-            let reading = first.reading.text();
-            div()
+            let key = first.reading.text();
+            let group = div()
                 .relative()
                 .flex()
                 .items_center()
                 .gap(px(spaces.within))
+                .spaced(Gap::Within, spaces.within)
                 .px(px(9.))
                 .when(first.bar, |group| {
                     group.child(
@@ -1142,15 +1095,13 @@ pub(in crate::frontend) fn strip(
                             if let Some(slot) = placed.borrow_mut().get_mut(index) {
                                 *slot = Some(bounds);
                             }
-                            if let Some(spots) = &spots {
-                                spots.borrow_mut().push((reading, bounds));
-                            }
                         },
                         |_, _, _, _| {},
                     )
                     .absolute()
                     .inset_0(),
-                )
+                );
+            set_down(group, spots.as_ref(), key)
         })
         .collect();
     div()

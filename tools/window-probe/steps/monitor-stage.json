@@ -41,6 +41,7 @@
     {"control":{"in":"editor","keys":["ctrl-y"]},"wait":600,"inspect":"layout","label":"redone-by-key","expect":{},"expectSame":{"monitors.desktop.gaps":"dragging"}},
     {"control":{"in":"editor","keys":["ctrl-z"]},"wait":600},
     {"note":"A set replaces what is shown, in the order the devices were in, and can be taken back."},
+    {"control":{"in":"editor","reveal":"set-gaming"},"wait":400},
     {"control":{"in":"editor","clickAnchor":"set-gaming","pointerOutside":true},"wait":700,"inspect":"layout","label":"set","expect":{},"expectNot":{"editor.said":null,"editor.devices.shown.length":5}},
     {"captureWindow":{"name":"desk-set-dark","class":"Zed::Window","title":"编辑桌面监控"}},
     {"control":{"in":"editor","clickAnchor":"editor-said-undo","pointerOutside":true},"wait":700,"inspect":"layout","label":"set-undone","expect":{"editor.devices.shown.length":5}},

@@ -218,6 +218,10 @@
 - 成对速率的两项分开绘制时，读数写作 `in:<读数>` 与 `out:<读数>`，例如 `stage-in:network`；合为一处时仍为 `stage-network`。
 - **顺序与分组**页的锚点：组为 `board-group-<组>`，组名为 `board-head-<组>`，读数为 `board-<读数>`，单独成组的空框为 `board-new`。未显示的读数为 `board-add-<读数>`，重新分组为 `group-by-device` 与 `group-by-use`。
 - 读数与组的卡片中的按钮为 `editor-card-<操作>`，操作为 `earlier`、`later`、`remove`、`more`、`close`、`group`（转到所在的组）、`alone`、`split` 或 `join`。组卡片中的读数为 `card-reading-<读数>`，＋ 的卡片中为 `card-add-<读数>`。
+- 外形页的选项为 `setting-desktop<项目>-<值>` 与 `setting-taskbar<项目>-<值>`，如 `setting-desktopGraph-ring`、`setting-taskbarPlate-card`。桌面的项目为 `Arrange`、`Graph`、`Grouping` 与 `Align`，任务栏的为 `Graph`、`Plate`、`Align` 与 `Separator`。
+- 卡片中的同名选项在项目后加组或读数，如 `setting-desktopGraph-cpu-ring`。恢复为与整体相同的按钮为 `setting-<项目>-<组或读数>-own`，仅在有单独设定时存在。
+- 读数卡片的颜色为 `tone-<颜色>`、`color-swatch-reading`（取色盘）与 `tone-own`（恢复）。单位与右上角的开关为 `editor-card-unit` 与 `editor-card-raised`。
+- **我的样式**的锚点：`editor-look-plain`（恢复默认）、`editor-look-keep`（保存）、`look-<序号>` 与 `look-<序号>-drop`。名称框在 `formValues` 中为 `look-name`，仅在选中保存的样式时存在。
 - 编辑窗口标题栏的锚点：`seg:editor-subject:<序号>` 切换监控，`editor-hints`、`editor-undo`、`editor-redo` 与 `editor-shown` 依次为操作提示、撤销、重做与显示开关。提示中的按钮为 `editor-hint-next` 与 `editor-hint-skip`。测试实例首次打开窗口时不显示提示。
 - `taskbarMonitor` 的 `align` 为 `auto`、`left`、`center` 或 `right`，`separator` 为 `none`、`line` 或 `dot`。
 - `taskbarMonitor` 的 `format` 整体替换任务栏监控的数值格式，未写的项取默认值，如 `{ "format": { "brief": true, "average": 3 } }`。
@@ -424,8 +428,10 @@ CPU 详情页的 `performance.sensorScroll` 以逻辑像素记录每核读数（
 | `editor.settingsScrolls` | 当前设置区是否可纵向滚动。字体列表打开时（`editor.fonts` 为 `true`）返回 `false` |
 | `editor.card`、`editor.said`、`editor.hint` | 打开的卡片、预览上说明的更改与当前的操作提示，没有时为 `null`。卡片以读数、`group:<组>` 或 `add`（＋ 的卡片）表示 |
 | `editor.groups` | 所编辑监控的各组，每组含 `id`、`title`、`readings` 与各项的 `names` |
-| `editor.drag` | 正在拖动的内容，没有时为 `null`：`name`、`says`（指针旁的说明）、`line`（是否标出位置）与 `goes`（`there`、`nowhere` 或 `off`） |
+| `editor.drag` | 正在拖动的内容（`name`、`says`、`looks`、`shown` 与 `goes`），没有时为 `null` |
 | `editor.steps` | 能否撤销与重做，如 `[true, false]` |
+| `editor.looks` | 所编辑监控的外观是否经过调整（`adjusted`）、选中的自存样式（`chosen`）与全部自存样式的名称（`saved`） |
+| `monitors.desktopLook`、`monitors.taskbarLook` | 图形、背景、对齐等外观，以及各组与各项读数的单独设定 |
 | `monitors.desktop.density`、`monitors.desktop.gaps` | 桌面监控的间距档位与单独设定的间隙 |
 | `monitors.taskbarSpacing` | 任务栏监控的 `density`、`gaps`、`align` 与 `separator` |
 | `monitors` | 格式、读数、溢出、偏移、调整、悬停高亮、名称与 `desktop.spots` |
@@ -435,5 +441,7 @@ CPU 详情页的 `performance.sensorScroll` 以逻辑像素记录每核读数（
 `history.tableGroups` 为历史页进程表各分组行的进程名，`history.tableInstances` 为展开的分组下各实例的 PID，均按显示的顺序。`history.heldOrder` 表示排序是否暂停，即所列各行与重新排序的结果不同。
 
 `monitors.taskbarReach` 按 100% 缩放像素报告监控位置，首次读取会触发监控此后 5 秒内计算，经一次刷新后为当前值。`monitors.taskbarLit` 报告物理像素高亮区。
+
+`editor.drag` 的 `says` 为指针旁的说明，`shown` 为预览中各组的读数，`goes` 为 `there`、`nowhere` 或 `off`。`looks` 说明跟随指针的画面取自预览（`stage`）、分组页（`board`），还是为未显示的读数单独绘制（`new`）。
 
 编辑窗口中名称框的输入在 `formValues` 中为 `name-<读数>`，设备的名称为 `name-<设备>-device`。输入后立即保存，空字符串表示不显示名称。恢复默认名称的按钮锚点为名称框的键加 `-reset`，仅在有自定义名称或名称已隐藏时存在。
