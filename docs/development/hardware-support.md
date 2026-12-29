@@ -40,7 +40,7 @@
 
 ## 核对报告
 
-`scripts/hardware-report.mjs` 逐份检查 Issue 或文件中的报告。遇到格式错误时指出来源，继续核对其他报告，最后以退出码 1 结束并暂停导出。
+`scripts/hardware-report.mjs` 逐份检查 Issue 或文件中的报告。若报告用连续 3 个或更多 `@` 遮住了 `microcode` 的数值，工具将微码版本视为未知。遇到其他格式错误时，工具会指出来源，继续核对其他报告，最后以退出码 1 结束并暂停导出。
 
 ```powershell
 node scripts/hardware-report.mjs 123                   # 读取 Issue 的正文与评论，需登录 gh

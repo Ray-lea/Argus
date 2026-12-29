@@ -62,6 +62,21 @@ test("finds the reports of an issue and passes over other blocks", () => {
   assert.deepEqual(reportsIn("no block at all"), []);
 });
 
+test("accepts a masked microcode number without repairing other report fields", () => {
+  const r = report();
+  r.cpu.microcode = 1234;
+  r.board.product = "@@@@@@";
+  const text = fenced(r).replace('"microcode":1234', '"microcode":@@@@@@@@');
+  const [record] = collectReports([{ origin: "issue", text }]);
+  assert.equal(record.report.cpu.model, r.cpu.model);
+  assert.equal(record.report.board[1], "@@@@@@");
+  const errors = [];
+  for (const invalid of [text.replace('"cores":4', '"cores":@@@@'), text.replace("@@@@@@@@", "@@@1")]) {
+    assert.equal(reportsIn(invalid, (block) => errors.push(block)).length, 0);
+  }
+  assert.deepEqual(errors, [1, 1]);
+});
+
 test("refuses what a report cannot contain", () => {
   const broken = (change) => {
     const value = report();

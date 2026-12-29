@@ -186,7 +186,9 @@ export function reportsIn(text, onError, onReport) {
   for (const [index, block] of blocks.entries()) {
     let value;
     try {
-      value = JSON.parse(block);
+      // #1120 masks the optional microcode number with unquoted @ signs.
+      // Keep it unknown and let JSON.parse reject any other malformed values.
+      value = JSON.parse(block.replace(/("microcode"\s*:\s*)@{3,}(?=\s*[,}])/, "$1null"));
     } catch {
       if (onError && /"format"\s*:/.test(block)) onError(index + 1, refuse("无法解析 JSON", "invalid JSON"));
       continue;
