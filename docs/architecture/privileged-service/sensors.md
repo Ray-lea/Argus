@@ -203,6 +203,18 @@ IT8613E 的转速输入从第 2 路开始。按 [Linux it87 的引脚选择规�
 
 ROG MAXIMUS XI FORMULA 的 +12 V 和内存电压与[同一主板的对照读数](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/issues/2614)差异很大，接线表省略这两项。ROG STRIX X670E-A／E／F 的核心电压与终端电压分压仍待核对。
 
+#### 新唐芯片的内部供电
+
+未匹配到接线表时，[内部电源读取](../../../crates/argus-service/src/sensors/cpu/board/nct67xx/fixed.rs)按芯片系列选寄存器。ADC 每步 8 mV，经过[片内等值分压](https://www.nuvoton.com.cn/export/resource-files/NCT6796D_Datasheet_V0_6.pdf#page=75)后每步对应 16 mV。电池监测控制位为 1 时才读取 VBAT。全零、全一或越界的读数按缺测处理。
+
+| 系列 | +3.3 V | 待机电压 | VBAT | 电池监测控制位 |
+| --- | --- | --- | --- | --- |
+| [NCT610x](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/ba9a4df0d5c0395bc993509d8bfc8520e393c3e2/LibreHardwareMonitorLib/Hardware/Motherboard/Lpc/Nct677X.cs#L475-L488) | `303h` | `307h` | `308h` | [`318h` 位 0](https://datasheet.octopart.com/NCT6104D-Nuvoton-datasheet-20884410.pdf#page=200) |
+| [NCT6771F、NCT6775F、NCT6776F](https://github.com/torvalds/linux/blob/ec4bfec84a86f7dc056c3d44d7bf27e394e2c2d7/drivers/hwmon/nct6775-core.c#L101-L105) | `23h` | `550h` | `551h` | [`5Dh` 位 0](https://media.digikey.com/pdf/Data%20Sheets/Nuvoton%20PDFs/NCT6776F%2CD.pdf#page=177) |
+| [NCT6779D、NCT679x](https://github.com/torvalds/linux/blob/ec4bfec84a86f7dc056c3d44d7bf27e394e2c2d7/drivers/hwmon/nct6775-core.c#L342-L351) 和 [NCT6701D](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/ba9a4df0d5c0395bc993509d8bfc8520e393c3e2/LibreHardwareMonitorLib/Hardware/Motherboard/Lpc/Nct677X.cs#L206-L249) | `483h` | `487h` | `488h` | [`5Dh` 位 0](https://www.nuvoton.com/resource-files/NCT6796D_Datasheet_V0_6.pdf#page=129) |
+
+若芯片支持 [PCH 数字温度](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/ba9a4df0d5c0395bc993509d8bfc8520e393c3e2/LibreHardwareMonitorLib/Hardware/Motherboard/Lpc/Nct677X.cs#L290-L403)，且 `C29h` 选中来源 19，先取 `676h`，缺测时再取 `401h`。NCT6701D 核对完整来源字节，其他适用型号按低 5 位匹配。未匹配到专用来源时，跳过主板上的芯片组温度。
+
 #### 扩展电压与外接探头
 
 接线表中 `vcore`、`soc`、`vddio` 和 `dram` 按顺序记录输入编号、上拉电阻和接地电阻的相对值。实测电压为输入电压乘以 `1 + 上拉电阻 / 接地电阻`。例如 [ROG CROSSHAIR X870E APEX](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/ba9a4df0d5c0395bc993509d8bfc8520e393c3e2/LibreHardwareMonitorLib/Hardware/Motherboard/SuperIOHardware.cs#L10254-L10276) 的核心与 SoC 电压分别按 15∶136 与 9∶82 换算。一个输入最多分配给一项，模拟电源 AVCC 与模拟待机电源 AVSB 分开标记。

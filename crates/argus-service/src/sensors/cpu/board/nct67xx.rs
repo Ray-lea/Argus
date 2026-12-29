@@ -1,5 +1,6 @@
 //! Nuvoton banked tachometer counters (Linux nct6775, LibreHardwareMonitor
 //! Nct677X). The NCT668x EC uses a different protocol and reports RPM directly.
+mod fixed;
 use super::{MonitorIo, Readings, wiring};
 
 const FAN_REGISTERS: [u16; 7] = [0x4b0, 0x4b2, 0x4b4, 0x4b6, 0x4b8, 0x4ba, 0x4cc];
@@ -160,6 +161,8 @@ impl Profile {
                 *header = name;
             }
             result.metrics = wiring.metrics(byte);
+        } else {
+            result.metrics = fixed::read(self, byte);
         }
         Some(result)
     }
@@ -215,6 +218,7 @@ mod tests {
                 0x4cc => Some(35),
                 0x4cd => Some(5),
                 0x4b0..=0x4bb => Some(0),
+                0x483 | 0x487 | 0x5d | 0xc29 => Some(0xff),
                 _ => panic!("unexpected register {reg:#x}"),
             });
             let result = chip.read(&io);
@@ -284,6 +288,7 @@ mod tests {
                 0x4f => Some(0xa3),
                 0x506 => Some(0x98),
                 0x507 => Some(0xba),
+                0x22 | 0x23 | 0x550 | 0x5d => Some(0),
                 0x630 | 0x632 | 0x634 | 0x636 => Some(2),
                 0x631 | 0x633 | 0x635 | 0x637 => Some(0xa3),
                 _ => panic!("unexpected register {reg:#x}"),
@@ -324,6 +329,7 @@ mod tests {
             let io = BankedIo::new(BANK, 1, |reg| match reg {
                 0x804f => Some(0x5c),
                 0x4f => Some(0xa3),
+                0x22 | 0x23 | 0x550 | 0x5d => Some(0),
                 0x630..=0x639 => {
                     assert_ne!(expected & (1 << ((reg - 0x630) / 2)), 0);
                     Some(if reg & 1 == 0 { 35 } else { 0xe5 })
@@ -351,6 +357,7 @@ mod tests {
             let io = BankedIo::new(BANK, 6, |reg| match reg {
                 0x80fe => Some(0x5c),
                 0xfe => Some(vendor),
+                0x302 | 0x303 | 0x307 | 0x318 if vendor == 0xa3 => Some(0),
                 0x20..=0x23 if vendor == 0xa3 => Some(0xff),
                 0x24 if vendor == 0xa3 => Some(35),
                 0x25 if vendor == 0xa3 => Some(5),
