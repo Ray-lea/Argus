@@ -1,5 +1,5 @@
 {
-  "about": "检查对话框打开时出现的通知：“谁在占用文件”中结束进程失败的原因只由通知给出，通知须显示在对话框上方；单击通知的空白处不关闭对话框，单击通知中的按钮执行其操作，在两层对话框上方同样如此。用 `resolve` 给出结束进程与创建转储的结果，用 `skippedRequest` 核对按钮发出的命令。",
+  "about": "检查单层和双层对话框上方的通知。用 `resolve` 模拟“谁在占用文件”中结束进程失败和创建转储成功，核对 `toasts` 与 `dialog.hasError`。用 `pointer` 单击通知空白处，确认对话框仍打开。用 `clickAnchor` 单击通知按钮，通过 `skippedRequest.command` 与 `skippedRequest.args.path` 核对要定位的文件。用 `size` 缩至 640×480，在多条通知可见时用 `pointer` 依次单击两层页脚的取消和关闭按钮，通过 `dialog.kind` 和 `dialog` 核对关闭顺序。",
   "window": [1000, 680],
   "steps": [
     { "control": { "page": "processes", "details": "closed", "motion": "off", "theme": "light", "pointerOutside": true } },
