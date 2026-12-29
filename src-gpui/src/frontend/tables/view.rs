@@ -420,7 +420,10 @@ impl Desktop {
                         });
                         if let Some((page, key, width)) = dragged {
                             let mut saved = this.list_widths(page);
-                            saved.insert(key.into(), width.round().clamp(48., 1200.));
+                            saved.insert(
+                                key.into(),
+                                width.round().clamp(MIN_COLUMN_WIDTH, MAX_LIST_WIDTH),
+                            );
                             this.prefs.set(&list_widths_preference(page), saved);
                             cx.notify();
                             return;
