@@ -260,6 +260,22 @@ pub fn query_privileged(index: u32) -> DiskDetails {
 }
 
 impl DiskDetails {
+    /// Recheck a service reply, including older versions that already merged
+    /// the two SCSI pages into a single temperature.
+    pub fn refresh_legacy_health(&mut self) {
+        self.refresh_ata_health();
+        if let Some(health) = &mut self.smart_health
+            && matches!(health.source, SmartSource::Scsi)
+        {
+            health.temperature_celsius = scsi::current_temperature(
+                self.identity.as_ref(),
+                self.driver.as_deref(),
+                health.temperature_celsius,
+                None,
+            );
+        }
+    }
+
     /// Decode existing attributes without querying hardware or changing the service protocol.
     pub fn refresh_ata_health(&mut self) {
         self.ata_health = ata_health::decode(self);

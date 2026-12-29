@@ -345,6 +345,8 @@ fn scsi_health(details: &mut DiskDetails, handle: HANDLE, start: Instant) {
         .take()
         .unwrap_or_else(|| SmartHealth::new(SmartSource::Scsi));
     let mut read_any = false;
+    let mut dedicated = None;
+    let mut exceptions = None;
     for (page, query) in [
         (0x2f, DiskQuery::ScsiHealth),
         (0x0d, DiskQuery::ScsiTemperature),
@@ -364,14 +366,12 @@ fn scsi_health(details: &mut DiskDetails, handle: HANDLE, start: Instant) {
                         health.scsi_ascq = Some(ascq);
                         // Nonzero ASC is surfaced, not classified as a quiet healthy drive.
                         health.prediction(asc != 0);
-                        health.temperature_celsius = temp;
+                        exceptions = temp;
                     }
                     0x0d => {
                         let (temp, limit) =
                             scsi::temperatures(&reply.data).ok_or_else(Failure::invalid)?;
-                        if temp.is_some() {
-                            health.temperature_celsius = temp;
-                        }
+                        dedicated = temp;
                         health.temperature_limit_celsius = limit;
                     }
                     _ => health.counters.extend(
@@ -385,6 +385,12 @@ fn scsi_health(details: &mut DiskDetails, handle: HANDLE, start: Instant) {
     }
     if read_any {
         health.source = SmartSource::Scsi;
+        health.temperature_celsius = scsi::current_temperature(
+            details.identity.as_ref(),
+            details.driver.as_deref(),
+            dedicated,
+            exceptions,
+        );
     }
     if read_any || health.predict_failure.is_some() {
         details.smart_health = Some(health);

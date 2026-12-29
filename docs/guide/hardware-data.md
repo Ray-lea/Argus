@@ -184,7 +184,7 @@ NVMe 磁盘不应答 Windows 的温度查询时，Argus 改从其健康日志读
 - ATA／SATA 机械盘与 SSD、支持 SAT 的 USB／RAID 桥接设备：身份、SMART 属性与阈值、ATA 标准、SATA 链路、PATA UDMA 模式及设备报告的功能和转速。
 - 已适配的 SATA SSD：按型号解析剩余寿命、累计读写、通电与异常断电统计。
 - HDD：通电、启停、磁头加载、扇区异常和接口 CRC 计数。
-- SCSI／SAS：健康状态、温度与读写错误统计。
+- SCSI／SAS：健康状态、温度与读写错误统计。Intel VMD 将部分 WD PC SN530 和三星 MZVLW256HEHP 呈现为 RAID 磁盘时，跳过[已核实异常的 1 °C 读数](../architecture/core/disk-details.md#ata-与-scsi-查询)。
 - USB 磁盘：向所在集线器端口查询协商速率，打开集线器时不申请读写权限，无需管理员权限。USB 3.2 的 10 Gbps 以上链路按每通道速率与通道数显示为 Gen 2、Gen 1×2 或 Gen 2×2。集线器驱动不提供通道信息时，只显示为 10 Gbps 及以上。
 - Thunderbolt 与 USB4 硬盘盒：NVMe 硬盘经 PCIe 隧道连接，按 PCIe 设备读取并标注外部连接。传输模式是硬盘盒内的 PCIe 链路，不含线缆的链路速率。插入普通 USB 接口时，硬盘盒以 USB 方式连接，按 USB 磁盘显示。
 - USB 硬盘盒中的 NVMe 硬盘：经桥接芯片的专用命令读取 NVMe 身份与健康日志。只向型号表中的 USB 设备发送，表外设备仍按 SAT 读取。

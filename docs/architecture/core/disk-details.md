@@ -98,6 +98,8 @@ ATA IDENTIFY 另解析 ATA 标准、SATA 当前与最高速率、写入缓存和
 
 ATA 扇区校验长度、校验和及重复属性编号，阈值按属性编号关联，原始属性按字节保留。SCSI 页面校验页号、参数长度和重复编号，保留 ASC／ASCQ。
 
+SCSI 当前温度优先取 0Dh 页，缺失时取 2Fh 页。[报告 989](https://github.com/Ray-lea/Argus/issues/989) 中，Intel VMD 驱动 `iaStorVD` 将两块 NVMe 硬盘呈现为 RAID 设备，SCSI 温度均为 1 °C，同机 NVMe 健康日志分别为 53 °C 和 35 °C。对这一驱动、总线及完整型号 `NVMe WDC PC SN530 SDBPNPZ-512G-1114` 或 `NVMe SAMSUNG MZVLW256HEHP-000L2` 的组合，逐页跳过 1 °C。旧服务已合并两页时也检查返回的当前温度。温度上限、健康状态和错误计数仍按原值处理。
+
 ## USB 桥接
 
 USB 硬盘盒中的 NVMe 硬盘经 USB→PCIe 桥接芯片连接。Windows 的 USB 存储驱动（`UASPStor`、`USBSTOR`）对 NVMe 协议查询与故障预测返回 `ERROR_INVALID_FUNCTION`，SAT 命令也只对 USB→SATA 桥接有效。`usb_bridge.rs` 改用桥接芯片的专用 SCSI 命令，只发送 Identify Controller（CNS 1，4096 字节）与健康日志 02h（512 字节）两条 NVMe 管理命令，布局与 [smartmontools 的实现](https://github.com/smartmontools/smartmontools/blob/main/lib/scsinvme.cpp)一致：
