@@ -56,6 +56,8 @@ Intel 时序取自 IntelMCHBAR，AMD 时序取自 AMDFamily17 的 SMN 读取。�
 
 在 X99 平台上，至强 E5 v3（Haswell-EP，Family 6 Model 3Fh）的主时序存放在各通道的 PCI 扩展配置空间。[Memtest86+](https://github.com/memtest86plus/memtest86plus/blob/627b565ace0023512776915846e2620b793132dc/system/imc/x86/intel_ep.c#L149-L162) 和 [CoreFreq](https://github.com/cyring/CoreFreq/blob/fb9fdb59616e16fdf1722594035b2d0708a59a03/x86_64/corefreqk.c#L6193-L6198) 选定通道后都读取偏移 `0x200`。[IntelMCHBAR](https://github.com/namazso/PawnIO.Modules/blob/40a95f0c812b09f78e05b2d5aa4614cbcef67b0a/IntelMCHBAR.p#L177-L237) 识别该型号后，尝试通过 `00:00.0` 的 `0x48` 和 `0x4C` 寄存器定位 32 KiB 的内存映射窗口。读命令仅接受窗口内的偏移，无法选择通道对应的 PCI 功能。因此 Argus 将该平台的实时内存时序标记为未适配。
 
+X299 平台的 [Core i9-7940X](https://github.com/Ray-lea/Argus/issues/1124)（Skylake-X，Family 6 Model 55h）也有此限制。[通道配置](https://github.com/torvalds/linux/blob/ec4bfec84a86f7dc056c3d44d7bf27e394e2c2d7/drivers/edac/skx_base.c#L78-L80)与[主时序](https://github.com/memtest86plus/memtest86plus/blob/627b565ace0023512776915846e2620b793132dc/system/imc/x86/intel_ep.c#L71-L74)分属不同的 PCI 功能。处理器封装温度和能量取自 MSR，独立于内存时序。
+
 SmbusI801 与 SmbusPIIX4 的传输限于 DDR4、DDR5 传感器的身份、配置和温度寄存器。访问前等待 `Global\Access_SMBUS.HTP.Method` 最多 10 毫秒。AMD 仅读取主端口，其他端口跳过。驱动模块自行管理总线控制器的临时访问状态。服务不切换 SPD 页、不启用传感器、不写入内存条。
 
 Intel 服务器与 HEDT 平台（X99、X299、W790 及对应的至强）不扫描内存条传感器：这些平台的内存条挂在处理器内存控制器自己的 SMBus 上，芯片组总线上找不到。
@@ -72,7 +74,9 @@ Intel 服务器与 HEDT 平台（X99、X299、W790 及对应的至强）不扫�
 
 ## 双路至强
 
-Family 6 的 Haswell-EP（3Fh）与 Broadwell-EP（4Fh）支持两个插槽。`cpu/packages.rs` 读取 Windows [物理封装关系](https://learn.microsoft.com/windows/win32/api/winnt/ns-winnt-processor_relationship)的所有处理器组掩码，按首个逻辑处理器的组号和组内编号排序。每个逻辑处理器须恰好属于一个封装，同一物理核心的全部线程须属于同一封装。拓扑不完整时保留未适配状态。
+Family 6 的 Haswell-EP（3Fh）、Broadwell-EP（4Fh）和至强可扩展处理器（55h，如 [Gold 6242R](https://github.com/Ray-lea/Argus/issues/1120)）支持两个插槽。55h 的封装能量计数器见 [Linux turbostat](https://github.com/torvalds/linux/blob/ec4bfec84a86f7dc056c3d44d7bf27e394e2c2d7/tools/power/x86/turbostat/turbostat.c#L986-L999)。
+
+`cpu/packages.rs` 读取 Windows [物理封装关系](https://learn.microsoft.com/windows/win32/api/winnt/ns-winnt-processor_relationship)的所有处理器组掩码，按首个逻辑处理器的组号和组内编号排序。每个逻辑处理器须恰好属于一个封装，同一物理核心的全部线程须属于同一封装。拓扑不完整时保留未适配状态。
 
 `intel_packages.rs` 逐个绑定到各插槽的首个逻辑处理器，分别读取温度目标 `0x1A2` 和封装热状态 `0x1B1`。每核工作线程读取 `0x19C`。读数范围参照 [LibreHardwareMonitor 的处理器分组](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/c511dc8cae1714c4f81bfb87f2997e5fd47acf51/LibreHardwareMonitorLib/Hardware/Cpu/CpuGroup.cs#L152)、[封装读取](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/c511dc8cae1714c4f81bfb87f2997e5fd47acf51/LibreHardwareMonitorLib/Hardware/Cpu/IntelCpu.cs#L624)与 [Linux coretemp](https://github.com/torvalds/linux/blob/db6b008457e987e362b61ad7770d1bccda300904/drivers/hwmon/coretemp.c#L498)。单插槽的 Ring、封装限制和主板探测路径在双路系统上跳过。
 
@@ -105,6 +109,8 @@ Granite Ridge `0x00620205`（双 CCD 16 槽位）、`0x00620105`（单 CCD 8 槽
 | PPT | `0x08` | `0x1C` | W |
 | TDC | `0x38` | `0x3C` | A |
 | EDC | `0x78` | `0x8C` | A |
+
+三项上限均取自当前采样。与 HWiNFO 核对时，分别记录 CPU PPT FAST、CPU PPT SLOW 和 APU STAPM 的项目名与电源模式。这三项的功耗上限可能不同。
 
 [前一版表的实测记录](https://github.com/dwdcth/mechrevo-xingyao14-linux-tweaks/blob/dd40f0f70a3074da05c37849c033e246f2f64df1/docs/notes/ryzen-smu-5d000b-pm-table.md#L16-L21)中，`0x1C` 处的值始终为 0。服务对本版的 PPT 当前值另作核对。读数须为正数，来自本轮采样，距核对时刻最多 250 ms。同期 MSR 封装能量的计量间隔须为 1 至 1,250 ms，涵盖默认的 1 秒轮询间隔及请求耗时。两者的功耗差在 0.5 W 或封装功耗的 5% 以内（取较大值）时，才显示 PPT 当前值和占比。
 

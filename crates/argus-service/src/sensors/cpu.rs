@@ -313,7 +313,7 @@ fn module_for(id: Option<Identity>, sockets: u32) -> Result<(Identity, &'static 
         (false, 0x17..=0x1a) => AMD_ZEN,
         _ => return Err(UnsupportedCpu::Family.into()),
     };
-    // Only the two verified Intel models have a separate package path.
+    // Only supported Intel models have a separate package path.
     // AMD's SMN module addresses node 0.
     match sockets {
         1 => Ok((id, blob)),

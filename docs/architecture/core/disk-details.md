@@ -165,7 +165,7 @@ USB 硬盘盒中的 NVMe 硬盘经 USB→PCIe 桥接芯片连接。Windows 的 U
 | 群联 S10、S11 | 231 号的原始值 | GiB |
 | 慧荣，指定型号和固件的贴牌硬盘 | 169 号的原始值，范围为 0–100 | 32 MiB |
 
-smartmontools 与 CrystalDiskInfo 的单位不一致时，累计读写保持未知，例如固件以 `S9` 开头的群联型号。慧荣贴牌硬盘另须满足下表的型号与固件组合，且同时提供 160、161、163–169、241、242 和 245 号属性。
+smartmontools 与 CrystalDiskInfo 的单位不一致时，累计读写保持未知，例如固件以 `S9` 开头的群联型号。采用慧荣属性布局的贴牌硬盘须匹配下表的型号与固件，并提供 160、161、163–169、241 和 242 号属性。长城 GW500 240GB 还须核对前 20 项的顺序，其余型号还须提供 245 号属性。
 
 ### 型号与固件特例
 
@@ -184,6 +184,7 @@ smartmontools 与 CrystalDiskInfo 的单位不一致时，累计读写保持未�
 | ROMSIA A400128G | 固件 `T0910A0` 与慧荣属性组合 | [报告 1007](https://github.com/Ray-lea/Argus/issues/1007) 的慧荣属性布局 |
 | SATA SSD | 固件 `U0409A0` 与慧荣属性组合 | [报告 1020](https://github.com/Ray-lea/Argus/issues/1020) 的慧荣属性布局 |
 | tigo SSD 120GB | 固件 `R0724A0` 与慧荣属性组合 | [报告 1094](https://github.com/Ray-lea/Argus/issues/1094) 的 169 号原始值为剩余寿命，主机读写以 32 MiB 计 |
+| 长城 GW500 240GB | 固件 `HP3C09B3`，前 20 项符合 [CrystalDiskInfo 的属性顺序](https://github.com/hiyohiyo/CrystalDiskInfo/blob/99f885efb57bd98ccce8c2c24188f93c81383cec/AtaSmart.cpp#L5937-L5956) | [报告 1121](https://github.com/Ray-lea/Argus/issues/1121) 缺少 245 号属性，寿命取 169 号原始值，主机读写以 32 MiB 计 |
 
 慧荣贴牌硬盘沿用 CrystalDiskInfo 的[主控识别](https://github.com/hiyohiyo/CrystalDiskInfo/blob/99f885efb57bd98ccce8c2c24188f93c81383cec/AtaSmart.cpp#L5933)、[寿命取值](https://github.com/hiyohiyo/CrystalDiskInfo/blob/99f885efb57bd98ccce8c2c24188f93c81383cec/AtaSmart.cpp#L4879)和[写入换算](https://github.com/hiyohiyo/CrystalDiskInfo/blob/99f885efb57bd98ccce8c2c24188f93c81383cec/AtaSmart.cpp#L4598)。SanDisk 的计数单位见 [smartmontools 的 Marvell 条目](https://github.com/smartmontools/smartmontools/blob/6771be608a569b939ac1be09d794b16a1f8889e0/drivedb/drivedb.h#L2383)。
 

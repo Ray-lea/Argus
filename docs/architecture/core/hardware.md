@@ -107,7 +107,7 @@ CPU 基准速度经 `NtPowerInformation` 读取各活跃处理器组的 `MaxMhz`
 
 Intel 在读数前后核对通道容量与预充电寄存器。AMD 按内存性能状态选择时序组，读后复核状态及主要时序。刷新参数按已启用的片选读取，多个值不一致时省略 tRFC。字段越界或读取中发生切换时舍弃对应读数。未知布局保留缺测。读取与时间开销控制见[内存传感器](../privileged-service/sensors.md#内存传感器)。
 
-Comet Lake-U（Family 6 Model A6h）支持 LPDDR3。按 [Linux 的内存类型定义](https://github.com/torvalds/linux/blob/ec4bfec84a86f7dc056c3d44d7bf27e394e2c2d7/include/drm/intel/mchbar_regs.h#L135-L140)核对 `0x5000` 的低 2 位为 2。按 [Intel 第 10 代数据手册卷二](https://cdrdv2-public.intel.com/615212/615212-003.pdf#page=148)，tRCD 和 tRPpb 共用低 6 位，第 6、7 位是全存储体预充电的额外延迟。界面将同组激活间隔显示为 tRRD。
+Family 6 的 Kaby Lake-U（8Eh，含 i7-8550U）和 Comet Lake-U（A6h）支持 LPDDR3。按 [Linux 的内存类型定义](https://github.com/torvalds/linux/blob/ec4bfec84a86f7dc056c3d44d7bf27e394e2c2d7/include/drm/intel/mchbar_regs.h#L135-L140)核对 `0x5000` 的低 2 位为 2。按 Intel [第 8 代](https://cdrdv2-public.intel.com/337345/8th-gen-core-family-datasheet-vol-2.pdf#page=163)和[第 10 代](https://cdrdv2-public.intel.com/615212/615212-003.pdf#page=148)数据手册卷二，tRCD 和 tRPpb 共用低 6 位，第 6、7 位是全存储体预充电的额外延迟。界面将同组激活间隔显示为 tRRD。
 
 AMD 的 LPDDR5 时序限定在 Family 19h Model 44h 与 Family 1Ah Model 24h。按 [ZenStates-Core 的通道枚举](https://github.com/irusanov/ZenStates-Core/blob/66af5ae4871a478e492cef1f65db83c0ce2c41f6/Hardware/DRAM/MemoryConfig.cs#L946)在节点 0 检查最多 4 个 UMC。固件类型为 LPDDR5 时，另按 [zensmu 的类型识别](https://github.com/brauliobo/zensmu/blob/fcd3de4d42fdd683957270088903a93608862113/crates/zensmu-core/src/ops/memory/umc.rs#L237)核对 `0x50100` 的低 3 位，并确认当前时序组的 WCK 与 CK 之比为 2∶1 或 4∶1。
 

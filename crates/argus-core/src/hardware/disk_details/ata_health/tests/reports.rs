@@ -335,6 +335,48 @@ fn smi_oem_uses_raw_life_and_counts_host_io_separately_from_nand() {
 }
 
 #[test]
+fn gw500_requires_its_ordered_signature_but_no_nand_counter() {
+    // #1121: no F5 on this firmware. F1/F2 still count 32 MiB each.
+    let attrs = [
+        1, 5, 9, 12, 160, 161, 163, 164, 165, 166, 167, 168, 169, 175, 176, 177, 178, 181, 182,
+        192, 194, 195, 196, 197, 198, 232, 241, 242,
+    ]
+    .map(|id| {
+        let raw = match id {
+            9 => 326,
+            12 => 78,
+            169 => 100,
+            192 => 7,
+            194 => 45,
+            241 => 12_558,
+            242 => 11_890,
+            _ => 0,
+        };
+        attribute(id, 100, raw)
+    });
+    let mut disk = reported_ssd("Great Wall GW500 240GB", "HP3C09B3", attrs.to_vec());
+    let h = decode(&disk).unwrap();
+    assert_eq!(h.remaining_life_percent, Some(100));
+    assert_eq!(h.power_on_hours.unwrap().0, 326);
+    assert_eq!(h.power_cycles.unwrap().0, 78);
+    assert_eq!(h.unsafe_shutdowns.unwrap().0, 7);
+    assert_eq!(h.temperature_celsius, Some(45.));
+    assert_eq!(h.host_written_bytes.unwrap().0, 12_558 << 25);
+    assert_eq!(h.host_read_bytes.unwrap().0, 11_890 << 25);
+    require_firmware_and_attribute(disk.clone(), 242);
+    disk.smart_health.as_mut().unwrap().attributes.swap(13, 14);
+    assert!(decode(&disk).is_none());
+    for (model, firmware) in [
+        ("Great Wall GW500 480GB", "HP3C09B3"),
+        ("SSD 1TB", "HPS2227P"),
+    ] {
+        let mut other = details(model, attrs.to_vec());
+        other.identity.as_mut().unwrap().firmware_revision = Some(firmware.into());
+        assert!(decode(&other).is_none());
+    }
+}
+
+#[test]
 fn smi_oem_does_not_apply_a_firmware_to_other_names_or_guess_invalid_life() {
     for model in ["SATA SSD", "SSD 2TB", "Unknown"] {
         assert!(decode(&smi_drive(model, "HPS2227P", 98, 1, 2, 3)).is_none());

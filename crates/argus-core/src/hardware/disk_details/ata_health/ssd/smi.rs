@@ -1,4 +1,4 @@
-//! Silicon Motion drives with the A0/A1/A9 SMART block. The same model
+//! Drives with the Silicon Motion A0/A1/A9 SMART layout. The same model
 //! can ship with different controllers or a different life encoding.
 use super::{AtaAttribute, Drive, MIB_32, Profile, normalized, raw};
 
@@ -10,6 +10,21 @@ const OEM: &[(&str, &str)] = &[
     ("SATA SSD", "U0409A0"),        // #1020
     ("TIGO SSD 120GB", "R0724A0"),  // #1094
 ];
+
+// #1121 omits NAND writes (F5). Match CrystalDiskInfo's ordered signature
+// and both host counters on this firmware only.
+fn gw500(drive: &Drive<'_>) -> bool {
+    const PREFIX: [u8; 20] = [
+        1, 5, 9, 12, 160, 161, 163, 164, 165, 166, 167, 168, 169, 175, 176, 177, 178, 181, 182, 192,
+    ];
+    drive.matches("GREAT WALL GW500 240GB", "HP3C09B3", &[241, 242])
+        && drive
+            .attributes
+            .iter()
+            .take(PREFIX.len())
+            .map(|a| a.id)
+            .eq(PREFIX)
+}
 
 fn oem_life(attribute: &AtaAttribute) -> Option<u8> {
     raw(attribute, 6)
@@ -45,9 +60,10 @@ pub(super) fn profile(drive: &Drive<'_>) -> Option<Profile> {
             let series = part.trim_start_matches(|c: char| c.is_ascii_digit());
             series.starts_with("BX100SSD") || series.starts_with("BX200SSD")
         });
-    let oem = OEM
-        .iter()
-        .any(|&(name, rev)| model == name && drive.firmware.eq_ignore_ascii_case(rev));
+    let oem = gw500(drive)
+        || OEM.iter().any(|&(name, rev)| {
+            drive.matches(name, rev, &[163, 164, 165, 166, 167, 168, 241, 242, 245])
+        });
     if !(retail || oem) || !drive.has(&[160, 161, 169]) {
         return None;
     }
@@ -57,9 +73,6 @@ pub(super) fn profile(drive: &Drive<'_>) -> Option<Profile> {
         ..Profile::standard(Some(MIB_32))
     };
     if oem {
-        if !drive.has(&[163, 164, 165, 166, 167, 168, 241, 242, 245]) {
-            return None;
-        }
         result.life = oem_life;
     } else if [("ADATA SU800", "02K0S86D"), ("ADATA SU650", "XD0R024F")]
         .iter()

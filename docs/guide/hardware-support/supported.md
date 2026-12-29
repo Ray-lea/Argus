@@ -24,7 +24,7 @@
 
 ### Intel 处理器
 
-双路至强 E5-2600 v3、v4 支持分插槽的封装温度、每核读数及两颗处理器的合计封装功耗。Windows 需提供完整的核心与插槽对应关系。双路模式不采集 Ring、单封装功耗限制、主板和内存传感器。
+双路至强 E5-2600 v3、v4 和型号为 55h 的双路至强可扩展处理器（如 Gold 6242R）支持分插槽的封装温度、每核读数及两颗处理器的合计封装功耗。Windows 需提供完整的核心与插槽对应关系。双路模式不采集 Ring、单封装功耗限制、主板和内存传感器。
 
 单插槽支持 Family 6 的 Core、Pentium、Celeron、Atom 与同架构的至强。各项读数的范围如下：
 
@@ -105,7 +105,7 @@ Zen 4／Zen 5 的供电电压取自 SVI3 遥测字段。存在禁用核心的型
 | --- | --- |
 | Intel 第 2 代至第 5 代 Core | DDR3 |
 | Intel 第 6 代至第 9 代 Core、第 10 代 Core（Comet Lake） | DDR3、DDR4 |
-| Intel 第 10 代 Core（Comet Lake-U，如 i7-10710U） | LPDDR3 |
+| Intel Core 移动版 Kaby Lake-U（如 i7-8550U）、Comet Lake-U（如 i7-10710U） | LPDDR3 |
 | Intel 第 11 代 Core | DDR4；Tiger Lake 另支持 LPDDR4 |
 | Intel 第 12 代至第 14 代 Core | DDR4、DDR5、LPDDR4、LPDDR5 |
 | Intel Core Ultra 100、200 系列 | DDR5、LPDDR5 |
@@ -113,7 +113,7 @@ Zen 4／Zen 5 的供电电压取自 SVI3 遥测字段。存在禁用核心的型
 | AMD Ryzen 6000 至 9000 系列、Ryzen AI 300 系列 | DDR5 |
 | AMD Ryzen 7 6800HS、Ryzen AI 9 HX 370 同型号的控制器 | LPDDR5 |
 
-第 10 代 Core 中的 Ice Lake、Intel HEDT 与服务器平台、Threadripper 3000 及之后的型号，以及表外的 AMD LPDDR 组合尚未适配。寄存器布局与依据见[内存控制器](../../architecture/core/hardware.md#内存控制器)。
+第 10 代 Core 中的 Ice Lake、Intel HEDT（如 X99、X299）与服务器平台、Threadripper 3000 及之后的型号，以及表外的 AMD LPDDR 组合尚未适配。寄存器布局与依据见[内存控制器](../../architecture/core/hardware.md#内存控制器)。
 
 内存温度支持装有温度传感器的 DDR4 与 DDR5 内存条，不含板载内存。Intel 服务器与 HEDT 平台不提供内存温度，原因见[内存条参数](../hardware-data.md#内存条参数)。
 
@@ -148,6 +148,7 @@ NVMe 硬盘使用标准接口，不需要按型号适配。SATA 硬盘与 USB �
 | 惠普 | S600、S700 |
 | HPE | MK0800GCTZB 800 GB |
 | 金泰克 | tigo SSD 120GB |
+| 长城 | GW500 240GB，固件 `HP3C09B3` |
 | 群联 | Phison SSO512GTLC9-SBC-4 |
 | ROMSIA | A400128G |
 | 通用型号 | 部分标为“SSD 1TB”或“SATA SSD”的慧荣主控硬盘 |
@@ -155,7 +156,7 @@ NVMe 硬盘使用标准接口，不需要按型号适配。SATA 硬盘与 USB �
 
 同一型号可能先后使用不同主控。威刚、惠普、致态、Lexar、PNY、Patriot、Goodram、“其他品牌”中的型号，以及 Crucial BX100 与 BX200，另须 SMART 属性或固件版本相符，不符时仍按未适配处理。
 
-PM851a mSATA 还需提供寿命和累计读写属性。SanDisk Ultra Plus、SSD PLUS、HPE、金泰克、群联、ROMSIA 与上述通用型号须同时匹配固件版本与 SMART 属性。经 USB 连接时，以硬盘报告的 ATA 型号为准。
+PM851a mSATA 还需提供寿命和累计读写属性。SanDisk Ultra Plus、SSD PLUS、HPE、金泰克、长城、群联、ROMSIA 与上述通用型号须同时匹配固件版本与 SMART 属性。经 USB 连接时，以硬盘报告的 ATA 型号为准。
 
 部分型号缺少个别读数：
 
