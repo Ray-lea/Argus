@@ -256,6 +256,7 @@ impl Desktop {
             self.close_tray(Some(Kind::Adjust), cx);
             return;
         };
+        let anchor = anchor.revealed_taskbar();
         let readings = Readings {
             adjust: Some(adjusted),
             ..Readings::default()
