@@ -112,9 +112,20 @@ Granite Ridge `0x00620205`（双 CCD 16 槽位）、`0x00620105`（单 CCD 8 槽
 
 `0x00540108` 与 `0x00540208` 限定在 Family 19h Model 61h，分别读取 1,724 和 2,256 字节。[7745HX 的六帧采样](https://github.com/Ray-lea/Argus/issues/1023)与 [7945HX 的原始表](https://github.com/irusanov/ZenTimings/issues/57#issuecomment-2507152441)中，SVI3 从 `0xBC` 开始，FCLK、UCLK、MCLK 位于 `0x11C`、`0x12C`、`0x13C`。两台电脑均配置 DDR5-5600，MCLK 为 2,800 MHz。
 
-[ZenStates-Core 的单 CCD 条目](https://github.com/irusanov/ZenStates-Core/blob/66af5ae4871a478e492cef1f65db83c0ce2c41f6/Hardware/PowerTable.cs#L323)在上述采样中的偏移提前了 4 字节，三个时钟均读作 0。VDDP 采用 `0x434`。功耗、电流和温度上限的字段另核对了 [RyzenAdj](https://github.com/FlyGoat/RyzenAdj/blob/44438e1ba2bd5882b7ce68b6d2cfae9599fcf2b8/lib/api.c#L1586)、[zensmu 的布局](https://github.com/brauliobo/zensmu/blob/fcd3de4d42fdd683957270088903a93608862113/crates/zensmu-core/src/ops/pm_table/layouts.rs#L239)及 [8940HX 实测](https://github.com/brauliobo/zensmu/issues/44)。每核数据沿用原有 MSR 读数。
+[ZenStates-Core 的单 CCD 条目](https://github.com/irusanov/ZenStates-Core/blob/66af5ae4871a478e492cef1f65db83c0ce2c41f6/Hardware/PowerTable.cs#L323)在上述采样中的偏移提前了 4 字节，三个时钟均读作 0。VDDP 采用 `0x434`。功耗、电流和温度上限的字段另核对了 [RyzenAdj](https://github.com/FlyGoat/RyzenAdj/blob/44438e1ba2bd5882b7ce68b6d2cfae9599fcf2b8/lib/api.c#L1586)、[zensmu 的布局](https://github.com/brauliobo/zensmu/blob/fcd3de4d42fdd683957270088903a93608862113/crates/zensmu-core/src/ops/pm_table/layouts.rs#L239)及 [8940HX 实测](https://github.com/brauliobo/zensmu/issues/44)。
 
 [8840HX 的首帧](https://github.com/Ray-lea/Argus/issues/1033#issuecomment-8175627510)出现重复数据。三路供电温度与处理器控制温度完全相同，SoC 和 Misc 电压相同，这两路的电流值又分别等于功耗值。服务在缓存前检查 `0x00540208` 的这组特征，全部吻合时舍弃该帧，沿用已有的短时缓存策略。
+
+[8940HX 的低负载与高负载采样](https://github.com/Ray-lea/Argus/issues/1033#issuecomment-8181605556)及 [7945HX](https://github.com/Ray-lea/Argus/issues/1086)、[8840HX](https://github.com/Ray-lea/Argus/issues/1033#issuecomment-8175627510)、[7745HX](https://github.com/Ray-lea/Argus/issues/1023) 的对照数据给出了每核数组的位置。下表的索引从 0 开始，每个单精度浮点数占 4 字节。
+
+| 表版本 | 槽位数 | 功耗 | 温度 | C0 | C1 | C6 |
+| --- | --- | --- | --- | --- | --- | --- |
+| `0x00540108` | 8 | 298 | 314 | 338 | 346 | 354 |
+| `0x00540208` | 16 | 298 | 330 | 378 | 394 | 410 |
+
+8840HX 样本中，禁用的第 2、3、10、12 号槽位仍有温度值。服务先核对核心映射。启用槽位须有有效电压，禁用槽位的功耗和电压须为 0，C0、C1、C6 驻留率须分别为 0%、0%、100%。映射不符时跳过每核数组，保留封装和 MSR 读数。
+
+每核功耗优先采用 MSR 能量差分，缺失时才读表。三个驻留率均须在 0% 至 100% 之间，合计在 98% 至 102% 之间时一同显示。每核电压字段仅用于核对槽位，频率沿用原有计数器。
 
 ### 主板监测芯片
 

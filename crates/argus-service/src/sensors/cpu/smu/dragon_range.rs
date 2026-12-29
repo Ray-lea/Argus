@@ -1,6 +1,7 @@
-//! Dragon Range header (Argus #1023, ZenTimings #57, zensmu #44).
-//! Only package fields are shared. CCD and per-core offsets are not assumed.
-use super::Kind;
+//! Dragon Range package fields and per-core arrays (Argus #1023, #1033,
+//! #1077, #1086, ZenTimings #57, zensmu #44).
+use super::{CoreSampler, Kind, known_smu, valid};
+use argus_core::hardware::CpuCoreSensors;
 
 /// #1033: the first 8840HX sample repeats the exact Tctl word in every VRM
 /// temperature, and repeats amps as watts on both auxiliary rails. Reject
@@ -29,6 +30,71 @@ pub(super) const FIELDS: &[(Kind, usize, f64, f64)] = &[
     (Kind::EdcLimitAmps, 62, 1., 2000.),
     (Kind::EdcAmps, 63, 0., 2000.),
 ];
+
+/// Float arrays starting at word 298. Each spans all physical slots,
+/// including fused-off ones. Array 1 is used only to verify populated slots.
+pub(super) struct CoreBlock<'a> {
+    watts: &'a [f32],
+    temperatures: &'a [f32],
+    residency: [&'a [f32]; 3],
+}
+
+impl<'a> CoreBlock<'a> {
+    pub(super) fn new(version: u32, table: &'a [f32], cores: &[CoreSampler]) -> Option<Self> {
+        let lanes = match version {
+            0x540108 => 8,
+            0x540208 => 16,
+            _ => return None,
+        };
+        let data = table.get(298..298 + 8 * lanes)?;
+        let column = |n: usize| &data[n * lanes..(n + 1) * lanes];
+        let watts = column(0);
+        let volts = column(1);
+        let temperatures = column(2);
+        let residency = [5, 6, 7].map(column);
+        if cores.is_empty() || cores.len() > lanes {
+            return None;
+        }
+        let mut used = [false; 16];
+        for core in cores {
+            let slot = core.smu_slot?;
+            if slot >= lanes || used[slot] {
+                return None;
+            }
+            used[slot] = true;
+        }
+        for (slot, &active) in used[..lanes].iter().enumerate() {
+            if active {
+                if !(0.1..=2.).contains(&volts[slot]) {
+                    return None;
+                }
+            } else if watts[slot] != 0.
+                || volts[slot] != 0.
+                || residency.map(|values| values[slot]) != [0., 0., 100.]
+            {
+                // #1033: disabled 8840HX lanes still have plausible temperatures.
+                // A disagreement with the fuse map invalidates the whole mapping.
+                return None;
+            }
+        }
+        Some(Self {
+            watts,
+            temperatures,
+            residency,
+        })
+    }
+
+    pub(super) fn apply(&self, slot: usize, reading: &mut CpuCoreSensors) {
+        reading.celsius = valid(self.temperatures[slot] as f64, 1., 125.);
+        reading.watts = reading
+            .watts
+            .or_else(|| valid(self.watts[slot] as f64, 0., 300.));
+        known_smu::residency(reading, self.residency.map(|values| Some(values[slot])));
+    }
+}
+
+#[cfg(test)]
+mod core_tests;
 
 #[cfg(test)]
 mod tests {

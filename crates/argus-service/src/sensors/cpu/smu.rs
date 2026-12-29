@@ -397,12 +397,15 @@ fn decode(layout: &Layout, table: &[f32], frame: &mut CpuSensors, cores: &[CoreS
     }
     known_smu::decode(layout.version, table, frame, cores);
     known_smu::percentages(frame);
+    let dragon = dragon_range::CoreBlock::new(layout.version, table, cores);
     for reading in &mut frame.cores {
         let Some(core) = cores.iter().find(|c| c.core == reading.core) else {
             continue;
         };
         let Some(slot) = core.smu_slot else { continue };
-        if layout.version == 0x621202 && slot < 16 {
+        if let Some(block) = &dragon {
+            block.apply(slot, reading);
+        } else if layout.version == 0x621202 && slot < 16 {
             reading.celsius = at(table, (333 + slot) as i32 * 4, 1.0, 125.0);
             reading.vid = at(table, (317 + slot) as i32 * 4, 0.1, 2.0);
             reading.watts = reading
