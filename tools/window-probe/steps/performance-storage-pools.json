@@ -773,13 +773,13 @@
         "performance.devices": [
           "cpu",
           "memory",
+          "disk:4",
+          "disk:5",
+          "disk:6",
           "volume:C:",
           "volume:D:",
           "disk:2",
           "disk:3",
-          "disk:4",
-          "disk:5",
-          "disk:6",
           "volume:F:",
           "volume:G:",
           "nic:1",
@@ -811,13 +811,13 @@
         "performance.devices": [
           "cpu",
           "memory",
+          "disk:4",
+          "disk:5",
+          "disk:6",
           "volume:C:",
           "volume:D:",
           "disk:2",
           "disk:3",
-          "disk:4",
-          "disk:5",
-          "disk:6",
           "volume:F:",
           "volume:G:",
           "nic:1",
@@ -1049,13 +1049,13 @@
         "performance.devices": [
           "cpu",
           "memory",
+          "disk:4",
+          "disk:5",
+          "disk:6",
           "volume:C:",
           "volume:D:",
           "disk:2",
           "disk:3",
-          "disk:4",
-          "disk:5",
-          "disk:6",
           "volume:F:",
           "volume:G:",
           "nic:1",
@@ -1621,6 +1621,439 @@
       },
       "wait": 900,
       "capture": "settings-data-pools-light"
+    },
+    {
+      "note": "Boundary: nested members visible under an unfolded owner do not make an unrelated non-disk drag flip diskOrder to custom."
+    },
+    {
+      "control": {
+        "page": "performance",
+        "theme": "dark",
+        "pointerOutside": true
+      },
+      "wait": 400
+    },
+    {
+      "control": {
+        "preference": {
+          "perfExpandedPools": []
+        }
+      }
+    },
+    {
+      "control": {
+        "preference": {
+          "perfHiddenDevices": []
+        }
+      }
+    },
+    {
+      "control": {
+        "preference": {
+          "perfDeviceOrderReset": null
+        }
+      }
+    },
+    {
+      "control": {
+        "preference": {
+          "diskDisplay": "physical"
+        }
+      }
+    },
+    {
+      "control": {
+        "preference": {
+          "poolDisplay": "folded"
+        }
+      }
+    },
+    {
+      "control": {
+        "preference": {
+          "perfExpandedPools": [
+            "11111111-1111-4111-8111-111111111111"
+          ]
+        }
+      },
+      "inspect": "layout",
+      "label": "np-nested-baseline",
+      "expect": {
+        "performance.devices": [
+          "cpu",
+          "memory",
+          "disk:0",
+          "disk:1",
+          "disk:7",
+          "disk:10",
+          "disk:2",
+          "disk:3",
+          "disk:20",
+          "disk:30",
+          "nic:1",
+          "nic:2",
+          "gpu:7001",
+          "bat:0"
+        ],
+        "performance.diskOrder": "number"
+      }
+    },
+    {
+      "drag": {
+        "at": "device-cpu",
+        "dx": 0,
+        "dy": 110,
+        "steps": 16,
+        "interval": 30
+      },
+      "wait": 800
+    },
+    {
+      "control": {
+        "pointerOutside": true
+      },
+      "inspect": "layout",
+      "label": "np-non-disk-drag-keeps-number",
+      "expect": {
+        "performance.diskOrder": "number",
+        "performance.devices": [
+          "memory",
+          "cpu",
+          "disk:0",
+          "disk:1",
+          "disk:7",
+          "disk:10",
+          "disk:2",
+          "disk:3",
+          "disk:20",
+          "disk:30",
+          "nic:1",
+          "nic:2",
+          "gpu:7001",
+          "bat:0"
+        ]
+      }
+    },
+    {
+      "note": "Boundary: orphan members of a hidden owner stay at their own places, can be dragged independently, and moving them updates disk order."
+    },
+    {
+      "control": {
+        "preference": {
+          "perfExpandedPools": []
+        }
+      }
+    },
+    {
+      "control": {
+        "preference": {
+          "perfDeviceOrderReset": null
+        }
+      }
+    },
+    {
+      "control": {
+        "pointer": {
+          "at": "device-disk:10",
+          "event": "context"
+        }
+      },
+      "inspect": "menu",
+      "label": "np-hide-owner-menu",
+      "expect": {
+        "state.open": true
+      }
+    },
+    {
+      "control": {
+        "keys": [
+          "enter"
+        ]
+      }
+    },
+    {
+      "control": {
+        "pointerOutside": true
+      },
+      "inspect": "layout",
+      "label": "np-orphan-baseline",
+      "expect": {
+        "performance.devices": [
+          "cpu",
+          "memory",
+          "disk:0",
+          "disk:1",
+          "disk:2",
+          "disk:3",
+          "disk:7",
+          "disk:20",
+          "disk:30",
+          "nic:1",
+          "nic:2",
+          "gpu:7001",
+          "bat:0"
+        ],
+        "performance.diskOrder": "number",
+        "performance.hidden": [
+          "disk:spaces|Storage Space Alpha|8000000000000"
+        ]
+      }
+    },
+    {
+      "drag": {
+        "at": "device-disk:3",
+        "dx": 0,
+        "dy": -110,
+        "steps": 16,
+        "interval": 30
+      },
+      "wait": 800
+    },
+    {
+      "control": {
+        "pointerOutside": true
+      },
+      "inspect": "layout",
+      "label": "np-orphan-drag-custom",
+      "expect": {
+        "performance.diskOrder": "custom",
+        "performance.devices": [
+          "cpu",
+          "memory",
+          "disk:0",
+          "disk:1",
+          "disk:3",
+          "disk:2",
+          "disk:7",
+          "disk:20",
+          "disk:30",
+          "nic:1",
+          "nic:2",
+          "gpu:7001",
+          "bat:0"
+        ]
+      }
+    },
+    {
+      "note": "Boundary: disk 7 and disk 1 share only G:; switching disk:7 to Letter (volume:G:) and back to Physical returns to disk:7, while explicitly choosing volume:G: then switching back picks supplying disk 1."
+    },
+    {
+      "control": {
+        "preference": {
+          "perfHiddenDevices": []
+        }
+      }
+    },
+    {
+      "control": {
+        "preference": {
+          "poolDisplay": "expanded"
+        }
+      }
+    },
+    {
+      "control": {
+        "preference": {
+          "diskDisplay": "physical"
+        }
+      }
+    },
+    {
+      "control": {
+        "device": "disk:7"
+      },
+      "inspect": "layout",
+      "label": "np-origin-pick-disk7",
+      "expect": {
+        "device": "disk:7",
+        "performance.selected": "disk:7"
+      }
+    },
+    {
+      "control": {
+        "preference": {
+          "diskDisplay": "letter"
+        }
+      },
+      "inspect": "layout",
+      "label": "np-origin-to-letter-g",
+      "expect": {
+        "device": "volume:G:",
+        "performance.selected": "volume:G:",
+        "performance.diskDisplay": "letter"
+      }
+    },
+    {
+      "control": {
+        "preference": {
+          "diskDisplay": "physical"
+        }
+      },
+      "inspect": "layout",
+      "label": "np-origin-back-to-disk7",
+      "expect": {
+        "device": "disk:7",
+        "performance.selected": "disk:7",
+        "performance.diskDisplay": "physical"
+      }
+    },
+    {
+      "control": {
+        "device": "volume:G:"
+      },
+      "inspect": "layout",
+      "label": "np-origin-explicit-volume",
+      "expect": {
+        "device": "volume:G:",
+        "performance.selected": "cpu"
+      }
+    },
+    {
+      "control": {
+        "preference": {
+          "diskDisplay": "physical"
+        }
+      },
+      "inspect": "layout",
+      "label": "np-origin-explicit-back-physical",
+      "expect": {
+        "device": "volume:G:",
+        "performance.selected": "cpu"
+      }
+    },
+    {
+      "note": "Boundary: after pool lookup failure exposes Pool Alpha members as standalone disks and user selects disk:2, recovery of pool membership unfolds Pool Alpha (its shown owner) and keeps disk:2 selected while Pool Beta stays folded."
+    },
+    {
+      "control": {
+        "preference": {
+          "diskDisplay": "physical"
+        }
+      }
+    },
+    {
+      "control": {
+        "preference": {
+          "poolDisplay": "folded"
+        }
+      }
+    },
+    {
+      "control": {
+        "preference": {
+          "perfExpandedPools": []
+        }
+      }
+    },
+    {
+      "control": {
+        "preference": {
+          "perfDeviceOrderReset": null
+        }
+      }
+    },
+    {
+      "control": {
+        "sample": {
+          "at": 0,
+          "set": {
+            "/hardware/disks/2/info/storagePool": false,
+            "/hardware/disks/2/info/poolId": "",
+            "/hardware/disks/3/info/storagePool": false,
+            "/hardware/disks/3/info/poolId": ""
+          }
+        }
+      },
+      "wait": 500
+    },
+    {
+      "control": {
+        "device": "disk:2"
+      },
+      "inspect": "layout",
+      "label": "np-recovery-ungrouped-selected",
+      "expect": {
+        "device": "disk:2",
+        "performance.selected": "disk:2",
+        "performance.devices": [
+          "cpu",
+          "memory",
+          "disk:0",
+          "disk:1",
+          "disk:2",
+          "disk:3",
+          "disk:7",
+          "disk:10",
+          "disk:20",
+          "disk:30",
+          "nic:1",
+          "nic:2",
+          "gpu:7001",
+          "bat:0"
+        ]
+      }
+    },
+    {
+      "control": {
+        "preference": {
+          "perfExpandedPools": []
+        }
+      }
+    },
+    {
+      "control": {
+        "sample": {
+          "at": 0,
+          "set": {
+            "/hardware/disks/2/info/storagePool": true,
+            "/hardware/disks/2/info/poolId": "11111111-1111-4111-8111-111111111111",
+            "/hardware/disks/3/info/storagePool": true,
+            "/hardware/disks/3/info/poolId": "11111111-1111-4111-8111-111111111111"
+          }
+        }
+      },
+      "wait": 500
+    },
+    {
+      "control": {
+        "pointerOutside": true
+      },
+      "inspect": "layout",
+      "label": "np-recovery-member-stays-visible",
+      "expect": {
+        "device": "disk:2",
+        "performance.selected": "disk:2",
+        "performance.devices": [
+          "cpu",
+          "memory",
+          "disk:0",
+          "disk:1",
+          "disk:7",
+          "disk:10",
+          "disk:2",
+          "disk:3",
+          "disk:20",
+          "disk:30",
+          "nic:1",
+          "nic:2",
+          "gpu:7001",
+          "bat:0"
+        ]
+      }
+    },
+    {
+      "control": {
+        "preference": {
+          "perfHiddenDevices": []
+        }
+      }
+    },
+    {
+      "control": {
+        "preference": {
+          "perfExpandedPools": []
+        }
+      }
     }
   ]
 }

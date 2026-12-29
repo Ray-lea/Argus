@@ -682,8 +682,11 @@ pub(crate) struct DiskTracker {
     watcher: Option<discovery::InterfaceWatcher>,
     topology: Box<dyn TopologySource>,
     /// Pool map refresher; `force` refreshes on a topology change.
-    pool_source: fn(bool) -> Arc<HashMap<u32, String>>,
+    pool_source: Box<dyn FnMut(bool) -> Arc<HashMap<u32, String>> + Send>,
     pool_map: Arc<HashMap<u32, String>>,
+    /// Set when slots were added, removed or replaced without PnP so the next
+    /// pool refresh bypasses the TTL before publishing membership.
+    pool_map_dirty: bool,
     created_at: Instant,
     reconciled_at: Instant,
     recheck_topology: bool,
@@ -722,8 +725,9 @@ impl DiskTracker {
             volumes,
             watcher,
             topology,
-            pool_source: pools::pool_map,
+            pool_source: Box::new(pools::pool_map),
             pool_map: Arc::new(HashMap::new()),
+            pool_map_dirty: false,
             created_at: now,
             reconciled_at: now,
             recheck_topology: false,
@@ -739,7 +743,7 @@ impl DiskTracker {
         tracker
     }
 
-    fn spawn_slot(&mut self, target: worker::DiskTarget) {
+    fn spawn_slot(&mut self, target: worker::DiskTarget) -> bool {
         let id = self.next_slot_id;
         self.next_slot_id = self.next_slot_id.wrapping_add(1);
         let ops = self.topology.make_worker(&target);
@@ -750,9 +754,13 @@ impl DiskTracker {
             self.event_tx.clone(),
             |slot_id, message| DiskEvent::Worker { slot_id, message },
         ) {
-            Ok(slot) => self.slots.push(slot),
+            Ok(slot) => {
+                self.slots.push(slot);
+                true
+            }
             Err(error) => {
                 crate::diagnostics::warn("disk.worker", crate::diagnostics::io(&error));
+                false
             }
         }
     }
@@ -801,6 +809,7 @@ impl DiskTracker {
             // Finish removal before the next regular zero-I/O reconciliation,
             // unless a PnP event arrived while this slot was blocked in I/O.
             self.reconciled_at = now;
+            self.pool_map_dirty = true;
             if recheck {
                 self.recheck_topology = true;
             }
@@ -812,12 +821,16 @@ impl DiskTracker {
     fn reconcile_interfaces(&mut self, now: Instant, pnp_changed: bool) {
         if let Some(entries) = self.topology.interfaces() {
             let live_keys: HashSet<&str> = entries.iter().map(|e| e.key.as_str()).collect();
+            let before = self.slots.len();
             self.slots.retain(|slot| match &slot.target {
                 worker::DiskTarget::Interface { key, .. } => {
                     live_keys.contains(key.as_str()) || slot.suspended()
                 }
                 worker::DiskTarget::Legacy { .. } => true,
             });
+            if self.slots.len() != before {
+                self.pool_map_dirty = true;
+            }
             for entry in entries {
                 if let Some(existing) = self.slots.iter_mut().find(|s| s.key == entry.key) {
                     if pnp_changed {
@@ -831,11 +844,13 @@ impl DiskTracker {
                     }
                     continue;
                 }
-                self.spawn_slot(worker::DiskTarget::Interface {
+                if self.spawn_slot(worker::DiskTarget::Interface {
                     key: entry.key,
                     path: entry.path,
                     controller: entry.controller,
-                });
+                }) {
+                    self.pool_map_dirty = true;
+                }
             }
         }
         // During cold-start priming, defer legacy probing until SetupDi workers
@@ -845,7 +860,8 @@ impl DiskTracker {
             self.reconcile_legacy(pnp_changed);
         }
         self.reconciled_at = now;
-        self.pool_map = (self.pool_source)(pnp_changed);
+        let force = pnp_changed || std::mem::take(&mut self.pool_map_dirty);
+        self.pool_map = (self.pool_source)(force);
     }
 
     /// Spawns legacy `PhysicalDriveN` workers only when `\GLOBAL??` exposes
@@ -864,6 +880,7 @@ impl DiskTracker {
             .filter_map(|s| s.index)
             .collect();
         let mut replaced_legacy = Vec::new();
+        let before_legacy = self.slots.len();
         self.slots.retain(|slot| match &slot.target {
             worker::DiskTarget::Legacy { index, dos_target } => {
                 if setupdi_indices.contains(index) {
@@ -883,6 +900,9 @@ impl DiskTracker {
             }
             worker::DiskTarget::Interface { .. } => true,
         });
+        if self.slots.len() != before_legacy {
+            self.pool_map_dirty = true;
+        }
         for slot in &mut self.slots {
             if pnp_changed && matches!(slot.target, worker::DiskTarget::Legacy { .. }) {
                 slot.reset_cooldown();
@@ -895,7 +915,9 @@ impl DiskTracker {
             }
         }
         for (index, dos_target) in replaced_legacy {
-            self.spawn_slot(worker::DiskTarget::Legacy { index, dos_target });
+            if self.spawn_slot(worker::DiskTarget::Legacy { index, dos_target }) {
+                self.pool_map_dirty = true;
+            }
         }
         let claimed: HashSet<u32> = self.slots.iter().filter_map(|s| s.index).collect();
         let unresolved_interfaces = self
@@ -909,7 +931,9 @@ impl DiskTracker {
             .collect();
         if unclaimed.len() > unresolved_interfaces {
             for (index, dos_target) in unclaimed {
-                self.spawn_slot(worker::DiskTarget::Legacy { index, dos_target });
+                if self.spawn_slot(worker::DiskTarget::Legacy { index, dos_target }) {
+                    self.pool_map_dirty = true;
+                }
             }
         }
     }
@@ -1063,6 +1087,11 @@ impl DiskTracker {
 
         self.retire_removed(Instant::now());
         let paused = self.slots.iter().any(worker::DiskSlot::suspended);
+        // Priming legacy probes or removals may have replaced slots since
+        // `reconcile_interfaces`: refresh before publishing pool membership.
+        if pnp_changed || std::mem::take(&mut self.pool_map_dirty) {
+            self.pool_map = (self.pool_source)(true);
+        }
         self.sync_volumes_and_log();
 
         let exclusive =

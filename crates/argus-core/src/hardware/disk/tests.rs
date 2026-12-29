@@ -45,7 +45,7 @@ fn tracker_with_sources(
 ) -> DiskTracker {
     let mut tracker =
         DiskTracker::with_sources(topology, volumes, watcher, init_budget, sample_budget);
-    tracker.pool_source = |_| Arc::new(HashMap::new());
+    tracker.pool_source = Box::new(|_| Arc::new(HashMap::new()));
     tracker
 }
 
@@ -2240,6 +2240,100 @@ fn legacy_target_replacement_respawns_worker_and_volume_only_fallback_works() {
         );
         std::thread::sleep(Duration::from_millis(10));
     }
+}
+
+#[test]
+fn legacy_disk_number_reuse_without_pnp_forces_pool_map_refresh() {
+    use std::sync::{Arc, Mutex, atomic::AtomicUsize};
+    const POOL_A: &str = "11111111-2222-4333-8444-555555555555";
+    const POOL_B: &str = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+
+    let dos = Arc::new(Mutex::new(vec![(7, r"\Device\RamDiskA".to_owned())]));
+    let mut tracker = DiskTracker::with_sources(
+        Box::new(FakeTopology {
+            interfaces: Arc::new(Mutex::new(vec![])),
+            dos: dos.clone(),
+            scans: Arc::new(AtomicUsize::new(0)),
+            factory: Box::new(move |target| {
+                let worker::DiskTarget::Legacy { dos_target, .. } = target else {
+                    unreachable!("legacy target expected")
+                };
+                let mut info = unknown_disk(7, vec![]);
+                info.size = 64 << 30;
+                info.model = dos_target.clone();
+                Box::new(MockOps::simple(info))
+            }),
+        }),
+        volume_probe::VolumeMapper::with_backends(
+            Box::new(|| std::array::from_fn(|_| None)),
+            Arc::new(|_| volume_probe::LetterOutcome::NotLocal),
+        ),
+        None,
+        PATIENCE,
+        PATIENCE,
+    );
+
+    // Models `PoolCache` with a live 15 s TTL: only `force` consults the OS for
+    // fresh pool membership; a non-forced read inside the TTL returns its cache.
+    let source_pool = Arc::new(Mutex::new(POOL_A.to_owned()));
+    let cached_pool = Arc::new(Mutex::new(POOL_A.to_owned()));
+    let forces = Arc::new(Mutex::new(Vec::<bool>::new()));
+    tracker.pool_source = {
+        let source_pool = source_pool.clone();
+        let cached_pool = cached_pool.clone();
+        let forces = forces.clone();
+        Box::new(move |force| {
+            forces.lock().unwrap().push(force);
+            if force {
+                *cached_pool.lock().unwrap() = source_pool.lock().unwrap().clone();
+            }
+            let mut map = HashMap::new();
+            map.insert(7, cached_pool.lock().unwrap().clone());
+            Arc::new(map)
+        })
+    };
+    tracker.pool_map = (tracker.pool_source)(true);
+
+    let first = tracker.sample();
+    let initial = first
+        .iter()
+        .find(|d| d.info.index == 7)
+        .expect("disk 7 listed before replacement");
+    assert_eq!(initial.info.pool_id, POOL_A);
+    assert!(initial.info.storage_pool);
+
+    // The device behind PhysicalDrive7 is replaced with a member of pool B,
+    // without a PnP notification. A TTL-bound cache still serves pool A.
+    dos.lock().unwrap()[0].1 = r"\Device\RamDiskB".into();
+    *source_pool.lock().unwrap() = POOL_B.to_owned();
+    let stale = (tracker.pool_source)(false);
+    assert_eq!(stale.get(&7).map(String::as_str), Some(POOL_A));
+    forces.lock().unwrap().clear();
+
+    // Zero-PnP legacy reconciliation detects the DOS target change and must
+    // refresh the pool map before publishing the replacement's membership.
+    tracker.reconcile_legacy(false);
+    let deadline = Instant::now() + PATIENCE;
+    let replaced = loop {
+        let next = tracker.sample();
+        if let Some(disk) = next
+            .iter()
+            .find(|d| d.info.index == 7 && d.info.model == r"\Device\RamDiskB")
+        {
+            break disk.info.clone();
+        }
+        assert!(
+            Instant::now() < deadline,
+            "replaced disk never reported updated metadata"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    };
+    assert!(
+        forces.lock().unwrap().contains(&true),
+        "replacement must force pool refresh"
+    );
+    assert_eq!(replaced.pool_id, POOL_B);
+    assert!(replaced.storage_pool);
 }
 
 #[test]

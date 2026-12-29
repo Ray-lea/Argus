@@ -413,6 +413,127 @@ fn read_volume_label(letter: &str) -> String {
     String::from_utf16_lossy(&name[..end])
 }
 
+/// Picks volume labels missing or older than `LABEL_TTL`, pairs each with its
+/// lowest-numbered backing disk (for the read marker), and marks it pending
+/// so another frame does not queue the same volume again.
+fn pending_volume_label_reads(
+    cache: &mut VolumeLabels,
+    snapshot: &argus_core::Snapshot,
+    now: Instant,
+) -> Vec<(String, u32)> {
+    if cache.labels.len() >= 64 {
+        cache
+            .labels
+            .retain(|_, (_, at)| now.saturating_duration_since(*at) < LABEL_TTL);
+    }
+    let mut disks = snapshot.hardware.disks.iter().collect::<Vec<_>>();
+    disks.sort_by_key(|disk| disk.info.index);
+    let mut to_read = Vec::new();
+    for disk in disks {
+        for letter in &disk.info.volumes {
+            if cache.pending.contains(letter) {
+                continue;
+            }
+            let fresh = cache
+                .labels
+                .get(letter)
+                .is_some_and(|(_, at)| now.saturating_duration_since(*at) < LABEL_TTL);
+            if !fresh {
+                cache.pending.insert(letter.clone());
+                to_read.push((letter.clone(), disk.info.index));
+            }
+        }
+    }
+    to_read
+}
+
+/// Stores finished background label reads in the cache and notifies the view.
+fn queue_volume_label_results<T: 'static>(
+    cx: &mut Context<T>,
+    task: impl std::future::Future<Output = Vec<(String, String)>> + Send + 'static,
+) {
+    cx.spawn(async move |this, cx| {
+        let read = task.await;
+        let _ = this.update(cx, |_this, cx| {
+            {
+                let mut cache = volume_labels()
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner());
+                let now = Instant::now();
+                for (letter, label) in read {
+                    cache.pending.remove(&letter);
+                    cache.labels.insert(letter, (label, now));
+                }
+            }
+            cx.notify();
+        });
+    })
+    .detach();
+}
+
+/// The physical disk id to match when switching away from row `current_id`:
+/// the physical disk a shared volume row was switched to from (`origin`), or
+/// the row's own `disk_id` when there is none.
+fn switch_disk_identity<'a>(
+    current_id: &'a str,
+    row_disk_id: &'a str,
+    origin: Option<&'a (String, String)>,
+) -> &'a str {
+    origin
+        .filter(|(row_id, _)| row_id == current_id)
+        .map(|(_, disk_id)| disk_id.as_str())
+        .unwrap_or(row_disk_id)
+}
+
+/// Whether a drag's row `order` kept `disk_order` for the rows that place
+/// themselves. Members nested under a shown owner sit where `grouped` puts
+/// them, so only owners, standalone and orphan disks take part; expanded and
+/// ungrouped members keep their sort keys.
+fn drag_keeps_disk_order(
+    devices: &[Device],
+    shown: &[bool],
+    order: &[String],
+    disk_order: rail::DiskOrder,
+    pools_nested: bool,
+) -> bool {
+    let shown_owners = shown_pool_owners(devices, shown);
+    let sortable = devices
+        .iter()
+        .filter(|device| !pools_nested || !is_nested_member(device, &shown_owners))
+        .collect::<Vec<_>>();
+    let entries = sortable
+        .iter()
+        .map(|device| rail::Entry {
+            key: &device.stable,
+            disk: device
+                .disk
+                .as_ref()
+                .map(|(number, letter)| (*number, letter.as_deref())),
+        })
+        .collect::<Vec<_>>();
+    let indices = order
+        .iter()
+        .filter_map(|id| sortable.iter().position(|device| &device.id == id))
+        .collect::<Vec<_>>();
+    rail::keeps(&entries, &indices, disk_order)
+}
+
+/// Pool `selected` just gained membership in (`pool_id`), when it was not a
+/// member of that pool in `old_devices` yet.
+fn newly_pooled_selected(
+    devices: &[Device],
+    old_devices: &[Device],
+    selected: &str,
+) -> Option<String> {
+    let current = devices
+        .iter()
+        .find(|device| device.id == selected && device.pool && !device.pool_id.is_empty())?;
+    let already_member = old_devices
+        .iter()
+        .any(|device| device.id == selected && device.pool && device.pool_id == current.pool_id);
+    (!already_member).then(|| current.pool_id.clone())
+}
+
 /// What the list orders `devices` by (`rail::arrange`).
 fn order_entries(devices: &[Device]) -> Vec<rail::Entry<'_>> {
     devices
@@ -447,20 +568,35 @@ fn pool_owners(devices: &[Device]) -> HashMap<String, String> {
     owners
 }
 
-/// Whether a member disk is grouped under a parent row in `owners`.
+/// The pool owners whose rows are shown in the list (`shown` from `rail::shown`
+/// on the hidden keys). A pool whose owner row is hidden has no parent on
+/// screen, so its members behave as standalone rows.
+fn shown_pool_owners(devices: &[Device], shown: &[bool]) -> HashMap<String, String> {
+    pool_owners(devices)
+        .into_iter()
+        .filter(|(_, owner_id)| {
+            devices
+                .iter()
+                .zip(shown)
+                .any(|(device, shown)| *shown && &device.id == owner_id)
+        })
+        .collect()
+}
+
+/// Whether a member disk is grouped under a shown parent row in `owners`.
 fn is_nested_member(device: &Device, owners: &HashMap<String, String>) -> bool {
     device.pool && !device.pool_id.is_empty() && owners.contains_key(&device.pool_id)
 }
 
 /// `devices` with each storage pool's member disks directly below the
-/// single parent row that owns them (`pool_owners`), in the collector's
-/// order. Members whose pool has no parent row here stay where they are.
-fn grouped(devices: Vec<Device>) -> Vec<Device> {
-    let owners = pool_owners(&devices);
+/// single shown parent row that owns them (`shown_pool_owners`). Members
+/// whose pool has no shown parent row stay where they are as standalone rows.
+fn grouped(devices: Vec<Device>, shown: &[bool]) -> Vec<Device> {
+    let owners = shown_pool_owners(&devices, shown);
     let mut attached: HashMap<String, Vec<Device>> = HashMap::new();
     let mut grouped_positions = HashSet::new();
     for (position, device) in devices.iter().enumerate() {
-        if device.pool && owners.contains_key(&device.pool_id) {
+        if is_nested_member(device, &owners) {
             attached
                 .entry(device.pool_id.clone())
                 .or_default()
@@ -503,17 +639,7 @@ fn visible_with_pools(
     if !folded {
         return shown.to_vec();
     }
-    let owners = pool_owners(devices);
-    let shown_owners = owners
-        .into_iter()
-        .filter(|(_, owner_id)| {
-            devices
-                .iter()
-                .zip(shown)
-                .any(|(device, shown)| *shown && &device.id == owner_id)
-        })
-        .map(|(pool_id, _)| pool_id)
-        .collect::<HashSet<_>>();
+    let shown_owners = shown_pool_owners(devices, shown);
     devices
         .iter()
         .zip(shown)
@@ -521,7 +647,7 @@ fn visible_with_pools(
             if device.pool && !device.pool_id.is_empty() {
                 *shown
                     && (unfolded.contains(&device.pool_id)
-                        || !shown_owners.contains(device.pool_id.as_str()))
+                        || !shown_owners.contains_key(device.pool_id.as_str()))
             } else {
                 *shown
             }
@@ -746,14 +872,23 @@ impl Desktop {
         let old = available_devices(self.snapshot.as_deref(), self.nav.palette, previous);
         let new = available_devices(self.snapshot.as_deref(), self.nav.palette, display);
         let hidden = self.hidden_devices();
+        let mut next_origin = None;
         if !new.iter().any(|device| device.id == self.perf.device)
             && let Some(current) = old.iter().find(|device| device.id == self.perf.device)
-            && let Some(disk) = current.disk_id.as_deref()
-            && let Some(next_id) = matching_disk_row(&new, &hidden, disk, &self.disk_volumes(disk))
+            && let Some(row_disk) = current.disk_id.as_deref()
         {
-            self.perf.device = next_id;
-            self.prefs.set("perfDevice", &self.perf.device);
+            let disk =
+                switch_disk_identity(&self.perf.device, row_disk, self.volume_origin.as_ref());
+            if let Some(next_id) = matching_disk_row(&new, &hidden, disk, &self.disk_volumes(disk))
+            {
+                if next_id.starts_with("volume:") {
+                    next_origin = Some((next_id.clone(), disk.to_owned()));
+                }
+                self.perf.device = next_id;
+                self.prefs.set("perfDevice", &self.perf.device);
+            }
         }
+        self.volume_origin = next_origin;
         self.prefs.set(rail::DISK_DISPLAY, display.key());
         // A selected member disk stays visible: its pool unfolds in the
         // folded pool display.
@@ -839,8 +974,9 @@ impl Desktop {
     }
 
     /// Starts a background read for volume labels that are missing or past
-    /// `LABEL_TTL`, then refreshes the page once they arrive. Never runs on
-    /// the UI thread and never touches real volumes in fixture runs.
+    /// `LABEL_TTL`, under the `disk_reads` marker, then refreshes the page once
+    /// they arrive. Never runs on the UI thread and never touches real
+    /// volumes in fixture runs.
     fn ensure_volume_labels(&mut self, cx: &mut Context<Self>) {
         if self.options.fixture.is_some()
             || self.disk_display() != rail::DiskDisplay::Letter
@@ -856,61 +992,21 @@ impl Desktop {
             let mut cache = volume_labels()
                 .lock()
                 .unwrap_or_else(|error| error.into_inner());
-            if cache.labels.len() >= 64 {
-                cache
-                    .labels
-                    .retain(|_, (_, at)| now.saturating_duration_since(*at) < LABEL_TTL);
-            }
-            let mut to_read = Vec::new();
-            for disk in &snapshot.hardware.disks {
-                for letter in &disk.info.volumes {
-                    if cache.pending.contains(letter) {
-                        continue;
-                    }
-                    let fresh = cache
-                        .labels
-                        .get(letter)
-                        .is_some_and(|(_, at)| now.saturating_duration_since(*at) < LABEL_TTL);
-                    if !fresh {
-                        cache.pending.insert(letter.clone());
-                        to_read.push(letter.clone());
-                    }
-                }
-            }
-            to_read
+            pending_volume_label_reads(&mut cache, snapshot, now)
         };
         if to_read.is_empty() {
             return;
         }
-        let task = cx.background_executor().spawn({
-            let to_read = to_read.clone();
-            async move {
-                to_read
-                    .into_iter()
-                    .map(|letter| {
-                        let label = read_volume_label(&letter);
-                        (letter, label)
-                    })
-                    .collect::<Vec<_>>()
-            }
+        let task = cx.background_executor().spawn(async move {
+            to_read
+                .into_iter()
+                .map(|(letter, disk)| {
+                    let label = crate::disk_reads::read(disk, || read_volume_label(&letter));
+                    (letter, label)
+                })
+                .collect::<Vec<_>>()
         });
-        cx.spawn(async move |this, cx| {
-            let read = task.await;
-            let _ = this.update(cx, |_this, cx| {
-                {
-                    let mut cache = volume_labels()
-                        .lock()
-                        .unwrap_or_else(|error| error.into_inner());
-                    let now = Instant::now();
-                    for (letter, label) in read {
-                        cache.pending.remove(&letter);
-                        cache.labels.insert(letter, (label, now));
-                    }
-                }
-                cx.notify();
-            });
-        })
-        .detach();
+        queue_volume_label_results(cx, task);
     }
 
     /// The devices in the order the list shows them (`rail::arrange`), with
@@ -929,12 +1025,13 @@ impl Desktop {
             self.disk_order(),
         );
         let mut slots = devices.into_iter().map(Some).collect::<Vec<_>>();
-        let listed = order
+        let listed: Vec<Device> = order
             .into_iter()
             .filter_map(|index| slots.get_mut(index)?.take())
             .collect();
         if self.pools_nested() {
-            grouped(listed)
+            let shown = self.shown_devices(&listed);
+            grouped(listed, &shown)
         } else {
             listed
         }
@@ -1029,14 +1126,21 @@ impl Desktop {
             self.nav.palette,
             self.disk_display(),
         );
+        let shown = self.shown_devices(&devices);
+        if !drag_keeps_disk_order(
+            &devices,
+            &shown,
+            order,
+            self.disk_order(),
+            self.pools_nested(),
+        ) {
+            self.prefs
+                .set(rail::DISK_ORDER, rail::DiskOrder::Custom.key());
+        }
         let indices = order
             .iter()
             .filter_map(|id| devices.iter().position(|device| &device.id == id))
             .collect::<Vec<_>>();
-        if !rail::keeps(&order_entries(&devices), &indices, self.disk_order()) {
-            self.prefs
-                .set(rail::DISK_ORDER, rail::DiskOrder::Custom.key());
-        }
         let keys = indices
             .into_iter()
             .map(|index| devices[index].stable.clone())
@@ -1091,6 +1195,7 @@ impl Desktop {
                 if let Some(successor) = rail::successor(&after, selected) {
                     self.perf.device = devices[successor].id.clone();
                     self.prefs.set("perfDevice", &self.perf.device);
+                    self.volume_origin = None;
                 }
             }
             self.save_hidden_devices(&next);
@@ -1152,6 +1257,26 @@ impl Desktop {
             && !self.pool_unfolded(&member.pool_id)
         {
             self.toggle_pool(&member.pool_id);
+        }
+    }
+
+    /// Keeps the selected disk visible when a fresh snapshot first assigns it
+    /// to a storage pool (e.g. pool mapping recovered after an earlier
+    /// failure): a pool with a shown owner would otherwise fold it away.
+    pub(in crate::frontend) fn keep_selected_pool_member_visible(
+        &mut self,
+        previous: Option<&argus_core::Snapshot>,
+    ) {
+        if !self.pools_folded() {
+            return;
+        }
+        let display = self.disk_display();
+        let devices = available_devices(self.snapshot.as_deref(), self.nav.palette, display);
+        let old_devices = available_devices(previous, self.nav.palette, display);
+        if let Some(pool_id) = newly_pooled_selected(&devices, &old_devices, &self.perf.device)
+            && !self.pool_unfolded(&pool_id)
+        {
+            self.toggle_pool(&pool_id);
         }
     }
 
@@ -1675,7 +1800,8 @@ impl Desktop {
         // While a row is dragged, the rows are in the order it arranges.
         let mut devices = self.listed_devices();
         self.ensure_volume_labels(cx);
-        let pool_owner_map = pool_owners(&devices);
+        let shown_keys = self.shown_devices(&devices);
+        let pool_owner_map = shown_pool_owners(&devices, &shown_keys);
         self.forget_gone_previews(devices.iter().map(|device| device.id.as_str()));
         let dragged = rail.read(cx).drag.clone();
         if let Some(drag) = &dragged {
@@ -2311,8 +2437,10 @@ impl Desktop {
 #[cfg(test)]
 mod tests {
     use super::{
-        Device, Hsla, grouped, is_nested_member, matching_disk_row, pool_owners, rail,
-        visible_with_pools,
+        Device, Hsla, Instant, VolumeLabels, drag_keeps_disk_order, grouped, is_nested_member,
+        matching_disk_row, newly_pooled_selected, pending_volume_label_reads, pool_owners,
+        queue_volume_label_results, rail, shown_pool_owners, switch_disk_identity,
+        visible_with_pools, volume_label, volume_labels,
     };
     use std::collections::HashSet;
 
@@ -2351,7 +2479,8 @@ mod tests {
         assert_eq!(owners.get("pool-a").map(String::as_str), Some("volume:D:"));
         assert!(!owners.contains_key("pool-b"));
 
-        let grouped_list = grouped(devices.clone());
+        let all_shown = vec![true; devices.len()];
+        let grouped_list = grouped(devices.clone(), &all_shown);
         assert_eq!(
             ids(&grouped_list),
             vec![
@@ -2493,5 +2622,312 @@ mod tests {
             matching_disk_row(&both, &HashSet::new(), "disk:7", &shared_letters).as_deref(),
             Some("volume:F:")
         );
+    }
+
+    #[test]
+    fn orphan_members_of_a_hidden_owner_are_not_nested() {
+        let devices = vec![
+            row("volume:E:", "disk", 3, false, "pool-b"),
+            row("disk:4", "disk", 0, true, "pool-b"),
+            row("disk:5", "disk", 1, true, "pool-b"),
+            row("volume:C:", "disk", 0, false, "pool-a"),
+            row("disk:2", "disk", 2, true, "pool-a"),
+        ];
+        let all_shown = vec![true; devices.len()];
+        let shown_owners = shown_pool_owners(&devices, &all_shown);
+        assert!(is_nested_member(&devices[1], &shown_owners));
+        assert!(is_nested_member(&devices[4], &shown_owners));
+
+        let hidden = HashSet::from(["volume:E:".to_owned(), "volume:C:".to_owned()]);
+        let keys = devices
+            .iter()
+            .map(|device| device.stable.as_str())
+            .collect::<Vec<_>>();
+        let shown = rail::shown(&keys, &hidden);
+        let shown_owners = shown_pool_owners(&devices, &shown);
+        assert!(shown_owners.is_empty());
+        for index in [1, 2, 4] {
+            assert!(
+                !is_nested_member(&devices[index], &shown_owners),
+                "member of a hidden owner must behave as a standalone row"
+            );
+        }
+
+        // Grouping only nests under shown owners: with owner volume:E: hidden,
+        // its members keep their arranged places instead of being pulled back.
+        let arranged = vec![
+            row("disk:4", "disk", 0, true, "pool-b"),
+            row("cpu", "cpu", 0, false, ""),
+            row("volume:E:", "disk", 3, false, "pool-b"),
+            row("disk:5", "disk", 1, true, "pool-b"),
+        ];
+        let hidden_owner = HashSet::from(["volume:E:".to_owned()]);
+        let keys = arranged
+            .iter()
+            .map(|device| device.stable.as_str())
+            .collect::<Vec<_>>();
+        let shown_orphans = rail::shown(&keys, &hidden_owner);
+        assert_eq!(
+            ids(&grouped(arranged.clone(), &shown_orphans)),
+            vec!["disk:4", "cpu", "volume:E:", "disk:5"]
+        );
+        let shown_all = vec![true; arranged.len()];
+        assert_eq!(
+            ids(&grouped(arranged, &shown_all)),
+            vec!["cpu", "volume:E:", "disk:4", "disk:5"]
+        );
+    }
+
+    #[test]
+    fn nested_followers_do_not_flip_disk_order_on_non_disk_drag() {
+        let devices = vec![
+            row("cpu", "cpu", 0, false, ""),
+            row("memory", "memory", 0, false, ""),
+            row("disk:0", "disk", 0, true, "pool-a"),
+            row("disk:1", "disk", 1, false, ""),
+            row("disk:5", "disk", 5, false, "pool-a"),
+        ];
+        let shown = vec![true; devices.len()];
+        // Folded list renders [cpu, memory, disk:1, disk:5, disk:0] because the
+        // member sits under owner disk:5. Moving only CPU past memory must not
+        // turn disk order into Custom.
+        let moved_cpu = ["memory", "cpu", "disk:1", "disk:5", "disk:0"]
+            .map(str::to_owned)
+            .to_vec();
+        assert!(drag_keeps_disk_order(
+            &devices,
+            &shown,
+            &moved_cpu,
+            rail::DiskOrder::Number,
+            true,
+        ));
+
+        // Moving the owner past a standalone disk still changes disk order.
+        let moved_owner = ["cpu", "memory", "disk:5", "disk:0", "disk:1"]
+            .map(str::to_owned)
+            .to_vec();
+        assert!(!drag_keeps_disk_order(
+            &devices,
+            &shown,
+            &moved_owner,
+            rail::DiskOrder::Number,
+            true,
+        ));
+
+        // The very same row order after member disk:0 passes disk:1: nested
+        // under a shown owner it follows its group and does not flip Number
+        // order; expanded, or orphaned under a hidden owner, it does.
+        let reordered_member = ["cpu", "memory", "disk:1", "disk:0", "disk:5"]
+            .map(str::to_owned)
+            .to_vec();
+        assert!(drag_keeps_disk_order(
+            &devices,
+            &shown,
+            &reordered_member,
+            rail::DiskOrder::Number,
+            true,
+        ));
+        assert!(!drag_keeps_disk_order(
+            &devices,
+            &shown,
+            &reordered_member,
+            rail::DiskOrder::Number,
+            false,
+        ));
+        let owner_hidden = vec![true, true, true, true, false];
+        assert!(!drag_keeps_disk_order(
+            &devices,
+            &owner_hidden,
+            &reordered_member,
+            rail::DiskOrder::Number,
+            true,
+        ));
+    }
+
+    #[test]
+    fn shared_volume_round_trip_keeps_origin_disk() {
+        let origin = ("volume:G:".to_owned(), "disk:7".to_owned());
+        assert_eq!(
+            switch_disk_identity("volume:G:", "disk:1", Some(&origin)),
+            "disk:7"
+        );
+        assert_eq!(switch_disk_identity("volume:G:", "disk:1", None), "disk:1");
+        let other_row = ("volume:E:".to_owned(), "disk:9".to_owned());
+        assert_eq!(
+            switch_disk_identity("volume:G:", "disk:1", Some(&other_row)),
+            "disk:1"
+        );
+
+        let physical = vec![
+            row("disk:1", "disk", 0, false, ""),
+            row("disk:7", "disk", 1, false, ""),
+        ];
+        let back = switch_disk_identity("volume:G:", "disk:1", Some(&origin));
+        assert_eq!(
+            matching_disk_row(&physical, &HashSet::new(), back, &["G:".to_owned()]).as_deref(),
+            Some("disk:7")
+        );
+    }
+
+    #[test]
+    fn pool_membership_recovery_unfolds_only_newly_pooled_selection() {
+        use std::slice::from_ref;
+        let member = row("disk:2", "disk", 2, true, "pool-a");
+        let standalone = row("disk:2", "disk", 2, false, "");
+        assert_eq!(
+            newly_pooled_selected(from_ref(&member), from_ref(&standalone), "disk:2"),
+            Some("pool-a".to_owned())
+        );
+        assert_eq!(
+            newly_pooled_selected(from_ref(&member), from_ref(&member), "disk:2"),
+            None
+        );
+        assert_eq!(
+            newly_pooled_selected(from_ref(&member), from_ref(&standalone), "disk:9"),
+            None
+        );
+        let other_pool = row("disk:2", "disk", 2, true, "pool-b");
+        assert_eq!(
+            newly_pooled_selected(&[member], &[other_pool], "disk:2"),
+            Some("pool-a".to_owned())
+        );
+    }
+
+    fn disk_stats(index: u32, volumes: &[&str]) -> argus_core::hardware::DiskStats {
+        let info: argus_core::hardware::DiskInfo =
+            serde_json::from_value(serde_json::json!({ "index": index, "volumes": volumes }))
+                .expect("disk info from fixture json");
+        argus_core::hardware::DiskStats {
+            info: std::sync::Arc::new(info),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn pending_volume_labels_pair_lowest_disk_and_dedup() {
+        let mut cache = VolumeLabels::default();
+        let now = Instant::now();
+        let mut snapshot = argus_core::Snapshot::default();
+        snapshot.hardware.disks = vec![disk_stats(7, &["G:"]), disk_stats(1, &["E:", "G:"])];
+        assert_eq!(
+            pending_volume_label_reads(&mut cache, &snapshot, now),
+            vec![("E:".to_owned(), 1), ("G:".to_owned(), 1)]
+        );
+        assert!(pending_volume_label_reads(&mut cache, &snapshot, now).is_empty());
+
+        cache.pending.clear();
+        cache
+            .labels
+            .insert("E:".to_owned(), ("Label E".to_owned(), now));
+        assert_eq!(
+            pending_volume_label_reads(&mut cache, &snapshot, now),
+            vec![("G:".to_owned(), 1)]
+        );
+    }
+
+    #[test]
+    fn a_slow_volume_read_never_blocks_the_ui_and_refreshes_its_label() {
+        use gpui_test::{AppContext as _, TestAppContext};
+        use std::sync::{
+            Arc,
+            atomic::{AtomicBool, Ordering},
+            mpsc,
+        };
+
+        const LETTER: &str = "Z:";
+        {
+            let mut cache = volume_labels()
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            cache.labels.remove(LETTER);
+            cache.pending.remove(LETTER);
+        }
+
+        let mut snapshot = argus_core::Snapshot::default();
+        snapshot.hardware.disks = vec![disk_stats(4, &[LETTER])];
+
+        // Production pending-marking on the shared cache: queued once, and a
+        // second frame while the slow read is running queues nothing new.
+        let to_read = {
+            let mut cache = volume_labels()
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            pending_volume_label_reads(&mut cache, &snapshot, Instant::now())
+        };
+        assert_eq!(to_read, vec![(LETTER.to_owned(), 4)]);
+        {
+            let mut cache = volume_labels()
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            assert!(pending_volume_label_reads(&mut cache, &snapshot, Instant::now()).is_empty());
+        }
+
+        // A simulated volume query on a real OS thread that stays blocked until
+        // the test explicitly releases it. If scheduling ran on the UI thread,
+        // the UI pump loop below could not finish before the gate opened.
+        let (gate_tx, gate_rx) = mpsc::channel::<()>();
+        let (started_tx, started_rx) = mpsc::channel::<()>();
+        let (result_tx, result_rx) = smol::channel::unbounded::<String>();
+        let read_returned = Arc::new(AtomicBool::new(false));
+        let read_returned_in_thread = read_returned.clone();
+        let worker = std::thread::spawn(move || {
+            let _ = started_tx.send(());
+            let _ = gate_rx.recv_timeout(std::time::Duration::from_secs(10));
+            read_returned_in_thread.store(true, Ordering::SeqCst);
+            smol::block_on(result_tx.send("SlowLabel".to_owned())).ok();
+        });
+        started_rx
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .expect("slow volume read started");
+
+        let mut cx = TestAppContext::single();
+        let task = async move {
+            let label = result_rx.recv().await.unwrap_or_default();
+            vec![(LETTER.to_owned(), label)]
+        };
+        struct Probe;
+        let _probe = cx.new(|cx| {
+            queue_volume_label_results(cx, task);
+            Probe
+        });
+
+        // Keep driving the executor as a UI loop would while the volume read
+        // is still blocked; every cache read is immediate.
+        let started_pumping = Instant::now();
+        for _ in 0..200 {
+            cx.run_until_parked();
+            assert_eq!(volume_label(LETTER), "");
+        }
+        let pump_elapsed = started_pumping.elapsed();
+        assert!(
+            !read_returned.load(Ordering::SeqCst),
+            "slow read was still in flight during the UI pump"
+        );
+        assert!(
+            pump_elapsed < std::time::Duration::from_secs(2),
+            "UI loop must not wait for the stalled volume: took {pump_elapsed:?}"
+        );
+
+        // Let the slow volume answer: the result lands in the cache, clears
+        // pending and notifies the view without manual polling of the disk.
+        gate_tx.send(()).ok();
+        let deadline = Instant::now() + std::time::Duration::from_secs(5);
+        while volume_label(LETTER) != "SlowLabel" {
+            cx.run_until_parked();
+            assert!(
+                Instant::now() < deadline,
+                "volume label was not refreshed after the read finished"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        cx.run_until_parked();
+        worker.join().expect("slow reader thread joined");
+        {
+            let mut cache = volume_labels()
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            assert!(!cache.pending.contains(LETTER));
+            cache.labels.remove(LETTER);
+        }
     }
 }

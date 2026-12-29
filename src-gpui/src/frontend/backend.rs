@@ -842,6 +842,7 @@ impl Desktop {
             crate::startup_timeline::mark(crate::startup_timeline::Step::FirstSnapshotAccepted);
         }
         self.refresh_device_picker_after_snapshot(previous.as_deref());
+        self.keep_selected_pool_member_visible(previous.as_deref());
         self.process.leaks = Arc::new(leaks);
         self.notice_service_stop(
             previous
@@ -1589,9 +1590,14 @@ impl Desktop {
                 // A device opened while hidden from the list returns to it,
                 // a storage pool member opens its group, and a physical disk
                 // id resolves to a row of the active disk display.
+                let requested_disk = device.starts_with("disk:").then(|| device.clone());
                 let device = self.resolve_action_device(device);
                 self.reveal_device(&device);
                 self.expand_pool_for(&device);
+                self.volume_origin = match requested_disk {
+                    Some(disk) if device.starts_with("volume:") => Some((device.clone(), disk)),
+                    _ => None,
+                };
                 self.perf.device = device;
                 self.prefs.set("perfDevice", &self.perf.device);
                 if self.nav.page != Page::Performance {

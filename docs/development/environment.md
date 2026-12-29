@@ -100,7 +100,7 @@
 
 模拟快照下，`inspectLayout.tableCsv` 提供表格导出结果，`inspectLayout.editor.settingsScrolls` 报告监控编辑窗口的设置区是否可滚动，见[布局检查的字段](gpui/test-controls.md#布局检查的字段)。
 
-在 CPU 详情页，`inspectLayout.performance.sensorScroll` 报告三张传感器表格的横向偏移和页面的纵向偏移。
+在 CPU 详情页，`inspectLayout.performance.sensorScroll` 报告三张传感器表格的横向偏移和页面的纵向偏移。性能页列表下，`performance.devices`、`selected`、`hidden` 分别给出可见行标识、标出的行标识与已隐藏稳定键。`diskDisplay`、`poolDisplay` 给出磁盘与存储池显示方式，`expandedPools` 为展开的池标识数组（顺序不定）。
 
 ## 语言
 

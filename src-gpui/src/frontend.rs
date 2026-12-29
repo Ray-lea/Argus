@@ -390,6 +390,9 @@ struct Desktop {
     backend: Box<dyn command_backend::CommandBackend>,
     prefs: prefs::Prefs,
     snapshot: Option<Arc<argus_core::Snapshot>>,
+    /// Physical disk a drive-letter row was switched to from (`(row_id, disk_id)`),
+    /// so switching back restores it even for a volume spanning several disks.
+    volume_origin: Option<(String, String)>,
     sequence: u64,
     fixture_icons: Vec<Option<Arc<[u8]>>>,
     fixture_raw: Option<Value>,
@@ -582,6 +585,7 @@ impl Desktop {
             backend,
             prefs,
             snapshot: None,
+            volume_origin: None,
             sequence: 0,
             fixture_icons: Vec::new(),
             fixture_raw: None,
