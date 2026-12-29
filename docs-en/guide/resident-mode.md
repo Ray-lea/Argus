@@ -262,7 +262,7 @@ Choose one of five styles under **Style** in the editor. The thumbnail of each s
 - **Two-row curves**: The same two rows of names and values as Labels, with each reading that has history drawing its last 40 samples as a curve behind the text (uptime has no trend and draws no curve). Curves use the device color as in the Curves style, but at about 60% of its opacity, so the text always stands out more than the curve; disk and network draw one curve each for their two rates, above and below. On a low taskbar it shows as Labels.
 - **Curves**: A tinted mini-tile per item with name and value above a 40-sample sparkline in the device color (CPU cyan, Memory purple, GPU pink, NPU blue, Disk amber, Network green), shifting to amber or red on threshold alerts.
 - **Capsules**: Rounded pills in a single row showing a device-colored dot, a name, and a right-aligned value. Disk and network pair both rates in one capsule, with the device-colored arrow right next to each value.
-- **Large figures**: Each column has a small device-colored label above a large figure and its smaller, dimmed unit, centered vertically together. Without a name, the figure stands in the middle of the taskbar's height. Disk and network each show two rates on separate rows.
+- **Large figures**: Each column has a small device-colored label centered above a large figure and its smaller, dimmed unit. Without a name, the figure stands in the middle of the taskbar's height. Disk and network each show two rates on separate rows.
 
 In the Curves and Two-row curves styles, percentages and temperatures scale to 100; rates scale to the window peak (at least 1 MB/s so idle stays near the bottom); clocks, power, and fan speed scale between their window min and max so changes stand out.
 
