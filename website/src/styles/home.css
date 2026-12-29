@@ -1960,6 +1960,9 @@
 .release-points .is-feature::before {
   background: var(--series-net);
 }
+.release-points .is-device::before {
+  background: var(--accent);
+}
 .release-points .is-fix::before {
   background: var(--series-cpu);
 }

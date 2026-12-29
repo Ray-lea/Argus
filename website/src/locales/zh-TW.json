@@ -448,7 +448,7 @@
   "Shares settings and history with the installer": "與安裝版共用設定及歷程記錄",
   "Tells you about new versions; update it by hand": "提供新版本提示，需手動更新",
   "Argus changelog": "Argus 更新記錄",
-  "New features, fixes, performance work and upgrade notes in each Argus release, from the project's changelog.": "各版本的新功能、修正、效能改進與升級說明，取自專案更新記錄。",
+  "New features, device support, fixes, performance improvements and upgrade notes for each Argus release.": "查看 Argus 各版本的新功能、裝置支援、修正、效能改進與升級說明。",
   "Subscribe": "訂閱發布",
   "Versions": "版本",
   "Release page": "發行頁",

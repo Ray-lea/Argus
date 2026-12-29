@@ -51,6 +51,23 @@
       "uk-UA": ["Нові можливості", "Функції"],
       "ar-SA": ["ميزات جديدة"]
     },
+    "device": {
+      "zh-CN": ["设备适配"],
+      "zh-TW": ["裝置支援"],
+      "en-US": ["Device support"],
+      "es-ES": ["Compatibilidad con dispositivos"],
+      "de-DE": ["Geräteunterstützung"],
+      "ja-JP": ["デバイス対応"],
+      "ko-KR": ["장치 지원"],
+      "fr-FR": ["Prise en charge des périphériques"],
+      "ru-RU": ["Поддержка устройств"],
+      "tr-TR": ["Cihaz desteği"],
+      "pt-BR": ["Suporte a dispositivos"],
+      "it-IT": ["Supporto per i dispositivi"],
+      "he-IL": ["תמיכה בהתקנים"],
+      "uk-UA": ["Підтримка пристроїв"],
+      "ar-SA": ["دعم الأجهزة"]
+    },
     "fix": {
       "zh-CN": ["修复"],
       "zh-TW": ["修正"],

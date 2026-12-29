@@ -3,10 +3,21 @@ import test from "node:test";
 import { readFile } from "node:fs/promises";
 import { choiceKeys, languages, languageEntry, localized, languageOfPath, notesLanguage, offeredLanguage, offerMark, offerMarkKey, offers, preferredLanguage } from "../../website/src/lib/languages.ts";
 import { translateValue } from "../../website/src/lib/translate.ts";
-import { renderPrivacy } from "../../website/scripts/content.mjs";
+import { releaseNotes, renderPrivacy } from "../../website/scripts/content.mjs";
+import { isHighlight, releaseKinds } from "../../website/src/lib/release-kinds.ts";
 import { labelTables, translateHtml } from "../../website/scripts/translate-html.mjs";
 import { prepareReplicaCatalogs } from "../../website/scripts/locales.mjs";
 import { textErrors } from "../lib/locale-validation.mjs";
+
+test("the website recognises and counts device support across all changelog languages", async () => {
+  const { languages, sections } = JSON.parse(await readFile(new URL("../../resources/changelog.json", import.meta.url), "utf8"));
+  for (const { locale } of languages) {
+    const body = releaseKinds.map((kind) => `### ${sections[kind][locale][0]}\n\n- Item\n`).join("\n");
+    const [note] = releaseNotes(`## [1.0.0] - 2026-01-10\n\n${body}`, "v1.0.0");
+    assert.deepEqual(note.groups.map((g) => g.kind), releaseKinds, locale);
+    assert.deepEqual(note.groups.filter(isHighlight).map((g) => g.kind), ["feature", "device", "fix", "performance"], locale);
+  }
+});
 
 test("website routes round-trip and missing release notes fall back to a source language", () => {
   for (const { id, name } of languages) {

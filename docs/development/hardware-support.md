@@ -171,4 +171,4 @@ node scripts/drivedb-upstream.mjs --model "<型号>" --firmware "<固件版本>"
 - 只增加只读操作。需要写入寄存器、新的驱动模块或更高权限时，先在 Issue 中讨论。
 - 写明每个字段的来源，例如数据手册、内核驱动或报告编号。
 - 无法确认的字段保留缺失，界面显示“—”。
-- 在同一提交中更新[支持的硬件](../guide/hardware-support/supported.md)：按产品系列填写，不列 SMU 表版本号、偏移与设备 ID。
+- 在新增设备支持的 `feat` 提交中一并更新[支持的硬件](../guide/hardware-support/supported.md)，按产品系列填写，省略 SMU 表版本号、偏移与设备 ID。发布脚本据此将该项归入[更新日志](release.md#更新日志的内容)的“设备适配”。
