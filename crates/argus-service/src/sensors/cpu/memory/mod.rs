@@ -1,7 +1,8 @@
-//! Fixed, client-processor-only memory diagnostics. Nothing from the caller
+//! Fixed memory diagnostics. Nothing from the caller
 //! selects a bus, DIMM, register, transfer size or access mode.
 mod amd;
 mod intel;
+mod intel_server;
 pub(super) mod thermal;
 
 use super::{Identity, Module, PciGuard};
@@ -9,6 +10,8 @@ use argus_core::hardware::{MemorySensors, MemoryTiming, SensorState};
 use std::time::{Duration, Instant};
 
 const INTEL: &[u8] = include_bytes!("../../../../vendor/pawnio/IntelMCHBAR.bin");
+// Bind only after the signed IntelServerIMC module is available upstream.
+const INTEL_SERVER: Option<&[u8]> = None;
 const RETRY: Duration = Duration::from_secs(60);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -36,12 +39,16 @@ impl Dram {
 
 #[derive(Clone, Copy)]
 enum Controller {
+    IntelServer(&'static [u8]),
     Intel(intel::Layout),
     Amd,
 }
 impl Controller {
     fn detect(id: Identity, kind: Dram) -> Option<Self> {
         if id.intel && id.family == 6 {
+            if id.model == 0x3f && kind == Dram::Ddr3 {
+                return INTEL_SERVER.map(Self::IntelServer);
+            }
             return intel::Layout::detect(id.model, kind).map(Self::Intel);
         }
         if !id.intel && amd::supported(id.family, id.model, kind) {
@@ -103,7 +110,7 @@ impl Reader {
             temperatures,
         })
     }
-    fn timings(&mut self, frame: &mut MemorySensors) -> Result<(), SensorState> {
+    fn controller_sample(&mut self, frame: &mut MemorySensors) -> Result<(), SensorState> {
         let c = self.controller.ok_or(SensorState::Unsupported)?;
         if self.retry_at.is_some_and(|at| Instant::now() < at) {
             return Err(SensorState::NoData);
@@ -113,6 +120,7 @@ impl Reader {
         let _pci = PciGuard::acquire().ok_or(SensorState::NoData)?;
         if self.module.is_none() {
             let blob = match c {
+                Controller::IntelServer(blob) => blob,
                 Controller::Intel(_) => INTEL,
                 Controller::Amd => super::AMD_ZEN,
             };
@@ -121,18 +129,23 @@ impl Reader {
             );
         }
         let module = self.module.as_ref().ok_or(SensorState::NoData)?;
-        frame.timings = match c {
-            Controller::Intel(layout) => intel::sample(layout, self.kind, |offset, wide| {
-                let name: &[u8] = if wide {
-                    b"ioctl_read_qword"
-                } else {
-                    b"ioctl_read_dword"
-                };
-                module.read(name, &[offset.into()])
+        match c {
+            Controller::IntelServer(_) => intel_server::sample(frame, |name, input, output| {
+                module.call(name, input, output)
             }),
-            Controller::Amd => amd::sample(self.kind, |offset| module.smn(offset)),
+            Controller::Intel(layout) => {
+                frame.timings = intel::sample(layout, self.kind, |offset, wide| {
+                    let name: &[u8] = if wide {
+                        b"ioctl_read_qword"
+                    } else {
+                        b"ioctl_read_dword"
+                    };
+                    module.read(name, &[offset.into()])
+                })
+            }
+            Controller::Amd => frame.timings = amd::sample(self.kind, |offset| module.smn(offset)),
         };
-        if frame.timings.is_empty() {
+        if frame.timings.is_empty() && frame.temperatures.is_empty() {
             self.module = None;
             self.retry_at = Some(Instant::now() + Duration::from_secs(10));
             return Err(SensorState::NoData);
@@ -141,8 +154,20 @@ impl Reader {
     }
     fn sample(&mut self) -> MemorySensors {
         let mut frame = MemorySensors::default();
-        frame.timing_state = self.timings(&mut frame).err().unwrap_or(SensorState::Ready);
+        let result = self.controller_sample(&mut frame);
+        frame.timing_state = if frame.timings.is_empty() {
+            result.err().unwrap_or(SensorState::NoData)
+        } else {
+            SensorState::Ready
+        };
         frame.temperature_state = match self.temperatures.as_mut() {
+            None if matches!(self.controller, Some(Controller::IntelServer(_))) => {
+                if frame.temperatures.is_empty() {
+                    result.err().unwrap_or(SensorState::NoData)
+                } else {
+                    SensorState::Ready
+                }
+            }
             Some(t) => t
                 .sample(&mut frame.temperatures)
                 .err()

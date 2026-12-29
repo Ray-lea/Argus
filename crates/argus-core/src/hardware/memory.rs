@@ -88,8 +88,35 @@ impl MemoryTiming {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MemoryTemperature {
+    /// A 7-bit bus address, or a tagged controller location for an iMC sample.
     pub address: u8,
     pub celsius: f32,
+}
+
+impl MemoryTemperature {
+    /// Reserve bit 7 for controller readings, which have no SMBus address.
+    pub fn from_imc(controller: u8, channel: u8, slot: u8, celsius: f32) -> Self {
+        debug_assert!(controller < 2 && channel < 4 && slot < 3);
+        Self {
+            address: 0x80 | (controller << 4) | (channel << 2) | slot,
+            celsius,
+        }
+    }
+
+    pub fn imc_location(&self) -> Option<(u8, u8, u8)> {
+        let n = self.address;
+        (n & 0xe0 == 0x80 && n & 3 < 3).then_some(((n >> 4) & 1, (n >> 2) & 3, n & 3))
+    }
+
+    pub fn source(&self) -> &'static str {
+        if self.imc_location().is_some() {
+            "iMC"
+        } else if self.address >= 0x50 {
+            "SPD5118"
+        } else {
+            "TSOD"
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -282,6 +309,27 @@ fn read_memory_device(d: &[u8], strings: &[u8], info: &mut MemoryInfo) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn controller_locations_are_distinct_from_bus_addresses() {
+        for mc in 0..2 {
+            for ch in 0..4 {
+                for slot in 0..3 {
+                    let sensor = MemoryTemperature::from_imc(mc, ch, slot, 42.0);
+                    assert_eq!(sensor.imc_location(), Some((mc, ch, slot)));
+                    assert_eq!(sensor.source(), "iMC");
+                }
+            }
+        }
+        for (address, source) in [(0x18, "TSOD"), (0x50, "SPD5118")] {
+            let sensor = MemoryTemperature {
+                address,
+                celsius: 42.0,
+            };
+            assert_eq!(sensor.imc_location(), None);
+            assert_eq!(sensor.source(), source);
+        }
+    }
 
     #[test]
     fn slot_fields_are_independent_and_size_units_are_preserved() {

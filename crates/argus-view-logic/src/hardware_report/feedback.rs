@@ -382,15 +382,15 @@ fn add_memory(hardware: &Hardware, identity: &str, out: &mut Vec<Reading>) {
             }
         }
         for sensor in &m.temperatures {
+            let key = match sensor.imc_location() {
+                Some((mc, ch, slot)) => format!("temperature.imc{mc}.ch{ch}.dimm{slot}"),
+                None => format!("temperature.0x{:02X}", sensor.address),
+            };
             let mut reading = device.reading(
-                &format!("temperature.0x{:02X}", sensor.address),
+                &key,
                 "performance.memory.temperatures",
                 "°C",
-                if sensor.address >= 0x50 {
-                    "SPD5118"
-                } else {
-                    "TSOD"
-                },
+                sensor.source(),
                 value(Some(sensor.celsius)),
             );
             reading.state = m.temperature_state.as_str();
