@@ -29,11 +29,13 @@ pub(super) struct FastMinuteAgg {
     pub(super) present: Vec<u8>,
     pub(super) programs: Option<(u32, Vec<(u16, u16)>)>,
     slot_of_id: Vec<u32>,
+    npu_ch: Option<u16>,
     active: Vec<(usize, V6MinuteProcess)>,
 }
 
 impl FastMinuteAgg {
-    pub(super) fn new(n_ch: usize, n_ids: usize) -> Self {
+    pub(super) fn new(catalog: &Catalog, n_ids: usize) -> Self {
+        let n_ch = catalog.rows.len();
         Self {
             ts: 0,
             coverage: Vec::with_capacity(2),
@@ -41,6 +43,10 @@ impl FastMinuteAgg {
             present: vec![0; n_ch.div_ceil(8)],
             programs: None,
             slot_of_id: vec![u32::MAX; n_ids],
+            npu_ch: catalog
+                .by_key
+                .get("npu")
+                .and_then(|&c| u16::try_from(c).ok()),
             active: Vec::with_capacity(n_ids.min(512)),
         }
     }
@@ -68,6 +74,19 @@ impl FastMinuteAgg {
                 let mp = &mut self.active[slot as usize].1;
                 if mp.totals.seen > 0 && mp.totals.last >= ts {
                     return Err(invalid());
+                }
+                // A later frame can be the first to carry NPU use. Reserve
+                // its channel before merging GPU adapters, even if the earlier
+                // frames already filled the minute's slots.
+                let shares = &mut mp.totals.gpu_shares;
+                if let Some(npu) = self.npu_ch
+                    && m.gpu_shares.value(Some(npu)).is_some()
+                    && shares.value(Some(npu)).is_none()
+                {
+                    if shares.iter().count() == SHARE_ADAPTERS {
+                        *shares = GpuShares::untold(mp.totals.gpu);
+                    }
+                    shares.add(npu, 0.);
                 }
                 mp.totals.merge(Totals::observation(m, ts, span));
                 slot as usize
@@ -102,22 +121,25 @@ impl FastMinuteAgg {
             } else {
                 // Each process's six ranking scores, computed once for the
                 // partitions of `select`.
-                let scores: Vec<[f64; 6]> = self
-                    .active
-                    .iter()
-                    .map(|&(_, acc)| {
-                        let dr = acc.totals.read.map_or(0.0, |v| v / acc.read_ms as f64);
-                        let dw = acc.totals.write.map_or(0.0, |v| v / acc.write_ms as f64);
-                        [
-                            acc.totals.cpu / recorded,
-                            acc.totals.mem as f64,
-                            acc.totals.io / recorded,
-                            acc.totals.gpu / recorded,
-                            finite(acc.totals.net).unwrap_or_default() / recorded,
-                            dr + dw,
-                        ]
-                    })
-                    .collect();
+                let scores: Vec<[f64; 6]> =
+                    self.active
+                        .iter()
+                        .map(|&(_, acc)| {
+                            let dr = acc.totals.read.map_or(0.0, |v| v / acc.read_ms as f64);
+                            let dw = acc.totals.write.map_or(0.0, |v| v / acc.write_ms as f64);
+                            [
+                                acc.totals.cpu / recorded,
+                                acc.totals.mem as f64,
+                                acc.totals.io / recorded,
+                                // The busier of the two, as the recorder ranks a frame.
+                                acc.totals.gpu.max(
+                                    acc.totals.gpu_shares.value(self.npu_ch).unwrap_or_default(),
+                                ) / recorded,
+                                finite(acc.totals.net).unwrap_or_default() / recorded,
+                                dr + dw,
+                            ]
+                        })
+                        .collect();
                 let indices: Vec<usize> = (0..self.active.len()).collect();
                 select(
                     indices,
