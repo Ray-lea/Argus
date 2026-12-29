@@ -76,6 +76,8 @@ Family 6 的 Haswell-EP（3Fh）与 Broadwell-EP（4Fh）支持两个插槽。`c
 
 `intel_packages.rs` 逐个绑定到各插槽的首个逻辑处理器，分别读取温度目标 `0x1A2` 和封装热状态 `0x1B1`。每核工作线程读取 `0x19C`。读数范围参照 [LibreHardwareMonitor 的处理器分组](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/c511dc8cae1714c4f81bfb87f2997e5fd47acf51/LibreHardwareMonitorLib/Hardware/Cpu/CpuGroup.cs#L152)、[封装读取](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/c511dc8cae1714c4f81bfb87f2997e5fd47acf51/LibreHardwareMonitorLib/Hardware/Cpu/IntelCpu.cs#L624)与 [Linux coretemp](https://github.com/torvalds/linux/blob/db6b008457e987e362b61ad7770d1bccda300904/drivers/hwmon/coretemp.c#L498)。单插槽的 Ring、封装限制和主板探测路径在双路系统上跳过。
 
+[双路 E5-2696 v4 的实机反馈](https://github.com/Ray-lea/Argus/issues/953#issuecomment-8175512571)确认了两个插槽各自的 22 个物理核心。分别让单个插槽承担负载时，Argus 与 FanControl 记录的升温方向和插槽编号一致。
+
 `CpuInfo.coreSockets` 按物理核心编号记录所属插槽，`CpuSensors.socketCelsius` 按插槽编号记录温度。旧快照缺少这两个字段时按空列表处理。封装温度摘要取最高有效值。两个插槽分别读取 RAPL 单位和能量，独立维护差分基线，两路有效时才合计功耗。
 
 ## 宿主的轮询
