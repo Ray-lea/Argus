@@ -100,6 +100,10 @@ impl FastMinuteAgg {
             if cap == 0 || self.active.len() <= cap as usize {
                 self.active.clone()
             } else {
+                let npu_ch = catalog
+                    .by_key
+                    .get("npu")
+                    .and_then(|&c| u16::try_from(c).ok());
                 // Each process's six ranking scores, computed once for the
                 // partitions of `select`.
                 let scores: Vec<[f64; 6]> = self
@@ -112,7 +116,11 @@ impl FastMinuteAgg {
                             acc.totals.cpu / recorded,
                             acc.totals.mem as f64,
                             acc.totals.io / recorded,
-                            acc.totals.gpu / recorded,
+                            // The busier of the two, as the recorder ranks a frame.
+                            acc.totals
+                                .gpu
+                                .max(acc.totals.gpu_shares.value(npu_ch).unwrap_or_default())
+                                / recorded,
                             finite(acc.totals.net).unwrap_or_default() / recorded,
                             dr + dw,
                         ]
