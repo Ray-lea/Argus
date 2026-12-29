@@ -132,7 +132,8 @@ NVMe 硬盘使用标准接口，不需要按型号适配。SATA 硬盘与 USB �
 | 美光 | 1100、1300、M600、5100、5200、5210、5300、5400 |
 | Intel／Solidigm | X25-M、320、330、335、510、520、525、530、535、545s、730；DC S3500 至 S4620 |
 | 金士顿 | A400、KC310、KC400、KC600、UV400、UV500、DC500、HyperX Savage |
-| 西部数据／闪迪 | WD Blue、Green、Red 的 SATA 型号，以及 SanDisk Ultra II、Ultra 3D、SSD PLUS 240 GB 的部分版本 |
+| 西部数据 | WD Blue、Green、Red 的 SATA 型号 |
+| 闪迪 | Ultra Plus 128 GB、Ultra II、Ultra 3D、SSD PLUS 240 GB 的部分版本 |
 | 闪迪 CloudSpeed Gen II | SDLF1CRR-019T-1HA1，固件和 SMART 属性须相符 |
 | 希捷 | BarraCuda SSD、IronWolf 110、IronWolf 125 与 IronWolf Pro 125 |
 | 东芝／铠侠 | TR150、TR200、TL100、EXCERIA SATA；THNSNC、THNSNJ、THNSNK、KSG60 |
@@ -145,17 +146,22 @@ NVMe 硬盘使用标准接口，不需要按型号适配。SATA 硬盘与 USB �
 | Patriot | Blast、Blaze、Burst、Burst Elite、Flare、Ignite |
 | Goodram | CX400、Iridium Pro、IRDM |
 | 惠普 | S600、S700 |
+| HPE | MK0800GCTZB 800 GB |
+| 金泰克 | tigo SSD 120GB |
+| 群联 | Phison SSO512GTLC9-SBC-4 |
 | ROMSIA | A400128G |
 | 通用型号 | 部分标为“SSD 1TB”或“SATA SSD”的慧荣主控硬盘 |
 | 其他品牌 | 梵想 S101、海康威视 E100、宏碁 SA100、微星 S270、Verbatim Vi550 与 Vi560、Corsair Force LE 等 |
 
 同一型号可能先后使用不同主控。威刚、惠普、致态、Lexar、PNY、Patriot、Goodram、“其他品牌”中的型号，以及 Crucial BX100 与 BX200，另须 SMART 属性或固件版本相符，不符时仍按未适配处理。
 
-PM851a mSATA 还需提供寿命和累计读写属性。SanDisk SSD PLUS、ROMSIA 与上述通用型号须同时匹配固件版本与 SMART 属性。经 USB 连接时，以硬盘报告的 ATA 型号为准。
+PM851a mSATA 还需提供寿命和累计读写属性。SanDisk Ultra Plus、SSD PLUS、HPE、金泰克、群联、ROMSIA 与上述通用型号须同时匹配固件版本与 SMART 属性。经 USB 连接时，以硬盘报告的 ATA 型号为准。
 
 部分型号缺少个别读数：
 
 - **SK hynix**：不提供累计读写。
+- **HPE MK0800GCTZB**：显示剩余寿命、温度和通电时间，已适配固件的 SMART 属性中缺少累计读写。
+- **Phison SSO512GTLC9-SBC-4**：提供累计写入，缺少累计读取。
 - **致态 SC001 XT 2 TB**：部分版本提供剩余寿命、温度和通电统计，累计读写可在 SMART 表中查看原始值。
 - **Lexar NS100**：不提供剩余寿命。
 - **固件以 `S9` 开头的群联主控型号**：不提供累计读写。

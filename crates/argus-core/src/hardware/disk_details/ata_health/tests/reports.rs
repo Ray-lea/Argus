@@ -145,6 +145,137 @@ fn sandisk_plus_uses_the_inner_drive_and_requires_the_confirmed_layout() {
     assert!(decode(&disk).is_none());
 }
 
+fn reported_ssd(model: &str, firmware: &str, attributes: Vec<AtaAttribute>) -> DiskDetails {
+    let mut disk = details(model, attributes);
+    disk.identity.as_mut().unwrap().firmware_revision = Some(firmware.into());
+    disk.refresh_ata_health();
+    assert!(disk.unsupported().is_none());
+    disk
+}
+
+fn require_firmware_and_attribute(mut disk: DiskDetails, id: u8) {
+    let revision = disk.identity.as_mut().unwrap().firmware_revision.take();
+    for other in [None, Some("OTHER".to_owned())] {
+        disk.identity.as_mut().unwrap().firmware_revision = other;
+        disk.refresh_ata_health();
+        assert!(disk.unsupported().is_some());
+    }
+    disk.identity.as_mut().unwrap().firmware_revision = revision;
+    disk.smart_health
+        .as_mut()
+        .unwrap()
+        .attributes
+        .retain(|a| a.id != id);
+    disk.refresh_ata_health();
+    assert!(disk.unsupported().is_some());
+}
+
+#[test]
+fn ultra_plus_distinguishes_wear_spare_and_host_traffic() {
+    // #1093: E6 is 0x090D. E8 is 99% reserve and E9 is 35,795 GiB of NAND writes.
+    let mut disk = reported_ssd(
+        "SanDisk SDSSDHP128G",
+        "X2306RL",
+        vec![
+            attribute(9, 253, 9289),
+            attribute(12, 100, 3605),
+            attribute(166, 100, 145),
+            attribute(167, 100, 18),
+            attribute(168, 100, 388),
+            attribute(169, 100, 186),
+            attribute(173, 100, 274),
+            attribute(174, 100, 498),
+            attribute(187, 100, 0),
+            attribute(194, 86, 0x0084_0001_000e),
+            attribute(212, 100, 0),
+            attribute(230, 100, 0x090d),
+            attribute(232, 100, 99),
+            attribute(233, 100, 35_795),
+            attribute(241, 253, 11_967),
+            attribute(242, 253, 15_557),
+        ],
+    );
+    let h = disk.ata_health.as_ref().unwrap();
+    assert_eq!(h.remaining_life_percent, Some(91));
+    assert_eq!(h.host_written_bytes.as_ref().unwrap().0, 11_967 << 30);
+    assert_eq!(h.host_read_bytes.as_ref().unwrap().0, 15_557 << 30);
+    assert_eq!(h.temperature_celsius, Some(14.));
+    assert_eq!(h.unsafe_shutdowns.as_ref().unwrap().0, 498);
+    let attrs = &mut disk.smart_health.as_mut().unwrap().attributes;
+    attrs.iter_mut().find(|a| a.id == 9).unwrap().raw[3] = 42;
+    attrs.iter_mut().find(|a| a.id == 230).unwrap().raw = [255; 6];
+    let h = decode(&disk).unwrap();
+    assert_eq!(h.power_on_hours.unwrap().0, 9289);
+    assert!(h.remaining_life_percent.is_none());
+    require_firmware_and_attribute(disk, 230);
+}
+
+#[test]
+fn hpe_s3700_uses_normalized_ad_and_omits_unreported_totals() {
+    // #1099: HWiNFO shows 96% despite a zero raw AD. Its host totals
+    // cannot be obtained from the eight attributes supplied by this disk.
+    let mut disk = reported_ssd(
+        "MK0800GCTZB",
+        "5DV1HPG4",
+        vec![
+            attribute(1, 130, 243_539),
+            attribute(5, 100, 1),
+            attribute(9, 100, 79_306),
+            attribute(173, 96, 0),
+            attribute(175, 100, 0x0149_003e_027d),
+            attribute(180, 130, 249_309),
+            attribute(194, 100, 27),
+            attribute(196, 99, 1),
+        ],
+    );
+    let h = disk.ata_health.as_ref().unwrap();
+    assert_eq!(h.remaining_life_percent, Some(96));
+    assert_eq!(h.power_on_hours.as_ref().unwrap().0, 79_306);
+    assert_eq!(h.temperature_celsius, Some(27.));
+    assert!(h.host_read_bytes.is_none() && h.host_written_bytes.is_none());
+    assert!(h.power_cycles.is_none() && h.unsafe_shutdowns.is_none());
+    assert!(h.available_spare_percent.is_none() && !h.rotational);
+    let attrs = &mut disk.smart_health.as_mut().unwrap().attributes;
+    attrs.iter_mut().find(|a| a.id == 173).unwrap().current = 101;
+    assert!(decode(&disk).unwrap().remaining_life_percent.is_none());
+    require_firmware_and_attribute(disk, 173);
+}
+
+#[test]
+fn phison_sso_uses_raw_life_and_only_the_reported_write_counter() {
+    // #1100: CrystalDiskInfo reports 99% and 10,453 GiB. AA is a bad block count.
+    let mut disk = reported_ssd(
+        "Phison SSO512GTLC9-SBC-4",
+        "SBFM61.3",
+        vec![
+            attribute(1, 100, 0),
+            attribute(9, 100, 4138),
+            attribute(12, 100, 2136),
+            attribute(168, 100, 0),
+            attribute(170, 89, 191),
+            attribute(173, 100, 0x001e_003d),
+            attribute(192, 100, 93),
+            attribute(194, 67, 0x0021_0021_0021),
+            attribute(218, 100, 0),
+            attribute(231, 100, 99),
+            attribute(241, 100, 10_453),
+        ],
+    );
+    let h = disk.ata_health.as_ref().unwrap();
+    assert_eq!(h.remaining_life_percent, Some(99));
+    assert_eq!(h.host_written_bytes.as_ref().unwrap().0, 10_453 << 30);
+    assert!(h.host_read_bytes.is_none());
+    assert_eq!(h.power_on_hours.as_ref().unwrap().0, 4138);
+    assert_eq!(h.power_cycles.as_ref().unwrap().0, 2136);
+    assert_eq!(h.temperature_celsius, Some(33.));
+    let attrs = &mut disk.smart_health.as_mut().unwrap().attributes;
+    attrs.iter_mut().find(|a| a.id == 231).unwrap().raw[0] = 101;
+    attrs.push(attribute(242, 100, 123));
+    let h = decode(&disk).unwrap();
+    assert!(h.remaining_life_percent.is_none() && h.host_read_bytes.is_none());
+    require_firmware_and_attribute(disk, 218);
+}
+
 fn smi_drive(
     model: &str,
     firmware: &str,
@@ -174,6 +305,14 @@ fn smi_oem_uses_raw_life_and_counts_host_io_separately_from_nand() {
         ("SSD 1TB", "HPS2227P", 100, 17_465, 10_505, 24_610), // #974
         ("ROMSIA A400128G", "T0910A0", 98, 84_449, 88_792, 83_134), // #1007
         ("SATA SSD", "U0409A0", 80, 828_138, 696_226, 775_102), // #1020
+        (
+            "tigo SSD 120GB",
+            "R0724A0",
+            88,
+            811_298,
+            1_181_733,
+            1_121_274,
+        ), // #1094
     ] {
         let mut disk = smi_drive(model, firmware, life, writes, reads, nand);
         let health = decode(&disk).unwrap();

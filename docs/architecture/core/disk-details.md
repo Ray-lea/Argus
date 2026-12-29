@@ -175,11 +175,15 @@ smartmontools 与 CrystalDiskInfo 的单位不一致时，累计读写保持未�
 | --- | --- | --- |
 | 三星 PM851a mSATA 1 TB | 177、241、242 号属性 | [报告 979](https://github.com/Ray-lea/Argus/issues/979) 的 177 号归一化值和 512 字节计数 |
 | SanDisk SSD PLUS 240 GB | 固件 `UF4304RL` 与 Marvell 属性组合 | [报告 1010](https://github.com/Ray-lea/Argus/issues/1010) 的 230 号原始值第 2 字节为已用百分比，计数单位为 GiB |
+| SanDisk Ultra Plus SDSSDHP128G | 固件 `X2306RL` 与 Marvell 属性组合 | [报告 1093](https://github.com/Ray-lea/Argus/issues/1093) 的 230 号原始值第 2 字节为已用百分比，通电小时数取 9 号的低 24 位，主机读写以 GiB 计 |
 | SanDisk CloudSpeed Gen II SDLF1CRR-019T-1HA1 | 固件 `ZR08RPA1` 与 CloudSpeed 属性组合 | [报告 1064](https://github.com/Ray-lea/Argus/issues/1064) 的 245 号归一化值，读写单位为十进制 GB |
+| HPE MK0800GCTZB | 固件 `5DV1HPG4` 与八个特征属性 | [报告 1099](https://github.com/Ray-lea/Argus/issues/1099) 的 173 号归一化值与 HWiNFO 剩余寿命一致，原始值为 0。该组属性缺少主机读写计数 |
+| Phison SSO512GTLC9-SBC-4 | 固件 `SBFM61.3` 与群联属性组合 | [报告 1100](https://github.com/Ray-lea/Argus/issues/1100) 的 231 号原始值与 241 号主机写入量（GiB）均与 CrystalDiskInfo 相符 |
 | 致态 SC001 XT 2 TB | 固件 `ZTA02001`、缺少 167 号属性且有 206–208 号擦除计数等 | [报告 1063](https://github.com/Ray-lea/Argus/issues/1063) 的 231 号归一化值，累计读写保留原始值 |
 | SSD 1TB | 固件 `HPS2227P` 与慧荣属性组合 | [报告 974](https://github.com/Ray-lea/Argus/issues/974) 的寿命、主机读写与 HWiNFO 对照 |
 | ROMSIA A400128G | 固件 `T0910A0` 与慧荣属性组合 | [报告 1007](https://github.com/Ray-lea/Argus/issues/1007) 的慧荣属性布局 |
 | SATA SSD | 固件 `U0409A0` 与慧荣属性组合 | [报告 1020](https://github.com/Ray-lea/Argus/issues/1020) 的慧荣属性布局 |
+| tigo SSD 120GB | 固件 `R0724A0` 与慧荣属性组合 | [报告 1094](https://github.com/Ray-lea/Argus/issues/1094) 的 169 号原始值为剩余寿命，主机读写以 32 MiB 计 |
 
 慧荣贴牌硬盘沿用 CrystalDiskInfo 的[主控识别](https://github.com/hiyohiyo/CrystalDiskInfo/blob/99f885efb57bd98ccce8c2c24188f93c81383cec/AtaSmart.cpp#L5933)、[寿命取值](https://github.com/hiyohiyo/CrystalDiskInfo/blob/99f885efb57bd98ccce8c2c24188f93c81383cec/AtaSmart.cpp#L4879)和[写入换算](https://github.com/hiyohiyo/CrystalDiskInfo/blob/99f885efb57bd98ccce8c2c24188f93c81383cec/AtaSmart.cpp#L4598)。SanDisk 的计数单位见 [smartmontools 的 Marvell 条目](https://github.com/smartmontools/smartmontools/blob/6771be608a569b939ac1be09d794b16a1f8889e0/drivedb/drivedb.h#L2383)。
 
