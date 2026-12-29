@@ -1587,7 +1587,9 @@ impl Desktop {
             }
             FrontendAction::Device(device) => {
                 // A device opened while hidden from the list returns to it,
-                // and a storage pool member opens its group.
+                // a storage pool member opens its group, and a physical disk
+                // id resolves to a row of the active disk display.
+                let device = self.resolve_action_device(device);
                 self.reveal_device(&device);
                 self.expand_pool_for(&device);
                 self.perf.device = device;

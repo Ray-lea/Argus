@@ -28,7 +28,10 @@
     "resetOrder": "Standardreihenfolge wiederherstellen",
     "restore": "Standardansicht wiederherstellen",
     "pool": {
-      "count": "{count} Laufwerke"
+      "count": {
+        "one": "{count} Laufwerk",
+        "other": "{count} Laufwerke"
+      }
     }
   },
   "cpu": {

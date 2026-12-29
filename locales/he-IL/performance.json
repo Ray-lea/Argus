@@ -30,7 +30,11 @@
     "resetOrder": "שחזר את סדר ברירת המחדל",
     "restore": "שחזר את תצוגת ברירת המחדל",
     "pool": {
-      "count": "{count} כוננים"
+      "count": {
+        "one": "{count} כונן",
+        "two": "{count} כוננים",
+        "other": "{count} כוננים"
+      }
     }
   },
   "cpu": {

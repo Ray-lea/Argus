@@ -1,0 +1,1626 @@
+{
+  "about": "检查性能页按盘符显示与存储池折叠展开（issue #741 / PR #982）。通过 sample.set 注入 11 块虚构磁盘（两个存储池 Alpha/Beta，Beta 的存储空间含 E:、F: 两个盘符，G: 为跨盘卷由磁盘 1 与磁盘 7 共同承载，另有非池无盘符盘 30），验证：折叠默认与单击空间行展开/收起、跨页打开成员只展开所属池、展开模式平铺且点击空间行不折叠、展开切回折叠时保持所选成员可见（自动展开其所属池且不影响其他池）、盘符模式下跨盘卷去重（取最低物理盘号）、同池两个盘符行只有第一个归属父行有展开箭头、隐藏归属父行后成员作为孤儿正常显示而不被非归属行锁住、外部 disk:N 请求优先映射可见盘符行（含跨盘卷次要盘与共享卷）且仅无盘符非池盘回退按物理磁盘、盘符+展开平铺可独立拖动成员并切换为自定义排序、紧凑模式设备选择器列出折叠成员且选中后自动展开所属池，以及设置“数据”页新增分组选项卡的深浅主题显示。inspectLayout.performance 额外核对 diskDisplay、poolDisplay、selected、devices、hidden、diskOrder 与 arranged；expandedPools 因哈希集合顺序不定只在状态内核对、不作数组断言。模拟快照自动 settle，除紧凑窗口缩放、拖拽、主题过渡与设置卡片定位高亮消退外不加固定 wait。",
+  "window": [
+    1280,
+    900
+  ],
+  "steps": [
+    {
+      "note": "Inject 11 synthetic disks with two pools, two volumes on Pool Beta's space (E: F:), a spanned volume G: backed by disk 7 (pos 1) and disk 1 (pos 8), and an unlettered non-pool disk 30."
+    },
+    {
+      "control": {
+        "page": "performance",
+        "pointerOutside": true
+      }
+    },
+    {
+      "control": {
+        "sample": {
+          "at": 0,
+          "set": {
+            "/hardware/disks": [
+              {
+                "info": {
+                  "index": 0,
+                  "model": "Fixture NVMe 1TB",
+                  "size": 1000000000000,
+                  "bus": "nvme",
+                  "ssd": true,
+                  "removable": false,
+                  "volumes": [
+                    "C:"
+                  ],
+                  "storagePool": false,
+                  "poolId": "",
+                  "driver": ""
+                },
+                "active": 0,
+                "read": 1048576,
+                "write": 0,
+                "responseMs": 1.2,
+                "temperature": 45,
+                "temperatureWarning": 70
+              },
+              {
+                "info": {
+                  "index": 7,
+                  "model": "Fixture SATA Span B",
+                  "size": 2000000000000,
+                  "bus": "sata",
+                  "ssd": false,
+                  "removable": false,
+                  "volumes": [
+                    "G:"
+                  ],
+                  "storagePool": false,
+                  "poolId": "",
+                  "driver": ""
+                },
+                "active": 7,
+                "read": 2097152,
+                "write": 524288,
+                "responseMs": 1.2,
+                "temperature": null,
+                "temperatureWarning": 70
+              },
+              {
+                "info": {
+                  "index": 2,
+                  "model": "Pool Alpha Member 2",
+                  "size": 4000000000000,
+                  "bus": "sata",
+                  "ssd": false,
+                  "removable": false,
+                  "volumes": [],
+                  "storagePool": true,
+                  "poolId": "11111111-1111-4111-8111-111111111111",
+                  "driver": ""
+                },
+                "active": 14,
+                "read": 3145728,
+                "write": 1048576,
+                "responseMs": 1.2,
+                "temperature": null,
+                "temperatureWarning": 70
+              },
+              {
+                "info": {
+                  "index": 3,
+                  "model": "Pool Alpha Member 3",
+                  "size": 4000000000000,
+                  "bus": "sata",
+                  "ssd": false,
+                  "removable": false,
+                  "volumes": [],
+                  "storagePool": true,
+                  "poolId": "11111111-1111-4111-8111-111111111111",
+                  "driver": ""
+                },
+                "active": 21,
+                "read": 4194304,
+                "write": 1572864,
+                "responseMs": 1.2,
+                "temperature": null,
+                "temperatureWarning": 70
+              },
+              {
+                "info": {
+                  "index": 4,
+                  "model": "Pool Beta Member 4",
+                  "size": 6000000000000,
+                  "bus": "sata",
+                  "ssd": false,
+                  "removable": false,
+                  "volumes": [],
+                  "storagePool": true,
+                  "poolId": "22222222-2222-4222-8222-222222222222",
+                  "driver": ""
+                },
+                "active": 28,
+                "read": 5242880,
+                "write": 2097152,
+                "responseMs": 1.2,
+                "temperature": null,
+                "temperatureWarning": 70
+              },
+              {
+                "info": {
+                  "index": 5,
+                  "model": "Pool Beta Member 5",
+                  "size": 6000000000000,
+                  "bus": "sata",
+                  "ssd": false,
+                  "removable": false,
+                  "volumes": [],
+                  "storagePool": true,
+                  "poolId": "22222222-2222-4222-8222-222222222222",
+                  "driver": ""
+                },
+                "active": 35,
+                "read": 6291456,
+                "write": 2621440,
+                "responseMs": 1.2,
+                "temperature": null,
+                "temperatureWarning": 70
+              },
+              {
+                "info": {
+                  "index": 6,
+                  "model": "Pool Beta Member 6",
+                  "size": 6000000000000,
+                  "bus": "sata",
+                  "ssd": false,
+                  "removable": false,
+                  "volumes": [],
+                  "storagePool": true,
+                  "poolId": "22222222-2222-4222-8222-222222222222",
+                  "driver": ""
+                },
+                "active": 42,
+                "read": 7340032,
+                "write": 3145728,
+                "responseMs": 1.2,
+                "temperature": null,
+                "temperatureWarning": 70
+              },
+              {
+                "info": {
+                  "index": 10,
+                  "model": "Storage Space Alpha",
+                  "size": 8000000000000,
+                  "bus": "spaces",
+                  "ssd": true,
+                  "removable": false,
+                  "volumes": [
+                    "D:"
+                  ],
+                  "storagePool": false,
+                  "poolId": "11111111-1111-4111-8111-111111111111",
+                  "driver": ""
+                },
+                "active": 49,
+                "read": 8388608,
+                "write": 3670016,
+                "responseMs": 1.2,
+                "temperature": null,
+                "temperatureWarning": 70
+              },
+              {
+                "info": {
+                  "index": 1,
+                  "model": "Fixture SATA Span A",
+                  "size": 2000000000000,
+                  "bus": "sata",
+                  "ssd": false,
+                  "removable": false,
+                  "volumes": [
+                    "G:"
+                  ],
+                  "storagePool": false,
+                  "poolId": "",
+                  "driver": ""
+                },
+                "active": 56,
+                "read": 9437184,
+                "write": 4194304,
+                "responseMs": 1.2,
+                "temperature": null,
+                "temperatureWarning": 70
+              },
+              {
+                "info": {
+                  "index": 20,
+                  "model": "Storage Space Beta",
+                  "size": 18000000000000,
+                  "bus": "spaces",
+                  "ssd": true,
+                  "removable": false,
+                  "volumes": [
+                    "E:",
+                    "F:"
+                  ],
+                  "storagePool": false,
+                  "poolId": "22222222-2222-4222-8222-222222222222",
+                  "driver": ""
+                },
+                "active": 3,
+                "read": 10485760,
+                "write": 4718592,
+                "responseMs": 1.2,
+                "temperature": null,
+                "temperatureWarning": 70
+              },
+              {
+                "info": {
+                  "index": 30,
+                  "model": "Fixture Unlettered Disk",
+                  "size": 500000000000,
+                  "bus": "sata",
+                  "ssd": false,
+                  "removable": false,
+                  "volumes": [],
+                  "storagePool": false,
+                  "poolId": "",
+                  "driver": ""
+                },
+                "active": 10,
+                "read": 11534336,
+                "write": 5242880,
+                "responseMs": 1.2,
+                "temperature": null,
+                "temperatureWarning": 70
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "control": {
+        "device": "cpu",
+        "pointerOutside": true
+      }
+    },
+    {
+      "control": {
+        "pointerOutside": true
+      },
+      "inspect": "layout",
+      "label": "default-folded",
+      "expect": {
+        "device": "cpu",
+        "performance.selected": "cpu",
+        "performance.devices": [
+          "cpu",
+          "memory",
+          "disk:0",
+          "disk:1",
+          "disk:7",
+          "disk:10",
+          "disk:20",
+          "disk:30",
+          "nic:1",
+          "nic:2",
+          "gpu:7001",
+          "bat:0"
+        ],
+        "performance.hidden": [],
+        "performance.diskDisplay": "physical",
+        "performance.poolDisplay": "folded",
+        "performance.diskOrder": "number",
+        "page": "performance"
+      },
+      "capture": "default-folded"
+    },
+    {
+      "note": "Physical + Folded: clicking the storage space row unfolds only its pool and keeps it selected; clicking again folds it back."
+    },
+    {
+      "control": {
+        "clickAnchor": "device-disk:10"
+      },
+      "inspect": "layout",
+      "label": "pool-a-open",
+      "expect": {
+        "device": "disk:10",
+        "performance.selected": "disk:10",
+        "performance.devices": [
+          "cpu",
+          "memory",
+          "disk:0",
+          "disk:1",
+          "disk:7",
+          "disk:10",
+          "disk:2",
+          "disk:3",
+          "disk:20",
+          "disk:30",
+          "nic:1",
+          "nic:2",
+          "gpu:7001",
+          "bat:0"
+        ],
+        "performance.hidden": [],
+        "performance.diskDisplay": "physical",
+        "performance.poolDisplay": "folded",
+        "performance.diskOrder": "number"
+      },
+      "capture": "pool-a-open"
+    },
+    {
+      "control": {
+        "clickAnchor": "device-disk:10"
+      },
+      "inspect": "layout",
+      "label": "pool-a-refolded",
+      "expect": {
+        "device": "disk:10",
+        "performance.selected": "disk:10",
+        "performance.devices": [
+          "cpu",
+          "memory",
+          "disk:0",
+          "disk:1",
+          "disk:7",
+          "disk:10",
+          "disk:20",
+          "disk:30",
+          "nic:1",
+          "nic:2",
+          "gpu:7001",
+          "bat:0"
+        ],
+        "performance.hidden": [],
+        "performance.diskDisplay": "physical",
+        "performance.poolDisplay": "folded",
+        "performance.diskOrder": "number"
+      }
+    },
+    {
+      "note": "Opening a physical pool member from another page switches to Performance, unfolds only its own pool (Pool Beta) and selects the member."
+    },
+    {
+      "control": {
+        "page": "processes"
+      }
+    },
+    {
+      "control": {
+        "device": "disk:5"
+      },
+      "inspect": "layout",
+      "label": "cross-page-member",
+      "expect": {
+        "device": "disk:5",
+        "performance.selected": "disk:5",
+        "performance.devices": [
+          "cpu",
+          "memory",
+          "disk:0",
+          "disk:1",
+          "disk:7",
+          "disk:10",
+          "disk:20",
+          "disk:4",
+          "disk:5",
+          "disk:6",
+          "disk:30",
+          "nic:1",
+          "nic:2",
+          "gpu:7001",
+          "bat:0"
+        ],
+        "performance.hidden": [],
+        "performance.diskDisplay": "physical",
+        "performance.poolDisplay": "folded",
+        "performance.diskOrder": "number",
+        "page": "performance"
+      },
+      "capture": "cross-page-member"
+    },
+    {
+      "note": "Expanded pool display lists all physical disks flat by number; clicking a storage space row only selects it and never folds anything."
+    },
+    {
+      "control": {
+        "preference": {
+          "poolDisplay": "expanded"
+        }
+      },
+      "inspect": "layout",
+      "label": "physical-expanded",
+      "expect": {
+        "device": "disk:5",
+        "performance.selected": "disk:5",
+        "performance.devices": [
+          "cpu",
+          "memory",
+          "disk:0",
+          "disk:1",
+          "disk:2",
+          "disk:3",
+          "disk:4",
+          "disk:5",
+          "disk:6",
+          "disk:7",
+          "disk:10",
+          "disk:20",
+          "disk:30",
+          "nic:1",
+          "nic:2",
+          "gpu:7001",
+          "bat:0"
+        ],
+        "performance.hidden": [],
+        "performance.diskDisplay": "physical",
+        "performance.poolDisplay": "expanded",
+        "performance.diskOrder": "number"
+      },
+      "capture": "physical-expanded"
+    },
+    {
+      "control": {
+        "wheel": {
+          "x": 150,
+          "y": 500,
+          "lines": -8
+        }
+      },
+      "wait": 400
+    },
+    {
+      "control": {
+        "clickAnchor": "device-disk:20"
+      },
+      "inspect": "layout",
+      "label": "expanded-parent-click",
+      "expect": {
+        "device": "disk:20",
+        "performance.selected": "disk:20",
+        "performance.devices": [
+          "cpu",
+          "memory",
+          "disk:0",
+          "disk:1",
+          "disk:2",
+          "disk:3",
+          "disk:4",
+          "disk:5",
+          "disk:6",
+          "disk:7",
+          "disk:10",
+          "disk:20",
+          "disk:30",
+          "nic:1",
+          "nic:2",
+          "gpu:7001",
+          "bat:0"
+        ],
+        "performance.hidden": [],
+        "performance.diskDisplay": "physical",
+        "performance.poolDisplay": "expanded",
+        "performance.diskOrder": "number"
+      }
+    },
+    {
+      "control": {
+        "wheel": {
+          "x": 150,
+          "y": 500,
+          "lines": 30
+        },
+        "pointerOutside": true
+      },
+      "wait": 400
+    },
+    {
+      "control": {
+        "preference": {
+          "perfExpandedPools": []
+        }
+      },
+      "inspect": "layout",
+      "label": "expanded-pools-cleared",
+      "expect": {
+        "device": "disk:20",
+        "performance.selected": "disk:20",
+        "performance.devices": [
+          "cpu",
+          "memory",
+          "disk:0",
+          "disk:1",
+          "disk:2",
+          "disk:3",
+          "disk:4",
+          "disk:5",
+          "disk:6",
+          "disk:7",
+          "disk:10",
+          "disk:20",
+          "disk:30",
+          "nic:1",
+          "nic:2",
+          "gpu:7001",
+          "bat:0"
+        ],
+        "performance.hidden": [],
+        "performance.diskDisplay": "physical",
+        "performance.poolDisplay": "expanded",
+        "performance.diskOrder": "number"
+      }
+    },
+    {
+      "control": {
+        "device": "disk:2"
+      },
+      "inspect": "layout",
+      "label": "expanded-member-chosen",
+      "expect": {
+        "device": "disk:2",
+        "performance.selected": "disk:2",
+        "performance.devices": [
+          "cpu",
+          "memory",
+          "disk:0",
+          "disk:1",
+          "disk:2",
+          "disk:3",
+          "disk:4",
+          "disk:5",
+          "disk:6",
+          "disk:7",
+          "disk:10",
+          "disk:20",
+          "disk:30",
+          "nic:1",
+          "nic:2",
+          "gpu:7001",
+          "bat:0"
+        ],
+        "performance.hidden": [],
+        "performance.diskDisplay": "physical",
+        "performance.poolDisplay": "expanded",
+        "performance.diskOrder": "number"
+      }
+    },
+    {
+      "note": "T13: switching back to Folded while member disk:2 is selected unfolds Pool Alpha (keeps disk:2 visible and selected) and leaves Pool Beta folded."
+    },
+    {
+      "control": {
+        "preference": {
+          "poolDisplay": "folded"
+        }
+      },
+      "inspect": "layout",
+      "label": "t13-member-stays-visible",
+      "expect": {
+        "device": "disk:2",
+        "performance.selected": "disk:2",
+        "performance.devices": [
+          "cpu",
+          "memory",
+          "disk:0",
+          "disk:1",
+          "disk:7",
+          "disk:10",
+          "disk:2",
+          "disk:3",
+          "disk:20",
+          "disk:30",
+          "nic:1",
+          "nic:2",
+          "gpu:7001",
+          "bat:0"
+        ],
+        "performance.hidden": [],
+        "performance.diskDisplay": "physical",
+        "performance.poolDisplay": "folded",
+        "performance.diskOrder": "number"
+      },
+      "capture": "t13-member-stays-visible"
+    },
+    {
+      "note": "Letter + Folded: volume rows sort by letter, spanned G: appears once (supplied by lowest-numbered disk 1), Pool Alpha nests under D: (Pool B still folded under E:)."
+    },
+    {
+      "control": {
+        "preference": {
+          "diskDisplay": "letter"
+        }
+      },
+      "inspect": "layout",
+      "label": "letter-folded",
+      "expect": {
+        "device": "disk:2",
+        "performance.selected": "disk:2",
+        "performance.devices": [
+          "cpu",
+          "memory",
+          "volume:C:",
+          "volume:D:",
+          "disk:2",
+          "disk:3",
+          "volume:E:",
+          "volume:F:",
+          "volume:G:",
+          "nic:1",
+          "nic:2",
+          "gpu:7001",
+          "bat:0"
+        ],
+        "performance.hidden": [],
+        "performance.diskDisplay": "letter",
+        "performance.poolDisplay": "folded",
+        "performance.diskOrder": "number"
+      },
+      "capture": "letter-folded"
+    },
+    {
+      "note": "T14: the second drive letter of a pool (F:) is not an owner row: clicking it selects only F: and never toggles Pool Beta's members."
+    },
+    {
+      "control": {
+        "clickAnchor": "device-volume:F:"
+      },
+      "inspect": "layout",
+      "label": "t14-nonowner-volume",
+      "expect": {
+        "device": "volume:F:",
+        "performance.selected": "volume:F:",
+        "performance.devices": [
+          "cpu",
+          "memory",
+          "volume:C:",
+          "volume:D:",
+          "disk:2",
+          "disk:3",
+          "volume:E:",
+          "volume:F:",
+          "volume:G:",
+          "nic:1",
+          "nic:2",
+          "gpu:7001",
+          "bat:0"
+        ],
+        "performance.hidden": [],
+        "performance.diskDisplay": "letter",
+        "performance.poolDisplay": "folded",
+        "performance.diskOrder": "number"
+      }
+    },
+    {
+      "note": "T14: the single owner row E: unfolds Pool Beta's members exactly once, directly below E: and above F:."
+    },
+    {
+      "control": {
+        "clickAnchor": "device-volume:E:"
+      },
+      "inspect": "layout",
+      "label": "letter-owner-opens-pool",
+      "expect": {
+        "device": "volume:E:",
+        "performance.selected": "volume:E:",
+        "performance.devices": [
+          "cpu",
+          "memory",
+          "volume:C:",
+          "volume:D:",
+          "disk:2",
+          "disk:3",
+          "volume:E:",
+          "disk:4",
+          "disk:5",
+          "disk:6",
+          "volume:F:",
+          "volume:G:",
+          "nic:1",
+          "nic:2",
+          "gpu:7001",
+          "bat:0"
+        ],
+        "performance.hidden": [],
+        "performance.diskDisplay": "letter",
+        "performance.poolDisplay": "folded",
+        "performance.diskOrder": "number"
+      },
+      "capture": "letter-pool-b-open"
+    },
+    {
+      "note": "Fold Pool Beta again, then hide its owner row E: through its context menu: members become visible orphans instead of being locked behind a non-owner F: row."
+    },
+    {
+      "control": {
+        "clickAnchor": "device-volume:E:"
+      },
+      "inspect": "layout",
+      "label": "pool-b-refolded",
+      "expect": {
+        "device": "volume:E:",
+        "performance.selected": "volume:E:",
+        "performance.devices": [
+          "cpu",
+          "memory",
+          "volume:C:",
+          "volume:D:",
+          "disk:2",
+          "disk:3",
+          "volume:E:",
+          "volume:F:",
+          "volume:G:",
+          "nic:1",
+          "nic:2",
+          "gpu:7001",
+          "bat:0"
+        ],
+        "performance.hidden": [],
+        "performance.diskDisplay": "letter",
+        "performance.poolDisplay": "folded",
+        "performance.diskOrder": "number"
+      }
+    },
+    {
+      "control": {
+        "pointer": {
+          "at": "device-volume:E:",
+          "event": "context"
+        }
+      },
+      "inspect": "menu",
+      "label": "hide-owner-menu",
+      "expect": {
+        "state.open": true,
+        "state.items.0": "隐藏“E:”"
+      }
+    },
+    {
+      "control": {
+        "keys": [
+          "enter"
+        ]
+      }
+    },
+    {
+      "control": {
+        "pointerOutside": true
+      },
+      "inspect": "layout",
+      "label": "owner-hidden-members-orphan",
+      "expect": {
+        "device": "disk:4",
+        "performance.selected": "disk:4",
+        "performance.devices": [
+          "cpu",
+          "memory",
+          "volume:C:",
+          "volume:D:",
+          "disk:2",
+          "disk:3",
+          "disk:4",
+          "disk:5",
+          "disk:6",
+          "volume:F:",
+          "volume:G:",
+          "nic:1",
+          "nic:2",
+          "gpu:7001",
+          "bat:0"
+        ],
+        "performance.hidden": [
+          "volume:E:"
+        ],
+        "performance.diskDisplay": "letter",
+        "performance.poolDisplay": "folded",
+        "performance.diskOrder": "number"
+      },
+      "capture": "owner-hidden-orphans"
+    },
+    {
+      "note": "T6/T16: external disk:20 request in Letter mode resolves to the visible volume F: while E: is hidden, without switching back to physical display."
+    },
+    {
+      "control": {
+        "device": "disk:20"
+      },
+      "inspect": "layout",
+      "label": "external-disk20-hidden-e",
+      "expect": {
+        "device": "volume:F:",
+        "performance.selected": "volume:F:",
+        "performance.devices": [
+          "cpu",
+          "memory",
+          "volume:C:",
+          "volume:D:",
+          "disk:2",
+          "disk:3",
+          "disk:4",
+          "disk:5",
+          "disk:6",
+          "volume:F:",
+          "volume:G:",
+          "nic:1",
+          "nic:2",
+          "gpu:7001",
+          "bat:0"
+        ],
+        "performance.hidden": [
+          "volume:E:"
+        ],
+        "performance.diskDisplay": "letter",
+        "performance.poolDisplay": "folded",
+        "performance.diskOrder": "number"
+      }
+    },
+    {
+      "note": "Spanned volume G: external requests from either backing disk (secondary disk 7 or primary disk 1) resolve to the single volume:G: row."
+    },
+    {
+      "control": {
+        "preference": {
+          "perfHiddenDevices": []
+        }
+      },
+      "inspect": "layout",
+      "label": "restore-hidden",
+      "expect": {
+        "device": "volume:F:",
+        "performance.selected": "volume:F:",
+        "performance.devices": [
+          "cpu",
+          "memory",
+          "volume:C:",
+          "volume:D:",
+          "disk:2",
+          "disk:3",
+          "volume:E:",
+          "volume:F:",
+          "volume:G:",
+          "nic:1",
+          "nic:2",
+          "gpu:7001",
+          "bat:0"
+        ],
+        "performance.hidden": [],
+        "performance.diskDisplay": "letter",
+        "performance.poolDisplay": "folded",
+        "performance.diskOrder": "number"
+      }
+    },
+    {
+      "control": {
+        "device": "disk:7"
+      },
+      "inspect": "layout",
+      "label": "spanned-secondary-disk7",
+      "expect": {
+        "device": "volume:G:",
+        "performance.selected": "volume:G:",
+        "performance.devices": [
+          "cpu",
+          "memory",
+          "volume:C:",
+          "volume:D:",
+          "disk:2",
+          "disk:3",
+          "volume:E:",
+          "volume:F:",
+          "volume:G:",
+          "nic:1",
+          "nic:2",
+          "gpu:7001",
+          "bat:0"
+        ],
+        "performance.hidden": [],
+        "performance.diskDisplay": "letter",
+        "performance.poolDisplay": "folded",
+        "performance.diskOrder": "number"
+      }
+    },
+    {
+      "control": {
+        "device": "disk:1"
+      },
+      "inspect": "layout",
+      "label": "spanned-primary-disk1",
+      "expect": {
+        "device": "volume:G:",
+        "performance.selected": "volume:G:",
+        "performance.devices": [
+          "cpu",
+          "memory",
+          "volume:C:",
+          "volume:D:",
+          "disk:2",
+          "disk:3",
+          "volume:E:",
+          "volume:F:",
+          "volume:G:",
+          "nic:1",
+          "nic:2",
+          "gpu:7001",
+          "bat:0"
+        ],
+        "performance.hidden": [],
+        "performance.diskDisplay": "letter",
+        "performance.poolDisplay": "folded",
+        "performance.diskOrder": "number"
+      }
+    },
+    {
+      "note": "A physical disk without a drive letter and not in a pool (disk:30) has no Letter row: external disk:30 request switches back to physical display and selects it."
+    },
+    {
+      "control": {
+        "device": "disk:30"
+      },
+      "inspect": "layout",
+      "label": "unlettered-falls-back-physical",
+      "expect": {
+        "device": "disk:30",
+        "performance.selected": "disk:30",
+        "performance.devices": [
+          "cpu",
+          "memory",
+          "disk:0",
+          "disk:1",
+          "disk:7",
+          "disk:10",
+          "disk:2",
+          "disk:3",
+          "disk:20",
+          "disk:30",
+          "nic:1",
+          "nic:2",
+          "gpu:7001",
+          "bat:0"
+        ],
+        "performance.hidden": [],
+        "performance.diskDisplay": "physical",
+        "performance.poolDisplay": "folded",
+        "performance.diskOrder": "number"
+      }
+    },
+    {
+      "note": "T16: disk 20 carries E: and F:; with E: hidden in Letter mode, switching Physical-selected disk:20 to Letter chooses the visible volume:F: instead of hidden E: or falling back to CPU."
+    },
+    {
+      "control": {
+        "preference": {
+          "perfHiddenDevices": [
+            "volume:E:"
+          ]
+        }
+      },
+      "inspect": "layout",
+      "label": "hide-e-pref",
+      "expect": {
+        "device": "disk:30",
+        "performance.selected": "disk:30",
+        "performance.devices": [
+          "cpu",
+          "memory",
+          "disk:0",
+          "disk:1",
+          "disk:7",
+          "disk:10",
+          "disk:2",
+          "disk:3",
+          "disk:20",
+          "disk:30",
+          "nic:1",
+          "nic:2",
+          "gpu:7001",
+          "bat:0"
+        ],
+        "performance.hidden": [
+          "volume:E:"
+        ],
+        "performance.diskDisplay": "physical",
+        "performance.poolDisplay": "folded",
+        "performance.diskOrder": "number"
+      }
+    },
+    {
+      "control": {
+        "device": "disk:20"
+      },
+      "inspect": "layout",
+      "label": "select-disk20-physical",
+      "expect": {
+        "device": "disk:20",
+        "performance.selected": "disk:20",
+        "performance.devices": [
+          "cpu",
+          "memory",
+          "disk:0",
+          "disk:1",
+          "disk:7",
+          "disk:10",
+          "disk:2",
+          "disk:3",
+          "disk:20",
+          "disk:30",
+          "nic:1",
+          "nic:2",
+          "gpu:7001",
+          "bat:0"
+        ],
+        "performance.hidden": [
+          "volume:E:"
+        ],
+        "performance.diskDisplay": "physical",
+        "performance.poolDisplay": "folded",
+        "performance.diskOrder": "number"
+      }
+    },
+    {
+      "control": {
+        "preference": {
+          "diskDisplay": "letter"
+        }
+      },
+      "inspect": "layout",
+      "label": "t16-switch-letter-picks-visible-f",
+      "expect": {
+        "device": "volume:F:",
+        "performance.selected": "volume:F:",
+        "performance.devices": [
+          "cpu",
+          "memory",
+          "volume:C:",
+          "volume:D:",
+          "disk:2",
+          "disk:3",
+          "disk:4",
+          "disk:5",
+          "disk:6",
+          "volume:F:",
+          "volume:G:",
+          "nic:1",
+          "nic:2",
+          "gpu:7001",
+          "bat:0"
+        ],
+        "performance.hidden": [
+          "volume:E:"
+        ],
+        "performance.diskDisplay": "letter",
+        "performance.poolDisplay": "folded",
+        "performance.diskOrder": "number"
+      }
+    },
+    {
+      "control": {
+        "preference": {
+          "perfHiddenDevices": []
+        }
+      },
+      "inspect": "layout",
+      "label": "restore-hidden-2",
+      "expect": {
+        "device": "volume:F:",
+        "performance.selected": "volume:F:",
+        "performance.devices": [
+          "cpu",
+          "memory",
+          "volume:C:",
+          "volume:D:",
+          "disk:2",
+          "disk:3",
+          "volume:E:",
+          "volume:F:",
+          "volume:G:",
+          "nic:1",
+          "nic:2",
+          "gpu:7001",
+          "bat:0"
+        ],
+        "performance.hidden": [],
+        "performance.diskDisplay": "letter",
+        "performance.poolDisplay": "folded",
+        "performance.diskOrder": "number"
+      }
+    },
+    {
+      "note": "T15: Letter + Expanded is flat (members keep their own sort keys, no indentation/nesting) and every member row drags independently, switching disk order to custom."
+    },
+    {
+      "control": {
+        "preference": {
+          "poolDisplay": "expanded"
+        }
+      },
+      "inspect": "layout",
+      "label": "letter-expanded-flat",
+      "expect": {
+        "device": "volume:F:",
+        "performance.selected": "volume:F:",
+        "performance.devices": [
+          "cpu",
+          "memory",
+          "disk:2",
+          "disk:3",
+          "disk:4",
+          "disk:5",
+          "disk:6",
+          "volume:C:",
+          "volume:D:",
+          "volume:E:",
+          "volume:F:",
+          "volume:G:",
+          "nic:1",
+          "nic:2",
+          "gpu:7001",
+          "bat:0"
+        ],
+        "performance.hidden": [],
+        "performance.diskDisplay": "letter",
+        "performance.poolDisplay": "expanded",
+        "performance.diskOrder": "number"
+      },
+      "capture": "letter-expanded-flat"
+    },
+    {
+      "control": {
+        "device": "cpu"
+      },
+      "inspect": "layout",
+      "label": "letter-expanded-cpu",
+      "expect": {
+        "device": "cpu",
+        "performance.selected": "cpu",
+        "performance.devices": [
+          "cpu",
+          "memory",
+          "disk:2",
+          "disk:3",
+          "disk:4",
+          "disk:5",
+          "disk:6",
+          "volume:C:",
+          "volume:D:",
+          "volume:E:",
+          "volume:F:",
+          "volume:G:",
+          "nic:1",
+          "nic:2",
+          "gpu:7001",
+          "bat:0"
+        ],
+        "performance.hidden": [],
+        "performance.diskDisplay": "letter",
+        "performance.poolDisplay": "expanded",
+        "performance.diskOrder": "number"
+      }
+    },
+    {
+      "drag": {
+        "at": "device-disk:3",
+        "dx": 0,
+        "dy": -110,
+        "steps": 16,
+        "interval": 30
+      },
+      "wait": 800
+    },
+    {
+      "control": {
+        "pointerOutside": true
+      },
+      "inspect": "layout",
+      "label": "letter-expanded-drag-custom",
+      "expect": {
+        "device": "cpu",
+        "performance.selected": "cpu",
+        "performance.devices": [
+          "cpu",
+          "memory",
+          "disk:3",
+          "disk:2",
+          "disk:4",
+          "disk:5",
+          "disk:6",
+          "volume:C:",
+          "volume:D:",
+          "volume:E:",
+          "volume:F:",
+          "volume:G:",
+          "nic:1",
+          "nic:2",
+          "gpu:7001",
+          "bat:0"
+        ],
+        "performance.hidden": [],
+        "performance.diskDisplay": "letter",
+        "performance.poolDisplay": "expanded",
+        "performance.diskOrder": "custom",
+        "performance.arranged": [
+          "cpu",
+          "memory",
+          "disk:sata|Pool Alpha Member 3|4000000000000",
+          "disk:sata|Pool Alpha Member 2|4000000000000",
+          "disk:sata|Pool Beta Member 4|6000000000000",
+          "disk:sata|Pool Beta Member 5|6000000000000",
+          "disk:sata|Pool Beta Member 6|6000000000000",
+          "volume:C:",
+          "volume:D:",
+          "volume:E:",
+          "volume:F:",
+          "volume:G:",
+          "nic:Intel(R) Wi-Fi 6E AX211 160MHz|WLAN",
+          "nic:Hyper-V Virtual Ethernet Adapter|vEthernet (WSL)",
+          "gpu:NVIDIA GeForce RTX 4060 Laptop GPU",
+          "bat:CT-4410|0001"
+        ]
+      },
+      "capture": "letter-expanded-drag-custom"
+    },
+    {
+      "control": {
+        "preference": {
+          "perfDeviceOrderReset": null
+        }
+      },
+      "inspect": "layout",
+      "label": "letter-order-reset",
+      "expect": {
+        "device": "cpu",
+        "performance.selected": "cpu",
+        "performance.devices": [
+          "cpu",
+          "memory",
+          "disk:2",
+          "disk:3",
+          "disk:4",
+          "disk:5",
+          "disk:6",
+          "volume:C:",
+          "volume:D:",
+          "volume:E:",
+          "volume:F:",
+          "volume:G:",
+          "nic:1",
+          "nic:2",
+          "gpu:7001",
+          "bat:0"
+        ],
+        "performance.hidden": [],
+        "performance.diskDisplay": "letter",
+        "performance.poolDisplay": "expanded",
+        "performance.diskOrder": "number"
+      }
+    },
+    {
+      "note": "T12: compact mode picker lists folded members as well as visible rows; picking folded member disk:2 from the menu closes the menu, unfolds Pool Alpha and selects disk:2."
+    },
+    {
+      "control": {
+        "preference": {
+          "diskDisplay": "physical"
+        }
+      },
+      "inspect": "layout",
+      "label": "back-to-physical",
+      "expect": {
+        "device": "cpu",
+        "performance.selected": "cpu",
+        "performance.devices": [
+          "cpu",
+          "memory",
+          "disk:0",
+          "disk:1",
+          "disk:2",
+          "disk:3",
+          "disk:4",
+          "disk:5",
+          "disk:6",
+          "disk:7",
+          "disk:10",
+          "disk:20",
+          "disk:30",
+          "nic:1",
+          "nic:2",
+          "gpu:7001",
+          "bat:0"
+        ],
+        "performance.hidden": [],
+        "performance.diskDisplay": "physical",
+        "performance.poolDisplay": "expanded",
+        "performance.diskOrder": "number"
+      }
+    },
+    {
+      "control": {
+        "preference": {
+          "poolDisplay": "folded"
+        }
+      },
+      "inspect": "layout",
+      "label": "pool-folded-reset",
+      "expect": {
+        "device": "cpu",
+        "performance.selected": "cpu",
+        "performance.devices": [
+          "cpu",
+          "memory",
+          "disk:0",
+          "disk:1",
+          "disk:7",
+          "disk:10",
+          "disk:2",
+          "disk:3",
+          "disk:20",
+          "disk:30",
+          "nic:1",
+          "nic:2",
+          "gpu:7001",
+          "bat:0"
+        ],
+        "performance.hidden": [],
+        "performance.diskDisplay": "physical",
+        "performance.poolDisplay": "folded",
+        "performance.diskOrder": "number"
+      }
+    },
+    {
+      "control": {
+        "preference": {
+          "perfExpandedPools": []
+        }
+      },
+      "inspect": "layout",
+      "label": "clear-expanded-pools",
+      "expect": {
+        "device": "cpu",
+        "performance.selected": "cpu",
+        "performance.devices": [
+          "cpu",
+          "memory",
+          "disk:0",
+          "disk:1",
+          "disk:7",
+          "disk:10",
+          "disk:20",
+          "disk:30",
+          "nic:1",
+          "nic:2",
+          "gpu:7001",
+          "bat:0"
+        ],
+        "performance.hidden": [],
+        "performance.diskDisplay": "physical",
+        "performance.poolDisplay": "folded",
+        "performance.diskOrder": "number"
+      }
+    },
+    {
+      "control": {
+        "device": "cpu"
+      },
+      "inspect": "layout",
+      "label": "compact-before",
+      "expect": {
+        "device": "cpu",
+        "performance.selected": "cpu",
+        "performance.devices": [
+          "cpu",
+          "memory",
+          "disk:0",
+          "disk:1",
+          "disk:7",
+          "disk:10",
+          "disk:20",
+          "disk:30",
+          "nic:1",
+          "nic:2",
+          "gpu:7001",
+          "bat:0"
+        ],
+        "performance.hidden": [],
+        "performance.diskDisplay": "physical",
+        "performance.poolDisplay": "folded",
+        "performance.diskOrder": "number"
+      }
+    },
+    {
+      "control": {
+        "navPosition": "side",
+        "contentZoom": 1.5,
+        "nativeResize": [
+          640,
+          900
+        ],
+        "pointerOutside": true
+      },
+      "wait": 300
+    },
+    {
+      "control": {
+        "clickAnchor": "performance-device-picker"
+      },
+      "inspect": "menu",
+      "label": "compact-picker-items",
+      "expect": {
+        "state.open": true,
+        "state.items": [
+          "CPU",
+          "内存",
+          "磁盘 0 (C:)",
+          "磁盘 1 (G:)",
+          "磁盘 7 (G:)",
+          "磁盘 10 (D:)",
+          "磁盘 2",
+          "磁盘 3",
+          "磁盘 20 (E: F:)",
+          "磁盘 4",
+          "磁盘 5",
+          "磁盘 6",
+          "磁盘 30",
+          "WLAN",
+          "vEthernet (WSL)",
+          "GPU 0",
+          "电池",
+          "",
+          "显示的设备",
+          "显示的设备名称",
+          "磁盘排序",
+          "",
+          "恢复默认显示",
+          "恢复默认顺序"
+        ]
+      },
+      "capture": "compact-picker"
+    },
+    {
+      "control": {
+        "menuClick": {
+          "surface": "menu",
+          "index": 6
+        }
+      },
+      "inspect": "menu",
+      "label": "compact-picker-closed",
+      "expect": {
+        "state.open": false
+      }
+    },
+    {
+      "control": {
+        "pointerOutside": true
+      },
+      "inspect": "layout",
+      "label": "compact-picker-opened-member",
+      "expect": {
+        "device": "disk:2",
+        "performance.selected": "disk:2",
+        "performance.devices": [
+          "cpu",
+          "memory",
+          "disk:0",
+          "disk:1",
+          "disk:7",
+          "disk:10",
+          "disk:2",
+          "disk:3",
+          "disk:20",
+          "disk:30",
+          "nic:1",
+          "nic:2",
+          "gpu:7001",
+          "bat:0"
+        ],
+        "performance.hidden": [],
+        "performance.diskDisplay": "physical",
+        "performance.poolDisplay": "folded",
+        "performance.diskOrder": "number"
+      }
+    },
+    {
+      "note": "PR screenshots: dark and light hero shots of Physical + Folded with Pool Alpha open and Pool Beta folded, then Settings -> Data cards for disk display and pool display."
+    },
+    {
+      "control": {
+        "navPosition": "top",
+        "contentZoom": 1,
+        "nativeResize": [
+          1280,
+          900
+        ],
+        "pointerOutside": true
+      },
+      "wait": 300
+    },
+    {
+      "control": {
+        "preference": {
+          "perfExpandedPools": [
+            "11111111-1111-4111-8111-111111111111"
+          ]
+        }
+      },
+      "inspect": "layout",
+      "label": "hero-expanded-pools",
+      "expect": {
+        "device": "disk:2",
+        "performance.selected": "disk:2",
+        "performance.devices": [
+          "cpu",
+          "memory",
+          "disk:0",
+          "disk:1",
+          "disk:7",
+          "disk:10",
+          "disk:2",
+          "disk:3",
+          "disk:20",
+          "disk:30",
+          "nic:1",
+          "nic:2",
+          "gpu:7001",
+          "bat:0"
+        ],
+        "performance.hidden": [],
+        "performance.diskDisplay": "physical",
+        "performance.poolDisplay": "folded",
+        "performance.diskOrder": "number"
+      }
+    },
+    {
+      "control": {
+        "device": "disk:10"
+      },
+      "inspect": "layout",
+      "label": "pr-hero-dark",
+      "expect": {
+        "device": "disk:10",
+        "performance.selected": "disk:10",
+        "performance.devices": [
+          "cpu",
+          "memory",
+          "disk:0",
+          "disk:1",
+          "disk:7",
+          "disk:10",
+          "disk:2",
+          "disk:3",
+          "disk:20",
+          "disk:30",
+          "nic:1",
+          "nic:2",
+          "gpu:7001",
+          "bat:0"
+        ],
+        "performance.hidden": [],
+        "performance.diskDisplay": "physical",
+        "performance.poolDisplay": "folded",
+        "performance.diskOrder": "number"
+      },
+      "capture": "pr-hero-dark"
+    },
+    {
+      "control": {
+        "theme": "light",
+        "pointerOutside": true
+      },
+      "wait": 900,
+      "capture": "pr-hero-light"
+    },
+    {
+      "control": {
+        "theme": "dark",
+        "pointerOutside": true
+      },
+      "wait": 900
+    },
+    {
+      "control": {
+        "page": "settings",
+        "settingsSection": "data",
+        "pointerOutside": true
+      },
+      "wait": 300,
+      "capture": "settings-data-top-dark"
+    },
+    {
+      "control": {
+        "locate": {
+          "section": "data",
+          "item": "poolDisplay"
+        },
+        "pointerOutside": true
+      },
+      "wait": 2300,
+      "capture": "settings-data-pools-dark"
+    },
+    {
+      "control": {
+        "theme": "light",
+        "pointerOutside": true
+      },
+      "wait": 900,
+      "capture": "settings-data-pools-light"
+    }
+  ]
+}

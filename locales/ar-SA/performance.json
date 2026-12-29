@@ -36,7 +36,14 @@
     "resetOrder": "استعادة الترتيب الافتراضي",
     "restore": "استعادة العرض الافتراضي",
     "pool": {
-      "count": "{count} محركات"
+      "count": {
+        "zero": "{count} محرك",
+        "one": "محرك واحد",
+        "two": "محركان",
+        "few": "{count} محركات",
+        "many": "{count} محرك",
+        "other": "{count} محرك"
+      }
     }
   },
   "cpu": {

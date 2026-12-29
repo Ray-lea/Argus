@@ -34,6 +34,21 @@ fn last_read(tracker: &DiskTracker, key: &str) -> Option<u64> {
     slot(tracker, key)?.last_stats.as_ref()?.read
 }
 
+/// Builds a tracker with an empty Storage Spaces pool map so fixtures never
+/// depend on pools attached to the machine running the tests.
+fn tracker_with_sources(
+    topology: Box<dyn TopologySource>,
+    volumes: volume_probe::VolumeMapper,
+    watcher: Option<discovery::InterfaceWatcher>,
+    init_budget: Duration,
+    sample_budget: Duration,
+) -> DiskTracker {
+    let mut tracker =
+        DiskTracker::with_sources(topology, volumes, watcher, init_budget, sample_budget);
+    tracker.pool_source = |_| Arc::new(HashMap::new());
+    tracker
+}
+
 /// In a folder of its own: programs that hold the temporary folder open keep
 /// others from renaming directly in it.
 pub(super) struct FileFixture {
@@ -270,7 +285,7 @@ fn enumeration_pauses_during_query_remove_and_retirement_drops_the_disk() {
     let scans = Arc::new(AtomicUsize::new(0));
     let vol_scans = Arc::new(AtomicUsize::new(0));
     let info = (*disk(42).info).clone();
-    let mut tracker = DiskTracker::with_sources(
+    let mut tracker = tracker_with_sources(
         Box::new(FakeTopology::single_with_phase(info, phase, scans.clone())),
         volume_probe::VolumeMapper::with_backends(
             Box::new({
@@ -1120,6 +1135,88 @@ impl MockOps {
 }
 
 #[test]
+fn pool_membership_sync_updates_published_snapshots() {
+    let (tx, rx) = std::sync::mpsc::channel();
+    let mut info = unknown_disk(4, vec![]);
+    info.history_id = "pool-member-fixture".into();
+    let mut slot = worker::DiskSlot::spawn(
+        1,
+        worker::DiskTarget::Legacy {
+            index: 4,
+            dos_target: "test".into(),
+        },
+        Box::new(MockOps::simple(info)),
+        tx,
+        |_, message| message,
+    )
+    .unwrap();
+    let worker::WorkerMessage::Init(init) = rx.recv_timeout(PATIENCE).unwrap() else {
+        panic!("expected init");
+    };
+    slot.apply_init(init);
+    slot.apply_sample(worker::SampleReply {
+        output: worker::SampleOutput {
+            read: Some(4096),
+            write: Some(1024),
+            ..Default::default()
+        },
+        elapsed: Duration::from_millis(1),
+        observed: Instant::now(),
+    });
+    // Initially a standalone disk in both live stats and cached stats.
+    assert!(!slot.snapshot(Instant::now()).unwrap().info.storage_pool);
+    assert!(slot.last_stats.is_some());
+
+    let first_pool = "11111111-2222-4333-8444-555555555555";
+    let second_pool = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+    slot.sync_pool(Some(first_pool));
+    let live = slot.snapshot(Instant::now()).unwrap();
+    assert!(live.info.storage_pool);
+    assert_eq!(live.info.pool_id, first_pool);
+    assert_eq!(slot.last_stats.as_ref().unwrap().info.pool_id, first_pool);
+
+    // Disk number reused by a member of another pool: published metadata moves too.
+    slot.sync_pool(Some(second_pool));
+    let moved = slot.snapshot(Instant::now()).unwrap();
+    assert_eq!(moved.info.pool_id, second_pool);
+    assert_eq!(moved.read, Some(4096));
+    assert_eq!(slot.last_stats.as_ref().unwrap().info.pool_id, second_pool);
+
+    // Leaves all pools: falls back to a standalone ungrouped disk.
+    slot.sync_pool(None);
+    let ungrouped = slot.snapshot(Instant::now()).unwrap();
+    assert!(!ungrouped.info.storage_pool);
+    assert!(ungrouped.info.pool_id.is_empty());
+    drop(slot);
+
+    // A Storage Spaces virtual disk keeps the pool GUID from its own descriptor.
+    let (tx, rx) = std::sync::mpsc::channel();
+    let mut virtual_info = unknown_disk(17, vec!["E:".into()]);
+    virtual_info.bus = "spaces";
+    virtual_info.pool_id = first_pool.into();
+    let mut virtual_slot = worker::DiskSlot::spawn(
+        2,
+        worker::DiskTarget::Legacy {
+            index: 17,
+            dos_target: "virtual-test".into(),
+        },
+        Box::new(MockOps::simple(virtual_info)),
+        tx,
+        |_, message| message,
+    )
+    .unwrap();
+    let worker::WorkerMessage::Init(init) = rx.recv_timeout(PATIENCE).unwrap() else {
+        panic!("expected init");
+    };
+    virtual_slot.apply_init(init);
+    virtual_slot.sync_pool(Some(second_pool));
+    virtual_slot.sync_pool(None);
+    let virtual_now = virtual_slot.snapshot(Instant::now()).unwrap();
+    assert!(!virtual_now.info.storage_pool);
+    assert_eq!(virtual_now.info.pool_id, first_pool);
+}
+
+#[test]
 fn late_capacity_updates_the_snapshot_without_losing_counters_or_volumes() {
     let (tx, rx) = std::sync::mpsc::channel();
     let mut info = unknown_disk(4, vec!["D:".into()]);
@@ -1262,7 +1359,7 @@ fn prime_returns_after_counters_and_the_first_snapshot_has_temperature_and_rates
         ops.sample_gate = gate.take();
         Box::new(ops)
     });
-    let mut tracker = DiskTracker::with_sources(
+    let mut tracker = tracker_with_sources(
         Box::new(topology),
         empty_volumes(),
         None,
@@ -1311,7 +1408,7 @@ fn stalled_disk_init_does_not_delay_healthy_disks_or_exceed_budget() {
         (2, r"\Device\Harddisk2\DR2".into()),
         (3, r"\Device\Harddisk3\DR3".into()),
     ]));
-    let mut tracker = DiskTracker::with_sources(
+    let mut tracker = tracker_with_sources(
         Box::new(FakeTopology {
             interfaces,
             dos,
@@ -1400,7 +1497,7 @@ fn stalled_disk_sample_does_not_block_healthy_disks_and_clears_stale_rates() {
             controller: Some("USBSTOR".into()),
         },
     ]));
-    let mut tracker = DiskTracker::with_sources(
+    let mut tracker = tracker_with_sources(
         Box::new(FakeTopology {
             interfaces,
             dos: Arc::new(Mutex::new(vec![])),
@@ -1503,7 +1600,7 @@ fn stalled_volume_letter_does_not_block_healthy_volumes_or_disks() {
             controller: Some("USBSTOR".into()),
         },
     ]));
-    let mut tracker = DiskTracker::with_sources(
+    let mut tracker = tracker_with_sources(
         Box::new(FakeTopology {
             interfaces,
             dos: Arc::new(Mutex::new(vec![])),
@@ -1638,7 +1735,7 @@ fn pigeonhole_skips_legacy_probe_while_setupdi_disk_is_hung() {
         (1, r"\Device\Harddisk1\DR1".into()),
     ]));
     let dos_handle = dos.clone();
-    let mut tracker = DiskTracker::with_sources(
+    let mut tracker = tracker_with_sources(
         Box::new(FakeTopology {
             interfaces,
             dos,
@@ -1695,7 +1792,7 @@ fn dropping_tracker_returns_immediately_while_workers_are_blocked() {
     let disk_rx = Arc::new(Mutex::new(Some(disk_rx)));
     let vol_rx = Arc::new(Mutex::new(Some(vol_rx)));
     let d3 = (*disk(3).info).clone();
-    let mut tracker = DiskTracker::with_sources(
+    let mut tracker = tracker_with_sources(
         Box::new(FakeTopology {
             interfaces: Arc::new(Mutex::new(vec![discovery::InterfaceEntry {
                 key: "hung".into(),
@@ -1758,7 +1855,7 @@ fn startup_with_mixed_setupdi_and_legacy_disks_avoids_double_probing() {
         (0, r"\Device\Harddisk0\DR0".into()),
         (5, r"\Device\RamDisk5".into()),
     ]));
-    let mut tracker = DiskTracker::with_sources(
+    let mut tracker = tracker_with_sources(
         Box::new(FakeTopology {
             interfaces,
             dos,
@@ -1815,7 +1912,7 @@ fn transient_describe_failure_keeps_retry_and_recovers_metadata_and_temperature(
         path: "d4".into(),
         controller: Some("stornvme".into()),
     }]));
-    let mut tracker = DiskTracker::with_sources(
+    let mut tracker = tracker_with_sources(
         Box::new(FakeTopology {
             interfaces,
             dos: Arc::new(Mutex::new(vec![])),
@@ -1905,7 +2002,7 @@ fn pnp_change_during_query_remove_is_preserved_until_resume() {
     let interfaces_handle = interfaces.clone();
     let watcher = discovery::InterfaceWatcher::fixture();
 
-    let mut tracker = DiskTracker::with_sources(
+    let mut tracker = tracker_with_sources(
         Box::new(FakeTopology {
             interfaces,
             dos: Arc::new(Mutex::new(vec![])),
@@ -1996,7 +2093,7 @@ fn removable_media_ejection_and_insertion_update_visibility() {
         path: "card".into(),
         controller: Some("RTSPER".into()),
     }]));
-    let mut tracker = DiskTracker::with_sources(
+    let mut tracker = tracker_with_sources(
         Box::new(FakeTopology {
             interfaces,
             dos: Arc::new(Mutex::new(vec![])),
@@ -2073,7 +2170,7 @@ fn legacy_target_replacement_respawns_worker_and_volume_only_fallback_works() {
     ]));
     let dos_handle = dos.clone();
 
-    let mut tracker = DiskTracker::with_sources(
+    let mut tracker = tracker_with_sources(
         Box::new(FakeTopology {
             interfaces: Arc::new(Mutex::new(vec![])),
             dos,

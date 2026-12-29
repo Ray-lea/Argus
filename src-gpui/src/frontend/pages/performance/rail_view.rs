@@ -207,10 +207,10 @@ pub(in crate::frontend::pages::performance) fn available_devices(
             kind: "disk",
             index,
             stable: rail::disk_key(info),
-            // Pool members are listed in their group, in the collector's
-            // order, rather than sorted among the disks that stand alone.
-            disk: (!info.storage_pool)
-                .then(|| (u64::from(info.index), info.volumes.iter().min().cloned())),
+            // Every disk keeps its sort key: expanded and orphaned members
+            // sort and drag like any other disk, while folded groups place
+            // their members after their owner (`grouped`).
+            disk: Some((u64::from(info.index), info.volumes.iter().min().cloned())),
             pool: info.storage_pool,
             pool_id: info.pool_id.clone(),
             disk_id: Some(format!("disk:{}", info.index)),
@@ -224,9 +224,19 @@ pub(in crate::frontend::pages::performance) fn available_devices(
         }
         rail::DiskDisplay::Letter => {
             let mut volumes = Vec::new();
-            for (index, disk) in hw.disks.iter().enumerate() {
+            let mut seen_letters = HashSet::new();
+            // A multi-disk volume is listed on every backing disk: visit disks
+            // by physical number so the lowest-numbered backing disk supplies
+            // each volume row, once per letter.
+            let mut disk_order = (0..hw.disks.len()).collect::<Vec<_>>();
+            disk_order.sort_by_key(|&index| hw.disks[index].info.index);
+            for index in disk_order {
+                let disk = &hw.disks[index];
                 let info = &disk.info;
                 for letter in &info.volumes {
+                    if !seen_letters.insert(letter.clone()) {
+                        continue;
+                    }
                     let rank = letter.as_bytes().first().copied().unwrap_or(0);
                     let volume = volume_label(letter);
                     // The volume's label, then the disk's own name: a row
@@ -348,32 +358,44 @@ pub(in crate::frontend::pages::performance) fn available_devices(
     out
 }
 
-/// A local volume's label (`C:` → its name), cached briefly: the rail asks
-/// for it on every frame. Empty when the volume has none or cannot be read.
+/// How long a cached volume label stays fresh before a background refresh.
+const LABEL_TTL: std::time::Duration = std::time::Duration::from_secs(10);
+
+#[derive(Default)]
+struct VolumeLabels {
+    labels: HashMap<String, (String, Instant)>,
+    pending: HashSet<String>,
+}
+
+fn volume_labels() -> &'static std::sync::Mutex<VolumeLabels> {
+    static LABELS: std::sync::OnceLock<std::sync::Mutex<VolumeLabels>> = std::sync::OnceLock::new();
+    LABELS.get_or_init(|| std::sync::Mutex::new(VolumeLabels::default()))
+}
+
+/// A volume's label (`C:` → its name) from the in-memory cache only, so row
+/// building never blocks the UI thread on a volume query. Empty until the
+/// background read lands (or when the volume has no label).
 fn volume_label(letter: &str) -> String {
+    volume_labels()
+        .lock()
+        .unwrap_or_else(|error| error.into_inner())
+        .labels
+        .get(letter)
+        .map(|(label, _)| label.clone())
+        .unwrap_or_default()
+}
+
+/// Reads a local volume's label synchronously. Only called on a background
+/// executor. Empty when the volume has none or cannot be read.
+fn read_volume_label(letter: &str) -> String {
     use windows::Win32::Storage::FileSystem::GetVolumeInformationW;
     use windows::core::PCWSTR;
-    const TTL: std::time::Duration = std::time::Duration::from_secs(10);
-    thread_local! {
-        static LABELS: RefCell<HashMap<String, (String, Instant)>> = RefCell::new(HashMap::new());
-    }
-    let now = Instant::now();
-    let cached = LABELS.with(|labels| {
-        labels
-            .borrow()
-            .get(letter)
-            .filter(|(_, at)| now.saturating_duration_since(*at) < TTL)
-            .map(|(label, _)| label.clone())
-    });
-    if let Some(label) = cached {
-        return label;
-    }
     let root = format!("{letter}\\")
         .encode_utf16()
         .chain([0])
         .collect::<Vec<_>>();
     let mut name = [0u16; 261];
-    let label = if unsafe {
+    let ok = unsafe {
         GetVolumeInformationW(
             PCWSTR(root.as_ptr()),
             Some(&mut name),
@@ -383,21 +405,12 @@ fn volume_label(letter: &str) -> String {
             None,
         )
     }
-    .is_ok()
-    {
-        let end = name.iter().position(|&c| c == 0).unwrap_or(0);
-        String::from_utf16_lossy(&name[..end])
-    } else {
-        String::new()
-    };
-    LABELS.with(|labels| {
-        let mut labels = labels.borrow_mut();
-        if labels.len() >= 64 {
-            labels.clear();
-        }
-        labels.insert(letter.to_owned(), (label.clone(), now));
-    });
-    label
+    .is_ok();
+    if !ok {
+        return String::new();
+    }
+    let end = name.iter().position(|&c| c == 0).unwrap_or(name.len());
+    String::from_utf16_lossy(&name[..end])
 }
 
 /// What the list orders `devices` by (`rail::arrange`).
@@ -414,41 +427,146 @@ fn order_entries(devices: &[Device]) -> Vec<rail::Entry<'_>> {
         .collect()
 }
 
+/// Each listed pool's single owning parent row id (`pool_id` → row `id`):
+/// the first non-member row with that `pool_id` when the pool has members.
+/// `grouped`, drag blocks, chevrons and pool counts all use this one rule so
+/// two volumes of the same pool never both claim its members.
+fn pool_owners(devices: &[Device]) -> HashMap<String, String> {
+    let mut owners = HashMap::new();
+    for device in devices {
+        if device.pool || device.pool_id.is_empty() || owners.contains_key(&device.pool_id) {
+            continue;
+        }
+        if devices
+            .iter()
+            .any(|member| member.pool && member.pool_id == device.pool_id)
+        {
+            owners.insert(device.pool_id.clone(), device.id.clone());
+        }
+    }
+    owners
+}
+
+/// Whether a member disk is grouped under a parent row in `owners`.
+fn is_nested_member(device: &Device, owners: &HashMap<String, String>) -> bool {
+    device.pool && !device.pool_id.is_empty() && owners.contains_key(&device.pool_id)
+}
+
 /// `devices` with each storage pool's member disks directly below the
-/// storage space (or volume) that owns them, in the collector's order.
-/// Members whose pool has no parent row here stay where they are.
+/// single parent row that owns them (`pool_owners`), in the collector's
+/// order. Members whose pool has no parent row here stay where they are.
 fn grouped(devices: Vec<Device>) -> Vec<Device> {
-    let parents = devices
-        .iter()
-        .filter(|device| !device.pool && !device.pool_id.is_empty())
-        .map(|device| device.pool_id.clone())
-        .collect::<HashSet<_>>();
+    let owners = pool_owners(&devices);
     let mut attached: HashMap<String, Vec<Device>> = HashMap::new();
-    let mut member_ids = HashSet::new();
-    for device in &devices {
-        if device.pool && !device.pool_id.is_empty() && parents.contains(&device.pool_id) {
+    let mut grouped_positions = HashSet::new();
+    for (position, device) in devices.iter().enumerate() {
+        if device.pool && owners.contains_key(&device.pool_id) {
             attached
                 .entry(device.pool_id.clone())
                 .or_default()
                 .push(device.clone());
-            member_ids.insert(device.id.clone());
+            grouped_positions.insert(position);
         }
     }
     let mut out = Vec::with_capacity(devices.len());
-    for device in devices {
-        if member_ids.contains(&device.id) {
+    for (position, device) in devices.into_iter().enumerate() {
+        if grouped_positions.contains(&position) {
             continue;
         }
-        let pool_id = (!device.pool).then(|| device.pool_id.clone());
+        let is_owner = !device.pool
+            && owners
+                .get(&device.pool_id)
+                .is_some_and(|owner| *owner == device.id);
+        let pool_id = is_owner.then(|| device.pool_id.clone());
         out.push(device);
         if let Some(pool_id) = pool_id
             && let Some(mut members) = attached.remove(&pool_id)
         {
-            members.sort_by(|a, b| a.index.cmp(&b.index));
+            members.sort_by_key(|member| member.index);
             out.extend(members);
         }
     }
     out
+}
+
+/// Which rows are drawn given `shown` (those not hidden by the user): in the
+/// folded pool display a member shows while its pool is unfolded, or while
+/// its pool's owner row (`pool_owners`, the one row with the unfold control)
+/// is not shown. Never shows a row the user hid, and always leaves at least
+/// one row drawable when `shown` has one.
+fn visible_with_pools(
+    devices: &[Device],
+    shown: &[bool],
+    folded: bool,
+    unfolded: &HashSet<String>,
+) -> Vec<bool> {
+    if !folded {
+        return shown.to_vec();
+    }
+    let owners = pool_owners(devices);
+    let shown_owners = owners
+        .into_iter()
+        .filter(|(_, owner_id)| {
+            devices
+                .iter()
+                .zip(shown)
+                .any(|(device, shown)| *shown && &device.id == owner_id)
+        })
+        .map(|(pool_id, _)| pool_id)
+        .collect::<HashSet<_>>();
+    devices
+        .iter()
+        .zip(shown)
+        .map(|(device, shown)| {
+            if device.pool && !device.pool_id.is_empty() {
+                *shown
+                    && (unfolded.contains(&device.pool_id)
+                        || !shown_owners.contains(device.pool_id.as_str()))
+            } else {
+                *shown
+            }
+        })
+        .collect()
+}
+
+/// A row in `devices` that stands for physical disk `disk_id` (`disk:<n>`):
+/// a visible non-member row of that disk first (preferring a row `disk_id`
+/// ties directly to the disk over a shared volume row of another disk), then
+/// a visible member row, then a non-member row. `volumes` are the disk's
+/// drive letters: a multi-disk volume's row carries its lowest-numbered
+/// backing disk's `disk_id`, yet stands for every disk sharing the letter.
+/// Used to open `disk:<n>` targets in the drive letter display.
+fn matching_disk_row(
+    devices: &[Device],
+    hidden: &HashSet<String>,
+    disk_id: &str,
+    volumes: &[String],
+) -> Option<String> {
+    let exact = |device: &Device| device.disk_id.as_deref() == Some(disk_id);
+    let matches = |device: &Device| {
+        exact(device)
+            || (device.id.starts_with("volume:")
+                && volumes
+                    .iter()
+                    .any(|letter| device.id == format!("volume:{letter}")))
+    };
+    let visible_exact_non_member = devices
+        .iter()
+        .find(|device| exact(device) && !device.pool && !hidden.contains(&device.stable));
+    let visible_non_member = devices
+        .iter()
+        .find(|device| matches(device) && !device.pool && !hidden.contains(&device.stable));
+    let visible_member = devices
+        .iter()
+        .find(|device| matches(device) && !hidden.contains(&device.stable));
+    let non_member = devices
+        .iter()
+        .find(|device| matches(device) && !device.pool);
+    visible_exact_non_member
+        .or(visible_non_member)
+        .or(visible_member)
+        .or(non_member)
+        .map(|device| device.id.clone())
 }
 
 /// The row the list marks: the chosen device while the list shows it, else
@@ -575,8 +693,8 @@ impl Desktop {
         rail::DiskDisplay::parse(&self.prefs.get::<String>(rail::DISK_DISPLAY, String::new()))
     }
 
-    /// How storage pool member disks are listed in the physical disk display:
-    /// folded under their storage space, or on their own rows as before.
+    /// How storage pool member disks are listed: folded under the parent row
+    /// that owns them, or on their own rows flat.
     pub(in crate::frontend) fn pool_display(&self) -> rail::PoolDisplay {
         rail::PoolDisplay::parse(&self.prefs.get::<String>(rail::POOL_DISPLAY, String::new()))
     }
@@ -588,12 +706,11 @@ impl Desktop {
         self.pool_display() == rail::PoolDisplay::Folded
     }
 
-    /// Whether member disks are nested under their parent row: folded pools
-    /// in either display, and every pool in the drive letter display (where
-    /// a storage space is one volume row). Only the expanded physical disk
-    /// display lists every disk flat.
+    /// Whether member disks are nested under their parent row: while pools
+    /// are shown folded, in either disk display. Expanded pools list every
+    /// disk flat and let members drag on their own.
     fn pools_nested(&self) -> bool {
-        self.pools_folded() || self.disk_display() == rail::DiskDisplay::Letter
+        self.pools_folded()
     }
 
     /// The storage pools whose member disks are unfolded.
@@ -628,14 +745,13 @@ impl Desktop {
         }
         let old = available_devices(self.snapshot.as_deref(), self.nav.palette, previous);
         let new = available_devices(self.snapshot.as_deref(), self.nav.palette, display);
+        let hidden = self.hidden_devices();
         if !new.iter().any(|device| device.id == self.perf.device)
             && let Some(current) = old.iter().find(|device| device.id == self.perf.device)
             && let Some(disk) = current.disk_id.as_deref()
-            && let Some(next) = new
-                .iter()
-                .find(|device| device.disk_id.as_deref() == Some(disk))
+            && let Some(next_id) = matching_disk_row(&new, &hidden, disk, &self.disk_volumes(disk))
         {
-            self.perf.device = next.id.clone();
+            self.perf.device = next_id;
             self.prefs.set("perfDevice", &self.perf.device);
         }
         self.prefs.set(rail::DISK_DISPLAY, display.key());
@@ -645,33 +761,168 @@ impl Desktop {
         self.expand_pool_for(&selected);
     }
 
+    /// Switches pool display (`Folded` / `Expanded`), keeping the selected
+    /// member disk in view: switching to folded unfolds that member's pool
+    /// and leaves every other pool as it was.
+    pub(in crate::frontend) fn set_pool_display(&mut self, display: rail::PoolDisplay) {
+        if self.pool_display() == display {
+            return;
+        }
+        let selected_pool = (display == rail::PoolDisplay::Folded)
+            .then(|| {
+                self.listed_devices()
+                    .into_iter()
+                    .find(|device| {
+                        device.id == self.perf.device && device.pool && !device.pool_id.is_empty()
+                    })
+                    .map(|device| device.pool_id)
+            })
+            .flatten();
+        self.prefs.set(rail::POOL_DISPLAY, display.key());
+        if let Some(pool_id) = selected_pool {
+            let mut pools = self.expanded_pools();
+            pools.insert(pool_id);
+            self.prefs
+                .set(rail::EXPANDED_POOLS, pools.into_iter().collect::<Vec<_>>());
+        }
+    }
+
+    /// Resolves a device id requested from outside the list (overview parts,
+    /// vitals cards, tray, test controls) to a row of the active disk display:
+    /// `disk:<n>` becomes a row of that disk in drive-letter mode, or switches
+    /// back to physical display when the disk has no row there (no letter).
+    pub(in crate::frontend) fn resolve_action_device(&mut self, preferred: String) -> String {
+        if !preferred.starts_with("disk:") {
+            return preferred;
+        }
+        let display = self.disk_display();
+        let devices = available_devices(self.snapshot.as_deref(), self.nav.palette, display);
+        if devices.iter().any(|device| device.id == preferred) {
+            return preferred;
+        }
+        let exists = self.snapshot.as_deref().is_some_and(|snapshot| {
+            snapshot
+                .hardware
+                .disks
+                .iter()
+                .any(|disk| format!("disk:{}", disk.info.index) == preferred)
+        });
+        if !exists {
+            return preferred;
+        }
+        if let Some(id) = matching_disk_row(
+            &devices,
+            &self.hidden_devices(),
+            &preferred,
+            &self.disk_volumes(&preferred),
+        ) {
+            return id;
+        }
+        self.set_disk_display(rail::DiskDisplay::Physical);
+        preferred
+    }
+
+    /// The drive letters of physical disk `disk_id` (`disk:<n>`) in the
+    /// current snapshot, empty when unknown.
+    fn disk_volumes(&self, disk_id: &str) -> Vec<String> {
+        self.snapshot
+            .as_deref()
+            .and_then(|snapshot| {
+                snapshot
+                    .hardware
+                    .disks
+                    .iter()
+                    .find(|disk| format!("disk:{}", disk.info.index) == disk_id)
+                    .map(|disk| disk.info.volumes.clone())
+            })
+            .unwrap_or_default()
+    }
+
+    /// Starts a background read for volume labels that are missing or past
+    /// `LABEL_TTL`, then refreshes the page once they arrive. Never runs on
+    /// the UI thread and never touches real volumes in fixture runs.
+    fn ensure_volume_labels(&mut self, cx: &mut Context<Self>) {
+        if self.options.fixture.is_some()
+            || self.disk_display() != rail::DiskDisplay::Letter
+            || crate::disk_reads::held()
+        {
+            return;
+        }
+        let Some(snapshot) = self.snapshot.as_deref() else {
+            return;
+        };
+        let now = Instant::now();
+        let to_read = {
+            let mut cache = volume_labels()
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            if cache.labels.len() >= 64 {
+                cache
+                    .labels
+                    .retain(|_, (_, at)| now.saturating_duration_since(*at) < LABEL_TTL);
+            }
+            let mut to_read = Vec::new();
+            for disk in &snapshot.hardware.disks {
+                for letter in &disk.info.volumes {
+                    if cache.pending.contains(letter) {
+                        continue;
+                    }
+                    let fresh = cache
+                        .labels
+                        .get(letter)
+                        .is_some_and(|(_, at)| now.saturating_duration_since(*at) < LABEL_TTL);
+                    if !fresh {
+                        cache.pending.insert(letter.clone());
+                        to_read.push(letter.clone());
+                    }
+                }
+            }
+            to_read
+        };
+        if to_read.is_empty() {
+            return;
+        }
+        let task = cx.background_executor().spawn({
+            let to_read = to_read.clone();
+            async move {
+                to_read
+                    .into_iter()
+                    .map(|letter| {
+                        let label = read_volume_label(&letter);
+                        (letter, label)
+                    })
+                    .collect::<Vec<_>>()
+            }
+        });
+        cx.spawn(async move |this, cx| {
+            let read = task.await;
+            let _ = this.update(cx, |_this, cx| {
+                {
+                    let mut cache = volume_labels()
+                        .lock()
+                        .unwrap_or_else(|error| error.into_inner());
+                    let now = Instant::now();
+                    for (letter, label) in read {
+                        cache.pending.remove(&letter);
+                        cache.labels.insert(letter, (label, now));
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     /// The devices in the order the list shows them (`rail::arrange`), with
     /// each storage pool's member disks right after the storage space that
     /// owns them while pools are folded; in the expanded pool display the
     /// member disks keep their own places among the disks.
     pub(super) fn listed_devices(&self) -> Vec<Device> {
-        let mut devices = available_devices(
+        let devices = available_devices(
             self.snapshot.as_deref(),
             self.nav.palette,
             self.disk_display(),
         );
-        if !self.pools_folded() && self.disk_display() == rail::DiskDisplay::Physical {
-            let disks = self
-                .snapshot
-                .as_deref()
-                .map(|snapshot| &snapshot.hardware.disks);
-            for device in &mut devices {
-                if device.pool && device.kind == "disk" && device.disk.is_none() {
-                    if let Some(info) = disks
-                        .and_then(|disks| disks.get(device.index))
-                        .map(|disk| &disk.info)
-                    {
-                        device.disk =
-                            Some((u64::from(info.index), info.volumes.iter().min().cloned()));
-                    }
-                }
-            }
-        }
         let order = rail::arrange(
             &order_entries(&devices),
             &self.prefs.get::<Vec<String>>(rail::ORDER, Vec::new()),
@@ -803,8 +1054,9 @@ impl Desktop {
         rail::shown(&keys, &self.hidden_devices())
     }
 
-    /// Which of `devices` the list draws: those not hidden, and a storage
-    /// pool's member disks only while their storage space is unfolded.
+    /// Which of `devices` the list draws: those not hidden, and in the folded
+    /// pool display a pool's member disks only while the pool is unfolded or
+    /// has no shown owner row to unfold them from.
     pub(super) fn visible_devices(&self, devices: &[Device]) -> Vec<bool> {
         self.visible_with(devices, &self.hidden_devices())
     }
@@ -815,37 +1067,7 @@ impl Desktop {
             .map(|device| device.stable.as_str())
             .collect::<Vec<_>>();
         let shown = rail::shown(&keys, hidden);
-        // With pools expanded (or listed by drive letter) every disk is a
-        // row of its own: only hidden devices are left out.
-        if !self.pools_folded() {
-            return shown;
-        }
-        let unfolded = self.expanded_pools();
-        // A member whose storage space is not listed stays visible: there is
-        // no row to unfold it from.
-        let orphaned = devices
-            .iter()
-            .filter(|device| device.pool && !device.pool_id.is_empty())
-            .map(|device| device.pool_id.as_str())
-            .filter(|id| {
-                !devices
-                    .iter()
-                    .any(|parent| !parent.pool && &parent.pool_id == id)
-            })
-            .collect::<HashSet<_>>();
-        devices
-            .iter()
-            .zip(&shown)
-            .map(|(device, shown)| {
-                if device.pool && !device.pool_id.is_empty() {
-                    *shown
-                        && (unfolded.contains(&device.pool_id)
-                            || orphaned.contains(device.pool_id.as_str()))
-                } else {
-                    *shown
-                }
-            })
-            .collect()
+        visible_with_pools(devices, &shown, self.pools_folded(), &self.expanded_pools())
     }
 
     /// Hides a device from the list or shows it again (`rail::HIDE`). A
@@ -937,21 +1159,35 @@ impl Desktop {
     /// list shows it, else the first of its kind the list shows. With none
     /// of them shown it is `preferred`, which opening returns to the list.
     pub(in crate::frontend) fn device_target(&self, kind: &str, preferred: String) -> String {
-        if self.hidden_devices().is_empty() {
-            return preferred;
-        }
         let devices = self.listed_devices();
         let shown = self.shown_devices(&devices);
-        let mut candidates = devices
+        let candidates = devices
             .iter()
             .zip(&shown)
             .filter(|(device, shown)| **shown && device.kind == kind)
-            .map(|(device, _)| &device.id);
-        let first = candidates.next();
-        if first == Some(&preferred) || candidates.any(|id| *id == preferred) {
+            .map(|(device, _)| &device.id)
+            .collect::<Vec<_>>();
+        if candidates.iter().any(|id| **id == preferred) {
             return preferred;
         }
-        first.cloned().unwrap_or(preferred)
+        if kind == "disk"
+            && let Some(id) = matching_disk_row(
+                &devices,
+                &self.hidden_devices(),
+                &preferred,
+                &self.disk_volumes(&preferred),
+            )
+            && let Some(device) = devices
+                .iter()
+                .zip(&shown)
+                .find(|(device, shown)| device.id == id && **shown && device.kind == kind)
+        {
+            return device.0.id.clone();
+        }
+        candidates
+            .first()
+            .map(|id| (*id).clone())
+            .unwrap_or(preferred)
     }
 
     /// The device list's menu, opened on `target`'s row or on the list itself.
@@ -1116,11 +1352,13 @@ impl Desktop {
     /// then the device list's own menu.
     fn device_picker_items(&self) -> Vec<MenuItem> {
         let devices = self.listed_devices();
-        let visible = self.visible_devices(&devices);
+        let shown = self.shown_devices(&devices);
+        // Folded members stay in the picker: opening one through `Device`
+        // unfolds its pool, which compact mode relies on as it hides the rail.
         let mut items: Vec<_> = devices
             .iter()
-            .zip(&visible)
-            .filter(|(device, is_visible)| **is_visible && device.kind != "pool")
+            .zip(&shown)
+            .filter(|(device, is_shown)| **is_shown && device.kind != "pool")
             .map(|(device, _)| {
                 MenuItem::new(
                     device.title.clone(),
@@ -1257,7 +1495,7 @@ impl Desktop {
         (page - side - chrome).max(0.)
     }
 
-    fn device_sub(&self, device: &Device) -> String {
+    fn device_sub(&self, device: &Device, pool_group: bool) -> String {
         let Some(snapshot) = self.snapshot.as_deref() else {
             return device.model.clone();
         };
@@ -1294,19 +1532,20 @@ impl Desktop {
                 if let Some(celsius) = disk.temperature.map(f64::from) {
                     parts.push(format!("{} °C", celsius.round()));
                 }
-                if self.pools_folded()
-                    && !device.pool
-                    && !device.pool_id.is_empty()
-                    && let count = hw
+                if self.pools_folded() && pool_group {
+                    let count = hw
                         .disks
                         .iter()
                         .filter(|member| {
                             member.info.storage_pool && member.info.pool_id == device.pool_id
                         })
-                        .count()
-                    && count > 0
-                {
-                    parts.insert(0, tr!("performance.devices.pool.count", count = count));
+                        .count();
+                    if count > 0 {
+                        parts.insert(
+                            0,
+                            theme::counted("performance.devices.pool.count", count as u64, &[]),
+                        );
+                    }
                 }
                 parts.join("  ")
             }
@@ -1435,6 +1674,8 @@ impl Desktop {
         }
         // While a row is dragged, the rows are in the order it arranges.
         let mut devices = self.listed_devices();
+        self.ensure_volume_labels(cx);
+        let pool_owner_map = pool_owners(&devices);
         self.forget_gone_previews(devices.iter().map(|device| device.id.as_str()));
         let dragged = rail.read(cx).drag.clone();
         if let Some(drag) = &dragged {
@@ -1467,22 +1708,15 @@ impl Desktop {
         // A storage space (or volume) and the member disks it unfolds move
         // as one block.
         let blocks = if nested {
-            devices
+            pool_owner_map
                 .iter()
-                .filter(|device| {
-                    !device.pool
-                        && !device.pool_id.is_empty()
-                        && devices
-                            .iter()
-                            .any(|member| member.pool && member.pool_id == device.pool_id)
-                })
-                .map(|parent| {
+                .map(|(pool_id, owner_id)| {
                     let members = devices
                         .iter()
-                        .filter(|device| device.pool && device.pool_id == parent.pool_id)
+                        .filter(|device| device.pool && &device.pool_id == pool_id)
                         .map(|device| device.id.clone())
                         .collect::<Vec<_>>();
-                    (parent.id.clone(), members)
+                    (owner_id.clone(), members)
                 })
                 .collect::<HashMap<_, _>>()
         } else {
@@ -1501,7 +1735,7 @@ impl Desktop {
             )
         });
         let indent = |device: &Device| {
-            if nested && device.pool {
+            if nested && is_nested_member(device, &pool_owner_map) {
                 px(MEMBER_INDENT)
             } else {
                 px(0.)
@@ -1673,10 +1907,9 @@ impl Desktop {
             });
             let has_pool = folded
                 && !device.pool
-                && !device.pool_id.is_empty()
-                && devices
-                    .iter()
-                    .any(|member| member.pool && member.pool_id == device.pool_id);
+                && pool_owner_map
+                    .get(&device.pool_id)
+                    .is_some_and(|owner| *owner == device.id);
             let pool_open = has_pool && expanded_pools.contains(&device.pool_id);
             let current = selected_index == index;
             let text = div()
@@ -1720,7 +1953,7 @@ impl Desktop {
                         .truncate()
                         // Collapse runs of whitespace in the device subtitle.
                         .child(
-                            self.device_sub(device)
+                            self.device_sub(device, has_pool)
                                 .split_whitespace()
                                 .collect::<Vec<_>>()
                                 .join(" "),
@@ -1814,25 +2047,28 @@ impl Desktop {
                 // list. While members are nested, they stay under their
                 // storage space (or volume), which moves as a whole by its
                 // own row.
-                .when(!device.pool || !nested, |row| {
-                    row.on_drag(DevicePayload, {
-                        let rail = rail.clone();
-                        let id = device.id.clone();
-                        let top = f32::from(drawn_top(index));
-                        let desktop = cx.entity().downgrade();
-                        let device_list = device_list.clone();
-                        move |_, _, window, cx| {
-                            let pointer = f32::from(window.mouse_position().y);
-                            let scroll = f32::from(device_list.offset().y);
-                            let cancels = cx.cancelled_drags();
-                            rail.update(cx, |rail, _| {
-                                rail.take(&id, top, pointer, scroll, cancels)
-                            });
-                            let _ = desktop.update(cx, |_, cx| cx.notify());
-                            cx.new(|_| DeviceGhost)
-                        }
-                    })
-                })
+                .when(
+                    !nested || !is_nested_member(device, &pool_owner_map),
+                    |row| {
+                        row.on_drag(DevicePayload, {
+                            let rail = rail.clone();
+                            let id = device.id.clone();
+                            let top = f32::from(drawn_top(index));
+                            let desktop = cx.entity().downgrade();
+                            let device_list = device_list.clone();
+                            move |_, _, window, cx| {
+                                let pointer = f32::from(window.mouse_position().y);
+                                let scroll = f32::from(device_list.offset().y);
+                                let cancels = cx.cancelled_drags();
+                                rail.update(cx, |rail, _| {
+                                    rail.take(&id, top, pointer, scroll, cancels)
+                                });
+                                let _ = desktop.update(cx, |_, cx| cx.notify());
+                                cx.new(|_| DeviceGhost)
+                            }
+                        })
+                    },
+                )
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                 .on_mouse_down(
                     MouseButton::Right,
@@ -2069,5 +2305,193 @@ impl Desktop {
             })
             .child(device_card)
             .into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        Device, Hsla, grouped, is_nested_member, matching_disk_row, pool_owners, rail,
+        visible_with_pools,
+    };
+    use std::collections::HashSet;
+
+    fn row(id: &str, kind: &'static str, index: usize, pool: bool, pool_id: &str) -> Device {
+        Device {
+            id: id.to_owned(),
+            title: id.to_owned(),
+            model: String::new(),
+            color: Hsla::default(),
+            kind,
+            index,
+            stable: id.to_owned(),
+            disk: (kind == "disk").then_some((index as u64, None)),
+            pool,
+            pool_id: pool_id.to_owned(),
+            disk_id: (kind == "disk").then(|| id.to_owned()),
+        }
+    }
+
+    fn ids(devices: &[Device]) -> Vec<&str> {
+        devices.iter().map(|device| device.id.as_str()).collect()
+    }
+
+    #[test]
+    fn pool_ownership_groups_under_one_parent_and_leaves_orphans_alone() {
+        let devices = vec![
+            row("cpu", "cpu", 0, false, ""),
+            row("volume:D:", "disk", 3, false, "pool-a"),
+            row("disk:5", "disk", 0, true, "pool-a"),
+            row("volume:E:", "disk", 3, false, "pool-a"),
+            row("disk:6", "disk", 1, true, "pool-a"),
+            row("disk:9", "disk", 2, true, "pool-b"),
+        ];
+        let owners = pool_owners(&devices);
+        assert_eq!(owners.len(), 1);
+        assert_eq!(owners.get("pool-a").map(String::as_str), Some("volume:D:"));
+        assert!(!owners.contains_key("pool-b"));
+
+        let grouped_list = grouped(devices.clone());
+        assert_eq!(
+            ids(&grouped_list),
+            vec![
+                "cpu",
+                "volume:D:",
+                "disk:5",
+                "disk:6",
+                "volume:E:",
+                "disk:9"
+            ]
+        );
+        assert!(is_nested_member(&grouped_list[2], &owners));
+        assert!(is_nested_member(&grouped_list[3], &owners));
+        assert!(
+            !is_nested_member(&grouped_list[5], &owners),
+            "an orphan member without a parent row is not a nested member"
+        );
+    }
+
+    #[test]
+    fn visibility_never_hides_everything_or_revives_hidden_rows() {
+        let devices = vec![
+            row("cpu", "cpu", 0, false, ""),
+            row("memory", "memory", 0, false, ""),
+            row("volume:D:", "disk", 3, false, "pool-a"),
+            row("disk:5", "disk", 0, true, "pool-a"),
+            row("disk:6", "disk", 1, true, "pool-a"),
+            row("disk:9", "disk", 2, true, "pool-b"),
+        ];
+        for folded in [false, true] {
+            for unfold_pool_a in [false, true] {
+                let mut unfolded = HashSet::new();
+                if unfold_pool_a {
+                    unfolded.insert("pool-a".to_owned());
+                }
+                for mask in 0u32..(1 << devices.len()) {
+                    let mut hidden = HashSet::new();
+                    for (index, device) in devices.iter().enumerate() {
+                        if mask & (1 << index) != 0 {
+                            hidden.insert(device.stable.clone());
+                        }
+                    }
+                    let keys = devices
+                        .iter()
+                        .map(|device| device.stable.as_str())
+                        .collect::<Vec<_>>();
+                    let shown = rail::shown(&keys, &hidden);
+                    let visible = visible_with_pools(&devices, &shown, folded, &unfolded);
+                    assert!(
+                        visible.contains(&true),
+                        "folded={folded} mask={mask} left no row drawable"
+                    );
+                    for (index, is_visible) in visible.iter().enumerate() {
+                        if *is_visible {
+                            assert!(shown[index], "a hidden row was revived");
+                        }
+                    }
+                    // An orphan pool member is independent of fold state.
+                    assert_eq!(visible[5], shown[5]);
+                }
+            }
+        }
+
+        // Hiding the parent of a closed pool exposes its still-unhidden members.
+        let mut hidden = HashSet::from(["cpu".to_owned(), "memory".to_owned()]);
+        let keys = devices
+            .iter()
+            .map(|device| device.stable.as_str())
+            .collect::<Vec<_>>();
+        hidden.insert("volume:D:".to_owned());
+        let shown = rail::shown(&keys, &hidden);
+        let visible = visible_with_pools(&devices, &shown, true, &HashSet::new());
+        assert!(!visible[2] && visible[3] && visible[4]);
+
+        // Two non-member rows of one pool: only the owner row unfolds them, so
+        // hiding the owner exposes members even while another row of the pool
+        // stays shown, and hiding only the non-owner row keeps them folded.
+        let mut second = row("volume:E:", "disk", 3, false, "pool-a");
+        second.disk_id = Some("disk:3".to_owned());
+        let two_parents = vec![
+            devices[0].clone(),
+            devices[1].clone(),
+            devices[2].clone(),
+            second,
+            devices[3].clone(),
+            devices[4].clone(),
+        ];
+        let keys = two_parents
+            .iter()
+            .map(|device| device.stable.as_str())
+            .collect::<Vec<_>>();
+        let hidden = HashSet::from(["volume:D:".to_owned()]);
+        let shown = rail::shown(&keys, &hidden);
+        let visible = visible_with_pools(&two_parents, &shown, true, &HashSet::new());
+        assert!(!visible[2] && visible[3] && visible[4] && visible[5]);
+
+        let hidden = HashSet::from(["volume:E:".to_owned()]);
+        let shown = rail::shown(&keys, &hidden);
+        let visible = visible_with_pools(&two_parents, &shown, true, &HashSet::new());
+        assert!(visible[2] && !visible[3] && !visible[4] && !visible[5]);
+    }
+
+    #[test]
+    fn matching_disk_row_prefers_a_visible_volume_row() {
+        let mut d = row("volume:D:", "disk", 0, false, "");
+        d.disk_id = Some("disk:1".to_owned());
+        let mut e = row("volume:E:", "disk", 1, false, "");
+        e.disk_id = Some("disk:1".to_owned());
+        let letters = vec!["D:".to_owned(), "E:".to_owned()];
+        let devices = vec![d, e];
+        assert_eq!(
+            matching_disk_row(&devices, &HashSet::new(), "disk:1", &letters).as_deref(),
+            Some("volume:D:")
+        );
+        let hidden = HashSet::from(["volume:D:".to_owned()]);
+        assert_eq!(
+            matching_disk_row(&devices, &hidden, "disk:1", &letters).as_deref(),
+            Some("volume:E:")
+        );
+
+        // A spanned volume row belongs to its lowest-numbered disk (disk 1),
+        // yet still stands for the other backing disk (disk 7). And when disk 7
+        // also has a row of its own (F:), that row wins over the shared one.
+        let mut g = row("volume:G:", "disk", 0, false, "");
+        g.disk_id = Some("disk:1".to_owned());
+        let mut f = row("volume:F:", "disk", 0, false, "");
+        f.disk_id = Some("disk:7".to_owned());
+        let shared_only = vec![g.clone()];
+        assert_eq!(
+            matching_disk_row(&shared_only, &HashSet::new(), "disk:7", &["G:".to_owned()])
+                .as_deref(),
+            Some("volume:G:")
+        );
+        let mut b = row("volume:B:", "disk", 0, false, "");
+        b.disk_id = Some("disk:1".to_owned());
+        let both = vec![b, f];
+        let shared_letters = vec!["B:".to_owned(), "F:".to_owned()];
+        assert_eq!(
+            matching_disk_row(&both, &HashSet::new(), "disk:7", &shared_letters).as_deref(),
+            Some("volume:F:")
+        );
     }
 }

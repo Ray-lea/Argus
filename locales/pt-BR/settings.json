@@ -473,13 +473,13 @@
     },
     "diskDisplay": {
       "title": "Exibição dos discos",
-      "desc": "Como os discos aparecem na lista de dispositivos da página de desempenho. Por disco físico, cada disco físico ocupa uma linha; por letra da unidade, cada letra da unidade (volume) ocupa uma linha com o rótulo e o modelo do disco em que reside.",
+      "desc": "Como os discos aparecem na lista de dispositivos da página de desempenho. Por disco físico, cada disco físico ocupa uma linha; por letra da unidade, cada letra da unidade (volume) ocupa uma linha com o rótulo e o modelo do disco em que reside (com pools recolhidos, os membros ficam sob a linha da letra correspondente).",
       "physical": "Por disco físico",
       "letter": "Por letra da unidade"
     },
     "poolDisplay": {
       "title": "Exibição dos pools de armazenamento",
-      "desc": "Como as unidades membros dos pools de armazenamento aparecem na lista de dispositivos da página de desempenho. Recolhido, cada membro fica sob o espaço de armazenamento ao qual pertence (ou sob a letra da unidade correspondente) e é expandido ao clicar; expandido, os membros são listados diretamente, cada um em sua própria linha.",
+      "desc": "Como as unidades membros dos pools de armazenamento aparecem na lista de dispositivos da página de desempenho, nos dois modos de disco. Recolhido, os membros ficam sob o espaço de armazenamento ao qual pertencem (ou sob a respectiva letra da unidade); clicar nessa linha pai os expande ou recolhe. Expandido, todos os discos são listados de forma plana e sem recuo, cada um em sua linha: os membros podem ser arrastados individualmente e clicar apenas os seleciona.",
       "folded": "Recolhido",
       "expanded": "Expandido"
     }

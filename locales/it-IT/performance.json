@@ -30,7 +30,11 @@
     "resetOrder": "Ripristina ordine predefinito",
     "restore": "Ripristina vista predefinita",
     "pool": {
-      "count": "{count} dischi"
+      "count": {
+        "one": "{count} disco",
+        "many": "{count} dischi",
+        "other": "{count} dischi"
+      }
     }
   },
   "cpu": {

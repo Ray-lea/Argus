@@ -30,7 +30,11 @@
     "resetOrder": "Restaurar orden predeterminado",
     "restore": "Restaurar vista predeterminada",
     "pool": {
-      "count": "{count} unidades"
+      "count": {
+        "one": "{count} unidad",
+        "many": "{count} unidades",
+        "other": "{count} unidades"
+      }
     }
   },
   "cpu": {

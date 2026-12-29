@@ -363,23 +363,15 @@ impl DiskWorkerOps for NativeDiskOps {
         );
         if self.capacity.due()
             && let Some(handle) = &disk.handle
-            && let Ok((capacity, pool)) = handle.read(|raw, _| {
-                let awake = super::ops::power_state(raw);
-                let capacity = self.capacity.query(awake, || super::ops::geometry(raw));
-                // A disk that was asleep at discovery was not asked for its
-                // layout then: catch its pool membership now.
-                let pool = awake
-                    .unwrap_or(true)
-                    .then(|| super::ops::storage_pool_member(raw));
-                Ok((capacity, pool))
+            && let Ok(result) = handle.read(|raw, _| {
+                Ok(self
+                    .capacity
+                    .query(super::ops::power_state(raw), || super::ops::geometry(raw)))
             })
         {
-            output.capacity = capacity;
-            if let Some(Ok(size)) = capacity {
+            output.capacity = result;
+            if let Some(Ok(size)) = result {
                 std::sync::Arc::make_mut(&mut disk.info).size = size;
-            }
-            if let Some(pool) = pool {
-                std::sync::Arc::make_mut(&mut disk.info).storage_pool = pool;
             }
         }
         output
@@ -788,6 +780,31 @@ impl DiskSlot {
         if current.volumes.as_slice() != volumes {
             let mut updated = current.clone();
             updated.volumes = volumes.to_vec();
+            let updated = std::sync::Arc::new(updated);
+            self.info = Some(updated.clone());
+            if let Some(stats) = self.last_stats.as_mut() {
+                stats.info = updated;
+            }
+        }
+    }
+
+    /// Updates pool membership on both `info` and any cached `last_stats`
+    /// snapshot when the pool map changes, so snapshots never publish a
+    /// stale pool id for a slot. A virtual disk (`spaces`) keeps the pool id
+    /// from its own device descriptor.
+    pub(super) fn sync_pool(&mut self, pool: Option<&str>) {
+        let Some(current) = self.info.as_deref() else {
+            return;
+        };
+        if current.bus == "spaces" {
+            return;
+        }
+        let is_member = pool.is_some();
+        let pool_id = pool.unwrap_or("");
+        if current.storage_pool != is_member || current.pool_id != pool_id {
+            let mut updated = current.clone();
+            updated.storage_pool = is_member;
+            updated.pool_id = pool_id.to_owned();
             let updated = std::sync::Arc::new(updated);
             self.info = Some(updated.clone());
             if let Some(stats) = self.last_stats.as_mut() {

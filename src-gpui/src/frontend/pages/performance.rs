@@ -880,12 +880,11 @@ mod tests {
                 },
                 ..Default::default()
             };
-            let listed = available_devices(
+            available_devices(
                 Some(&snapshot),
                 Palette::default(),
                 super::rail::DiskDisplay::Physical,
-            );
-            listed
+            )
         };
         let listed = list(vec![adapter("a"), adapter("b")]);
         let npus: Vec<_> = listed.iter().filter(|d| d.kind == "npu").collect();

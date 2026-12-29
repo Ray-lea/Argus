@@ -125,7 +125,7 @@ test("a frontend file runs its step files; one no rule names runs localization",
   assert.deepEqual(stepFilesFor("resources/desktop.json"), ["onboarding-steps"]);
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/dialogs/frame.rs"), ["localization"]);
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/charts/sprites.rs"), ["performance-menus", "cpu-cores", "gpu-low-power", "desk-live"]);
-  assert.deepEqual(stepFilesFor("src-gpui/src/frontend/pages/performance/cpu.rs"), ["performance-menus", "cpu-cores", "device-order", "device-drag-scroll", "gpu-low-power"]);
+  assert.deepEqual(stepFilesFor("src-gpui/src/frontend/pages/performance/cpu.rs"), ["performance-menus", "performance-storage-pools", "cpu-cores", "device-order", "device-drag-scroll", "gpu-low-power"]);
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/state.rs"), ["localization", "status-rate", "nav-icons", "window-picker"]);
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/layout/status.rs"), ["status-rate"]);
   assert.deepEqual(stepFilesFor("crates/argus-view-logic/src/status.rs"), ["status-rate"]);
@@ -159,7 +159,7 @@ test("a frontend file runs its step files; one no rule names runs localization",
   assert.deepEqual(stepFilesFor("src-gpui/src/disk_reads.rs"), ["disk-details-held"]);
   assert.deepEqual(stepFilesFor("crates/argus-app/src/read_marker.rs"), ["disk-details-held"]);
   // The byte unit setting is a card of the data section.
-  assert.deepEqual(stepFilesFor("src-gpui/src/frontend/pages/settings/data.rs"), ["section-rail", "setting-folds", "service-damaged", "hardware-acceleration", "history-settings", "byte-units"]);
+  assert.deepEqual(stepFilesFor("src-gpui/src/frontend/pages/settings/data.rs"), ["section-rail", "setting-folds", "service-damaged", "hardware-acceleration", "history-settings", "byte-units", "performance-storage-pools"]);
   assert.deepEqual(stepFilesFor("tools/window-probe/steps/header-menu.json"), ["header-menu"]);
   assert.deepEqual(stepFilesFor("tools/window-probe/steps/known-failures.json"), []);
   assert.deepEqual(stepFilesFor("crates/argus-core/src/util.rs"), []);

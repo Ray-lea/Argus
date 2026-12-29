@@ -30,7 +30,11 @@
     "resetOrder": "Rétablir l’ordre par défaut",
     "restore": "Rétablir l’affichage par défaut",
     "pool": {
-      "count": "{count} lecteurs"
+      "count": {
+        "one": "{count} lecteur",
+        "many": "{count} lecteurs",
+        "other": "{count} lecteurs"
+      }
     }
   },
   "cpu": {

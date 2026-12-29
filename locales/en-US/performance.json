@@ -28,7 +28,10 @@
     "resetOrder": "Restore default order",
     "restore": "Restore default view",
     "pool": {
-      "count": "{count} drives"
+      "count": {
+        "one": "{count} drive",
+        "other": "{count} drives"
+      }
     }
   },
   "cpu": {

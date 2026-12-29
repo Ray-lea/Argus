@@ -353,7 +353,7 @@
 | `pageBar` | 页面栏的紧凑等级、顶部选项卡是否只显示图标、窗口拾取是否进行中、准星按钮是否在**更多操作**左侧、视图按钮的左边缘 `viewsLeft`，以及侧栏的 `sideMarker` |
 | `caption` | **置顶显示**是否开启、置顶按钮是否属于客户区，以及标题栏按钮下方能否拖动窗口 |
 | `device` | 性能页选中的设备标识 |
-| `performance` | 性能页列出与隐藏的设备、显示名称的设备（`named`）及顺序、CPU 图表的视图与核心网格、内核时间、传感器表格滚动位置与磁盘详情 |
+| `performance` | 性能页列出与隐藏的设备、显示名称的设备（`named`）及顺序、磁盘与存储池显示方式、CPU 图表与磁盘详情 |
 | `cpuPlot` | CPU 概览曲线区的边界数组，依次为左、上、宽、高；未绘制时为 `null` |
 | `performanceScrollY` | 性能页详情卡片的纵向滚动范围，为 0 时内容无需滚动 |
 | `performanceCardHeight` | 性能页详情卡片的内容高度，首次布局前为 `null` |
@@ -396,6 +396,11 @@
 分数缩放下元素边界按设备像素取整，逻辑像素的读数可与目标相差不到一个物理像素，例如 125% 下 138 读作 137.6。因此 `vitals.settled` 表示概况带高度与目标相差不到一个物理像素。`pageBar.sideMarker.fullWidth` 同样按一个物理像素判断：侧栏选中项和可视区域的右边缘相差不到一个物理像素时为 `true`。
 
 CPU 详情页的 `performance.sensorScroll` 以逻辑像素记录每核读数（`core`）、封装限制状态（`limits`）、每核空闲状态（`idle`）的横向偏移和页面的纵向偏移（`top`）。
+
+- `performance.devices` 按列表顺序给出实际绘制的可见行标识（折叠成员与隐藏设备不在其中）；`performance.selected` 为列表标出的行标识。
+- 顶层 `device` 是 `perfDevice` 保存的原值。外部请求的设备在当前显示方式下无匹配行时可能改选盘符行或切回按物理磁盘，两者可不同。
+- `hidden` 为排序后的已隐藏设备稳定键数组（对应 `perfHiddenDevices`）。`diskDisplay` 取 `physical` 或 `letter`，`poolDisplay` 取 `folded` 或 `expanded`。
+- `expandedPools` 为当前展开的存储池标识数组，因集合遍历顺序不固定，不宜直接作数组全等断言。
 
 模拟快照下的复制操作（菜单、快捷键与详细信息面板的复制按钮）不写入系统剪贴板，文字记在 `lastCopy`。`tableCsv` 供核对文件名、表头、筛选与行顺序。
 

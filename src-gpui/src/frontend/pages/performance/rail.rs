@@ -29,10 +29,10 @@ pub(in crate::frontend) const DISK_DISPLAY: &str = "diskDisplay";
 /// The storage pools whose member disks are unfolded, by pool id (empty
 /// until the user opens one: the members are folded by default).
 pub(in crate::frontend) const EXPANDED_POOLS: &str = "perfExpandedPools";
-/// How storage pool member disks are listed in the physical disk display
-/// (`PoolDisplay`): folded under the storage space that owns them, or
-/// every disk on its own row as before. Chosen in Settings, as a preference
-/// of the same name.
+/// How storage pool member disks are listed in either disk display
+/// (`PoolDisplay`): folded under the storage space (or drive letter) that
+/// owns them, or every disk on its own flat row. Chosen in Settings, as a
+/// preference of the same name.
 pub(in crate::frontend) const POOL_DISPLAY: &str = "poolDisplay";
 /// Puts every device back in the collector's order.
 pub(in crate::frontend) const RESET_ORDER: &str = "perfDeviceOrderReset";
@@ -104,12 +104,11 @@ impl DiskDisplay {
     }
 }
 
-/// How the member disks of storage pools are listed in the physical disk
-/// display.
+/// How the member disks of storage pools are listed in either disk display.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(in crate::frontend) enum PoolDisplay {
-    /// Members are folded under the storage space that owns them and
-    /// unfold when it is clicked (the default).
+    /// Members are folded under the storage space (or drive letter) that
+    /// owns them and unfold when it is clicked (the default).
     #[default]
     Folded,
     /// Every disk is listed on its own row, as before storage pools were

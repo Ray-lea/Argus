@@ -718,6 +718,13 @@ impl Desktop {
                 cx.notify();
                 return;
             }
+            performance::rail::POOL_DISPLAY => {
+                self.set_pool_display(performance::rail::PoolDisplay::parse(
+                    value.as_str().unwrap_or_default(),
+                ));
+                cx.notify();
+                return;
+            }
             "historyPage" => {
                 let page = history::Source::named(value.as_str().unwrap_or_default());
                 self.set_history_page_and_load(page, window, cx);

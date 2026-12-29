@@ -15,8 +15,6 @@ mod volume_probe;
 #[cfg(windows)]
 mod volumes;
 #[cfg(windows)]
-pub use pools::{POOL_HELPER_ARG, print_storage_pools};
-#[cfg(windows)]
 mod worker;
 
 use std::sync::Arc;
@@ -35,10 +33,10 @@ use windows::Win32::System::IO::DeviceIoControl;
 #[cfg(windows)]
 use windows::Win32::System::Ioctl::{
     DEVICE_SEEK_PENALTY_DESCRIPTOR, DISK_EXTENT, DISK_GEOMETRY_EX, DISK_PERFORMANCE,
-    IOCTL_DISK_GET_DRIVE_GEOMETRY_EX, IOCTL_DISK_GET_DRIVE_LAYOUT_EX, IOCTL_DISK_PERFORMANCE,
-    IOCTL_STORAGE_QUERY_PROPERTY, PropertyStandardQuery, STORAGE_DEVICE_DESCRIPTOR,
-    STORAGE_PROPERTY_QUERY, STORAGE_TEMPERATURE_DATA_DESCRIPTOR, StorageDeviceProperty,
-    StorageDeviceSeekPenaltyProperty, StorageDeviceTemperatureProperty, VOLUME_DISK_EXTENTS,
+    IOCTL_DISK_GET_DRIVE_GEOMETRY_EX, IOCTL_DISK_PERFORMANCE, IOCTL_STORAGE_QUERY_PROPERTY,
+    PropertyStandardQuery, STORAGE_DEVICE_DESCRIPTOR, STORAGE_PROPERTY_QUERY,
+    STORAGE_TEMPERATURE_DATA_DESCRIPTOR, StorageDeviceProperty, StorageDeviceSeekPenaltyProperty,
+    StorageDeviceTemperatureProperty, VOLUME_DISK_EXTENTS,
 };
 #[cfg(windows)]
 use windows::Win32::System::Power::GetDevicePowerState;
@@ -273,8 +271,8 @@ pub struct DiskInfo {
     pub removable: bool,
     /// Drive letters on this disk, e.g. `["C:", "D:"]`.
     pub volumes: Vec<String>,
-    /// Whether the disk is a member of a Storage Spaces pool: its layout
-    /// holds a Storage Spaces protective partition instead of volumes.
+    /// Whether the physical disk is a member of a non-primordial Storage
+    /// Spaces pool.
     pub storage_pool: bool,
     /// The Storage Spaces pool this disk belongs to. Set on both member
     /// disks and the virtual disks created from the pool; empty otherwise.
@@ -683,6 +681,9 @@ pub(crate) struct DiskTracker {
     volumes: volume_probe::VolumeMapper,
     watcher: Option<discovery::InterfaceWatcher>,
     topology: Box<dyn TopologySource>,
+    /// Pool map refresher; `force` refreshes on a topology change.
+    pool_source: fn(bool) -> Arc<HashMap<u32, String>>,
+    pool_map: Arc<HashMap<u32, String>>,
     created_at: Instant,
     reconciled_at: Instant,
     recheck_topology: bool,
@@ -721,6 +722,8 @@ impl DiskTracker {
             volumes,
             watcher,
             topology,
+            pool_source: pools::pool_map,
+            pool_map: Arc::new(HashMap::new()),
             created_at: now,
             reconciled_at: now,
             recheck_topology: false,
@@ -842,6 +845,7 @@ impl DiskTracker {
             self.reconcile_legacy(pnp_changed);
         }
         self.reconciled_at = now;
+        self.pool_map = (self.pool_source)(pnp_changed);
     }
 
     /// Spawns legacy `PhysicalDriveN` workers only when `\GLOBAL??` exposes
@@ -912,10 +916,12 @@ impl DiskTracker {
 
     fn sync_volumes_and_log(&mut self) {
         let vol_map = self.volumes.volumes().clone();
+        let pool_map = self.pool_map.clone();
         for slot in &mut self.slots {
             if let Some(index) = slot.index {
                 let vols = vol_map.get(&index).map_or(&[][..], Vec::as_slice);
                 slot.sync_volumes(vols);
+                slot.sync_pool(pool_map.get(&index).map(String::as_str));
             }
             if !slot.logged
                 && let Some(info) = slot.info.as_deref()
@@ -1538,9 +1544,12 @@ mod ops {
                 // A Storage Spaces virtual disk reports its pool GUID as the
                 // first identifier in the raw device properties.
                 let at = std::mem::offset_of!(STORAGE_DEVICE_DESCRIPTOR, RawDeviceProperties);
-                if returned >= at + 16 {
+                if desc.RawPropertiesLength as usize >= 16 && returned >= at + 16 {
                     info.pool_id = pools::guid_string(&raw[at..at + 16]);
                 }
+            } else if let Some(id) = pools::pool_map(false).get(&index) {
+                info.storage_pool = true;
+                info.pool_id = id.clone();
             }
         }
 
@@ -1554,14 +1563,6 @@ mod ops {
             info.ssd = Some(true);
         }
 
-        // The layout query reads cached partition data and answers even while
-        // the drive is asleep; the geometry query below can spin it up.
-        info.storage_pool = storage_pool_member(handle);
-        if info.storage_pool
-            && let Some(id) = pools::pool_id(index)
-        {
-            info.pool_id = id.to_owned();
-        }
         let error = match capacity.query(power_state(handle), || geometry(handle)) {
             Some(Ok(size)) => {
                 info.size = size;
@@ -1576,55 +1577,6 @@ mod ops {
             None => None,
         };
         (info, error)
-    }
-
-    /// `PARTITION_SPACES_GUID` in its on-disk (GUID struct) byte order: the
-    /// GPT protective partition of a Storage Spaces pool member.
-    const PARTITION_SPACES_GUID: [u8; 16] = [
-        0x8F, 0xAF, 0x5C, 0xE7, 0x80, 0xF6, 0xEE, 0x4C, 0xAF, 0xA3, 0xB0, 0x01, 0xE5, 0x6E, 0xFC,
-        0x2D,
-    ];
-    /// `PARTITION_SPACES` and `PARTITION_SPACES_DATA`: the MBR partition types
-    /// of a Storage Spaces pool member.
-    const PARTITION_SPACES_MBR: [u8; 2] = [0xE7, 0xD7];
-    /// `DRIVE_LAYOUT_INFORMATION_EX`'s fixed header and the size of one
-    /// `PARTITION_INFORMATION_EX` entry.
-    const LAYOUT_HEADER: usize = 48;
-    const PARTITION_ENTRY: usize = 144;
-
-    /// Whether a `DRIVE_LAYOUT_INFORMATION_EX` buffer holds a Storage Spaces
-    /// protective partition: a pool member disk has no volumes of its own.
-    fn storage_pool_layout(raw: &[u8]) -> bool {
-        if raw.len() < LAYOUT_HEADER + 4 {
-            return false;
-        }
-        let count = u32::from_le_bytes(raw[4..8].try_into().unwrap()) as usize;
-        let available = (raw.len() - LAYOUT_HEADER) / PARTITION_ENTRY;
-        (0..count.min(available)).any(|i| {
-            let entry = &raw[LAYOUT_HEADER + i * PARTITION_ENTRY..][..PARTITION_ENTRY];
-            let style = u32::from_le_bytes(entry[0..4].try_into().unwrap());
-            match style {
-                // PARTITION_STYLE_MBR: PartitionType is the first byte of the union.
-                0 => PARTITION_SPACES_MBR.contains(&entry[32]),
-                // PARTITION_STYLE_GPT: PartitionType is the union's GUID.
-                1 => entry[32..48] == PARTITION_SPACES_GUID,
-                _ => false,
-            }
-        })
-    }
-
-    /// Whether the disk carries a Storage Spaces protective partition. A
-    /// failed query reads as not a member.
-    pub(super) fn storage_pool_member(handle: HANDLE) -> bool {
-        // Fits the GPT maximum of 128 partitions.
-        let mut layout = AlignedBuf::with_capacity(LAYOUT_HEADER + 128 * PARTITION_ENTRY);
-        match ioctl(handle, IOCTL_DISK_GET_DRIVE_LAYOUT_EX, None, &mut layout) {
-            Ok(returned) if (returned as usize) <= layout.len() => {
-                let raw = unsafe { std::slice::from_raw_parts(layout.as_ptr(), returned as usize) };
-                storage_pool_layout(raw)
-            }
-            _ => false,
-        }
     }
 
     pub(super) fn geometry(handle: HANDLE) -> Result<u64, u32> {
@@ -1675,64 +1627,6 @@ mod ops {
         disks.sort_unstable();
         disks.dedup();
         Ok(disks)
-    }
-
-    #[cfg(test)]
-    mod storage_pool_tests {
-        use super::*;
-
-        /// A `DRIVE_LAYOUT_INFORMATION_EX` buffer holding `entries`, each a
-        /// (style, first union bytes).
-        fn layout(entries: &[(u32, [u8; 16])]) -> Vec<u8> {
-            let mut raw = vec![0u8; LAYOUT_HEADER + entries.len() * PARTITION_ENTRY];
-            raw[0..4].copy_from_slice(&1u32.to_le_bytes());
-            raw[4..8].copy_from_slice(&(entries.len() as u32).to_le_bytes());
-            for (i, (style, kind)) in entries.iter().enumerate() {
-                let entry = &mut raw[LAYOUT_HEADER + i * PARTITION_ENTRY..][..PARTITION_ENTRY];
-                entry[0..4].copy_from_slice(&style.to_le_bytes());
-                entry[32..48].copy_from_slice(kind);
-            }
-            raw
-        }
-
-        fn gpt(kind: [u8; 16]) -> (u32, [u8; 16]) {
-            (1, kind)
-        }
-
-        fn mbr(kind: u8) -> (u32, [u8; 16]) {
-            let mut union = [0u8; 16];
-            union[0] = kind;
-            (0, union)
-        }
-
-        #[test]
-        fn protective_partitions_mark_pool_members() {
-            assert!(storage_pool_layout(&layout(&[gpt(PARTITION_SPACES_GUID)])));
-            assert!(storage_pool_layout(&layout(&[mbr(0xE7)])));
-            assert!(storage_pool_layout(&layout(&[mbr(0xD7)])));
-            // MSR and basic data partitions are not a pool.
-            let basic = [
-                0xEB, 0xD0, 0xA0, 0xA2, 0xB9, 0xE5, 0x44, 0x33, 0x87, 0xC0, 0x68, 0xB6, 0xB7, 0x26,
-                0x99, 0xC7,
-            ];
-            let mut msr = [0u8; 16];
-            msr[..4].copy_from_slice(&[0x16, 0xE3, 0xC9, 0xE3]);
-            assert!(!storage_pool_layout(&layout(&[gpt(msr), gpt(basic)])));
-            assert!(!storage_pool_layout(&layout(&[mbr(0x07)])));
-            // A protective partition after another one still counts.
-            assert!(storage_pool_layout(&layout(&[
-                mbr(0x00),
-                gpt(PARTITION_SPACES_GUID)
-            ])));
-            // Truncated or empty buffers read as no pool.
-            assert!(!storage_pool_layout(&[]));
-            assert!(!storage_pool_layout(
-                &layout(&[gpt(PARTITION_SPACES_GUID)])[..LAYOUT_HEADER + 100]
-            ));
-            let mut claiming = layout(&[gpt(PARTITION_SPACES_GUID)]);
-            claiming[4..8].copy_from_slice(&5u32.to_le_bytes());
-            assert!(storage_pool_layout(&claiming));
-        }
     }
 }
 

@@ -469,13 +469,13 @@
     },
     "diskDisplay": {
       "title": "Disk display",
-      "desc": "How disks appear in the performance page's device list. By physical disk, each physical disk gets a row; by drive letter, each drive letter (volume) gets a row showing its label and the model of the disk it lives on.",
+      "desc": "How disks appear in the performance page's device list. By physical disk, each physical disk gets a row; by drive letter, each drive letter (volume) gets a row showing its label and the model of the disk it lives on (with pools folded, members sit under the matching drive letter row).",
       "physical": "By physical disk",
       "letter": "By drive letter"
     },
     "poolDisplay": {
       "title": "Storage pool display",
-      "desc": "How storage pool member drives appear in the performance page's device list. Folded keeps them under the storage space that owns them (or its drive letter row when listed by drive letter) and unfolds on click; expanded lists the members directly, each on its own row.",
+      "desc": "How storage pool member drives appear in the performance page's device list, in both disk display modes. Folded nests members under their storage space (or its drive letter row); clicking that parent row unfolds or folds them. Expanded lists every disk flat with no indent, so members can be dragged on their own and clicking them only selects them.",
       "folded": "Folded",
       "expanded": "Expanded"
     }

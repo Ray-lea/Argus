@@ -473,13 +473,13 @@
     },
     "diskDisplay": {
       "title": "Affichage des disques",
-      "desc": "Mode d’affichage des disques dans la liste des périphériques de la page Performances. Par disque physique, chaque disque physique occupe une ligne ; par lettre de lecteur, chaque lettre de lecteur (volume) occupe une ligne avec son nom et le modèle du disque qui l’héberge.",
+      "desc": "Mode d’affichage des disques dans la liste des périphériques de la page Performances. Par disque physique, chaque disque physique occupe une ligne ; par lettre de lecteur, chaque lettre de lecteur (volume) occupe une ligne avec son nom et le modèle du disque qui l’héberge (lorsque les pools sont repliés, les membres se placent sous la ligne de la lettre correspondante).",
       "physical": "Par disque physique",
       "letter": "Par lettre de lecteur"
     },
     "poolDisplay": {
       "title": "Affichage des pools de stockage",
-      "desc": "Mode d’affichage des lecteurs membres des pools de stockage dans la liste des périphériques de la page Performances. Replié, chaque membre reste sous l’espace de stockage auquel il appartient (ou sous la lettre de lecteur correspondante) et se déploie au clic ; déployé, les membres sont listés directement, chacun sur sa propre ligne.",
+      "desc": "Mode d’affichage des lecteurs membres des pools de stockage dans la liste des périphériques de la page Performances, applicable aux deux modes d’affichage des disques. Replié, les membres sont placés sous l’espace de stockage auquel ils appartiennent (ou sous sa lettre de lecteur) ; un clic sur cette ligne parente les déploie ou les replie. Déployé, tous les disques sont listés à plat sans indentation, chacun sur sa ligne : les membres peuvent être déplacés séparément et un clic se contente de les sélectionner.",
       "folded": "Replié",
       "expanded": "Déployé"
     }

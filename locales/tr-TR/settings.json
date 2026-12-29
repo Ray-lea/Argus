@@ -469,13 +469,13 @@
     },
     "diskDisplay": {
       "title": "Disk görünümü",
-      "desc": "Disklerin performans sayfasındaki aygıt listesinde nasıl görüneceği. Fiziksel diske göre her fiziksel disk bir satır alır; sürücü harfine göre her sürücü harfi (birim), birim etiketi ve bulunduğu diskin modeliyle birlikte bir satır alır.",
+      "desc": "Disklerin performans sayfasındaki aygıt listesinde nasıl görüneceği. Fiziksel diske göre her fiziksel disk bir satır alır; sürücü harfine göre her sürücü harfi (birim), birim etiketi ve bulunduğu diskin modeliyle birlikte bir satır alır (havuzlar daraltılmışsa üyeler ilgili sürücü harfi satırının altında yer alır).",
       "physical": "Fiziksel diske göre",
       "letter": "Sürücü harfine göre"
     },
     "poolDisplay": {
       "title": "Depolama havuzu görünümü",
-      "desc": "Depolama havuzu üye disklerinin performans sayfasındaki aygıt listesinde nasıl görüneceği. Daraltılmış görünümde üyeler ait oldukları depolama alanının (sürücü harfi görünümünde ilgili sürücü harfinin) altında kalır ve tıklandığında açılır; genişletilmiş görünümde üyeler doğrudan her biri kendi satırında listelenir.",
+      "desc": "Depolama havuzu üye disklerinin performans sayfasındaki aygıt listesinde nasıl görüneceği, her iki disk görünümünde de geçerlidir. Daraltılmış görünümde üyeler ait oldukları depolama alanının (veya onun sürücü harfinin) altında yer alır; bu üst satıra tıklamak üyeleri açar veya kapatır. Genişletilmiş görünümde tüm diskler iç içe girmeden ve girintisiz kendi satırlarında listelenir; üyeler tek başına sürüklenebilir ve tıklamak yalnızca seçer.",
       "folded": "Daraltılmış",
       "expanded": "Genişletilmiş"
     }
