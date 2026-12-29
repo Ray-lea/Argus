@@ -65,6 +65,7 @@
     "total": "Итого",
     "kernel": "Ядро",
     "kernelTime": "Время ядра",
+    "showOverviewCores": "Показывать логические процессоры",
     "showCoreMetrics": "Показывать данные по ядрам",
     "showKernelTime": "Показывать время ядра",
     "coreTip": "Логический процессор {index}, физическое ядро {core}",

@@ -61,6 +61,7 @@
     "total": "Toplam",
     "kernel": "Çekirdek",
     "kernelTime": "Çekirdek süresi",
+    "showOverviewCores": "Mantıksal işlemcileri göster",
     "showCoreMetrics": "Çekirdek başına ölçümleri göster",
     "showKernelTime": "Çekirdek süresini göster",
     "coreTip": "Mantıksal işlemci {index}, fiziksel çekirdek {core}",

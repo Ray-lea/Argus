@@ -126,7 +126,7 @@ test("a frontend file runs its step files; one no rule names runs localization",
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/dialogs/frame.rs"), ["localization", "toast-over-dialog"]);
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/dialogs/toasts.rs"), ["localization", "toast-over-dialog"]);
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/charts/sprites.rs"), ["performance-menus", "cpu-cores", "gpu-low-power", "desk-live"]);
-  assert.deepEqual(stepFilesFor("src-gpui/src/frontend/pages/performance/cpu.rs"), ["performance-menus", "cpu-cores", "device-order", "device-drag-scroll", "gpu-low-power"]);
+  assert.deepEqual(stepFilesFor("src-gpui/src/frontend/pages/performance/cpu.rs"), ["performance-menus", "cpu-cores", "cpu-overview", "device-order", "device-drag-scroll", "gpu-low-power"]);
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/state.rs"), ["localization", "status-rate", "nav-icons", "window-picker"]);
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/layout/status.rs"), ["status-rate"]);
   assert.deepEqual(stepFilesFor("crates/argus-view-logic/src/status.rs"), ["status-rate"]);
@@ -187,7 +187,7 @@ test("the interface's logic outside GPUI runs the step files of the module that 
     ["crates/argus-view-logic/src/units.rs", "src-gpui/src/frontend/units.rs"],
   ])
     assert.deepEqual(stepFilesFor(moved), stepFilesFor(old), moved);
-  assert.deepEqual(stepFilesFor("crates/argus-view-logic/src/model/core_grid.rs"), ["cpu-cores"]);
+  assert.deepEqual(stepFilesFor("crates/argus-view-logic/src/model/core_grid.rs"), ["cpu-cores", "cpu-overview"]);
   for (const file of ["cores.rs", "cores/reading.rs"])
     assert.deepEqual(stepFilesFor(`crates/argus-view-logic/src/${file}`), ["process-cores", "process-priority", "process-cores-column"]);
   assert.deepEqual(stepFilesFor("crates/argus-view-logic/src/held_order.rs"), ["history-order-held"]);

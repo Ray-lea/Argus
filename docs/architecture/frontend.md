@@ -124,6 +124,7 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 | `processes.featured`、`processes.featuredOnly` | 关注的进程列表，以及是否仅显示关注的进程 |
 | `confirmEndProcess` | 结束进程或进程树前是否确认，默认开启 |
 | `cpuKernelTime` | 性能页的 CPU 图表是否叠加内核时间，默认开启 |
+| `cpuOverviewCores` | 性能页 CPU 的整体视图是否在总图下方显示各逻辑处理器的小图，默认开启 |
 | `perfHiddenDevices` | 性能页设备列表中已隐藏设备的标识 |
 | `perfHiddenDeviceNames` | 性能页设备列表中不显示设备名称的设备标识，默认为空，即全部显示 |
 | `perfDeviceOrder`、`perfDiskOrder` | 性能页设备列表的拖动顺序，以及磁盘之间的排序方式 |

@@ -421,7 +421,7 @@ fn fuzz_view_layout() {
                 }
             }
             _ => {
-                use crate::model::{CoreGrid, core_grid_columns};
+                use crate::model::{CoreGrid, core_grid_columns, core_overview_grid};
                 let grid = CoreGrid {
                     count: s.below(2000),
                     width: s.f32(),
@@ -434,6 +434,7 @@ fn fuzz_view_layout() {
                     gap: s.near(24.),
                 };
                 black_box(core_grid_columns(&grid, s.below(80)));
+                black_box(core_overview_grid(&grid));
             }
         }
     });

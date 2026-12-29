@@ -1,6 +1,6 @@
 //! CPU performance view, core filter menu, overall/logical chart transitions, and core grid.
 use super::super::super::*;
-use super::{MAIN_MIN, cpu_motion, fmt_cache, ghz, kernel_fade, missing};
+use super::{MAIN_MIN, STAT_GAP_Y, cpu_motion, fmt_cache, ghz, kernel_fade, missing};
 use crate::frontend::plain::{PlainStyled as _, plain, plain_text};
 use argus_view_logic::sensor_gap::SensorGap;
 use charts::{ChartHeight, Line, Look, MetricFormat, Scale};
@@ -9,6 +9,12 @@ use charts::{ChartHeight, Line, Look, MetricFormat, Scale};
 pub(in crate::frontend) const KERNEL_TIME: &str = "cpuKernelTime";
 /// Allow captions above the logical processor graphs wherever they fit.
 const CORE_CAPTIONS: &str = "cpuCoreCaptions";
+/// Whether the overall view shows the logical processors' grid under its graph.
+const OVERVIEW_CORES: &str = "cpuOverviewCores";
+/// The logical processors' charts, by the view that shows them: while one view
+/// fades into the other, both are drawn.
+const LOGICAL_CHARTS: &str = "cpu";
+const OVERVIEW_CHARTS: &str = "cpu-overview";
 /// The kernel time of one logical processor: a fainter line in the
 /// processor's colour (the cards are too small for dashes), over an area
 /// that deepens the usage curve's own.
@@ -156,7 +162,13 @@ impl Desktop {
         }
     }
 
-    /// The CPU graphs' menu: the view, core type, captions and kernel time layer.
+    /// Whether the overall view shows the logical processors under its graph.
+    pub(super) fn overview_cores(&self) -> bool {
+        self.prefs.get(OVERVIEW_CORES, true)
+    }
+
+    /// The CPU graphs' menu: the view, core type, the overall view's
+    /// processors, captions and kernel time layer.
     pub(in crate::frontend) fn cpu_graph_menu(
         &mut self,
         window: &mut Window,
@@ -194,7 +206,17 @@ impl Desktop {
             );
         }
         items.push(MenuItem::separator());
-        if logical {
+        let cores = self.overview_cores();
+        if !logical {
+            items.push(
+                MenuItem::new(
+                    label("performance.cpu.showOverviewCores"),
+                    FrontendAction::Preference(OVERVIEW_CORES.into(), json!(!cores)),
+                )
+                .checked(cores),
+            );
+        }
+        if logical || cores {
             let shown = self.prefs.get(CORE_CAPTIONS, true);
             items.push(
                 MenuItem::new(
@@ -480,7 +502,8 @@ impl Desktop {
             .into_any_element()
     }
 
-    /// The CPU chart area: the overall graph or the logical processors' grid.
+    /// The CPU chart area: the overall graph (with the processors under it,
+    /// `cpu_overview`) or the logical processors' grid.
     /// Another graph cross-fades in from a slight zoom (`cpu_motion`): the
     /// outgoing one stays drawn over it where it was, fading out quickly. The
     /// area is laid out once in its new arrangement; the zoom and fades are
@@ -502,7 +525,12 @@ impl Desktop {
         });
         let done = self.render_page_later(cx);
         let kernel = fade.update(cx, |fade, _| {
-            fade.update(shown, logical && animate, &motions, done)
+            fade.update(
+                shown,
+                (logical || self.overview_cores()) && animate,
+                &motions,
+                done,
+            )
         });
         let switch = window.use_keyed_state("cpu-view-switch", cx, |_, _| {
             cpu_motion::ViewSwitch::default()
@@ -549,7 +577,8 @@ impl Desktop {
                 graphs
             } else {
                 cores.update(cx, |cores, _| cores.reset(&motions));
-                self.cpu_overall_chart(self.overall_kernel_layer(shown, window, cx), cx)
+                let level = self.overall_kernel_layer(shown, window, cx);
+                self.cpu_overview(hybrid, level, &kernel, true, window, cx)
             }
         };
         let graphs = div()
@@ -585,6 +614,7 @@ impl Desktop {
                         detail: ghost_caption.detail > 0.5,
                     };
                     self.core_layout(
+                        LOGICAL_CHARTS,
                         hybrid,
                         &kernel,
                         &cards,
@@ -596,12 +626,15 @@ impl Desktop {
                         cx,
                     )
                 } else {
-                    self.cpu_overall_chart(f32::from(shown), cx)
+                    self.cpu_overview(hybrid, f32::from(shown), &kernel, false, window, cx)
                 }
             };
             div()
                 .absolute()
                 .inset_0()
+                // A taller graph going keeps off the figures, which have
+                // already moved up to the incoming one.
+                .overflow_hidden()
                 .flex()
                 .flex_col()
                 .child(super::super::super::shift::live(
@@ -675,6 +708,108 @@ impl Desktop {
                 .legend_fade(1, kernel),
             cx,
         )
+    }
+
+    /// The overall view: its graph, and under it a small card per logical
+    /// processor, four to a row (`model::core_overview_grid`). Both stretch to
+    /// the height the view leaves them; past their least heights the page
+    /// scrolls. Not `interactive` while it fades out.
+    fn cpu_overview(
+        &self,
+        hybrid: bool,
+        level: f32,
+        kernel: &kernel_fade::Layer,
+        interactive: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let overall = self.cpu_overall_chart(level, cx);
+        let count = self
+            .snapshot
+            .as_deref()
+            .map_or(0, |snap| snap.system.cores.len());
+        if count == 0 || !self.overview_cores() {
+            return overall;
+        }
+        let indices = (0..count).collect::<Vec<_>>();
+        let show_captions = self.prefs.get(CORE_CAPTIONS, true);
+        let (caption_width, short_caption_width) = if show_captions {
+            self.core_caption_widths(hybrid, &indices, window, cx)
+        } else {
+            (px(0.), px(0.))
+        };
+        let gap = theme::dimension("coreGap");
+        let header = theme::dimension("coreHeaderHeight");
+        let chosen = model::core_overview_grid(&model::CoreGrid {
+            count,
+            width: self.detail_width(window),
+            // The page scrolls to the rows (`core_overview_grid`).
+            height: 0.,
+            caption_width: f32::from(caption_width),
+            short_caption_width: f32::from(short_caption_width),
+            plot_width: f32::from(theme::dimension("corePlotMinWidth")),
+            plot_height: f32::from(theme::dimension("corePlotMinHeight")),
+            header_height: if show_captions { f32::from(header) } else { 0. },
+            gap: f32::from(gap),
+        });
+        if interactive {
+            self.perf.core_columns.set(chosen.columns);
+            self.perf.core_caption.set(chosen.caption);
+        }
+        let row_min = px(chosen.row_min);
+        let caption = CardCaption {
+            row: if chosen.caption == model::CoreCaption::Hidden {
+                px(0.)
+            } else {
+                header
+            },
+            shown: chosen.caption != model::CoreCaption::Hidden,
+            detail: chosen.caption == model::CoreCaption::Full,
+        };
+        let grid = cpu_motion::Grid {
+            columns: chosen.columns,
+            rows: chosen.rows,
+            gap,
+            min_height: row_min,
+            caption: cpu_motion::Caption::default(),
+        };
+        // Laid out in fractions of the grid: the cards need no measured bounds.
+        let cards = indices
+            .into_iter()
+            .map(|index| {
+                (
+                    index,
+                    cpu_motion::Card {
+                        bounds: Bounds::default(),
+                        presence: 1.,
+                    },
+                    Some(cpu_motion::Slot {
+                        grid,
+                        ordinal: index,
+                    }),
+                )
+            })
+            .collect::<Vec<_>>();
+        let cores = self.core_layout(
+            OVERVIEW_CHARTS,
+            hybrid,
+            kernel,
+            &cards,
+            caption,
+            None,
+            None,
+            (row_min + gap) * chosen.rows as f32 - gap,
+            interactive,
+            cx,
+        );
+        div()
+            .flex_1()
+            .flex()
+            .flex_col()
+            .gap(px(STAT_GAP_Y))
+            .child(div().flex_1().flex().flex_col().child(overall))
+            .child(cores)
+            .into_any_element()
     }
 
     /// The logical processors' grid: rows stretch to the height the view leaves it,
@@ -933,6 +1068,7 @@ impl Desktop {
                 .map_or(laid.detail > 0., |moving| moving.shows_detail()),
         };
         let grid = self.core_layout(
+            LOGICAL_CHARTS,
             hybrid,
             kernel,
             &cards,
@@ -992,12 +1128,14 @@ impl Desktop {
         ((short + frequency).ceil(), short.ceil())
     }
 
-    /// The grid holding `cards`, with the legend below. While the cards
-    /// rearrange (`moving`), each is drawn inside its live transforms;
-    /// `interactive` cards carry their tooltips (not those of a grid fading out).
+    /// The grid holding `cards`, their charts named after `charts`, with the
+    /// legend below. While the cards rearrange (`moving`), each is drawn inside
+    /// its live transforms; `interactive` cards carry their tooltips (not those
+    /// of a grid fading out).
     #[allow(clippy::too_many_arguments)]
     fn core_layout(
         &self,
+        charts: &str,
         hybrid: bool,
         kernel: &kernel_fade::Layer,
         cards: &[(usize, cpu_motion::Card, Option<cpu_motion::Slot>)],
@@ -1027,6 +1165,7 @@ impl Desktop {
         for (index, card, slot) in cards {
             let lives = moving_lives.get(index).map(|lives| (*lives).clone());
             grid = grid.child(self.core_card(
+                charts,
                 *index,
                 *card,
                 *slot,
@@ -1075,6 +1214,7 @@ impl Desktop {
     #[allow(clippy::too_many_arguments)]
     fn core_card(
         &self,
+        charts: &str,
         index: usize,
         card: cpu_motion::Card,
         slot: Option<cpu_motion::Slot>,
@@ -1142,7 +1282,7 @@ impl Desktop {
                 );
             }
             self.chart_view(
-                &format!("cpu-{index}"),
+                &format!("{charts}-{index}"),
                 &lines,
                 Some(Scale::Fixed(100.)),
                 ChartHeight::Fill,

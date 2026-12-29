@@ -39,6 +39,13 @@ pub struct CoreArrangement {
 }
 
 impl CoreGrid {
+    /// The most columns of cards no narrower than the least plot.
+    fn column_limit(&self) -> usize {
+        (((self.width + self.gap) / (self.plot_width + self.gap)).floor() as usize)
+            .max(1)
+            .min(self.count.max(1))
+    }
+
     /// A card's width in `columns`.
     pub fn card_width(&self, columns: usize) -> f32 {
         let columns = columns.max(1) as f32;
@@ -154,6 +161,38 @@ const CORE_CAPTION_HIDDEN: f32 = 0.72;
 /// full one: a full grid is chosen unless its plots are much smaller.
 const CORE_GRID_GAPPED: f32 = 0.8;
 
+/// The columns of the processors' grid under the overall graph.
+const CORE_OVERVIEW_COLUMNS: usize = 4;
+
+/// The processors' grid under the overall graph: always as many columns
+/// (fewer only for fewer processors, or cards narrower than the least plot),
+/// so that more processors add rows. The page scrolls to them, and the
+/// overall graph above shows the load at a readable size: the height does
+/// not hide captions, and the rows go as low as the least plot, which keeps
+/// the figures below near.
+pub fn core_overview_grid(size: &CoreGrid) -> CoreArrangement {
+    let columns = size.column_limit().min(CORE_OVERVIEW_COLUMNS);
+    let width = size.card_width(columns);
+    let caption = if size.header_height <= 0. || width < size.short_caption_width {
+        CoreCaption::Hidden
+    } else if width < size.caption_width {
+        CoreCaption::Short
+    } else {
+        CoreCaption::Full
+    };
+    let header = if caption == CoreCaption::Hidden {
+        0.
+    } else {
+        size.header_height
+    };
+    CoreArrangement {
+        columns,
+        rows: size.count.div_ceil(columns).max(1),
+        caption,
+        row_min: header + size.plot_height,
+    }
+}
+
 /// Prefer full rows of readable plots; keep a near-equal layout while
 /// resizing. Cards go narrower than their caption, leaving out the frequency
 /// and then the whole caption, so that a small area takes more columns of
@@ -166,9 +205,7 @@ pub fn core_grid_columns(size: &CoreGrid, previous: usize) -> CoreArrangement {
     if size.count <= 1 || size.width <= 0. {
         return size.arrangement(1);
     }
-    let limit = (((size.width + size.gap) / (size.plot_width + size.gap)).floor() as usize)
-        .max(1)
-        .min(size.count);
+    let limit = size.column_limit();
     let mut best = size.arrangement(limit);
     let mut best_score = 0.;
     for columns in 1..=limit {

@@ -18,9 +18,9 @@
 
     { "note": "A right press on the graph opens its menu with the keyboard on the first entry: the overall view has no core types; Enter on the last entry hides the layer." },
     { "control": { "pointer": { "at": "cpu-graphs", "event": "context" } }, "inspect": "menu", "label": "cpu-menu",
-      "expect": { "state.open": true, "state.keyboard": true, "state.items": ["整体视图", "多核视图", "", "显示内核时间"],
-        "state.checked": [true, false, false, true], "state.focus.item.label": "整体视图" }, "capture": "cpu-menu" },
-    { "control": { "keys": ["down", "down"] }, "inspect": "menu", "label": "cpu-menu-kernel",
+      "expect": { "state.open": true, "state.keyboard": true, "state.items": ["整体视图", "多核视图", "", "显示逻辑处理器", "显示每核指标", "显示内核时间"],
+        "state.checked": [true, false, false, true, true, true], "state.focus.item.label": "整体视图" }, "capture": "cpu-menu" },
+    { "control": { "keys": ["up"] }, "inspect": "menu", "label": "cpu-menu-kernel",
       "expect": { "state.focus.item.label": "显示内核时间", "state.focus.item.checked": true } },
     { "control": { "keys": ["enter"] }, "inspect": "layout", "label": "kernel-hidden",
       "expect": { "performance.kernelTime": false, "performance.overallSeries": 1 }, "capture": "overall-plain" },
@@ -132,7 +132,8 @@
     { "control": { "clickAnchor": "nic-2-ipv4-copy-0" }, "inspect": "layout", "label": "copied-nic2-ipv4",
       "expect": { "lastCopy": "172.25.80.1", "toasts": ["已复制 IPv4 地址。"] } },
 
-    { "control": { "device": "cpu", "nativeResize": [1040, 720] }, "inspect": "charts", "label": "wide-rail-charts",
+    { "note": "The overall graph alone, so that the charts listed are the device list's." },
+    { "control": { "device": "cpu", "nativeResize": [1040, 720], "preference": { "cpuOverviewCores": false } }, "inspect": "charts", "label": "wide-rail-charts",
       "expect": { "charts.length": 9, "charts.0.chart": "cpu-overall-plot", "charts.0.surface.state": "painted",
         "charts.2.chart": "device-preview-cpu", "charts.2.surface.state": "painted" } },
     { "control": { "navPosition": "side", "contentZoom": 1.5, "nativeResize": [640, 720] }, "inspect": "charts", "label": "compact-picker-charts",

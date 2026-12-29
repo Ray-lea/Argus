@@ -234,6 +234,8 @@ impl Desktop {
             "kernelTime": self.prefs.get(KERNEL_TIME, true),
             "cpuMode": self.perf.cpu_mode,
             "coreFilter": self.core_filter(&kinds),
+            "overviewCores": self.overview_cores(),
+            "overviewCoreSeries": self.chart_series("cpu-overview-0"),
             "sensorScroll": self.sensor_scroll_state(),
             "overallSeries": self.chart_series("cpu-overall-plot"),
             "coreSeries": self.chart_series("cpu-0"),

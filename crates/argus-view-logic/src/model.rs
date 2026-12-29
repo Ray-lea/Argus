@@ -24,7 +24,9 @@ mod timeline;
 mod type_grouping;
 mod user_groups;
 pub use app_keys::{AppKeys, app_key, lead_order};
-pub use core_grid::{CoreArrangement, CoreCaption, CoreGrid, core_grid_columns};
+pub use core_grid::{
+    CoreArrangement, CoreCaption, CoreGrid, core_grid_columns, core_overview_grid,
+};
 pub use process_rows::{
     AppCounts, ProcessListing, process_listing, process_rows, scoped_key, split_scope,
     summarize_services, window_key,
@@ -1084,6 +1086,39 @@ mod tests {
         // No room at all: the fewest rows of the narrowest plots.
         let none = core_arrangement(32, 1265., 0.);
         assert_eq!((none.columns, none.caption), (21, CoreCaption::Hidden));
+    }
+
+    #[test]
+    fn overview_grid_keeps_four_columns_and_adds_rows() {
+        for (count, rows) in [(4, 1), (6, 2), (16, 4), (20, 5), (32, 8), (128, 32)] {
+            // Whatever the height: the page scrolls to the rows.
+            for height in [0., 300., 2000.] {
+                let grid = core_overview_grid(&core_grid(count, 904., height));
+                assert_eq!((grid.columns, grid.rows), (4, rows), "{count}");
+                assert_eq!(grid.caption, CoreCaption::Full, "{count}");
+                assert_eq!(grid.row_min, 22. + 38., "{count}");
+            }
+        }
+        // No empty column for fewer processors.
+        assert_eq!(core_overview_grid(&core_grid(2, 904., 300.)).columns, 2);
+        assert_eq!(core_overview_grid(&core_grid(1, 904., 300.)).columns, 1);
+    }
+
+    #[test]
+    fn overview_grid_drops_captions_then_columns_as_it_narrows() {
+        let short = core_overview_grid(&core_grid(16, 500., 300.));
+        assert_eq!((short.columns, short.caption), (4, CoreCaption::Short));
+        let hidden = core_overview_grid(&core_grid(16, 300., 300.));
+        assert_eq!((hidden.columns, hidden.caption), (4, CoreCaption::Hidden));
+        assert_eq!(hidden.row_min, 38.);
+        // Cards no narrower than the least plot.
+        assert_eq!(core_overview_grid(&core_grid(16, 200., 300.)).columns, 3);
+        assert_eq!(core_overview_grid(&core_grid(16, 0., 300.)).columns, 1);
+        // Captions turned off leave their row to the plots.
+        let mut grid = core_grid(16, 904., 300.);
+        grid.header_height = 0.;
+        let plain = core_overview_grid(&grid);
+        assert_eq!((plain.caption, plain.row_min), (CoreCaption::Hidden, 38.));
     }
 
     #[test]
