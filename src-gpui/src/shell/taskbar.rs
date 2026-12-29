@@ -1717,12 +1717,16 @@ impl Worker {
         };
         // The first room along the taskbar that holds a reading, with the
         // readings that fit it.
-        let mut lay = |groups: &[Group], length| {
+        let mut lay = |groups: &[Group], length, look: Look| {
             if length <= 0 {
                 return None;
             }
-            let reserve = Some((self.reserve.for_format(state.format), now));
-            let look = state.look;
+            // The temporary smaller font must not reset the normal width history.
+            let reserve = if look == state.look {
+                Some((self.reserve.for_format(state.format), now))
+            } else {
+                None
+            };
             let layout = if vertical {
                 lay_out_column(groups, width, scale, look, painter, reserve, length)
             } else {
@@ -1730,7 +1734,7 @@ impl Worker {
             };
             (layout.width > 0 && layout.height > 0).then_some(layout)
         };
-        let mut fit = |length| lay(&state.groups, length);
+        let mut chosen = state.look;
         let along = |layout: &Layout| {
             if vertical {
                 layout.height
@@ -1749,6 +1753,7 @@ impl Worker {
         let place = geometry.place(state.place);
         let found = rooms(&geometry, place).into_iter().find_map(|room| {
             let offset = pixels(offsets.of(room.side()));
+            let mut fit = |length| lay(&state.groups, length, state.look);
             if room.narrows
                 && let Some(buttons) = geometry.classic_buttons
             {
@@ -1758,7 +1763,22 @@ impl Worker {
                 return Some((placed, room));
             }
             let length = room.end - room.start;
-            let (layout, offset) = offset::reach(length, offset, &mut fit, offset::counted)?;
+            let preferred_tray = !vertical
+                && geometry.windows11
+                && geometry.centred
+                && state.place == Some(TaskbarPlace::Tray)
+                && room.side() == TaskbarPlace::Tray;
+            let (layout, offset) = offset::reach(length, offset, &mut fit, offset::counted)
+                .or_else(|| {
+                    if !preferred_tray || length <= 0 {
+                        return None;
+                    }
+                    let compact = stacked(state.look);
+                    let fit = |length| lay(&state.groups, length, compact);
+                    let placed = offset::reach(length, offset, fit, offset::counted)?;
+                    chosen = compact;
+                    Some(placed)
+                })?;
             // Free space: the classic buttons, narrowed for another room
             // before, get their length back.
             self.classic.clear();
@@ -1787,9 +1807,11 @@ impl Worker {
                 let whole = match (cut, placed.offset > 0) {
                     (false, _) => Some(along(&placed.layout)),
                     (true, false) => None,
-                    (true, true) => lay(&state.groups, i32::MAX).map(|layout| along(&layout)),
+                    (true, true) => {
+                        lay(&state.groups, i32::MAX, chosen).map(|layout| along(&layout))
+                    }
                 };
-                let fit = |length| lay(&state.groups, length);
+                let fit = |length| lay(&state.groups, length, chosen);
                 let most = offset::reach(placed.length, i32::MAX, fit, offset::counted)
                     .map_or(0, |(_, most)| most);
                 let side = room.side();
@@ -2348,6 +2370,15 @@ fn ask(main: HWND, action: Action) {
     }
 }
 
+/// Keep the label above its value instead of dropping either in a narrow gap.
+fn stacked(look: Look) -> Look {
+    Look {
+        style: crate::settings::TaskbarStyle::Figures,
+        size: crate::settings::TaskbarSize::Small,
+        ..look
+    }
+}
+
 /// Where the monitor sits on the taskbar of the display `wanted` names while
 /// no place was chosen, as `Geometry::place` tells for the monitor running:
 /// for the settings page, which offers the place while it is off too. A
@@ -2494,6 +2525,43 @@ mod tests {
         // Two seconds apart, and at once after the new settings and the
         // change of the displays.
         assert_eq!(looked, [0, 4, 5, 9, 11]);
+    }
+
+    #[test]
+    fn a_stacked_reading_fits_the_measured_tray_gap_without_covering_buttons() {
+        use super::{Group, Look, lay_out_within, stacked};
+        use crate::settings::TaskbarStyle;
+        use argus_view_logic::taskbar_layout::{Cell, Fonts};
+
+        struct Font;
+        impl Fonts for Font {
+            fn width(&self, text: &str, _: i32, _: bool) -> i32 {
+                text.chars().count() as i32 * 17
+            }
+            fn cap(&self, size: i32) -> f32 {
+                size as f32 * 0.7
+            }
+        }
+        let groups = [Group {
+            cells: vec![Cell {
+                label: "CPU".into(),
+                value: "12%".into(),
+                widest: "100%".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        }];
+        let look = Look {
+            style: TaskbarStyle::Labels,
+            ..Default::default()
+        };
+        let draw = |look, room| lay_out_within(&groups, 96, 2., look, &Font, None, room);
+        let room = 2139 - 2040;
+        assert_eq!(draw(look, room).width, 0);
+        let compact = draw(stacked(look), room);
+        assert!((1..=room).contains(&compact.width));
+        assert!(compact.cut.is_empty());
+        assert_eq!(draw(stacked(look), 30).width, 0);
     }
 
     #[test]
