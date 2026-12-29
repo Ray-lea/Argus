@@ -1110,8 +1110,13 @@ impl Render for ChartLayer {
                                 plot_bounds.bottom_right() + point(inset.right, inset.bottom),
                             );
                             let clip = frame.intersect(&(mask + shift)).intersect(&bounds);
+                            // Active charts have no stable iteration order. Give each
+                            // overlay its own layout scope so a change of order cannot
+                            // reuse another card's layout nodes by ordinal.
                             let mut element = div()
-                                .size_full()
+                                .id(SharedString::from(format!("chart-overlay-{key}")))
+                                .w(frame.size.width)
+                                .h(frame.size.height)
                                 .opacity(alpha)
                                 .child((overlay.build)())
                                 .into_any_element();
