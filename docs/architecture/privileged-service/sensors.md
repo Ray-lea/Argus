@@ -142,14 +142,22 @@ Nuvoton 和 ITE 共用 `Global\Access_ISABUS.HTP.Method`，等待不超过 20 ms
 | 文件 | 识别条件 | 读取方法 |
 | --- | --- | --- |
 | `nct67xx.rs` | 厂商 ID 为 `0x5CA3` | 读 13 位计数，恢复原寄存器组和监测 I/O 门控 |
-| `nct6687.rs` | 逻辑设备 11 已启用，EC 客户 ID 属于微星 | 按启用位读取最多 16 个大端序转速值 |
+| `nct668x.rs` | 逻辑设备 11 已启用，EC 客户 ID 已知 | 按启用位读取最多 16 个大端序转速值 |
 | `ite.rs` | 逻辑设备 4 已启用，寄存器 `58h` 为 `90h` | 按低字节、高字节的顺序读 16 位计数 |
 
-NCT6701D 的 [芯片 ID](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/1a3b6ccd8f70229815ba9a81ad254374e813a977/LibreHardwareMonitorLib/Hardware/Motherboard/Lpc/LpcIO.cs#L450) 与[七路风扇计数器](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/e96bbe31942261c8b7dc0493e5963526cdbc9d78/LibreHardwareMonitorLib/Hardware/Motherboard/Lpc/Nct677X.cs#L222)采用 LibreHardwareMonitor 的定义。NCT6687D 系列沿用 [Linux nct6683 驱动](https://github.com/torvalds/linux/blob/a9a8d1de2eb9efa8124ed24116273ce27e177d23/drivers/hwmon/nct6683.c)的 EC 端口 1。服务核对 `0x602` 的客户 ID，按 `0x1C0` 起各通道的最高位筛选输入，从 `0x140` 起读取转速。采样只写页选择和索引端口。
+#### Nuvoton 的计数器与 EC 固件
+
+NCT6701D 的 [芯片 ID](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/1a3b6ccd8f70229815ba9a81ad254374e813a977/LibreHardwareMonitorLib/Hardware/Motherboard/Lpc/LpcIO.cs#L450) 与[七路风扇计数器](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/e96bbe31942261c8b7dc0493e5963526cdbc9d78/LibreHardwareMonitorLib/Hardware/Motherboard/Lpc/Nct677X.cs#L222)采用 LibreHardwareMonitor 的定义。
+
+NCT668x 系列按 [LibreHardwareMonitor 的芯片修订号](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/ba9a4df0d5c0395bc993509d8bfc8520e393c3e2/LibreHardwareMonitorLib/Hardware/Motherboard/Lpc/LpcIO.cs#L328-L434)和 NCT6687D 原始 ID 识别，沿用 [Linux nct6683 驱动](https://github.com/torvalds/linux/blob/ec4bfec84a86f7dc056c3d44d7bf27e394e2c2d7/drivers/hwmon/nct6683.c#L2056-L2076)的 EC 端口 1 与客户 ID 清单。服务核对 `0x602` 的客户 ID，按 `0x1C0` 起各通道的最高位筛选输入，从 `0x140` 起读取转速。每帧先复核客户 ID，采样只写页选择和索引端口。
+
+#### ITE 的配置模式与引脚选择
 
 ITE 探测先直接读芯片 ID。固件已让芯片停在配置模式时，服务保留该状态，跳过进入和退出序列。芯片未应答时才发送 ITE 的四字节序列，结束时经寄存器 `02h` 退出。这一做法与 [Linux it87 驱动](https://github.com/torvalds/linux/blob/c6f2b1764aa03c2dcb45c334075be198a270e33f/drivers/hwmon/it87.c)一致。部分主板的第二颗 ITE 芯片（IT8790E、IT8792E／IT8795E 与早期的 IT87952E）由固件置于配置模式，进入或退出配置模式会使整机卡死。
 
-IT8638E 与 IT8728F 分别读 2 路和 5 路。IT8689E 与 IT8696E 按 [IT87XX](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/4d6996658ff1e3081b6eccf85f826fbf41e2acd1/LibreHardwareMonitorLib/Hardware/Motherboard/Lpc/IT87XX.cs#L179) 和 [it87 扩展驱动](https://github.com/frankcrawford/it87/blob/2668ce9cc3f63b970e2348628d037afc0e46e269/it87.c#L969)读取最多 6 路。服务临时选择第 0 组，按 `0Ch` 的启用位筛选第 4 至第 6 路，读完恢复原组。所有型号都保留固件设定的风扇模式。
+IT8638E 与 IT8728F 分别读 2 路和 5 路。IT8686E、IT8688E、IT8689E 与 IT8696E 按 [IT87XX](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/ba9a4df0d5c0395bc993509d8bfc8520e393c3e2/LibreHardwareMonitorLib/Hardware/Motherboard/Lpc/IT87XX.cs#L165-L194) 和 [it87 扩展驱动](https://github.com/frankcrawford/it87/blob/2668ce9cc3f63b970e2348628d037afc0e46e269/it87.c#L920-L979)读取最多 6 路。服务临时选择第 0 组，按 `0Ch` 的启用位筛选第 4 至第 6 路，读完恢复原组。所有型号都保留固件设定的风扇模式。
+
+IT8603E、IT8607E、IT8620E、IT8622E、IT8628E、IT8686E、IT8732F、IT8771E、IT8772E 和 IT8786E 采用 [Linux it87 的引脚选择规则](https://github.com/torvalds/linux/blob/ec4bfec84a86f7dc056c3d44d7bf27e394e2c2d7/drivers/hwmon/it87.c#L3142-L3423)。IT8688E 的引脚与 IT8686E 相同，见 [it87 扩展驱动的引脚定义](https://github.com/frankcrawford/it87/blob/2668ce9cc3f63b970e2348628d037afc0e46e269/it87.c#L6486-L6527)。探测时核对逻辑设备 7 中的引脚用途，采样时再按 `13h` 的第 4–6 位筛选前三路，按 `0Ch` 的第 4、5、2 位分别筛选后三路。
 
 IT8613E 的转速输入从第 2 路开始。按 [Linux it87 的引脚选择规则](https://github.com/torvalds/linux/blob/ec4bfec84a86f7dc056c3d44d7bf27e394e2c2d7/drivers/hwmon/it87.c#L3167-L3198)读取逻辑设备 7 的 `27h`、`29h` 和 `2Ah`，排除另作他用的引脚。采样时按[输入启用位](https://github.com/torvalds/linux/blob/ec4bfec84a86f7dc056c3d44d7bf27e394e2c2d7/drivers/hwmon/it87.c#L3616-L3632)筛选第 2 至第 5 路，保留硬件通道编号。
 
@@ -169,7 +177,7 @@ IT8613E 的转速输入从第 2 路开始。按 [Linux it87 的引脚选择规�
 - 对照值保留核心和 CCD 编号。拓扑映射已核实且本帧每个核心的槽位都已知时，附加对应的 SMU 槽位。常规快照省略该数组。
 - 只调用已有的刷新与读取入口，不增加写入操作，不返回物理地址。反馈单项读数时复用客户端已有的数据。
 
-客户端对 `0x00540208` 复用常规采样的供电字段重复检查，命中时保留原表并标注异常，跳过候选布局试算。其他帧的试算结果只写入报告。未知的 Super I/O 芯片只返回芯片 ID。已识别的 NCT6687 另用现有探测结果区分固件不匹配、未启用风扇输入和读取失败。
+客户端对 `0x00540208` 复用常规采样的供电字段重复检查，命中时保留原表并标注异常，跳过候选布局试算。其他帧的试算结果只写入报告。未知的 Super I/O 芯片只返回芯片 ID。已识别的 NCT668x 另用现有探测结果区分固件不匹配、未启用风扇输入和读取失败。
 
 ## 硬件探测的记录
 

@@ -1,6 +1,6 @@
 //! ITE environment controllers. Register pairs and enable bits follow
 //! Linux it87 and LibreHardwareMonitor's IT87XX.
-use super::{MonitorIo, Readings};
+use super::{MonitorIo, Readings, config::ConfigIo};
 
 const BANK: u8 = 0x06;
 const BANK_MASK: u8 = 0x60;
@@ -20,46 +20,93 @@ pub(super) struct Profile {
     pub name: &'static str,
     registers: &'static [(u8, u8, u8)],
     inputs: Inputs,
+    banked: bool,
+    pins: u8,
 }
 
 enum Inputs {
     Fixed,
-    Banked,
-    It8613 { pins: u8 },
+    Extended,
+    Three,
+    It8732,
+    It8613,
+    It8622,
+    Six,
 }
 
 pub(super) fn profile(id: u16) -> Option<Profile> {
-    let (name, count, inputs) = match id {
-        0x8613 => ("IT8613E", 5, Inputs::It8613 { pins: 0 }), // #1052
-        0x8638 => ("IT8638E", 2, Inputs::Fixed),              // #1017
-        0x8689 => ("IT8689E", 6, Inputs::Banked),             // #1015
-        0x8696 => ("IT8696E", 6, Inputs::Banked),             // #1022
-        0x8728 => ("IT8728F", 5, Inputs::Fixed),
+    // Only chips with native 16-bit counters. Never switch an 8-bit input
+    // to 16-bit mode or turn on a disabled tachometer.
+    let (name, count, inputs, banked) = match id {
+        0x8603 => ("IT8603E", 3, Inputs::Three, false),
+        0x8607 => ("IT8607E", 3, Inputs::Three, false),
+        0x8613 => ("IT8613E", 5, Inputs::It8613, false), // #1052
+        0x8620 => ("IT8620E", 6, Inputs::Six, false),
+        0x8622 => ("IT8622E", 5, Inputs::It8622, false),
+        0x8628 => ("IT8628E", 6, Inputs::Six, false),
+        0x8638 => ("IT8638E", 2, Inputs::Fixed, false), // #1017
+        0x8686 => ("IT8686E", 6, Inputs::Six, true),    // #1128
+        0x8688 => ("IT8688E", 6, Inputs::Six, true),
+        0x8689 => ("IT8689E", 6, Inputs::Extended, true), // #1015
+        0x8696 => ("IT8696E", 6, Inputs::Extended, true), // #1022
+        0x8728 => ("IT8728F", 5, Inputs::Fixed, false),
+        0x8732 => ("IT8732F", 4, Inputs::It8732, false),
+        0x8771 => ("IT8771E", 3, Inputs::Three, false),
+        0x8772 => ("IT8772E", 3, Inputs::Three, false),
+        0x8786 => ("IT8786E", 3, Inputs::Three, false),
         _ => return None,
     };
     Some(Profile {
         name,
         registers: &FANS[..count],
         inputs,
+        banked,
+        pins: 0,
     })
 }
 
 impl Profile {
     /// Resolve shared pins once, while still in Super I/O configuration mode.
-    /// Linux it87: IT8613E has no FAN1. Keep FAN2..5 at their hardware indices.
-    pub(super) fn with_pin_mux(mut self, gpio: impl FnOnce() -> Option<[u8; 3]>) -> Option<Self> {
-        if let Inputs::It8613 { pins } = &mut self.inputs {
-            let [gpio3, gpio5, pinx1] = gpio()?;
-            *pins = (u8::from(gpio5 & 0x04 == 0) << 1)
-                | (u8::from(gpio3 & 0x80 == 0) << 2)
-                | (u8::from(pinx1 & 1 != 0 && gpio5 & 0x80 == 0) << 3)
-                | (u8::from(gpio3 & 0x02 != 0) << 4);
+    pub(super) fn with_pin_mux(mut self, io: &dyn ConfigIo) -> Option<Self> {
+        if !matches!(self.inputs, Inputs::Fixed | Inputs::Extended) {
+            if !io.write(0x07, 0x07) {
+                return None;
+            }
+            self.pins = self.routed_pins(|reg| io.read(reg))?;
         }
         Some(self)
     }
 
+    // Linux it87: FAN2 and FAN3 use the same pins on these parts. FAN4
+    // and FAN5 differ even between chips with the same number of counters.
+    fn routed_pins(&self, read: impl Fn(u8) -> Option<u8>) -> Option<u8> {
+        let gpio3 = read(0x27)?;
+        let gpio5 = read(0x29)?;
+        let common = (u8::from(gpio5 & 0x04 == 0) << 1) | (u8::from(gpio3 & 0x80 == 0) << 2);
+        let other = match self.inputs {
+            Inputs::Three => 1,
+            Inputs::It8732 => 1 | (u8::from(gpio3 & 0x20 == 0) << 3),
+            // There is no FAN1 on IT8613E.
+            Inputs::It8613 => {
+                (u8::from(read(0x2a)? & 1 != 0 && gpio5 & 0x80 == 0) << 3)
+                    | (u8::from(gpio3 & 0x02 != 0) << 4)
+            }
+            Inputs::It8622 => {
+                1 | (u8::from(read(0x25)? & 0x40 == 0) << 3) | (u8::from(gpio3 & 0x02 == 0) << 4)
+            }
+            Inputs::Six => {
+                let gpio2 = read(0x26)?;
+                1 | (u8::from(gpio2 & 0x20 != 0) << 3)
+                    | (u8::from(gpio2 & 0x10 != 0) << 4)
+                    | (u8::from(gpio5 & 0x80 != 0) << 5)
+            }
+            Inputs::Fixed | Inputs::Extended => return None,
+        };
+        Some(common | other)
+    }
+
     pub(super) fn read(&self, io: &impl MonitorIo) -> Option<Readings> {
-        if !matches!(self.inputs, Inputs::Banked) {
+        if !self.banked {
             return self.read_fans(io);
         }
         // These chips can resume in another bank. Preserve unrelated bits
@@ -85,11 +132,16 @@ impl Profile {
         }
         let (pins, modes) = match self.inputs {
             Inputs::Fixed => (0xff, 0xff),
-            Inputs::Banked => (0xff, io.read(FAN_MODE)?),
-            Inputs::It8613 { pins } => {
-                // FAN2/3 are gated by FAN_MAIN_CTRL, FAN4/5 by FAN_MODE.
-                let main = io.read(0x13)? >> 4;
-                (pins & (main | 0x18), io.read(FAN_MODE)?)
+            Inputs::Extended => (0xff, io.read(FAN_MODE)?),
+            _ => {
+                // FAN_MAIN_CTRL gates FAN1..3 and FAN_MODE gates FAN4..6.
+                let main = (io.read(0x13)? >> 4) & 7;
+                let modes = if self.pins & 0x38 != 0 {
+                    io.read(FAN_MODE)?
+                } else {
+                    0
+                };
+                (self.pins & (main | 0x38), modes)
             }
         };
         let mut result = Readings::default();
@@ -123,7 +175,7 @@ mod tests {
     fn ite_fan_counts_and_chip_ids_are_bounded() {
         let chip = profile(0x8728).unwrap();
         assert_eq!((chip.name, chip.registers.len()), ("IT8728F", 5));
-        assert!(profile(0x8686).is_none());
+        assert!(profile(0x8687).is_none());
         assert_eq!(ite_fan_rpm(562), Some(1_350_000.0 / 1124.0));
         assert_eq!(ite_fan_rpm(0xffff), Some(0.0));
         assert_eq!(ite_fan_rpm(0x3f), None);
@@ -145,19 +197,43 @@ mod tests {
     }
 
     #[test]
-    fn it8613_only_reads_routed_and_enabled_inputs_without_changing_modes() {
-        for (mux, main, modes, expected) in [
-            ([2, 0, 1], 0x70, 0x30, 0b11110),
-            ([2, 0, 1], 0x20, 0x10, 0b01010),
-            ([0, 4, 0], 0x70, 0x30, 0b00100),
-            ([0x82, 0x80, 1], 0x70, 0x30, 0b10010),
-            ([0x80, 4, 0], 0x70, 0x30, 0),
+    fn only_reads_routed_and_enabled_inputs_without_changing_modes() {
+        // GPIO3, GPIO5 and the model-specific mux (PINX1, GPIO1 or GPIO2).
+        for (id, mux, main, modes, expected) in [
+            (0x8613, [2, 0, 1], 0x70, 0x30, 0b11110),
+            (0x8613, [2, 0, 1], 0x20, 0x10, 0b01010),
+            (0x8613, [0, 4, 0], 0x70, 0x30, 0b00100),
+            (0x8613, [0x82, 0x80, 1], 0x70, 0x30, 0b10010),
+            (0x8613, [0x80, 4, 0], 0x70, 0x30, 0),
+            (0x8603, [0, 0, 0], 0x70, 0, 0b111),
+            (0x8607, [0x80, 0, 0], 0x70, 0, 0b011),
+            (0x8771, [0, 4, 0], 0x70, 0, 0b101),
+            (0x8772, [0, 0, 0], 0x40, 0, 0b100),
+            (0x8786, [0, 0, 0], 0x10, 0, 0b001),
+            (0x8732, [0, 0, 0], 0x70, 0x10, 0b1111),
+            (0x8732, [0x20, 0, 0], 0x70, 0x10, 0b0111),
+            (0x8622, [0, 0, 0], 0x70, 0x30, 0b11111),
+            (0x8622, [2, 0, 0x40], 0x70, 0x30, 0b00111),
+            (0x8620, [0, 0x80, 0x30], 0x70, 0x34, 0b111111),
+            (0x8628, [0, 0x80, 0x10], 0x30, 0x34, 0b110011),
+            (0x8686, [0, 0, 0x20], 0x70, 0x34, 0b001111),
+            (0x8688, [0, 0x80, 0x30], 0x70, 4, 0b100111),
         ] {
-            let chip = profile(0x8613).unwrap().with_pin_mux(|| Some(mux)).unwrap();
+            let mut chip = profile(id).unwrap();
+            chip.pins = chip
+                .routed_pins(|reg| match reg {
+                    0x27 => Some(mux[0]),
+                    0x29 => Some(mux[1]),
+                    0x2a if id == 0x8613 => Some(mux[2]),
+                    0x25 if id == 0x8622 => Some(mux[2]),
+                    0x26 if matches!(id, 0x8620 | 0x8628 | 0x8686 | 0x8688) => Some(mux[2]),
+                    _ => panic!("unexpected GPIO register {reg:#x}"),
+                })
+                .unwrap();
             let io = BankedIo::new(BANK, 0, |reg| match u8::try_from(reg).unwrap() {
                 VENDOR => Some(0x90),
                 0x13 => Some(main),
-                FAN_MODE => Some(modes),
+                FAN_MODE if chip.registers.len() > 3 => Some(modes),
                 reg => {
                     let index = FANS
                         .iter()
@@ -169,7 +245,11 @@ mod tests {
             });
             let readings = chip.read(&io).unwrap();
             for (i, rpm) in readings.fans.iter().take(6).enumerate() {
-                assert_eq!(*rpm, (expected & (1 << i) != 0).then_some(1000.));
+                assert_eq!(
+                    *rpm,
+                    (expected & (1 << i) != 0).then_some(1000.),
+                    "{id:x} fan {i}"
+                );
             }
             assert!(io.writes.borrow().is_empty());
         }
@@ -177,11 +257,12 @@ mod tests {
 
     #[test]
     fn banked_ite_restores_selector_and_skips_disabled_channels() {
-        for id in [0x8689, 0x8696] {
+        for id in [0x8686, 0x8688, 0x8689, 0x8696] {
             for fail in [None, Some(0x58), Some(0x4d)] {
                 let io = BankedIo::new(BANK, 0xc3, |reg| match reg {
                     0x58 if fail == Some(reg) => Some(0),
                     0x58 => Some(0x90),
+                    0x13 => Some(0x70),
                     0x0c => Some(0x04),
                     0x0d..=0x0f | 0x18..=0x1a => Some(0xff),
                     0x4c => Some(0xa3),
@@ -189,7 +270,9 @@ mod tests {
                     0x4d => Some(2),
                     _ => panic!("unexpected register {reg:#x}"),
                 });
-                let readings = profile(id).unwrap().read(&io);
+                let mut chip = profile(id).unwrap();
+                chip.pins = 0x3f;
+                let readings = chip.read(&io);
                 assert_eq!(&*io.writes.borrow(), &[0x83, 0xc3]);
                 assert_eq!(io.bank.get(), 0xc3);
                 assert_eq!(readings.is_some(), fail.is_none());

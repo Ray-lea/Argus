@@ -75,7 +75,7 @@ impl ConfigIo for IteConfig {
         match register {
             7 => Some(self.ldn.get()),
             0x30 => Some(1),
-            0x27 | 0x29 | 0x2a if self.ldn.get() == 7 && !self.fail_mux => Some(0),
+            0x25..=0x27 | 0x29 | 0x2a if self.ldn.get() == 7 && !self.fail_mux => Some(0),
             _ => None,
         }
     }
@@ -111,21 +111,36 @@ impl ConfigIo for IteConfig {
 }
 
 #[test]
-fn it8613_restores_the_original_logical_device_even_if_gpio_reads_fail() {
-    for attached in [false, true] {
-        for fail in [false, true] {
-            let mut io = IteConfig::new(0x8613, attached);
-            io.fail_mux = fail;
-            let mut unknown = None;
-            let chip = ite_session(&io, 0x2e, &mut unknown);
-            assert_eq!(
-                chip.map(|(base, p)| (base, p.name)),
-                (!fail).then_some((0x290, "IT8613E"))
-            );
-            assert_eq!(unknown, None);
-            assert_eq!(io.ldn.get(), 2);
-            assert_eq!(io.configuring.get(), attached);
-            assert!(io.log.borrow().contains(&("config", 7, 7)));
+fn ite_restores_the_original_logical_device_even_if_gpio_reads_fail() {
+    for (id, name) in [
+        (0x8603, "IT8603E"),
+        (0x8607, "IT8607E"),
+        (0x8613, "IT8613E"),
+        (0x8620, "IT8620E"),
+        (0x8622, "IT8622E"),
+        (0x8628, "IT8628E"),
+        (0x8686, "IT8686E"),
+        (0x8688, "IT8688E"),
+        (0x8732, "IT8732F"),
+        (0x8771, "IT8771E"),
+        (0x8772, "IT8772E"),
+        (0x8786, "IT8786E"),
+    ] {
+        for attached in [false, true] {
+            for fail in [false, true] {
+                let mut io = IteConfig::new(id, attached);
+                io.fail_mux = fail;
+                let mut unknown = None;
+                let chip = ite_session(&io, 0x2e, &mut unknown);
+                assert_eq!(
+                    chip.map(|(base, p)| (base, p.name)),
+                    (!fail).then_some((0x290, name))
+                );
+                assert_eq!(unknown, None);
+                assert_eq!(io.ldn.get(), 2);
+                assert_eq!(io.configuring.get(), attached);
+                assert!(io.log.borrow().contains(&("config", 7, 7)));
+            }
         }
     }
 }
@@ -157,7 +172,7 @@ fn an_ite_chip_left_in_configuration_mode_gets_no_key_and_stays_in_it() {
 
 #[test]
 fn an_ite_chip_out_of_configuration_mode_is_keyed_and_left_again() {
-    for id in [0x8728, 0x8620] {
+    for id in [0x8728, 0x8621] {
         let io = IteConfig::new(id, false);
         let mut unknown = None;
         let found = ite_session(&io, 0x2e, &mut unknown);
@@ -244,6 +259,13 @@ fn restores_monitor_access_latch_and_logical_device_on_success_and_failure() {
 #[test]
 fn ec_detection_checks_activation_and_restores_the_selected_device_without_unlocking() {
     for (id, enabled, base) in [
+        (0xc732, true, 0xa20),
+        (0xc733, true, 0xa20),
+        (0xd440, true, 0xa20),
+        (0xd441, true, 0xa20),
+        (0xd442, true, 0xa20),
+        (0xd441, false, 0xa20),
+        (0xc732, true, 0xcf8),
         (0xd590, true, 0xa20),
         (0xd592, true, 0xa20),
         (0xd592, false, 0xa20),
@@ -263,7 +285,7 @@ fn ec_detection_checks_activation_and_restores_the_selected_device_without_unloc
         let mut unknown = None;
         let probe = nuvoton_session(&io, 0x2e, &mut unknown);
         match (id, enabled, base) {
-            (0xd593, _, _) => {
+            (0xc733 | 0xd442 | 0xd593, _, _) => {
                 assert!(matches!(probe, Nuvoton::TryIte));
                 assert_eq!(unknown, Some(id));
             }

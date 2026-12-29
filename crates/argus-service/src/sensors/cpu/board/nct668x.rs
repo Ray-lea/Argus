@@ -1,4 +1,4 @@
-//! MSI NCT6687D and NCT6687D-R. Linux hwmon/nct6683.c defines the EC
+//! NCT6683D, NCT6686D and NCT6687D. Linux hwmon/nct6683.c defines the EC
 //! customer IDs, fan input enables and big-endian RPM pairs (#866, #976).
 use super::{MonitorIo, Readings};
 use argus_core::hardware::BoardProbeFailure as Failure;
@@ -8,13 +8,32 @@ const FAN_INPUT: u16 = 0x1c0;
 const FAN_RPM: u16 = 0x140;
 const MSI_DR: u16 = 0x020d;
 
-pub(super) fn matches(id: u16) -> bool {
-    matches!(id, 0xd590 | 0xd592)
+// Keep exact revisions from LibreHardwareMonitor's LpcIO, plus the
+// original NCT6687D ID. A matching customer alone cannot identify a chip.
+pub(super) fn model(id: u16) -> Option<&'static str> {
+    match id {
+        0xc732 => Some("NCT6683D"),
+        0xd440 | 0xd441 => Some("NCT6686D"),
+        0xd590 | 0xd592 => Some("NCT6687D"),
+        _ => None,
+    }
 }
 
 pub(super) struct Profile {
+    pub name: &'static str,
     customer: u16,
     enabled: u16,
+}
+
+// Same fan input and RPM layout across the firmware IDs supported by
+// Linux nct6683. Voltage, temperature and control maps are not shared.
+fn known_customer(id: u16) -> bool {
+    const ASROCK: [u16; 10] = [
+        0x0e1b, 0x0e2c, 0x161f, 0x1621, 0x1631, 0x1633, 0x163d, 0x163e, 0x164a, 0x165f,
+    ];
+    matches!(id, 0x0200 | 0x0201 | 0x0207 | MSI_DR)
+        || matches!(id, 0x0805 | 0x0a0e | 0x162b) // Intel, MiTAC, AMD
+        || ASROCK.contains(&id)
 }
 
 /// EC port 1 requires the page key for each byte. Only page and index
@@ -30,10 +49,14 @@ fn word(io: &impl MonitorIo, reg: u16) -> Option<u16> {
     Some(u16::from_be_bytes([byte(io, reg)?, byte(io, reg + 1)?]))
 }
 
-pub(super) fn probe(io: &impl MonitorIo) -> Result<Profile, Failure> {
+pub(super) fn probe(id: u16, io: &impl MonitorIo) -> Result<Profile, Failure> {
+    let mut name = model(id).ok_or(Failure::Firmware)?;
     let customer = word(io, CUSTOMER).ok_or(Failure::Read)?;
-    if !matches!(customer, 0x0200 | 0x0201 | 0x0207 | MSI_DR) {
+    if !known_customer(customer) {
         return Err(Failure::Firmware);
+    }
+    if matches!(id, 0xd590 | 0xd592) && customer == MSI_DR {
+        name = "NCT6687D-R";
     }
     let mut enabled = 0;
     for index in 0..16 {
@@ -43,19 +66,15 @@ pub(super) fn probe(io: &impl MonitorIo) -> Result<Profile, Failure> {
         }
     }
     (enabled != 0)
-        .then_some(Profile { customer, enabled })
+        .then_some(Profile {
+            name,
+            customer,
+            enabled,
+        })
         .ok_or(Failure::NoInputs)
 }
 
 impl Profile {
-    pub(super) fn name(&self) -> &'static str {
-        if self.customer == MSI_DR {
-            "NCT6687D-R"
-        } else {
-            "NCT6687D"
-        }
-    }
-
     pub(super) fn read(&self, io: &impl MonitorIo) -> Option<Readings> {
         if word(io, CUSTOMER)? != self.customer {
             return None;
@@ -126,7 +145,15 @@ mod tests {
         let io = Ec::default();
         for customer in [0x0200, 0x0201, 0x0207, 0x020d] {
             io.customer.set(customer);
-            let chip = probe(&io).unwrap();
+            let chip = probe(0xd592, &io).unwrap();
+            assert_eq!(
+                chip.name,
+                if customer == 0x020d {
+                    "NCT6687D-R"
+                } else {
+                    "NCT6687D"
+                }
+            );
             assert_eq!(chip.enabled, 0x8005);
             let readings = chip.read(&io).unwrap();
             assert_eq!(readings.fans[0], Some(1200.));
@@ -137,20 +164,44 @@ mod tests {
     }
 
     #[test]
+    fn ec_model_comes_from_the_chip_and_firmware_must_be_known() {
+        let io = Ec::default();
+        for (id, name) in [
+            (0xc732, "NCT6683D"),
+            (0xd440, "NCT6686D"),
+            (0xd441, "NCT6686D"),
+            (0xd590, "NCT6687D"),
+            (0xd592, "NCT6687D"),
+        ] {
+            for customer in [0x0805, 0x0a0e, 0x162b, 0x0e1b, 0x164a, 0x165f] {
+                io.customer.set(customer);
+                let chip = probe(id, &io).unwrap();
+                assert_eq!(chip.name, name);
+                assert_eq!(chip.read(&io).unwrap().fans[15], Some(900.));
+            }
+            io.customer.set(0x165e);
+            assert_eq!(probe(id, &io).err(), Some(Failure::Firmware));
+        }
+        io.customer.set(MSI_DR);
+        assert_eq!(probe(0xd441, &io).unwrap().name, "NCT6686D");
+        assert_eq!(probe(0xd442, &io).err(), Some(Failure::Firmware));
+    }
+
+    #[test]
     fn unknown_customer_changed_device_and_short_reads_fail_closed() {
         let io = Ec::default();
         for id in [0, 0xffff, 0x0202] {
             io.customer.set(id);
-            assert_eq!(probe(&io).err(), Some(Failure::Firmware));
+            assert_eq!(probe(0xd592, &io).err(), Some(Failure::Firmware));
         }
         io.customer.set(0x020d);
         io.disabled.set(true);
-        assert_eq!(probe(&io).err(), Some(Failure::NoInputs));
+        assert_eq!(probe(0xd592, &io).err(), Some(Failure::NoInputs));
         io.disabled.set(false);
         io.failed.set(Some(0x1cf));
-        assert_eq!(probe(&io).err(), Some(Failure::Read));
+        assert_eq!(probe(0xd592, &io).err(), Some(Failure::Read));
         io.failed.set(None);
-        let chip = probe(&io).unwrap();
+        let chip = probe(0xd592, &io).unwrap();
         io.failed.set(Some(0x141));
         assert!(chip.read(&io).is_none());
         io.failed.set(None);

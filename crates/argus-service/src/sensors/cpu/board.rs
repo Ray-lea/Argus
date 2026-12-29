@@ -3,7 +3,7 @@
 //! uses the temporary monitoring I/O latch.
 mod config;
 mod ite;
-mod nct6687;
+mod nct668x;
 mod nct67xx;
 mod wiring;
 
@@ -37,7 +37,7 @@ fn read_port(module: &Module, port: u16) -> Option<u8> {
 enum Monitor {
     Ite(ite::Profile),
     Nct67xx(nct67xx::Profile),
-    Nct6687(nct6687::Profile),
+    Nct668x(nct668x::Profile),
 }
 
 struct Chip {
@@ -101,7 +101,7 @@ impl Chip {
         };
         Ok(match &self.monitor {
             Monitor::Ite(chip) => (chip.name, chip.read(&io).ok_or(SampleError::Read)?),
-            Monitor::Nct6687(chip) => (chip.name(), chip.read(&io).ok_or(SampleError::Read)?),
+            Monitor::Nct668x(chip) => (chip.name, chip.read(&io).ok_or(SampleError::Read)?),
             Monitor::Nct67xx(chip) => (
                 chip.name,
                 config::with_monitor_access(&self.module, self.port, || chip.read(&io))?,

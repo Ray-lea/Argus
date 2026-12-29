@@ -153,7 +153,7 @@ node scripts/drivedb-upstream.mjs --model "<型号>" --firmware "<固件版本>"
 
 ## 增加主板传感器芯片
 
-特征码 `superio:` 后为芯片 ID。未知芯片的原因为 `chipId`。NCT6687 探测还区分固件不匹配（`boardFirmware`）、没有启用的风扇输入（`noFanInputs`）和读取失败（`boardReadFailed`）。报告省略寄存器内容。品牌机可请报告者补充整机型号、机箱规格和原厂工具的风扇分区与转速。
+特征码 `superio:` 后为芯片 ID。未知芯片的原因为 `chipId`。NCT668x 探测还区分固件不匹配（`boardFirmware`）、没有启用的风扇输入（`noFanInputs`）和读取失败（`boardReadFailed`）。报告省略寄存器内容。品牌机可请报告者补充整机型号、机箱规格和原厂工具的风扇分区与转速。
 
 增加芯片时，以数据手册或 Linux 内核的 hwmon 驱动为依据，确认进入配置模式的方法、监测基址与寄存器。访问规则见[SMU 与主板传感器](../architecture/privileged-service/sensors.md#smu-与主板传感器)。主板电压的分压与接线因型号而异，未确认的不显示。
 
@@ -162,7 +162,7 @@ node scripts/drivedb-upstream.mjs --model "<型号>" --firmware "<固件版本>"
 | 改动 | 文件 | 需要核对的内容 |
 | --- | --- | --- |
 | 复用现有计数器 | `ite.rs` 或 `nct67xx.rs` | 精确 ID、通道数、启用位、计数换算和停转值 |
-| 读取 NCT6687 系列 | `nct6687.rs` | EC 客户 ID、输入使能位和转速字节序 |
+| 读取 NCT668x 系列 | `nct668x.rs` | EC 客户 ID、输入使能位和转速字节序 |
 | 增加访问协议 | `config.rs` 和独立的芯片模块 | 逻辑设备、基址、端口范围、退出和恢复顺序 |
 | 增加主板接线 | `wiring.rs` 与 `wiring/` 下的板型文件 | 同时匹配芯片、厂商和型号，核对分压及温度来源 |
 

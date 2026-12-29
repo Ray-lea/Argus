@@ -87,11 +87,15 @@ Zen 4／Zen 5 的供电电压取自 SVI3 遥测字段。存在禁用核心的型
 | Nuvoton | 5 | NCT6779D |
 | Nuvoton | 6 | NCT6791D、NCT6792D、NCT6792DA、NCT6793D、NCT6795D、NCT6796D |
 | Nuvoton | 7 | NCT6701D、NCT6796DR、NCT6797D、NCT6798D、NCT6799D |
-| Nuvoton | 最多 16 | 微星主板上的 NCT6687D、NCT6687D-R，按固件启用的通道读取 |
+| Nuvoton | 最多 16 | NCT6683D、NCT6686D、NCT6687D、NCT6687D-R，限已识别的固件 |
 | ITE | 2 | IT8638E |
+| ITE | 最多 3 | IT8603E、IT8607E、IT8771E、IT8772E、IT8786E |
 | ITE | 最多 4 | IT8613E，按硬件编号显示第 2 至第 5 路 |
-| ITE | 5 | IT8728F |
-| ITE | 6 | IT8689E、IT8696E |
+| ITE | 最多 4 | IT8732F |
+| ITE | 最多 5 | IT8622E、IT8728F |
+| ITE | 最多 6 | IT8620E、IT8628E、IT8686E、IT8688E、IT8689E、IT8696E |
+
+NCT668x 系列按固件启用的通道读取。已识别的固件来自微星、华擎、Intel、AMD 和神达。
 
 主板的电压与温度按型号适配，目前仅支持 ASUS ROG STRIX X670E-A GAMING WIFI。Intel 平台另显示芯片组温度。读数的含义见[主板传感器](../hardware-data.md#主板传感器)。
 

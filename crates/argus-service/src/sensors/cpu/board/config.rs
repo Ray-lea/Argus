@@ -1,7 +1,7 @@
 //! Super I/O configuration sessions. A chip left in configuration mode
 //! receives neither an entry key nor an exit command.
 use super::{
-    BLOB, Chip, Module, Monitor, Ports, SampleError, ite, nct67xx, nct6687, wiring, write_port,
+    BLOB, Chip, Module, Monitor, Ports, SampleError, ite, nct67xx, nct668x, wiring, write_port,
 };
 
 fn read_config(module: &Module, register: u8) -> Option<u8> {
@@ -201,10 +201,13 @@ pub(super) fn detect(
             Nuvoton::Banked(base, profile) => (base, Monitor::Nct67xx(profile)),
             Nuvoton::Ec(base, id) => {
                 // Only access EC ports after configuration mode has been left.
-                let profile = match nct6687::probe(&Ports {
-                    module: &module,
-                    base,
-                }) {
+                let profile = match nct668x::probe(
+                    id,
+                    &Ports {
+                        module: &module,
+                        base,
+                    },
+                ) {
                     Ok(profile) => profile,
                     Err(reason) => {
                         *unknown = Some(id);
@@ -212,7 +215,7 @@ pub(super) fn detect(
                         continue;
                     }
                 };
-                (base, Monitor::Nct6687(profile))
+                (base, Monitor::Nct668x(profile))
             }
             Nuvoton::TryIte => {
                 let Some((base, profile)) = ite_session(&module, port, unknown) else {
@@ -258,7 +261,7 @@ fn nuvoton_session(io: &dyn ConfigIo, port: u16, unknown: &mut Option<u16>) -> N
         return Nuvoton::TryIte;
     };
     let banked = nct67xx::profile(id);
-    if banked.is_none() && !nct6687::matches(id) {
+    if banked.is_none() && nct668x::model(id).is_none() {
         if answered(id) {
             unknown.get_or_insert(id);
         }
@@ -315,12 +318,7 @@ fn ite_session(
             return None;
         }
         let base = base_address(io)?;
-        let profile = profile.with_pin_mux(|| {
-            if !io.write(0x07, 0x07) {
-                return None;
-            }
-            Some([io.read(0x27)?, io.read(0x29)?, io.read(0x2a)?])
-        })?;
+        let profile = profile.with_pin_mux(io)?;
         Some((base, profile))
     })();
     let restored = config.finish();

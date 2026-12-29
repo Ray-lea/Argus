@@ -1,5 +1,5 @@
 //! Nuvoton 13-bit tachometer counters (Linux nct6775, LibreHardwareMonitor
-//! Nct677X). The NCT6687 EC uses a different protocol and reports RPM directly.
+//! Nct677X). The NCT668x EC uses a different protocol and reports RPM directly.
 use super::{MonitorIo, Readings, wiring};
 
 const FAN_REGISTERS: [u16; 7] = [0x4b0, 0x4b2, 0x4b4, 0x4b6, 0x4b8, 0x4ba, 0x4cc];
