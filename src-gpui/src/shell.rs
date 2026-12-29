@@ -488,7 +488,7 @@ pub fn apply_taskbar_monitor(app: &Host, monitor: &TaskbarMonitor) {
             monitor.place,
             monitor.offsets,
             look,
-            monitor.display.clone(),
+            monitor.selected_displays(),
             monitor.font.clone(),
         );
         return;
@@ -502,7 +502,7 @@ pub fn apply_taskbar_monitor(app: &Host, monitor: &TaskbarMonitor) {
         monitor.place,
         monitor.offsets,
         look,
-        monitor.display.clone(),
+        monitor.selected_displays(),
         monitor.font.clone(),
         test,
     ) {

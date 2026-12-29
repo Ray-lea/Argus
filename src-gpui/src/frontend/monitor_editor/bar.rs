@@ -226,16 +226,27 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) -> (Vec<AnyElement>, Vec<AnyElement>) {
         let monitor = &self.held.settings.taskbar_monitor;
-        let choices = display_choices(&monitor.display, true);
-        let chosen = choices.iter().position(|(key, _)| *key == monitor.display);
-        let (keys, names): (Vec<_>, Vec<_>) = choices.into_iter().unzip();
+        let chosen = monitor.selected_displays();
         let place = crate::shell::taskbar_place(monitor);
-        let display = self.select(
+        let (keys, names): (Vec<_>, Vec<_>) = display_choices(&chosen, true).into_iter().unzip();
+        let selected = chosen
+            .iter()
+            .filter_map(|key| keys.iter().position(|candidate| candidate == key))
+            .collect::<Vec<_>>();
+        let mut summary = selected
+            .first()
+            .and_then(|index| names.get(*index))
+            .cloned()
+            .unwrap_or_default();
+        if selected.len() > 1 {
+            summary.push_str(&format!(" +{}", selected.len() - 1));
+        }
+        let displays = self.select_multiple(
             "components-taskbar-display",
             label("components.taskbar.display.title"),
             names,
-            chosen,
-            false,
+            selected,
+            summary,
             move |this, index, window, cx| {
                 if let Some(key) = keys.get(index) {
                     this.taskbar_choice(TaskbarChoice::Display(key.clone()), window, cx);
@@ -280,7 +291,7 @@ impl Desktop {
             self.editor_row(
                 label("components.taskbar.display.title"),
                 Some(label("components.taskbar.display.desc")),
-                vec![display],
+                vec![displays],
             ),
             self.editor_row(
                 label("components.editor.place.end"),

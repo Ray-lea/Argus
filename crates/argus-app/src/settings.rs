@@ -1208,6 +1208,7 @@ mod tests {
                 card: false,
                 display: r"\\?\DISPLAY#ACM0001#5&1&UID4353#{e6f07b5f-ee97-4a90-b076-33f57bf4eaa7}"
                     .into(),
+                additional_displays: vec!["ACM0002".into()],
                 format: ValueFormat {
                     brief: true,
                     megabytes: true,

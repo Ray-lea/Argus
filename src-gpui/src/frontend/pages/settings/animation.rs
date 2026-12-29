@@ -316,6 +316,7 @@ mod tests {
             id: id.to_owned().into(),
             options,
             selected,
+            multiple: None,
             active: selected.unwrap_or(0),
             anchor: Default::default(),
             pick: gpu_pick(choices),

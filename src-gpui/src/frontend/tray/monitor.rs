@@ -376,7 +376,7 @@ impl Flyout {
                     .iter()
                     .enumerate()
                     .map(|(index, (key, name))| {
-                        let current = *key == self.monitor.display;
+                        let current = self.monitor.selected_displays.contains(key);
                         self.pressable(
                             ("monitor-display", index),
                             name.clone(),
@@ -388,7 +388,7 @@ impl Flyout {
                             },
                             cx,
                         )
-                        .role(Role::RadioButton)
+                        .role(Role::CheckBox)
                         .aria_toggled(if current {
                             Toggled::True
                         } else {

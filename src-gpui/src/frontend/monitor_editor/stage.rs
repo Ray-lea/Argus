@@ -870,12 +870,16 @@ impl Desktop {
     /// The taskbar's monitor on the stage, on a taskbar of its display.
     pub(super) fn bar_stage(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let monitor = &self.held.settings.taskbar_monitor;
-        let choices = super::super::pages::components::display_choices(&monitor.display, false);
-        let display = choices
+        let chosen = monitor.selected_displays();
+        let choices = super::super::pages::components::display_choices(&chosen, false);
+        let mut display = choices
             .into_iter()
             .find(|(key, _)| *key == monitor.display)
             .map(|(_, name)| name)
             .unwrap_or_default();
+        if chosen.len() > 1 {
+            display.push_str(&format!(" +{}", chosen.len() - 1));
+        }
         let mut image = std::mem::take(&mut self.editor.bar);
         let picture = self.bar_picture(&mut image, window);
         let scale = window.scale_factor();

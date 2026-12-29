@@ -326,7 +326,7 @@
     },
     "display": {
       "title": "Écran",
-      "desc": "Si l’écran choisi n’est pas connecté ou n’affiche pas de barre des tâches, le moniteur s’affiche sur l’écran principal.",
+      "desc": "Sélectionnez un ou plusieurs écrans. Si aucun n’affiche la barre des tâches, les mesures s’affichent sur l’écran principal.",
       "primary": "Écran principal",
       "item": "{name} ({width} × {height})",
       "unnamed": "Écran {index}",

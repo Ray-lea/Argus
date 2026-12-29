@@ -66,8 +66,7 @@ pub(in crate::frontend) struct TaskbarPanel {
     /// The displays to choose from (key, name), the primary one first; none
     /// with one display and none chosen elsewhere.
     pub displays: Vec<(String, String)>,
-    /// The display chosen, by its key; empty for the primary one.
-    pub display: String,
+    pub selected_displays: Vec<String>,
 }
 
 impl PartialEq for TaskbarPanel {
@@ -77,7 +76,7 @@ impl PartialEq for TaskbarPanel {
             && self.scale == other.scale
             && self.kinds == other.kinds
             && self.displays == other.displays
-            && self.display == other.display
+            && self.selected_displays == other.selected_displays
             && self.previews.len() == other.previews.len()
             && self
                 .previews
@@ -1628,7 +1627,8 @@ impl Desktop {
     pub(in crate::frontend) fn taskbar_panel(&mut self, scale: f32) -> TaskbarPanel {
         let (previews, ground) = self.taskbar_previews(scale);
         let monitor = &self.held.settings.taskbar_monitor;
-        let displays = super::pages::components::display_choices(&monitor.display, false);
+        let selected_displays = monitor.selected_displays();
+        let displays = super::pages::components::display_choices(&selected_displays, false);
         TaskbarPanel {
             style: String::from(monitor.style),
             previews,
@@ -1641,7 +1641,7 @@ impl Desktop {
             } else {
                 Vec::new()
             },
-            display: monitor.display.clone(),
+            selected_displays,
         }
     }
 
@@ -1709,11 +1709,12 @@ impl Desktop {
                 self.arrange_readings(monitor, order, positions, window, cx);
             }
             TaskbarChoice::Display(display) => {
-                // The monitor leaves the panel behind on the taskbar it was on.
+                let (display, others) = self.held.settings.taskbar_monitor.toggle_display(display);
                 self.close_tray_panel(cx);
                 self.change_monitor(
                     MonitorPatch::Taskbar(crate::settings::TaskbarMonitorPatch {
                         display: Some(display),
+                        additional_displays: Some(others),
                         ..Default::default()
                     }),
                     window,
@@ -1957,6 +1958,7 @@ impl Desktop {
             // The limits set on the components page, by reading.
             "thresholds": settings.thresholds,
             "taskbarDisplay": taskbar.display,
+            "taskbarDisplays": taskbar.selected_displays(),
             "taskbarFont": taskbar.font,
             "taskbarOn": crate::shell::taskbar_monitor_on().map(|(display, fallback)| json!({"display": display, "fallback": fallback})),
             "displays": crate::shell::displays::displays().iter().map(|display| display.key.clone()).collect::<Vec<_>>(),

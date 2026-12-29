@@ -48,6 +48,8 @@ pub(in crate::frontend) struct OpenSelect {
     pub modal_id: Option<u64>,
     pub options: Vec<String>,
     pub selected: Option<usize>,
+    /// Checked indices for a multiple-choice list. Single-choice lists use `selected`.
+    pub multiple: Option<Vec<usize>>,
     pub active: usize,
     pub anchor: Bounds<Pixels>,
     pub pick: Pick,
@@ -1311,7 +1313,7 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         self.select_with(
-            id, name, options, selected, disabled, false, false, None, pick, cx,
+            id, name, options, selected, disabled, false, false, None, None, pick, cx,
         )
     }
 
@@ -1331,7 +1333,7 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         self.select_with(
-            id, name, options, selected, false, false, superseded, None, pick, cx,
+            id, name, options, selected, false, false, superseded, None, None, pick, cx,
         )
     }
 
@@ -1382,6 +1384,7 @@ impl Desktop {
             false,
             superseded,
             Some(opening),
+            None,
             pick,
             cx,
         )
@@ -1401,7 +1404,34 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         self.select_with(
-            id, name, options, selected, false, true, false, None, pick, cx,
+            id, name, options, selected, false, true, false, None, None, pick, cx,
+        )
+    }
+
+    /// A drop-down whose options can be checked without closing the list.
+    #[allow(clippy::too_many_arguments)]
+    pub(in crate::frontend) fn select_multiple(
+        &self,
+        id: impl Into<SharedString>,
+        name: impl Into<SharedString>,
+        options: Vec<String>,
+        selected: Vec<usize>,
+        summary: String,
+        pick: impl Fn(&mut Desktop, usize, &mut Window, &mut Context<Desktop>) + 'static,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        self.select_with(
+            id,
+            name,
+            options,
+            selected.first().copied(),
+            false,
+            false,
+            false,
+            None,
+            Some((selected, summary)),
+            pick,
+            cx,
         )
     }
 
@@ -1416,6 +1446,7 @@ impl Desktop {
         compact: bool,
         superseded: bool,
         opening: Option<Handler>,
+        multiple: Option<(Vec<usize>, String)>,
         pick: impl Fn(&mut Desktop, usize, &mut Window, &mut Context<Desktop>) + 'static,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -1429,6 +1460,7 @@ impl Desktop {
         let toggle: Handler = {
             let id = id.clone();
             let options = options.clone();
+            let checked = multiple.as_ref().map(|(indices, _)| indices.clone());
             Rc::new(move |this, window, cx| {
                 if this.overlay.select.as_ref().is_some_and(|s| s.id == id) {
                     this.close_select();
@@ -1441,6 +1473,9 @@ impl Desktop {
                         pick.clone(),
                         window,
                     );
+                    if let Some(list) = &mut this.overlay.select {
+                        list.multiple = checked.clone();
+                    }
                     if let Some(opening) = &opening {
                         opening(this, window, cx);
                     }
@@ -1516,16 +1551,21 @@ impl Desktop {
                         .child(
                             // Every label in one column, the others without
                             // height: the button is as wide as the longest.
-                            div().flex_1().flex().flex_col().children(
-                                options.iter().enumerate().map(|(index, option)| {
+                            div()
+                                .flex_1()
+                                .flex()
+                                .flex_col()
+                                .children(options.iter().enumerate().map(|(index, option)| {
                                     div()
                                         .whitespace_nowrap()
-                                        .when(Some(index) != selected, |d| {
+                                        .when(multiple.is_some() || Some(index) != selected, |d| {
                                             d.h_0().overflow_hidden().invisible()
                                         })
                                         .child(option.clone())
-                                }),
-                            ),
+                                }))
+                                .children(multiple.as_ref().map(|(_, summary)| {
+                                    div().whitespace_nowrap().child(summary.clone())
+                                })),
                         )
                 }
             })
@@ -1654,6 +1694,7 @@ impl Desktop {
                 .map(|modal| modal.id),
             options,
             selected,
+            multiple: None,
             active: 0,
             anchor,
             pick,
@@ -1725,8 +1766,29 @@ impl Desktop {
         if open.listing {
             return;
         }
-        self.close_select();
         let index = index.unwrap_or(open.active);
+        if let Some(checked) = &open.multiple {
+            if index >= open.options.len() || (checked.len() == 1 && checked.contains(&index)) {
+                return;
+            }
+            if let Some(checked) = self
+                .overlay
+                .select
+                .as_mut()
+                .and_then(|list| list.multiple.as_mut())
+            {
+                if let Some(at) = checked.iter().position(|i| *i == index) {
+                    checked.remove(at);
+                } else {
+                    checked.push(index);
+                }
+            }
+            (open.pick)(self, index, window, cx);
+            window.refresh();
+            cx.notify();
+            return;
+        }
+        self.close_select();
         let focus = self.nav.widget_focus.borrow().get(&open.id).cloned();
         if let Some(focus) = focus {
             focus.focus(window, cx);
@@ -1829,7 +1891,13 @@ impl Desktop {
             .text_color(p.ink)
             .on_scroll(|_, _, cx| cx.stop_propagation())
             .children(open.options.iter().enumerate().map(|(index, option)| {
-                let selected = Some(index) == open.selected;
+                let multiple = open.multiple.is_some();
+                let selected = open
+                    .multiple
+                    .as_ref()
+                    .map_or(Some(index) == open.selected, |checked| {
+                        checked.contains(&index)
+                    });
                 div()
                     .id(("select-option", index))
                     .relative()
@@ -1843,7 +1911,22 @@ impl Desktop {
                     .active(move |s| s.bg(p.press))
                     // A drop-down's fill follows the pointer and the keys; the
                     // option chosen keeps the mark alone.
-                    .when(selected, |d| d.child(selection_mark(p.accent)))
+                    .when(selected && !multiple, |d| d.child(selection_mark(p.accent)))
+                    .when(multiple, |d| {
+                        d.gap(px(8.)).child(
+                            div()
+                                .size(px(16.))
+                                .rounded(px(3.))
+                                .border_1()
+                                .border_color(if selected { p.accent } else { p.stroke_strong })
+                                .flex()
+                                .items_center()
+                                .justify_center()
+                                .when(selected, |d| {
+                                    d.child(icon("CheckIcon", p.accent).size(px(12.)))
+                                }),
+                        )
+                    })
                     .child(option.clone())
                     .on_mouse_move(cx.listener(move |this, _: &MouseMoveEvent, window, cx| {
                         if let Some(open) = &mut this.overlay.select
@@ -2054,6 +2137,7 @@ mod select_tests {
             id: "select".into(),
             options: (0..9).map(|i| i.to_string()).collect(),
             selected: Some(8),
+            multiple: None,
             active: 0,
             anchor: Default::default(),
             pick: Rc::new(|_, _, _, _| {}),

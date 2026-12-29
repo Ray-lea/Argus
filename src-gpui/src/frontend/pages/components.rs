@@ -859,9 +859,12 @@ impl Desktop {
 
 /// The displays the taskbar monitor can sit on, as offered: the primary
 /// display (an empty key), whichever that is, then each display by its
-/// monitor's name, and its size when `sized`; one chosen and away now
-/// follows, so that the choice shows. Alike names are numbered.
-pub(in crate::frontend) fn display_choices(chosen: &str, sized: bool) -> Vec<(String, String)> {
+/// monitor's name, and its size when `sized`. Include disconnected choices
+/// so they can still be deselected. Alike names are numbered.
+pub(in crate::frontend) fn display_choices(
+    chosen: &[String],
+    sized: bool,
+) -> Vec<(String, String)> {
     let displays = crate::shell::displays::displays();
     let names = displays
         .iter()
@@ -898,11 +901,14 @@ pub(in crate::frontend) fn display_choices(chosen: &str, sized: bool) -> Vec<(St
         };
         choices.push((display.key.clone(), text));
     }
-    if !chosen.is_empty() && !displays.iter().any(|display| display.key == chosen) {
-        choices.push((
-            chosen.to_owned(),
-            label("components.taskbar.display.absent"),
-        ));
+    for (index, key) in chosen.iter().enumerate() {
+        if !key.is_empty() && !displays.iter().any(|display| display.key == *key) {
+            let mut name = label("components.taskbar.display.absent");
+            if chosen.len() > 1 {
+                name.push_str(&format!(" {}", index + 1));
+            }
+            choices.push((key.clone(), name));
+        }
     }
     choices
 }

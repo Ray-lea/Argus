@@ -1133,7 +1133,7 @@ pub fn normalize_hex_color(text: &str) -> Option<String> {
     parse_hex_color(text).map(|[r, g, b]| format!("#{r:02X}{g:02X}{b:02X}"))
 }
 
-/// The taskbar monitor: live readings on the primary display's taskbar.
+/// Live readings on the selected taskbars.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct TaskbarMonitor {
@@ -1204,11 +1204,18 @@ pub struct TaskbarMonitor {
     /// The pointer resting on it opens a card: of the device whose readings
     /// it is on, or of the readings with no room.
     pub card: bool,
-    /// The display whose taskbar it sits on, by what keeps that display
-    /// apart across restarts (its monitor's device path); empty for the
-    /// primary display, whichever that is. While that display is away or
-    /// shows no taskbar, it sits on the primary display's.
+    /// First selected display, by its monitor's device path. An empty key
+    /// follows the primary display. Its taskbar also serves as a fallback
+    /// when none of the selected displays has a taskbar.
     pub display: String,
+    /// Other selected display keys, in selection order. Keep the first
+    /// selection in the original field for older settings and exports.
+    #[serde(
+        default,
+        deserialize_with = "lenient_monitor",
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    pub additional_displays: Vec<String>,
     /// How its values are written; one that does not read (a hand edit) is
     /// the default, keeping the other settings.
     #[serde(deserialize_with = "lenient_monitor")]
@@ -1262,6 +1269,29 @@ impl TaskbarMonitor {
     pub fn set_density(&mut self, density: Density) {
         self.compact_layout = density == Density::Compact;
         self.loose_layout = density == Density::Loose;
+    }
+
+    pub fn selected_displays(&self) -> Vec<String> {
+        let mut keys = vec![self.display.clone()];
+        for key in &self.additional_displays {
+            if !keys.contains(key) {
+                keys.push(key.clone());
+            }
+        }
+        keys
+    }
+
+    /// The last selection stays checked. Visibility has its own switch.
+    pub fn toggle_display(&self, key: String) -> (String, Vec<String>) {
+        let mut keys = self.selected_displays();
+        if let Some(index) = keys.iter().position(|k| *k == key) {
+            if keys.len() > 1 {
+                keys.remove(index);
+            }
+        } else {
+            keys.push(key);
+        }
+        (keys.remove(0), keys)
     }
 }
 
@@ -1350,6 +1380,7 @@ impl Default for TaskbarMonitor {
             opacity: 100,
             card: true,
             display: String::new(),
+            additional_displays: Vec::new(),
             format: ValueFormat::default(),
             names: BTreeMap::new(),
             swapped: BTreeSet::new(),
@@ -1375,6 +1406,20 @@ mod tests {
         taskbar_swapped,
     };
     use std::collections::{BTreeMap, BTreeSet};
+
+    #[test]
+    fn taskbar_display_selection_survives_old_and_new_settings() {
+        let mut bar: TaskbarMonitor = serde_json::from_str(r#"{"display":"B"}"#).unwrap();
+        assert_eq!(bar.selected_displays(), ["B"]);
+        (bar.display, bar.additional_displays) = bar.toggle_display(String::new());
+        bar.additional_displays.push("B".into());
+        let saved = serde_json::to_string(&bar).unwrap();
+        bar = serde_json::from_str(&saved).unwrap();
+        assert_eq!(bar.selected_displays(), ["B", ""]);
+        (bar.display, bar.additional_displays) = bar.toggle_display("B".into());
+        assert_eq!(bar.selected_displays(), [""]);
+        assert_eq!(bar.toggle_display(String::new()), (String::new(), vec![]));
+    }
 
     #[test]
     fn the_desktop_monitors_sizes_and_names_are_kept_within_what_is_offered() {

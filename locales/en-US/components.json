@@ -326,7 +326,7 @@
     },
     "display": {
       "title": "Display",
-      "desc": "While the chosen display is disconnected or shows no taskbar, the monitor appears on the main display.",
+      "desc": "Choose one or more displays. If none has a taskbar, readings appear on the main display.",
       "primary": "Main display",
       "item": "{name} ({width} × {height})",
       "unnamed": "Display {index}",

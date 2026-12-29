@@ -326,7 +326,7 @@
     },
     "display": {
       "title": "Bildschirm",
-      "desc": "Ist der gewählte Bildschirm nicht verbunden oder zeigt er keine Taskleiste, erscheint die Anzeige auf dem Hauptbildschirm.",
+      "desc": "Mehrere Bildschirme sind möglich. Zeigt keiner davon eine Taskleiste, erscheint die Anzeige auf dem Hauptbildschirm.",
       "primary": "Hauptbildschirm",
       "item": "{name} ({width} × {height})",
       "unnamed": "Bildschirm {index}",

@@ -326,7 +326,7 @@
     },
     "display": {
       "title": "Pantalla",
-      "desc": "Si la pantalla elegida no está conectada o no muestra la barra de tareas, el monitor aparece en la pantalla principal.",
+      "desc": "Elige una o varias pantallas. Si ninguna tiene barra de tareas, las lecturas aparecen en la principal.",
       "primary": "Pantalla principal",
       "item": "{name} ({width} × {height})",
       "unnamed": "Pantalla {index}",

@@ -86,7 +86,7 @@ impl Fixture {
                     style: TaskbarStyle::Curves,
                     ..Default::default()
                 },
-                display: String::new(),
+                displays: vec![String::new()],
                 font: String::new(),
                 groups: Arc::new(groups),
                 format: Default::default(),

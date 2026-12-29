@@ -326,7 +326,7 @@
     },
     "display": {
       "title": "Ekran",
-      "desc": "Seçilen ekranın bağlantısı kesildiğinde veya ekranda görev çubuğu olmadığında izleyici ana ekranda görünür.",
+      "desc": "Bir veya daha fazla ekran seçin. Hiçbirinde görev çubuğu yoksa değerler ana ekranda gösterilir.",
       "primary": "Ana ekran",
       "item": "{name} ({width} × {height})",
       "unnamed": "Ekran {index}",

@@ -326,7 +326,7 @@
     },
     "display": {
       "title": "Schermo",
-      "desc": "Mentre lo schermo scelto è disconnesso o non mostra la barra delle applicazioni, il monitor appare sullo schermo principale.",
+      "desc": "Scegli uno o più schermi. Se nessuno mostra la barra delle applicazioni, i valori appaiono sullo schermo principale.",
       "primary": "Schermo principale",
       "item": "{name} ({width} × {height})",
       "unnamed": "Schermo {index}",

@@ -435,6 +435,7 @@ pub struct TaskbarMonitorPatch {
     pub opacity: Option<u8>,
     pub card: Option<bool>,
     pub display: Option<String>,
+    pub additional_displays: Option<Vec<String>>,
     pub format: Option<ValueFormat>,
     /// Every reading's own name, in place of those saved.
     pub names: Option<BTreeMap<String, String>>,
@@ -479,6 +480,7 @@ impl TaskbarMonitorPatch {
             opacity: Some(then.opacity),
             card: Some(then.card),
             display: Some(then.display.clone()),
+            additional_displays: Some(then.additional_displays.clone()),
             format: Some(then.format),
             names: Some(then.names.clone()),
             rename: None,
@@ -578,6 +580,9 @@ impl TaskbarMonitorPatch {
         if newer.display.is_some() {
             self.display = newer.display;
         }
+        if newer.additional_displays.is_some() {
+            self.additional_displays = newer.additional_displays;
+        }
         if newer.format.is_some() {
             self.format = newer.format;
         }
@@ -668,6 +673,9 @@ impl TaskbarMonitorPatch {
         }
         if let Some(display) = self.display {
             monitor.display = display;
+        }
+        if let Some(keys) = self.additional_displays {
+            monitor.additional_displays = keys;
         }
         if let Some(format) = self.format {
             monitor.format = format;
@@ -869,6 +877,7 @@ mod tests {
             opacity: MONITOR_OPACITIES[1],
             card: !usual.card,
             display: "display".into(),
+            additional_displays: vec!["second".into()],
             format: ValueFormat {
                 brief: true,
                 ..usual.format

@@ -326,7 +326,7 @@
     },
     "display": {
       "title": "Monitor",
-      "desc": "Quando o monitor escolhido estiver desconectado ou sem barra de tarefas, o componente aparece no monitor principal.",
+      "desc": "Escolha um ou mais monitores. Se nenhum tiver barra de tarefas, as leituras aparecerão no monitor principal.",
       "primary": "Monitor principal",
       "item": "{name} ({width} × {height})",
       "unnamed": "Monitor {index}",

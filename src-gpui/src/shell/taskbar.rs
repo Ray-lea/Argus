@@ -1,11 +1,11 @@
-//! The taskbar monitor: a layered child window of a display's taskbar
+//! The taskbar monitor: a layered child window per selected taskbar
 //! (`Shell_TrayWnd` on the primary display, `Shell_SecondaryTrayWnd` on
 //! the others) that shows short readings beside the notification area (or
 //! where a taskbar without one keeps its clock), or at the start of the
 //! taskbar (Windows 11 with its buttons centred). On a vertical taskbar (on
 //! the left or right of its display) the readings stack down its width
 //! (`taskbar_layout::lay_out_column`), above the notification area or at the
-//! taskbar's top. While the display chosen is away or shows no taskbar, it
+//! taskbar's top. While none of the selected displays has a taskbar, it
 //! sits on the primary display's and looks for the one chosen every two
 //! seconds. The shell moves its primary taskbar to whichever display is
 //! primary, so after the displays change the monitor also looks again when
@@ -276,9 +276,8 @@ struct State {
     place: Option<TaskbarPlace>,
     offsets: TaskbarOffsets,
     look: Look,
-    /// The display chosen, by its key (`displays::Display::key`); empty
-    /// for the primary display.
-    display: String,
+    /// In selection order. An empty key follows the primary display.
+    displays: Vec<String>,
     /// The family chosen for the text (`TaskbarMonitor::font`); empty for
     /// the default.
     font: String,
@@ -345,7 +344,7 @@ impl Monitor {
         place: Option<TaskbarPlace>,
         offsets: TaskbarOffsets,
         look: Look,
-        display: String,
+        displays: Vec<String>,
         font: String,
         test: bool,
     ) -> std::io::Result<Self> {
@@ -354,7 +353,7 @@ impl Monitor {
                 place,
                 offsets,
                 look,
-                display,
+                displays,
                 font,
                 groups: Arc::default(),
                 format: ValueFormat::default(),
@@ -406,14 +405,14 @@ impl Monitor {
         place: Option<TaskbarPlace>,
         offsets: TaskbarOffsets,
         look: Look,
-        display: String,
+        displays: Vec<String>,
         font: String,
     ) {
         self.update(|state| {
             state.place = place;
             state.offsets = offsets;
             state.look = look;
-            state.display = display;
+            state.displays = displays;
             state.font = font;
         });
     }
@@ -530,6 +529,10 @@ impl WidthReserve {
 }
 
 struct Worker {
+    // One control thread and sample stream. Each extra taskbar owns its
+    // own surfaces, layout, DPI, shell geometry and classic reservation.
+    mirrors: Vec<Worker>,
+    mirror: bool,
     shared: Arc<Shared>,
     main: HWND,
     test: bool,
@@ -719,6 +722,7 @@ fn run(shared: Arc<Shared>, main: HWND, test: bool) {
     }
     let worker = WORKER.with(|worker| worker.borrow_mut().take());
     if let Some(mut worker) = worker {
+        worker.clear_mirrors();
         worker.detach();
         worker.drop_stand_ins();
     }
@@ -956,6 +960,8 @@ fn alive(window: HWND) -> bool {
 impl Worker {
     fn new(shared: Arc<Shared>, main: HWND, test: bool) -> Self {
         Self {
+            mirrors: Vec::new(),
+            mirror: false,
             shared,
             main,
             test,
@@ -1316,10 +1322,19 @@ impl Worker {
         self.set_cut(&[]);
     }
 
+    // The editor, pointer and hover card follow the first live taskbar.
+    fn publish<R>(&self, write: impl FnOnce() -> R) -> Option<R> {
+        if self.mirror {
+            None
+        } else {
+            self.shared.publish(write)
+        }
+    }
+
     /// The readings the monitor has no room for changed: the interface
     /// lists them anew.
     fn set_cut(&self, cut: &[String]) {
-        let changed = self.shared.publish(|| {
+        let changed = self.publish(|| {
             let mut held = CUT.lock().unwrap();
             let changed = held.as_slice() != cut;
             if changed {
@@ -1355,7 +1370,7 @@ impl Worker {
         self.tracking = false;
         self.resting = false;
         self.under = None;
-        self.shared.publish(|| {
+        self.publish(|| {
             *HOVERED.lock().unwrap() = None;
             *LIT.lock().unwrap() = None;
             SPOTS.lock().unwrap().clear();
@@ -1392,7 +1407,7 @@ impl Worker {
         if self.last_shown.as_ref() == Some(&next) {
             return;
         }
-        let before = self.shared.publish(|| {
+        let before = self.publish(|| {
             *SHOWN.lock().unwrap() = next.rect;
             *ON.lock().unwrap() = next.on.clone();
             LIVE.swap(rect.is_some(), Ordering::Relaxed)
@@ -1569,6 +1584,9 @@ impl Worker {
                 let _ = KillTimer(Some(control), TIMER);
             }
             self.parts.rest();
+            for mirror in &mut self.mirrors {
+                mirror.parts.rest();
+            }
         } else {
             unsafe {
                 SetTimer(Some(control), TIMER, CHECK.as_millis() as u32, None);
@@ -1581,6 +1599,7 @@ impl Worker {
         if argus_core::standby::active().is_none() {
             return;
         }
+        self.clear_mirrors();
         self.shell_flags.forget();
         self.parts.refresh();
         self.classic.settings_changed();
@@ -1592,6 +1611,78 @@ impl Worker {
         self.refresh(Wake::Shell);
     }
 
+    fn clear_mirrors(&mut self) {
+        for mut mirror in self.mirrors.drain(..) {
+            mirror.detach();
+        }
+    }
+
+    fn refresh_many(&mut self, state: &State, now: Instant, locale: &str) {
+        let changes = super::displays::changes();
+        let stale = |worker: &Worker| {
+            worker
+                .host
+                .as_ref()
+                .is_none_or(|host| host.changes != changes || !alive(host.window))
+        };
+        if !self.sought.lately(now) || stale(self) || self.mirrors.iter().any(stale) {
+            self.sought.last = Some(now);
+            let targets = selected_hosts(&state.displays, |key| {
+                if self.test {
+                    self.stand_in_for(key)
+                } else {
+                    shell_taskbar(key)
+                }
+            });
+            let unchanged = targets.len() == 1 + self.mirrors.len()
+                && std::iter::once(&*self)
+                    .chain(&self.mirrors)
+                    .zip(&targets)
+                    .all(|(worker, (key, found))| {
+                        worker.host.as_ref().is_some_and(|host| {
+                            host.window == found.window
+                                && host.wanted == *key
+                                && host.primary == found.primary
+                                && host.fallback == found.fallback
+                                && host.changes == changes
+                        })
+                    });
+            if !unchanged {
+                // Release old reservations before a different window takes
+                // over the same taskbar, e.g. when the primary changes.
+                self.clear_mirrors();
+                self.detach();
+                self.host = None;
+                for (index, (wanted, found)) in targets.into_iter().enumerate() {
+                    let host = Host {
+                        wanted,
+                        window: found.window,
+                        primary: found.primary,
+                        fallback: found.fallback,
+                        stand_in: self.test,
+                        changes,
+                    };
+                    if index == 0 {
+                        self.host = Some(host);
+                    } else {
+                        let mut mirror = Worker::new(self.shared.clone(), self.main, self.test);
+                        mirror.mirror = true;
+                        mirror.host = Some(host);
+                        self.mirrors.push(mirror);
+                    }
+                }
+            }
+        }
+        if let Some(window) = self.host.as_ref().map(|host| host.window) {
+            self.refresh_on(window, state, now, locale);
+        }
+        for mirror in &mut self.mirrors {
+            if let Some(window) = mirror.host.as_ref().map(|host| host.window) {
+                mirror.refresh_on(window, state, now, locale);
+            }
+        }
+    }
+
     /// Lays the monitor out, places it and draws it as the state, the
     /// taskbar and the pointer now are.
     fn refresh(&mut self, wake: Wake) {
@@ -1601,6 +1692,18 @@ impl Worker {
         let now = Instant::now();
         let locale_tag = argus_core::i18n::shown_tag();
         self.sought.woken(wake, &self.shared);
+        let multi = {
+            let state = self.shared.state.lock().unwrap();
+            if state.closed {
+                return;
+            }
+            (state.displays.len() > 1).then(|| state.clone())
+        };
+        if let Some(state) = multi {
+            self.refresh_many(&state, now, locale_tag);
+            return;
+        }
+        self.clear_mirrors();
         if wake == Wake::Timer {
             let state_guard = self.shared.state.lock().unwrap();
             if state_guard.closed {
@@ -1668,7 +1771,11 @@ impl Worker {
         if state.closed {
             return;
         }
-        let Some(host) = self.find_host(&state.display) else {
+        let Some(key) = state.displays.first() else {
+            self.detach();
+            return;
+        };
+        let Some(host) = self.find_host(key) else {
             self.detach();
             return;
         };
@@ -1778,7 +1885,7 @@ impl Worker {
         // only where some are cut and the offset may be why, and the
         // farthest the first reading and the mark still fit, found as an
         // offset past the room is.
-        let page = offset::watched(now);
+        let page = !self.mirror && offset::watched(now);
         let reach = found
             .as_ref()
             .filter(|_| page || adjusting.is_some())
@@ -1799,7 +1906,7 @@ impl Worker {
             });
         let noted = reach.filter(|_| page);
         if (noted.is_some() || found.is_none())
-            && self.shared.publish(|| offset::note(noted)) == Some(true)
+            && self.publish(|| offset::note(noted)) == Some(true)
         {
             self.ask(Action::Reach);
         }
@@ -1887,8 +1994,7 @@ impl Worker {
         let changed = layout != self.layout || self.image.is_empty() || moved;
         if changed {
             self.layout = layout;
-            self.shared
-                .publish(|| *SPOTS.lock().unwrap() = self.layout.spots.clone());
+            self.publish(|| *SPOTS.lock().unwrap() = self.layout.spots.clone());
         }
         let mut drawn = false;
         if self.placed != Some(placed) || !on_top {
@@ -1917,10 +2023,10 @@ impl Worker {
             }
             self.placed = Some(placed);
         }
-        pass_pointer(window, tucked_away(host, bar));
+        pass_pointer(window, self.mirror || tucked_away(host, bar));
         // Turning the cards on or off under the pointer changes nothing but
         // what lights up.
-        let relit = self.lit() != *LIT.lock().unwrap();
+        let relit = !self.mirror && self.lit() != *LIT.lock().unwrap();
         if (changed || relit) && !drawn {
             self.draw(window, scale);
         }
@@ -1937,7 +2043,7 @@ impl Worker {
     /// not when it shows that already.
     fn draw_at(&mut self, window: HWND, scale: f32, at: Option<POINT>) -> bool {
         let lit = self.lit();
-        self.shared.publish(|| *LIT.lock().unwrap() = lit.clone());
+        self.publish(|| *LIT.lock().unwrap() = lit.clone());
         let Some(painter) = &self.painter else {
             return false;
         };
@@ -2375,6 +2481,30 @@ fn still_serves(primary: bool, wanted: &str) -> bool {
             .is_some_and(|display| display.primary == primary)
 }
 
+/// Resolve aliases by actual taskbar, keeping a single primary fallback
+/// only when none of the selected displays has a taskbar.
+fn selected_hosts(
+    keys: &[String],
+    mut find: impl FnMut(&str) -> Option<Found>,
+) -> Vec<(String, Found)> {
+    let mut targets: Vec<(String, Found)> = Vec::new();
+    let mut fallback = None;
+    for key in keys {
+        let Some(found) = find(key) else {
+            continue;
+        };
+        if found.fallback {
+            fallback.get_or_insert_with(|| (key.clone(), found));
+        } else if !targets.iter().any(|(_, host)| host.window == found.window) {
+            targets.push((key.clone(), found));
+        }
+    }
+    if targets.is_empty() {
+        targets.extend(fallback);
+    }
+    targets
+}
+
 /// The shell's taskbar on the display `wanted` names (the primary
 /// display's for none), or the primary display's while that display is away
 /// or shows no taskbar of its own.
@@ -2421,6 +2551,31 @@ mod tests {
     use super::flags::widgets_allowed;
 
     #[test]
+    fn multiple_displays_use_each_taskbar_once_and_fall_back_only_as_a_group() {
+        use super::{Found, HWND, selected_hosts};
+        let find = |key: &str| {
+            let id = if key == "B" { 2usize } else { 1usize };
+            Some(Found {
+                window: HWND(id as _),
+                primary: key != "B",
+                fallback: key == "away",
+            })
+        };
+        let keys = ["away", "", "A", "B"].map(String::from);
+        let both = selected_hosts(&keys, find);
+        assert_eq!(both.len(), 2);
+        assert_eq!(both[0].0, "");
+        assert_eq!(both[1].0, "B");
+        let one = selected_hosts(&["away".into(), "B".into()], find);
+        assert_eq!(one.len(), 1);
+        assert_eq!(one[0].0, "B");
+        let fallback = selected_hosts(&["away".into(), "away".into()], find);
+        assert_eq!(fallback.len(), 1);
+        assert!(fallback[0].1.fallback);
+        assert!(selected_hosts(&keys, |_| None).is_empty());
+    }
+
+    #[test]
     fn new_readings_leave_a_missing_taskbar_to_be_looked_for_every_two_seconds() {
         use super::{
             CHECK, Group, Look, Monitor, Shared, Sought, State, TaskbarOffsets, ValueFormat, Wake,
@@ -2436,7 +2591,7 @@ mod tests {
                     place: None,
                     offsets: TaskbarOffsets::default(),
                     look: Look::default(),
-                    display: String::new(),
+                    displays: vec![String::new()],
                     font: String::new(),
                     groups: Arc::default(),
                     format: ValueFormat::default(),
@@ -2476,7 +2631,7 @@ mod tests {
             if half == 5 {
                 let (display, font) = (String::new(), String::new());
                 let offsets = TaskbarOffsets::default();
-                monitor.place(None, offsets, Look::default(), display, font);
+                monitor.place(None, offsets, Look::default(), vec![display], font);
                 wakes.push(Wake::Changed);
             }
             if half == 11 {
