@@ -56,7 +56,7 @@ fn apply(profile: &mut super::nct67xx::Profile, vendor: &str, product: &str) {
     profile.wiring = Model::lookup(profile.name, vendor, product);
 }
 
-fn identity() -> Option<(String, String)> {
+pub(super) fn identity() -> Option<(String, String)> {
     let board = argus_core::hardware::board_identity();
     Some((board.manufacturer?, board.product?))
 }

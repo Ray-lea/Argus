@@ -165,9 +165,14 @@ impl Board {
             }
             self.attempted = true;
             self.chip = detect(&mut self.unknown, &mut self.failure);
-            if self.chip.is_some() {
-                self.unknown = None;
-                self.failure = None;
+            if let Some(chip) = &self.chip {
+                self.unknown = match &chip.monitor {
+                    Monitor::Nct668x(profile) => profile.missing_fans(),
+                    _ => None,
+                };
+                self.failure = self
+                    .unknown
+                    .map(|_| argus_core::hardware::BoardProbeFailure::NoInputs);
             }
             frame.unknown_board_chip = self.unknown;
             frame.board_probe_failure = self.failure;

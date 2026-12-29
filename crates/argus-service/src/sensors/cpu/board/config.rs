@@ -207,6 +207,7 @@ pub(super) fn detect(
                         module: &module,
                         base,
                     },
+                    wiring::identity,
                 ) {
                     Ok(profile) => profile,
                     Err(reason) => {

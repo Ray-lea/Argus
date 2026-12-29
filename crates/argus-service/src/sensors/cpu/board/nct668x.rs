@@ -1,7 +1,9 @@
 //! NCT6683D, NCT6686D and NCT6687D. Linux hwmon/nct6683.c defines the EC
 //! customer IDs, fan input enables and big-endian RPM pairs (#866, #976).
+mod sensors;
 use super::{MonitorIo, Readings};
 use argus_core::hardware::BoardProbeFailure as Failure;
+use sensors::Wiring;
 
 const CUSTOMER: u16 = 0x602;
 const FAN_INPUT: u16 = 0x1c0;
@@ -21,17 +23,21 @@ pub(super) fn model(id: u16) -> Option<&'static str> {
 
 pub(super) struct Profile {
     pub name: &'static str,
+    id: u16,
     customer: u16,
     enabled: u16,
+    wiring: Option<Wiring>,
 }
 
 // Same fan input and RPM layout across the firmware IDs supported by
 // Linux nct6683. Voltage, temperature and control maps are not shared.
+const ASROCK: [u16; 10] = [
+    0x0e1b, 0x0e2c, 0x161f, 0x1621, 0x1631, 0x1633, 0x163d, 0x163e, 0x164a, 0x165f,
+];
+const MSI: [u16; 4] = [0x0200, 0x0201, 0x0207, MSI_DR];
+
 fn known_customer(id: u16) -> bool {
-    const ASROCK: [u16; 10] = [
-        0x0e1b, 0x0e2c, 0x161f, 0x1621, 0x1631, 0x1633, 0x163d, 0x163e, 0x164a, 0x165f,
-    ];
-    matches!(id, 0x0200 | 0x0201 | 0x0207 | MSI_DR)
+    MSI.contains(&id)
         || matches!(id, 0x0805 | 0x0a0e | 0x162b) // Intel, MiTAC, AMD
         || ASROCK.contains(&id)
 }
@@ -49,7 +55,11 @@ fn word(io: &impl MonitorIo, reg: u16) -> Option<u16> {
     Some(u16::from_be_bytes([byte(io, reg)?, byte(io, reg + 1)?]))
 }
 
-pub(super) fn probe(id: u16, io: &impl MonitorIo) -> Result<Profile, Failure> {
+pub(super) fn probe(
+    id: u16,
+    io: &impl MonitorIo,
+    identity: impl FnOnce() -> Option<(String, String)>,
+) -> Result<Profile, Failure> {
     let mut name = model(id).ok_or(Failure::Firmware)?;
     let customer = word(io, CUSTOMER).ok_or(Failure::Read)?;
     if !known_customer(customer) {
@@ -65,16 +75,26 @@ pub(super) fn probe(id: u16, io: &impl MonitorIo) -> Result<Profile, Failure> {
             enabled |= 1 << index;
         }
     }
-    (enabled != 0)
+    let wiring =
+        identity().and_then(|(vendor, product)| Wiring::lookup(id, customer, &vendor, &product));
+    // A board may expose valid power and temperature inputs even when no
+    // tachometers are enabled. Preserve the missing-fan report in that case.
+    (enabled != 0 || wiring.is_some())
         .then_some(Profile {
             name,
+            id,
             customer,
             enabled,
+            wiring,
         })
         .ok_or(Failure::NoInputs)
 }
 
 impl Profile {
+    pub(super) fn missing_fans(&self) -> Option<u16> {
+        (self.enabled == 0).then_some(self.id)
+    }
+
     pub(super) fn read(&self, io: &impl MonitorIo) -> Option<Readings> {
         if word(io, CUSTOMER)? != self.customer {
             return None;
@@ -86,6 +106,9 @@ impl Profile {
                 *fan = (rpm <= 20_000).then_some(f32::from(rpm));
             }
         }
+        if let Some(wiring) = self.wiring {
+            result.metrics = wiring.read(io);
+        }
         Some(result)
     }
 }
@@ -94,6 +117,10 @@ impl Profile {
 mod tests {
     use super::*;
     use std::cell::Cell;
+
+    fn probe(id: u16, io: &impl MonitorIo) -> Result<Profile, Failure> {
+        super::probe(id, io, || None)
+    }
 
     #[derive(Default)]
     struct Ec {

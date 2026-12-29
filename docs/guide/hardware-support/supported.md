@@ -112,11 +112,13 @@ NCT668x 系列按固件启用的通道读取。已识别的固件来自微星、
 | --- | --- | --- |
 | 华硕 | PRIME B650-PLUS、ROG STRIX X670E-A／E／F GAMING WIFI、ROG STRIX X870-I GAMING WIFI | [Nuvoton](../../../crates/argus-service/vendor/cpu-layouts/nuvoton-boards.json) |
 | 微星 | B450M MORTAR、B450-A PRO、Z270 PC MATE、X570-A PRO | [Nuvoton](../../../crates/argus-service/vendor/cpu-layouts/nuvoton-boards.json) |
+| 微星 | MAG B550M／B650M MORTAR、B650E GAMING WIFI、MEG Z690 UNIFY、MEG X870E GODLIKE | [NCT6687D 系列](../../../crates/argus-service/vendor/cpu-layouts/nct668x-boards.json) |
 | 华擎 | B450M Pro4、B550 Steel Legend、B650M-HDV/M.2、X870E Taichi 和 X870E Nova WiFi | [Nuvoton](../../../crates/argus-service/vendor/cpu-layouts/nuvoton-boards.json) |
+| 华擎 | B850I Lightning WiFi、Z790 Taichi 系列和 X870E Taichi 系列 | [NCT6686D](../../../crates/argus-service/vendor/cpu-layouts/nct668x-boards.json) |
 | 技嘉（AMD） | B450M S2H、B550M AORUS ELITE、B650 EAGLE AX、X870 AORUS ELITE WIFI7 | [ITE](../../../crates/argus-service/vendor/cpu-layouts/gigabyte-ite.json) |
 | 技嘉（Intel） | B760M D DDR4、Z790 GAMING X AX | [ITE](../../../crates/argus-service/vendor/cpu-layouts/gigabyte-ite.json) |
 
-Intel 平台另支持直接读取芯片组温度。读数的含义见[主板传感器](../hardware-data.md#主板传感器)。
+微星 NCT6687D 系列和华擎 NCT6686D 还须匹配固件客户 ID 及输入来源。微星主板按含 `MS-` 编号的完整型号匹配。Intel 平台另支持直接读取芯片组温度。读数的含义见[主板传感器](../hardware-data.md#主板传感器)。
 
 笔记本的风扇由嵌入式控制器管理，不在适配范围内。
 

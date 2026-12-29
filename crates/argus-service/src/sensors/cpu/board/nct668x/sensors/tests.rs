@@ -1,0 +1,296 @@
+use super::*;
+use crate::sensors::cpu::board::nct668x;
+use std::cell::{Cell, RefCell};
+use std::collections::HashSet;
+
+const MSI_NAME: &str = "Micro-Star International Co., Ltd.";
+const B650E: &str = "B650E GAMING WIFI (MS-7E97)";
+
+struct Ec {
+    customer: u16,
+    data: [u8; 0x200],
+    page: Cell<Option<u8>>,
+    index: Cell<Option<u16>>,
+    fail: Option<u16>,
+    reads: RefCell<Vec<u16>>,
+}
+
+impl Ec {
+    fn new(customer: u16) -> Self {
+        Self {
+            customer,
+            data: [0; 0x200],
+            page: Cell::new(None),
+            index: Cell::new(None),
+            fail: None,
+            reads: RefCell::default(),
+        }
+    }
+
+    fn probe(&self, id: u16, vendor: &str, product: &str) -> nct668x::Profile {
+        nct668x::probe(id, self, || Some((vendor.into(), product.into()))).unwrap()
+    }
+}
+
+impl MonitorIo for Ec {
+    fn page(&self, v: u8) -> bool {
+        assert!(self.index.get().is_none());
+        match self.page.replace(Some(v)) {
+            None => assert_eq!(v, 0xff),
+            Some(key) => assert_eq!(key, 0xff),
+        }
+        true
+    }
+
+    fn index(&self, v: u8) -> bool {
+        let reg = u16::from_be_bytes([self.page.take().unwrap(), v]);
+        assert!(self.index.replace(Some(reg)).is_none());
+        true
+    }
+
+    fn bank(&self, _: u8) -> bool {
+        panic!("EC data port must never be written")
+    }
+
+    fn data(&self) -> Option<u8> {
+        let reg = self.index.take().unwrap();
+        self.reads.borrow_mut().push(reg);
+        if self.fail == Some(reg) {
+            return None;
+        }
+        Some(match reg {
+            0x602 => self.customer.to_be_bytes()[0],
+            0x603 => self.customer.to_be_bytes()[1],
+            0x102..=0x107
+            | 0x120..=0x123
+            | 0x130..=0x131
+            | 0x136..=0x137
+            | 0x13c..=0x13d
+            | 0x140..=0x15f
+            | 0x1a1..=0x1a3
+            | 0x1b0..=0x1b1
+            | 0x1b8
+            | 0x1bb
+            | 0x1be
+            | 0x1c0..=0x1cf => self.data[usize::from(reg)],
+            _ => panic!("unexpected EC read {reg:#x}"),
+        })
+    }
+}
+
+fn value(metrics: &[BoardMetric], kind: Kind) -> Option<f32> {
+    metrics.iter().find(|m| m.kind == kind).map(|m| m.value)
+}
+
+fn check(metrics: &[BoardMetric], expected: [Option<f32>; 8]) {
+    for (kind, v) in [
+        Kind::Plus12Volts,
+        Kind::Plus5Volts,
+        Kind::Plus3v3Volts,
+        Kind::Standby3v3Volts,
+        Kind::BatteryVolts,
+        Kind::MotherboardCelsius,
+        Kind::VrmCelsius,
+        Kind::ChipsetCelsius,
+    ]
+    .into_iter()
+    .zip(expected)
+    {
+        assert_eq!(value(metrics, kind), v, "{kind:?}");
+    }
+}
+
+#[test]
+fn the_ec_catalog_is_exact_and_requires_the_corresponding_firmware() {
+    let mut names = HashSet::new();
+    for g in serde_json::from_str::<Vec<Group<'_>>>(BOARDS).unwrap() {
+        assert!(!g.models.is_empty() && !g._source.is_empty());
+        for name in g.models {
+            assert!(!name.is_empty() && name == name.trim());
+            assert!(names.insert(name.to_ascii_uppercase()));
+            let (id, customer, vendor) = if g.profile == Wiring::Msi {
+                (0xd592, 0x020d, MSI_NAME)
+            } else {
+                (0xd441, 0x164a, "ASRock")
+            };
+            assert_eq!(Wiring::lookup(id, customer, vendor, name), Some(g.profile));
+            assert_eq!(Wiring::lookup(id, 0x0805, vendor, name), None);
+            assert_eq!(Wiring::lookup(0xc732, customer, vendor, name), None);
+        }
+    }
+    assert_eq!(names.len(), 78);
+    assert!(Wiring::lookup(0xd592, 0x0201, "MSI", &B650E.to_lowercase()).is_some());
+    assert!(Wiring::lookup(0xd592, 0x0201, MSI_NAME, "Other model (MS-7E97)").is_none());
+    assert!(Wiring::lookup(0xd592, 0x0201, MSI_NAME, "B650E GAMING WIFI (MS-7E98)").is_none());
+    assert!(Wiring::lookup(0xd592, 0x0201, "ASRock", B650E).is_none());
+    assert!(Wiring::lookup(0xd592, 0x164a, MSI_NAME, B650E).is_none());
+}
+
+fn b650e_report() -> Ec {
+    // LibreHardwareMonitor #2668. SYS_FAN1 is at 0x15e even on this B650E.
+    let mut io = Ec::new(0x020d);
+    io.data[0x1a1..=0x1a3].copy_from_slice(&[0x82, 0x89, 0x8c]);
+    io.data[0x1b0..=0x1b1].copy_from_slice(&[0xe6, 0xe7]);
+    io.data[0x1b8] = 0x60;
+    io.data[0x1bb] = 0x61;
+    io.data[0x1be] = 0x64;
+    io.data[0x102..=0x107].copy_from_slice(&[34, 0, 34, 128, 36, 0]);
+    io.data[0x120..=0x123].copy_from_slice(&[0x3f, 0x80, 0x3f, 0]);
+    io.data[0x130..=0x131].copy_from_slice(&[0xd1, 0xc0]);
+    io.data[0x136..=0x137].copy_from_slice(&[0xcf, 0xc0]);
+    io.data[0x13c..=0x13d].copy_from_slice(&[0xc1, 0x40]);
+    io.data[0x1c0..=0x1c3].copy_from_slice(&[0xa1, 0xa3, 0xab, 0xad]);
+    io.data[0x1c4..=0x1cb].fill(0x20);
+    io.data[0x1cc..=0x1cf].fill(0xb8);
+    io.data[0x140..=0x141].copy_from_slice(&[0x01, 0x75]);
+    io.data[0x15e..=0x15f].copy_from_slice(&[0x03, 0x2e]);
+    io
+}
+
+#[test]
+fn b650e_keeps_late_fans_and_uses_the_voltage_fraction() {
+    let io = b650e_report();
+    let profile = io.probe(0xd592, MSI_NAME, B650E);
+    io.reads.borrow_mut().clear();
+    let frame = profile.read(&io).unwrap();
+    assert_eq!(frame.fans[0], Some(373.));
+    assert_eq!(frame.fans[4..12], [None; 8]);
+    assert_eq!(frame.fans[15], Some(814.));
+    check(
+        &frame.metrics,
+        [12.192, 5.04, 3.356, 3.324, 3.092, 34., 34.5, 36.].map(Some),
+    );
+    // Customer, eight enabled fans, eight selectors and eight pairs.
+    assert_eq!(io.reads.borrow().len(), 2 + 8 * 2 + 8 * 3);
+    assert!(!io.reads.borrow().contains(&0x148));
+}
+
+#[test]
+fn two_firmware_generations_keep_their_own_fan_slots() {
+    // LHM #1306, MEG Z690 UNIFY.
+    let mut io = b650e_report();
+    io.customer = 0x0200;
+    io.data[0x1c0..=0x1c9]
+        .copy_from_slice(&[0xa1, 0xa3, 0xab, 0xad, 0xaf, 0xb1, 0xb3, 0xa6, 0xa7, 0xa9]);
+    io.data[0x1ca..=0x1cf].fill(0x20);
+    io.data[0x140..=0x14f].copy_from_slice(&[
+        2, 0xaa, 12, 12, 4, 0x75, 3, 2, 2, 0x3e, 0x13, 0xf2, 2, 0x2f, 3, 10,
+    ]);
+    io.data[0x1a1..=0x1a3].copy_from_slice(&[2, 9, 0x31]);
+    io.data[0x102..=0x107].copy_from_slice(&[40, 128, 45, 128, 67, 0]);
+    io.data[0x1b0..=0x1b1].copy_from_slice(&[0x66, 0x67]);
+    io.data[0x120..=0x123].copy_from_slice(&[0x3f, 0x20, 0x3f, 0]);
+    io.data[0x130..=0x131].copy_from_slice(&[0xd0, 0]);
+    io.data[0x136..=0x137].copy_from_slice(&[0xd0, 0x80]);
+    io.data[0x13c..=0x13d].copy_from_slice(&[0xc4, 0x80]);
+    let chip = io.probe(0xd592, MSI_NAME, "MEG Z690 UNIFY (MS-7D28)");
+    let frame = chip.read(&io).unwrap();
+    assert_eq!(frame.fans[1], Some(3084.));
+    assert_eq!(frame.fans[2], Some(1141.));
+    assert_eq!(frame.fans[15], None);
+    check(
+        &frame.metrics,
+        [12.12, 5.04, 3.328, 3.336, 3.144, 40.5, 45.5, 67.].map(Some),
+    );
+
+    // LHM #2418, MEG X870E GODLIKE X EDITION: system fans at 0x152..0x15e.
+    let mut io = b650e_report();
+    io.data[0x1c9..=0x1cf].fill(0xb8);
+    io.data[0x152..=0x15f]
+        .copy_from_slice(&[2, 0xf8, 3, 0x7f, 3, 13, 3, 0x79, 3, 0x10, 3, 0xc0, 2, 0xf5]);
+    io.data[0x1a3] = 0xb8;
+    io.data[0x102..=0x107].copy_from_slice(&[35, 0, 45, 128, 52, 0]);
+    io.data[0x120..=0x123].copy_from_slice(&[0x3e, 0xa0, 0x3e, 0xe0]);
+    io.data[0x130..=0x131].copy_from_slice(&[0xce, 0]);
+    io.data[0x136..=0x137].copy_from_slice(&[0xd2, 0]);
+    io.data[0x13c..=0x13d].fill(0);
+    let chip = io.probe(0xd592, MSI_NAME, "MEG X870E GODLIKE X EDITION (MS-7E48)");
+    let frame = chip.read(&io).unwrap();
+    assert_eq!(frame.fans[9], Some(760.));
+    assert_eq!(frame.fans[15], Some(757.));
+    check(
+        &frame.metrics,
+        [
+            Some(12.024),
+            Some(5.03),
+            Some(3.296),
+            Some(3.36),
+            None,
+            Some(35.),
+            Some(45.5),
+            Some(52.),
+        ],
+    );
+}
+
+#[test]
+fn source_changes_faults_and_empty_values_affect_only_their_own_fields() {
+    let mut io = b650e_report();
+    let chip = io.probe(0xd592, MSI_NAME, B650E);
+    io.data[0x1b0] = 0x67;
+    io.data[0x1a1] = 0;
+    io.data[0x122..=0x123].copy_from_slice(&[0x57, 0x80]); // 7 V: wrong scale
+    io.data[0x1be] = 0xff;
+    io.data[0x104] = 0xd8;
+    io.fail = Some(0x137);
+    let frame = chip.read(&io).unwrap();
+    check(
+        &frame.metrics,
+        [None, None, Some(3.356), None, None, None, None, Some(36.)],
+    );
+    assert_eq!(frame.fans[15], Some(814.));
+    assert!(
+        !io.reads
+            .borrow()
+            .iter()
+            .any(|reg| matches!(reg, 0x120 | 0x102 | 0x13c))
+    );
+    io.customer = 0x0207;
+    io.reads.borrow_mut().clear();
+    assert!(chip.read(&io).is_none());
+    assert_eq!(*io.reads.borrow(), [0x602, 0x603]);
+}
+
+#[test]
+fn an_unlisted_board_keeps_only_fans_and_no_inputs_keeps_the_report() {
+    let mut io = b650e_report();
+    let other = io.probe(0xd592, MSI_NAME, "Unlisted");
+    let frame = other.read(&io).unwrap();
+    assert!(frame.metrics.is_empty());
+    assert_eq!(frame.fans[15], Some(814.));
+    assert!(!io.reads.borrow().contains(&0x1b0));
+    io.data[0x1c0..=0x1cf].fill(0);
+    let chip = io.probe(0xd592, MSI_NAME, B650E);
+    assert_eq!(chip.missing_fans(), Some(0xd592));
+    let frame = chip.read(&io).unwrap();
+    assert!(frame.fans.iter().all(Option::is_none));
+    assert_eq!(frame.metrics.len(), 8);
+}
+
+#[test]
+fn asrock_does_not_inherit_msi_temperature_names() {
+    let mut io = b650e_report();
+    io.customer = 0x164a;
+    let read = |model| io.probe(0xd441, "ASRock", model).read(&io).unwrap().metrics;
+    check(
+        &read("X870E Taichi"),
+        [None, None, None, None, None, None, Some(34.5), None],
+    );
+    check(
+        &read("Z790 Taichi"),
+        [None, None, None, None, None, Some(34.), Some(34.5), None],
+    );
+    check(
+        &read("B850I Lightning WiFi"),
+        [
+            Some(12.192),
+            Some(5.04),
+            Some(3.356),
+            Some(3.324),
+            Some(3.092),
+            Some(34.),
+            None,
+            None,
+        ],
+    );
+}
