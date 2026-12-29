@@ -53,9 +53,19 @@ pub(super) fn profile(id: u16) -> Option<Profile> {
 }
 
 impl Profile {
-    pub(super) fn as_nct5585(&mut self, pins: u8) {
-        self.name = "NCT5585D";
-        self.pins = pins;
+    pub(super) fn set_wiring(&mut self, model: wiring::Model) {
+        self.name = model.chip;
+        if self.name == "NCT5585D" {
+            // Only the documented pins are used, including on boards
+            // where this is the sole Super I/O.
+            self.pins = 0;
+            for (i, header) in model.headers.iter().take(FAN_REGISTERS.len()).enumerate() {
+                if header.is_some() {
+                    self.pins |= 1 << i;
+                }
+            }
+        }
+        self.wiring = Some(model);
     }
 
     pub(super) fn uses_latch(&self) -> bool {
@@ -74,10 +84,10 @@ impl Profile {
     // Logical device 0x0b is already selected. Only observe the firmware's
     // pin assignments, including the alternative GPOK routing on NCT6776.
     pub(super) fn resolve_pins(&mut self, read: impl Fn(u8) -> Option<u8>) -> Option<()> {
+        let enabled = read(0x30).filter(|&v| v != 0xff && v & 1 != 0)?;
         if matches!(self.layout, Layout::Bank4(_)) {
             return Some(());
         }
-        let enabled = read(0x30).filter(|&v| v != 0xff && v & 1 != 0)?;
         self.pins = 3 | match self.layout {
             Layout::Nct610x => u8::from(read(0x24)? & 0x80 == 0) << 2,
             Layout::Nct6775 => {
@@ -157,7 +167,10 @@ impl Profile {
             };
         }
         if let Some(wiring) = &self.wiring {
-            for (header, &name) in result.headers.iter_mut().zip(&wiring.headers) {
+            for (header, &name) in result.headers[..self.registers().len()]
+                .iter_mut()
+                .zip(&wiring.headers)
+            {
                 *header = name;
             }
             result.metrics = wiring.metrics(byte);

@@ -131,6 +131,10 @@ impl Source {
     fn alternate(self, chip: &str, read: &impl Fn(u16) -> Option<u8>) -> Option<f32> {
         let id = self as u8;
         if chip == "NCT5585D" {
+            // ASRock B860IWIFI and Z790MITX route SYSTIN to 491h.
+            if self == Self::Systin {
+                return celsius(read(0x491)?, 0);
+            }
             if self != Self::Cputin {
                 return None;
             }

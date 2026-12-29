@@ -663,10 +663,10 @@
   },
   {
     "profile": "asrock",
-    "source": "ASRock:B860LIGHTWIFI,B860LVMIX,B860STLLGDWIFI,Z890LVMIX,Z890STLLGDWIFI",
+    "source": "ASRock:B860LIGHTWIFI,B860LVMIX,B860STLLGDWIFI,Z890LVMIX,Z890STLLGDWIFI,Z890STLLGDWIFI",
     "asrock": {"vcc": 11, "v5": 6, "v12": 7, "vcore": 4, "board": 1, "vrm": 2, "probes": [3]},
     "connectors": ["CPU_FAN1", "CHA_FAN3", "CPU_FAN2", "CHA_FAN1", "CHA_FAN2", "CHA_FAN4", "CHA_FAN5", "AIO_PUMP"],
-    "models": ["B860 Lightning WiFi", "B860 LiveMixer WiFi", "B860 Steel Legend WiFi", "Z890 LiveMixer WiFi", "Z890 Steel Legend WiFi"]
+    "models": ["B860 Lightning WiFi", "B860 LiveMixer WiFi", "B860 Steel Legend WiFi", "Z890 LiveMixer WiFi", "Z890 Steel Legend WiFi", "Z890 Lightning WiFi"]
   },
   {
     "profile": "asrock",
@@ -698,10 +698,10 @@
   },
   {
     "profile": "asrock",
-    "source": "ASRock:Z890PRORS",
+    "source": "ASRock:Z890PRORS,Z890PRORS,Z890PRORS,Z890PRORS",
     "asrock": {"vcc": 11, "v5": 6, "v12": 7, "vcore": 4, "board": 1, "vrm": 2},
     "connectors": ["CPU_FAN1", "CHA_FAN3", "CPU_FAN2", "CHA_FAN1", "CHA_FAN2", "CHA_FAN4", "CHA_FAN5", "AIO_PUMP"],
-    "models": ["Z890 Pro RS"]
+    "models": ["Z890 Pro RS", "Z890 Pro RS WiFi", "Z890 Pro-A", "Z890 Pro-A WiFi"]
   },
   {
     "profile": "asrock",
@@ -777,5 +777,12 @@
     "profile": "z790Taichi",
     "source": "LHM:428",
     "models": ["Z790 Taichi Carrara"]
+  },
+  {
+    "profile": "asrock",
+    "source": "ASRock:A620AIWIFI",
+    "asrock": {"vcc": 11, "v5": 5, "v12": 6, "vcore": 4, "soc": 8, "dram": 10, "board": 1},
+    "connectors": ["CPU_FAN1", "AIO_PUMP", null, "CHA_FAN1"],
+    "models": ["A620AI WiFi"]
   }
 ]

@@ -228,6 +228,14 @@ ROG MAXIMUS XI FORMULA 的 +12 V 和内存电压与[同一主板的对照读数]
 
 [B850M Steel Legend WiFi](https://download.asrock.com/Manual/B850M%20Steel%20Legend%20WiFi.pdf#page=14) 的[外接探头](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/pull/1680)优先读取固件分配的虚拟温度，缺测时读取该板的 `4A2h`。核心电压按 `B850MSTLLGD` 的 `480h` 直接换算。[X670E Taichi Carrara](https://download.asrock.com/Manual/X670E%20Taichi%20Carrara.pdf#page=15) 与 X670E Taichi 的两颗芯片共用同一组接线。
 
+#### 华擎 Intel 主板的 NCT6796D 与 NCT5585D
+
+主板手册只标注 NCT6796D 时，接线表中的 `also` 列出可复用该接线的另一款芯片。按[实际芯片的转速计数器](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/ba9a4df0d5c0395bc993509d8bfc8520e393c3e2/LibreHardwareMonitorLib/Hardware/Motherboard/Lpc/Nct677X.cs#L222-L241)限制通道数，`D423h` 最多六路，`D42Ah` 最多七路。读取前核对监测逻辑设备的[启用位](https://github.com/torvalds/linux/blob/ec4bfec84a86f7dc056c3d44d7bf27e394e2c2d7/drivers/hwmon/nct6775-platform.c#L1111-L1118)，保留固件设置。
+
+[B760 Pro RS/D4](https://download.asrock.com/Manual/B760%20Pro%20RSD4.pdf#page=16) 的 `486h` 为 DRAM，[B760 Pro RS](https://download.asrock.com/Manual/B760%20Pro%20RS.pdf#page=17) 的同一输入为 VDD_CPU。[B860 Pro RS](https://download.asrock.com/Manual/B860%20Pro%20RS.pdf#page=15) 的核心电压从 `48Dh` 读取，`480h` 为处理器输入电压。[Z790I Lightning WiFi](https://download.asrock.com/Manual/Z790I%20Lightning%20WiFi.pdf#page=15) 的供电温度与探头分别对应 `491h` 和 `493h`。
+
+[B860I WiFi](https://download.asrock.com/Manual/B860I%20WiFi.pdf#page=15)、[Z790M-ITX WiFi](https://download.asrock.com/Manual/Z790M-ITX%20WiFi.pdf#page=15) 等主板单独使用 NCT5585D。只读取接口表中标有名称的风扇，主板温度取 `491h`，+5 V 的倍率为 5。[B860M-H2](https://download.asrock.com/Manual/B860M-H2.pdf#page=13) 另有一路机箱风扇。NCT5585D 沿用固件的 I/O 映射。
+
 #### 新唐芯片的内部供电
 
 未匹配到接线表时，[内部电源读取](../../../crates/argus-service/src/sensors/cpu/board/nct67xx/fixed.rs)按芯片系列选寄存器。ADC 每步 8 mV，经过[片内等值分压](https://www.nuvoton.com.cn/export/resource-files/NCT6796D_Datasheet_V0_6.pdf#page=75)后每步对应 16 mV。电池监测控制位为 1 时才读取 VBAT。全零、全一或越界的读数按缺测处理。

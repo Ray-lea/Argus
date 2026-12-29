@@ -94,7 +94,7 @@ Zen 4／Zen 5 的供电电压取自 SVI3 遥测字段。存在禁用核心的型
 | Nuvoton | 5 | NCT6779D |
 | Nuvoton | 6 | NCT6791D、NCT6792D、NCT6792DA、NCT6793D、NCT6795D、NCT6796D |
 | Nuvoton | 7 | NCT6701D、NCT6796DR、NCT6796D-E、NCT6796D-S、NCT6797D、NCT6798D、NCT6799D |
-| Nuvoton | 按接线读取 1 至 3 路 | NCT5585D，限下列华擎双芯片主板 |
+| Nuvoton | 按接线读取 1 至 4 路 | NCT5585D，限已适配的华擎主板 |
 | Nuvoton | 最多 16 | NCT6683D、NCT6686D、NCT6687D、NCT6687D-R，限已识别的固件 |
 | Nuvoton | 另有 1 路独立计数 | 微星 MEG Z790 GODLIKE MAX 的 NCT6687D，读取 SYS_FAN7 |
 | ITE | 2 | IT8631E、IT8638E |
@@ -141,6 +141,8 @@ NCT668x 系列按固件启用的通道读取。已识别的固件来自微星、
 | 华擎 | B450M Pro4、B550 Steel Legend、B650M-HDV/M.2、X870E Taichi 和 X870E Nova WiFi | [Nuvoton](../../../crates/argus-service/vendor/cpu-layouts/nuvoton-boards.json) |
 | 华擎 | A620M Pro RS、B650M Pro RS WiFi、B850M Riptide WiFi、X670E Pro RS、X870 Pro RS | [NCT6796D-S](../../../crates/argus-service/vendor/cpu-layouts/nuvoton-boards.json) |
 | 华擎 | X570 Taichi、Z690 Steel Legend、Z790 Pro RS、Z790 Pro RS WiFi | [Nuvoton](../../../crates/argus-service/vendor/cpu-layouts/nuvoton-boards.json) |
+| 华擎 | B760M Pro RS 与 Pro RS/D4、Z790I Lightning WiFi、Z790 LiveMixer、B860 Pro RS | [NCT6796D 系列](../../../crates/argus-service/vendor/cpu-layouts/nuvoton-boards.json) |
+| 华擎 | B760M-ITX/D4 WiFi、Z790M-ITX WiFi、B860I WiFi、B860M-H2 | [NCT5585D](../../../crates/argus-service/vendor/cpu-layouts/nuvoton-boards.json) |
 | 华擎（AMD） | B650I 与 B850I Lightning WiFi、X670E Steel Legend、X870 Riptide WiFi、X870E Taichi | [NCT6686D](../../../crates/argus-service/vendor/cpu-layouts/nct668x-boards.json) |
 | 华擎（Intel） | W790 WS R2.0、Z790 PG-ITX/TB4、Z790 Taichi、B860 Steel Legend WiFi、Z890 Nova WiFi | [NCT6686D](../../../crates/argus-service/vendor/cpu-layouts/nct668x-boards.json) |
 | 技嘉（AMD） | B450M S2H、B550M AORUS ELITE、B650 EAGLE AX、X870 AORUS ELITE WIFI7 | [ITE](../../../crates/argus-service/vendor/cpu-layouts/gigabyte-ite.json) |

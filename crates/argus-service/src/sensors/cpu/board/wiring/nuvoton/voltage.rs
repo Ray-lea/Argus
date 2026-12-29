@@ -63,24 +63,22 @@ impl Rails {
             _ => false,
         }) && self.v12.is_none_or(|(channel, scale)| {
             matches!(channel, 1 | 4) && matches!(scale, 6.6 | 7. | 11.98 | 12.)
+        }) && self.vcore.is_none_or(|d| {
+            matches!(d, Divider(0, 0 | 1, 1) | Divider(0, 15, 136))
+                || (matches!(chip, "NCT6796D" | "NCT6796DR") && matches!(d, Divider(13, 0, 1)))
+        }) && self.soc.is_none_or(|d| {
+            matches!(
+                d,
+                Divider(5 | 6 | 12, 0, 1) | Divider(6, 9, 82) | Divider(10, 1, 1)
+            )
+        }) && self.vddio.is_none_or(|d| {
+            matches!(
+                d,
+                Divider(10, 1, 1) | Divider(13, 9, 82) | Divider(14, 0, 1)
+            )
         }) && self
-            .vcore
-            .is_none_or(|d| matches!(d, Divider(0, 0 | 1, 1) | Divider(0, 15, 136)))
-            && self.soc.is_none_or(|d| {
-                matches!(
-                    d,
-                    Divider(5 | 6 | 12, 0, 1) | Divider(6, 9, 82) | Divider(10, 1, 1)
-                )
-            })
-            && self.vddio.is_none_or(|d| {
-                matches!(
-                    d,
-                    Divider(10, 1, 1) | Divider(13, 9, 82) | Divider(14, 0, 1)
-                )
-            })
-            && self
-                .dram
-                .is_none_or(|d| matches!(d, Divider(6 | 13 | 14, 0, 1) | Divider(10 | 13, 1, 1)))
+            .dram
+            .is_none_or(|d| matches!(d, Divider(6 | 13 | 14, 0, 1) | Divider(10 | 13, 1, 1)))
     }
 
     pub(super) fn append(

@@ -1,4 +1,5 @@
 mod asrock;
+mod asrock_intel;
 mod dual;
 mod inputs;
 mod reports;
@@ -72,6 +73,16 @@ fn all_banked_profiles_resolve_through_the_actual_id_and_have_unique_inputs() {
         let port = if row.chip == "NCT5585D" { 0x4e } else { 0x2e };
         for name in row.models {
             assert!(!name.is_empty() && name.trim() == name);
+            if let Some(alias) = row.also {
+                assert_eq!(
+                    (row.vendor, row.chip, alias),
+                    (Vendor::Asrock, "NCT6796D", "NCT6796DR")
+                );
+                assert!(keys.insert((vendor, 0xd42a, port, name.to_ascii_uppercase())));
+                let variant = profile_at(0xd42a, port, vendor, name);
+                assert_eq!(variant.name, alias);
+                assert_eq!(variant.wiring.unwrap().headers, row.headers);
+            }
             assert!(
                 keys.insert((vendor, id, port, name.to_ascii_uppercase())),
                 "{name}"
@@ -105,7 +116,7 @@ fn all_banked_profiles_resolve_through_the_actual_id_and_have_unique_inputs() {
             }
         }
     }
-    assert_eq!(counts, [73, 94, 15]);
+    assert_eq!(counts, [73, 138, 15]);
 }
 
 #[test]

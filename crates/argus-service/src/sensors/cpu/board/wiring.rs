@@ -96,21 +96,16 @@ pub(super) fn apply(profile: &mut super::nct67xx::Profile, port: u16, vendor: &s
         return;
     };
     let product = product.trim();
-    // Check the SIO part numbers in each ASRock manual's block diagram.
-    if vendor == Vendor::Asrock && profile.name == "NCT6796DR" {
-        match pair {
-            Some(Pair::X870Nova) => profile.as_nct5585(1 << 1),
-            Some(Pair::Z790Taichi) => profile.as_nct5585(1 | 1 << 1 | 1 << 6),
-            // LHM #1278: both chips have the same ID. The ASRock
-            // configuration puts VRM and MOS on port 0x4e only.
-            Some(Pair::Z790Nova) if port == 0x2e => profile.name = "NCT6796DE",
-            Some(Pair::Z790Nova) if port == 0x4e => profile.as_nct5585(0b11),
-            _ => {}
-        }
-    }
-    profile.wiring = Model::lookup(profile.name, vendor, product);
-    if let Some(model) = &profile.wiring {
-        profile.name = model.chip;
+    // LHM #1278: both chips on the Z790 Nova have the same ID.
+    // ASRock puts VRM and MOS on port 0x4e only.
+    let chip = match (profile.name, pair, port) {
+        ("NCT6796DR", Some(Pair::Z790Nova), 0x2e) => "NCT6796DE",
+        ("NCT6796DR", Some(Pair::Z790Nova), 0x4e) => "NCT5585D",
+        ("NCT6796DR", Some(Pair::Z790Nova), _) => return,
+        _ => profile.name,
+    };
+    if let Some(model) = Model::lookup(chip, vendor, product) {
+        profile.set_wiring(model);
     }
 }
 

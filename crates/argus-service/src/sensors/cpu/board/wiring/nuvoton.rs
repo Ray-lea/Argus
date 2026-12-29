@@ -15,6 +15,9 @@ const CATALOG: &str = include_str!("../../../../../vendor/cpu-layouts/nuvoton-bo
 struct Entry<'a> {
     vendor: Vendor,
     chip: &'a str,
+    // Some diagrams give the family without a suffix. Only the listed
+    // revision shares the wiring. Keep the detected tachometer count.
+    also: Option<&'a str>,
     #[serde(borrow)]
     models: Vec<&'a str>,
     rails: Rails,
@@ -26,7 +29,7 @@ struct Entry<'a> {
 }
 
 pub(in super::super) struct Model {
-    pub(super) chip: &'static str,
+    pub(in super::super) chip: &'static str,
     rails: Rails,
     temperatures: Temperatures,
     pub(in super::super) headers: Vec<Option<&'static str>>,
@@ -39,10 +42,11 @@ impl Model {
             // The same D802h or D42Ah can denote two different parts.
             // Resolve those aliases only for an exact catalogued ASRock model.
             let matches_chip = row.chip == chip
+                || row.also == Some(chip)
                 || matches!(
                     (vendor, chip, row.chip),
                     (Vendor::Asrock, "NCT6799D", "NCT6796DS")
-                        | (Vendor::Asrock, "NCT6796DR", "NCT6796DE")
+                        | (Vendor::Asrock, "NCT6796DR", "NCT6796DE" | "NCT5585D")
                 );
             row.vendor == vendor
                 && matches_chip
@@ -51,11 +55,16 @@ impl Model {
                     .iter()
                     .any(|name| name.eq_ignore_ascii_case(product.trim()))
         })?;
-        if !row.rails.valid(row.chip) || !row.temperatures.valid() {
+        let chip = if row.also == Some(chip) {
+            chip
+        } else {
+            row.chip
+        };
+        if !row.rails.valid(chip) || !row.temperatures.valid() {
             return None;
         }
         Some(Self {
-            chip: row.chip,
+            chip,
             rails: row.rails,
             temperatures: row.temperatures,
             headers: row.headers,

@@ -119,7 +119,7 @@ impl<'a> Config<'a> {
         if !self.io.write(0x07, 0x0b) {
             return None;
         }
-        let options = self.io.read(0x28)?;
+        let options = self.io.read(0x28).filter(|v| *v != 0xff)?;
         if options & 0x10 != 0 {
             self.options = Some(options);
             if !self.io.write(0x28, options & !0x10) {

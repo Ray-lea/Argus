@@ -267,6 +267,34 @@ fn restores_monitor_access_latch_and_logical_device_on_success_and_failure() {
 }
 
 #[test]
+fn banked_monitors_require_activation_and_a_readable_mapping_latch() {
+    for id in [0xc560, 0xd423, 0xd42a, 0xd802, 0xd806] {
+        let io = FakeConfig {
+            id,
+            enabled: false,
+            base: 0x290,
+            ldn: 4.into(),
+            options: 0xff.into(),
+            fail_options_read: false,
+            last_port: 0.into(),
+        };
+        assert!(matches!(
+            shared_session(&io, 0x2e, &mut None),
+            Detection::Skip
+        ));
+        assert_eq!(io.ldn.get(), 4);
+        let io = FakeConfig {
+            enabled: true,
+            ..io
+        };
+        let result = with_monitor_access::<()>(&io, 0x2e, || panic!("invalid latch"));
+        assert!(matches!(result, Err(SampleError::Setup)));
+        assert_eq!(io.ldn.get(), 4);
+        assert_eq!(io.options.get(), 0xff);
+    }
+}
+
+#[test]
 fn early_nuvoton_checks_the_monitor_and_leaves_the_latch_alone() {
     for id in [0xb470, 0xc330, 0xc450] {
         for (enabled, base) in [(false, 0x290), (true, 0x290), (true, 0xcf8)] {

@@ -133,6 +133,180 @@
   },
   {
     "vendor": "ASRock",
+    "chip": "NCT6796D",
+    "also": "NCT6796DR",
+    "models": ["B760 Pro RS", "B760 Pro RS WiFi", "Z790 PG Lightning", "Z790 PG Riptide", "Z790 PG SONIC"],
+    "rails": {"v5": [1, 3], "v12": [4, 12], "v33": true, "standby": true, "battery": true, "vcore": [0, 0, 1]},
+    "temperatures": {"board": "SYSTIN"},
+    "headers": ["CHA_FAN3", "CPU_FAN1", "CPU_FAN2", "CHA_FAN1", "CHA_FAN2", "CHA_FAN4", "CHA_FAN5"],
+    "source": "ASRock:B760TW,B760TW,Z790PGLIGHT,Z790PGRIP,Z790PGSONIC"
+  },
+  {
+    "vendor": "ASRock",
+    "chip": "NCT6796D",
+    "also": "NCT6796DR",
+    "models": ["B760 Pro RS/D4", "B760 Pro RS/D4 WiFi", "Z790 PG Lightning/D4", "Z790 Pro RS/D4"],
+    "rails": {"v5": [1, 3], "v12": [4, 12], "v33": true, "standby": true, "battery": true, "vcore": [0, 0, 1], "dram": [6, 0, 1]},
+    "temperatures": {"board": "SYSTIN"},
+    "headers": ["CHA_FAN3", "CPU_FAN1", "CPU_FAN2", "CHA_FAN1", "CHA_FAN2", "CHA_FAN4", "CHA_FAN5"],
+    "source": "ASRock:B760TWD4,B760TWD4,Z790PGLIGHTD4,Z790PRORSD4"
+  },
+  {
+    "vendor": "ASRock",
+    "chip": "NCT6796D",
+    "also": "NCT6796DR",
+    "models": ["B760M PG Lightning/D4", "B760M Pro RS/D4", "B760M Pro RS/D4 WiFi", "B760M Pro-A/D4", "B760M Pro-A/D4 WiFi"],
+    "rails": {"v5": [1, 3], "v12": [4, 12], "v33": true, "standby": true, "battery": true, "vcore": [0, 0, 1], "dram": [6, 0, 1]},
+    "temperatures": {"board": "SYSTIN"},
+    "headers": ["CPU_FAN2", "CPU_FAN1", "CHA_FAN1", "CHA_FAN2", null, "CHA_FAN4", "CHA_FAN3"],
+    "source": "ASRock:B760MPRORSD4,B760MPRORSD4,B760MPRORSD4,B760MPRORSD4,B760MPRORSD4"
+  },
+  {
+    "vendor": "ASRock",
+    "chip": "NCT6796D",
+    "also": "NCT6796DR",
+    "models": ["B760M Pro RS", "B760M Pro RS WiFi", "B760M Pro-A", "B760M Pro-A WiFi"],
+    "rails": {"v5": [1, 3], "v12": [4, 12], "v33": true, "standby": true, "battery": true, "vcore": [0, 0, 1]},
+    "temperatures": {"board": "SYSTIN"},
+    "headers": ["CPU_FAN2", "CPU_FAN1", "CHA_FAN1", "CHA_FAN2", null, "CHA_FAN4", "CHA_FAN3"],
+    "source": "ASRock:B760MPRORS,B760MPRORS,B760MPRORS,B760MPRORS"
+  },
+  {
+    "vendor": "ASRock",
+    "chip": "NCT6796D",
+    "also": "NCT6796DR",
+    "models": ["B760M Steel Legend WiFi"],
+    "rails": {"v5": [1, 3], "v12": [4, 12], "v33": true, "standby": true, "battery": true, "vcore": [0, 0, 1]},
+    "temperatures": {"board": "SYSTIN"},
+    "headers": ["CPU_FAN2", "CPU_FAN1", "CHA_FAN1", "CHA_FAN2", null, null, "CHA_FAN3"],
+    "source": "ASRock:B760MSTLLGD"
+  },
+  {
+    "vendor": "ASRock",
+    "chip": "NCT6796D",
+    "also": "NCT6796DR",
+    "models": ["B760M-H/M.2", "B760M-H2/M.2", "B760M-HDV/M.2"],
+    "rails": {"v5": [1, 3], "v12": [4, 12], "v33": true, "standby": true, "battery": true, "vcore": [0, 0, 1]},
+    "temperatures": {"board": "SYSTIN"},
+    "headers": ["CPU_FAN2", "CPU_FAN1", "CHA_FAN1", "CHA_FAN2"],
+    "source": "ASRock:B760MHM2,B760MHM2,B760MHM2"
+  },
+  {
+    "vendor": "ASRock",
+    "chip": "NCT6796DR",
+    "models": ["B760M-HDV/M.2 D4"],
+    "rails": {"v5": [1, 3], "v12": [4, 12], "v33": true, "standby": true, "battery": true, "vcore": [0, 0, 1], "dram": [6, 0, 1]},
+    "temperatures": {"board": "SYSTIN"},
+    "headers": ["CPU_FAN2", "CPU_FAN1", "CHA_FAN1", "CHA_FAN2"],
+    "source": "ASRock:B760MHDVM2D4"
+  },
+  {
+    "vendor": "ASRock",
+    "chip": "NCT6796D",
+    "also": "NCT6796DR",
+    "models": ["B760M-HDVP"],
+    "rails": {"v5": [1, 3], "v12": [4, 12], "v33": true, "standby": true, "battery": true, "vcore": [0, 0, 1]},
+    "temperatures": {"board": "SYSTIN"},
+    "headers": ["CHA_FAN1", "CPU_FAN1", "CHA_FAN2"],
+    "source": "ASRock:B760MHDVP"
+  },
+  {
+    "vendor": "ASRock",
+    "chip": "NCT5585D",
+    "models": ["B760M-ITX/D4 WiFi", "Z790M-ITX WiFi"],
+    "rails": {"v5": [1, 5], "v12": [4, 12], "v33": true, "vcore": [0, 0, 1]},
+    "temperatures": {"board": "SYSTIN"},
+    "headers": ["CHA_FAN1", "CPU_FAN1", null, null, null, null, "CHA_FAN2"],
+    "source": "ASRock:B760MITXD4,Z790MITX"
+  },
+  {
+    "vendor": "ASRock",
+    "chip": "NCT6796D",
+    "also": "NCT6796DR",
+    "models": ["B860 Pro RS", "B860 Pro RS WiFi", "B860 Pro-A", "B860 Pro-A WiFi"],
+    "rails": {"v5": [1, 3], "v12": [4, 12], "v33": true, "standby": true, "battery": true, "vcore": [13, 0, 1]},
+    "temperatures": {"board": "SYSTIN"},
+    "headers": ["CHA_FAN3", "CPU_FAN1", "CPU_FAN2", "CHA_FAN1", "CHA_FAN2", "CHA_FAN4", "AIO_PUMP"],
+    "source": "ASRock:B860PRORS,B860PRORS,B860PRORS,B860PRORS"
+  },
+  {
+    "vendor": "ASRock",
+    "chip": "NCT5585D",
+    "models": ["B860I WiFi"],
+    "rails": {"v5": [1, 5], "v12": [4, 12], "v33": true, "vcore": [0, 0, 1]},
+    "temperatures": {"board": "SYSTIN"},
+    "headers": ["CHA_FAN1", "CPU_FAN", null, null, null, null, "AIO_PUMP"],
+    "source": "ASRock:B860IWIFI"
+  },
+  {
+    "vendor": "ASRock",
+    "chip": "NCT6796D",
+    "also": "NCT6796DR",
+    "models": ["B860M Pro RS", "B860M Pro RS WiFi", "B860M Pro-A", "B860M Pro-A WiFi"],
+    "rails": {"v5": [1, 3], "v12": [4, 12], "v33": true, "standby": true, "battery": true, "vcore": [13, 0, 1]},
+    "temperatures": {"board": "SYSTIN"},
+    "headers": ["CHA_FAN3", "CPU_FAN1", "CPU_FAN2", "CHA_FAN1", "CHA_FAN2", "AIO_PUMP"],
+    "source": "ASRock:B860MPRORS,B860MPRORS,B860MPRORS,B860MPRORS"
+  },
+  {
+    "vendor": "ASRock",
+    "chip": "NCT5585D",
+    "models": ["B860M-H2"],
+    "rails": {"v5": [1, 5], "v12": [4, 12], "v33": true, "vcore": [0, 0, 1]},
+    "temperatures": {"board": "SYSTIN"},
+    "headers": ["CHA_FAN1", "CPU_FAN1", null, null, null, "CHA_FAN2", "AIO_PUMP"],
+    "source": "ASRock:B860MH"
+  },
+  {
+    "vendor": "ASRock",
+    "chip": "NCT6796D",
+    "also": "NCT6796DR",
+    "models": ["B860M-X", "B860M-X WiFi"],
+    "rails": {"v5": [1, 3], "v12": [4, 12], "v33": true, "standby": true, "battery": true},
+    "temperatures": {"board": "SYSTIN"},
+    "headers": [null, "CPU_FAN1", "CPU_FAN2", "CHA_FAN1", "CHA_FAN2", "AIO_PUMP"],
+    "source": "ASRock:B860MX,B860MX"
+  },
+  {
+    "vendor": "ASRock",
+    "chip": "NCT6796D",
+    "also": "NCT6796DR",
+    "models": ["Z790 Lightning WiFi", "Z790 Riptide WiFi"],
+    "rails": {"v5": [1, 3], "v12": [4, 12], "v33": true, "standby": true, "battery": true, "vcore": [0, 0, 1]},
+    "temperatures": {"board": "SYSTIN", "probe1": "AUXTIN1"},
+    "headers": ["CHA_FAN3", "CPU_FAN1", "CPU_FAN2", "CHA_FAN1", "CHA_FAN2", "CHA_FAN4", "CHA_FAN5"],
+    "source": "ASRock:Z790LIGHTWIFI,Z790RIPWIFI"
+  },
+  {
+    "vendor": "ASRock",
+    "chip": "NCT6796DE",
+    "models": ["Z790 LiveMixer", "Z790 Steel Legend WiFi"],
+    "rails": {"v5": [1, 3], "v12": [4, 12], "v33": true, "standby": true, "battery": true, "vcore": [0, 0, 1]},
+    "temperatures": {"board": "SYSTIN"},
+    "headers": ["CHA_FAN3", "CPU_FAN1", "CPU_FAN2", "CHA_FAN1", "CHA_FAN2", "CHA_FAN4", "CHA_FAN5"],
+    "source": "ASRock:Z790LVMIX,Z790STLLGD"
+  },
+  {
+    "vendor": "ASRock",
+    "chip": "NCT6796D",
+    "also": "NCT6796DR",
+    "models": ["Z790I Lightning WiFi"],
+    "rails": {"v5": [1, 3], "v12": [4, 12], "v33": true, "standby": true, "battery": true, "vcore": [0, 0, 1]},
+    "temperatures": {"board": "SYSTIN", "vrm": "CPUTIN", "probe1": "AUXTIN1"},
+    "headers": ["MOS_FAN", "CPU_FAN1", null, "CHA_FAN1", "CHA_FAN2"],
+    "source": "ASRock:Z790ILTWIFI"
+  },
+  {
+    "vendor": "ASRock",
+    "chip": "NCT6796DE",
+    "models": ["Z790M PG Lightning/D4"],
+    "rails": {"v5": [1, 3], "v12": [4, 12], "v33": true, "standby": true, "battery": true, "vcore": [0, 0, 1], "dram": [6, 0, 1]},
+    "temperatures": {"board": "SYSTIN"},
+    "headers": ["CHA_FAN3", "CPU_FAN1", "CPU_FAN2", "CHA_FAN1", "CHA_FAN2", "CHA_FAN4"],
+    "source": "ASRock:Z790MPGLIGHT"
+  },
+  {
+    "vendor": "ASRock",
     "chip": "NCT6796DS",
     "models": ["B650M-HDV/M.2"],
     "rails": {"v5": [4, 3], "v12": [1, 6.6], "v33": true, "standby": true, "battery": true, "vcore": [0, 0, 1], "soc": [10, 1, 1], "vddio": [14, 0, 1]},
