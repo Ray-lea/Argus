@@ -84,6 +84,9 @@ Zen 4／Zen 5 的供电电压取自 SVI3 遥测字段。存在禁用核心的型
 
 | 厂商 | 风扇通道 | 芯片 |
 | --- | --- | --- |
+| Nuvoton | 最多 3 | NCT6102D、NCT6104D、NCT6106D |
+| Nuvoton | 最多 4 | NCT6771F、NCT6775F |
+| Nuvoton | 最多 5 | NCT6776F |
 | Nuvoton | 5 | NCT6779D |
 | Nuvoton | 6 | NCT6791D、NCT6792D、NCT6792DA、NCT6793D、NCT6795D、NCT6796D |
 | Nuvoton | 7 | NCT6701D、NCT6796DR、NCT6797D、NCT6798D、NCT6799D |

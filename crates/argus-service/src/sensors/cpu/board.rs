@@ -1,6 +1,6 @@
 //! Super I/O detection, sampling policy and stable hardware channel numbers.
-//! Each controller owns its register map. Only the banked NCT67xx path
-//! uses the temporary monitoring I/O latch.
+//! Each controller owns its register map. Only the bank 4 Nuvoton counters
+//! use the temporary monitoring I/O latch.
 mod config;
 mod ite;
 mod nct668x;
@@ -102,10 +102,11 @@ impl Chip {
         Ok(match &self.monitor {
             Monitor::Ite(chip) => (chip.name, chip.read(&io).ok_or(SampleError::Read)?),
             Monitor::Nct668x(chip) => (chip.name, chip.read(&io).ok_or(SampleError::Read)?),
-            Monitor::Nct67xx(chip) => (
+            Monitor::Nct67xx(chip) if chip.uses_latch() => (
                 chip.name,
                 config::with_monitor_access(&self.module, self.port, || chip.read(&io))?,
             ),
+            Monitor::Nct67xx(chip) => (chip.name, chip.read(&io).ok_or(SampleError::Read)?),
         })
     }
 }

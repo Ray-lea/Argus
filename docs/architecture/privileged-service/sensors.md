@@ -141,11 +141,15 @@ Nuvoton 和 ITE 共用 `Global\Access_ISABUS.HTP.Method`，等待不超过 20 ms
 
 | 文件 | 识别条件 | 读取方法 |
 | --- | --- | --- |
-| `nct67xx.rs` | 厂商 ID 为 `0x5CA3` | 读 13 位计数，恢复原寄存器组和监测 I/O 门控 |
+| `nct67xx.rs` | 厂商 ID 为 `0x5CA3` | 读 13 位或 16 位计数，恢复原寄存器组和临时调整的监测 I/O 门控 |
 | `nct668x.rs` | 逻辑设备 11 已启用，EC 客户 ID 已知 | 按启用位读取最多 16 个大端序转速值 |
 | `ite.rs` | 逻辑设备 4 已启用，寄存器 `58h` 为 `90h` | 按低字节、高字节的顺序读 16 位计数 |
 
 #### Nuvoton 的计数器与 EC 固件
+
+NCT610xD、NCT6771F／NCT6775F 与 NCT6776F 按 [Linux nct6775 的配置寄存器](https://github.com/torvalds/linux/blob/ec4bfec84a86f7dc056c3d44d7bf27e394e2c2d7/drivers/hwmon/nct6775-platform.c#L493-L565)筛选风扇引脚。只访问已启用的逻辑设备 11，保留固件设定的监测 I/O 门控。NCT610xD 在 [FEh 读取厂商 ID](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/ba9a4df0d5c0395bc993509d8bfc8520e393c3e2/LibreHardwareMonitorLib/Hardware/Motherboard/Lpc/Nct677X.cs#L84-L87)，其余型号使用 `4Fh`。
+
+NCT610xD 从 `0x20` 起、NCT6776F 从 `0x630` 起读取 13 位计数。NCT6771F／NCT6775F 从 `0x630` 起读取 16 位计数，另按 `0x506` 和 `0x507` 的[分频字段](https://github.com/torvalds/linux/blob/ec4bfec84a86f7dc056c3d44d7bf27e394e2c2d7/drivers/hwmon/nct6775-core.c#L1332-L1349)逐路换算。每对计数器连续读取高、低字节，停转值与转速换算见 [Linux nct6775 的计数器定义](https://github.com/torvalds/linux/blob/ec4bfec84a86f7dc056c3d44d7bf27e394e2c2d7/drivers/hwmon/nct6775-core.c#L1003-L1026)。
 
 NCT6701D 的 [芯片 ID](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/1a3b6ccd8f70229815ba9a81ad254374e813a977/LibreHardwareMonitorLib/Hardware/Motherboard/Lpc/LpcIO.cs#L450) 与[七路风扇计数器](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/e96bbe31942261c8b7dc0493e5963526cdbc9d78/LibreHardwareMonitorLib/Hardware/Motherboard/Lpc/Nct677X.cs#L222)采用 LibreHardwareMonitor 的定义。
 

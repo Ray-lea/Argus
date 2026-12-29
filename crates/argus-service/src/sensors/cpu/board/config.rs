@@ -261,7 +261,7 @@ fn nuvoton_session(io: &dyn ConfigIo, port: u16, unknown: &mut Option<u16>) -> N
     let Some(id) = io.word(0x20) else {
         return Nuvoton::TryIte;
     };
-    let banked = nct67xx::profile(id);
+    let mut banked = nct67xx::profile(id);
     if banked.is_none() && nct668x::model(id).is_none() {
         if answered(id) {
             unknown.get_or_insert(id);
@@ -273,7 +273,11 @@ fn nuvoton_session(io: &dyn ConfigIo, port: u16, unknown: &mut Option<u16>) -> N
     if !io.find_bars() || !io.write(0x07, 0x0b) {
         return Nuvoton::Skip;
     }
-    if banked.is_none() && io.read(0x30).is_none_or(|v| v == 0xff || v & 1 == 0) {
+    if let Some(profile) = &mut banked {
+        if profile.resolve_pins(|reg| io.read(reg)).is_none() {
+            return Nuvoton::Skip;
+        }
+    } else if io.read(0x30).is_none_or(|v| v == 0xff || v & 1 == 0) {
         return Nuvoton::Skip;
     }
     let Some(base) = base_address(io) else {

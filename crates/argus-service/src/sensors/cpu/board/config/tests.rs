@@ -14,6 +14,7 @@ impl ConfigIo for FakeConfig {
         match register {
             7 => Some(self.ldn.get()),
             0x30 if self.ldn.get() == 0x0b => Some(u8::from(self.enabled)),
+            0x1c | 0x24 | 0x27 | 0x2a | 0x2c if self.ldn.get() == 0x0b => Some(0),
             0x28 if !self.fail_options_read => Some(self.options.get()),
             _ => None,
         }
@@ -253,6 +254,34 @@ fn restores_monitor_access_latch_and_logical_device_on_success_and_failure() {
         assert_eq!(io.ldn.get(), 4);
         assert_eq!(io.options.get(), 0xb5);
         assert_eq!(io.last_port.get(), 0xaa);
+    }
+}
+
+#[test]
+fn early_nuvoton_checks_the_monitor_and_leaves_the_latch_alone() {
+    for id in [0xb470, 0xc330, 0xc450] {
+        for (enabled, base) in [(false, 0x290), (true, 0x290), (true, 0xcf8)] {
+            let io = FakeConfig {
+                id,
+                enabled,
+                base,
+                ldn: 4.into(),
+                options: 0xb5.into(),
+                fail_options_read: true,
+                last_port: 0.into(),
+            };
+            let mut unknown = None;
+            let probe = nuvoton_session(&io, 0x2e, &mut unknown);
+            if enabled && base == 0x290 {
+                assert!(matches!(probe, Nuvoton::Banked(0x290, chip) if !chip.uses_latch()));
+            } else {
+                assert!(matches!(probe, Nuvoton::Skip));
+            }
+            assert!(unknown.is_none());
+            assert_eq!(io.ldn.get(), 4);
+            assert_eq!(io.options.get(), 0xb5);
+            assert_eq!(io.last_port.get(), 0xaa);
+        }
     }
 }
 
