@@ -100,6 +100,8 @@ Granite Ridge `0x00620205`（双 CCD 16 槽位）、`0x00620105`（单 CCD 8 槽
 
 [ZenStates-Core 的单 CCD 条目](https://github.com/irusanov/ZenStates-Core/blob/66af5ae4871a478e492cef1f65db83c0ce2c41f6/Hardware/PowerTable.cs#L323)在上述采样中的偏移提前了 4 字节，三个时钟均读作 0。VDDP 采用 `0x434`。功耗、电流和温度上限的字段另核对了 [RyzenAdj](https://github.com/FlyGoat/RyzenAdj/blob/44438e1ba2bd5882b7ce68b6d2cfae9599fcf2b8/lib/api.c#L1586)、[zensmu 的布局](https://github.com/brauliobo/zensmu/blob/fcd3de4d42fdd683957270088903a93608862113/crates/zensmu-core/src/ops/pm_table/layouts.rs#L239)及 [8940HX 实测](https://github.com/brauliobo/zensmu/issues/44)。每核数据沿用原有 MSR 读数。
 
+[8840HX 的首帧](https://github.com/Ray-lea/Argus/issues/1033#issuecomment-8175627510)出现重复数据。三路供电温度与处理器控制温度完全相同，SoC 和 Misc 电压相同，这两路的电流值又分别等于功耗值。服务在缓存前检查 `0x00540208` 的这组特征，全部吻合时舍弃该帧，沿用已有的短时缓存策略。
+
 ### 主板监测芯片
 
 Nuvoton 和 ITE 共用 `Global\Access_ISABUS.HTP.Method`，等待不超过 20 ms。`board/config.rs` 负责配置模式、芯片识别和监测基址校验。芯片 ID 匹配后，经 PawnIO 的 LpcIO 模块核对 BAR，两次读取的基址须一致。服务退出配置模式前恢复原逻辑设备。接口不提供 PWM、风扇曲线或任意端口写入。

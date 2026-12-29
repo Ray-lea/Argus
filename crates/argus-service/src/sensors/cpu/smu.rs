@@ -180,7 +180,9 @@ impl Smu {
             .iter()
             .flat_map(|v| [f32::from_bits(*v as u32), f32::from_bits((v >> 32) as u32)])
             .collect();
-        if !values.iter().any(|v| v.is_finite() && *v != 0.0) {
+        if !values.iter().any(|v| v.is_finite() && *v != 0.0)
+            || dragon_range::incomplete_sample(layout.version, &values)
+        {
             frame.smu_state = Some(SmuState::Unavailable);
             self.apply_cached(frame, cores);
             return;

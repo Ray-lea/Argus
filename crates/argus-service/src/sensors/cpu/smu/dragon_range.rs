@@ -2,6 +2,19 @@
 //! Only package fields are shared. CCD and per-core offsets are not assumed.
 use super::Kind;
 
+/// #1033: the first 8840HX sample repeats the exact Tctl word in every VRM
+/// temperature, and repeats amps as watts on both auxiliary rails. Reject
+/// this snapshot before caching it. Equal temperatures alone are valid.
+pub(super) fn incomplete_sample(version: u32, words: &[f32]) -> bool {
+    version == 0x540208
+        && words.len() > 61
+        && words[11] > 0.
+        && [51, 56, 61].iter().all(|&i| words[i] == words[11])
+        && words[53] == words[58]
+        && words[54] == words[55]
+        && words[59] == words[60]
+}
+
 // Word indices. The mobile header starts with STAPM, not PPT.
 pub(super) const FIELDS: &[(Kind, usize, f64, f64)] = &[
     (Kind::PptLimitWatts, 2, 1., 2000.),
@@ -20,7 +33,7 @@ pub(super) const FIELDS: &[(Kind, usize, f64, f64)] = &[
 #[cfg(test)]
 mod tests {
     use super::super::{CpuSensors, Identity, UnsupportedSmuTable, decode, layout_for};
-    use super::Kind;
+    use super::{Kind, incomplete_sample};
 
     const DRAGON: Identity = Identity {
         intel: false,
@@ -116,6 +129,63 @@ mod tests {
                 assert!((value(watts) - words[index]).abs() < 0.1);
             }
             assert!(frame.core_temperatures.is_empty());
+        }
+    }
+
+    #[test]
+    fn repeated_8840hx_startup_values_are_skipped_but_live_samples_are_retained() {
+        let mut words = [0.; 62];
+        for index in [11, 51, 56, 61] {
+            words[index] = 24.03916;
+        }
+        words[53..56].copy_from_slice(&[0.375612, 3.004895, 3.004895]);
+        words[58..61].copy_from_slice(&[0.375612, 1.502447, 1.502447]);
+        assert!(incomplete_sample(0x540208, &words));
+        assert!(!incomplete_sample(0x540108, &words));
+        assert!(!incomplete_sample(0x540208, &words[..60]));
+        words[55] = 11.197;
+        assert!(!incomplete_sample(0x540208, &words));
+    }
+
+    #[test]
+    fn dual_ccd_reports_agree_on_ddr5_5200_and_the_three_supply_rails() {
+        let layout = layout_for(0x540208, DRAGON).unwrap();
+        // Last frame of #1033 (8840HX), #1077 (8940HX) and #1086 (7945HX).
+        for (ppt, tdc, edc, core, soc, misc) in [
+            (85., 90., 115., 0.94208, 1.1145, 1.1),
+            (72., 108., 160., 0.73503, 1.105, 1.095),
+            (75., 108., 160., 1.184, 1.0951, 1.095),
+        ] {
+            let mut words = vec![f32::NAN; layout.bytes / 4];
+            for (i, value) in [
+                (2, ppt),
+                (8, tdc),
+                (62, edc),
+                (48, core),
+                (53, soc),
+                (58, misc),
+                (71, 1733.333),
+                (75, 2600.),
+                (79, 2600.),
+            ] {
+                words[i] = value;
+            }
+            assert!(!incomplete_sample(layout.version, &words));
+            let mut frame = CpuSensors::default();
+            decode(layout, &words, &mut frame, &[]);
+            for (kind, value) in [
+                (Kind::PptLimitWatts, ppt),
+                (Kind::TdcLimitAmps, tdc),
+                (Kind::EdcLimitAmps, edc),
+                (Kind::CoreVoltage, core),
+                (Kind::SocVoltage, soc),
+                (Kind::MiscVoltage, misc),
+                (Kind::FabricMhz, 1733.333),
+                (Kind::UncoreMhz, 2600.),
+                (Kind::MemoryMhz, 2600.),
+            ] {
+                assert_eq!(frame.value(kind), Some(value));
+            }
         }
     }
 
