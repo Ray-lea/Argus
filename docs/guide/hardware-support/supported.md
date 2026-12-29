@@ -88,6 +88,7 @@ Zen 4／Zen 5 的供电电压取自 SVI3 遥测字段。存在禁用核心的型
 | Nuvoton | 7 | NCT6701D、NCT6796DR、NCT6797D、NCT6798D、NCT6799D |
 | Nuvoton | 最多 16 | 微星主板上的 NCT6687D、NCT6687D-R，按固件启用的通道读取 |
 | ITE | 2 | IT8638E |
+| ITE | 最多 4 | IT8613E，按硬件编号显示第 2 至第 5 路 |
 | ITE | 5 | IT8728F |
 | ITE | 6 | IT8689E、IT8696E |
 

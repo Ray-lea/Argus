@@ -50,6 +50,7 @@ impl ConfigIo for FakeConfig {
 #[derive(Default)]
 struct IteConfig {
     id: u16,
+    fail_mux: bool,
     configuring: std::cell::Cell<bool>,
     key: std::cell::Cell<u8>,
     ldn: std::cell::Cell<u8>,
@@ -74,6 +75,7 @@ impl ConfigIo for IteConfig {
         match register {
             7 => Some(self.ldn.get()),
             0x30 => Some(1),
+            0x27 | 0x29 | 0x2a if self.ldn.get() == 7 && !self.fail_mux => Some(0),
             _ => None,
         }
     }
@@ -105,6 +107,26 @@ impl ConfigIo for IteConfig {
     }
     fn find_bars(&self) -> bool {
         true
+    }
+}
+
+#[test]
+fn it8613_restores_the_original_logical_device_even_if_gpio_reads_fail() {
+    for attached in [false, true] {
+        for fail in [false, true] {
+            let mut io = IteConfig::new(0x8613, attached);
+            io.fail_mux = fail;
+            let mut unknown = None;
+            let chip = ite_session(&io, 0x2e, &mut unknown);
+            assert_eq!(
+                chip.map(|(base, p)| (base, p.name)),
+                (!fail).then_some((0x290, "IT8613E"))
+            );
+            assert_eq!(unknown, None);
+            assert_eq!(io.ldn.get(), 2);
+            assert_eq!(io.configuring.get(), attached);
+            assert!(io.log.borrow().contains(&("config", 7, 7)));
+        }
     }
 }
 

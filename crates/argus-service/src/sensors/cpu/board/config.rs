@@ -307,7 +307,14 @@ fn ite_session(
         if io.read(0x30)? & 1 == 0 {
             return None;
         }
-        Some((base_address(io)?, profile))
+        let base = base_address(io)?;
+        let profile = profile.with_pin_mux(|| {
+            if !io.write(0x07, 0x07) {
+                return None;
+            }
+            Some([io.read(0x27)?, io.read(0x29)?, io.read(0x2a)?])
+        })?;
+        Some((base, profile))
     })();
     let restored = config.finish();
     drop(config);
