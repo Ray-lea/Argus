@@ -1077,7 +1077,7 @@ pub fn gauges(
                         .unwrap_or(0.)
                         .total_cmp(&b.temperature.unwrap_or(0.))
                 });
-            let shown = match metric {
+            let mut shown = match metric {
                 Metric::Cpu => percent(system.map(|s| f64::from(s.cpu))),
                 Metric::CpuTemperature => celsius(hardware.and_then(model::cpu_temperature), HIGH),
                 Metric::CpuClock => gigahertz(hardware.and_then(|h| h.cpu_mhz.map(f64::from))),
@@ -1242,6 +1242,23 @@ pub fn gauges(
                     None,
                 ),
             };
+            // The selected adapter can suspend sensor reads without losing
+            // utilization or memory data. Keep missing samples out of history.
+            if matches!(
+                metric,
+                Metric::GpuTemperature
+                    | Metric::GpuHotspot
+                    | Metric::GpuMemoryTemperature
+                    | Metric::GpuClock
+                    | Metric::GpuPower
+                    | Metric::GpuFan
+            ) && gpu.is_some_and(|gpu| gpu.low_power)
+                && let [part] = shown.parts.as_mut_slice()
+                && part.text == missing
+            {
+                part.text = argus_core::i18n::text("performance.gpu.lowPower");
+                part.quiet = true;
+            }
             let bounds = Bounds::of(metric, thresholds, shown.built_in);
             let value = shown
                 .value
@@ -3492,6 +3509,30 @@ mod tests {
             );
         }
         assert_eq!(history(&steady, &clock), [0.5, 0.5]);
+    }
+
+    #[test]
+    fn sleeping_gpu_sensors_are_distinct_from_unavailable_readings() {
+        let mut sample = snapshot();
+        let readings = plain(&[Metric::GpuPower, Metric::GpuTemperature, Metric::Gpu]);
+        sample.hardware.gpus[1].board_power = None;
+        sample.hardware.gpus[1].temperature = None;
+        let awake = gauges(Some(&sample), &readings, false);
+        sample.hardware.gpus[1].low_power = true;
+        let asleep = gauges(Some(&sample), &readings, false);
+        for i in 0..2 {
+            assert_ne!(texts(&asleep[i]), texts(&awake[i]));
+            assert!(asleep[i].parts[0].quiet);
+            assert!(asleep[i].value.is_none());
+            assert!(asleep[i].fraction.is_none());
+        }
+        assert_eq!(texts(&asleep[2]), texts(&awake[2]));
+        sample.hardware.gpus[1].low_power = false;
+        sample.hardware.gpus[1].board_power = Some(18.);
+        let resumed = gauges(Some(&sample), &readings, false);
+        assert_eq!(resumed[0].value, Some(18.));
+        assert!(!resumed[0].parts[0].quiet);
+        assert_eq!(texts(&resumed[1]), texts(&awake[1]));
     }
 
     #[test]
