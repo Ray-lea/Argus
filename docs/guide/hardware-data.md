@@ -172,6 +172,8 @@ GPU 与 NPU 各项数据的来源如下：
 | GPU | D3DKMT、PnP 驱动属性与 DXGI 查询；AMD ADL2、Intel IGCL、NVIDIA NVML | 引擎利用率、显存、温度、频率与驱动信息，见[GPU 读数](#gpu-读数) |
 | GPU 功耗（瓦） | NVIDIA NVML、AMD ADL2、Intel IGCL | 板卡或芯片功耗，见[GPU 功耗](#gpu-功耗) |
 | NPU | DXCore（`DXCORE_HARDWARE_TYPE_ATTRIBUTE_NPU`）与 D3DKMT 节点计时 | 性能页、概况带、监控组件和历史页使用每块 NPU 最忙节点的利用率；空闲时显示 0%，缺少有效读数时显示“—” |
+| NPU 内存 | DXCore 容量与 D3DKMT 分段驻留量 | [性能页](performance.md#npu)显示所选设备的共享内存和总内存 |
+| NPU 驱动与位置 | 计算加速器的 PnP 属性 | 驱动版本、INF 驱动日期和物理位置按设备匹配 |
 | 每进程 GPU | 性能计数器 `GPU Engine` 与 `GPU Process Memory`（与系统任务管理器同源） | 进程在每个引擎上的占用和使用的 GPU 内存；标准权限即可读取所有进程 |
 | 每进程 NPU | Windows 引擎计数器，按 NPU 适配器标识匹配 | 进程页、监控卡片和历史记录使用进程最忙的 NPU 引擎的占用率。驱动未提供匹配的计数器时保持缺测 |
 
