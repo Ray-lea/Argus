@@ -1,6 +1,7 @@
 //! Super I/O detection, sampling policy and stable hardware channel numbers.
 //! Each controller owns its register map and its sampling state.
 mod config;
+mod fintek;
 mod ite;
 mod nct668x;
 mod nct67xx;
@@ -34,6 +35,7 @@ fn read_port(module: &Module, port: u16) -> Option<u8> {
 }
 
 enum Monitor {
+    Fintek(fintek::Profile),
     Ite(ite::Profile),
     Nct67xx(nct67xx::Profile),
     Nct668x(nct668x::Profile),
@@ -66,6 +68,7 @@ impl ProbeStatus {
 impl Monitor {
     fn failure(&self, reason: Failure) -> ProbeStatus {
         match self {
+            Self::Fintek(chip) => ProbeStatus::failed(chip.id, reason, None),
             Self::Ite(chip) => ProbeStatus::failed(chip.id, reason, None),
             Self::Nct67xx(chip) => ProbeStatus::failed(chip.id, reason, None),
             Self::Nct668x(chip) => chip.failure(reason),
@@ -133,6 +136,7 @@ impl Chip {
             base: self.base,
         };
         Ok(match &self.monitor {
+            Monitor::Fintek(chip) => (chip.name, chip.read(&io).ok_or(SampleError::Read)?),
             Monitor::Ite(chip) => (chip.name, chip.read(&io).ok_or(SampleError::Read)?),
             Monitor::Nct668x(chip) => (chip.name, chip.read(&io).ok_or(SampleError::Read)?),
             Monitor::Nct67xx(chip) if chip.uses_latch() => (

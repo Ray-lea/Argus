@@ -1,3 +1,5 @@
+mod fintek;
+mod restoration;
 use super::*;
 
 struct FakeConfig {
@@ -76,7 +78,9 @@ impl ConfigIo for IteConfig {
         match register {
             7 => Some(self.ldn.get()),
             0x30 => Some(1),
-            0x25..=0x27 | 0x29 | 0x2a if self.ldn.get() == 7 && !self.fail_mux => Some(0),
+            0x25..=0x27 | 0x29 | 0x2a | 0x2d | 0xd3 if self.ldn.get() == 7 && !self.fail_mux => {
+                Some(0)
+            }
             _ => None,
         }
     }
@@ -119,7 +123,10 @@ fn ite_restores_the_original_logical_device_even_if_gpio_reads_fail() {
         (0x8613, "IT8613E"),
         (0x8620, "IT8620E"),
         (0x8622, "IT8622E"),
+        (0x8625, "IT8625E"),
         (0x8628, "IT8628E"),
+        (0x8655, "IT8655E"),
+        (0x8665, "IT8665E"),
         (0x8686, "IT8686E"),
         (0x8688, "IT8688E"),
         (0x8732, "IT8732F"),
@@ -140,6 +147,7 @@ fn ite_restores_the_original_logical_device_even_if_gpio_reads_fail() {
                 assert_eq!(unknown, None);
                 assert_eq!(io.ldn.get(), 2);
                 assert_eq!(io.configuring.get(), attached);
+                assert_eq!(io.key.get(), if attached { 0 } else { 4 });
                 assert!(io.log.borrow().contains(&("config", 7, 7)));
             }
         }
@@ -223,6 +231,7 @@ fn ite_sessions_use_its_own_keys_and_restore_the_logical_device() {
         let log = io.log.borrow();
         let key = [0x87, 0x01, 0x55, last].map(|v| ("port", port as u8, v));
         assert_eq!(log[..4], key);
+        assert_eq!(io.key.get(), 4);
         // Restored and left through register 2, never the Nuvoton exit key.
         assert_eq!(log[log.len() - 2..], [("config", 7, 2), ("config", 2, 2)]);
         if port == 0x2e {
@@ -271,11 +280,11 @@ fn early_nuvoton_checks_the_monitor_and_leaves_the_latch_alone() {
                 last_port: 0.into(),
             };
             let mut unknown = None;
-            let probe = nuvoton_session(&io, 0x2e, &mut unknown);
+            let probe = shared_session(&io, 0x2e, &mut unknown);
             if enabled && base == 0x290 {
-                assert!(matches!(probe, Nuvoton::Banked(0x290, chip) if !chip.uses_latch()));
+                assert!(matches!(probe, Detection::Banked(0x290, chip) if !chip.uses_latch()));
             } else {
-                assert!(matches!(probe, Nuvoton::Skip));
+                assert!(matches!(probe, Detection::Skip));
             }
             assert!(unknown.is_none());
             assert_eq!(io.ldn.get(), 4);
@@ -312,16 +321,16 @@ fn ec_detection_checks_activation_and_restores_the_selected_device_without_unloc
             last_port: 0.into(),
         };
         let mut unknown = None;
-        let probe = nuvoton_session(&io, 0x2e, &mut unknown);
+        let probe = shared_session(&io, 0x2e, &mut unknown);
         match (id, enabled, base) {
             (0xc733 | 0xd442 | 0xd593, _, _) => {
-                assert!(matches!(probe, Nuvoton::TryIte));
+                assert!(matches!(probe, Detection::TryIte));
                 assert_eq!(unknown, Some(id));
             }
             (_, true, 0xa20) => {
-                assert!(matches!(probe, Nuvoton::Ec(0xa20, chip) if chip == id))
+                assert!(matches!(probe, Detection::Ec(0xa20, chip) if chip == id))
             }
-            _ => assert!(matches!(probe, Nuvoton::Skip)),
+            _ => assert!(matches!(probe, Detection::Skip)),
         }
         assert_eq!(io.ldn.get(), 4);
         assert_eq!(io.options.get(), 0xb5);

@@ -135,7 +135,7 @@ Granite Ridge `0x00620205`（双 CCD 16 槽位）、`0x00620105`（单 CCD 8 槽
 
 ### 主板监测芯片
 
-Nuvoton 和 ITE 共用 `Global\Access_ISABUS.HTP.Method`，等待不超过 20 ms。`board/config.rs` 负责配置模式、芯片识别和监测基址校验。芯片 ID 匹配后，经 PawnIO 的 LpcIO 模块核对 BAR，两次读取的基址须一致。服务退出配置模式前恢复原逻辑设备。接口不提供 PWM、风扇曲线或任意端口写入。
+Nuvoton、ITE 和 Fintek 共用 `Global\Access_ISABUS.HTP.Method`，等待不超过 20 ms。`board/config.rs` 负责配置模式、芯片识别和监测基址校验。芯片 ID 匹配后，经 PawnIO 的 LpcIO 模块核对 BAR，两次读取的基址须一致。服务退出配置模式前恢复原逻辑设备。接口不提供 PWM、风扇曲线或任意端口写入。
 
 在匹配的华擎主板上，服务先确认 `2Eh` 端口的芯片与接线，再用独立的 LpcIO 会话核对 `4Eh` 端口。第二颗芯片须与[芯片组合表](../../../crates/argus-service/src/sensors/cpu/board/config/companion.rs)相符、监测逻辑设备已启用、基址与第一颗不同。已在配置模式中响应的端口原样保留。两颗芯片分别记录转动状态和读取失败后的 30 秒等待期。第一颗芯片占用通道 ID 0 至 15，第二颗占用 16 至 31。单独在 `4Eh` 检出的芯片仍从 0 编号。
 
@@ -146,6 +146,17 @@ Nuvoton 和 ITE 共用 `Global\Access_ISABUS.HTP.Method`，等待不超过 20 ms
 | `nct67xx.rs` | 厂商 ID 为 `0x5CA3` | 读 13 位或 16 位计数，恢复原寄存器组和临时调整的监测 I/O 门控 |
 | `nct668x.rs` | 逻辑设备 11 已启用，EC 客户 ID 已知 | 按启用位读取最多 16 个大端序转速值 |
 | `ite.rs` | 逻辑设备 4 已启用，寄存器 `58h` 为 `90h` | 按低字节、高字节的顺序读 16 位计数 |
+| `fintek.rs` | 厂商 ID 为 `1934h`，相应监测功能已启用 | 按高字节、低字节的顺序读转速计数 |
+
+普通探测在一次配置会话内完成。需要临时调整监测 I/O 门控时，服务先退出配置模式读取传感器，再进入配置模式恢复原值。门控原本已开放时跳过门控写入。恢复前须成功选中监测逻辑设备，避免把配置写到其他设备。
+
+#### Fintek 的识别与读数
+
+[Fintek 监测模块](../../../crates/argus-service/src/sensors/cpu/board/fintek.rs)按 [Linux f71882fg](https://github.com/torvalds/linux/blob/ec4bfec84a86f7dc056c3d44d7bf27e394e2c2d7/drivers/hwmon/f71882fg.c#L2516-L2606)核对芯片 ID、厂商 ID 与逻辑设备启用位。F71858FG 和 F71858AD 用逻辑设备 2，其余适配型号用 4。配置地址两次读取一致后，按 [LibreHardwareMonitor 的基址处理](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/ba9a4df0d5c0395bc993509d8bfc8520e393c3e2/LibreHardwareMonitorLib/Hardware/Motherboard/Lpc/LpcIO.cs#L515-L518)将末三位为 5 的地址还原到监测块起点。这项处理仅用于匹配的 Fintek 芯片。
+
+监测寄存器 `01h` 的位 2 表示断电，位 0 和位 1 分别控制电压与温度监测、风扇监测。转速按[各芯片的计数器数量](https://github.com/torvalds/linux/blob/ec4bfec84a86f7dc056c3d44d7bf27e394e2c2d7/drivers/hwmon/f71882fg.c#L185-L201)从 `A0h` 起每隔 16 字节读取一次。转速为 1 500 000 除以计数，`0FFFh` 表示停转，零计数和超出范围的字按缺测处理，见 [F718XX](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/ba9a4df0d5c0395bc993509d8bfc8520e393c3e2/LibreHardwareMonitorLib/Hardware/Motherboard/Lpc/F718XX.cs#L156-L233)。
+
+微星 [F71889AD 的接线](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/ba9a4df0d5c0395bc993509d8bfc8520e393c3e2/LibreHardwareMonitorLib/Hardware/Motherboard/SuperIOHardware.cs#L8054-L8081)在完整型号匹配时生效。ADC 每步 8 mV，+5 V 与 +12 V 的分压电阻比分别为 20∶4.7 和 68∶6.8，内存电压按两倍换算。主板测温二极管断开时，保留电压和风扇读数。
 
 #### Nuvoton 的计数器与 EC 固件
 

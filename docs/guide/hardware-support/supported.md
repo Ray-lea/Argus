@@ -103,6 +103,10 @@ Zen 4／Zen 5 的供电电压取自 SVI3 遥测字段。存在禁用核心的型
 | ITE | 最多 4 | IT8732F |
 | ITE | 最多 5 | IT8622E、IT8728F |
 | ITE | 最多 6 | IT8620E、IT8625E、IT8628E、IT8665E、IT8686E、IT8688E、IT8689E、IT8696E |
+| Fintek | 2 | F81865F |
+| Fintek | 3 | F71808E、F71808A、F71858FG、F71858AD、F71862FG、F71869、F71869A／F71811 |
+| Fintek | 3 | F71868A／F71878AD、F71889F、F71889ED、F71889AD、F81768D、F81866A、F81966、F81968 |
+| Fintek | 4 | F71882FG、F8000 |
 
 NCT668x 系列按固件启用的通道读取。已识别的固件来自微星、华擎、Intel、AMD 和神达。主板尚未列入接线表时，若固件明确且唯一地标出了 +3.3 V、待机电源、模拟待机电源、CMOS 电池和芯片组温度中的某一项，也可显示该项。
 
@@ -132,6 +136,7 @@ NCT668x 系列按固件启用的通道读取。已识别的固件来自微星、
 | 华硕 | TUF GAMING B450-PLUS II、PRIME B450-PLUS（内部电压和风扇） | [IT8665E](../../../crates/argus-service/src/sensors/cpu/board/wiring/asus_ite.rs) |
 | 华硕 | PRIME X870-P WIFI、PRIME Z890-P WIFI、B850M AYW GAMING WIFI、ROG CROSSHAIR X870E DARK HERO | [NCT6701D 的 3.3 V、待机电压、电池电压与主板温度](../../../crates/argus-service/vendor/cpu-layouts/nuvoton-boards.json) |
 | 微星 | B450M MORTAR、B450-A PRO、Z270 PC MATE、X570-A PRO、MEG X570 ACE 和 UNIFY | [Nuvoton](../../../crates/argus-service/vendor/cpu-layouts/nuvoton-boards.json) |
+| 微星 | Z77 MPower、Z77A-GD55／GD65／GD80、Z68A-GD80、P67A-GD80 | [Fintek F71889AD](../../../crates/argus-service/src/sensors/cpu/board/fintek.rs) |
 | 微星 | MAG B550M／B650M MORTAR、B650E GAMING WIFI、MEG Z690 UNIFY、MEG X870E GODLIKE | [NCT6687D 系列](../../../crates/argus-service/vendor/cpu-layouts/nct668x-boards.json) |
 | 华擎 | B450M Pro4、B550 Steel Legend、B650M-HDV/M.2、X870E Taichi 和 X870E Nova WiFi | [Nuvoton](../../../crates/argus-service/vendor/cpu-layouts/nuvoton-boards.json) |
 | 华擎 | X570 Taichi、Z690 Steel Legend、Z790 Pro RS、Z790 Pro RS WiFi | [Nuvoton](../../../crates/argus-service/vendor/cpu-layouts/nuvoton-boards.json) |
