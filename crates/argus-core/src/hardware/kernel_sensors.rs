@@ -236,6 +236,9 @@ pub struct CpuCoreSensors {
     pub celsius: Option<f32>,
     pub distance_to_limit: Option<f32>,
     pub clock_mhz: Option<f32>,
+    /// Client-local provenance for clocks filled from the Windows snapshot.
+    #[serde(skip)]
+    pub clock_from_windows: bool,
     pub effective_mhz: Option<f32>,
     pub watts: Option<f32>,
     /// Requested voltage, never presented as a measured supply voltage.

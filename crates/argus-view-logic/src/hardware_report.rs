@@ -506,6 +506,39 @@ mod tests {
     }
 
     #[test]
+    fn windows_can_supply_a_valid_clock_when_the_driver_has_no_data() {
+        let mut hardware = phoenix(4);
+        let sensors = hardware.cpu_sensors.as_mut().unwrap();
+        sensors.state = SensorState::NoData;
+        sensors.smu_state = Some(SmuState::Unavailable);
+        sensors.smu_table_version = None;
+        sensors.cores.push(CpuCoreSensors {
+            clock_mhz: Some(2400.),
+            clock_from_windows: true,
+            ..Default::default()
+        });
+        let readings = feedback::choices(&hardware, &[]);
+        let clock = readings
+            .iter()
+            .find(|r| r.metric == "core0.clock")
+            .unwrap()
+            .data();
+        assert_eq!(clock["value"], "2400");
+        assert_eq!(clock["unit"], "MHz");
+        assert_eq!(clock["state"], "ready");
+        assert_eq!(clock["source"], "windows");
+        assert_eq!(clock["sensorState"], "noData");
+        let power = readings
+            .iter()
+            .find(|r| r.metric == "packageWatts")
+            .unwrap()
+            .data();
+        assert_eq!(power["state"], "noData");
+        assert!(power["value"].is_null());
+        assert!(power.get("sensorState").is_none());
+    }
+
+    #[test]
     fn feedback_is_a_single_frozen_reading_even_with_a_disk_and_a_raw_sample() {
         let mut hardware = phoenix(8);
         let cpu = hardware.cpu_sensors.as_mut().unwrap();

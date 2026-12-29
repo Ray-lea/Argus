@@ -334,6 +334,9 @@ test("reading feedback and failed attempts need no raw table", () => {
   r.reading.value = "18446744073709552000";
   r.reading.state = "ready";
   assert.match(output(), /18446744073709552000 B/);
+  r.items = [{ code: "reading:cpu:17-31:core0.clock", reason: "reading" }];
+  r.reading = { device: "Contoso", metric: "core0.clock", unit: "MHz", source: "windows", value: "2400", state: "ready", sensorState: "noData" };
+  assert.match(output(), /2400 MHz \(windows \/ ready\)\n.*noData/);
 });
 
 test("CLI selects a report and group, indexes all codes and preserves the last occurrence", (t) => {

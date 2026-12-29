@@ -674,6 +674,7 @@ mod tests {
             celsius: Some(125.0),
             distance_to_limit: Some(127.0),
             clock_mhz: Some(12000.0),
+            clock_from_windows: false,
             effective_mhz: Some(12000.0),
             watts: Some(2000.0),
             vid: Some(2.0),

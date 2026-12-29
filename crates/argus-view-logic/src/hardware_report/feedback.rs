@@ -16,6 +16,8 @@ pub struct Reading {
     pub unit: String,
     pub source: String,
     pub state: &'static str,
+    /// Independent of the selected value when Windows supplied the clock.
+    sensor_state: Option<SensorState>,
     pub attribute: Option<u8>,
     pub table: Option<u32>,
     pub disk_index: Option<u32>,
@@ -36,12 +38,16 @@ impl Reading {
     }
 
     pub(super) fn data(&self) -> Value {
-        json!({
+        let mut data = json!({
             "device": self.device, "firmware": self.firmware, "metric": self.metric,
             "value": self.value, "unit": self.unit, "source": self.source, "state": self.state,
             "attribute": self.attribute, "tableVersion": self.table.map(|v|format!("{v:08X}")),
             "queriedAt": self.queried_at,
-        })
+        });
+        if let Some(state) = self.sensor_state {
+            data["sensorState"] = json!(state.as_str());
+        }
+        data
     }
 }
 
@@ -70,6 +76,7 @@ impl Device {
             label_key: label.into(),
             unit: unit.into(),
             source: source.into(),
+            sensor_state: None,
             state: if value.is_some() {
                 "ready"
             } else {
@@ -196,7 +203,9 @@ fn add_cpu(hardware: &Hardware, identity: &str, out: &mut Vec<Reading>) {
         };
         let mut add = |metric: &str, label: &str, unit: &str, source: &str, v| {
             let mut item = dev.reading(metric, label, unit, source, value(v));
-            if s.state != SensorState::Ready {
+            if source == "windows" {
+                item.sensor_state = Some(s.state);
+            } else if s.state != SensorState::Ready && item.value.is_none() {
                 item.state = s.state.as_str();
             }
             out.push(item);
@@ -312,7 +321,9 @@ fn add_cpu(hardware: &Hardware, identity: &str, out: &mut Vec<Reading>) {
                     &format!("core{}.clock", core.core),
                     "performance.cpu.columnClock",
                     "MHz",
-                    if core.multiplier.is_some() {
+                    if core.clock_from_windows {
+                        "windows"
+                    } else if core.multiplier.is_some() {
                         "msr"
                     } else {
                         "coreTelemetry"

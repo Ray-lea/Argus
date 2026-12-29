@@ -468,6 +468,7 @@ impl SensorClient {
                         .copied()
                         .filter(|mhz| *mhz > 0)
                         .map(|mhz| mhz as f32);
+                    core.clock_from_windows = core.clock_mhz.is_some();
                 }
             }
         }
@@ -860,10 +861,10 @@ mod tests {
         assert_eq!(snapshot.hardware.power.package, Some(99.0));
         assert_eq!(snapshot.hardware.power.cores, Some(0.0));
         assert_eq!(snapshot.hardware.power.memory, Some(2.5));
-        assert_eq!(
-            snapshot.hardware.cpu_sensors.unwrap().cores[0].clock_mhz,
-            Some(4200.0)
-        );
+        let sensors = snapshot.hardware.cpu_sensors.unwrap();
+        assert_eq!(sensors.cores[0].clock_mhz, Some(4200.0));
+        assert!(sensors.cores[0].clock_from_windows);
+        assert!(!sensors.cores[1].clock_from_windows);
     }
     #[test]
     fn driver_status_is_logged_once_per_failure_until_sensors_recover() {

@@ -164,6 +164,7 @@ export function readReport(value) {
       device: plain(value.reading.device), metric: plain(value.reading.metric),
       value: plain(value.reading.value) ?? number(value.reading.value), unit: plain(value.reading.unit, 20),
       source: plain(value.reading.source), state: plain(value.reading.state), firmware: plain(value.reading.firmware),
+      sensorState: plain(value.reading.sensorState),
       attribute: whole(value.reading.attribute), tableVersion: plain(value.reading.tableVersion), queriedAt: whole(value.reading.queriedAt),
     },
     lastAttempts: attempts(value.lastAttempts),
@@ -525,6 +526,7 @@ export function reportLines(report, { layouts, candidates }) {
   if (report.reading) {
     const r = report.reading;
     lines.push(`${r.device} · ${r.metric}: ${r.value ?? "—"} ${r.unit} (${r.source} / ${r.state})`);
+    if (r.sensorState) lines.push(`  ${t("内核传感器", "Kernel sensors")}: ${r.sensorState}`);
     if (r.firmware) lines.push(`  ${t("固件", "Firmware")}: ${r.firmware}`);
     if (r.attribute !== null) lines.push(`  SMART: ${hex(r.attribute)}`);
     if (r.tableVersion) lines.push(`  SMU: ${r.tableVersion}`);

@@ -24,6 +24,8 @@
 
 **反馈读数异常**使用打开窗口时已有的快照和磁盘详情。表单为 `data_reading.yml`，标题含 `reading:` 特征码。报告的 `disks` 和 `samples` 为空。数值用十进制字符串保存，避免丢失 128 位累计量的精度。磁盘的 `queriedAt` 是发起查询时的 Unix 毫秒时间戳。固件明确省略的计数器标为 `notProvided`，暂缺的读数标为 `unavailable` 或具体的传感器状态。
 
+每核频率由 Windows 补充时，`reading.source` 为 `windows`，`reading.state` 表示该频率是否可用，`reading.sensorState` 单列内核传感器的状态。例如虚拟机可以提供 2,400 MHz 的频率，同时返回 `sensorState: noData`。缺失的封装功耗仍保留空值。
+
 ### SMU 采样数据
 
 每帧的 `table` 是 SMU 表的 Base64，解码后为小端序的 32 位浮点数，长度不超过首个 4 KiB 页面。`readings` 是其他传感器的对照读数，`unverified` 是按候选布局试算的数值。
