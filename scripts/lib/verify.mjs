@@ -52,12 +52,13 @@ export const STEP_RULES = [
   [/^src-gpui\/src\/frontend\/(pages\/settings\/fonts|theme|appearance)\.rs$|^src-gpui\/src\/platform\/fonts\.rs$|^crates\/argus-view-logic\/src\/fonts\.rs$/, ["font-family", "taskbar-font"]],
   [/^src-gpui\/src\/frontend\/pages\/components(?:\.rs$|\/(?!thresholds\.rs$))/, ["monitor-editor", "tray-icon", "tray-hide", "setting-folds", "section-rail", "tray-flyouts", "thresholds"]],
   // The window that edits a monitor: its frame and preview, then its pages.
-  [/^src-gpui\/src\/frontend\/monitor_editor(\.rs$|\/(parts|stage)\.rs$)/, ["monitor-editor", "monitor-stage", "monitor-spacing", "monitor-metrics", "monitor-order", "monitors", "monitor-display", "sensor-metrics", "desk-looks", "desk-tiles-settings", "taskbar-format", "taskbar-names", "taskbar-swap", "taskbar-font", "taskbar-offset"]],
+  [/^src-gpui\/src\/frontend\/monitor_editor(\.rs$|\/(parts|stage)\.rs$)/, ["monitor-editor", "monitor-stage", "monitor-groups", "monitor-spacing", "monitor-metrics", "monitor-order", "monitors", "monitor-display", "sensor-metrics", "desk-looks", "desk-tiles-settings", "taskbar-format", "taskbar-names", "taskbar-swap", "taskbar-font", "taskbar-offset"]],
   [/^src-gpui\/src\/frontend\/tool_window\.rs$/, ["rules-window", "monitor-editor"]],
   [/^src-gpui\/src\/frontend\/monitor_editor\/home\.rs$/, ["monitor-editor", "monitor-stage", "monitor-metrics"]],
   // What is done on the preview itself.
-  [/^src-gpui\/src\/frontend\/monitor_editor\/(card|history|tour)\.rs$|^crates\/argus-view-logic\/src\/(monitor_seams|reading_sets)\.rs$/, ["monitor-stage"]],
-  [/^src-gpui\/src\/frontend\/monitor_editor\/content\.rs$/, ["monitor-editor", "monitor-stage", "monitor-metrics", "monitor-order", "sensor-metrics", "desk-tiles-settings", "taskbar-names", "taskbar-swap"]],
+  [/^src-gpui\/src\/frontend\/monitor_editor\/(card|history|tour)\.rs$|^crates\/argus-view-logic\/src\/(monitor_seams|reading_sets)\.rs$/, ["monitor-stage", "monitor-groups"]],
+  [/^src-gpui\/src\/frontend\/monitor_editor\/(arrange|board)\.rs$|^crates\/argus-view-logic\/src\/monitor_(drop|groups)\.rs$|^crates\/argus-core\/src\/monitors\/groups\.rs$/, ["monitor-groups", "monitor-order", "monitor-stage"]],
+  [/^src-gpui\/src\/frontend\/monitor_editor\/content\.rs$/, ["monitor-editor", "monitor-stage", "monitor-groups", "monitor-metrics", "monitor-order", "sensor-metrics", "desk-tiles-settings", "taskbar-names", "taskbar-swap"]],
   [/^src-gpui\/src\/frontend\/monitor_editor\/names\.rs$/, ["taskbar-names", "desk-tiles-settings"]],
   [/^src-gpui\/src\/frontend\/monitor_editor\/look\.rs$/, ["monitor-editor", "monitor-spacing", "desk-looks", "desk-tiles-settings"]],
   // The page of a monitor's gaps, and how they are saved.

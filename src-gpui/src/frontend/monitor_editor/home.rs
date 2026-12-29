@@ -324,7 +324,8 @@ impl Desktop {
                                     .flex_1()
                                     .min_w_0()
                                     .whitespace_normal()
-                                    .line_clamp(2)
+                                    .line_clamp(3)
+                                    .text_ellipsis()
                                     .child(name),
                             )
                             .tooltip(move |window, cx| widgets::tooltip(tip.clone(), window, cx)),
@@ -342,7 +343,7 @@ impl Desktop {
             rows.push(self.editor_note(label("components.editor.empty")));
         }
         if !more.is_empty() {
-            let add = self.more_devices(monitor, &more, false, cx);
+            let add = self.more_devices(monitor, &more, cx);
             rows.push(
                 div()
                     .px(px(14.))
@@ -478,11 +479,8 @@ impl Desktop {
                         .child(
                             div()
                                 .w_full()
-                                // The devices are too many to be listed whole.
-                                .map(|says| match sheet {
-                                    Sheet::Order => says.truncate(),
-                                    _ => says.whitespace_normal().line_clamp(2),
-                                })
+                                .whitespace_normal()
+                                .line_clamp(2)
                                 .text_size(theme::font(12.))
                                 .text_color(p.muted)
                                 .child(says),
@@ -565,7 +563,18 @@ impl Desktop {
                     _ => target.default_family().to_string(),
                 });
             }
-            (Sheet::Order, _) => words = self.monitor_shows(monitor).0,
+            (Sheet::Order, _) => {
+                let shelves = self.shelves(monitor);
+                let count = shelves.iter().map(|shelf| shelf.readings().len());
+                let count = count.sum::<usize>();
+                if count > 0 {
+                    words.push(tr!(
+                        "components.editor.group.summary",
+                        groups = shelves.len(),
+                        count = count
+                    ));
+                }
+            }
             (Sheet::Place, Monitor::Desktop) => {
                 for (on, name) in [
                     (desktop.topmost, "topmost"),

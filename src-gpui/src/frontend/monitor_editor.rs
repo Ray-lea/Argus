@@ -3,12 +3,13 @@
 //!
 //! A stage shows the monitor as it is set (`stage`) and keeps its size and
 //! place whatever changes beside or under it. What it shows is changed where
-//! it shows: a click on a reading opens a card beside it (`card`), and the
-//! gaps between devices are dragged apart. Beside or under the stage is the
-//! first page (`home`), with what is changed most, and the way to the others:
-//! the shape and the colours of the desktop's (`look`) or the taskbar's
-//! (`bar`), the gaps (`spacing`), the order and the names of its devices
-//! (`content`), and where it is. Every change can be taken back (`history`).
+//! it shows: a click on a reading or a group opens a card beside it
+//! (`card`), both are dragged to other places (`arrange`), and the gaps
+//! between groups are dragged apart. Beside or under the stage is the first
+//! page (`home`), with what is changed most, and the way to the others: the
+//! shape and the colours of the desktop's (`look`) or the taskbar's (`bar`),
+//! the gaps (`spacing`), its groups (`board`), and where it is. Every change
+//! can be taken back (`history`).
 //!
 //! The window draws what the desktop holds and is told of every sample; the
 //! answers to its commands come through the main window (`Desktop::request`),
@@ -24,7 +25,9 @@ use crate::settings::{
 use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::slider::SliderState;
 
+mod arrange;
 mod bar;
+mod board;
 mod card;
 mod color_picker;
 mod content;
@@ -72,7 +75,7 @@ pub(in crate::frontend) enum Sheet {
     Spacing,
     /// The font, the number format and the colours.
     Text,
-    /// Its devices and their readings in turn, and their names.
+    /// Its groups and their readings in turn.
     Order,
     /// How the desktop's window behaves; where on the taskbar the other is.
     Place,
@@ -142,17 +145,12 @@ pub(in crate::frontend) struct Editor {
     opening: bool,
     subject: Monitor,
     sheet: Sheet,
-    /// The device whose settings are open in the list (`content`).
-    device: Option<String>,
-    /// It was opened from elsewhere and is to be scrolled into view.
-    reveal: Rc<Cell<bool>>,
     /// The devices the first page lists even with no reading left on, so
     /// that the last can be put back where it was taken off (`home`).
     listed: Vec<String>,
     /// The card over what was clicked on the stage (`card`).
     card: Option<card::Card>,
-    /// The text boxes of the names in the card, or of the device open in
-    /// the list (`names`).
+    /// The text boxes of the names in the card (`names`).
     names: names::Fields,
     /// What was done last, said on the stage with the way back.
     said: Option<String>,
@@ -165,11 +163,17 @@ pub(in crate::frontend) struct Editor {
     /// The width being dragged on the stage, or the gap between devices.
     stretching: Option<stage::Stretching>,
     spreading: Option<stage::Spreading>,
+    /// A reading or a group pressed, and dragged once the pointer has moved
+    /// (`arrange`).
+    lifting: Option<arrange::Lifting>,
+    /// One was let go just now: the click that ends with it is no click.
+    dropped: bool,
     /// The size the strip took when it was last laid out.
     strip: Rc<Cell<Option<(f32, f32)>>>,
-    /// Where the devices on the stage were when it was last laid out, each
-    /// by its first reading and from the monitor's top left corner.
+    /// Where the groups and the values on the stage were when it was last
+    /// laid out, from the monitor's top left corner.
     spots: Rc<RefCell<stage::Spots>>,
+    values: Rc<RefCell<stage::Spots>>,
     /// The taskbar's monitor as drawn on the stage, and in each style.
     bar: monitors::BarImage,
     styles: Option<monitors::StylePreviews>,
@@ -280,10 +284,11 @@ impl Desktop {
         let another = editor.subject != monitor;
         if another {
             editor.subject = monitor;
-            editor.device = None;
             editor.said = None;
             editor.tour = None;
+            editor.lifting = None;
             editor.spots.borrow_mut().clear();
+            editor.values.borrow_mut().clear();
             editor.stage_scroll.set_offset(Point::default());
         }
         if let Some(sheet) = sheet.or(another.then_some(Sheet::Home)) {
@@ -357,7 +362,6 @@ impl Desktop {
     fn editor_closed(&mut self, cx: &mut Context<Self>) {
         self.editor = Editor::default();
         self.overlay.color_picker = None;
-        self.perf.readings_order.drop_lift();
         cx.notify();
     }
 
@@ -412,6 +416,7 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         self.editor.motions.tick(Instant::now(), cx);
+        self.scroll_lift(window);
         self.note_monitors();
         let p = self.nav.palette;
         let monitor = self.editor.subject;
@@ -451,6 +456,7 @@ impl Desktop {
         let title = self.editor_title(window, cx);
         let card = self.card_layer(window, cx);
         let hint = self.hint_layer(window, cx);
+        let lift = self.lift_layer(window);
         if self.editor.motions.active() {
             window.request_animation_frame();
         }
@@ -470,6 +476,7 @@ impl Desktop {
             .child(body.flex_1().min_h_0())
             .children(card)
             .children(hint)
+            .children(lift)
             .children(self.color_picker_layer(window, cx))
             .children(self.select_overlay(window, cx))
             .when(self.editor_dragging(), |view| {
@@ -608,7 +615,7 @@ impl Desktop {
             (Sheet::Spacing, _) => self.spacing_cards(two, window, cx),
             (Sheet::Text, Monitor::Desktop) => (self.desk_color_cards(window, cx), Vec::new()),
             (Sheet::Text, Monitor::Taskbar) => self.bar_text_cards(window, cx),
-            (Sheet::Order, _) => self.device_list(monitor, two, window, cx),
+            (Sheet::Order, _) => (self.group_cards(monitor, room, cx), Vec::new()),
             (Sheet::Place, Monitor::Desktop) => (self.desk_window_cards(window, cx), Vec::new()),
             (Sheet::Place, Monitor::Taskbar) => self.bar_place_cards(window, cx),
         };
@@ -628,7 +635,8 @@ impl Desktop {
                 .gap(px(18.))
                 .children(cards)
         };
-        let cards = if two {
+        // The groups take all the room there is.
+        let cards = if two && sheet != Sheet::Order {
             // The second stands empty where there is but one: rows as wide as
             // the window leave a title far from its control.
             let first_part = if sheet == Sheet::Home { 1. } else { 1.35 };
@@ -692,7 +700,9 @@ impl Desktop {
         if key != "escape" || modifiers.modified() {
             return;
         }
-        if self.overlay.color_picker.is_some() {
+        if self.cancel_lift() {
+            // What is dragged goes back first.
+        } else if self.overlay.color_picker.is_some() {
             self.close_color_picker(false, window, cx);
         } else if self.editor.tour.is_some() {
             self.end_hints();
@@ -700,8 +710,6 @@ impl Desktop {
             self.close_card(window, cx);
         } else if self.editor.fonts.open {
             self.editor.fonts.close();
-        } else if self.editor.device.is_some() {
-            self.editor.device = None;
         } else if self.editor.sheet != Sheet::Home {
             self.show_sheet(Sheet::Home, cx);
         } else {
@@ -715,6 +723,7 @@ impl Desktop {
     fn editor_dragging(&self) -> bool {
         self.editor.stretching.is_some()
             || self.editor.spreading.is_some()
+            || self.editor.lifting.is_some()
             || self.overlay.color_picker.is_some()
     }
 
@@ -738,6 +747,7 @@ impl Desktop {
                                 this.follow_picker(event.position, window, cx);
                                 this.follow_stretch(event.position, window, cx);
                                 this.follow_spread(event.position, window, cx);
+                                this.follow_lift(event.position, cx);
                             }
                         });
                     }
@@ -756,8 +766,10 @@ impl Desktop {
 
     fn end_editor_drag(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.commit_picker_drag(window, cx);
+        let dropped = self.drop_lift(window, cx);
         let editor = &mut self.editor;
-        if editor.stretching.take().is_some() | editor.spreading.take().is_some() {
+        let let_go = editor.stretching.take().is_some() | editor.spreading.take().is_some();
+        if dropped || let_go {
             cx.notify();
             self.notify_editor(cx);
         }
@@ -776,7 +788,6 @@ impl Desktop {
                 Monitor::Taskbar => "taskbar",
             },
             "sheet": editor.sheet.key(),
-            "device": editor.device,
             "card": editor.card.as_ref().map(card::Card::test_state),
             "said": editor.said,
             "hint": editor.tour.map(tour::Hint::key),
@@ -786,6 +797,8 @@ impl Desktop {
                 && editor.scroll.max_offset().y >= px(0.5),
             "names": editor.names.test_state(cx),
             "devices": self.device_test_state(monitor),
+            "groups": self.groups_test_state(monitor),
+            "drag": self.drag_test_state(),
             // Where the stage and the monitor on it are: neither moves while
             // a setting changes.
             "stage": self.nav.anchors.borrow().get("editor-stage").map(|stage| {

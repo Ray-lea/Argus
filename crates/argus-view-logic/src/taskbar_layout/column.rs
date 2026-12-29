@@ -25,7 +25,7 @@
 use super::{
     Align, Between, Cell, Divider, Fonts, Gap, Group, Layout, Lit, Look, Mark, Paint, Pill,
     Reserve, Run, Shade, Shape, Spot, Style, Target, Tile, UnitSet, aligned, aligns, curve_paint,
-    figure, figure_width, font_size, held, keys, label_paint, same_device, size_scale, split,
+    figure, figure_width, font_size, held, keys, label_paint, size_scale, split, together,
     value_paint,
 };
 use std::time::Instant;
@@ -310,7 +310,7 @@ impl<F: Fonts> Column<'_, F> {
         let Some(last) = self.ends.last() else {
             return;
         };
-        let same = same_device(groups, last.place, place);
+        let same = together(groups, last.place, place);
         if !same
             && let Some(([top, bottom], [left, right], dot)) =
                 self.between.mark(self.y, self.width / 2)
@@ -632,6 +632,7 @@ impl<F: Fonts> Column<'_, F> {
         if let Some(first) = group.cells.first() {
             self.lit.push(Lit {
                 target: Target::Reading(first.key.clone()),
+                reading: Target::Reading(first.key.clone()),
                 rect,
                 shape,
             });
@@ -1055,7 +1056,7 @@ mod tests {
             }],
             tone,
             history: vec![0.2, 0.6, 0.4],
-            pair: Vec::new(),
+            ..Group::default()
         }
     }
 
@@ -1071,7 +1072,7 @@ mod tests {
             cells: vec![rate("↓", down), rate("↑", up)],
             tone: Tone::Network,
             history: vec![0.1, 0.3],
-            pair: Vec::new(),
+            ..Group::default()
         }
     }
 

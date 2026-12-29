@@ -249,7 +249,7 @@
       "classic": "Klassisch"
     },
     "grouping": {
-      "title": "Gruppierung",
+      "title": "Aussehen der Gruppen",
       "cards": "Karten",
       "stripes": "Farbstreifen",
       "rules": "Trennlinien"
@@ -296,7 +296,7 @@
     },
     "graph": {
       "title": "Grafik",
-      "desc": "Was die Kacheln neben ihren Werten zeigen. Eine Änderung gilt für alle Geräte; klicken Sie in der Vorschau auf eine Kachel, um für sie etwas anderes zu wählen.",
+      "desc": "Was die Kacheln neben ihren Werten zeigen. Eine Änderung gilt für alle Gruppen; klicken Sie in der Vorschau auf eine Kachel, um für sie etwas anderes zu wählen.",
       "curve": "Kurve",
       "bar": "Balken",
       "none": "Keine"
@@ -307,6 +307,12 @@
     "card": {
       "title": "Messwertkarte beim Daraufzeigen",
       "desc": "Ruht der Mauszeiger auf einer Gruppe von Werten, erscheint daneben eine Übersicht des Geräts mit den Apps mit der höchsten Auslastung. Nicht verfügbar, solange „Klicks durchlassen“ aktiviert ist."
+    },
+    "arrange": {
+      "title": "Anordnung",
+      "lead": "Eine führt",
+      "side": "Nebeneinander",
+      "lines": "Zeilenweise"
     }
   },
   "taskbar": {
@@ -583,8 +589,8 @@
       "day": "Heller Hintergrund",
       "white": "Weißer Hintergrund",
       "taskbar": "Taskleiste · {display}",
-      "click": "Wert anklicken, um ihn zu ändern",
-      "gap": "Zwischen Geräten: {width} px"
+      "click": "Klicken zum Ändern, ziehen zum Verschieben",
+      "gap": "Zwischen Gruppen: {width} px"
     },
     "title": {
       "desktop": "Desktopanzeige bearbeiten",
@@ -594,7 +600,7 @@
       "home": "Häufige Einstellungen",
       "shape": "Form",
       "text": "Text und Farbe",
-      "order": "Reihenfolge und Namen",
+      "order": "Reihenfolge und Gruppen",
       "window": "Fenster",
       "place": "Position"
     },
@@ -612,11 +618,21 @@
     },
     "said": {
       "removed": "„{name}“ entfernt",
-      "set": "„{name}“ wird angezeigt"
+      "set": "„{name}“ wird angezeigt",
+      "parted": "Getrennt",
+      "joined": "Mit der vorigen Gruppe vereint",
+      "grouped": "Neu gruppiert"
     },
     "card": {
       "earlier": "Weiter nach vorn",
-      "later": "Weiter nach hinten"
+      "later": "Weiter nach hinten",
+      "name": "Name",
+      "group": "In Gruppe: {name}",
+      "more": "Mehr",
+      "less": "Weniger",
+      "alone": "In eigene Gruppe",
+      "split": "Aufteilen",
+      "join": "Mit voriger Gruppe vereinen"
     },
     "undo": "Rückgängig",
     "redo": "Wiederholen",
@@ -628,15 +644,38 @@
       "done": "Verstanden",
       "reading": {
         "title": "Wert anklicken und ändern",
-        "text": "Daneben öffnet sich eine Karte zum Umbenennen, Auswählen anderer Werte, Verschieben oder Entfernen."
+        "text": "Daneben öffnet sich eine Karte zum Umbenennen, Verschieben oder Entfernen."
       },
       "gap": {
         "title": "Lücke ziehen, um Abstände zu ändern",
-        "text": "Zwischen zwei Geräten gedrückt halten und ziehen: Alle Abstände ändern sich gemeinsam."
+        "text": "Zwischen zwei Gruppen gedrückt halten und ziehen: Alle Abstände ändern sich gemeinsam."
       },
       "more": {
         "title": "Hier ist alles Weitere",
         "text": "Unter jedem Eintrag steht die aktuelle Einstellung. Zum Ändern anklicken."
+      },
+      "group": {
+        "title": "Ziehen zum Umordnen und Gruppieren",
+        "text": "Am Griff oder an einer freien Stelle ziehen Sie die ganze Gruppe. Einen einzelnen Wert ziehen Sie in eine andere oder eine eigene Gruppe."
+      }
+    },
+    "drag": {
+      "move": "Hierher verschieben",
+      "alone": "Eigene Gruppe",
+      "into": "In „{name}“ einfügen",
+      "off": "Loslassen zum Entfernen",
+      "where": "Neben einen Wert oder zwischen Gruppen ziehen"
+    },
+    "group": {
+      "count": "Werte: {count}",
+      "add": "Wert hinzufügen",
+      "note": "Werte in einem Kasten stehen zusammen. Zum Umordnen ziehen.",
+      "unshown": "Nicht angezeigt: zum Hinzufügen klicken oder nach oben ziehen",
+      "new": "Für eine eigene Gruppe hierher ziehen",
+      "summary": "Gruppen: {groups}, Werte: {count}",
+      "by": {
+        "device": "Nach Gerät",
+        "use": "Nach Art"
       }
     }
   },
@@ -651,7 +690,7 @@
     "adjusted": "Angepasst: {count}",
     "edge": "Rand",
     "ends": "Beide Enden",
-    "groups": "Zwischen Geräten",
+    "groups": "Zwischen Gruppen",
     "inside": "In Karten",
     "within": "Zwischen Messwerten",
     "name": "Name zu Wert",
@@ -670,5 +709,11 @@
       "line": "Linie",
       "dot": "Punkt"
     }
+  },
+  "group": {
+    "rates": "Datenraten",
+    "load": "Auslastung",
+    "two": "{one} und {two}",
+    "other": "Sonstiges"
   }
 }

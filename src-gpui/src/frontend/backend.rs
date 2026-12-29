@@ -1606,12 +1606,12 @@ impl Desktop {
             }
             FrontendAction::Invoke(cmd) => match cmd {
                 UiCommand::SetDesktopMonitor(patch) => self.change_monitor(
-                    crate::frontend::monitors::MonitorPatch::Desktop(patch),
+                    crate::frontend::monitors::MonitorPatch::Desktop(*patch),
                     window,
                     cx,
                 ),
                 UiCommand::SetTaskbarMonitor(patch) => self.change_monitor(
-                    crate::frontend::monitors::MonitorPatch::Taskbar(patch),
+                    crate::frontend::monitors::MonitorPatch::Taskbar(*patch),
                     window,
                     cx,
                 ),

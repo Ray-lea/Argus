@@ -363,8 +363,8 @@ impl Desktop {
                 .into_iter()
                 .filter_map(|(name, patch, on)| {
                     let command = match patch {
-                        MonitorPatch::Desktop(patch) => UiCommand::SetDesktopMonitor(patch),
-                        MonitorPatch::Taskbar(patch) => UiCommand::SetTaskbarMonitor(patch),
+                        MonitorPatch::Desktop(patch) => UiCommand::SetDesktopMonitor(patch.into()),
+                        MonitorPatch::Taskbar(patch) => UiCommand::SetTaskbarMonitor(patch.into()),
                         // The limits are the components page's.
                         MonitorPatch::Thresholds(_) => return None,
                     };

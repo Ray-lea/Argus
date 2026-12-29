@@ -249,7 +249,7 @@
       "classic": "Classico"
     },
     "grouping": {
-      "title": "Raggruppamento",
+      "title": "Aspetto dei gruppi",
       "cards": "Schede",
       "stripes": "Strisce colorate",
       "rules": "Divisori"
@@ -296,7 +296,7 @@
     },
     "graph": {
       "title": "Grafico",
-      "desc": "Ciò che i riquadri mostrano insieme ai valori. Una modifica qui si applica a tutti i dispositivi; fai clic su un riquadro nell’anteprima per sceglierne un altro solo per esso.",
+      "desc": "Ciò che i riquadri mostrano insieme ai valori. Una modifica qui si applica a tutti i gruppi; fai clic su un riquadro nell’anteprima per sceglierne un altro solo per esso.",
       "curve": "Curva",
       "bar": "Barra",
       "none": "Nessuno"
@@ -307,6 +307,12 @@
     "card": {
       "title": "Scheda delle letture al passaggio",
       "desc": "Quando il puntatore sosta su un gruppo di letture, mostra accanto una panoramica del dispositivo e le app che lo usano di più. Non viene mostrata quando «Ignora clic» è attivo."
+    },
+    "arrange": {
+      "title": "Disposizione",
+      "lead": "Una in evidenza",
+      "side": "Affiancate",
+      "lines": "Una per riga"
     }
   },
   "taskbar": {
@@ -588,8 +594,8 @@
       "day": "Sfondo chiaro",
       "white": "Sfondo bianco",
       "taskbar": "Barra delle applicazioni · {display}",
-      "click": "Fai clic su una lettura per modificarla",
-      "gap": "Tra dispositivi: {width} px"
+      "click": "Clic per modificare, trascina per spostare",
+      "gap": "Tra i gruppi: {width} px"
     },
     "title": {
       "desktop": "Modifica monitor desktop",
@@ -599,7 +605,7 @@
       "home": "Impostazioni comuni",
       "shape": "Forma",
       "text": "Testo e colore",
-      "order": "Ordine e nomi",
+      "order": "Ordine e gruppi",
       "window": "Finestra",
       "place": "Posizione"
     },
@@ -617,11 +623,21 @@
     },
     "said": {
       "removed": "“{name}” rimosso",
-      "set": "Ora è mostrato “{name}”"
+      "set": "Ora è mostrato “{name}”",
+      "parted": "Separato",
+      "joined": "Unito al gruppo precedente",
+      "grouped": "Raggruppato di nuovo"
     },
     "card": {
       "earlier": "Sposta prima",
-      "later": "Sposta dopo"
+      "later": "Sposta dopo",
+      "name": "Nome",
+      "group": "Nel gruppo: {name}",
+      "more": "Altro",
+      "less": "Meno",
+      "alone": "In un gruppo a sé",
+      "split": "Dividi",
+      "join": "Unisci al gruppo precedente"
     },
     "undo": "Annulla",
     "redo": "Ripeti",
@@ -633,15 +649,38 @@
       "done": "Ho capito",
       "reading": {
         "title": "Fai clic su una lettura",
-        "text": "Accanto si apre una scheda per rinominarla, scegliere altre letture, spostarla o rimuoverla."
+        "text": "Accanto si apre una scheda per rinominarla, spostarla o rimuoverla."
       },
       "gap": {
         "title": "Trascina uno spazio per regolarlo",
-        "text": "Tieni premuto tra due dispositivi e trascina: cambia lo spazio tra tutti."
+        "text": "Tieni premuto tra due gruppi e trascina: cambia lo spazio tra tutti."
       },
       "more": {
         "title": "Il resto è qui",
         "text": "Ogni voce riporta l’impostazione attuale. Fai clic per modificarla."
+      },
+      "group": {
+        "title": "Trascina per riordinare e raggruppare",
+        "text": "Dalla maniglia o da un punto vuoto sposti tutto il gruppo. Trascina una lettura in un altro gruppo o in uno a sé."
+      }
+    },
+    "drag": {
+      "move": "Sposta qui",
+      "alone": "Gruppo a sé",
+      "into": "Aggiungi a “{name}”",
+      "off": "Rilascia per rimuovere",
+      "where": "Trascina accanto a una lettura o tra due gruppi"
+    },
+    "group": {
+      "count": "Letture: {count}",
+      "add": "Aggiungi una lettura",
+      "note": "Le letture nello stesso riquadro stanno insieme. Trascina per riordinare.",
+      "unshown": "Non mostrate: fai clic per aggiungere o trascina in alto",
+      "new": "Trascina qui per un gruppo a sé",
+      "summary": "Gruppi: {groups}, letture: {count}",
+      "by": {
+        "device": "Per dispositivo",
+        "use": "Per uso"
       }
     }
   },
@@ -656,7 +695,7 @@
     "adjusted": "Regolati: {count}",
     "edge": "Bordi",
     "ends": "Estremità",
-    "groups": "Tra dispositivi",
+    "groups": "Tra i gruppi",
     "inside": "Nelle schede",
     "within": "Tra letture",
     "name": "Nome e valore",
@@ -675,5 +714,11 @@
       "line": "Linea",
       "dot": "Punto"
     }
+  },
+  "group": {
+    "rates": "Velocità",
+    "load": "Carico",
+    "two": "{one} e {two}",
+    "other": "Altro"
   }
 }

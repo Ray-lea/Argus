@@ -380,10 +380,11 @@ pub struct TaskbarPreview {
     pub height: u32,
     /// An opaque image on the taskbar's colour, straight BGRA.
     pub pixels: Vec<u8>,
-    /// Where each reading shown lies in it, by its key, together covering
-    /// it: left, top, right and bottom.
-    pub readings: Vec<(String, [i32; 4])>,
-    /// The gaps between two devices.
+    /// Where each value lies in it, by its reading's key: left, top, right
+    /// and bottom. The two rates of a pair come one by one where each has a
+    /// line or a column of its own.
+    pub values: Vec<(String, [i32; 4])>,
+    /// The gaps between two groups.
     pub seams: Vec<[i32; 4]>,
 }
 
@@ -443,15 +444,15 @@ pub fn taskbar_preview(
             let down = |y: i32| (y - cut).clamp(0, shown);
             [left, down(top), right, down(bottom)]
         };
-        let readings = layout.spots.iter().filter_map(|spot| match &spot.reading {
-            TaskbarTarget::Reading(key) => Some((key.clone(), within(spot.rect))),
+        let values = layout.lit.iter().filter_map(|lit| match &lit.reading {
+            TaskbarTarget::Reading(key) => Some((key.clone(), within(lit.rect))),
             TaskbarTarget::More => None,
         });
         Some(TaskbarPreview {
             width: layout.width as u32,
             height: shown as u32,
             pixels,
-            readings: readings.collect(),
+            values: values.collect(),
             seams: layout.seams.iter().copied().map(within).collect(),
         })
     })

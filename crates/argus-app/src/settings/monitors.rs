@@ -1,10 +1,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use argus_core::monitors::{
-    Align, ColorMode, DEFAULT_LABEL_COLOR, DEFAULT_VALUE_COLOR, DESK_ZOOM, Density, DeskColumns,
-    DeskGraph, DeskGrouping, DeskLayout, DeskStyle, DesktopMonitor, Gap, Gaps, Limit, MAX_AVERAGE,
-    MONITOR_OPACITIES, Metric, Reading, Separator, TASKBAR_FONT_WEIGHTS, TILES_WIDTH,
-    TaskbarMonitor, TaskbarPlace, TaskbarSize, TaskbarStyle, Thresholds, ValueFormat,
+    Align, ColorMode, DEFAULT_LABEL_COLOR, DEFAULT_VALUE_COLOR, DESK_ZOOM, Density, DeskArrange,
+    DeskColumns, DeskGraph, DeskGrouping, DeskLayout, DeskStyle, DesktopMonitor, Gap, Gaps, Limit,
+    MAX_AVERAGE, MONITOR_OPACITIES, Metric, MonitorGroup, Reading, Separator, TASKBAR_FONT_WEIGHTS,
+    TILES_WIDTH, TaskbarMonitor, TaskbarPlace, TaskbarSize, TaskbarStyle, Thresholds, ValueFormat,
     desk_name_key, font_family, normalize_hex_color, taskbar_names, taskbar_swapped,
 };
 use serde::{Deserialize, Serialize};
@@ -51,6 +51,9 @@ pub struct DesktopMonitorPatch {
     pub enabled: Option<bool>,
     pub metrics: Option<Vec<Reading>>,
     pub order: Option<Vec<Metric>>,
+    /// Its readings grouped by hand, in place of the groups and the readings
+    /// it had; none leaves each device's a group.
+    pub groups: Option<Vec<MonitorGroup>>,
     pub layout: Option<DeskLayout>,
     pub style: Option<DeskStyle>,
     pub grouping: Option<DeskGrouping>,
@@ -75,6 +78,10 @@ pub struct DesktopMonitorPatch {
     /// Devices' own graphs, one by one over those saved, by group: one, or
     /// none for what every tile shows.
     pub graphs: Option<BTreeMap<String, Option<DeskGraph>>>,
+    /// How every tile sets its readings out, and groups' own ways, as
+    /// `graph` and `graphs`.
+    pub arrange: Option<DeskArrange>,
+    pub arranges: Option<BTreeMap<String, Option<DeskArrange>>>,
     /// Devices whose tile takes the room of two (true) or of one, one by
     /// one over those saved.
     pub widen: Option<BTreeMap<String, bool>>,
@@ -144,6 +151,22 @@ fn gaps_as(gaps: &Gaps) -> Option<GapChanges> {
     Some(Box::new(set.collect()))
 }
 
+/// Puts the readings chosen `newer` over those of a patch. New groups say
+/// which readings they are of, so that readings chosen before them no longer
+/// count; readings chosen after groups go into those.
+fn choose(
+    (metrics, groups): (&mut Option<Vec<Reading>>, &mut Option<Vec<MonitorGroup>>),
+    newer: (Option<Vec<Reading>>, Option<Vec<MonitorGroup>>),
+) {
+    let regrouped = newer.1.as_ref().is_some_and(|groups| !groups.is_empty());
+    if newer.0.is_some() || regrouped {
+        *metrics = newer.0;
+    }
+    if newer.1.is_some() {
+        *groups = newer.1;
+    }
+}
+
 impl DesktopMonitorPatch {
     /// What makes a monitor that is as `now` as it was `then`, but for
     /// whether it shows and where its window is.
@@ -152,6 +175,7 @@ impl DesktopMonitorPatch {
             enabled: None,
             metrics: Some(then.metrics.clone()),
             order: Some(then.order.clone()),
+            groups: Some(then.groups.clone()),
             layout: Some(then.layout),
             style: Some(then.style),
             grouping: Some(then.grouping),
@@ -171,6 +195,8 @@ impl DesktopMonitorPatch {
             // Puts every device's own back first.
             graph: Some(then.graph),
             graphs: back_to(&BTreeMap::new(), &then.graphs),
+            arrange: Some(then.arrange),
+            arranges: back_to(&BTreeMap::new(), &then.arranges),
             widen: marked_as(&now.wide, &then.wide),
             retitle: back_to(&now.titles, &then.titles),
             rename: back_to(&now.names, &then.names),
@@ -193,9 +219,10 @@ impl DesktopMonitorPatch {
         if newer.enabled.is_some() {
             self.enabled = newer.enabled;
         }
-        if newer.metrics.is_some() {
-            self.metrics = newer.metrics;
-        }
+        choose(
+            (&mut self.metrics, &mut self.groups),
+            (newer.metrics, newer.groups),
+        );
         if newer.order.is_some() {
             self.order = newer.order;
         }
@@ -257,6 +284,13 @@ impl DesktopMonitorPatch {
         if let Some(graphs) = newer.graphs {
             self.graphs.get_or_insert_default().extend(graphs);
         }
+        if newer.arrange.is_some() {
+            self.arrange = newer.arrange;
+            self.arranges = None;
+        }
+        if let Some(arranges) = newer.arranges {
+            self.arranges.get_or_insert_default().extend(arranges);
+        }
         if let Some(widen) = newer.widen {
             self.widen.get_or_insert_default().extend(widen);
         }
@@ -278,8 +312,11 @@ impl DesktopMonitorPatch {
         if let Some(enabled) = self.enabled {
             monitor.enabled = enabled;
         }
+        if let Some(groups) = self.groups {
+            monitor.set_groups(groups);
+        }
         if let Some(metrics) = self.metrics {
-            monitor.metrics = distinct(metrics);
+            monitor.set_metrics(distinct(metrics));
         }
         if let Some(order) = self.order {
             monitor.order = distinct(order);
@@ -337,6 +374,13 @@ impl DesktopMonitorPatch {
         if let Some(graphs) = self.graphs {
             change(&mut monitor.graphs, graphs);
         }
+        if let Some(arrange) = self.arrange {
+            monitor.arrange = arrange;
+            monitor.arranges.clear();
+        }
+        if let Some(arranges) = self.arranges {
+            change(&mut monitor.arranges, arranges);
+        }
         if let Some(widen) = self.widen {
             mark(&mut monitor.wide, widen);
         }
@@ -367,6 +411,8 @@ pub struct TaskbarMonitorPatch {
     pub enabled: Option<bool>,
     pub metrics: Option<Vec<Reading>>,
     pub order: Option<Vec<Metric>>,
+    /// As `DesktopMonitorPatch::groups`.
+    pub groups: Option<Vec<MonitorGroup>>,
     pub place: Option<TaskbarPlace>,
     /// The offset beside the tray, pixels at 100 % scale, the other side's
     /// kept.
@@ -415,6 +461,7 @@ impl TaskbarMonitorPatch {
             enabled: None,
             metrics: Some(then.metrics.clone()),
             order: Some(then.order.clone()),
+            groups: Some(then.groups.clone()),
             place: then.place,
             tray_offset: Some(then.offsets.of(TaskbarPlace::Tray)),
             start_offset: Some(then.offsets.of(TaskbarPlace::Start)),
@@ -471,9 +518,10 @@ impl TaskbarMonitorPatch {
         if newer.enabled.is_some() {
             self.enabled = newer.enabled;
         }
-        if newer.metrics.is_some() {
-            self.metrics = newer.metrics;
-        }
+        choose(
+            (&mut self.metrics, &mut self.groups),
+            (newer.metrics, newer.groups),
+        );
         if newer.order.is_some() {
             self.order = newer.order;
         }
@@ -560,8 +608,11 @@ impl TaskbarMonitorPatch {
         if let Some(enabled) = self.enabled {
             monitor.enabled = enabled;
         }
+        if let Some(groups) = self.groups {
+            monitor.set_groups(groups);
+        }
         if let Some(metrics) = self.metrics {
-            monitor.metrics = distinct(metrics);
+            monitor.set_metrics(distinct(metrics));
         }
         if let Some(order) = self.order {
             monitor.order = distinct(order);
@@ -702,6 +753,43 @@ mod tests {
         monitor
     }
 
+    /// Readings and groups changed while a change is on its way to be saved:
+    /// what is saved then is as if each had been saved by itself.
+    #[test]
+    fn readings_and_groups_changed_one_after_the_other_are_both_kept() {
+        let read = |texts: &[&str]| {
+            let readings = texts.iter().map(|text| Reading::parse(text).unwrap());
+            readings.collect::<Vec<_>>()
+        };
+        let grouped = |texts: &[&str]| DesktopMonitorPatch {
+            groups: Some(vec![MonitorGroup::new("mine", read(texts))]),
+            ..Default::default()
+        };
+        let chosen = |texts: &[&str]| DesktopMonitorPatch {
+            metrics: Some(read(texts)),
+            ..Default::default()
+        };
+        let ungrouped = DesktopMonitorPatch {
+            groups: Some(Vec::new()),
+            ..Default::default()
+        };
+        let start = DesktopMonitor::default();
+        for steps in [
+            [grouped(&["cpu", "gpu"]), chosen(&["cpu", "network"])],
+            [chosen(&["cpu", "network"]), grouped(&["cpu", "in:network"])],
+            [chosen(&["cpu", "network"]), ungrouped],
+        ] {
+            let mut apart = start.clone();
+            let mut together = DesktopMonitorPatch::default();
+            for step in steps {
+                step.clone().apply(&mut apart);
+                together.merge(step);
+            }
+            assert_eq!(changed(together, &start), apart);
+            assert_eq!(apart.metrics, read(&["cpu", "network"]));
+        }
+    }
+
     /// Every field but whether they show, and the desktop's place, goes back:
     /// a field added later and left out of the restoring patch fails here.
     #[test]
@@ -710,11 +798,13 @@ mod tests {
         let mut gaps = Gaps::default();
         gaps.set(Gap::Groups, Some(9));
         let metrics = [Metric::Gpu, Metric::Network].map(Reading::from).to_vec();
+        let groups = vec![MonitorGroup::new("gpu", metrics.clone())];
         let usual = DesktopMonitor::default();
         let changed = DesktopMonitor {
             enabled: true,
             metrics: metrics.clone(),
             order: vec![Metric::Network, Metric::Gpu],
+            groups: groups.clone(),
             layout: DeskLayout::Strip,
             style: DeskStyle::Matrix,
             grouping: DeskGrouping::Rules,
@@ -733,6 +823,8 @@ mod tests {
             gaps,
             graph: DeskGraph::Bar,
             graphs: [("gpu".to_owned(), DeskGraph::None)].into(),
+            arrange: DeskArrange::Lines,
+            arranges: [("gpu".to_owned(), DeskArrange::Side)].into(),
             wide: ["gpu".to_owned()].into(),
             titles: one("gpu", "Graphics"),
             names: one("network", "in"),
@@ -757,6 +849,7 @@ mod tests {
             enabled: true,
             metrics,
             order: vec![Metric::Network, Metric::Gpu],
+            groups,
             place: Some(TaskbarPlace::Start),
             offsets: usual.offsets.with(TaskbarPlace::Tray, 7),
             style: TaskbarStyle::Figures,

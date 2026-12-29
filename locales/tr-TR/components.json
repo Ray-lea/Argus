@@ -242,7 +242,7 @@
       "classic": "Klasik"
     },
     "grouping": {
-      "title": "Gruplama",
+      "title": "Grup görünümü",
       "cards": "Kartlar",
       "stripes": "Renk şeritleri",
       "rules": "Ayırıcılar"
@@ -296,7 +296,7 @@
     },
     "graph": {
       "title": "Grafik",
-      "desc": "Kutucukların değerlerle birlikte gösterdiği grafik. Değişiklik tüm cihazlara uygulanır; tek bir cihaz için başkasını seçmek üzere önizlemede kutucuğuna tıklayın.",
+      "desc": "Kutucukların değerlerle birlikte gösterdiği grafik. Değişiklik tüm gruplara uygulanır; tek bir grup için başkasını seçmek üzere önizlemede kutucuğuna tıklayın.",
       "curve": "Eğri",
       "bar": "Çubuk",
       "none": "Yok"
@@ -307,6 +307,12 @@
     "card": {
       "title": "Üzerine gelince değer kartı",
       "desc": "İşaretçi bir değer grubunun üzerinde durduğunda, yanında cihazın özetini ve en yoğun uygulamaları gösterir. “Tıklamaları geçir” açıkken gösterilmez."
+    },
+    "arrange": {
+      "title": "Düzen",
+      "lead": "Biri önde",
+      "side": "Yan yana",
+      "lines": "Satır satır"
     }
   },
   "taskbar": {
@@ -583,8 +589,8 @@
       "day": "Açık arka plan",
       "white": "Beyaz arka plan",
       "taskbar": "Görev çubuğu · {display}",
-      "click": "Değiştirmek için bir değere tıklayın",
-      "gap": "Aygıtlar arası: {width} px"
+      "click": "Değiştirmek için tıklayın, taşımak için sürükleyin",
+      "gap": "Gruplar arası: {width} px"
     },
     "title": {
       "desktop": "Masaüstü izleyicisini düzenle",
@@ -594,7 +600,7 @@
       "home": "Sık kullanılan ayarlar",
       "shape": "Biçim",
       "text": "Metin ve renk",
-      "order": "Sıra ve adlar",
+      "order": "Sıra ve gruplar",
       "window": "Pencere",
       "place": "Konum"
     },
@@ -612,11 +618,21 @@
     },
     "said": {
       "removed": "“{name}” kaldırıldı",
-      "set": "“{name}” seti gösteriliyor"
+      "set": "“{name}” seti gösteriliyor",
+      "parted": "Ayrıldı",
+      "joined": "Önceki grupla birleştirildi",
+      "grouped": "Yeniden gruplandı"
     },
     "card": {
       "earlier": "Öne al",
-      "later": "Arkaya al"
+      "later": "Arkaya al",
+      "name": "Ad",
+      "group": "Grubu: {name}",
+      "more": "Daha fazla",
+      "less": "Daha az",
+      "alone": "Ayrı gruba al",
+      "split": "Ayır",
+      "join": "Önceki grupla birleştir"
     },
     "undo": "Geri al",
     "redo": "Yinele",
@@ -628,15 +644,38 @@
       "done": "Anladım",
       "reading": {
         "title": "Bir değere tıklayın",
-        "text": "Yanında açılan kartta adını değiştirebilir, başka değerler seçebilir, taşıyabilir veya kaldırabilirsiniz."
+        "text": "Yanında açılan kartta adını değiştirebilir, taşıyabilir veya kaldırabilirsiniz."
       },
       "gap": {
         "title": "Boşluğu sürükleyin",
-        "text": "İki aygıtın arasında basılı tutup sürükleyin: tüm aralıklar birlikte değişir."
+        "text": "İki grubun arasında basılı tutup sürükleyin: tüm aralıklar birlikte değişir."
       },
       "more": {
         "title": "Diğerleri burada",
         "text": "Her girişin altında geçerli ayar yazar. Değiştirmek için tıklayın."
+      },
+      "group": {
+        "title": "Düzenlemek ve gruplamak için sürükleyin",
+        "text": "Tutamacından veya boş yerinden tüm grubu sürükleyin. Bir değeri başka bir gruba ya da kendi grubuna sürükleyin."
+      }
+    },
+    "drag": {
+      "move": "Buraya taşı",
+      "alone": "Ayrı grup",
+      "into": "“{name}” grubuna ekle",
+      "off": "Kaldırmak için bırakın",
+      "where": "Bir değerin yanına veya gruplar arasına sürükleyin"
+    },
+    "group": {
+      "count": "Değerler: {count}",
+      "add": "Değer ekle",
+      "note": "Aynı kutudaki değerler bir arada durur. Düzenlemek için sürükleyin.",
+      "unshown": "Gösterilmeyenler: eklemek için tıklayın veya yukarı sürükleyin",
+      "new": "Ayrı bir grup için buraya sürükleyin",
+      "summary": "Gruplar: {groups}, değerler: {count}",
+      "by": {
+        "device": "Cihaza göre",
+        "use": "Kullanıma göre"
       }
     }
   },
@@ -651,7 +690,7 @@
     "adjusted": "Ayarlanan: {count}",
     "edge": "Kenarlar",
     "ends": "İki uç",
-    "groups": "Aygıtlar arası",
+    "groups": "Gruplar arası",
     "inside": "Kart içi",
     "within": "Okumalar arası",
     "name": "Ad ile değer",
@@ -670,5 +709,11 @@
       "line": "Çizgi",
       "dot": "Nokta"
     }
+  },
+  "group": {
+    "rates": "Hızlar",
+    "load": "Yük",
+    "two": "{one} ve {two}",
+    "other": "Diğer"
   }
 }

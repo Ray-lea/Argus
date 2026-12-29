@@ -142,6 +142,9 @@ pub struct Group {
     /// A pair's rates kept apart, one series to a row of `graphs`; empty
     /// for one value.
     pub pair: Vec<Vec<f32>>,
+    /// Which of the groups made by hand it is in; none where the readings
+    /// of each device go together.
+    pub bunch: Option<usize>,
 }
 
 /// The card a reading opens: its device's kind (by its tone), which one of
@@ -179,17 +182,43 @@ impl Group {
     }
 }
 
-/// Whether the groups at `a` and `b` of `groups` are of one device: the gap
-/// between them is then the one within it.
-fn same_device(groups: &[Group], a: usize, b: usize) -> bool {
-    a == b || groups[a].akin(&groups[b])
+/// Whether the groups at `a` and `b` of `groups` go together, of one device
+/// or in one group made by hand: the gap between them is then the one
+/// within it.
+fn together(groups: &[Group], a: usize, b: usize) -> bool {
+    match (groups[a].bunch, groups[b].bunch) {
+        (Some(one), Some(other)) => one == other,
+        _ => a == b || groups[a].akin(&groups[b]),
+    }
+}
+
+/// The readings that stand together in `groups` as they are laid out where
+/// none was grouped by hand, by their places: those of a device in turn and,
+/// where labels take two `rows`, what shares a column with one of them. A
+/// group made by hand of each is laid out the same.
+pub fn standing(groups: &[Group], rows: usize) -> Vec<Vec<usize>> {
+    let mut found: Vec<Vec<usize>> = Vec::new();
+    for column in columns(groups, rows) {
+        let mut places = column.iter().map(|(_, place)| *place).collect::<Vec<_>>();
+        places.dedup();
+        let last = found.last().and_then(|places| places.last()).copied();
+        let joins = last.is_some_and(|last| together(groups, last, places[0]));
+        match found.last_mut() {
+            Some(found) if joins => {
+                found.extend(places.into_iter().filter(|place| Some(*place) != last));
+            }
+            _ => found.push(places),
+        }
+    }
+    found
 }
 
 /// Arranges the groups in columns of `rows` cells, each cell with the group
 /// it is of: a group's cells stay together, and single cells share a column
 /// in order. A device's single values next to one another start a column of
 /// their own rather than be parted by one already open; only what is left
-/// over of them shares its column with the next device's.
+/// over of them shares its column with the next device's. Groups made by hand
+/// share none, and each is filled in its order.
 fn columns(groups: &[Group], rows: usize) -> Vec<Vec<(&Cell, usize)>> {
     let mut columns: Vec<Vec<(&Cell, usize)>> = Vec::new();
     // The column a single cell opened, which the next single cell fills.
@@ -198,6 +227,12 @@ fn columns(groups: &[Group], rows: usize) -> Vec<Vec<(&Cell, usize)>> {
         if rows < 2 {
             columns.extend(group.cells.iter().map(|cell| vec![(cell, place)]));
             continue;
+        }
+        // Groups arranged by hand open their own columns.
+        if group.bunch.is_some()
+            && (group.cells.len() > 1 || place == 0 || groups[place - 1].bunch != group.bunch)
+        {
+            open = None;
         }
         // Keep disks in the order chosen in the editor. A single value may
         // share the preceding column, but must not jump back across a pair
@@ -212,7 +247,7 @@ fn columns(groups: &[Group], rows: usize) -> Vec<Vec<(&Cell, usize)>> {
             [cell] => {
                 let follows = place > 0 && groups[place - 1].beside(group);
                 let leads = groups.get(place + 1).is_some_and(|next| group.beside(next));
-                if leads && !follows {
+                if leads && !follows && group.bunch.is_none() {
                     open = None;
                 }
                 match open.take() {
@@ -388,6 +423,8 @@ pub struct Spot {
 pub struct Lit {
     /// The block it is of (`Spot::target`).
     pub target: Target,
+    /// The reading itself, of which a pair in two rows has two.
+    pub reading: Target,
     /// Left, top, right and bottom, in pixels of the image.
     pub rect: [i32; 4],
     pub shape: Shape,
@@ -547,6 +584,7 @@ impl Layout {
     fn light(&mut self, key: &str, rect: [i32; 4], shape: Shape) {
         self.lit.push(Lit {
             target: Target::Reading(key.to_owned()),
+            reading: Target::Reading(key.to_owned()),
             rect,
             shape,
         });
@@ -562,6 +600,7 @@ impl Layout {
         if let Some(more) = &self.more {
             self.lit.push(Lit {
                 target: Target::More,
+                reading: Target::More,
                 rect: more.rect,
                 shape: Shape::Button,
             });
@@ -1277,7 +1316,7 @@ impl Ends {
         x: i32,
         between: Between,
     ) -> i32 {
-        let same = same_device(groups, last, place);
+        let same = together(groups, last, place);
         if !same {
             layout.divide(x, between);
         }
@@ -2089,7 +2128,7 @@ mod tests {
             cells: vec![cell(label, value)],
             tone: Tone::Cpu,
             history: vec![0.2, 0.6, 0.4],
-            pair: Vec::new(),
+            ..Group::default()
         }
     }
 
@@ -2105,6 +2144,7 @@ mod tests {
             tone: Tone::Network,
             history: vec![0.1, 0.3],
             pair: vec![vec![0.1, 0.2], vec![0.2, 0.4]],
+            bunch: None,
         }
     }
 

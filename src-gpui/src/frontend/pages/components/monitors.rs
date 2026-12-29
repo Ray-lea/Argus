@@ -649,7 +649,7 @@ impl Desktop {
                     .overflow_hidden()
                     .child(monitor_editor::backdrop(self.stage_backdrop(), px(0.))),
             )
-            .child(self.taskbar_band(picture, 0).rounded_br(px(CORNER)))
+            .child(self.taskbar_band(picture, 0, true).rounded_br(px(CORNER)))
             .into_any_element()
     }
 }

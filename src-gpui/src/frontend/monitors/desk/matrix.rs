@@ -51,13 +51,19 @@ struct Columns {
     width: f32,
 }
 
+/// The time since the start alone in its line: it is far wider than any
+/// other first value, and nothing follows it.
+fn lone_uptime(block: &Block) -> bool {
+    block.metric == Metric::Uptime && block.rest.is_empty()
+}
+
 impl Columns {
     // Align the two directions across devices without making short
-    // percentages take a rate's width. Uptime has no following reading.
+    // percentages take a rate's width.
     fn leading(&self, block: &Block) -> f32 {
         if block.main.len() > 1 {
             self.pair
-        } else if block.metric == Metric::Uptime {
+        } else if lone_uptime(block) {
             0.
         } else {
             self.single
@@ -165,7 +171,7 @@ fn columns(
         let room = whole_pixels(leading(block, window, cx).1, scale);
         if block.main.len() > 1 {
             columns.pair = columns.pair.max(room);
-        } else if block.metric == Metric::Uptime {
+        } else if lone_uptime(block) {
             columns.width = columns.width.max(room);
         } else {
             columns.single = columns.single.max(room);
@@ -254,7 +260,7 @@ fn mark(block: &Block, height: f32, i: &Inks, p: &Palette) -> Div {
 
 /// A value of the first size: its mark, then `text`.
 fn first(value: &Value, text: &str, size: Face, i: &Inks) -> Div {
-    div()
+    let line = div()
         .flex()
         .flex_none()
         .items_baseline()
@@ -264,7 +270,8 @@ fn first(value: &Value, text: &str, size: Face, i: &Inks) -> Div {
                     .mr(px(MARK_GAP)),
             )
         })
-        .child(written(text, value, size, FontWeight::SEMIBOLD, i))
+        .child(written(text, value, size, FontWeight::SEMIBOLD, i));
+    noted(line, || value.key.clone())
 }
 
 /// The matrix in the form chosen.
