@@ -82,6 +82,6 @@ pub(super) fn profile(model: &str, firmware: &str, attributes: &[AtaAttribute]) 
         .or_else(|| retail::kingston(&model, firmware))
         .or_else(|| wd_sandisk::profile(&drive))
         .or_else(|| smi::profile(&drive))
-        .or_else(|| retail::other_brands(&model))
+        .or_else(|| retail::other_brands(&drive))
         .or_else(|| oem::profile(&drive))
 }

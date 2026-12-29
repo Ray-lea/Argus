@@ -115,7 +115,9 @@ Intel 在读数前后核对通道容量与预充电寄存器。AMD 按内存性�
 
 Family 6 的 Kaby Lake-U（8Eh，含 i7-8550U）和 Comet Lake-U（A6h）支持 LPDDR3。按 [Linux 的内存类型定义](https://github.com/torvalds/linux/blob/ec4bfec84a86f7dc056c3d44d7bf27e394e2c2d7/include/drm/intel/mchbar_regs.h#L135-L140)核对 `0x5000` 的低 2 位为 2。按 Intel [第 8 代](https://cdrdv2-public.intel.com/337345/8th-gen-core-family-datasheet-vol-2.pdf#page=163)和[第 10 代](https://cdrdv2-public.intel.com/615212/615212-003.pdf#page=148)数据手册卷二，tRCD 和 tRPpb 共用低 6 位，第 6、7 位是全存储体预充电的额外延迟。界面将同组激活间隔显示为 tRRD。
 
-AMD 的 LPDDR5 时序限定在 Family 19h Model 44h 与 Family 1Ah Model 24h。按 [ZenStates-Core 的通道枚举](https://github.com/irusanov/ZenStates-Core/blob/66af5ae4871a478e492cef1f65db83c0ce2c41f6/Hardware/DRAM/MemoryConfig.cs#L946)在节点 0 检查最多 4 个 UMC。固件类型为 LPDDR5 时，另按 [zensmu 的类型识别](https://github.com/brauliobo/zensmu/blob/fcd3de4d42fdd683957270088903a93608862113/crates/zensmu-core/src/ops/memory/umc.rs#L237)核对 `0x50100` 的低 3 位，并确认当前时序组的 WCK 与 CK 之比为 2∶1 或 4∶1。
+AMD 的 LPDDR5 时序限定在 Family 19h Model 44h、74h 与 Family 1Ah Model 24h。按 [ZenStates-Core 的通道枚举](https://github.com/irusanov/ZenStates-Core/blob/66af5ae4871a478e492cef1f65db83c0ce2c41f6/Hardware/DRAM/MemoryConfig.cs#L946)在节点 0 检查最多 4 个 UMC。固件类型为 LPDDR5 时，另按 [zensmu 的类型识别](https://github.com/brauliobo/zensmu/blob/fcd3de4d42fdd683957270088903a93608862113/crates/zensmu-core/src/ops/memory/umc.rs#L237)核对 `0x50100` 的低 3 位，并确认当前时序组的 WCK 与 CK 之比为 2∶1 或 4∶1。
+
+[报告 1127](https://github.com/Ray-lea/Argus/issues/1127) 的 Ryzen 7 7840HS 搭配 LPDDR5-6400。[同型号的 UMC 数据](https://github.com/irusanov/ZenTimings/issues/43#issuecomment-1871368776)中，通道 0 与 2 的时钟均为 800 MHz，WCK 与 CK 之比为 4∶1。两个通道的 tCL、tRCDRD、tRCDWR、tRPpb 和 tRAS 分别为 17、15、7、15 和 34 个周期。
 
 内存性能状态取自 [DebugMisc 的低 3 位](https://github.com/irusanov/ZenStates-Core/blob/66af5ae4871a478e492cef1f65db83c0ce2c41f6/Hardware/DRAM/Ddr5Timings.cs#L253)。时序组间隔为 `0x100`，按 [DDR5 时序位段](https://github.com/irusanov/ZenStates-Core/blob/66af5ae4871a478e492cef1f65db83c0ce2c41f6/Dictionaries/DDR5Dictionary.cs#L48)解析。LPDDR5 的 tRPpb 使用 `0x50208` 的第 24–29 位。读完复核性能状态、时钟配置及两组主时序寄存器。
 

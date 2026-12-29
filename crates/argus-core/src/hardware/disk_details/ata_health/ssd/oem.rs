@@ -121,6 +121,15 @@ pub(super) fn profile(drive: &Drive<'_>) -> Option<Profile> {
         return Some(Profile::standard(None));
     }
     if has(&[167, 168, 169, 231]) {
+        // #1131: Maxio variant 1. E9/EA count NAND sectors, F1/F2 host
+        // sectors. E7's raw value counts wear, its current value life left.
+        if drive.matches(
+            "HKVSN HS-SSD-E200PRO/PLP/1024G",
+            "A10XEK15",
+            &[173, 180, 192, 206, 207, 208, 233, 234, 241, 242],
+        ) {
+            return Some(Profile::standard(Some(512)));
+        }
         // The original SC001 layout reports sectors.
         if any(&["ZHITAI SC001 ACTIVE @ SSD", "ZHITAI SC001 XT @"], model) {
             return Some(Profile::standard(Some(512)));

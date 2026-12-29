@@ -136,7 +136,7 @@ NCT668x 系列按固件启用的通道读取。已识别的固件来自微星、
 | Intel Core Ultra 100、200 系列 | DDR5、LPDDR5 |
 | AMD Ryzen 1000 至 5000 系列 | DDR4 |
 | AMD Ryzen 6000 至 9000 系列、Ryzen AI 300 系列 | DDR5 |
-| AMD Ryzen 7 6800HS、Ryzen AI 9 HX 370 同型号的控制器 | LPDDR5 |
+| AMD Ryzen 7 6800HS、Ryzen 7 7840HS、Ryzen AI 9 HX 370 同型号的控制器 | LPDDR5 |
 
 第 10 代 Core 中的 Ice Lake、Intel HEDT（如 X99、X299）与服务器平台、Threadripper 3000 及之后的型号，以及表外的 AMD LPDDR 组合尚未适配。寄存器布局与依据见[内存控制器](../../architecture/core/hardware.md#内存控制器)。
 
@@ -173,15 +173,16 @@ NVMe 硬盘使用标准接口，不需要按型号适配。SATA 硬盘与 USB �
 | Patriot | Blast、Blaze、Burst、Burst Elite、Flare、Ignite |
 | Goodram | CX400、Iridium Pro、IRDM |
 | 惠普 | S600、S700 |
-| HPE | MK0800GCTZB 800 GB |
+| HPE | MK0800GCTZB 800 GB、VK1920GFLKL 1.92 TB（固件 `HPG0`） |
+| 海康威视 | E100、E200PRO/PLP 1 TB（固件 `A10XEK15`） |
 | 金泰克 | tigo SSD 120GB |
 | 长城 | GW500 240GB，固件 `HP3C09B3` |
 | 群联 | Phison SSO512GTLC9-SBC-4 |
 | ROMSIA | A400128G |
 | 通用型号 | 部分标为“SSD 1TB”或“SATA SSD”的慧荣主控硬盘 |
-| 其他品牌 | 梵想 S101、海康威视 E100、宏碁 SA100、微星 S270、Verbatim Vi550 与 Vi560、Corsair Force LE 等 |
+| 其他品牌 | 梵想 S101、宏碁 SA100、微星 S270、Verbatim Vi550 与 Vi560、Corsair Force LE 等 |
 
-同一型号可能先后使用不同主控。威刚、惠普、致态、Lexar、PNY、Patriot、Goodram、“其他品牌”中的型号，以及 Crucial BX100 与 BX200，另须 SMART 属性或固件版本相符，不符时仍按未适配处理。
+同一型号可能先后使用不同主控。威刚、惠普、海康威视、致态、Lexar、PNY、Patriot、Goodram、“其他品牌”中的型号，以及 Crucial BX100 与 BX200，另须 SMART 属性或固件版本相符，不符时仍按未适配处理。
 
 PM851a mSATA 还需提供寿命和累计读写属性。SanDisk Ultra Plus、SSD PLUS、HPE、金泰克、长城、群联、ROMSIA 与上述通用型号须同时匹配固件版本与 SMART 属性。经 USB 连接时，以硬盘报告的 ATA 型号为准。
 

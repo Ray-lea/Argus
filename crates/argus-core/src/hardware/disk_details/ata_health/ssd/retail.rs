@@ -112,7 +112,8 @@ pub(super) fn kingston(model: &str, firmware: &str) -> Option<Profile> {
     None
 }
 
-pub(super) fn other_brands(model: &str) -> Option<Profile> {
+pub(super) fn other_brands(drive: &Drive<'_>) -> Option<Profile> {
+    let model = drive.model;
     if model.strip_prefix("PLEXTOR PX-").is_some_and(|part| {
         let series = part.trim_start_matches(|c: char| c.is_ascii_digit());
         ["M3", "M5", "M6", "M7VC", "M8VC", "S2G"]
@@ -148,6 +149,19 @@ pub(super) fn other_brands(model: &str) -> Option<Profile> {
         });
     }
     // Hynix generations use different host-counter units.
+    // #1042: HPG0 F1/F2 match whole GiB in the ATA device statistics.
+    // The available samples agree on both representations of E7.
+    if drive.matches(
+        "VK1920GFLKL",
+        "HPG0",
+        &[173, 174, 175, 180, 204, 231, 234, 241, 242, 250],
+    ) {
+        return Some(Profile {
+            life: |a| normalized(a).filter(|&v| raw_life(a) == Some(v)),
+            shutdown_ids: &[174],
+            ..Profile::standard(Some(GIB))
+        });
+    }
     let hynix = || Profile {
         life_ids: &[233, 231],
         shutdown_ids: &[174],

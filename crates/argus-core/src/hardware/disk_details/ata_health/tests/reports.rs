@@ -242,6 +242,88 @@ fn hpe_s3700_uses_normalized_ad_and_omits_unreported_totals() {
 }
 
 #[test]
+fn hpe_vk1920_hpg0_counts_host_gib_and_checks_life() {
+    // #1042. The RAID bridge passed through the drive's ATA attributes.
+    let mut disk = reported_ssd(
+        "VK1920GFLKL",
+        "HPG0",
+        vec![
+            attribute(9, 75, 22_800),
+            attribute(12, 100, 367),
+            attribute(173, 100, 1_355_456),
+            attribute(174, 100, 65),
+            attribute(175, 100, 0),
+            attribute(180, 100, 0),
+            attribute(194, 61, 0x0038_0012_0027),
+            attribute(204, 100, 9),
+            attribute(231, 100, 100),
+            attribute(234, 100, 7129),
+            attribute(241, 100, 4812),
+            attribute(242, 100, 3567),
+            attribute(250, 100, 98_934),
+        ],
+    );
+    let h = disk.ata_health.as_ref().unwrap();
+    assert_eq!(h.remaining_life_percent, Some(100));
+    assert_eq!(h.temperature_celsius, Some(39.));
+    assert_eq!(h.power_on_hours.as_ref().unwrap().0, 22_800);
+    assert_eq!(h.unsafe_shutdowns.as_ref().unwrap().0, 65);
+    assert_eq!(h.host_written_bytes.as_ref().unwrap().0, 4812 << 30);
+    assert_eq!(h.host_read_bytes.as_ref().unwrap().0, 3567 << 30);
+    for (current, raw, expected) in [(97, 97, Some(97)), (100, 97, None), (101, 101, None)] {
+        let attrs = &mut disk.smart_health.as_mut().unwrap().attributes;
+        *attrs.iter_mut().find(|a| a.id == 231).unwrap() = attribute(231, current, raw);
+        assert_eq!(decode(&disk).unwrap().remaining_life_percent, expected);
+    }
+    require_firmware_and_attribute(disk, 234);
+}
+
+#[test]
+fn hikvision_e200pro_keeps_host_sectors_separate_from_nand() {
+    // #1131. The two host counters need more than 32 bits.
+    let mut disk = reported_ssd(
+        "HKVSN HS-SSD-E200PRO/PLP/1024G",
+        "A10XEK15",
+        vec![
+            attribute(9, 100, 5496),
+            attribute(12, 100, 2234),
+            attribute(167, 100, 0),
+            attribute(168, 100, 0),
+            attribute(169, 96, 0x01c0_000e),
+            attribute(173, 200, 0x000d_002a_0019),
+            attribute(180, 100, 544),
+            attribute(190, 75, 60),
+            attribute(192, 100, 195),
+            attribute(194, 36, 0x003c_0010_0024),
+            attribute(206, 200, 13),
+            attribute(207, 200, 42),
+            attribute(208, 200, 25),
+            attribute(231, 99, 1),
+            attribute(233, 100, 67_437_827_776),
+            attribute(234, 100, 78_411_454_034),
+            attribute(241, 100, 35_791_609_459),
+            attribute(242, 100, 35_130_645_230),
+        ],
+    );
+    let h = disk.ata_health.as_ref().unwrap();
+    assert_eq!(h.remaining_life_percent, Some(99));
+    assert_eq!(h.temperature_celsius, Some(36.));
+    assert_eq!(h.power_on_hours.as_ref().unwrap().0, 5496);
+    assert_eq!(h.power_cycles.as_ref().unwrap().0, 2234);
+    assert_eq!(
+        h.host_written_bytes.as_ref().unwrap().0,
+        35_791_609_459 * 512
+    );
+    assert_eq!(h.host_read_bytes.as_ref().unwrap().0, 35_130_645_230 * 512);
+    let attrs = &mut disk.smart_health.as_mut().unwrap().attributes;
+    attrs.iter_mut().find(|a| a.id == 231).unwrap().current = 255;
+    attrs.iter_mut().find(|a| a.id == 241).unwrap().raw = [255; 6];
+    let h = decode(&disk).unwrap();
+    assert!(h.remaining_life_percent.is_none() && h.host_written_bytes.is_none());
+    require_firmware_and_attribute(disk, 167);
+}
+
+#[test]
 fn phison_sso_uses_raw_life_and_only_the_reported_write_counter() {
     // #1100: CrystalDiskInfo reports 99% and 10,453 GiB. AA is a bad block count.
     let mut disk = reported_ssd(

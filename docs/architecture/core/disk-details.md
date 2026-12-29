@@ -178,6 +178,8 @@ smartmontools 与 CrystalDiskInfo 的单位不一致时，累计读写保持未�
 | SanDisk Ultra Plus SDSSDHP128G | 固件 `X2306RL` 与 Marvell 属性组合 | [报告 1093](https://github.com/Ray-lea/Argus/issues/1093) 的 230 号原始值第 2 字节为已用百分比，通电小时数取 9 号的低 24 位，主机读写以 GiB 计 |
 | SanDisk CloudSpeed Gen II SDLF1CRR-019T-1HA1 | 固件 `ZR08RPA1` 与 CloudSpeed 属性组合 | [报告 1064](https://github.com/Ray-lea/Argus/issues/1064) 的 245 号归一化值，读写单位为十进制 GB |
 | HPE MK0800GCTZB | 固件 `5DV1HPG4` 与八个特征属性 | [报告 1099](https://github.com/Ray-lea/Argus/issues/1099) 的 173 号归一化值与 HWiNFO 剩余寿命一致，原始值为 0。该组属性缺少主机读写计数 |
+| HPE VK1920GFLKL | 固件 `HPG0` 与 173、174、175、180、204、231、234、241、242、250 号属性 | [报告 1042](https://github.com/Ray-lea/Argus/issues/1042) 的 231 号归一化值与原始低字节一致时显示剩余寿命。主机读写以 GiB 计 |
+| 海康威视 E200PRO/PLP 1 TB | 固件 `A10XEK15` 与联芸第一种属性布局 | [报告 1131](https://github.com/Ray-lea/Argus/issues/1131) 的 231 号归一化值为剩余寿命，主机读写以 512 字节计 |
 | Phison SSO512GTLC9-SBC-4 | 固件 `SBFM61.3` 与群联属性组合 | [报告 1100](https://github.com/Ray-lea/Argus/issues/1100) 的 231 号原始值与 241 号主机写入量（GiB）均与 CrystalDiskInfo 相符 |
 | 致态 SC001 XT 2 TB | 固件 `ZTA02001`、缺少 167 号属性且有 206–208 号擦除计数等 | [报告 1063](https://github.com/Ray-lea/Argus/issues/1063) 的 231 号归一化值，累计读写保留原始值 |
 | SSD 1TB | 固件 `HPS2227P` 与慧荣属性组合 | [报告 974](https://github.com/Ray-lea/Argus/issues/974) 的寿命、主机读写与 HWiNFO 对照 |
@@ -185,6 +187,10 @@ smartmontools 与 CrystalDiskInfo 的单位不一致时，累计读写保持未�
 | SATA SSD | 固件 `U0409A0` 与慧荣属性组合 | [报告 1020](https://github.com/Ray-lea/Argus/issues/1020) 的慧荣属性布局 |
 | tigo SSD 120GB | 固件 `R0724A0` 与慧荣属性组合 | [报告 1094](https://github.com/Ray-lea/Argus/issues/1094) 的 169 号原始值为剩余寿命，主机读写以 32 MiB 计 |
 | 长城 GW500 240GB | 固件 `HP3C09B3`，前 20 项符合 [CrystalDiskInfo 的属性顺序](https://github.com/hiyohiyo/CrystalDiskInfo/blob/99f885efb57bd98ccce8c2c24188f93c81383cec/AtaSmart.cpp#L5937-L5956) | [报告 1121](https://github.com/Ray-lea/Argus/issues/1121) 缺少 245 号属性，寿命取 169 号原始值，主机读写以 32 MiB 计 |
+
+HPE VK1920GFLKL 的两份公开样本均使用 512 字节逻辑扇区。[第一份](https://github.com/linuxhw/SMART/blob/cd6494d06b41f16820ff4268cb9edbb77565190e/SSD/SK%20hynix/VK1920/VK1920GFLKL/7754425A8B50#L91-L94)的[设备统计](https://github.com/linuxhw/SMART/blob/cd6494d06b41f16820ff4268cb9edbb77565190e/SSD/SK%20hynix/VK1920/VK1920GFLKL/7754425A8B50#L156-L158)为写入 348.29 GiB、读取 3,150.87 GiB，取整数部分与 241、242 号计数相符。[第二份](https://github.com/linuxhw/SMART/blob/cd6494d06b41f16820ff4268cb9edbb77565190e/SSD/SK%20hynix/VK1920/VK1920GFLKL/85C48913A1F8#L91-L93)的[设备统计](https://github.com/linuxhw/SMART/blob/cd6494d06b41f16820ff4268cb9edbb77565190e/SSD/SK%20hynix/VK1920/VK1920GFLKL/85C48913A1F8#L167-L169)同样吻合。
+
+海康威视 E200PRO/PLP 的[主控与固件](https://smarthdd.com/rus/database/HKVSN-HS-SSD-E200PRO-PLP-1024G/A10XEK15/)对应联芸。按 [smartmontools 的联芸属性定义](https://github.com/smartmontools/smartmontools/blob/269af06ccae1ef3e2b0265f07568991960a5ef38/drivedb/drivedb.h#L606-L645)，206–208 号为最小、最大和平均擦除次数，233、234 号为闪存内部读写，241、242 号为主机逻辑扇区数。
 
 慧荣贴牌硬盘沿用 CrystalDiskInfo 的[主控识别](https://github.com/hiyohiyo/CrystalDiskInfo/blob/99f885efb57bd98ccce8c2c24188f93c81383cec/AtaSmart.cpp#L5933)、[寿命取值](https://github.com/hiyohiyo/CrystalDiskInfo/blob/99f885efb57bd98ccce8c2c24188f93c81383cec/AtaSmart.cpp#L4879)和[写入换算](https://github.com/hiyohiyo/CrystalDiskInfo/blob/99f885efb57bd98ccce8c2c24188f93c81383cec/AtaSmart.cpp#L4598)。SanDisk 的计数单位见 [smartmontools 的 Marvell 条目](https://github.com/smartmontools/smartmontools/blob/6771be608a569b939ac1be09d794b16a1f8889e0/drivedb/drivedb.h#L2383)。
 

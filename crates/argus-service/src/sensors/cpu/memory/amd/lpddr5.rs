@@ -1,9 +1,9 @@
-//! Rembrandt and Strix Point (#1037, #1045). ZenStates-Core uses the
+//! Rembrandt, Phoenix and Strix Point (#1037, #1127, #1045). ZenStates-Core uses the
 //! DDR5 timing register set for LPDDR5, with a separate WCK mode and tRPpb.
 use super::bits;
 
 pub(super) fn supported(family: u32, model: u32) -> bool {
-    matches!((family, model), (0x19, 0x44) | (0x1a, 0x24))
+    matches!((family, model), (0x19, 0x44 | 0x74) | (0x1a, 0x24))
 }
 
 pub(super) fn matches_channel(config: u32, clock: u32) -> bool {
@@ -91,13 +91,54 @@ mod tests {
     }
 
     #[test]
+    fn phoenix_7840hs_reads_lpddr5_6400_on_umc_zero_and_two() {
+        // ZenTimings #43, comment 1871368776. Replay the two published UMC
+        // banks with a stable P0 selection and the other channels disabled.
+        let channels = sample(Dram::Lp5, |addr| {
+            let offset = addr & 0xfffff;
+            if !matches!(addr >> 20, 0 | 2) {
+                assert_eq!(offset, 0x50df0);
+                return Some(1 << 19);
+            }
+            Some(match offset {
+                0x50df0 | 0x50d6c => 0,
+                0x50000 => 1,
+                0x50004 => 0x101,
+                0x50008 | 0x5000c => 0,
+                0x50100 => 0x8000_0306,
+                0x50200 => 0x4a09_0320,
+                0x50204 => 0x070f_2211,
+                0x50208 => 0x0f11_3133,
+                0x5020c => 0x0600_0303,
+                0x50210 => 12,
+                0x50214 => 0x000a_0509,
+                0x50230 => 0x0030_0c34,
+                0x50260 | 0x50264 => 224,
+                _ => panic!("unexpected SMN address {addr:#x}"),
+            })
+        });
+        assert_eq!(channels.len(), 2);
+        assert_eq!((channels[0].controller, channels[1].controller), (0, 2));
+        for t in channels {
+            assert_eq!(
+                (t.cl, t.rcd, t.rcd_wr, t.rp, t.ras),
+                (17, 15, Some(7), 15, 34)
+            );
+            assert_eq!(
+                (t.rc, t.cwl, t.rfc, t.refi),
+                (Some(51), Some(9), Some(224), Some(3124))
+            );
+        }
+    }
+
+    #[test]
     fn only_reported_models_and_confirmed_lpddr5_channels() {
-        for (family, model) in [(0x19, 0x44), (0x1a, 0x24)] {
+        for (family, model) in [(0x19, 0x44), (0x19, 0x74), (0x1a, 0x24)] {
             assert!(supported(family, model, Dram::Lp5));
             assert!(supported(family, model, Dram::Ddr5));
             assert!(!supported(family, model, Dram::Lp4));
         }
-        for (family, model) in [(0x19, 0x61), (0x1a, 0x25), (0x1a, 0x70)] {
+        for (family, model) in [(0x19, 0x61), (0x19, 0x75), (0x1a, 0x25), (0x1a, 0x70)] {
             assert!(!supported(family, model, Dram::Lp5));
         }
         for (offset, wrong) in [
