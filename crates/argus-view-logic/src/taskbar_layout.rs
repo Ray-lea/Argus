@@ -1126,13 +1126,12 @@ pub fn lay_out_within(
 ) -> Layout {
     // A small font needs less room for two rows. Keep the existing limit
     // for medium and large text, but let small text retain its decorations.
-    let minimum = (36. * scale).round();
     let minimum = if look.size == TaskbarSize::Small {
-        (36. * scale * look.size.factor()).floor()
+        30.
     } else {
-        minimum
+        36.
     };
-    let low = height < minimum as i32;
+    let low = height < (minimum * scale).round() as i32;
     let style = if low { Style::Labels } else { look.style };
     let look = Look {
         style,
@@ -3381,7 +3380,7 @@ mod tests {
         use argus_core::monitors::BarGraph;
 
         let groups = [single("CPU", "41%"), rates("1 KB/s", "2 KB/s")];
-        for (height, scale) in [(30, 1.), (45, 1.5), (60, 2.)] {
+        for (height, scale) in [(30, 1.), (38, 1.25), (45, 1.5), (60, 2.)] {
             for graph in [BarGraph::Curve, BarGraph::Bar] {
                 let look = Look {
                     size: TaskbarSize::Small,
@@ -3389,7 +3388,7 @@ mod tests {
                     ..look(Style::Curves)
                 };
                 let layout = lay_out(&groups, height, scale, look, &Even, None);
-                assert_eq!(layout.tiles.len(), 2);
+                assert_eq!(layout.tiles.len(), 2, "{height}px at {scale}x, {graph:?}");
                 if graph == BarGraph::Curve {
                     assert!(layout.tiles.iter().all(|tile| {
                         !tile.history.is_empty()
