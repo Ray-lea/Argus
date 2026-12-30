@@ -120,8 +120,8 @@ pub(super) struct ChartComposition {
     scan_pool: Option<backdrop::ScanPool>,
     sparse_unavailable: bool,
     readouts_unavailable: bool,
-    foreground: Option<(FrameKey, ForegroundTexture)>,
-    foreground_overlay: Option<(FrameKey, IDCompositionSurface)>,
+    foreground: Option<(FrameKey, RECT, ForegroundTexture)>,
+    foreground_overlay: Option<(FrameKey, RECT, IDCompositionSurface)>,
     grouped_foreground: bool,
     dynamic_budget: Option<FrameKey>,
     dynamic_pool: Vec<DynamicImage>,
@@ -1721,6 +1721,42 @@ impl D3D11Renderer {
             })
     }
 
+    #[cfg(test)]
+    pub(super) fn prepare_hardware_chart_test(&mut self) {
+        let charts = &mut self
+            .direct_composition
+            .as_mut()
+            .expect("test compositor")
+            .charts;
+        charts.unavailable = false;
+        charts.standard_sdr = Some(true);
+        charts.software_device = false;
+        charts.sparse_unavailable = true;
+    }
+
+    #[cfg(test)]
+    pub(super) fn foreground_cache_test(
+        &self,
+    ) -> Option<(
+        RECT,
+        windows::Win32::Foundation::POINT,
+        ID3D11Texture2D,
+        Option<RECT>,
+        Option<RECT>,
+    )> {
+        let charts = &self.direct_composition.as_ref()?.charts;
+        let (_, fg_rect, fg) = charts.foreground.as_ref()?;
+        let overlay_rect = charts.foreground_overlay.as_ref().map(|(_, r, _)| *r);
+        let tree_overlay_bounds = charts.tree.as_ref().and_then(|t| t.overlay_bounds);
+        Some((
+            *fg_rect,
+            fg.origin,
+            fg.texture.clone(),
+            overlay_rect,
+            tree_overlay_bounds,
+        ))
+    }
+
     pub fn release_hidden_chart_layers(&mut self) -> Result<bool> {
         self.atlas.finish_page_updates(false);
         if let Some(resources) = self.resources.as_mut() {
@@ -2238,39 +2274,46 @@ impl D3D11Renderer {
         if !comp.charts.used_since_hide {
             comp.charts.charge("factory");
         }
-        if foreground_rect.is_some()
+        if let Some(bounds) = foreground_rect
             && !comp
                 .charts
                 .foreground
                 .as_ref()
-                .is_some_and(|(k, _)| *k == key)
+                .is_some_and(|(k, r, _)| *k == key && *r == bounds)
         {
-            let previous = comp.charts.foreground.take().map(|(_, f)| f);
-            let surface = self.paint_foreground(
-                scene,
-                &foreground_batches,
-                foreground_rect.context("foreground bounds")?,
-                previous,
-                None,
-            )?;
-            comp.charts.foreground = Some((key, surface));
+            let previous = comp.charts.foreground.take().map(|(_, _, f)| f);
+            let surface =
+                self.paint_foreground(scene, &foreground_batches, bounds, previous, None)?;
+            comp.charts.foreground = Some((key, bounds, surface));
+            if comp
+                .charts
+                .backdrop_scan
+                .as_ref()
+                .is_some_and(|s| s.key == key && s.with_foreground)
+            {
+                comp.charts.backdrop_scan = None;
+            }
         }
         let foreground_origin = comp
             .charts
             .foreground
             .as_ref()
-            .map(|(_, f)| f.origin)
+            .map(|(_, _, f)| f.origin)
             .unwrap_or_default();
         let prepare_overlay = |charts: &mut ChartComposition| -> Result<()> {
+            let bounds = foreground_rect.context("foreground bounds")?;
             if charts
                 .foreground_overlay
                 .as_ref()
-                .is_some_and(|(k, _)| *k == key)
+                .is_some_and(|(k, r, _)| *k == key && *r == bounds)
             {
                 return Ok(());
             }
-            let f = charts.foreground.as_ref().context("foreground texture")?;
-            let bounds = foreground_rect.context("foreground bounds")?;
+            let (_, _, f) = charts
+                .foreground
+                .as_ref()
+                .filter(|(k, r, _)| *k == key && *r == bounds)
+                .context("foreground texture")?;
             let source = D3D11_BOX {
                 left: 0,
                 top: 0,
@@ -2293,17 +2336,21 @@ impl D3D11Renderer {
                         at.x as u32,
                         at.y as u32,
                         0,
-                        &f.1.texture,
+                        &f.texture,
                         0,
                         Some(&source),
                     );
                     Ok(())
                 },
             )?;
-            charts.foreground_overlay = Some((key, bitmap));
+            charts.foreground_overlay = Some((key, bounds, bitmap));
             Ok(())
         };
-        let foreground_view = comp.charts.foreground.as_ref().map(|(_, f)| f.view.clone());
+        let foreground_view = comp
+            .charts
+            .foreground
+            .as_ref()
+            .map(|(_, _, f)| f.view.clone());
         // A grouped foreground stays out of the strips and their scan.
         let scan_foreground = foreground_view.as_ref().filter(|_| !grouped_foreground);
         let mut plans = backdrop::ImagePlans::default();
@@ -2878,7 +2925,9 @@ impl D3D11Renderer {
             }
         }
         if grouped_foreground
-            && let (Some((_, bitmap)), Some(bounds)) = (&charts.foreground_overlay, foreground_rect)
+            && let (Some((_, r, bitmap)), Some(bounds)) =
+                (&charts.foreground_overlay, foreground_rect)
+            && *r == bounds
         {
             for clip in overlay {
                 visuals.child(

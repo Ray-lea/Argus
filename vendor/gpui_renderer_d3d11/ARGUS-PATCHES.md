@@ -1,5 +1,16 @@
 # Argus patches
 
+`ChartComposition::foreground` and `ChartComposition::foreground_overlay` in
+`src/chart_composition.rs` cache their surfaces by `(FrameKey, RECT)` rather
+than `FrameKey` alone (#1090). When a chart tree is detached and reinstalled on
+the same `FrameKey` after `grouped_foreground` turns on (or a software readout
+changes `Foreground::paint_bounds` between tight `ink` and 64-pixel-aligned
+`overlay_bounds`), both caches repaint for the new bounds and discard any
+same-key foreground-sampling backdrop scan instead of placing a tight-origin
+bitmap at the rounded overlay offset. `reinstalling_chart_tree_with_changed_foreground_bounds_repaints_overlay`
+in `src/scene_cache.rs` exercises the cold-start install, flat handoff, and
+same-key reinstall on WARP and verifies the repainted foreground pixels.
+
 `src/flip_check.rs` compares a small patch of a hardware back buffer before
 presentation and on its return after a complete rotation (#842). The two
 copies share one staging texture, mapped without waiting on a later draw.
