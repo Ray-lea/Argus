@@ -24,6 +24,9 @@ pub(super) struct Profile {
     pub read_ids: &'static [u8],
     /// Bytes per host counter increment. Unknown units keep both counts raw.
     pub unit: Option<u64>,
+    /// Read the general statistics page for missing host counters.
+    pub statistics: bool,
+    pub sandisk_marvell: bool,
 }
 
 impl Profile {
@@ -38,6 +41,8 @@ impl Profile {
             write_ids: &[241],
             read_ids: &[242],
             unit,
+            statistics: false,
+            sandisk_marvell: false,
         }
     }
 }

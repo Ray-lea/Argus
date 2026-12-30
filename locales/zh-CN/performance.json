@@ -518,7 +518,19 @@
       "offlineUncorrectable": "离线不可校正扇区",
       "crc": "接口 CRC 错误",
       "vendor": "厂商属性",
-      "lifeIndicator": "寿命指标"
+      "lifeIndicator": "寿命指标",
+      "totalErase": "写入/擦除总次数",
+      "minErase": "最少擦除次数",
+      "minBadPerDie": "单颗芯片最少坏块数",
+      "maxErase": "最多擦除次数",
+      "badBlocks": "坏块总数",
+      "programFails": "编程失败次数",
+      "eraseFails": "擦除失败次数",
+      "avgErase": "平均擦除次数",
+      "phyErrors": "SATA 物理层错误",
+      "nandWrites": "NAND 写入量",
+      "wearBc": "写入/擦除比例（BC）",
+      "throttling": "温度限速"
     },
     "scsi": {
       "sense": "设备健康告警：ASC {asc}，ASCQ {ascq}",

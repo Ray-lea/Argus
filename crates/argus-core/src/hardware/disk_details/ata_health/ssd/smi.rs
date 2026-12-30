@@ -5,10 +5,12 @@ use super::{AtaAttribute, Drive, MIB_32, Profile, normalized, raw};
 /// These OEMs use raw A9 and 32 MiB F1/F2 counters (CrystalDiskInfo
 /// IsSsdSiliconMotion). Require the firmware and the full attribute block.
 const OEM: &[(&str, &str)] = &[
-    ("SSD 1TB", "HPS2227P"),        // #974
-    ("ROMSIA A400128G", "T0910A0"), // #1007
-    ("SATA SSD", "U0409A0"),        // #1020
-    ("TIGO SSD 120GB", "R0724A0"),  // #1094
+    ("SSD 1TB", "HPS2227P"),         // #974
+    ("ROMSIA A400128G", "T0910A0"),  // #1007
+    ("SATA SSD", "U0409A0"),         // #1020
+    ("TIGO SSD 120GB", "R0724A0"),   // #1094
+    ("TEAM T253X6002T", "U0817A0"),  // #1186
+    ("NETAC SSD 512GB", "HCS2426H"), // #1214
 ];
 
 // #1121 omits NAND writes (F5). Match CrystalDiskInfo's ordered signature

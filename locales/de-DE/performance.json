@@ -533,7 +533,19 @@
       "offlineUncorrectable": "Offline nicht korrigierbare Sektoren",
       "crc": "Schnittstellen-CRC-Fehler",
       "vendor": "Anbieterattribut",
-      "lifeIndicator": "Lebensdauerindikator"
+      "lifeIndicator": "Lebensdauerindikator",
+      "totalErase": "Schreib-/Löschzyklen gesamt",
+      "minErase": "Minimale Löschzyklen",
+      "minBadPerDie": "Min. defekte Blöcke pro Die",
+      "maxErase": "Maximale Löschzyklen",
+      "badBlocks": "Defekte Blöcke gesamt",
+      "programFails": "Programmierfehler",
+      "eraseFails": "Löschfehler",
+      "avgErase": "Mittlere Löschzyklen",
+      "phyErrors": "SATA-PHY-Fehler",
+      "nandWrites": "NAND-Schreibmenge",
+      "wearBc": "Schreib-/Löschanteil (BC)",
+      "throttling": "Thermische Drosselung"
     },
     "scsi": {
       "sense": "Gerätezustandswarnung: ASC {asc}, ASCQ {ascq}",

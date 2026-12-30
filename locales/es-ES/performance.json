@@ -538,7 +538,19 @@
       "offlineUncorrectable": "Sectores incorregibles sin conexión",
       "crc": "Errores de interfaz CRC",
       "vendor": "Atributo del fabricante",
-      "lifeIndicator": "Indicador de vida"
+      "lifeIndicator": "Indicador de vida",
+      "totalErase": "Ciclos de escritura/borrado",
+      "minErase": "Ciclos de borrado mín.",
+      "minBadPerDie": "Bloques dañados mín. por chip",
+      "maxErase": "Ciclos de borrado máx.",
+      "badBlocks": "Total de bloques dañados",
+      "programFails": "Fallos de programación",
+      "eraseFails": "Fallos de borrado",
+      "avgErase": "Promedio de ciclos de borrado",
+      "phyErrors": "Errores PHY SATA",
+      "nandWrites": "Escrituras NAND",
+      "wearBc": "Tasa de escritura/borrado (BC)",
+      "throttling": "Limitación térmica"
     },
     "scsi": {
       "sense": "Alerta de estado del dispositivo: ASC {asc}, ASCQ {ascq}",

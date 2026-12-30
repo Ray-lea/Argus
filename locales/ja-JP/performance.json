@@ -528,7 +528,19 @@
       "offlineUncorrectable": "オフラインで修正できないセクター",
       "crc": "インターフェイス CRC エラー",
       "vendor": "ベンダー属性",
-      "lifeIndicator": "ライフインジケーター"
+      "lifeIndicator": "ライフインジケーター",
+      "totalErase": "書き込み/消去の総回数",
+      "minErase": "最小消去回数",
+      "minBadPerDie": "ダイあたりの最小不良ブロック数",
+      "maxErase": "最大消去回数",
+      "badBlocks": "不良ブロック総数",
+      "programFails": "書き込み失敗回数",
+      "eraseFails": "消去失敗回数",
+      "avgErase": "平均消去回数",
+      "phyErrors": "SATA PHY エラー",
+      "nandWrites": "NAND 書き込み量",
+      "wearBc": "書き込み/消去率（BC）",
+      "throttling": "温度による速度制限"
     },
     "scsi": {
       "sense": "デバイスの正常性アラート：ASC {asc}、ASCQ {ascq}",

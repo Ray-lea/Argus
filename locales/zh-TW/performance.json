@@ -515,7 +515,19 @@
       "offlineUncorrectable": "離線不可修正磁區",
       "crc": "介面 CRC 錯誤",
       "vendor": "廠商屬性",
-      "lifeIndicator": "壽命指標"
+      "lifeIndicator": "壽命指標",
+      "totalErase": "寫入/抹除總次數",
+      "minErase": "最少抹除次數",
+      "minBadPerDie": "單顆晶粒最少壞區塊數",
+      "maxErase": "最多抹除次數",
+      "badBlocks": "壞區塊總數",
+      "programFails": "程式寫入失敗次數",
+      "eraseFails": "抹除失敗次數",
+      "avgErase": "平均抹除次數",
+      "phyErrors": "SATA 實體層錯誤",
+      "nandWrites": "NAND 寫入量",
+      "wearBc": "寫入/抹除比例（BC）",
+      "throttling": "溫度限速"
     },
     "scsi": {
       "sense": "裝置健康警示：ASC {asc}，ASCQ {ascq}",
