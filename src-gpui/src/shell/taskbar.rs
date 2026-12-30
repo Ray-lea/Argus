@@ -1768,10 +1768,13 @@ impl Worker {
                 && geometry.centred
                 && state.place == Some(TaskbarPlace::Tray)
                 && room.side() == TaskbarPlace::Tray;
-            let (layout, offset, applied) =
-                fit_room(length, offset, state.look, preferred_tray, |length, look| {
-                    lay(&state.groups, length, look)
-                })?;
+            let (layout, offset, applied) = fit_room(
+                length,
+                offset,
+                state.look,
+                preferred_tray,
+                |length, look| lay(&state.groups, length, look),
+            )?;
             chosen = applied;
             // Free space: the classic buttons, narrowed for another room
             // before, get their length back.
