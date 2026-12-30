@@ -269,8 +269,8 @@ impl LeakTracker {
         sort_findings(&mut self.findings);
         size.bytes += self.findings.capacity() * size_of::<Leak>();
         size.bytes += crate::diagnostics::memory::Estimate::map(&self.orphan_overflow).bytes;
-        for extra in self.orphan_overflow.values() {
-            size.bytes += extra.capacity() * size_of::<LeakMember>();
+        for (key, extra) in &self.orphan_overflow {
+            size.bytes += key.capacity() + extra.capacity() * size_of::<LeakMember>();
         }
         crate::diagnostics::memory::LEAKS.publish(size);
     }
