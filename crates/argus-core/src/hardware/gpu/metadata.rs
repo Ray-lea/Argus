@@ -68,7 +68,7 @@ mod native {
     }
 
     impl Driver {
-        pub fn names(&self, luid: LUID) -> super::super::name::DeviceNames {
+        pub fn names(&self, luid: LUID) -> impl Iterator<Item = String> {
             // The original device set is closed. Recheck the LUID in case the
             // adapter restarted between enumeration and looking up its name.
             let node = self
@@ -77,12 +77,14 @@ mod native {
                 .filter(|_| !self.ambiguous)
                 .and_then(Device::locate)
                 .filter(|&node| node_luid(node) == Some(luid_bits(luid)));
-            let read = |key| string_property(node?, key);
-            super::super::name::DeviceNames {
-                device: read(&DEVPKEY_Device_DeviceDesc),
-                driver: read(&DEVPKEY_Device_DriverDesc),
-                friendly: read(&DEVPKEY_NAME),
-            }
+            // Prefer the INF model over a user-editable friendly name.
+            [
+                DEVPKEY_Device_DeviceDesc,
+                DEVPKEY_NAME,
+                DEVPKEY_Device_DriverDesc,
+            ]
+            .into_iter()
+            .filter_map(move |key| string_property(node?, &key))
         }
     }
 

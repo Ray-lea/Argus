@@ -1,11 +1,5 @@
-//! Resolve generic Radeon adapter strings using the matching display device.
-
-#[derive(Default)]
-pub(super) struct DeviceNames {
-    pub device: Option<String>,
-    pub driver: Option<String>,
-    pub friendly: Option<String>,
-}
+//! Some Radeon PRO drivers report the same adapter string as integrated
+//! graphics. Use the full name from the matching display device in that case.
 
 fn normalized(value: &str) -> String {
     let mut key = value.to_ascii_lowercase().replace("(tm)", "");
@@ -19,58 +13,31 @@ fn radeon_pro_model(value: &str) -> bool {
     }
     let key = normalized(value);
     let key = key.strip_prefix("amd").unwrap_or(&key);
-    let Some(model) = key.strip_prefix("radeonprow") else {
+    let Some(model) = key.strip_prefix("radeonpro") else {
         return false;
+    };
+    let Some(model) = model.strip_prefix('w') else {
+        // Other PRO models can have letter-only names. Require a separate PRO word.
+        return model.starts_with(|c: char| c.is_ascii_alphanumeric())
+            && !matches!(model, "graphics" | "series")
+            && value
+                .split_whitespace()
+                .any(|s| s.eq_ignore_ascii_case("pro"));
     };
     // W6600, W 6600, W6600M, WX 7100. Preserve the driver's spelling.
     let model = model.strip_prefix('x').unwrap_or(model);
     model.bytes().take_while(u8::is_ascii_digit).count() == 4
 }
 
-fn model_key(value: &str) -> Option<String> {
-    if value.chars().any(char::is_control) {
-        return None;
-    }
-    let key = normalized(value);
-    let product = key
-        .strip_prefix("amd")
-        .unwrap_or(&key)
-        .strip_prefix("radeon")?;
-    if matches!(product, "" | "graphics" | "pro" | "prographics") {
-        return None;
-    }
-    Some(product.to_owned())
-}
-
-impl DeviceNames {
-    fn model(self) -> Option<String> {
-        // DEVPKEY_NAME can be user-edited or repeat DeviceDesc. It cannot
-        // corroborate a model outside the existing PRO W fallback.
-        if let (Some(device), Some(driver)) = (&self.device, &self.driver)
-            && let Some(key) = model_key(device)
-            && model_key(driver).as_ref() == Some(&key)
-        {
-            return self.device;
-        }
-        [self.device, self.friendly, self.driver]
-            .into_iter()
-            .flatten()
-            .find(|name| radeon_pro_model(name))
-    }
-}
-
 /// Keep the original spelling for preferences only when the display name changes.
-pub(super) fn resolve(
+pub(super) fn resolve<I: Iterator<Item = String>>(
     reported: String,
     vendor: Option<u32>,
-    names: impl FnOnce() -> DeviceNames,
+    names: impl FnOnce() -> I,
 ) -> (String, Option<String>) {
     if vendor == Some(0x1002)
-        && matches!(
-            normalized(&reported).as_str(),
-            "amdradeon" | "amdradeongraphics"
-        )
-        && let Some(model) = names().model()
+        && normalized(&reported) == "amdradeongraphics"
+        && let Some(model) = names().find(|value| radeon_pro_model(value))
     {
         return (model, Some(reported));
     }
@@ -88,6 +55,7 @@ mod tests {
     fn generic_adapter_uses_a_specific_model_from_the_same_device() {
         for (reported, model) in [
             (GENERIC, "AMD Radeon PRO W6600"),
+            (GENERIC, "AMD Radeon Pro Example"),
             ("AMD Radeon Graphics", "AMD Radeon PRO W 6600"),
             ("AMD Radeon™ Graphics", "AMD Radeon(TM) Pro W6600M"),
             (" amd radeon(tm) GRAPHICS ", "Radeon Pro WX 7100"),
@@ -98,11 +66,9 @@ mod tests {
                 [GENERIC, GENERIC, model],
             ] {
                 assert_eq!(
-                    resolve(reported.into(), AMD, || DeviceNames {
-                        device: Some(candidates[0].into()),
-                        friendly: Some(candidates[1].into()),
-                        driver: Some(candidates[2].into()),
-                    }),
+                    resolve(reported.into(), AMD, || candidates
+                        .into_iter()
+                        .map(str::to_owned)),
                     (model.into(), Some(reported.into()))
                 );
             }
@@ -125,7 +91,7 @@ mod tests {
             (None, GENERIC),
         ] {
             assert_eq!(
-                resolve(name.into(), vendor, || {
+                resolve(name.into(), vendor, || -> std::iter::Empty<String> {
                     panic!("unexpected name query for {name}")
                 }),
                 (name.into(), None)
@@ -143,61 +109,23 @@ mod tests {
             "NVIDIA RTX A6000",
             "GPU 0",
             "",
+            "AMD Radeon PRO",
+            "AMD Radeon PRO Graphics",
+            "AMD Radeon PRO Series",
+            "AMD Radeon Professional",
             "AMD Radeon PRO W",
             "AMD Radeon PRO W66",
             "AMD Radeon PRO W6600\nGPU 1",
         ];
-        for candidate in candidates {
-            assert_eq!(
-                resolve(GENERIC.into(), AMD, || DeviceNames {
-                    device: Some(candidate.into()),
-                    friendly: Some(candidate.into()),
-                    driver: None,
-                }),
-                (GENERIC.into(), None)
-            );
-        }
         assert_eq!(
-            resolve(GENERIC.into(), AMD, DeviceNames::default),
+            resolve(GENERIC.into(), AMD, || candidates
+                .into_iter()
+                .map(str::to_owned)),
             (GENERIC.into(), None)
         );
-    }
-
-    #[test]
-    fn matching_descriptions_preserve_the_device_spelling_and_preference_key() {
-        for reported in [GENERIC, "AMD Radeon"] {
-            for suffix in ["Pro Example", "Example 123"] {
-                let device = format!("AMD Radeon {suffix}");
-                let driver = format!("Radeon(TM) {suffix}").to_ascii_uppercase();
-                assert_eq!(
-                    resolve(reported.into(), AMD, || DeviceNames {
-                        device: Some(device.clone()),
-                        driver: Some(driver),
-                        friendly: None,
-                    }),
-                    (device, Some(reported.into()))
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn agreement_requires_two_specific_radeon_descriptions() {
-        for (device, driver) in [
-            ("AMD Radeon Example", "AMD Radeon Other"),
-            (GENERIC, GENERIC),
-            ("AMD Radeon", "Radeon"),
-            ("Display Adapter", "Display Adapter"),
-            ("AMD Radeon A\nB", "AMD Radeon AB"),
-        ] {
-            assert_eq!(
-                resolve(GENERIC.into(), AMD, || DeviceNames {
-                    device: Some(device.into()),
-                    driver: Some(driver.into()),
-                    friendly: Some(device.into()),
-                }),
-                (GENERIC.into(), None)
-            );
-        }
+        assert_eq!(
+            resolve(GENERIC.into(), AMD, std::iter::empty),
+            (GENERIC.into(), None)
+        );
     }
 }
