@@ -313,7 +313,7 @@ mod ops {
 #[cfg(windows)]
 use ops::{dxcore_call, enumerate_list, npu_list};
 
-#[cfg(windows)]
+#[cfg(any(windows, test))]
 fn adapter_name(bytes: &[u8]) -> String {
     let end = bytes.iter().position(|&b| b == 0).unwrap_or(bytes.len());
     let text = String::from_utf8_lossy(&bytes[..end]);
@@ -325,7 +325,7 @@ fn adapter_name(bytes: &[u8]) -> String {
     }
 }
 
-#[cfg(all(test, windows))]
+#[cfg(test)]
 mod tests {
     use super::*;
 

@@ -913,10 +913,11 @@ impl super::Hardware {
     }
 }
 
-#[cfg(all(test, windows))]
+#[cfg(test)]
 mod tests {
     use super::super::CpuThread;
     use super::*;
+    use std::sync::Arc;
 
     fn clocks(
         cpu: &CpuInfo,

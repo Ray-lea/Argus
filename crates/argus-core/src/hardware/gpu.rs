@@ -10,7 +10,7 @@
 #[cfg(windows)]
 use std::collections::HashSet;
 use std::sync::Arc;
-#[cfg(windows)]
+#[cfg(any(windows, test))]
 use std::time::Instant;
 
 use serde::{Deserialize, Serialize};
@@ -38,6 +38,8 @@ use super::nvml::Nvml;
 #[cfg(windows)]
 use super::query::Retry;
 use super::vendor_gpu::GpuPowerSource;
+#[cfg(all(test, not(windows)))]
+use super::vendor_gpu::Pci;
 #[cfg(windows)]
 use super::vendor_gpu::{Pci, VendorGpu, VendorSlot};
 #[cfg(windows)]
@@ -98,10 +100,10 @@ impl GpuUtilSource {
 }
 
 /// Each node owns its baseline: zero is valid and a failed query breaks the pair.
-#[cfg(windows)]
+#[cfg(any(windows, test))]
 #[derive(Default)]
 pub(super) struct NodeCounter(Option<(i64, Instant)>);
-#[cfg(windows)]
+#[cfg(any(windows, test))]
 impl NodeCounter {
     pub(super) fn sample(&mut self, running: Option<i64>, now: Instant) -> Option<f32> {
         const MAX_INTERVAL_SECS: f64 = 35.0;
@@ -320,7 +322,7 @@ struct Adapter {
 /// driver is not asked, powered down or idle between reads, and while the
 /// query fails. Unknown until the driver first reports it; an adapter that
 /// starts powered down shows it once woken.
-#[cfg(windows)]
+#[cfg(any(windows, test))]
 fn hold(kept: &mut Option<f32>, read: Option<f32>) -> Option<f32> {
     if read.is_some() {
         *kept = read;
@@ -1092,7 +1094,7 @@ fn describe(
     ))
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, test))]
 fn processor_graphics(vendor: Option<u32>, pci: Option<Pci>) -> bool {
     vendor == Some(0x8086) && pci == Some((0, 2, 0))
 }
@@ -1204,7 +1206,7 @@ fn engine_type_name(kind: DXGK_ENGINE_TYPE) -> &'static str {
     }
 }
 
-#[cfg(all(test, windows))]
+#[cfg(test)]
 mod tests {
     use super::*;
     use std::time::Duration;
