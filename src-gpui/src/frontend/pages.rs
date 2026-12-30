@@ -169,7 +169,14 @@ impl Desktop {
                                     })
                                     .rounded(px(8.))
                                     .overflow_hidden()
-                                    .bg(self.nav.palette.layer)
+                                    // Keep one opaque base under both the list and the pane.
+                                    // On Mica the fading charts and buttons can flash even
+                                    // with a temporary backing just under the pane.
+                                    .bg(if crate::platform::supports_backdrop() {
+                                        self.nav.palette.chart_surface
+                                    } else {
+                                        self.nav.palette.layer
+                                    })
                                     .child(list)
                                     .child(
                                         div()
