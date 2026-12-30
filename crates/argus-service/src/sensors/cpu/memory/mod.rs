@@ -155,6 +155,9 @@ impl Reader {
     fn sample(&mut self) -> MemorySensors {
         let mut frame = MemorySensors::default();
         let result = self.controller_sample(&mut frame);
+        if let (Some(Controller::IntelServer(_)), Some(module)) = (self.controller, &self.module) {
+            intel_server::tsod::update(module, &mut frame.temperatures);
+        }
         frame.timing_state = if frame.timings.is_empty() {
             result.err().unwrap_or(SensorState::NoData)
         } else {

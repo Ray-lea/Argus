@@ -1,4 +1,6 @@
 //! IntelServerIMC ABI v1. Only the Haswell-EP DDR3 decoder is registered.
+pub(super) mod tsod;
+
 use super::{Dram, MemoryTiming, checked};
 use argus_core::hardware::{MemorySensors, MemoryTemperature};
 
