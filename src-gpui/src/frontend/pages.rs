@@ -420,6 +420,9 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.nav.page == Page::Processes {
+            self.process.search_folds.clear();
+        }
         self.process.query.clear();
         self.process
             .search
@@ -800,6 +803,7 @@ impl Desktop {
         {
             self.prefs.set(argus_view_logic::featured::ONLY, false);
         }
+        self.process.search_folds.clear();
         self.process.query.clear();
         self.process
             .search

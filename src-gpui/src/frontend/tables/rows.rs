@@ -104,6 +104,7 @@ impl Desktop {
                         sort: self.process.sorts.processes.0,
                         descending: self.process.sorts.processes.1,
                         expanded: &self.process.expanded,
+                        search_folds: &self.process.search_folds,
                         tree_expanded: &self.process.tree_expanded,
                         sections: &self.process.sections,
                         hosted: &self.hosted_services(),

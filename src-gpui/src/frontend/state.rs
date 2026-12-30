@@ -61,6 +61,8 @@ pub(in crate::frontend) struct ProcessPageState {
     pub search_suggest: search_suggest::SearchSuggestState,
     pub composing: Option<type_search::ComposedSearch>,
     pub expanded: HashSet<String>,
+    /// App rows folded during the current process search.
+    pub search_folds: HashSet<String>,
     pub tree_expanded: HashSet<String>,
     pub sections: HashSet<String>,
     /// Folded user groups of the process list (`collapsedUsers`).
