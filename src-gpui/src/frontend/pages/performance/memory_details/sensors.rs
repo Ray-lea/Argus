@@ -137,22 +137,30 @@ impl Desktop {
                 .temperatures
                 .iter()
                 .map(|s| {
-                    let source = if s.address >= 0x50 { "SPD5118" } else { "TSOD" };
+                    let location = match s.imc_location() {
+                        Some((mc, ch, slot)) => format!("IMC{mc} CH{ch} DIMM{slot}"),
+                        None => format!("{} 0x{:02X}", s.source(), s.address),
+                    };
                     self.sensor_reading(
-                        format!("{source} 0x{:02X}", s.address),
+                        location,
                         crate::regional::decimal(f64::from(s.celsius), 4),
                         "°C",
                     )
                     .into_any_element()
                 })
                 .collect::<Vec<_>>();
-            cards.push(self.card(
-                label("performance.memory.temperatures"),
-                None,
-                Some(label("performance.memory.addressHint")),
-                false,
-                self.reading_grid(cells, width),
-            ));
+            cards.push(
+                self.card(
+                    label("performance.memory.temperatures"),
+                    None,
+                    data.temperatures
+                        .iter()
+                        .all(|s| s.imc_location().is_none())
+                        .then(|| label("performance.memory.addressHint")),
+                    false,
+                    self.reading_grid(cells, width),
+                ),
+            );
         }
         // Said in place of "no timings": what is missing is support for them.
         let hint = self.support_hint(hardware_support::SupportScope::Memory, cx);
