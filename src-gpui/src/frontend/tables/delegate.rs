@@ -941,6 +941,39 @@ impl TableDelegate for NativeTable {
             .when_some(tint, |d, tint| d.bg(tint))
             .when(fresh, |d| d.bg(p.network.opacity(0.15)))
             .when_some(picked_fill, |d, fill| d.bg(fill))
+            .when(self.page == Page::Processes && selected, |d| {
+                let Some(owner) = self.owner.upgrade() else {
+                    return d;
+                };
+                let app = owner.read(cx);
+                let fade = &app.charts.pane_fade;
+                if !fade.entering(&app.charts.live_motions) {
+                    return d;
+                }
+                // Both row renderers set the selected fill on the row itself.
+                // Reveal it from the previous face, below the mark and cells,
+                // at the pane's pace. Keep the part leaving under the pane
+                // on the card colour so the tint never sweeps across it.
+                let card = p.chart_surface;
+                let hover = card.blend(*cx.theme().tokens.table_hover);
+                let previous = div()
+                    .absolute()
+                    .inset_0()
+                    .rounded(px(4.))
+                    .bg(card)
+                    .hover(move |s| s.bg(hover));
+                d.child(
+                    div()
+                        .absolute()
+                        .top_0()
+                        .bottom_0()
+                        .right_0()
+                        .w(px(app.details_display_width(window)))
+                        .rounded_r(px(4.))
+                        .bg(card),
+                )
+                .child(fade.draw_under(previous))
+            })
             .when(selected, |d| d.child(widgets::selection_mark(p.accent)))
             .when(last_pinned, |d| {
                 d.child(
