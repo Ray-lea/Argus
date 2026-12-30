@@ -14,6 +14,10 @@ pub(in crate::frontend) use exited::ExitedDetails;
 mod picked;
 mod sheet;
 
+fn disk_hint(reason: &str) -> String {
+    label(&format!("processes.diskUnavailable.{reason}"))
+}
+
 impl Desktop {
     /// Whether the process page shows its details pane now.
     pub(in crate::frontend) fn details_shown(&self) -> bool {
@@ -921,7 +925,7 @@ impl Desktop {
                 let value = match fact.look {
                     Look::Plain => fact.text.into_any_element(),
                     Look::Selectable(id) => selectable(id, fact.text),
-                    Look::Faint | Look::Checking => div()
+                    Look::Faint => div()
                         .text_color(p.faint)
                         .child(fact.text)
                         .into_any_element(),
@@ -1010,6 +1014,10 @@ impl Desktop {
 
     /// Why a process shows no disk reading, of `requests` or of bytes.
     pub(in crate::frontend) fn missing_disk_hint(&self, requests: bool) -> String {
+        disk_hint(self.missing_disk_reason(requests))
+    }
+
+    fn missing_disk_reason(&self, requests: bool) -> &'static str {
         use argus_service::ServiceState;
         let processes = self.snapshot.as_ref().map_or(&[][..], |s| &s.processes);
         let bytes = processes.iter().any(|p| {
@@ -1025,7 +1033,7 @@ impl Desktop {
                 .is_some_and(|e| e.disk_read_ops_total.is_some())
         });
         let info = &self.held.info;
-        let reason = match self.held.privilege.get() {
+        match self.held.privilege.get() {
             // A privileged service from before requests were reported.
             _ if requests && bytes && !ops_total => "requests",
             _ if bytes => "pending",
@@ -1046,15 +1054,14 @@ impl Desktop {
                     "service"
                 }
             }
-        };
-        label(&format!("processes.diskUnavailable.{reason}"))
+        }
     }
 
-    fn network_rate(&self, bytes_per_second: f64) -> String {
+    fn network_rate_formatter(&self) -> fn(f64) -> String {
         if self.prefs.get::<String>("netUnit", "bytes".into()) == "bits" {
-            bit_rate(bytes_per_second)
+            bit_rate
         } else {
-            byte_rate(bytes_per_second)
+            byte_rate
         }
     }
 

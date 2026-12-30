@@ -118,6 +118,7 @@ node scripts/build.mjs --probe
 | `inspect` | 发送检查，结果写入 `results.json` |
 | `expect` | 以点分路径核对 `inspect` 的结果 |
 | `expectNot` | 以点分路径给出 `inspect` 的结果不应等于的值 |
+| `expectContains` | 以点分路径列出一段文本中必须全部出现的非空字符串 |
 | `expectSame` | 以点分路径要求 `inspect` 的结果与之前某次检查的值相同 |
 | `capture` | 捕获窗口为 PNG |
 | `captureFlyout` | 捕获托盘的悬停卡片或快捷面板为 PNG |
@@ -133,6 +134,7 @@ node scripts/build.mjs --probe
 - `inspect`：`columns`、`menu`、`layout`、`charts` 或 `vitals`，配合 `label` 命名。`charts` 返回图表层中已布局的活动图表。
 - `expect`：如 `{ "state.focus.item.label": "CPU 时间" }`。
 - `expectNot`：如 `{ "state.scroll.y": 0 }`，只知道状态必须已经离开某个值时使用。
+- `expectContains`：如 `{ "lastCopy": ["CPU：23%", "报告.csv"] }`，当复制的文本还含有采样时间等不固定的内容时，逐项核对其中的读数和参数。
 - `expectSame`：如 `{ "state.visible.0.width": "folded-widths" }`，值为之前某次检查的 `label`。用于随机器而变、只需保持不变的值，例如随系统字体变化的列宽。
 - `captureFlyout`：捕获的是测试实例的可见工具窗口。
 - `captureWindow`：`{ "name", "class", "title"? }`，捕获指定窗口类、标题含 `title` 的可见窗口，标题与 `title` 完全相同的窗口优先。例如桌面监控（`Zed::Window`，标题为界面语言的“桌面监控”）、监控的编辑窗口（标题为“编辑桌面监控”）与替身任务栏（`ArgusTestTaskbar`）。

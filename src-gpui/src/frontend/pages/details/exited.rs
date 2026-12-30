@@ -5,10 +5,13 @@ pub(in crate::frontend) struct ExitedDetails {
     key: String,
     timestamp: i64,
     pub(super) exited_at_sequence: u64,
-    head: [String; 2],
-    sheet: sheet::Sheet,
-    extra: sheet::ExtraSections,
-    inaccessible: bool,
+    process: argus_core::ProcessRow,
+    info: Option<argus_core::details::ProcessDetails>,
+    sample: sheet::Sample,
+    hosted: Vec<String>,
+    disk_bytes: &'static str,
+    disk_requests: &'static str,
+    network_rate: fn(f64) -> String,
 }
 
 impl ExitedDetails {
@@ -19,14 +22,46 @@ impl ExitedDetails {
         )
     }
 
+    /// Format at display and copy time. All readings, including those
+    /// learned from the parent and services, belong to the old instance.
+    fn formatted(&self) -> ([String; 2], sheet::ExtraSections, sheet::Sheet) {
+        let picked = Picked::single(&self.process);
+        let (head, extra) = Desktop::details_labels(&self.process, &picked, self.hosted.clone());
+        let mut sheet = sheet::Formatter {
+            sample: &self.sample,
+            disk_hint: &|requests| {
+                disk_hint(if requests {
+                    self.disk_requests
+                } else {
+                    self.disk_bytes
+                })
+            },
+            network_rate: self.network_rate,
+        }
+        .sheet(&picked, self.info.as_ref(), None, || false);
+        sheet.freeze(&self.process);
+        (head, extra, sheet)
+    }
+
     pub(super) fn text(&self) -> String {
+        let ([title, subtitle], extra, sheet) = self.formatted();
         let head = [
-            self.head[0].clone(),
-            self.head[1].clone(),
+            title,
+            subtitle,
             label("details.exited.title"),
             self.sampled(),
         ];
-        self.sheet.clone().text(&head, self.extra.clone())
+        sheet.text(&head, extra)
+    }
+}
+
+impl<'a> Picked<'a> {
+    fn single(process: &'a argus_core::ProcessRow) -> Self {
+        Self {
+            process: Some(process),
+            members: vec![process],
+            group: false,
+        }
     }
 }
 
@@ -59,23 +94,22 @@ impl Desktop {
         }) else {
             return;
         };
-        let picked = Picked {
-            process: Some(process),
-            members: vec![process],
-            group: false,
-        };
-        let info = self.held.details.get(key);
-        let mut sheet = self.details_sheet(key, &picked, info);
-        sheet.freeze(process);
-        let (head, extra) = self.details_labels(process, &picked);
+        let picked = Picked::single(process);
+        let mut row = process.clone();
+        if row.signature.is_none() {
+            row.signature = self.held.signatures.get(key).cloned().map(Arc::new);
+        }
         self.process.exited_details = Some(Rc::new(ExitedDetails {
             key: key.to_owned(),
             timestamp: snapshot.timestamp,
             exited_at_sequence: self.sequence,
-            head,
-            sheet,
-            extra,
-            inaccessible: info.is_some_and(|info| !info.accessible),
+            process: row,
+            info: self.held.details.get(key).cloned(),
+            sample: self.sheet_sample(&picked),
+            hosted: self.hosted_labels(&picked),
+            disk_bytes: self.missing_disk_reason(false),
+            disk_requests: self.missing_disk_reason(true),
+            network_rate: self.network_rate_formatter(),
         }));
     }
 
@@ -158,24 +192,23 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let ([title, subtitle], extra, sheet) = last.formatted();
         let mut body = div().flex().flex_col().child(details_head_text(
-            selectable_ordered("details-title", &last.head[0], 1),
+            selectable_ordered("details-title", &title, 1),
             Some(details_process_subtitle(
-                last.head[1].clone(),
+                subtitle,
                 None,
                 self.nav.palette.muted,
             )),
         ));
-        for (name, items) in &last.extra {
-            body = body
-                .child(self.details_section_title(name.clone()))
-                .children(items.iter().cloned());
+        for (name, items) in extra {
+            body = body.child(self.details_section_title(name)).children(items);
         }
         self.details_sections(
             body,
-            last.sheet.clone(),
+            sheet,
             None,
-            last.inaccessible,
+            last.info.as_ref().is_some_and(|info| !info.accessible),
             window,
             cx,
         )

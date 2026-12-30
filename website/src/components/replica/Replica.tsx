@@ -748,6 +748,15 @@ export default function Replica({
   );
   const selectedRow = rows.find((r) => r.key === selected) ?? null;
   const detailsOpen = detailsMode === "open" || (detailsMode === "auto" && (selectedRow !== null || exited !== null));
+  // Hidden tabs stop building rows and readings. Keep the selected row and
+  // its matching sample together until the selection or pane is cleared.
+  const lastSelection = useRef<{ row: Row; context: SheetContext } | null>(null);
+  useIsoLayoutEffect(() => {
+    if (detailsMode === "closed" || !selected || lastSelection.current?.row.key !== selected) {
+      lastSelection.current = null;
+    }
+    if (selectedRow && detailsOpen) lastSelection.current = { row: selectedRow, context: sheetContext };
+  }, [selected, selectedRow, detailsMode, detailsOpen, sheetContext]);
   // A row asked for its details: a hidden pane opens and stays open.
   const revealDetails = () => setDetailsMode((mode) => (mode === "closed" ? "open" : mode));
   const chooseDetails = (mode: DetailsMode) => {
@@ -933,8 +942,10 @@ export default function Replica({
       return;
     }
     setEnded((e) => new Set([...e, ...pids]));
-    if (selectedRow?.pids.some((pid) => pids.includes(pid))) {
-      setSelected(detailsOpen && selectedRow.count === 1 ? exitedDetails(selectedRow, sheetContext) : null);
+    const last = lastSelection.current;
+    const affected = selectedRow ?? last?.row;
+    if (affected?.pids.some((pid) => pids.includes(pid))) {
+      setSelected(last && last.row.count === 1 ? exitedDetails(last.row, last.context) : null);
     }
     say(tree ? `已结束 ${pids.length} 个进程。` : pids.length > 1 ? `已结束 ${name} 的 ${pids.length} 个进程。` : `已结束 ${name}。`);
   };

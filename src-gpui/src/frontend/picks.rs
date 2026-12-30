@@ -242,10 +242,13 @@ impl Desktop {
             // The menu or the pane that offered this stays open while the
             // picks follow the list: a picked process that exits leaves one
             // row selected, whose details copy as Ctrl+Shift+C copies them,
-            // or none (`follow_picks`). As there, only a row the list shows
-            // counts: the selected row may have been folded into an app.
+            // or none (`follow_picks`). The last single selection can itself
+            // have exited. A live row folded into an app still doesn't count.
             self.process_focus()
-                .filter(|key| self.process.rows.iter().any(|row| row.key == *key))
+                .filter(|key| {
+                    self.exited_details(key).is_some()
+                        || self.process.rows.iter().any(|row| row.key == *key)
+                })
                 .and_then(|key| self.details_text(key))
                 .unwrap_or_default()
         } else {
