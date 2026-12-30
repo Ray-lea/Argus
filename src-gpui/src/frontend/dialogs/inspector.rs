@@ -115,6 +115,12 @@ impl Desktop {
                         .child(format!("{} · PID {}", modal.title, modal.args["pid"])),
                 ),
         );
+        let (table, visible) = self.inspection_table(kind, report.clone(), window, cx);
+        let copy_key = if report.as_ref().is_some_and(|r| visible < r.entries.len()) {
+            "details.inspector.copyAllHandles"
+        } else {
+            "common.edit.copy"
+        };
         // Actions belong beside the view switch, as on Argus's page bars.
         let toolbar = div()
             .flex()
@@ -129,10 +135,10 @@ impl Desktop {
                     .gap(px(6.))
                     .child(
                         self.tool_face("inspector-copy", "", Some("CopyIcon"), false)
-                            .accessibility_label(label("common.edit.copy"))
+                            .accessibility_label(label(copy_key))
                             .inert_dimmed(report.is_none())
-                            .tooltip(|window, cx| {
-                                widgets::tooltip(label("common.edit.copy"), window, cx)
+                            .tooltip(move |window, cx| {
+                                widgets::tooltip(label(copy_key), window, cx)
                             })
                             .child(layout::anchor_probe(
                                 "inspector-copy",
@@ -171,11 +177,13 @@ impl Desktop {
         let status = report
             .as_ref()
             .map(|r| {
-                format!(
-                    "{}  {}",
-                    theme::count(r.entries.len() as f64),
-                    label("details.inspector.entries")
-                )
+                let total = theme::count(r.entries.len() as f64);
+                let count = if kind == Kind::Handles {
+                    format!("{} / {total}", theme::count(visible as f64))
+                } else {
+                    total
+                };
+                format!("{count}  {}", label("details.inspector.entries"))
             })
             .unwrap_or_else(|| label("details.inspector.loading"));
         let mut content = div()
@@ -204,7 +212,7 @@ impl Desktop {
                     .child(label("details.inspector.incomplete")),
             );
         }
-        content = content.child(self.inspection_table(kind, report, window, cx));
+        content = content.child(table);
         dialog
             .child(self.dialog_body(modal.id).child(content))
             .footer(

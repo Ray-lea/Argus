@@ -2,15 +2,19 @@
 //! virtual rows, headers, column resizing, keyboard selection and accessibility.
 use super::*;
 use argus_core::inspector::{Entry, Report};
-use argus_view_logic::inspector::cells;
+use argus_view_logic::inspector::{HandleFilter, cells};
 use gpui_kit::component::{
     Sizable,
     table::{Column, DataTable, TableDelegate, TableState},
 };
+mod filters;
 
 pub(in crate::frontend) struct InspectionTable {
     kind: Kind,
     report: Option<Arc<Report>>,
+    filter: HandleFilter,
+    types: Vec<String>,
+    visible: Option<Vec<usize>>,
     columns: Vec<Column>,
     width: f32,
     font: Pixels,
@@ -19,8 +23,27 @@ pub(in crate::frontend) struct InspectionTable {
 }
 
 impl InspectionTable {
+    fn filter_rows(&mut self) {
+        let entries = self.report.as_ref().map_or(&[][..], |r| &r.entries[..]);
+        if self.kind == Kind::Handles {
+            self.types = self.filter.types(entries);
+            self.visible = self.filter.indices(entries);
+        } else {
+            self.types.clear();
+            self.visible = None;
+        }
+    }
+
+    fn entry(&self, row: usize) -> Option<&Entry> {
+        let row = match &self.visible {
+            Some(indices) => *indices.get(row)?,
+            None => row,
+        };
+        self.report.as_ref()?.entries.get(row)
+    }
+
     fn value(&self, row: usize, col: usize) -> String {
-        let Some(entry) = self.report.as_ref().and_then(|r| r.entries.get(row)) else {
+        let Some(entry) = self.entry(row) else {
             return String::new();
         };
         let raw = cells(entry).get(col).cloned().unwrap_or_default();
@@ -89,7 +112,10 @@ impl TableDelegate for InspectionTable {
         self.columns.len()
     }
     fn rows_count(&self, _: &App) -> usize {
-        self.report.as_ref().map_or(0, |r| r.entries.len())
+        self.visible.as_ref().map_or_else(
+            || self.report.as_ref().map_or(0, |r| r.entries.len()),
+            Vec::len,
+        )
     }
     fn column(&self, col: usize, _: &App) -> Column {
         self.columns[col].clone()
@@ -150,6 +176,10 @@ impl TableDelegate for InspectionTable {
             .text_color(Palette::current(cx).muted)
             .child(label(if self.report.is_none() {
                 "details.inspector.loading"
+            } else if self.visible.is_some()
+                && self.report.as_ref().is_some_and(|r| !r.entries.is_empty())
+            {
+                "details.inspector.noMatches"
             } else {
                 "common.none"
             }))
@@ -179,7 +209,12 @@ impl Desktop {
             .map(|table| table.read(cx));
         json!({
             "opening": modal.id,
-            "rows": self.held.inspector.as_ref().filter(|report| report.request.kind == kind).map(|report| report.entries.len()),
+            "rows": self.held.inspector.as_ref().filter(|report| report.request.kind == kind).map(|report| {
+                // A covered dialog may not have rendered the new report yet.
+                table.as_ref().map(|t| t.delegate())
+                    .filter(|d| d.report.as_ref().is_some_and(|r| Arc::ptr_eq(r, report)))
+                    .map_or(report.entries.len(), |d| d.rows_count(cx))
+            }),
             "selectedRow": table.as_ref().and_then(|table| table.selected_row()),
             "columnWidths": table.as_ref().map(|table| (0..headings(kind).len()).filter_map(|col| table.col_width(col).map(f32::from)).collect::<Vec<_>>()),
         })
@@ -191,7 +226,7 @@ impl Desktop {
         report: Option<Arc<Report>>,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> AnyElement {
+    ) -> (AnyElement, usize) {
         let p = self.nav.palette;
         // Match the modal's width and account for body padding and table rails.
         let width = (f32::from(window.bounds().size.width) - 80.).clamp(240., 916.);
@@ -206,6 +241,9 @@ impl Desktop {
                         InspectionTable {
                             kind,
                             report: None,
+                            filter: HandleFilter::default(),
+                            types: Vec::new(),
+                            visible: None,
                             columns: Vec::new(),
                             width: 0.,
                             font: px(0.),
@@ -232,12 +270,17 @@ impl Desktop {
                 _ => false,
             };
             let reset_selection = data.kind != kind || !same_report;
-            if data.kind != kind
+            let rebuild_columns = data.kind != kind
                 || data.width != width
                 || data.font != font
                 || data.language != language
-                || data.columns.is_empty()
-            {
+                || data.columns.is_empty();
+            if reset_selection {
+                data.kind = kind;
+                data.report = report;
+                data.filter_rows();
+            }
+            if rebuild_columns {
                 let scale = f32::from(font) / 13.;
                 let widths: &[f32] = match kind {
                     Kind::Handles => &[84., 150., 0., 112.],
@@ -263,8 +306,6 @@ impl Desktop {
                             .resizable(true)
                     })
                     .collect();
-                data.kind = kind;
-                data.report = report;
                 data.width = width;
                 data.font = font;
                 data.language = language;
@@ -272,7 +313,6 @@ impl Desktop {
             } else if !same_report {
                 // DataTable keeps dragged widths in its column groups. A row
                 // refresh only changes data; refreshing columns resets them.
-                state.delegate_mut().report = report;
                 cx.notify();
             }
             if reset_selection {
@@ -283,7 +323,14 @@ impl Desktop {
         let vertical = state.vertical_scroll_handle.0.borrow().base_handle.clone();
         let horizontal = state.horizontal_scroll_handle.as_ref().clone();
         let id = table.entity_id();
-        div()
+        let count = state.delegate().rows_count(cx);
+        let controls = (kind == Kind::Handles).then(|| {
+            (
+                state.delegate().filter.clone(),
+                state.delegate().types.clone(),
+            )
+        });
+        let grid = div()
             .relative()
             .w_full()
             .h(px(330.) + theme::text_growth(13., 1.4) * 10.)
@@ -308,6 +355,18 @@ impl Desktop {
                     .horizontal()
                     .view(id),
             )
-            .into_any_element()
+            .into_any_element();
+        let element = if let Some((filter, types)) = controls {
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(12.))
+                .child(self.inspector_filters(filter, types, cx))
+                .child(grid)
+                .into_any_element()
+        } else {
+            grid
+        };
+        (element, count)
     }
 }
