@@ -42,7 +42,7 @@ static STATE: Mutex<State> = Mutex::new(State {
     problem: None,
     marker: None,
 });
-static STORE: OnceLock<Option<PluginStore>> = OnceLock::new();
+static STORE: OnceLock<PluginStore> = OnceLock::new();
 
 fn state() -> MutexGuard<'static, State> {
     STATE.lock().unwrap_or_else(|broken| broken.into_inner())
@@ -50,7 +50,7 @@ fn state() -> MutexGuard<'static, State> {
 
 /// Where plugins are kept; none before `begin`.
 pub(crate) fn store() -> Option<PluginStore> {
-    STORE.get().cloned().flatten()
+    STORE.get().cloned()
 }
 
 /// The plugin whose texts show.
@@ -71,7 +71,7 @@ pub(crate) struct Loading {
 
 /// Begins reading the plugin the settings name.
 pub(crate) fn begin(local_data: &Path, id: Option<&str>) -> Option<Loading> {
-    let store = STORE.get_or_init(|| PluginStore::new(local_data)).clone()?;
+    let store = STORE.get_or_init(|| PluginStore::new(local_data)).clone();
     let id = id?.to_owned();
     match mark(local_data) {
         Ok(marker) => state().marker = marker,

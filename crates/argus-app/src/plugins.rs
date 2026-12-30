@@ -215,23 +215,23 @@ impl Installed {
 /// Where plugins are kept.
 #[derive(Debug, Clone)]
 pub struct PluginStore {
-    /// The user's local data folder.
+    /// Argus's local data folder.
     base: PathBuf,
-    /// Argus's folder in it.
-    own: String,
 }
 
 impl PluginStore {
     /// For Argus's local data folder.
-    pub fn new(local_data: &Path) -> Option<Self> {
-        Some(Self {
-            base: local_data.parent()?.to_owned(),
-            own: local_data.file_name()?.to_str()?.to_owned(),
-        })
+    pub fn new(local_data: &Path) -> Self {
+        Self {
+            base: local_data.to_owned(),
+        }
     }
 
     fn folder(&self, create: bool) -> io::Result<Option<Folder>> {
-        Folder::open(&self.base, &[&self.own, "plugins", "language"], create)
+        if create {
+            std::fs::create_dir_all(&self.base)?;
+        }
+        Folder::open(&self.base, &["plugins", "language"], create)
     }
 
     /// The plugins kept, by name, those that cannot be used last. A file

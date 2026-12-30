@@ -1,11 +1,12 @@
-//! The folder plugins are kept in, below the user's own data folder.
+//! The folder plugins are kept in, below Argus's own data folder.
 //!
 //! Argus may run as administrator while anything the user runs can change
-//! that folder. So nothing in it is ever found by a path resolved again:
+//! that folder. The data folder may itself be a link, as the rest of Argus
+//! accepts, but nothing in it is ever found by a path resolved again:
 //! each folder is opened in the one before it, a link (a junction, a
 //! symbolic link) is refused where it stands, and files are listed, opened,
 //! written and deleted in the folder held open, by names of Argus's making.
-//! What a link points at is never listed, read, written or deleted.
+//! What a link in it points at is never listed, read, written or deleted.
 //!
 //! `argus_service`'s `cleanup::Directory` works the same way for folders to
 //! be emptied and is kept to deletion; this one is for reading and writing
@@ -146,10 +147,10 @@ mod imp {
     }
 
     impl Folder {
-        /// `base` followed by the folders `below`. `base` itself, the
-        /// system's folder for the user's data, is opened as Windows leads
-        /// to it: moving that folder to another drive leaves a link. None
-        /// where a folder is missing, unless they are to be made.
+        /// `base` followed by the folders `below`. `base` itself, Argus's
+        /// local data folder, is opened as Windows leads to it: moving that
+        /// folder to another drive leaves a link. None where a folder is
+        /// missing, unless they are to be made.
         pub(crate) fn open(base: &Path, below: &[&str], create: bool) -> io::Result<Option<Self>> {
             let missing = |error: &io::Error| !create && error.kind() == io::ErrorKind::NotFound;
             let opened = std::fs::OpenOptions::new()
@@ -445,7 +446,7 @@ pub(super) fn read_chosen(path: &Path, limit: u64) -> io::Result<Vec<u8>> {
 }
 
 #[cfg(all(test, windows))]
-mod tests {
+pub(super) mod tests {
     use super::{Folder, is_link_error};
     use std::fs;
     use std::os::windows::fs::OpenOptionsExt;
@@ -477,7 +478,7 @@ mod tests {
     }
 
     /// Makes `link` a junction to `target`, which takes no privilege.
-    fn junction(link: &Path, target: &Path) {
+    pub(crate) fn junction(link: &Path, target: &Path) {
         let made = std::process::Command::new("cmd")
             .args(["/d", "/c", "mklink", "/J"])
             .arg(link)
