@@ -123,12 +123,15 @@ impl Desktop {
     }
 
     /// Whether `gauge` says why the kernel sensors give it no value while
-    /// they are off or fail (`Part::quiet`): what turning them on, or
+    /// they are off or fail (`Part::kernel_sensor_gap`): what turning them on, or
     /// mending them, would show. Not for a value a processor does not give.
     pub(super) fn needs_sensors(&self, gauge: &Gauge) -> bool {
         self.sensor_gap()
             .is_some_and(|gap| gap != SensorGap::Unsupported)
-            && gauge.parts.first().is_some_and(|part| part.quiet)
+            && gauge
+                .parts
+                .first()
+                .is_some_and(|part| part.kernel_sensor_gap)
     }
 
     /// A monitor's readings card's bar over its options while some chosen

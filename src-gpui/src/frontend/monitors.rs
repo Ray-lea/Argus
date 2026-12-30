@@ -1976,6 +1976,7 @@ mod tests {
                 value: None,
                 unit: None,
                 quiet: false,
+                kernel_sensor_gap: false,
             }],
             fraction,
             bar: fraction.is_some(),

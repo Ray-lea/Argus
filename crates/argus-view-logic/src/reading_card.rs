@@ -588,7 +588,12 @@ pub fn summary(
         quiet: quiet(gauge),
     };
     let sensors = match device {
-        Device::Cpu => gap.filter(|_| quiet(&gauges[1])),
+        Device::Cpu => gap.filter(|_| {
+            gauges[1]
+                .parts
+                .first()
+                .is_some_and(|part| part.kernel_sensor_gap)
+        }),
         _ => None,
     };
     let hardware = &snapshot.hardware;

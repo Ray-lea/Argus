@@ -719,9 +719,11 @@ pub struct Part {
     /// The unit the taskbar can format. Retain it across missing samples
     /// so that a dash reserves the same space as the next figure.
     pub unit: Option<Unit>,
-    /// `text` says why there is no value ("未开启") rather than writing
-    /// one: shown quieter, as a unit (`mark_sensor_gaps`).
+    /// `text` says why there is no value rather than writing one: shown
+    /// quieter, as a unit.
     pub quiet: bool,
+    /// The missing reading is a kernel sensor gap, not a sleeping GPU.
+    pub kernel_sensor_gap: bool,
 }
 
 /// A reading as the monitors show it.
@@ -844,6 +846,7 @@ pub fn gauges(
                 value: None,
                 unit: None,
                 quiet: false,
+                kernel_sensor_gap: false,
             }],
             fraction: fraction.map(|fraction| fraction.clamp(0., 1.)),
             bar,
@@ -946,6 +949,7 @@ pub fn gauges(
                     value,
                     unit: Some(rate(network)),
                     quiet: false,
+                    kernel_sensor_gap: false,
                 }
             })
             .collect(),
@@ -1764,6 +1768,7 @@ pub fn mark_sensor_gaps(
         {
             part.text.clone_from(word);
             part.quiet = true;
+            part.kernel_sensor_gap = true;
         }
     }
 }
@@ -2210,6 +2215,7 @@ mod tests {
         mark_sensor_gaps(&mut shown, Some(&sample), Some(SensorGap::Off));
         for gauge in &shown[..2] {
             assert!(gauge.parts[0].quiet);
+            assert!(gauge.parts[0].kernel_sensor_gap);
         }
         assert_ne!(texts(&shown[0]), texts(&dashes[0]));
         assert_eq!(shown[2..], dashes[2..]);
@@ -3514,19 +3520,29 @@ mod tests {
     #[test]
     fn sleeping_gpu_sensors_are_distinct_from_unavailable_readings() {
         let mut sample = snapshot();
-        let readings = plain(&[Metric::GpuPower, Metric::GpuTemperature, Metric::Gpu]);
+        let readings = plain(&[
+            Metric::GpuPower,
+            Metric::GpuTemperature,
+            Metric::Gpu,
+            Metric::CpuTemperature,
+        ]);
+        sample.hardware.cpu_sensors = None;
         sample.hardware.gpus[1].board_power = None;
         sample.hardware.gpus[1].temperature = None;
         let awake = gauges(Some(&sample), &readings, false);
         sample.hardware.gpus[1].low_power = true;
-        let asleep = gauges(Some(&sample), &readings, false);
+        let mut asleep = gauges(Some(&sample), &readings, false);
+        mark_sensor_gaps(&mut asleep, Some(&sample), Some(SensorGap::Off));
         for i in 0..2 {
             assert_ne!(texts(&asleep[i]), texts(&awake[i]));
             assert!(asleep[i].parts[0].quiet);
+            assert!(!asleep[i].parts[0].kernel_sensor_gap);
             assert!(asleep[i].value.is_none());
             assert!(asleep[i].fraction.is_none());
         }
         assert_eq!(texts(&asleep[2]), texts(&awake[2]));
+        assert!(asleep[3].parts[0].quiet);
+        assert!(asleep[3].parts[0].kernel_sensor_gap);
         sample.hardware.gpus[1].low_power = false;
         sample.hardware.gpus[1].board_power = Some(18.);
         let resumed = gauges(Some(&sample), &readings, false);
