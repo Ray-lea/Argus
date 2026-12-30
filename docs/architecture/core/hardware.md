@@ -96,7 +96,13 @@ CPU 基准速度经 `NtPowerInformation` 读取各活跃处理器组的 `MaxMhz`
 
 ## 内存控制器
 
+`memory.rs` 按 [SMBIOS 3.9 的类型 17 定义](https://www.dmtf.org/sites/default/files/standards/documents/DSP0134_3.9.0.pdf#page=104)分别解析外形规格和内存类型。SMBIOS 2.1 的记录长 21 字节，从速率起的字段按实际长度读取。空插槽只参与插槽总数统计。HBM 与其他内存并存时，概览优先取其他内存的类型与外形，测温沿用这一组合。
+
 内核传感器开启后，采样器通过 [MemorySnapshot](../privileged-service/sensors.md#内存传感器) 定期获取当前时序与温度，内存详情直接显示最近的有效快照。控制器的硬件编号、温度传感器的总线地址和 SMBIOS 插槽名称分别保留。单插槽 x64 平台按处理器家族、型号和固件报告的内存代际选择布局。具体组合见 [Intel 适配表](../../../crates/argus-service/src/sensors/cpu/memory/intel.rs)和 [AMD 适配表](../../../crates/argus-service/src/sensors/cpu/memory/amd.rs)。
+
+### 实时时序
+
+各代控制器的读取位置和字段如下。
 
 | 控制器 | 读取方式与字段 |
 | --- | --- |
@@ -107,17 +113,37 @@ CPU 基准速度经 `NtPowerInformation` 读取各活跃处理器组的 `MaxMhz`
 
 Intel 在读数前后核对通道容量与预充电寄存器。AMD 按内存性能状态选择时序组，读后复核状态及主要时序。刷新参数按已启用的片选读取，多个值不一致时省略 tRFC。字段越界或读取中发生切换时舍弃对应读数。未知布局保留缺测。读取与时间开销控制见[内存传感器](../privileged-service/sensors.md#内存传感器)。
 
+Family 6 的 Kaby Lake-U（8Eh，含 i7-8550U）和 Comet Lake-U（A6h）支持 LPDDR3。按 [Linux 的内存类型定义](https://github.com/torvalds/linux/blob/ec4bfec84a86f7dc056c3d44d7bf27e394e2c2d7/include/drm/intel/mchbar_regs.h#L135-L140)核对 `0x5000` 的低 2 位为 2。按 Intel [第 8 代](https://cdrdv2-public.intel.com/337345/8th-gen-core-family-datasheet-vol-2.pdf#page=163)和[第 10 代](https://cdrdv2-public.intel.com/615212/615212-003.pdf#page=148)数据手册卷二，tRCD 和 tRPpb 共用低 6 位，第 6、7 位是全存储体预充电的额外延迟。界面将同组激活间隔显示为 tRRD。
+
+AMD 的 LPDDR5 时序限定在 Family 19h Model 44h、74h、75h 与 Family 1Ah Model 24h、70h。按 [ZenStates-Core 的通道枚举](https://github.com/irusanov/ZenStates-Core/blob/66af5ae4871a478e492cef1f65db83c0ce2c41f6/Hardware/DRAM/MemoryConfig.cs#L946)在节点 0 检查最多 4 个 UMC。固件类型为 LPDDR5 时，另按 [zensmu 的类型识别](https://github.com/brauliobo/zensmu/blob/fcd3de4d42fdd683957270088903a93608862113/crates/zensmu-core/src/ops/memory/umc.rs#L237)核对 `0x50100` 的低 3 位，并确认当前时序组的 WCK 与 CK 之比为 2∶1 或 4∶1。
+
+[Ryzen 7 H 260](https://github.com/Ray-lea/Argus/issues/1193) 的 75h 与 74h 使用同一套通道检查。[Ryzen AI Max+ 395](https://github.com/Ray-lea/Argus/issues/1185) 对应的 [Strix Halo 四通道样本](https://github.com/brauliobo/zensmu/issues/48)中，类型码为 6，时钟为 1,000 MHz，tREFI 和 tRFC 分别为 3,906 和 280 个周期。
+
+[报告 1127](https://github.com/Ray-lea/Argus/issues/1127) 的 Ryzen 7 7840HS 搭配 LPDDR5-6400。[同型号的 UMC 数据](https://github.com/irusanov/ZenTimings/issues/43#issuecomment-1871368776)中，通道 0 与 2 的时钟均为 800 MHz，WCK 与 CK 之比为 4∶1。两个通道的 tCL、tRCDRD、tRCDWR、tRPpb 和 tRAS 分别为 17、15、7、15 和 34 个周期。
+
+内存性能状态取自 [DebugMisc 的低 3 位](https://github.com/irusanov/ZenStates-Core/blob/66af5ae4871a478e492cef1f65db83c0ce2c41f6/Hardware/DRAM/Ddr5Timings.cs#L253)。时序组间隔为 `0x100`，按 [DDR5 时序位段](https://github.com/irusanov/ZenStates-Core/blob/66af5ae4871a478e492cef1f65db83c0ce2c41f6/Dictionaries/DDR5Dictionary.cs#L48)解析。LPDDR5 的 tRPpb 使用 `0x50208` 的第 24–29 位。读完复核性能状态、时钟配置及两组主时序寄存器。
+
+### 内存条温度
+
 DDR4 的 TSE2004 类器件按大端温度字和 1/16 °C 步长解码。DDR5 SPD5118 按 MR49、MR50 和 1/4 °C 步长解码。设备类型、能力和工作状态检查参照 [STTS2004 手册](https://www.st.com/resource/en/datasheet/stts2004.pdf)及 Linux 的 [JC42](https://github.com/torvalds/linux/blob/master/drivers/hwmon/jc42.c) 和 [SPD5118](https://github.com/torvalds/linux/blob/master/drivers/hwmon/spd5118.c) 驱动。
+
+DDR5 CUDIMM、CSODIMM 和 CAMM 沿用 DIMM 与 SODIMM 的 SPD5118 探测，模组类型见[澜起科技 M88SPD5118 说明](https://www.montage-tech.com/sites/default/files/2025-02/M88SPD5118_Flyer_Ch.pdf)。设备 ID、厂商、测温能力与修订号均须通过校验。LPDDR 和板载内存跳过探测。
 
 ## 磁盘的计数与温度
 
 `disk.rs` 与 `disk/worker.rs` 以 `FILE_ANY_ACCESS` 的存储 IOCTL 查询型号、容量、介质、卷及温度。活动时间、传输速率和响应时间通过 `IOCTL_DISK_PERFORMANCE` 计算。温度只向由 `stornvme`、`storahci`、`atapi` 管理的 NVMe、SATA 与 ATA 磁盘查询，原因见[存储驱动的限定](#存储驱动的限定)。
 
+### 磁盘发现与型号补全
+
 每块物理磁盘在独立后台工作线程（`disk/worker.rs`）中完成打开句柄、几何查询与周期采样，避免单块异常或无响应的磁盘阻塞采样线程、延迟首帧或连累其余健康磁盘。拓扑变化由 `disk/discovery.rs` 的零 I/O SetupDi 枚举、`QueryDosDeviceW` 与 `GUID_DEVINTERFACE_DISK` PnP 接口通知驱动。已存活且信息完整的磁盘不再周期重开句柄或重复发送 `IOCTL_DISK_GET_DRIVE_GEOMETRY_EX`。
+
+部分 NVMe 驱动按 [SCSI 的 16 字节产品字段](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/scsi/ns-scsi-_inquirydata)截短型号，见[报告 1061](https://github.com/Ray-lea/Argus/issues/1061)。`disk/model.rs` 在读取描述符时检查去掉总线前缀后长 15 或 16 字节的产品名，按磁盘接口定位当前设备实例，依次核对[总线报告的描述](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/devpkey-device-busreporteddevicedesc)和[设备名称](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/devpkey-device-friendlyname)。候选名称须延续原前缀，长度在 [NVMe 型号字段](https://learn.microsoft.com/en-us/windows/win32/api/nvme/ns-nvme-nvme_identify_controller_data)的 40 字节以内，且末尾标有 GB 或 TB 容量。已知容量时，容许与标称容量相差 2%。监控项和历史记录的设备键仍用原描述符或原设备路径。
 
 启动初始化与首轮预热共享 400 ms 有界预算（与显卡和电池初始化重叠），稳态每拍至多等待 50 ms。超时未返回的磁盘进入延迟状态：10 秒内沿用上次读数，超过 10 秒清空实时速率与温度但保留磁盘条目，并在延迟调用最终返回时重置计数基线。发生 `ERROR_SEM_TIMEOUT`、2 秒以上的慢失败或 10 秒以上的严重阻塞时，该磁盘进入 30 s、60 s、120 s 指数退避；PnP 到达事件或未超时的成功读取会重置冷却。
 
 初次识别和重新枚举时，几何查询先检查设备电源状态。低功耗设备保留型号和性能计数，容量暂时未知。仅有待补容量的磁盘每隔至少 5 秒检查一次电源状态，确认唤醒后才补查容量。首次查询电源状态失败时沿用原有的容量读取方式。
+
+### 温度查询与重试
 
 温度查询发送前按磁盘的状态判断：
 
@@ -227,6 +253,8 @@ ADL 按 `ADL2_Adapter_ASICFamilyType_Get` 区分独显与核显，只有确认�
 
 IGCL 的温度、频率、电压及芯片能量不依赖电源域枚举。各项逐一校验支持标记、单位、类型与范围，保留有效零值，失败后间隔 5 秒重试。
 
+[Intel 显卡风扇](https://github.com/Ray-lea/Argus/issues/1180)沿用同一份 [IGCL 遥测](https://github.com/intel/drivers.gpu.control-library/blob/master/include/igcl_api.h#L6785)。当 D3DKMT 转速缺失或为零时，在最多 5 路 `fanSpeed` 中取最高有效值。每路须标为支持、单位为 RPM 且在 0–20,000 范围内。首次检测到转动后才显示零转速。
+
 ### NVIDIA 与按需采集
 
 `nvml.rs` 读取 NVIDIA 板卡功耗、功耗上限及可选的 GPU 核心利用率。它只从 System32 加载驱动附带的 `nvml.dll`，按 PCI 位置匹配，不支持或无效的读数不参与补充。
@@ -238,6 +266,8 @@ GPU 详情直接使用常规采样结果，切换页面时继续更新。AMD 与
 PCIe 收发查询会等待驱动的观测窗口。每块显卡按需建立独立线程，最多同时处理一个请求，发起间隔至少 2 秒，读取前复核设备仍处于 D0。采样线程只取已经到达的结果，超过 6 秒的读数失效，断电或重新枚举时丢弃旧请求和缓存。
 
 NVML 的初始化会唤醒全部 NVIDIA 适配器，因此推迟到首个 NVIDIA 适配器允许查询时加载。核心利用率用于覆盖部分驱动原生节点计时遗漏的 CUDA 等负载，不替代单独的 Windows 引擎曲线。
+
+为避开唤醒时的访问冲突，枚举和重新枚举适配器时检查 NVIDIA 驱动版本 32.0.15.6624，首次加载前另查 System32 中 NVML 的文件版本 8.17.15.6624。任一命中时保留 Windows 原生读数，跳过 NVML 初始化和后续查询。驱动版本检查也包括缺少 PCI 地址的适配器。采集器一旦识别到该驱动，就保持停用 NVML，以免设备暂时消失时重新初始化。
 
 驱动存储中的 `nvml.dll` 有一个 20 MiB 的数据节，初始化时被整体写入，其中只有约 0.3 MiB 不是零；此后的功耗与利用率查询只用到其中几十 KiB。初始化完成后，`nvml.rs` 把 NVML 映像的可写页移出工作集，进程的私有工作集因此少约 20 MiB。再次访问的页由 Windows 换回。
 

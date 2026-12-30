@@ -25,7 +25,7 @@ export const languageOfPath = (path: string): Language => {
 export const notesLanguage = (lang: Language): SourceLanguage => lang === "zh" || lang === "zh-TW" ? "zh" : "en";
 export const dateLocale = (lang: Language) => languageInfo(lang).tag;
 
-// The browser provides the display-language preference for the web demo.
+// The site and the demo use the same browser language order.
 export function preferredLanguage(tags: readonly string[]): Language {
   for (const tag of tags) {
     const [primary, ...subtags] = tag.trim().toLowerCase().split(/[-_]/);
@@ -60,11 +60,14 @@ export const offers: Record<Language, { text: string; action: string; close: str
 
 /*
  * A visitor's language is the one they picked last: in the header's menu,
- * from an offer or in the demo's settings. The home page's address opens it
- * (layout.tsx), and the other pages offer it. Until then the browser's
- * languages suggest one; an offer closed is not made again.
+ * from an offer or in the demo's settings. Keep the one-time browser match
+ * separate so it can never overwrite a deliberate choice.
  */
-export const choiceKeys = { chosen: "argus-language", dismissed: "argus-language-dismissed" } as const;
+export const choiceKeys = {
+  chosen: "argus-language",
+  dismissed: "argus-language-dismissed",
+  detected: "argus-language-detected",
+} as const;
 export function offeredLanguage(page: Language, chosen: string | null, dismissed: string | null, browser: readonly string[]): Language | null {
   if (!(chosen && isLanguage(chosen)) && !browser.length) return null;
   const wanted = chosen && isLanguage(chosen) ? chosen : preferredLanguage(browser);
@@ -79,6 +82,36 @@ export function offeredLanguage(page: Language, chosen: string | null, dismissed
 export const offerMarkKey = "languageOffer";
 export const offerMark = (page: Language) =>
   `(()=>{try{const ids=${JSON.stringify(languages.map((item) => item.id))},c=localStorage.getItem(${JSON.stringify(choiceKeys.chosen)}),d=localStorage.getItem(${JSON.stringify(choiceKeys.dismissed)}),tags=navigator.languages||[],chosen=ids.includes(c);if(!chosen&&!tags.length)return;let w=chosen?c:"en";if(!chosen)for(const tag of tags){const[p,...s]=tag.trim().toLowerCase().split(/[-_]/),x=s.findIndex(v=>v.length===1),q=x<0?s:s.slice(0,x);if(p==="zh"){w=q.includes("hant")||q.includes("cht")?"zh-TW":q.includes("hans")||q.includes("chs")?"zh":q.some(v=>["tw","hk","mo"].includes(v))?"zh-TW":"zh";break}if(ids.includes(p)){w=p;break}}if(w!==${JSON.stringify(page)}&&w!==d)document.documentElement.dataset.${offerMarkKey}=w}catch{}})()`;
+// Only these unprefixed routes have a counterpart in every site language.
+// Run after offerMark("zh") so the destination respects the browser's
+// language order and dismissed suggestions, without another language parser.
+const entryPaths = ["/", "/download/", "/changelog/", "/privacy/", "/security/"];
+export const languageEntry = `(()=>{
+  try {
+    const path=location.pathname;
+    if(!${JSON.stringify(entryPaths)}.includes(path)||document.prerendering||window.top!==window)return;
+    const nav=performance.getEntriesByType("navigation")[0];
+    if(nav&&nav.type!=="navigate")return;
+    if(document.referrer&&new URL(document.referrer).origin===location.origin)return;
+    const ids=${JSON.stringify(languages.map(item => item.id))};
+    const chosen=localStorage.getItem(${JSON.stringify(choiceKeys.chosen)});
+    const root=document.documentElement;
+    let target=chosen;
+    if(ids.includes(chosen)){
+      if(path!=="/")return;
+    }else{
+      const key=${JSON.stringify(choiceKeys.detected)};
+      if(localStorage.getItem(key)||!navigator.languages?.length)return;
+      localStorage.setItem(key,"1");
+      if(localStorage.getItem(key)!=="1")return;
+      target=root.dataset.${offerMarkKey};
+    }
+    if(!ids.includes(target)||target==="zh")return;
+    location.replace("/"+target+path+location.search+location.hash);
+    root.hidden=true;
+  }catch{}
+})()`.replace(/\n\s*/g, "");
+
 export function rememberLanguage(lang: Language) {
   try {
     localStorage.setItem(choiceKeys.chosen, lang);

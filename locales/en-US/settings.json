@@ -68,7 +68,7 @@
     },
     "trayPage": {
       "title": "Reopen from tray",
-      "desc": "Applies when reopening through the tray or a shortcut.",
+      "desc": "Applies when the tray icon, taskbar monitor or keyboard shortcut reopens a hidden window. Restoring a minimized window keeps the current page.",
       "current": "Keep current page",
       "default": "Open default page"
     },
@@ -919,7 +919,24 @@
     "clear": "Clear samples",
     "kept": "Raw samples in this report: {groups}. Frames per sample: {frames}.",
     "retryFailed": "Sampling failed. The report still includes the previous raw data.",
-    "recopy": "The report changed. Review it and copy it again."
+    "recopy": "The report changed. Review it and copy it again.",
+    "feedback": "Report incorrect readings",
+    "metric": "Reading",
+    "life": "Remaining life",
+    "notProvided": "Not provided by device",
+    "primary": "Primary issue",
+    "copyOpen": "Copy and open form",
+    "paste": "Review the report below and paste it into “Hardware support report” on GitHub. Crop screenshots to the readings and hide serial numbers.",
+    "diskCompare": "Compare remaining life and total reads and writes at the same time. Include units.",
+    "ec": "An embedded controller manages the fans. Include the computer model, manufacturer’s tool and fan speeds in the form.",
+    "x99": "The current module cannot access X99 timing registers. Sampling again adds no data.",
+    "firmwareMismatch": "This fan controller firmware is not supported yet.",
+    "noInputs": "No enabled fan inputs detected.",
+    "readFailed": "Read failed. Try again later.",
+    "sizeUnknown": "Table size unknown. Submit the report without the raw table. No need to sample again.",
+    "quality": "Samples {groups} · frames {frames} · usable for power comparison {usable}",
+    "pasteReading": "Paste the report into “Incorrect value” on GitHub and add a reference value and diagnostic logs. Crop screenshots to the readings and hide serial numbers.",
+    "busBusy": "The hardware bus is busy. Pause other monitoring tools, wait 10 seconds and sample again."
   },
   "plugins": {
     "title": "Language plugins",

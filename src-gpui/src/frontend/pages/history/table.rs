@@ -460,6 +460,23 @@ struct PreparedTable {
     rows: Vec<PreparedRow>,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum NetworkNotice {
+    Install,
+    Quota,
+    Unavailable,
+}
+
+fn network_notice(missing: bool, privileged: bool, quota: bool) -> Option<NetworkNotice> {
+    missing.then_some(if !privileged {
+        NetworkNotice::Install
+    } else if quota {
+        NetworkNotice::Quota
+    } else {
+        NetworkNotice::Unavailable
+    })
+}
+
 impl CachedHistoryTable {
     pub(super) fn retained(&self) -> argus_core::diagnostics::memory::Estimate {
         let mut size = argus_core::diagnostics::memory::Estimate::vector(&self.data.rows);
@@ -887,7 +904,6 @@ impl Desktop {
                     Some(Listed::Moment(None)) | None => Vec::new(),
                 }
             };
-            // Per-process network needs the privileged service under a standard user.
             let net_missing = self.snapshot.as_ref().is_some_and(|s| !s.process_network)
                 && !processes.iter().any(|p| p.value("net").unwrap_or(0.) > 0.);
             let aggregate = |instances: &[ProcRef<'_>]| -> Vec<Option<f64>> {
@@ -1262,7 +1278,18 @@ impl Desktop {
             let desktop = cx.entity_id();
             window.defer(cx, move |window, _| window.request_view_redraw(desktop));
         }
-        let net_missing = prepared.net_missing;
+        // Privilege can change while the prepared rows are still cached.
+        // Only an elevated host retries its own ETW quota failures.
+        let notice_kind = network_notice(
+            prepared.net_missing,
+            self.privileged(),
+            self.held.info.elevated
+                && self
+                    .snapshot
+                    .as_ref()
+                    .is_some_and(|s| columns::Sources::of(s).network_slots_full),
+        );
+        let needs_service = notice_kind == Some(NetworkNotice::Install);
         let net_shown = shown.iter().any(|c| c.key == "net");
         let column_name = |key: &str| label(&format!("history.column.{mode_key}.{key}"));
         // Each column as wide as set, or as its heading with the sort arrow
@@ -1276,7 +1303,7 @@ impl Desktop {
                 let text =
                     |text: &str| f32::from(theme::text_width(text, theme::font(12.), window, cx));
                 let heading = text(&format!("{name} ↓")).max(text(&name) + 4. + 12.);
-                let mark = if column.key == "net" && net_missing {
+                let mark = if column.key == "net" && needs_service {
                     12. + 4.
                 } else {
                     0.
@@ -1330,7 +1357,7 @@ impl Desktop {
                 Some(*width),
                 sort_key,
                 descending,
-                column.key == "net" && net_missing,
+                column.key == "net" && needs_service,
                 cx,
             ));
         }
@@ -1911,7 +1938,7 @@ impl Desktop {
                     )
                     .checked(shown_keys.contains(&column.key))
                     .stay();
-                    if column.key == "net" && net_missing {
+                    if column.key == "net" && needs_service {
                         item = item.detail(label("history.menu.needsService"));
                     }
                     item
@@ -2003,11 +2030,17 @@ impl Desktop {
                         self.nav.anchors.clone(),
                     )),
             );
-        // Without the privileged service the network column has no records.
-        let notice = (net_shown && net_missing).then(|| {
+        let notice = notice_kind.filter(|_| net_shown).map(|kind| {
+            let (symbol, message) = match kind {
+                NetworkNotice::Install => ("ShieldAlertIcon", "history.table.netService"),
+                NetworkNotice::Quota => ("InfoIcon", "processes.columns.networkSlotsFull"),
+                NetworkNotice::Unavailable => {
+                    ("InfoIcon", "components.taskbar.detail.networkUnavailable")
+                }
+            };
             div()
                 .flex()
-                .flex_wrap()
+                .when(needs_service, |d| d.flex_wrap())
                 .items_center()
                 .gap_2()
                 .mx(px(14.))
@@ -2018,9 +2051,9 @@ impl Desktop {
                 .bg(p.io.opacity(0.08))
                 .text_size(theme::font(12.))
                 .text_color(p.muted)
-                .child(icon("ShieldAlertIcon", p.io).size(px(14.)))
-                .child(label("history.table.netService"))
-                .child(
+                .child(icon(symbol, p.io).size(px(14.)).flex_shrink_0())
+                .child(div().min_w_0().whitespace_normal().child(label(message)))
+                .children(needs_service.then(|| {
                     div()
                         .id("history-net-service")
                         .relative()
@@ -2034,8 +2067,8 @@ impl Desktop {
                         .on_click(cx.listener(|this, _, window, cx| {
                             this.locate_setting("privilege", "privilegedService", window, cx);
                             cx.notify();
-                        })),
-                )
+                        }))
+                }))
         });
         let recording_off = !self.held.settings.history;
         let foot = div()
@@ -2427,6 +2460,18 @@ mod tests {
         process_value, px, tables,
     };
     use time::{Date, Month, PrimitiveDateTime, Time, UtcOffset};
+
+    #[test]
+    fn missing_network_data_does_not_override_an_existing_privilege() {
+        use super::{NetworkNotice::*, network_notice};
+        for quota in [false, true] {
+            assert_eq!(network_notice(false, true, quota), None);
+            assert_eq!(network_notice(false, false, quota), None);
+            assert_eq!(network_notice(true, false, quota), Some(Install));
+        }
+        assert_eq!(network_notice(true, true, false), Some(Unavailable));
+        assert_eq!(network_notice(true, true, true), Some(Quota));
+    }
 
     #[test]
     fn tooltip_values_never_substitute_cpu_for_a_missing_metric() {

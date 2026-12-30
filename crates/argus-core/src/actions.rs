@@ -832,17 +832,31 @@ pub(crate) mod tests {
         }
     }
 
-    /// A child that does nothing for half a minute, with its birth.
+    /// Wait for the first loopback reply before manipulating the child's
+    /// threads. A suspend during startup can miss newly created threads.
     pub(crate) fn idle_child() -> (KillOnDrop, u32, super::ProcessBirthMs) {
+        use std::io::{BufRead, BufReader};
         use std::os::windows::process::CommandExt;
-        let child = KillOnDrop(
+        let mut child = KillOnDrop(
             std::process::Command::new("ping")
                 .args(["-n", "30", "127.0.0.1"])
-                .stdout(std::process::Stdio::null())
+                .stdout(std::process::Stdio::piped())
                 .creation_flags(windows::Win32::System::Threading::CREATE_NO_WINDOW.0)
                 .spawn()
                 .unwrap(),
         );
+        // Count nonempty lines (heading and reply), independent of the
+        // console code page. Leave the pipe open for the rest of the test.
+        let mut output = BufReader::new(child.0.stdout.as_mut().unwrap());
+        let mut line = Vec::new();
+        let mut lines = 0;
+        while lines < 2 {
+            line.clear();
+            assert_ne!(output.read_until(b'\n', &mut line).unwrap(), 0);
+            if !line.trim_ascii().is_empty() {
+                lines += 1;
+            }
+        }
         let pid = child.0.id();
         let created = crate::process::list_lineage()
             .into_iter()
@@ -1040,21 +1054,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_resume_undoes_one_suspend_and_keeps_the_programs_own() {
-        use std::os::windows::process::CommandExt;
-        let child = KillOnDrop(
-            std::process::Command::new("ping")
-                .args(["-n", "30", "127.0.0.1"])
-                .stdout(std::process::Stdio::null())
-                .creation_flags(windows::Win32::System::Threading::CREATE_NO_WINDOW.0)
-                .spawn()
-                .unwrap(),
-        );
-        let pid = child.0.id();
-        let created = crate::process::list_lineage()
-            .into_iter()
-            .find(|&(p, ..)| p == pid)
-            .unwrap()
-            .2;
+        let (_child, pid, created) = idle_child();
         let birth = UnixBirthMs::try_from(created).unwrap();
         for stale in [
             ProcessBirthMs::KERNEL_BOOT,

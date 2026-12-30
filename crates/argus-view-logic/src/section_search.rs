@@ -5,18 +5,29 @@
 //! also matches across whitespace inside a single term so space-omitted
 //! mixed-script input (such as "CPU温度" or "AI访问") finds spaced labels.
 
+// Russian speakers often type е for ё. Keep this equivalence local to
+// settings labels so it doesn't change how program names are identified.
+fn fold_label(text: &str) -> String {
+    let folded = crate::search_fold::fold(text);
+    if folded.contains('ё') {
+        folded.replace('ё', "е")
+    } else {
+        folded
+    }
+}
+
 /// Splits a raw search query into normalized lowercase tokens.
 pub fn parse_query(query: &str) -> Vec<String> {
     query
         .split_whitespace()
-        .map(crate::search_fold::fold)
+        .map(fold_label)
         .filter(|token| !token.is_empty())
         .collect()
 }
 
 /// Normalizes one searchable string into `(folded, compact_without_whitespace)`.
 fn normalize_text(text: &str) -> (String, Option<String>) {
-    let lower = crate::search_fold::fold(text);
+    let lower = fold_label(text);
     if lower.chars().any(char::is_whitespace) {
         let compact: String = lower.chars().filter(|ch| !ch.is_whitespace()).collect();
         (lower, Some(compact))
@@ -110,6 +121,19 @@ mod tests {
             &card
         ));
         assert!(!card_matches(&parse_query("更新"), "启动与后台", &card));
+    }
+
+    #[test]
+    fn russian_e_and_yo_match_in_queries_and_labels() {
+        let card = terms(&["Объём памяти"]);
+        assert!(card_matches(&parse_query("ОБЪЕМ"), "", &card));
+        assert!(card_matches(&parse_query("ОБЪЁМ"), "", &card));
+        assert!(card_matches(
+            &parse_query("учёт память"),
+            "Учет",
+            &terms(&["Память"])
+        ));
+        assert!(!card_matches(&parse_query("объем диска"), "", &card));
     }
 
     #[test]

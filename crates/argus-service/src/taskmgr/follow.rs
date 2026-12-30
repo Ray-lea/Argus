@@ -4,21 +4,68 @@ use std::path::Path;
 use super::entrypoints::{ASSETS, recovery_text};
 use super::errors::TaskmgrError;
 use super::registry;
-use super::state::{self, Journal, Observation, Phase, Result, Store};
-use super::status::{held_by_other, whole};
+use super::state::{self, Journal, Observation, Phase, Result, Store, Value};
+use super::status::{held_by_other, nothing_to_restore, whole};
 use super::{Assets, INTERFACE, LAUNCHER, RECOVER, RECOVERY_TEXT, is_interface_name, replacement};
 use crate::util;
 
 /// The service installer already holds install.lock when calling this.
 pub(crate) fn restore_for_maintenance(dir: &Path) -> Result<()> {
     let mut machine = registry::Machine::new(dir.into());
-    match machine.load()? {
-        Some(mut journal) => state::settle(&mut machine, &mut journal),
-        None if machine.observe()?.debugger.as_ref() == Some(&replacement(dir)) => {
+    let record = machine.load();
+    settle_record(&mut machine, record, &replacement(dir))
+}
+
+/// `restore_for_maintenance` for the `record` just read, where `ours` is the
+/// value an enabled replacement has in taskmgr.exe's entry.
+pub(super) fn settle_record(
+    store: &mut impl Store,
+    record: Result<Option<Journal>>,
+    ours: &Value,
+) -> Result<()> {
+    match record {
+        Ok(Some(mut journal)) => {
+            state::settle(store, &mut journal)?;
+            // Nothing starts the copy any more, and either name can be read:
+            // a failure here holds up nothing.
+            let _ = name_interface(store, &mut journal);
+            Ok(())
+        }
+        Ok(None) if store.observe()?.debugger.as_ref() == Some(ours) => {
             Err(TaskmgrError::LauncherKept)
         }
-        None => Ok(()),
+        Ok(None) => Ok(()),
+        Err(error) if nothing_to_restore(&error, &store.observe()?) => {
+            argus_core::diagnostics::warn(
+                "task manager recovery record discarded",
+                error.diagnostic(),
+            );
+            // One that stays is passed over the same way next time.
+            if let Err(error) = store.discard() {
+                argus_core::diagnostics::warn(
+                    "task manager recovery record deletion",
+                    error.diagnostic(),
+                );
+            }
+            Ok(())
+        }
+        Err(error) => Err(error),
     }
+}
+
+/// Has the record name `INTERFACE` when it still names a copy of Argus 0.5 or
+/// earlier.
+fn name_interface(store: &mut impl Store, journal: &mut Journal) -> Result<()> {
+    if journal.image.eq_ignore_ascii_case(INTERFACE) {
+        return Ok(());
+    }
+    let next = Journal {
+        image: INTERFACE.into(),
+        ..journal.clone()
+    };
+    store.save(&next)?;
+    *journal = next;
+    Ok(())
 }
 
 /// Recheck under install.lock in the protected directory just before deletion.
@@ -96,8 +143,9 @@ impl Files for Folder<'_> {
 /// Brings an enabled replacement to this build without turning it off, before
 /// an update of the service (`install::run_helper`, which holds install.lock):
 /// the interface copy, the launcher, recovery program and instructions in
-/// place. A copy that is running keeps another name until it exits.
-/// taskmgr.exe's entry names the launcher and stays as it is, and the
+/// place. A copy that is running keeps another name until it exits, and a
+/// record that names a copy of Argus 0.5 or earlier names `INTERFACE` from
+/// then on. taskmgr.exe's entry names the launcher and stays as it is, and the
 /// launcher does not need the service, so the service can change under it.
 /// False when the replacement is not whole (off, half way or overwritten by
 /// someone else): nothing changed, and the caller restores as before.
@@ -107,13 +155,22 @@ pub(crate) fn follow_update(dir: &Path) -> Result<bool> {
         return Ok(false);
     };
     let mut machine = registry::Machine::new(dir.into());
-    let Some(journal) = machine.load()? else {
-        return Ok(false);
+    let mut journal = match machine.load() {
+        Ok(Some(journal)) => journal,
+        Ok(None) => return Ok(false),
+        Err(error) if nothing_to_restore(&error, &machine.observe()?) => return Ok(false),
+        Err(error) => return Err(error),
     };
     // Source code and embedded helper bytes are from the installed, elevated
     // executable, as for an enable.
     let interface = fs::read(std::env::current_exe()?)?;
-    if !follow(&mut machine, &mut Folder(dir), &journal, &interface, assets)? {
+    if !follow(
+        &mut machine,
+        &mut Folder(dir),
+        &mut journal,
+        &interface,
+        assets,
+    )? {
         return Ok(false);
     }
     // Copies replaced earlier go, unless they still run.
@@ -122,13 +179,14 @@ pub(crate) fn follow_update(dir: &Path) -> Result<bool> {
 }
 
 /// The order of `follow_update`: the interface copy first, then the launcher
-/// and recovery program. A failure on the way puts back the copy that was
-/// there. The record names `INTERFACE` all along and is not written. False,
-/// touching nothing, when not `whole`.
+/// and recovery program, then the record when it named a copy of Argus 0.5 or
+/// earlier. A failure on the way puts back what `INTERFACE` named; the copy
+/// the record names is there all along. False, touching nothing, when not
+/// `whole`.
 pub(super) fn follow(
     store: &mut impl Store,
     files: &mut impl Files,
-    journal: &Journal,
+    journal: &mut Journal,
     interface: &[u8],
     (launcher, recover): Assets,
 ) -> Result<bool> {
@@ -148,7 +206,8 @@ pub(super) fn follow(
             } else {
                 files.put(name, bytes)
             }
-        });
+        })
+        .and_then(|()| name_interface(store, journal));
     match (&result, swapped) {
         // The copy that was there comes back, or none if there was none.
         (Err(_), Some(Some(aside))) => {

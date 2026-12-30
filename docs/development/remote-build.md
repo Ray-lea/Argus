@@ -60,7 +60,7 @@ node scripts/remote.mjs run node scripts/build.mjs
 node scripts/remote.mjs fetch target/release/argus.exe target/remote/argus.exe
 ```
 
-本机的 `ARGUS_*` 与 `RUST_*` 环境变量随命令传给构建机，签名密钥（`ARGUS_SIGNING_*`）与实验环境配置（`ARGUS_LAB_*`）除外。
+本机的 `ARGUS_*` 与 `RUST_*` 环境变量随命令传给构建机。脚本排除签名密钥（`ARGUS_SIGNING_*` 和 `ARGUS_PQ_SIGNING_*`）、实验环境配置（`ARGUS_LAB_*`）和官网私有策略（`ARGUS_EDGE_POLICY`）。
 
 ## 本机与构建机的分工
 

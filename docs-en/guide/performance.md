@@ -9,7 +9,9 @@ The Performance page displays live readings, curves, and specifications per devi
 
 ## Device List
 
-The device list displays CPU, Memory, each Disk, Network adapter, GPU, NPU, and Battery; NPU shows utilization and a curve for Windows-recognized hardware NPUs. By default, each entry shows its device name on a second line below the title—model name for CPU, Disks, Network adapters, GPUs, NPU, and Battery, and capacity with type for Memory—making devices of the same kind easy to tell apart. Drag the divider on the right edge of the device list to resize it, or double-click the divider to restore the default width.
+The device list includes CPU, memory, disks, network adapters, GPUs, NPUs, and battery. Hardware NPUs recognized by Windows show usage and a chart. By default, a second line identifies each device by model, or by capacity and type for memory. Long titles and device names wrap and increase the row height.
+
+Drag the divider on the right to resize the list. Double-click to return smoothly to the default width. Drag again during the transition to resume from the current width. Turning off interface animations makes the reset immediate.
 
 Hover over CPU, Memory, a disk, a network adapter, or a GPU to see up to five applications using that resource. The list updates with each sample. If space is tight, the card keeps the names and usage bars and hides the numbers. Click an application to select its busiest process on the **Processes** page.
 
@@ -54,7 +56,9 @@ The CPU view shows the utilization curve along with clock speed, temperature, an
 
 The Logical processors view shows a mini-chart for each logical processor, preferring an even grid with no empty slots and leaving gaps only when the processor count cannot fill a clean grid at the current window size. Mini-charts keep proportions close to Windows Task Manager.
 
-When space tightens, mini-chart headers drop clock speed first and then hide the header row completely, moving omitted details to hover tooltips. In short windows, mini-charts stay visible while live metrics and specifications scroll below.
+Each mini-chart normally shows the logical processor number, frequency, and usage. As space narrows, the frequency disappears first, then the entire row. Right-click a chart and clear **Show per-core metrics** to hide this row across restarts. Select it again to restore automatic layout.
+
+Hover over a mini-chart for hidden metrics. Short windows prioritize the charts and place live readings and specifications below them in a scrollable area.
 
 On hybrid processors, performance cores, efficiency cores, and low-power efficiency cores use distinct colors labeled P, E, and LP. In Logical processors view, the context menu also lets you choose **All cores** or filter to a single core class such as **P-cores only**.
 
@@ -65,6 +69,10 @@ On hybrid processors, performance cores, efficiency cores, and low-power efficie
 - **Overview**: Charts, live metrics, and specifications.
 - **Details**: Cards for processor information (including instruction sets), temperature and power curves, internal sensors, per-core readings, motherboard sensors, package limits, and idle states, with summary text in each card header.
 
+Temperature and power charts stack when space is limited. A single chart fills its card. **Internal sensors** allocates columns by the number of readings per group and the available width. Temporarily missing readings show “—” in place.
+
+For wide **Per-core readings**, **Package limit status**, or **Per-core idle states** tables, drag the lower scrollbar, swipe sideways on the touchpad, or hold Shift and scroll the wheel. Scrolling without Shift moves vertically through Details.
+
 ## Memory
 
 Click **Details** next to the Memory heading to compare capacity, configured speed, rated speed, ranks, data and total bit width, and configured voltage per slot. Installed modules are shown by default; click **All** to include empty slots reported by firmware. In narrow windows, slots arrange into sequential groups.
@@ -73,7 +81,11 @@ Click **Details** next to the Memory heading to compare capacity, configured spe
 
 When **Settings → Permissions → Kernel sensors** is turned on, Memory details adds **Live memory timings** and **Memory temperatures** on supported hardware. Sampling continues every 2 seconds or more even after switching pages. Channels sharing identical timings are merged, and temperatures are listed by sensor address. If Argus reports that the privileged service does not support memory sensors, click **Update service** under **Settings → Permissions → Privileged service**.
 
+### Memory composition
+
 The Memory view's composition bar breaks physical memory into "In use", "Modified", "Standby", and "Free". Modified pages must be written to disk before reuse; Standby memory holds cached data and code not actively in use; Free memory is ready for immediate allocation. "Cached" equals Standby plus Modified, and "Available" equals Standby plus Free.
+
+Boundaries between segments follow [Chart animations](settings/animation.md#chart-animations). Turning those animations off makes proportions update immediately. The legend and readings below the bar always update with each sample.
 
 Explanations appear only when hovering over the color swatches below the bar, using fixed text independent of live numbers so swatch positions stay steady while hovering. When composition data is unavailable, "—" is shown.
 
@@ -81,9 +93,19 @@ Compressed memory is part of In use memory—specifically the physical memory he
 
 When the system does not report compressed storage, the bar and legend omit it and the label reads "In use". For the difference between summed process memory and system-wide usage, see [Memory metrics](metrics.md#memory-metrics).
 
+### Committed memory and page files
+
+Under “Committed”, “Page file” shows the total in use and allocated across all page files. In use covers data paged out of physical memory. Allocated is the current file size and matches “Currently allocated” in the Windows Virtual Memory dialog. Both are zero without page files. Missing readings show “—”.
+
+The commit limit combines physical memory and all page files. As committed memory approaches the limit, Windows can grow page files up to the configured maximum and shrink them later. At the limit, if files cannot grow further, applications cannot obtain more committed memory.
+
+Hover over “Committed” to see physical memory and page file contributions, remaining commit capacity, peak commit since boot, and page file usage, allocation, and peak usage. With multiple page files, peak usage is the sum of each file's peak.
+
 ## Disk Details
 
 **Overview** and **Details** next to a disk's heading switch between two subpages (preserved across restarts). The Details page shows health status, device information, and SMART attributes.
+
+When the device model is Romex RAMDISK and Windows reports no media type, the disk list and **Overview** show the type as “RAM disk”.
 
 ### Reading Disk Information
 
@@ -160,7 +182,7 @@ Three layouts are available for engine mini-charts, all filling available space 
 - **Focus**: Enlarges the first engine and places the rest beside it or in an L shape around it.
 - **List**: Places each engine on its own row.
 
-All mini-charts except an enlarged first engine share the same size. Drag the divider between the engine charts and the GPU memory chart to adjust their height ratio, or double-click to reset.
+All mini-charts except the enlarged first engine share a size. Drag the divider between the engine charts and GPU memory charts to adjust their height ratio. Double-click to restore the default ratio smoothly.
 
 ### Power State
 

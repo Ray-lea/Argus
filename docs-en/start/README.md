@@ -6,7 +6,7 @@ Argus is an open-source Windows task manager for viewing and managing processes,
 
 Argus is designed to be fast, modern, and information-rich: most page switches and sorts take a fraction of the time Windows Task Manager requires (see [Responsiveness](comparison.md#responsiveness)). It covers everyday Task Manager features and adds usage history, hardware sensors, disk health, network connections, and file lock detection, making it suitable for both daily monitoring and troubleshooting freezes, overheating, and resource leaks.
 
-The interface uses the Mica material, follows the Windows accent color and light or dark theme, and renders smooth charts synchronized to the display refresh rate. It is available in 14 languages: Simplified Chinese, Traditional Chinese, English, Spanish, German, Japanese, Korean, French, Russian, Turkish, Brazilian Portuguese, Ukrainian, Arabic, and Hebrew.
+Argus uses Mica, follows the Windows accent color and light or dark theme, and animates charts at the display refresh rate. The 15 built-in languages are Simplified Chinese, Traditional Chinese, English, Spanish, German, Japanese, Korean, French, Russian, Turkish, Brazilian Portuguese, Italian, Ukrainian, Arabic, and Hebrew. Add other translations with [language plugins](../guide/settings/language-plugins.md).
 
 ## Main features
 
@@ -21,7 +21,7 @@ The table below lists Argus's main features and where to learn more:
 | Connections | Look up connections and owning processes by port, and close connections directly | [Connections](../guide/connections.md) |
 | File locks | Drag a file or folder into the window to list every process holding it open | [File locks](../guide/README.md#file-locks) |
 | Process tuning | Set priority, enable efficiency mode, or add rules applied automatically on every launch | [Processes](../guide/processes.md) |
-| Tray and monitors | Live CPU usage in the tray icon, plus persistent desktop monitor and taskbar monitor | [Background mode, tray, and shortcuts](../guide/resident-mode.md) |
+| Tray and monitors | Show CPU, memory, or another metric in the tray icon and keep readings visible on the desktop or taskbar | [Background mode, tray, and shortcuts](../guide/resident-mode.md) |
 | Replace Task Manager | Replace Windows Task Manager so Ctrl+Shift+Esc opens Argus | [Replace Task Manager](../guide/settings/task-manager.md) |
 | In-app updates | Stable and Beta channels, background downloads, and built-in release notes | [Installation and updates](install.md) |
 

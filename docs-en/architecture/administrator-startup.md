@@ -50,7 +50,7 @@ Verification failures on an existing task record the specific stage: enabled sta
 
 Sign-in startup continues to use the existing `Run` entry and the Windows **Startup Apps** toggle, with the target updated to the stable launcher plus `--hidden`. Normal shortcuts and pinned icons follow the same strategy, and the window's AppUserModelID remains the application identifier.
 
-System Task Manager replacement first creates a standard-permission entry point, which routes through administrator authorization before creating the single-instance lock and main window. The resident shortcut brings up the already running administrator instance.
+Task Manager replacement first tries to [contact an existing instance in the same session](task-manager.md#readiness-handshake-and-single-instance-handoff). If an administrator instance is running, it receives the request to show the window directly. Starting a new instance or switching from standard to administrator permissions uses a standard-permission entry point. It routes the launch according to the administrator grant before creating the single-instance lock and main window. The resident shortcut brings up the running administrator instance.
 
 Only these programs route through the authorization (`admin::routes_this`): the source program in the authorization record (the same normalized path, ignoring case), the administrator copy, and the Task Manager replacement's interface copy. A copy of Argus elsewhere (for example, a separate portable copy) runs with the permissions it was started with and does not open the authorized build.
 

@@ -132,7 +132,7 @@ const SEG_BASE: i64 = SEG_DAY * DAY_MS + 3_600_000 + 60_000;
 /// Safety net for gates: only reached when the sampler wrongly waits for a held worker.
 const WATCHDOG: Duration = Duration::from_secs(60);
 /// Bound for waiting on detached workers; they finish at once when nothing holds them.
-const DETACHED_WAIT: Duration = Duration::from_secs(60);
+pub(super) const DETACHED_WAIT: Duration = Duration::from_secs(60);
 /// Close budget of tests whose close gives up on a held worker (any budget does).
 const GIVE_UP: Duration = Duration::from_millis(50);
 

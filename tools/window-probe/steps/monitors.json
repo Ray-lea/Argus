@@ -45,10 +45,10 @@
     {"control":{"taskbarMonitor":{"valueColorMode":"custom"}},"wait":900},
     {"note":"the colour of one's own is picked in the editor; another group there closes the picker"},
     {"control":{"clickAnchor":"taskbarEdit","pointerOutside":true},"wait":1200},
-    {"control":{"in":"editor","clickAnchor":"editor-tab-look","pointerOutside":true},"wait":500},
+    {"control":{"in":"editor","clickAnchor":"editor-tab-text","pointerOutside":true},"wait":500},
     {"control":{"in":"editor","clickAnchor":"color-swatch-taskbar-value","pointerOutside":true},"wait":500,"inspect":"layout","label":"picker-open","expect":{"monitors.taskbarValueColorMode":"custom","monitors.colorPickerOpen":true}},
     {"captureWindow":{"name":"picker-open","class":"Zed::Window","title":"编辑任务栏监控"}},
-    {"control":{"in":"editor","keys":["escape"]},"wait":400,"inspect":"layout","label":"picker-closed","expect":{"editor.open":true,"editor.tab":"look","monitors.colorPickerOpen":false}},
+    {"control":{"in":"editor","keys":["escape"]},"wait":400,"inspect":"layout","label":"picker-closed","expect":{"editor.open":true,"editor.sheet":"text","monitors.colorPickerOpen":false}},
     {"control":{"desktopMonitorMenu":"hide"},"wait":900},
     {"control":{"taskbarMonitor":{"enabled":false}},"wait":900},
     {"inspect":"layout","label":"off","expect":{"monitors.desktop":null,"monitors.taskbar":null}}

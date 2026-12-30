@@ -19,10 +19,7 @@ fn card_metric(kind: &str) -> Option<Metric> {
 /// Use the same keys as the monitors, including the suffix that tells
 /// otherwise identical GPUs apart. The order of the rail can change.
 fn reading(metric: Metric, stable: &str) -> Reading {
-    Reading {
-        metric,
-        device: metric.per_device().then(|| stable.to_owned()),
-    }
+    Reading::of(metric, metric.per_device().then(|| stable.to_owned()))
 }
 
 impl Device {

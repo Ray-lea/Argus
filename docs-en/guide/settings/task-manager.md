@@ -11,6 +11,9 @@ The **Replace Task Manager** card in the **Permissions** section shows the curre
 
 Enabling requires administrator permission. Argus verifies the launcher, debugger detachment, and UI readiness; once those checks pass, it saves a recovery record and updates the `taskmgr.exe` configuration. If Argus does not respond, the standalone launcher attempts to open Windows Task Manager instead.
 
+> [!TIP]
+> With replacement enabled, running `taskmgr` or pressing Ctrl+Shift+Esc starts `argus-taskmgr-launcher.exe` first. If Argus is already in the background, use its [global shortcut](shortcuts.md#global-shortcut) (Ctrl+Alt+Esc by default) or click the tray icon to open the main window directly. Bind mouse gestures to the shortcut to skip the launcher.
+
 When Argus is opened through a Task Manager entry point, the main window appears immediately by default without a fade-in animation; to fade it in, turn on [Fade in from Task Manager shortcuts](animation.md#fade-in-from-task-manager-shortcuts) under **Settings → Animations**. If a newly launched UI takes too long to become ready or an existing window fails to complete redrawing after activation, the launcher attempts to open Windows Task Manager instead.
 
 If another replacement or path-filter configuration is already present, Argus refuses to enable replacement and does not overwrite it automatically. The card shows "Configured by something else" and lists what was found under the `taskmgr.exe` IFEO key:

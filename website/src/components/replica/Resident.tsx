@@ -2,11 +2,11 @@
 "use client";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { Icon, ProcessIcon } from "./icons";
-import { appVersion, machineTotals, processes, readings, sampleAt, rate } from "./model";
+import { appVersion, machineTotals, npuLoad, processes, readings, sampleAt, rate } from "./model";
 import { byMetric } from "./metrics";
 import { defaults, level } from "./limits";
 import { store, useShared, setWidgets, setMonitor, type Request } from "./store";
-import { MiniCurve, MonitorFace, Styles, Readings } from "./MonitorReadings";
+import { MiniCurve, MonitorFace, Styles, Readings, reader } from "./MonitorReadings";
 import { Button } from "./widgets";
 import "./monitors-layer.css";
 
@@ -38,15 +38,15 @@ function RunnerGlyph({ load, mem }: { load: number; mem: number }) {
 
 // The tray icon's looks at 20 px (shell/tray_icon.rs): the window mark with the
 // recent loads cut out of it, the hundred dots with an A, the figure over a bar,
-// or the running cat paced by CPU load and coloured by memory use.
+// or the running cat paced by the selected metric and coloured by memory use.
 export function TrayGlyph({ tick, style }: { tick: number; style: string }) {
-  const sample = sampleAt(tick);
-  const load = Math.min(100, Math.round(sample.cpu));
-  const current = useShared().widgets.limits.cpu;
-  const high = level("cpu", current ?? defaults("cpu"), tick, t => sampleAt(t).cpu);
-  const warning = high === "critical" ? "var(--tg-critical)" : "var(--tg-high)";
+  const { trayMetric, limits } = useShared().widgets;
   if (style === "应用图标") return <img src="/assets/argus.svg" width="20" height="20" alt="" />;
-  if (style === "奔跑") return <RunnerGlyph load={load} mem={Math.round(sample.mem)} />;
+  const read = reader(trayMetric);
+  const load = Math.min(100, Math.round(read(tick)));
+  const high = level(trayMetric, limits[trayMetric] ?? defaults(trayMetric), tick, read);
+  const warning = high === "critical" ? "var(--tg-critical)" : "var(--tg-high)";
+  if (style === "奔跑") return <RunnerGlyph load={load} mem={Math.round(sampleAt(tick).mem)} />;
   if (style === "数字")
     return (
       <svg className="w-tray-glyph" width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
@@ -82,7 +82,7 @@ export function TrayGlyph({ tick, style }: { tick: number; style: string }) {
       </svg>
     );
   // 走势: five columns of three dots, lit from the bottom by the last five loads.
-  const lit = (t: number) => Math.min(3, Math.max(1, Math.round((Math.min(100, sampleAt(t).cpu) / 100) * 3)));
+  const lit = (t: number) => Math.min(3, Math.max(1, Math.round((Math.min(100, read(t)) / 100) * 3)));
   const dots = Array.from({ length: 5 }, (_, column) => ({ column, rows: lit(tick - 4 + column) }));
   const id = "tg" + tick;
   return (
@@ -121,6 +121,7 @@ export function TrayPanel({ tick, card, close }: { tick: number; card: boolean; 
   };
   const stats = sampleAt(tick);
   const totals = machineTotals(tick);
+  const npu = npuLoad(tick);
   const tiles = [
     ["cpu", "cpu", "CPU", "chip", stats.cpu, Math.round(stats.cpu) + "%", ""],
     [
@@ -135,6 +136,7 @@ export function TrayPanel({ tick, card, close }: { tick: number; card: boolean; 
     // The busiest GPU, and every adapter's rates (tray.rs).
     ["gpu", "gpu", "GPU", "gpu", totals.gpu, Math.round(totals.gpu) + "%", ""],
     ["net", "wifi", "网络", "network", 0, "↓ " + rate(totals.rx), "↑ " + rate(totals.tx)],
+    ["npu", "npu", "NPU", "chip", npu, Math.round(npu) + "%", ""],
   ] as const;
   if (card)
     return (
@@ -200,9 +202,12 @@ export function TrayPanel({ tick, card, close }: { tick: number; card: boolean; 
             <span>
               <Icon name={icon} size={16} />
               {name}
-              <small>{extra}</small>
+              {id === "net" && <small>{extra}</small>}
             </span>
-            <b>{value}</b>
+            <span>
+              <b>{value}</b>
+              {id === "memoryPercent" && <small>{extra}</small>}
+            </span>
             <MiniCurve id={id} tick={tick} />
           </button>
         ))}

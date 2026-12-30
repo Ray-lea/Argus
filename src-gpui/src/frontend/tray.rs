@@ -174,7 +174,7 @@ impl PartialEq for Busy {
     }
 }
 
-/// A resource tile: its figure, a reading beside its name, and its recent
+/// A resource tile: its figure, a secondary reading, and its recent
 /// curve on a 0–1 scale.
 #[derive(Clone, Default, PartialEq)]
 pub(in crate::frontend) struct Tile {
@@ -1154,6 +1154,9 @@ impl Flyout {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let tile = self.readings.tiles[index].clone();
+        // The capacity pair needs more space than a translated memory
+        // label leaves in the heading. Pair it with the percentage instead.
+        let memory = tile.device == "memory";
         let curve = tile.curve.clone();
         let line = color;
         let area = color.opacity(0.12);
@@ -1228,16 +1231,35 @@ impl Flyout {
                 .text_color(p.muted)
                 .child(icon(glyph, color).size(px(14.)))
                 .child(name)
-                .child(div().ml_auto().truncate().child(tile.detail)),
+                .when(!memory && !tile.detail.is_empty(), |row| {
+                    row.child(div().ml_auto().truncate().child(tile.detail.clone()))
+                }),
         )
         .child(
             div()
                 .relative()
                 .px(px(12.))
                 .pt(px(2.))
-                .text_size(theme::font(20.))
-                .font_weight(FontWeight::SEMIBOLD)
-                .child(tile.figure),
+                .flex()
+                .items_center()
+                .gap(px(4.))
+                .child(
+                    div()
+                        .flex_shrink_0()
+                        .text_size(theme::font(20.))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(tile.figure),
+                )
+                .when(memory, |row| {
+                    row.child(
+                        div()
+                            .ml_auto()
+                            .truncate()
+                            .text_size(theme::font(12.))
+                            .text_color(p.muted)
+                            .child(tile.detail),
+                    )
+                }),
         )
         .into_any_element()
     }

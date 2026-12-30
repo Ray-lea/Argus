@@ -61,8 +61,8 @@ pub use sensors::{CpuIdle, CpuPower, MeterPowerOrigin};
 #[cfg(windows)]
 pub use smooth_motion::smooth_motion_enabled;
 pub use support::{
-    SmuSampleState, SmuTableFrame, SmuTableSample, SupportGap, SupportLog, UnsupportedCpu,
-    UnsupportedSmuTable, disk_gap, support_gaps,
+    BoardProbeFailure, SmuRead, SmuSampleState, SmuTableFrame, SmuTableSample, SupportGap,
+    SupportLog, UnsupportedCpu, UnsupportedSmuTable, disk_gap, model_code, support_gaps,
 };
 pub use vendor_gpu::GpuPowerSource;
 

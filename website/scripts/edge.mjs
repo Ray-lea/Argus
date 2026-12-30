@@ -1,18 +1,38 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { basename, join } from "node:path";
 import { workDir, websiteRoot, put } from "./paths.mjs";
 import { channelDownloads, verifyOnlineDownloads } from "./verify-downloads.mjs";
 import { bucketAccess } from "./r2-s3.mjs";
 import { dl, keyOf, latestPath, nextCatalog, site } from "../workers/catalog.mjs";
 import { catalogFromWeb, checked, probePackage, readBounded } from "../workers/probe.mjs";
+import { parsePolicy, workerPolicy } from "../workers/policy.mjs";
 
 const read = async (path) => JSON.parse(await readFile(path, "utf8"));
 const dist = join(workDir, "dist");
 const configDir = "target/official-web/edge";
 const api = "https://api.argustask.com";
+
+// Fixtures for local bundles only. A production deployment requires all fields.
+const localPolicy = {
+  downloadPerMinute: 90,
+  largePerMinute: 16,
+  apiPerMinute: 12,
+  largeBytes: 1024 * 1024,
+  dailyReads: 10000,
+  storageBytes: 1000000000,
+  warningPercent: 65,
+  alertFailures: 3,
+  staleMinutes: 15,
+};
+
+export function deploymentPolicy(env = process.env) {
+  const policy = parsePolicy(env.ARGUS_EDGE_POLICY, "deploy");
+  if (!policy) throw Error("Missing or invalid ARGUS_EDGE_POLICY");
+  return policy;
+}
 
 export async function settings(service, data, local, env = process.env) {
   const config = await read(join(websiteRoot, "cloudflare/edge.json"));
@@ -22,6 +42,7 @@ export async function settings(service, data, local, env = process.env) {
   assert.match(kv ?? "", /^[\da-f]{32}$/i, "Set ARGUS_STATS_ID");
   config.d1_databases[0].database_id = id;
   const mirror = service === "downloads";
+  const policy = local ? localPolicy : deploymentPolicy(env);
   return {
     ...config,
     name: "argustask-" + service,
@@ -30,10 +51,15 @@ export async function settings(service, data, local, env = process.env) {
       {
         name: "REQUESTS",
         namespace_id: mirror ? "64101" : "64102",
-        simple: { limit: mirror ? 120 : 30, period: 60 },
+        simple: { limit: mirror ? policy.downloadPerMinute : policy.apiPerMinute, period: 60 },
       },
-      ...(mirror ? [{ name: "LARGE", namespace_id: "64103", simple: { limit: 24, period: 60 } }] : []),
+      ...(mirror ? [{ name: "LARGE", namespace_id: "64103", simple: { limit: policy.largePerMinute, period: 60 } }] : []),
     ],
+    vars: {
+      [mirror ? "CATALOG" : "BASELINE"]: data,
+      ...(local && { EDGE_LIMITS: workerPolicy(policy, service) }),
+    },
+    ...(!local && { secrets: { required: mirror ? ["EDGE_LIMITS"] : ["ALERT_TO", "EDGE_LIMITS"] } }),
     routes: [{ pattern: new URL(mirror ? dl : api).hostname, custom_domain: true }],
     ...(mirror
       ? {
@@ -43,11 +69,8 @@ export async function settings(service, data, local, env = process.env) {
             run_worker_first: true,
             html_handling: "none",
           },
-          vars: { CATALOG: data },
         }
       : {
-          vars: { BASELINE: data },
-          ...(!local && { secrets: { required: ["ALERT_TO"] } }),
           kv_namespaces: [{ binding: "STATS", id: kv }],
           send_email: [{ name: "MAIL", allowed_sender_addresses: ["monitor@argustask.com"] }],
           triggers: { crons: ["*/5 * * * *"] },
@@ -70,7 +93,7 @@ export async function verifyInputs(catalog, cache) {
 
 // Production publishes are serialized. Include abandoned uploads and the full
 // previous channel in the estimate. Never assume an incomplete listing is empty.
-export function storageBudget(catalog, inventory) {
+export function storageBudget(catalog, inventory, maxBytes) {
   assert(inventory.success && Array.isArray(inventory.result), "Invalid R2 inventory");
   assert(
     !inventory.result_info?.is_truncated && !inventory.result_info?.cursor && inventory.result.length < 1000,
@@ -90,11 +113,11 @@ export function storageBudget(catalog, inventory) {
     sizes.set(key, file.size);
   }
   const bytes = [...sizes.values()].reduce((a, b) => a + b, 0);
-  assert(bytes <= 5_000_000_000, "Upload would exceed the 5 GB mirror budget");
+  if (!Number.isSafeInteger(maxBytes) || bytes > maxBytes) throw Error("Upload would exceed the R2 storage budget");
   return bytes;
 }
 
-async function checkBucket(config) {
+async function checkBucket(config, maxBytes) {
   const { CLOUDFLARE_ACCOUNT_ID: account, CLOUDFLARE_API_TOKEN: token } = process.env;
   assert(
     /^[a-f0-9]{32}$/i.test(account ?? "") && token,
@@ -121,8 +144,8 @@ async function checkBucket(config) {
   } else {
     assert(response.ok, "Cannot check R2 storage: HTTP " + response.status);
   }
-  const bytes = storageBudget(config.vars.CATALOG, s3 ? s3.inventory : await response.json());
-  console.log("Projected R2 bytes", bytes);
+  storageBudget(config.vars.CATALOG, s3 ? s3.inventory : await response.json(), maxBytes);
+  console.log("R2 storage budget checked");
   return s3;
 }
 
@@ -133,7 +156,8 @@ async function deployed() {
   return JSON.parse(await readBounded(res, 65536));
 }
 
-export async function publishEdge(config, path, dry, run, cache = join(workDir, "cache"), s3) {
+export async function publishEdge(config, path, dry, run, cache = join(workDir, "cache"), s3, secretsPath) {
+  if (!dry && !secretsPath) throw Error("Private Worker configuration required");
   const catalog = config.vars.CATALOG;
   if (catalog) {
     await verifyInputs(catalog, cache);
@@ -166,7 +190,24 @@ export async function publishEdge(config, path, dry, run, cache = join(workDir, 
       }
     }
   }
-  await run(["deploy", "--config", path, ...(dry ? ["--dry-run"] : [])]);
+  await run(["deploy", "--config", path, ...(dry ? ["--dry-run"] : ["--secrets-file", secretsPath])]);
+}
+
+// Keep the same relative asset paths as local builds, outside dist and the
+// persistent preview directory. Clean up even if Wrangler or the upload fails.
+export async function withPrivateConfig(service, config, policy, publish) {
+  await mkdir(workDir, { recursive: true });
+  const dir = await mkdtemp(join(workDir, "private-"));
+  const prefix = "target/official-web/" + basename(dir) + "/";
+  try {
+    const secrets = { EDGE_LIMITS: workerPolicy(policy, service) };
+    const options = { mode: 0o600, flag: "wx" };
+    await writeFile(join(dir, "worker.json"), JSON.stringify(config), options);
+    await writeFile(join(dir, "secrets.json"), JSON.stringify(secrets), options);
+    await publish(prefix + "worker.json", prefix + "secrets.json");
+  } finally {
+    await rm(dir, { recursive: true, force: true, maxRetries: 3 });
+  }
 }
 
 export async function deployEdge(service, dry, run) {
@@ -184,10 +225,8 @@ export async function deployEdge(service, dry, run) {
         .filter(Boolean),
     ]),
   ];
-  if (!dry) {
-    await settings("api", {}, false);
-    assert(input.repository, "A production API deployment requires a repository snapshot");
-  }
+  const policy = dry ? localPolicy : deploymentPolicy();
+  if (!dry) assert(input.repository, "A production API deployment requires a repository snapshot");
   const catalog = nextCatalog(
     { ...release, downloads: active },
     dry || service === "api" ? null : await deployed(),
@@ -197,10 +236,14 @@ export async function deployEdge(service, dry, run) {
   const data =
     service === "downloads" ? catalog : { ...input.repository, version: release.version, beta: release.beta };
   const config = await settings(service, data, dry);
-  const s3 = !dry && service === "downloads" ? await checkBucket(config) : undefined;
-  const path = configDir + "/" + service + ".json";
-  await put(join(workDir, "edge"), service + ".json", JSON.stringify(config, null, 2));
-  await publishEdge(config, path, dry, run, join(workDir, "cache"), s3);
+  if (dry) {
+    await put(join(workDir, "edge"), service + ".json", JSON.stringify(config, null, 2));
+    return publishEdge(config, configDir + "/" + service + ".json", true, run);
+  }
+  const s3 = service === "downloads" ? await checkBucket(config, policy.storageBytes) : undefined;
+  await withPrivateConfig(service, config, policy, (path, secretsPath) =>
+    publishEdge(config, path, false, run, join(workDir, "cache"), s3, secretsPath),
+  );
 }
 
 export async function verifyEdge(release, request = fetch) {
@@ -231,7 +274,7 @@ export async function verifyEdge(release, request = fetch) {
   for (const f of catalog.files.filter((f) => f.until && f.until > Date.now())) await probePackage(f, request);
 }
 
-export async function verifyApi(release, { request = fetch, nightly = false } = {}) {
+export async function verifyApi(release, { request = fetch, nightly = false, staleMinutes = localPolicy.staleMinutes } = {}) {
   const response = await checked(api + "/v1/project", { headers: { Origin: site } }, request);
   assert.equal(response.headers.get("access-control-allow-origin"), site);
   const stats = JSON.parse(await readBounded(response, 65536));
@@ -242,6 +285,6 @@ export async function verifyApi(release, { request = fetch, nightly = false } = 
   if (nightly) {
     assert(stats.health?.ok, "Worker health check failed or has not run");
     const age = Date.now() - Date.parse(stats.health.checked);
-    assert(age >= -60000 && age < 20 * 60000, "Scheduled checks are stale");
+    assert(age >= -60000 && age < staleMinutes * 60000, "Scheduled checks are stale");
   }
 }

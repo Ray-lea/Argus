@@ -5,7 +5,8 @@
 //! too narrow. The tiles and the matrix draw blocks (`blocks`), the others
 //! the readings themselves, here.
 use super::*;
-use crate::settings::{DeskGrouping, DeskLayout, DeskStyle};
+use crate::frontend::theme::Chosen;
+use crate::settings::{DeskGrouping, DeskLayout, DeskStyle, Gap};
 use gpui_kit::component::{ActiveTheme, ThemeMode};
 use gpui_kit::gpui::{Text, ceil_to_device_pixel};
 use std::cell::{Cell, RefCell};
@@ -13,6 +14,8 @@ use std::rc::Rc;
 
 mod blocks;
 mod matrix;
+mod ring;
+mod staging;
 mod tiles;
 
 pub(in crate::frontend) use blocks::{
@@ -20,18 +23,25 @@ pub(in crate::frontend) use blocks::{
 };
 pub(in crate::frontend) use matrix::widths as matrix_widths;
 
-pub(in crate::frontend) use argus_view_logic::monitor_projection::{
-    CURVE_SAMPLES, Curve, groups, panel_width, pieces,
-};
+use argus_core::monitors::desk_name_of;
+pub(in crate::frontend) use argus_view_logic::monitor_projection::{CURVE_SAMPLES, Curve, pieces};
+use ring::ring;
+use staging::{Spaced as _, noted, noted_part, set_down};
+pub(in crate::frontend) use staging::{Staging, desk_group_key, desk_value_key, stage};
 
 /// What the monitor draws: its readings, their curves (none unless it
 /// shows curves) and how; and, in its window, where it drew each group.
 /// The tiles and the matrix take a `Shown` instead.
 pub(in crate::frontend) struct Drawn<'a> {
     pub gauges: &'a [Gauge],
+    /// Which of them go together.
+    pub groups: Vec<std::ops::Range<usize>>,
     pub curves: &'a [Curve],
     pub style: DeskStyle,
     pub grouping: DeskGrouping,
+    /// How far the corners of its cards are rounded, pixels.
+    pub corner: f32,
+    pub spaces: Spaces,
     pub value_color: Option<[u8; 3]>,
     /// How opaque the background is, 0–1.
     pub background: f32,
@@ -42,6 +52,25 @@ thread_local! {
     static VALUE_COLOR: Cell<Option<[u8; 3]>> = const { Cell::new(None) };
     /// Behind the text of the list, the curves, the gauges and their strip.
     static HALO: Cell<Option<Hsla>> = const { Cell::new(None) };
+    /// The family of one's own everything is set in, if any.
+    static FAMILY: RefCell<Option<SharedString>> = const { RefCell::new(None) };
+}
+
+/// Sets what is drawn and measured from here on in the family of `look`, or
+/// in the interface's while the system lacks that; the element that holds it
+/// takes the one returned.
+pub(in crate::frontend) fn set_family(look: &DesktopMonitor) -> Option<SharedString> {
+    let family = match crate::frontend::pages::monitor_family(&look.font) {
+        Chosen::Applied(family) => Some(family),
+        _ => None,
+    };
+    FAMILY.set(family.clone());
+    family
+}
+
+/// The family of the figures drawn large.
+fn display_family() -> SharedString {
+    FAMILY.with_borrow(|family| family.clone().unwrap_or_else(theme::display_font))
 }
 
 /// How opaque the monitor's background is, 0–1. A window that cannot let
@@ -98,7 +127,7 @@ fn faded(p: &Palette, background: f32) -> Palette {
     p
 }
 
-fn custom_hsla([r, g, b]: [u8; 3]) -> Hsla {
+pub(in crate::frontend) fn custom_hsla([r, g, b]: [u8; 3]) -> Hsla {
     gpui_kit::gpui::rgba((u32::from(r) << 24) | (u32::from(g) << 16) | (u32::from(b) << 8) | 0xFF)
         .into()
 }
@@ -183,8 +212,9 @@ fn text_width(
         return 0.;
     }
     let font_px = theme::font(size);
+    let family = FAMILY.with_borrow(Clone::clone);
     let key = super::super::charts::hash_of((
-        argus_core::i18n::shown_tag(),
+        (argus_core::i18n::shown_tag(), &family),
         f32::from(font_px).to_bits(),
         window.scale_factor().to_bits(),
         display,
@@ -200,7 +230,9 @@ fn text_width(
         return cached;
     }
     let mut run = theme::text_run(text, weight, cx);
-    if display {
+    if let Some(family) = family {
+        run.font.family = family;
+    } else if display {
         run.font.family = theme::display_font();
     }
     let width = f32::from(
@@ -260,7 +292,7 @@ fn value_width(text: &str, size: Face, window: &Window, cx: &App) -> f32 {
 /// A value: figures in `color`, units smaller in `unit` (the same colour
 /// when the reading is high), on one baseline, left to right in any interface.
 fn value(text: &str, size: Face, color: Hsla, unit: Hsla) -> Div {
-    let display = size.display.then(theme::display_font);
+    let display = size.display.then(display_family);
     let value = div()
         .flex()
         .flex_none()
@@ -325,19 +357,18 @@ fn reserve(gauge: &Gauge, size: Face, window: &Window, cx: &App) -> f32 {
     })
 }
 
-/// The colour of a gauge's device, or amber when it is high, red when
-/// critical.
-fn tint(gauge: &Gauge, p: &Palette) -> Hsla {
-    level_color(gauge.level, p).unwrap_or_else(|| metric_color(gauge.reading.metric, *p))
+/// The colour of a reading: its own, or its device's.
+fn own_color(tone: Option<[u8; 3]>, metric: Metric, p: &Palette) -> Hsla {
+    tone.map_or_else(|| metric_color(metric, *p), custom_hsla)
 }
 
-/// What a reading is called beside its group's first: the metric's option
-/// on the components page ("温度", "用量").
-fn option(gauge: &Gauge) -> String {
-    label(&format!(
-        "components.metric.{}.option",
-        metric_key(gauge.reading.metric)
-    ))
+fn gauge_color(gauge: &Gauge, p: &Palette) -> Hsla {
+    own_color(gauge.tone, gauge.reading.metric, p)
+}
+
+/// The colour of a gauge, or amber when it is high, red when critical.
+fn tint(gauge: &Gauge, p: &Palette) -> Hsla {
+    level_color(gauge.level, p).unwrap_or_else(|| gauge_color(gauge, p))
 }
 
 /// A reading's name, truncated.
@@ -383,7 +414,7 @@ fn bar(gauge: &Gauge, height: f32, p: &Palette) -> Div {
 /// coloured when it is the faster past a limit (`pair_level`).
 fn rate(gauge: &Gauge, at: usize, size: Face, p: &Palette) -> Div {
     let part = &gauge.parts[at];
-    div()
+    let line = div()
         .flex()
         .flex_none()
         .items_baseline()
@@ -392,11 +423,12 @@ fn rate(gauge: &Gauge, at: usize, size: Face, p: &Palette) -> Div {
             div()
                 .text_size(theme::font(13.))
                 .font_weight(FontWeight::SEMIBOLD)
-                .text_color(metric_color(gauge.reading.metric, *p)),
+                .text_color(gauge_color(gauge, p)),
             part.mark.clone().into(),
             HALO.get(),
         ))
-        .child(leveled(&part.text, pair_level(gauge, at), size, p))
+        .child(leveled(&part.text, pair_level(gauge, at), size, p));
+    noted_part(line, gauge, at)
 }
 
 /// Keep the marks at the start of equal columns, including when one
@@ -420,21 +452,24 @@ fn rate_columns(gauge: &Gauge, room: f32, p: &Palette, window: &Window, cx: &App
     [0, 1].map(|at| rate(gauge, at, size, p).min_w(px(column)))
 }
 
-/// The other readings of a group, `columns` to a row: a name over a value.
-fn stats(gauges: &[&Gauge], columns: u16, p: &Palette) -> Div {
+/// The other readings of a group, `columns` to a row and `gap` apart: a name
+/// over a value.
+fn stats(gauges: &[&Gauge], columns: u16, gap: f32, p: &Palette) -> Div {
     div()
         .grid()
         .grid_cols(columns)
-        .gap(px(6.))
+        .gap(px(gap))
+        .spaced(Gap::Within, gap)
         .children(gauges.iter().map(|gauge| {
             let cell = div()
                 .flex()
                 .flex_col()
                 .min_w_0()
-                .child(name(option(gauge), 12., p).line_height(theme::font(16.)));
+                .child(name(gauge.caption.clone(), 12., p).line_height(theme::font(16.)));
             let row = || div().h(theme::font(19.)).flex().items_center();
             if gauge.parts.len() == 1 {
-                return cell.child(row().child(reading(gauge, SMALL, p)));
+                let cell = cell.child(row().child(reading(gauge, SMALL, p)));
+                return noted_part(cell, gauge, 0);
             }
             // A disk's rates can follow its activity or temperature.
             cell.col_span(columns).child(
@@ -458,8 +493,9 @@ fn floor(cx: &App) -> Hsla {
 /// What the monitor's window shows under its content.
 pub(in crate::frontend) fn ground(look: &DesktopMonitor, p: &Palette, cx: &App) -> Hsla {
     let ground = match (look.layout, look.style, look.grouping) {
-        // Tiles stand on a floor; the matrix has none of its own.
-        (_, DeskStyle::Tiles, _) => floor(cx),
+        // Cards stand on a floor; the matrix has none of its own.
+        (_, DeskStyle::Tiles, _) if look.plate == DeskGrouping::Cards => floor(cx),
+        (_, DeskStyle::Tiles, _) => widgets::solid(p.flyout),
         (_, DeskStyle::Matrix, _) if p.dark => floor(cx),
         (_, DeskStyle::Matrix, _) => widgets::solid(p.flyout),
         (DeskLayout::Panel, DeskStyle::Gauges, _) | (DeskLayout::Panel, _, DeskGrouping::Cards) => {
@@ -471,10 +507,10 @@ pub(in crate::frontend) fn ground(look: &DesktopMonitor, p: &Palette, cx: &App) 
 }
 
 /// The panel: its groups in `style`, set apart by `grouping`; `width`
-/// pixels wide, or as wide as it is given (a preview).
+/// pixels wide.
 pub(in crate::frontend) fn panel(
     shown: &Drawn,
-    width: Option<f32>,
+    width: f32,
     p: &Palette,
     window: &Window,
     cx: &App,
@@ -482,41 +518,44 @@ pub(in crate::frontend) fn panel(
     VALUE_COLOR.set(shown.value_color);
     HALO.set(halo(shown.background, p));
     let p = &faded(p, shown.background);
-    let ranges = groups(shown.gauges);
-    let sized = |panel: Div| match width {
-        Some(width) => panel.w(px(width)),
-        None => panel.w_full(),
-    };
+    let spaces = &shown.spaces;
+    let ranges = shown.groups.clone();
+    let sized = |panel: Div| panel.w(px(width));
     if shown.style == DeskStyle::Gauges {
         let count = ranges.len();
         return sized(div())
             .flex()
             .flex_wrap()
-            .gap(px(6.))
-            .p(px(6.))
+            .gap(px(spaces.groups))
+            .p(px(spaces.edge))
             .children(ranges.into_iter().enumerate().map(|(index, range)| {
                 // A tile left alone in the last row takes the whole row.
                 let wide = index + 1 == count && count % 2 == 1;
                 let gauges = &shown.gauges[range];
-                tile(gauges, wide, p)
-                    .relative()
-                    .when_some(shown.spots.as_ref(), |tile, spots| {
-                        tile.child(spot_probe(spots, gauges[0].reading.text()))
-                    })
+                let tile = tile(gauges, wide, spaces, p)
+                    .rounded(px(shown.corner))
+                    .relative();
+                set_down(tile, shown.spots.as_ref(), gauges[0].reading.text())
             }));
     }
-    // The room inside a group, for the names before bars.
-    let inner = width.unwrap_or(panel_width(shown.style)) - 32.;
     let grouping = shown.grouping;
+    let (edge, inside) = (px(spaces.edge), px(spaces.inside));
+    // Over a card's content and under it, a little less than beside it; and
+    // over and under a line between groups.
+    let over = match grouping {
+        DeskGrouping::Rules => px(spaces.groups / 2.),
+        _ => px((spaces.inside - 2.).max(0.)),
+    };
+    // The room inside a group, for the names before bars.
+    let inner = width - 2. * spaces.beside(grouping);
     let container = match grouping {
-        DeskGrouping::Cards => div().p(px(6.)).gap(px(6.)),
+        DeskGrouping::Cards => div().p(edge).gap(px(spaces.groups)),
         DeskGrouping::Stripes => div()
-            .pt(px(10.))
-            .pb(px(10.))
-            .pl(px(10.))
-            .pr(px(12.))
-            .gap(px(12.)),
-        DeskGrouping::Rules => div().px(px(12.)),
+            .p(edge)
+            .pr(px(spaces.edge + 2.))
+            .gap(px(spaces.groups)),
+        DeskGrouping::Rules => div().px(edge),
+        DeskGrouping::Plain => div().p(edge).gap(px(spaces.groups)),
     };
     sized(container)
         .flex()
@@ -526,19 +565,33 @@ pub(in crate::frontend) fn panel(
             let content = match shown.style {
                 DeskStyle::Curves => {
                     let curve = shown.curves.get(range.start).cloned().unwrap_or_default();
-                    curves_group(gauges, curve, grouping, p, window, cx)
+                    let text = curves_text(gauges, spaces, p, window, cx);
+                    let text = match grouping {
+                        DeskGrouping::Cards => text.px(inside).py(over),
+                        DeskGrouping::Stripes | DeskGrouping::Plain => text.pr(px(10.)),
+                        DeskGrouping::Rules => text.pr(px(10.)).py(over),
+                    };
+                    let wide = match grouping {
+                        DeskGrouping::Cards => 128. + 2. * spaces.inside,
+                        _ => 148.,
+                    };
+                    curves_group(&gauges[0], curve, text, wide, p)
                 }
-                _ => list_group(gauges, inner, p, window, cx),
+                _ => list_group(gauges, inner, spaces, p, window, cx),
             };
             let curves = shown.style == DeskStyle::Curves;
-            let group = div().relative().flex_none().overflow_hidden();
-            match grouping {
+            let group = div().relative().flex_none();
+            // Close lines are lower than their figures' own height, which
+            // goes over the edge of a group without padding.
+            let padded = matches!(grouping, DeskGrouping::Cards | DeskGrouping::Rules);
+            let group = group.when(padded, |group| group.overflow_hidden());
+            let group = match grouping {
                 DeskGrouping::Cards => group
                     .bg(p.layer_strong)
                     .border_1()
                     .border_color(p.stroke)
-                    .rounded(px(6.))
-                    .when(!curves, |group| group.px(px(10.)).py(px(8.))),
+                    .rounded(px(shown.corner))
+                    .when(!curves, |group| group.px(inside).py(over)),
                 DeskGrouping::Stripes => group.pl(px(11.)).child(
                     div()
                         .absolute()
@@ -547,42 +600,56 @@ pub(in crate::frontend) fn panel(
                         .bottom(px(2.))
                         .w(px(3.))
                         .rounded(px(1.5))
-                        .bg(metric_color(gauges[0].reading.metric, *p)),
+                        .bg(gauge_color(&gauges[0], p)),
                 ),
                 DeskGrouping::Rules => group
-                    .when(!curves, |group| group.py(px(8.)))
+                    .when(!curves, |group| group.py(over))
                     .when(index > 0, |group| {
                         group.border_t_1().border_color(p.stroke_strong)
                     }),
-            }
-            .child(content)
-            .when_some(shown.spots.as_ref(), |group, spots| {
-                group.child(spot_probe(spots, gauges[0].reading.text()))
-            })
+                DeskGrouping::Plain => group,
+            };
+            let first = gauges[0].reading.text();
+            set_down(group.child(content), shown.spots.as_ref(), first)
         }))
 }
 
 /// A group of the list: its first reading's name, bar and value; a row
 /// with a bar for each other reading that has a scale, the bars starting
 /// and ending together; the rest in three columns under them.
-fn list_group(gauges: &[Gauge], inner: f32, p: &Palette, window: &Window, cx: &App) -> Div {
+fn list_group(
+    gauges: &[Gauge],
+    inner: f32,
+    spaces: &Spaces,
+    p: &Palette,
+    window: &Window,
+    cx: &App,
+) -> Div {
     let first = &gauges[0];
+    let more = spaces.more();
     let barred = |gauge: &&Gauge| gauge.bar && gauge.parts.len() == 1;
     let rows = gauges[1..].iter().filter(barred).collect::<Vec<_>>();
     let rest = gauges[1..]
         .iter()
         .filter(|gauge| !barred(gauge))
         .collect::<Vec<_>>();
-    let mut group = div().flex().flex_col();
+    let mut group = div().flex().flex_col().spaced(Gap::Rows, spaces.rows);
     if first.parts.len() == 2 {
-        // Leave the device name at least 30 px, plus two 10 px gaps.
-        let room = (inner - 50.) / 2.;
+        // Reserve the localized label before choosing the fixed rate columns.
+        // Long custom names can still elide without moving either rate.
+        let label = whole_pixels(
+            text_width(&first.name, 13., FontWeight::NORMAL, false, window, cx),
+            window.scale_factor(),
+        )
+        .clamp(30., 72.);
+        let gap = if label > 30. { 6. } else { 10. };
+        let room = (inner - label) / 2. - gap;
         group = group.child(
             div()
                 .flex()
                 .items_center()
-                .gap(px(10.))
-                .h(theme::font(28.))
+                .gap(px(gap))
+                .h(theme::font(28. + more))
                 .child(name(first.name.clone(), 13., p).flex_1())
                 .children(rate_columns(first, room, p, window, cx)),
         );
@@ -592,7 +659,7 @@ fn list_group(gauges: &[Gauge], inner: f32, p: &Palette, window: &Window, cx: &A
     // least 64 px, so that the panel's bars end together.
     let names = whole_pixels(
         rows.iter()
-            .map(|gauge| text_width(&option(gauge), 12., FontWeight::NORMAL, false, window, cx))
+            .map(|gauge| text_width(&gauge.caption, 12., FontWeight::NORMAL, false, window, cx))
             .chain(
                 single.then(|| text_width(&first.name, 13., FontWeight::NORMAL, false, window, cx)),
             )
@@ -606,11 +673,11 @@ fn list_group(gauges: &[Gauge], inner: f32, p: &Palette, window: &Window, cx: &A
         .chain(single.then(|| reserve(first, BIG, window, cx)))
         .fold(64., f32::max);
     let line = |label: Div, gauge: &Gauge, height: f32, value: Div, bar_height: f32| {
-        div()
+        let line = div()
             .flex()
             .items_center()
             .gap(px(10.))
-            .h(theme::font(height))
+            .h(theme::font(height + more))
             .child(label.w(px(names)).flex_none())
             .child(if gauge.bar {
                 bar(gauge, bar_height, p)
@@ -624,7 +691,8 @@ fn list_group(gauges: &[Gauge], inner: f32, p: &Palette, window: &Window, cx: &A
                     .flex()
                     .justify_end()
                     .child(value),
-            )
+            );
+        noted_part(line, gauge, 0)
     };
     if single {
         group = group.child(line(
@@ -637,7 +705,7 @@ fn list_group(gauges: &[Gauge], inner: f32, p: &Palette, window: &Window, cx: &A
     }
     for gauge in rows {
         group = group.child(line(
-            name(option(gauge), 12., p),
+            name(gauge.caption.clone(), 12., p),
             gauge,
             22.,
             reading(gauge, SMALL, p),
@@ -645,22 +713,15 @@ fn list_group(gauges: &[Gauge], inner: f32, p: &Palette, window: &Window, cx: &A
         ));
     }
     group.when(!rest.is_empty(), |group| {
-        group.child(stats(&rest, 3, p).mt(px(4.)).mb(px(2.)))
+        let rows = stats(&rest, 3, spaces.within, p);
+        group.child(rows.mt(px(spaces.rows)).mb(px(2.)))
     })
 }
 
-/// A group of the curves: its names and values on the left, its first
-/// reading's last minute on the right over the group's whole height, from
-/// 0 at its bottom to full scale at its top.
-fn curves_group(
-    gauges: &[Gauge],
-    curve: Curve,
-    grouping: DeskGrouping,
-    p: &Palette,
-    window: &Window,
-    cx: &App,
-) -> Div {
+/// The names and values of a group of the curves, one line under another.
+fn curves_text(gauges: &[Gauge], spaces: &Spaces, p: &Palette, window: &Window, cx: &App) -> Div {
     let first = &gauges[0];
+    let more = spaces.more();
     let pair = |gauge: &Gauge, title: String| {
         let [one, two] = rate_columns(gauge, 90., p, window, cx);
         div()
@@ -680,60 +741,72 @@ fn curves_group(
                     .flex()
                     .flex_col()
                     .child(div().h(theme::font(28.)).flex().items_center().child(one))
-                    .child(div().h(theme::font(22.)).flex().items_center().child(two)),
+                    .child(
+                        div()
+                            .h(theme::font(22. + more))
+                            .flex()
+                            .items_center()
+                            .child(two),
+                    ),
             )
     };
     let head = match first.parts.as_slice() {
         [_, _] => pair(first, first.name.clone()),
-        _ => div()
-            .flex()
-            .items_center()
-            .gap(px(8.))
-            .min_h(theme::font(28.))
-            // The value leaves it little room: a long name goes on to a
-            // second line rather than being cut short.
-            .child(
-                name(first.name.clone(), 13., p)
-                    .flex_1()
-                    .whitespace_normal()
-                    .line_clamp(2),
-            )
-            .child(reading(first, BIG, p)),
+        _ => {
+            let head = div()
+                .flex()
+                .items_center()
+                .gap(px(8.))
+                .min_h(theme::font(28.))
+                // The value leaves it little room: a long name goes on to a
+                // second line rather than being cut short.
+                .child(
+                    name(first.name.clone(), 13., p)
+                        .flex_1()
+                        .whitespace_normal()
+                        .line_clamp(2),
+                )
+                .child(reading(first, BIG, p));
+            noted_part(head, first, 0)
+        }
     };
-    let text = div()
+    div()
         .flex()
         .flex_col()
         .justify_center()
         .min_w_0()
+        .spaced(Gap::Rows, spaces.rows)
         .child(head)
         .children(gauges[1..].iter().map(|gauge| {
             if gauge.parts.len() == 2 {
-                return pair(gauge, option(gauge));
+                return pair(gauge, gauge.caption.clone());
             }
-            div()
+            let line = div()
                 .flex()
                 .items_center()
                 .justify_between()
                 .gap(px(8.))
-                .h(theme::font(19.))
-                .child(name(option(gauge), 12., p))
-                .child(reading(gauge, KEYED, p))
-        }));
-    let text = match grouping {
-        DeskGrouping::Cards => text.px(px(10.)).py(px(8.)),
-        DeskGrouping::Stripes => text.pr(px(10.)),
-        DeskGrouping::Rules => text.pr(px(10.)).py(px(8.)),
-    };
+                .h(theme::font(19. + more))
+                .child(name(gauge.caption.clone(), 12., p))
+                .child(reading(gauge, KEYED, p));
+            noted_part(line, gauge, 0)
+        }))
+}
+
+/// A group of the curves: its names and values on the left, `wide` pixels
+/// of it, the last minute of its `first` reading on the right over the
+/// group's whole height, from 0 at its bottom to full scale at its top.
+fn curves_group(first: &Gauge, curve: Curve, text: Div, wide: f32, p: &Palette) -> Div {
     // A reading kept nowhere over time (uptime) has no curve.
     if first.trend.is_none() {
         return div().flex().child(text.flex_1());
     }
-    let color = metric_color(first.reading.metric, *p);
+    let color = gauge_color(first, p);
     let grid = p.stroke;
     div()
         .flex()
         .min_h(px(52.))
-        .child(text.w(px(148.)).flex_none())
+        .child(text.w(px(wide)).flex_none())
         .child(
             div()
                 .relative()
@@ -813,7 +886,7 @@ fn plot(curve: Curve, color: Hsla, grid: Hsla) -> Canvas<()> {
 /// A tile of the gauges: a ring for its first reading when that has a
 /// scale, its name and value beside; its other readings in two columns
 /// (four when it takes a whole row).
-fn tile(gauges: &[Gauge], wide: bool, p: &Palette) -> Div {
+fn tile(gauges: &[Gauge], wide: bool, spaces: &Spaces, p: &Palette) -> Div {
     let first = &gauges[0];
     let top = match first.parts.as_slice() {
         [_, _] => div()
@@ -835,34 +908,42 @@ fn tile(gauges: &[Gauge], wide: bool, p: &Palette) -> Div {
                             .child(rate(first, at, TALL, p))
                     })),
             ),
-        _ => div()
-            .flex()
-            .items_center()
-            .gap(px(10.))
-            .min_w_0()
-            .when(first.bar, |top| {
-                top.child(ring(first.fraction, tint(first, p), p.stroke_strong))
-            })
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .min_w_0()
-                    // Beside the ring, a name too long for its line goes on
-                    // to a second rather than being cut short.
-                    .child(
-                        name(first.name.clone(), 13., p)
-                            .whitespace_normal()
-                            .line_clamp(2),
-                    )
-                    .child(
-                        div()
-                            .h(theme::font(26.))
-                            .flex()
-                            .items_center()
-                            .child(reading(first, BIG, p)),
-                    ),
-            ),
+        _ => {
+            let top = div()
+                .flex()
+                .items_center()
+                .gap(px(10.))
+                .min_w_0()
+                .when(first.bar, |top| {
+                    top.child(ring(
+                        [46., 6.],
+                        first.fraction,
+                        tint(first, p),
+                        p.stroke_strong,
+                    ))
+                })
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .min_w_0()
+                        // Beside the ring, a name too long for its line goes
+                        // on to a second rather than being cut short.
+                        .child(
+                            name(first.name.clone(), 13., p)
+                                .whitespace_normal()
+                                .line_clamp(2),
+                        )
+                        .child(
+                            div()
+                                .h(theme::font(26.))
+                                .flex()
+                                .items_center()
+                                .child(reading(first, BIG, p)),
+                        ),
+                );
+            noted_part(top, first, 0)
+        }
     };
     let rest = gauges[1..].iter().collect::<Vec<_>>();
     div()
@@ -873,84 +954,15 @@ fn tile(gauges: &[Gauge], wide: bool, p: &Palette) -> Div {
         .flex()
         .flex_col()
         .gap(px(8.))
-        .p(px(10.))
+        .p(px(spaces.inside))
         .bg(p.layer_strong)
         .border_1()
         .border_color(p.stroke)
-        .rounded(px(6.))
         .child(top)
         .when(!rest.is_empty(), |tile| {
-            tile.child(stats(&rest, if wide { 4 } else { 2 }, p))
+            let columns = if wide { 4 } else { 2 };
+            tile.child(stats(&rest, columns, spaces.within, p))
         })
-}
-
-/// A ring 46 px across filled clockwise from the top to `fraction`.
-fn ring(fraction: Option<f64>, color: Hsla, track: Hsla) -> impl IntoElement {
-    const STROKE: f32 = 6.;
-    let fraction = fraction.unwrap_or(0.).clamp(0., 1.) as f32;
-    canvas(
-        |_, _, _| {},
-        move |bounds, _, window, _| {
-            let center = bounds.center();
-            let radius = f32::from(bounds.size.width) / 2. - STROKE / 2.;
-            let at = |angle: f32, radius: f32| {
-                point(
-                    center.x + px(radius * angle.cos()),
-                    center.y + px(radius * angle.sin()),
-                )
-            };
-            let tau = std::f32::consts::TAU;
-            let arc = |from: f32, sweep: f32| {
-                let mut path = PathBuilder::stroke(px(STROKE));
-                let steps = ((sweep / tau) * 72.).ceil().max(2.) as usize;
-                for step in 0..=steps {
-                    let point = at(from + sweep * step as f32 / steps as f32, radius);
-                    if step == 0 {
-                        path.move_to(point);
-                    } else {
-                        path.line_to(point);
-                    }
-                }
-                path.build().ok()
-            };
-            // Round ends, as the strokes end square.
-            let dot = |angle: f32| {
-                let middle = at(angle, radius);
-                let mut path = PathBuilder::fill();
-                for step in 0..=24 {
-                    let around = tau * step as f32 / 24.;
-                    let point = point(
-                        middle.x + px(STROKE / 2. * around.cos()),
-                        middle.y + px(STROKE / 2. * around.sin()),
-                    );
-                    if step == 0 {
-                        path.move_to(point);
-                    } else {
-                        path.line_to(point);
-                    }
-                }
-                path.close();
-                path.build().ok()
-            };
-            if let Some(path) = arc(0., tau) {
-                window.paint_path(path, track);
-            }
-            if fraction > 0. {
-                let start = -tau / 4.;
-                let sweep = tau * fraction;
-                if let Some(path) = arc(start, sweep) {
-                    window.paint_path(path, color);
-                }
-                for angle in [start, start + sweep] {
-                    if let Some(path) = dot(angle) {
-                        window.paint_path(path, color);
-                    }
-                }
-            }
-        },
-    )
-    .size(px(46.))
-    .flex_none()
 }
 
 /// Where the strip's groups were laid out, by index, for the lines between
@@ -973,7 +985,8 @@ pub(in crate::frontend) fn strip(
     HALO.set(halo(shown.background, p));
     let p = &faded(p, shown.background);
     let gauges = shown.gauges;
-    let ranges = groups(gauges);
+    let spaces = shown.spaces;
+    let ranges = shown.groups.clone();
     let placed: Placed = Rc::new(RefCell::new(vec![None; ranges.len()]));
     let line = p.stroke_strong;
     let cell = |label: Div, value: Div, width: f32| {
@@ -1001,13 +1014,17 @@ pub(in crate::frontend) fn strip(
                 let title = if at == 0 {
                     gauge.name.clone()
                 } else {
-                    option(gauge)
+                    gauge.caption.clone()
                 };
                 match gauge.parts.as_slice() {
-                    [_] => vec![cell(
-                        name(title, 12., p),
-                        reading(gauge, TALL, p),
-                        reserve(gauge, TALL, window, cx),
+                    [_] => vec![noted_part(
+                        cell(
+                            name(title, 12., p),
+                            reading(gauge, TALL, p),
+                            reserve(gauge, TALL, window, cx),
+                        ),
+                        gauge,
+                        0,
                     )],
                     parts => parts
                         .iter()
@@ -1016,11 +1033,11 @@ pub(in crate::frontend) fn strip(
                             let mark = haloed(
                                 div()
                                     .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(metric_color(gauge.reading.metric, *p)),
+                                    .text_color(gauge_color(gauge, p)),
                                 part.mark.clone().into(),
                                 HALO.get(),
                             );
-                            cell(
+                            let shown = cell(
                                 div()
                                     .flex()
                                     .gap(px(4.))
@@ -1033,19 +1050,21 @@ pub(in crate::frontend) fn strip(
                                 leveled(&part.text, pair_level(gauge, which), TALL, p),
                                 value_width(&part.widest, TALL, window, cx)
                                     .max(value_width(&part.text, TALL, window, cx)),
-                            )
+                            );
+                            noted_part(shown, gauge, which)
                         })
                         .collect(),
                 }
             });
             let placed = placed.clone();
             let spots = shown.spots.clone();
-            let reading = first.reading.text();
-            div()
+            let key = first.reading.text();
+            let group = div()
                 .relative()
                 .flex()
                 .items_center()
-                .gap(px(8.))
+                .gap(px(spaces.within))
+                .spaced(Gap::Within, spaces.within)
                 .px(px(9.))
                 .when(first.bar, |group| {
                     group.child(
@@ -1076,15 +1095,13 @@ pub(in crate::frontend) fn strip(
                             if let Some(slot) = placed.borrow_mut().get_mut(index) {
                                 *slot = Some(bounds);
                             }
-                            if let Some(spots) = &spots {
-                                spots.borrow_mut().push((reading, bounds));
-                            }
                         },
                         |_, _, _, _| {},
                     )
                     .absolute()
                     .inset_0(),
-                )
+                );
+            set_down(group, spots.as_ref(), key)
         })
         .collect();
     div()
@@ -1093,9 +1110,10 @@ pub(in crate::frontend) fn strip(
         .flex()
         .flex_wrap()
         .items_stretch()
-        .gap(px(8.))
-        .py(px(8.))
-        .px(px(2.))
+        .gap(px(spaces.groups))
+        .py(px(spaces.edge))
+        // Each group has some room of its own beside it.
+        .px(px((spaces.edge - 6.).max(0.)))
         .children(groups)
         .child(
             canvas(
@@ -1108,7 +1126,7 @@ pub(in crate::frontend) fn strip(
                         .map(|group| f32::from(group.right()))
                         .fold(f32::from(bounds.left()), f32::max);
                     extent.set(Some((
-                        right - f32::from(bounds.left()) + 2.,
+                        right - f32::from(bounds.left()) + (spaces.edge - 6.).max(0.),
                         f32::from(bounds.size.height),
                     )));
                     placed.clone()

@@ -1,0 +1,25 @@
+[package]
+name = "argus-gpui"
+description = "Windows entry points for the GPUI Kit components used by Argus"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish = false
+
+[lib]
+test = false
+doctest = false
+
+[dependencies]
+anyhow = "1"
+gpui = { version = "=0.3.0", features = ["profiler"] }
+gpui-base = { version = "=1.1.0", default-features = false, features = ["gpui-pre"] }
+gpui-component = { version = "=1.1.0", default-features = false, features = ["gpui-pre"] }
+gpui-kit-assets = { version = "=1.1.0", default-features = false, features = ["gpui-pre", "bundled"] }
+
+[target.'cfg(windows)'.dependencies]
+gpui_platform_windows = "=0.3.0"

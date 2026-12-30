@@ -21,7 +21,11 @@ By default, the navigation bar appears as tabs below the title bar, with the pag
 
 In **Settings → Language and appearance** or during first-run onboarding, you can switch to the side navigation bar. The side navigation bar sits on the left edge of the window, with **Settings** and **About** at the bottom. By default it shows icons only, with page names and shortcuts on hover.
 
-Click the ☰ button at the top of the side navigation bar to expand it and show page names, and click again to collapse it. When expanded, drag its right edge to resize it (150–320 px), or double-click the right edge to restore the default width. The navigation position, expanded state, and width are preserved across restarts.
+Drag the right edge of the side navigation bar to set its expanded width (80–320 px). Drag farther left to fade out the page names while keeping icons in place. Release to collapse the bar to icons or return to the minimum expanded width. Drag right to reopen it.
+
+Long names end in an ellipsis. If even one character and the ellipsis cannot fit, the icon remains. Hover for the full name and shortcut.
+
+Click ☰ at the top to collapse the bar or restore its previous width. Double-click the right edge to restore the default 184 px. With the edge focused, use the left and right arrow keys to resize, collapse, or expand. Home and End select the minimum and maximum expanded widths. Position, state, and width persist across restarts.
 
 ### Page Bar
 
@@ -34,7 +38,7 @@ With top navigation, the page bar sits to the right of the tabs. With side navig
 | Connections | View switcher (**Apps**, **List**, icons only) and **Hide system processes** |
 | History | **Live** or **Back to latest** |
 
-**Find window’s process** (see [Finding a window's process](processes.md#finding-a-windows-process)) and **More actions** sit at the far right of every page. **More actions** contains **Run new task…** (Ctrl+N), **Find processes using a file…**, **Open Windows Services** on the Services page, and **Keyboard shortcuts**.
+**Find window’s process** (see [Finding a window's process](processes.md#finding-a-windows-process)) and **More actions** sit at the far right of every page. **More actions** contains **Run new task** (Ctrl+N), **Find processes using a file**, [**Process rules**](settings/rules.md), **Open Windows Services** on the Services page, and **Keyboard shortcuts**.
 
 Empty space between the tabs (or page title) and the controls can also be dragged to move the window or double-clicked to maximize it. In top navigation, if the controls still do not fit after the tabs collapse to icons, the page controls move onto a separate row below, while keeping button tooltips on hover.
 
@@ -43,15 +47,19 @@ Empty space between the tabs (or page title) and the controls can also be dragge
 The status bar shows the version number on the left, followed by system readings, and the refresh controls and permission badge on the right:
 
 - **Version number**: Development builds append the commit count after the version number, and hovering shows the full version and update channel. Click to view what is new in the current version, or right-click to copy the version number. When a new version is available, it turns into an update badge; see [Status bar version number](settings/updates.md#status-bar-version-number).
-- **System readings**: Threads, handles, cached memory, paged pool, and system up time. In narrow windows, items hide from the last one backward.
+- Click **Up time** for boot time and process, thread, and handle counts. On battery power, if Windows provides an estimate, click **Battery time left** for charge level and discharge power.
+- With the overview band visible on Processes, the status bar shows available memory and dedicated GPU memory usage. With the band hidden or on other pages, it shows CPU, memory and NPU usage and network rates. When an NPU is detected and space permits, click the NPU reading to list devices and open a device on Performance.
+- If a window stops responding, the bar shows the affected process count. Click to locate the process or choose among multiple affected processes. A closed details pane stays closed.
 - **Refresh controls**: The left side displays the current refresh status, such as "Updates every 1 s" or "Updates paused"; click to choose a refresh rate, and click again to close the menu. The button on the right pauses or resumes updates across all pages, keeping a fixed position regardless of status text length.
 - **Permission badge**: **Administrator** means Argus is running elevated; **Privileged service** means Argus is running as a standard user and delegates operations requiring administrator rights to the connected privileged service; **Standard user** means neither is active. Hover for details.
 
-When space is still tight after all system readings hide, the refresh controls show only a dot, an arrow, and the pause button (click the dot or arrow to choose a refresh rate), and the permission badge shows only an icon while keeping its tooltip on hover.
+Click a reading to open its details. Click again, click elsewhere, or press Esc to dismiss. Click memory to view cached memory and paged pool. Dedicated GPU memory uses the GPU with the highest dedicated capacity. Click for the model and remaining capacity.
+
+Narrow windows prioritize uptime and unresponsive processes. Refresh controls shrink to a dot, arrow, and pause button. Click the dot or arrow for the refresh rate. The permission badge becomes an icon with a tooltip.
 
 ### Overview Band
 
-The Processes page can display an overview band above the list showing CPU, Memory, the busiest Disk, Network, and GPU. Secondary readings appear below each large figure:
+On Processes, the overview band above the list can show CPU, Memory, the busiest Disk, Network, GPU, and NPU. Each large figure has secondary readings.
 
 | Card | Secondary readings |
 | --- | --- |
@@ -60,12 +68,15 @@ The Processes page can display an overview band above the list showing CPU, Memo
 | Disk | Active time |
 | Network | Receive and send rates |
 | GPU | Temperature and power of the busiest GPU |
+| NPU | Model of the busiest NPU, when detected |
 
 Missing readings are omitted. In narrower cards, the numbers and secondary readings scale down automatically. When the Memory card cannot fit `/ total`, the unit shows only `GB`, while total capacity remains in the upper-right scale label. Each curve fills its card and fades out beneath the text. A thin top rule marks the upper scale limit, labeled in the top-right corner: 100% for utilization, total capacity for memory, and the current scale tier for disk and network.
 
 Hover over CPU temperature and power to see their sources. GPU power prefers watts and falls back to "% TDP" when only relative readings are available. Click any card to jump to the corresponding device on the **Performance** page.
 
-**Settings → Language and appearance → Process overview band** offers **Automatic** (default), **Always show**, and **Hidden**. Automatic mode collapses the band against a fixed height budget when window space is tight, while data collection continues in the background when hidden.
+Drag the band's bottom edge to resize its cards (56–128 px). Double-click it to restore 128 px, or the tallest height that fits in a short window. As the cards shrink, secondary readings fade out, leaving the resource name, primary value, and curve. Drag below 28 px and release to hide the band. Drag down from the top of the process table to bring it back.
+
+**Settings → Language and appearance → Process overview band** offers **Automatic** (default), **Always show**, and **Hidden**. Dragging the band closed selects **Hidden**. Dragging it back selects **Always show**. Showing it again from Settings restores the saved height. A temporary collapse for lack of space preserves the setting. Collection continues while hidden.
 
 ## First Run
 
@@ -78,10 +89,10 @@ On first launch, Argus opens an onboarding guide to configure common settings. C
 
 Onboarding walks through the following steps:
 
-1. Choose the display language and theme.
+1. Check the official sources and choose a display language and theme. Argus releases are available only on [argustask.com](https://argustask.com/) and in the [GitHub repository](https://github.com/Ray-lea/Argus). Click either card to open it in a browser.
 2. Configure navigation position, interface animations, curve animations, and refresh rate.
 3. Configure **Start when signing in to Windows**, **Keep running in the background when closed**, and view the shortcut to show or hide the window.
-4. Choose the [tray icon](resident-mode.md#tray-icon) style and turn [Taskbar monitor](resident-mode.md#taskbar-monitor) and [Desktop monitor](resident-mode.md#desktop-monitor) on or off. Displayed readings, styles, and thresholds can be customized on the [Components page](resident-mode.md#components-page).
+4. Choose the [tray icon](resident-mode.md#tray-icon) style and metric and turn the [taskbar monitor](resident-mode.md#taskbar-monitor) and [desktop monitor](resident-mode.md#desktop-monitor) on or off. Set readings and styles in the [monitor editor](resident-mode.md#monitor-editor) and thresholds on [Components](resident-mode.md#components-page).
 5. Configure automatic update checks, update notifications, update channel, and download route.
 6. Optional: Enable **Run as administrator**. After authorization, permissions switch when onboarding finishes.
 7. Optional: Configure the privileged service and its authorized scope. You can install it here or skip and install it later in **Settings → Permissions**.
@@ -93,7 +104,7 @@ Minimized and tray refresh intervals default to 5 seconds and can be adjusted in
 
 ### Portable Version Notice
 
-The portable version shows a one-time notice about edition differences and download links below **Display language** in step 1 of onboarding and on each Windows account's first normal entry into the main window. For the full comparison with the installed version and shared data details, see [Install and update](../start/install.md).
+The portable version describes edition differences below **Theme** in the first welcome step and once on each Windows account's first normal visit to the main window. Use the website or GitHub card in the guide or the download link in the main window notice to get the installer. See [Installation and updates](../start/install.md) for differences and shared data.
 
 ## Pages
 
@@ -141,6 +152,8 @@ If the old instance takes too long to exit and the restart times out, click **Ru
 Choose **Find processes using a file…** from the **More actions** menu, or drag and drop a file or folder directly onto the window or dialog to inspect file locks (an elevated window also accepts files dragged from a standard-permission file manager).
 
 Queries combine Restart Manager and handle scanning, deduplicating by process to show the matching path and handle count. Handle scanning runs through the authorized privileged service when available, or falls back to the current account's permissions. Symbolic links, network drives, and protected processes may return partial results; see [Known issues](../known-issues.md). When the locking process is the current desktop's Windows Explorer, the action button shows **Restart**; other processes can be closed with **End** to release the lock.
+
+After a process ends or Explorer restarts successfully, an open file locks dialog rechecks the original path. If a newer query has started, the dialog keeps its results.
 
 ## Exporting the Current Page as CSV
 
@@ -247,13 +260,18 @@ Once `argus.log` exceeds 1 MiB, it rotates before writing the next entry, keepin
 > [!WARNING]
 > Before sharing logs publicly, check whether any file paths contain your Windows user directory name.
 
+### Hardware support
+
+**Hardware support** lists unsupported hardware detected by kernel sensors for processors, motherboards, and memory, or by opening a disk's details. Click **View** to check and copy the report before submitting it to GitHub. See [Hardware support](hardware-support.md). With no detected issues or no sensor connection, the card shows status only.
+
 ### Diagnostic Info
 
 Click **Copy diagnostic information** to copy a summary for GitHub issues. It includes the following items.
 
 - Full Argus version, Windows version, build, and installation type
 - Current permission level, detected privileged service and Task Manager replacement status, kernel sensor setting and snapshot status, and snapshot timestamp (UTC)
-- CPU and memory, GPUs and drivers, disk models and buses
+- CPU, family, model, stepping, motherboard model, BIOS version, memory, GPUs and drivers, NPU models, disk models, buses, and storage drivers
+- Unsupported hardware and its identifying codes
 - Current display resolution, window client size, system and interface scale, font size, UI and monospace fonts, display language, and refresh interval
 
 The summary reuses the existing snapshot and settings, showing unknown for missing fields and preserving the original snapshot timestamp while updates are paused. It omits process lists, command lines, account names, device serial numbers, file paths, and network addresses.

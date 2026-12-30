@@ -12,6 +12,13 @@ pub fn saved(height: f32, maximum: f32) -> f32 {
     }
 }
 
+/// The tallest cards that fit in `limit`, which includes the splitter gap.
+/// Rounding up past a fractional limit, or saving the full maximum in a
+/// short window, would immediately hide the band.
+pub fn largest(limit: f32, maximum: f32) -> f32 {
+    saved((limit - GAP).floor(), maximum)
+}
+
 /// While dragging, follow the pointer all the way to zero. Only a release
 /// below half the minimum card height changes the preference to hidden.
 pub fn release(total: f32, maximum: f32) -> Option<f32> {
@@ -51,7 +58,17 @@ impl CardFit {
 
 #[cfg(test)]
 mod tests {
-    use super::{CardFit, GAP, MIN, release, saved};
+    use super::{CardFit, GAP, MIN, largest, release, saved};
+
+    #[test]
+    fn the_largest_height_never_exceeds_the_room_above_the_table() {
+        assert_eq!(largest(GAP + 128., 128.), 128.);
+        assert_eq!(largest(GAP + 400., 128.), 128.);
+        assert_eq!(largest(GAP + 91.6, 128.), 91.);
+        assert_eq!(largest(GAP + MIN, 128.), MIN);
+        // No splitter is offered here; the result still has to be a height.
+        assert_eq!(largest(0., 128.), MIN);
+    }
 
     #[test]
     fn dragging_releases_to_hidden_compact_or_a_bounded_height() {

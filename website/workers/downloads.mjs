@@ -1,5 +1,6 @@
 import { dl, github, isPackage, keyOf, latestPath, site, versionOf, versionPattern } from "./catalog.mjs";
 import { reserveReads, throttle } from "./limits.mjs";
+import { parsePolicy } from "./policy.mjs";
 
 const safety = {
   "Strict-Transport-Security": "max-age=31536000; includeSubDomains",
@@ -42,7 +43,8 @@ async function serve(request, env, ctx, file, edge) {
   const range =
     head || (ifRange && ifRange !== etag) ? undefined : byteRange(request.headers.get("range"), size);
   if (range === null) return empty(416, { "Content-Range": "bytes */" + size });
-  if (!head && (!range || range.length > 8 * 1024 * 1024)) {
+  const policy = parsePolicy(env.EDGE_LIMITS, "downloads");
+  if (!head && (!range || !policy || range.length > policy.largeBytes)) {
     const limited = await throttle(request, env.LARGE);
     if (limited) return limited;
   }
@@ -75,7 +77,8 @@ async function serve(request, env, ctx, file, edge) {
   } else {
     await hit?.body?.cancel();
     const fill = edge && !head && !range;
-    if (!(await reserveReads(env.COUNTS, fill ? 2 : 1))) return redirect(github + "/releases/download" + path);
+    if (!policy || !(await reserveReads(env.COUNTS, fill ? 2 : 1, policy.dailyReads)))
+      return redirect(github + "/releases/download" + path);
     const object = head ? await env.FILES.head(key) : await env.FILES.get(key, { range });
     if (
       !object ||

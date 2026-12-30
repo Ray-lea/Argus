@@ -13,7 +13,7 @@ pub(super) use about::UpdateCheck;
 use argus_view_logic::fonts::FontRole;
 pub(super) use details::{cpu_time, date_time};
 use gpui_kit::component::ActiveTheme;
-pub(super) use settings::{AdapterListing, FontTarget, PluginPanel};
+pub(super) use settings::{AdapterListing, FontTarget, PluginPanel, monitor_family};
 impl Desktop {
     pub(in crate::frontend) fn page_content(
         &mut self,
@@ -169,7 +169,14 @@ impl Desktop {
                                     })
                                     .rounded(px(8.))
                                     .overflow_hidden()
-                                    .bg(self.nav.palette.layer)
+                                    // Keep one opaque base under both the list and the pane.
+                                    // On Mica the fading charts and buttons can flash even
+                                    // with a temporary backing just under the pane.
+                                    .bg(if crate::platform::supports_backdrop() {
+                                        self.nav.palette.chart_surface
+                                    } else {
+                                        self.nav.palette.layer
+                                    })
                                     .child(list)
                                     .child(
                                         div()

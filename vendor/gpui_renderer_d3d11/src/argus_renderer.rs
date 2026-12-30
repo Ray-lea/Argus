@@ -45,8 +45,9 @@ fn full_present_requested() -> bool {
 /// paths when an opaque rectangle could cover their more expensive ink.
 pub(super) fn use_full_depth(scene: &Scene, width: u32, height: u32) -> bool {
     let paths = !scene.paths.is_empty();
-    let mut remaining = width as f32 * height as f32 * 0.5;
-    for quad in scene.quads.iter().skip(usize::from(!paths)) {
+    let threshold = width as f32 * height as f32 * 0.5;
+    let mut remaining = threshold;
+    for (index, quad) in scene.quads.iter().enumerate().skip(usize::from(!paths)) {
         if !quad
             .background
             .as_solid()
@@ -60,7 +61,24 @@ pub(super) fn use_full_depth(scene: &Scene, width: u32, height: u32) -> bool {
         if clip.is_empty() {
             continue;
         }
-        remaining -= clip.size.width.0 * clip.size.height.0;
+        let area = clip.size.width.0 * clip.size.height.0;
+        // A large card can be the first paint in its part of a transparent
+        // window, even after the toolbar. Check only rectangles big enough
+        // to trigger a depth allocation on their own. Two larger than half
+        // the window necessarily overlap.
+        if !paths
+            && area >= threshold
+            && !scene.quads[..index].iter().any(|earlier| {
+                !earlier
+                    .bounds
+                    .intersect(&earlier.content_mask.bounds)
+                    .intersect(&clip)
+                    .is_empty()
+            })
+        {
+            continue;
+        }
+        remaining -= area;
         if paths || remaining <= 0. {
             return true;
         }

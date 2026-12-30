@@ -32,7 +32,7 @@
     { "control":{"headerMenu":"cpu"} },
     { "control":{"keys":["down","down","down","enter"]},"inspect":"menu","label":"cpu-reopened","expect":{"state.submenuItems.0.checked":false,"state.submenuItems.1.checked":true} },
     { "control":{"clickAnchor":"menu-tab-4"},"inspect":"menu","label":"gpu-tab","expect":{"state.focus.item.label":"GPU","state.submenuItems.0.checked":true} },
-    { "control":{"keys":["up","enter"],"pointerOutside":true},"inspect":"columns","label":"mixed","capture":"mixed","expect":{"state.preferences.resources":{"cpu":false,"mem":true,"disk":true,"net":true,"gpu":false}} },
+    { "control":{"keys":["up","enter"],"pointerOutside":true},"inspect":"columns","label":"mixed","capture":"mixed","expect":{"state.preferences.resources":{"cpu":false,"mem":true,"disk":true,"net":true,"gpu":false,"npu":true}} },
     { "control":{"query":"Alpha","theme":"light"},"wait":500,"inspect":"columns","label":"filtered","capture":"filtered","expect":{"state.totals.disk":"80%","state.totals.net":"≈50%"} },
     { "control":{"query":"","view":"apps","sort":"name","sample":{"set":{
         "/processes/0/path":"C:/Contoso/Alpha.exe","/processes/1/path":"C:/Contoso/Alpha.exe",
@@ -43,6 +43,6 @@
     { "control":{"headerMenu":"net"} },
     { "control":{"keys":["down","down","down","enter","up","enter"]},"inspect":"columns","label":"back-to-bits","expect":{"state.totals.net":"50.0 Mbps","state.preferences.resources.disk":true} },
     { "control":{"headerMenu":"mem"} },
-    { "control":{"keys":["up","enter"]},"inspect":"columns","label":"reset","expect":{"state.preferences.resources":{"cpu":true,"mem":false,"disk":false,"net":false,"gpu":true}} }
+    { "control":{"keys":["up","enter"]},"inspect":"columns","label":"reset","expect":{"state.preferences.resources":{"cpu":true,"mem":false,"disk":false,"net":false,"gpu":true,"npu":true}} }
   ]
 }

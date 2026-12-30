@@ -20,6 +20,7 @@ impl Layout {
             (0x2a | 0x3a, Ddr3) => Self::Sandy,
             (0x3c | 0x45 | 0x46 | 0x3d | 0x47, Ddr3) => Self::Haswell,
             (0x4e | 0x5e | 0x8e | 0x9e | 0xa5 | 0xa6, Ddr3 | Ddr4) => Self::Skylake,
+            (0x8e | 0xa6, Lp3) => Self::Skylake, // Kaby Lake-U and Comet Lake-U
             (0xa7, Ddr4) => Self::Rocket,
             (0x8c | 0x8d, Ddr4 | Lp4) => Self::Tiger,
             (0x97 | 0x9a | 0xb7 | 0xba | 0xbf, Ddr4 | Ddr5 | Lp4 | Lp5) => Self::Alder,
@@ -77,7 +78,8 @@ fn decode(
     let p = |shift, width| bits(pre, shift, width);
     let c = |shift, width| bits(cas, shift, width);
     let a = |shift, width| act.map(|v| bits(v, shift, width));
-    // Act-to-CAS and precharge share the tRP field on Skylake and Rocket Lake.
+    // On LPDDR3 the shared tRP/tRCD field holds tRPpb. Bits 7:6 are
+    // the extra delay for precharging all banks.
     let (cl, cwl, rcd, rp, ras) = match layout {
         Sandy => (p(8, 4), p(12, 4), p(0, 4), p(4, 4), p(16, 8)),
         Haswell => (c(0, 5), c(5, 5), p(0, 5), p(5, 5), p(10, 6)),
@@ -97,6 +99,8 @@ fn decode(
     let (faw, rrd_s, rrd_l) = match layout {
         Sandy => (a(16, 8), None, None),
         Haswell => (a(4, 8), None, None),
+        // LPDDR3 has one tRRD, stored in the same-group field.
+        Skylake if dram == Dram::Lp3 => (a(0, 7), None, a(8, 5)),
         Skylake | Rocket => (a(0, 7), a(13, 5), a(8, 5)),
         Tiger => (a(0, 8), a(14, 6), a(8, 6)),
         Alder | Meteor => (a(0, 9), a(15, 7), a(9, 6)),
@@ -146,10 +150,11 @@ pub(super) fn sample(
             let expected = match kind {
                 Dram::Ddr4 => 0,
                 Dram::Ddr3 | Dram::Ddr5 => 1,
-                Dram::Lp5 => 2,
+                Dram::Lp3 | Dram::Lp5 => 2,
                 Dram::Lp4 => 3,
             };
-            if map & 7 != expected {
+            let type_mask = if kind == Dram::Lp3 { 3 } else { 7 };
+            if map & type_mask != expected {
                 continue;
             }
         }
@@ -213,10 +218,81 @@ mod tests {
     fn model_and_technology_both_have_to_match() {
         assert_eq!(Layout::detect(0xbf, Dram::Ddr5), Some(Layout::Alder));
         assert_eq!(Layout::detect(0xc6, Dram::Ddr5), Some(Layout::Meteor));
+        // X99 and X299 use per-channel PCI functions, even on one socket.
+        for model in [0x3f, 0x4f, 0x55] {
+            assert_eq!(Layout::detect(model, Dram::Ddr4), None);
+        }
         for m in [0x55, 0x6a, 0xff, 0x5e] {
             assert_eq!(Layout::detect(m, Dram::Ddr5), None)
         }
     }
+    #[test]
+    fn mobile_lpddr3_uses_per_bank_precharge_and_a_single_rrd() {
+        let kind = Dram::from_name("LPDDR3").unwrap();
+        let layout = Layout::detect(0x8e, kind).unwrap(); // i7-8550U, #1113
+        assert_eq!(layout, Layout::Skylake);
+        assert_eq!(Layout::detect(0xa6, kind), Some(layout)); // i7-10710U, #1062
+        assert_eq!(Layout::detect(0x8e, Dram::Lp4), None);
+        for other in [0xa5, 0x3f, 0x9e, 0x8c, 0x97] {
+            assert_eq!(Layout::detect(other, kind), None);
+        }
+        let sample_at = |mode| {
+            sample(layout, kind, |offset, wide| {
+                assert!(!wide);
+                match offset {
+                    0x5000 => Some(mode),
+                    0x500c => Some(0),
+                    0x5010 => Some(8),
+                    0x4400 => Some((36 << 8) | (3 << 6) | 17),
+                    0x4404 => Some((21 << 21) | (7 << 13) | (5 << 8) | 24),
+                    0x4470 => Some((8 << 21) | (16 << 16)),
+                    0x463c => Some((180 << 16) | 4160),
+                    _ => panic!("unexpected offset {offset:#x}"),
+                }
+            })
+        };
+        for mode in [0, 1, 3, u32::MAX as u64] {
+            assert!(sample_at(mode).is_empty());
+        }
+        let rows = sample_at(2);
+        assert_eq!(rows.len(), 1);
+        let t = &rows[0];
+        assert_eq!((t.controller, t.channel), (0, 1));
+        assert_eq!((t.cl, t.rcd, t.rp, t.ras), (16, 17, 17, 36));
+        assert_eq!((t.rcd_wr, t.rrd_s, t.rrd_l), (None, None, Some(5)));
+        assert_eq!(
+            (t.cwl, t.faw, t.rfc, t.refi),
+            (Some(8), Some(24), Some(180), Some(4160))
+        );
+    }
+
+    #[test]
+    fn kaby_lake_u_lpddr3_checks_each_populated_channel_independently() {
+        let kind = Dram::Lp3;
+        let layout = Layout::detect(0x8e, kind).unwrap();
+        let timings = |second_cas| {
+            sample(layout, kind, |offset, wide| {
+                assert!(!wide);
+                match offset {
+                    0x5000 => Some(2),
+                    0x500c | 0x5010 => Some(8),
+                    0x4000 | 0x4400 => Some((40 << 8) | (2 << 6) | 18),
+                    0x4070 => Some(16 << 16),
+                    0x4470 => Some(second_cas),
+                    0x4004 | 0x4404 | 0x423c | 0x463c => None,
+                    _ => panic!("unexpected offset {offset:#x}"),
+                }
+            })
+        };
+        let rows = timings(17 << 16);
+        assert_eq!(rows.len(), 2);
+        assert_eq!((rows[0].channel, rows[0].cl, rows[0].rp), (0, 16, 18));
+        assert_eq!((rows[1].channel, rows[1].cl, rows[1].rp), (1, 17, 18));
+        let rows = timings(u32::MAX.into());
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].channel, 0);
+    }
+
     #[test]
     fn independent_controller_and_channel_addresses_and_gaps() {
         let result = sample(Layout::Alder, Dram::Ddr5, |offset, wide| match offset {

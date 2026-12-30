@@ -97,6 +97,8 @@ jobs:
           node-version-file: .node-version
       - name: Probe the production website from outside Cloudflare
         if: vars.ARGUS_EDGE_ENABLED == 'true'
+        env:
+          ARGUS_EDGE_POLICY: ${{ secrets.ARGUS_EDGE_POLICY }}
         run: node website/scripts/monitor.mjs --nightly
       - name: Check external links
         uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0

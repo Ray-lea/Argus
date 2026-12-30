@@ -261,7 +261,7 @@ pub(in crate::history) fn merge_day_v6(dir: &Path, day: i64, cap: u32) -> io::Re
 
         let n_ch = idx.catalog.rows.len();
         let peak_ch = idx.catalog.by_key.get("cpuPeak").copied();
-        let mut agg = FastMinuteAgg::new(n_ch, idx.ids.len());
+        let mut agg = FastMinuteAgg::new(&idx.catalog, idx.ids.len());
         #[cfg(test)]
         let max_proc_raw_bytes = TEST_V6_PROC_RAW_CAP
             .with(|c| c.get())
