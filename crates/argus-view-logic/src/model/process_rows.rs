@@ -645,6 +645,25 @@ fn group_rows(
                 });
                 groups[slot].1.push(idx);
             }
+            let is_search_folded = |members: &[u32], group_key: &str| {
+                if options.search_folds.is_empty() {
+                    return false;
+                }
+                let matched_group = match user {
+                    Some(group) => options
+                        .search_folds
+                        .contains(&scoped_key(group_key, &group.id)),
+                    None => options.search_folds.contains(group_key),
+                };
+                matched_group
+                    || members.iter().any(|&idx| {
+                        let p = &processes[idx as usize];
+                        match p.instance_key.as_deref() {
+                            Some(id) => options.search_folds.contains(id),
+                            None => options.search_folds.contains(&super::identity(p)),
+                        }
+                    })
+            };
             top.reserve(groups.len());
             for (key, mut members) in groups {
                 // The first member stands for the app (`lead_order`); the
@@ -697,7 +716,7 @@ fn group_rows(
                     if windows.is_some_and(|windows| !windows.of_process(first_idx).is_empty()) {
                         row.expandable = true;
                         row.expanded = options.expanded.contains(&row.key)
-                            || (titled(first_idx) && !options.search_folds.contains(&row.key));
+                            || (titled(first_idx) && !is_search_folded(&members, key));
                     }
                     top.push(row);
                     continue;
@@ -721,7 +740,7 @@ fn group_rows(
                         .any(|&idx| titled(idx));
                 let expanded = options.open
                     || options.expanded.contains(&scoped_key)
-                    || (auto_expanded && !options.search_folds.contains(&scoped_key));
+                    || (auto_expanded && !is_search_folded(&members, key));
                 let sort_name = collation::key(&label);
                 top.push(Row {
                     key: scoped_key,
@@ -2283,5 +2302,69 @@ mod tests {
         // 4. Column width measurement (`open: true`) still expands groups.
         let rows = run("contoso", &none, &folded_browser, true);
         assert!(rows[0].expanded);
+    }
+
+    #[test]
+    fn search_folds_persist_across_single_and_multi_process_transitions() {
+        let mut main_proc = process(20, 1, 2, "browser", 2.);
+        main_proc["description"] = json!("Contoso Browser");
+        main_proc["appWindow"] = json!(true);
+        let child_proc = process(21, 20, 3, "browser", 1.);
+        let single_snapshot = windowed(
+            std::slice::from_ref(&main_proc),
+            &[(20, 0x20, "Contoso Browser - Start")],
+        );
+        let multi_snapshot = windowed(
+            &[main_proc, child_proc],
+            &[(20, 0x20, "Contoso Browser - Start")],
+        );
+        let single_key = "20:2".to_owned();
+        let group_key = app_key(&multi_snapshot.processes, &multi_snapshot.processes[0]);
+        let none = HashSet::new();
+        let hosted = HashMap::new();
+        let run = |snap: &Arc<Snapshot>, query: &str, search_folds: &HashSet<String>| {
+            process_rows(
+                snap,
+                ProcessOptions {
+                    mode: ProcessView::Apps,
+                    query,
+                    sort: ProcessColumn::Cpu,
+                    descending: true,
+                    expanded: &none,
+                    search_folds,
+                    tree_expanded: &none,
+                    sections: &none,
+                    hosted: &hosted,
+                    visibility: None,
+                    featured: None,
+                    users: None,
+                    user_folds: &none,
+                    type_grouping: TypeGrouping::Auto,
+                    open: false,
+                },
+            )
+        };
+
+        // 1 -> N: a single-process row folded under its process key stays
+        // folded when a child process joins and promotes it to an app group.
+        let single_fold = HashSet::from([single_key.clone()]);
+        let rows = run(&single_snapshot, "contoso", &single_fold);
+        assert_eq!(rows.len(), 1);
+        assert!(!rows[0].expanded);
+        let rows = run(&multi_snapshot, "contoso", &single_fold);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].key, group_key);
+        assert!(!rows[0].expanded);
+
+        // N -> 1: a multi-process group folded under its group key stays
+        // folded when the child exits and the row shrinks to one process.
+        let group_fold = HashSet::from([group_key]);
+        let rows = run(&multi_snapshot, "contoso", &group_fold);
+        assert_eq!(rows.len(), 1);
+        assert!(!rows[0].expanded);
+        let rows = run(&single_snapshot, "contoso", &group_fold);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].key, single_key);
+        assert!(!rows[0].expanded);
     }
 }

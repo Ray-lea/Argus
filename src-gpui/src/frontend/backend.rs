@@ -1518,19 +1518,79 @@ impl Desktop {
                     }
                     return;
                 } else {
-                    let expanded = self
+                    let row = self
                         .process
                         .rows
                         .iter()
                         .find(|row| row.key == key && row.expandable)
+                        .cloned();
+                    let expanded = row
+                        .as_ref()
                         .map_or_else(|| self.process.expanded.contains(&key), |row| row.expanded);
+                    // A single-process app row uses its process identity as `row.key`,
+                    // whereas a multi-process group uses its `AppKeys` group key.
+                    // Keep both forms synchronized so search folds survive membership
+                    // transitions between one and multiple processes.
+                    let mut related = Vec::new();
+                    if let Some(row) = &row {
+                        match &row.kind {
+                            model::RowKind::Process { snapshot, index } => {
+                                if let Some(process) = snapshot.processes.get(*index as usize) {
+                                    let visibility = self.visibility_rules(Page::Processes);
+                                    let featured = self.featured_filter();
+                                    let keys = model::AppKeys::of_shown(&snapshot.processes, |p| {
+                                        visibility
+                                            .as_ref()
+                                            .is_none_or(|rules| !rules.hides_process(p))
+                                            && featured
+                                                .as_ref()
+                                                .is_none_or(|filter| filter.features(p))
+                                    });
+                                    let app = keys.get(*index as usize);
+                                    if !app.is_empty() {
+                                        let scoped = match self.user_groups() {
+                                            Some(users) => {
+                                                model::scoped_key(app, users.id_of(process))
+                                            }
+                                            None => app.to_owned(),
+                                        };
+                                        related.push(scoped);
+                                    }
+                                }
+                            }
+                            model::RowKind::ProcessGroup {
+                                snapshot,
+                                indices,
+                                group: model::GroupKind::App,
+                                ..
+                            } => {
+                                for &idx in indices {
+                                    if let Some(process) = snapshot.processes.get(idx as usize) {
+                                        related.push(model::identity(process));
+                                    }
+                                }
+                            }
+                            _ => {}
+                        }
+                    }
                     if expanded {
                         self.process.expanded.remove(&key);
+                        for other in &related {
+                            self.process.expanded.remove(other);
+                        }
                         if self.process.searching() {
                             self.process.search_folds.insert(key);
+                            for other in related {
+                                if model::split_scope(&other).0.starts_with("g:") {
+                                    self.process.search_folds.insert(other);
+                                }
+                            }
                         }
                     } else {
                         self.process.search_folds.remove(&key);
+                        for other in &related {
+                            self.process.search_folds.remove(other);
+                        }
                         self.process.expanded.insert(key);
                     }
                 }
