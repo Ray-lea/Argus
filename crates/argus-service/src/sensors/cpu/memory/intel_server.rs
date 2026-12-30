@@ -64,7 +64,13 @@ fn decode(mc: u8, ch: u8, raw: &[u64; WORDS], frame: &mut MemorySensors) {
             channel: ch,
             cl: ((dbp >> 9) & 31) as u16,
             rcd: (dbp & 31) as u16,
-            rp: ((dbp >> 5) & 15) as u16,
+            // Some Haswell-EP DDR3 captures have a zero legacy tRP field.
+            // Bits 31:27 match the reported tRP on one system. Keep the
+            // legacy field whenever present and range-check both paths.
+            rp: match (dbp >> 5) & 15 {
+                0 => ((dbp >> 27) & 31) as u16,
+                value => value as u16,
+            },
             cwl: Some(((dbp >> 14) & 31) as u16),
             ras: ((dbp >> 19) & 63) as u16,
             rfc: word(1).map(|v| ((v >> 15) & 1023) as u16),
@@ -108,6 +114,37 @@ mod tests {
         99,
         53,
     ];
+
+    #[test]
+    fn ddr3_uses_the_high_trp_field_only_when_the_legacy_field_is_zero() {
+        let mut row = ROW;
+        row[0] = 0x6d0a_5a0d;
+        row[1] = 0x7e79_9c70;
+        let mut f = MemorySensors::default();
+        decode(0, 1, &row, &mut f);
+        let t = &f.timings[0];
+        assert_eq!(
+            (t.cl, t.rcd, t.rp, t.ras, t.rfc),
+            (13, 13, 13, 33, Some(243))
+        );
+        assert_eq!((t.cwl, t.refi), (Some(9), Some(7280)));
+
+        row[0] |= 11 << 5;
+        decode(0, 1, &row, &mut f);
+        assert_eq!(f.timings[1].rp, 11);
+    }
+
+    #[test]
+    fn invalid_trp_does_not_hide_temperatures() {
+        for dbp in [0x050a_5a0d, 0x150a_5a0d, 0x6d0a_5a2d] {
+            let mut row = ROW;
+            row[0] = dbp;
+            let mut f = MemorySensors::default();
+            decode(0, 1, &row, &mut f);
+            assert!(f.timings.is_empty());
+            assert_eq!(f.temperatures.len(), 2);
+        }
+    }
 
     #[test]
     fn sparse_topology_preserves_physical_indices_through_a_failed_read() {

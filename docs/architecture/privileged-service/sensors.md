@@ -52,9 +52,17 @@ GT／媒体活动率不覆盖 Windows 引擎利用率。核显 RAPL 功耗优先
 
 客户端独立线程收取结果。每次采样请求的结果在下一次采样时收取，缓存的有效期取 5 秒与三个采样间隔中的较长者；固定为 5 秒时，托盘默认的 5 秒间隔下约一半结果失效。服务端首次请求时创建独立读取线程，1.5 秒内复用快照，65 秒没有请求时才释放模块，与 CPU 传感器相同。因此 30 秒的后台间隔下，服务继续沿用已打开的模块、已找到的传感器和重试间隔，不必每次请求都重新打开模块、扫描总线。时序和测温分别返回状态，接口只接受固定请求，模块、控制器、寄存器和读写方向由服务限定。
 
+### 内存控制器
+
 Intel 时序取自 IntelMCHBAR，AMD 时序取自 AMDFamily17 的 SMN 读取。访问 PCI 配置与 AMD 索引时持有 `Global\Access_PCI`。各代布局及来源见[内存控制器](../core/hardware.md#内存控制器)。
 
-在 X99 平台上，至强 E5 v3（Haswell-EP，Family 6 Model 3Fh）的主时序存放在各通道的 PCI 扩展配置空间。[Memtest86+](https://github.com/memtest86plus/memtest86plus/blob/627b565ace0023512776915846e2620b793132dc/system/imc/x86/intel_ep.c#L149-L162) 和 [CoreFreq](https://github.com/cyring/CoreFreq/blob/fb9fdb59616e16fdf1722594035b2d0708a59a03/x86_64/corefreqk.c#L6193-L6198) 选定通道后都读取偏移 `0x200`。[IntelMCHBAR](https://github.com/namazso/PawnIO.Modules/blob/40a95f0c812b09f78e05b2d5aa4614cbcef67b0a/IntelMCHBAR.p#L177-L237) 识别该型号后，尝试通过 `00:00.0` 的 `0x48` 和 `0x4C` 寄存器定位 32 KiB 的内存映射窗口。读命令仅接受窗口内的偏移，无法选择通道对应的 PCI 功能。因此 Argus 将该平台的实时内存时序标记为未适配。
+在 X99 平台上，至强 E5 v3（Haswell-EP，Family 6 Model 3Fh）的主时序存放在各通道的 PCI 扩展配置空间。[Memtest86+](https://github.com/memtest86plus/memtest86plus/blob/627b565ace0023512776915846e2620b793132dc/system/imc/x86/intel_ep.c#L149-L162) 和 [CoreFreq](https://github.com/cyring/CoreFreq/blob/fb9fdb59616e16fdf1722594035b2d0708a59a03/x86_64/corefreqk.c#L6193-L6198) 选定通道后都读取偏移 `0x200`。[IntelMCHBAR](https://github.com/namazso/PawnIO.Modules/blob/40a95f0c812b09f78e05b2d5aa4614cbcef67b0a/IntelMCHBAR.p#L177-L237) 识别该型号后，尝试通过 `00:00.0` 的 `0x48` 和 `0x4C` 寄存器定位 32 KiB 的内存映射窗口。读命令仅接受窗口内的偏移，无法选择通道对应的 PCI 功能。
+
+服务为单路 Haswell-EP DDR3 预留了 IntelServerIMC 接口。当前未打包该签名模块，仍返回未适配。模块按控制器和通道提供快照，服务依据插槽配置和温度来源分别解析时序与 DIMM 整数温度。内存详情和硬件报告使用控制器、通道和插槽编号，与 SMBIOS 枚举顺序无关。
+
+解码 tRP 时优先读取偏移 `0x200` 的第 8 至 5 位。当该字段为零时，尝试第 31 至 27 位，结果仍须通过时序范围检查。后一种解码仅在一台 DDR3 主机上与参考读数相符。
+
+### 内存条温度
 
 SmbusI801 与 SmbusPIIX4 的传输限于 DDR4、DDR5 传感器的身份、配置和温度寄存器。访问前等待 `Global\Access_SMBUS.HTP.Method` 最多 10 毫秒。AMD 仅读取主端口，其他端口跳过。驱动模块自行管理总线控制器的临时访问状态。服务不切换 SPD 页、不启用传感器、不写入内存条。
 
