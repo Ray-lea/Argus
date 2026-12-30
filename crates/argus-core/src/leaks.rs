@@ -933,6 +933,7 @@ mod tests {
         }
     }
 
+    #[cfg(windows)]
     #[test]
     #[ignore = "compares findings with handle counts in a live collector snapshot"]
     fn live_snapshot_reports_extreme_handle_counts() {
