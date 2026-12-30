@@ -103,6 +103,113 @@ fn lenovo_sandisk_takes_normalized_e9() {
 }
 
 #[test]
+fn galax_sbfm61_keeps_both_host_counters_over_sat() {
+    // #1217: the normalized value of E7 is still 100. AA is not life.
+    let mut disk = reported_ssd(
+        "GALAX KA1D1024A",
+        "SBFM61.3",
+        vec![
+            attribute(1, 100, 0),
+            attribute(9, 100, 23_755),
+            attribute(12, 100, 3942),
+            attribute(168, 100, 0),
+            attribute(170, 100, 986),
+            attribute(173, 100, 0x008b_00aa),
+            attribute(192, 100, 454),
+            attribute(194, 67, 0x0021_0021_0021),
+            attribute(218, 100, 0),
+            attribute(231, 100, 95),
+            attribute(241, 100, 61_242),
+            attribute(242, 100, 141_336),
+        ],
+    );
+    disk.identity.as_mut().unwrap().bus = "raid".into();
+    disk.smart_health.as_mut().unwrap().source = crate::hardware::disk_details::SmartSource::Sat;
+    disk.refresh_ata_health();
+    assert!(!disk.wants_ata_statistics());
+    let h = disk.ata_health.as_ref().unwrap();
+    assert_eq!(h.power_cycles.unwrap().0, 3942);
+    assert_eq!(h.unsafe_shutdowns.unwrap().0, 454);
+    check(
+        disk,
+        Some(95),
+        33.,
+        23_755,
+        61_242 << 30,
+        Some(141_336 << 30),
+        242,
+    );
+}
+
+#[test]
+fn ff952_matches_both_usb_samples_and_keeps_mirrored_counts_raw() {
+    // #1200: original report, then CrystalDiskInfo after the next power cycle.
+    for (cycles, temp, reads, erases, nand) in
+        [(71, 43, 17_368, 344, 19_183), (72, 27, 19_362, 346, 19_276)]
+    {
+        let disk = reported_ssd(
+            "Fanxiang FF952 512GB",
+            "X0329B00",
+            vec![
+                attribute(5, 100, 208),
+                attribute(9, 100, 24),
+                attribute(12, 100, cycles),
+                attribute(160, 100, 208),
+                attribute(161, 0, 0),
+                attribute(163, 100, 208),
+                attribute(164, 100, erases),
+                attribute(165, 100, 5),
+                attribute(166, 100, 1),
+                attribute(167, 100, 1),
+                attribute(168, 100, 3000),
+                attribute(169, 100, 100),
+                attribute(187, 100, 208),
+                attribute(192, 100, 34),
+                attribute(194, temp, u64::from(temp)),
+                attribute(196, 100, 208),
+                attribute(218, 100, 0),
+                attribute(231, 100, 100),
+                attribute(233, 100, nand),
+                attribute(241, 100, 14_519),
+                attribute(242, 100, reads),
+                attribute(244, 100, 1),
+                attribute(245, 100, 5),
+                attribute(246, 100, erases),
+            ],
+        );
+        let mut usb = disk.clone();
+        let outer = usb.identity.as_mut().unwrap();
+        outer.bus = "usb".into();
+        outer.model = Some("USB storage".into());
+        outer.firmware_revision = None;
+        usb.ata_identity = Some(
+            serde_json::from_value(serde_json::json!({
+                "model":"Fanxiang FF952 512GB", "firmwareRevision":"X0329B00", "solidState":true
+            }))
+            .unwrap(),
+        );
+        usb.smart_health.as_mut().unwrap().source = crate::hardware::disk_details::SmartSource::Sat;
+        let h = decode(&usb).unwrap();
+        assert_eq!(h.power_cycles.unwrap().0, u128::from(cycles));
+        assert_eq!(h.host_read_bytes.unwrap().0, u128::from(reads) << 25);
+        assert!(h.uncorrectable_errors.is_none());
+        assert!(!usb.wants_ata_statistics());
+        let attrs = &mut usb.smart_health.as_mut().unwrap().attributes;
+        attrs.iter_mut().find(|a| a.id == 169).unwrap().raw[0] = 101;
+        assert!(decode(&usb).unwrap().remaining_life_percent.is_none());
+        check(
+            disk,
+            Some(100),
+            f32::from(temp),
+            24,
+            14_519 << 25,
+            Some(u128::from(reads) << 25),
+            246,
+        );
+    }
+}
+
+#[test]
 fn phison_uses_raw_e7_and_does_not_invent_f2() {
     // #1162: HWiNFO reports 29% while normalized E7 is still 100.
     let disk = reported_ssd(

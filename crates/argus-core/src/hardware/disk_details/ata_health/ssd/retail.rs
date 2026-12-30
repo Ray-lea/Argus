@@ -99,7 +99,7 @@ pub(super) fn kingston(model: &str, firmware: &str) -> Option<Profile> {
     }
     if part.starts_with("SKC600") {
         return Some(Profile {
-            error_id: 160,
+            error_ids: &[160],
             ..Profile::standard(Some(MIB_32))
         });
     }

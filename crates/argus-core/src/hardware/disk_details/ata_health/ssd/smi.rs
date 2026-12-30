@@ -45,6 +45,23 @@ fn adata_life(attribute: &AtaAttribute) -> Option<u8> {
 }
 
 pub(super) fn profile(drive: &Drive<'_>) -> Option<Profile> {
+    // #1200: the USB firmware repeats the initial bad block count (A3)
+    // in 05, A0, BB and C4. Keep these raw; none is verified as a count
+    // of uncorrectable host I/O errors. F1/F2 are in 32 MiB, not GiB.
+    if drive.matches(
+        "FANXIANG FF952 512GB",
+        "X0329B00",
+        &[
+            160, 161, 163, 164, 165, 166, 167, 168, 169, 218, 231, 233, 241, 242, 244, 245, 246,
+        ],
+    ) {
+        return Some(Profile {
+            life_ids: &[169],
+            life: oem_life,
+            error_ids: &[],
+            ..Profile::standard(Some(MIB_32))
+        });
+    }
     let model = drive.model;
     let crucial = model.strip_prefix("CRUCIAL_").unwrap_or(model);
     let retail = [
@@ -71,7 +88,7 @@ pub(super) fn profile(drive: &Drive<'_>) -> Option<Profile> {
     }
     let mut result = Profile {
         life_ids: &[169],
-        error_id: 160,
+        error_ids: &[160],
         ..Profile::standard(Some(MIB_32))
     };
     if oem {

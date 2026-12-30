@@ -180,8 +180,12 @@ pub(super) fn profile(drive: &Drive<'_>) -> Option<Profile> {
     // #1100 and #1162: no SMART read counter on these two revisions.
     let writes_only = drive.matches("PHISON SSO512GTLC9-SBC-4", "SBFM61.3", &[241])
         || drive.matches("PHISON SATA SSD", "SBFMB1.2", &[241]) && !has(&[242]);
+    // #1217: unlike the SSO512G with the same firmware, this drive
+    // exposes both host counters through SAT.
+    let galax = drive.matches("GALAX KA1D1024A", "SBFM61.3", &[241, 242]);
     if has(&[168, 170, 173, 192, 218, 231])
         && (writes_only
+            || galax
             || any(PHISON, model)
             || any(PHISON_BY_FIRMWARE, model) && phison_firmware(&firmware))
     {

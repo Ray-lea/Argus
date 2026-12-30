@@ -172,7 +172,7 @@ pub(super) fn decode(details: &DiskDetails) -> Option<AtaHealth> {
     result.unsafe_shutdowns = find(profile.shutdown_ids, AtaMetric::UnsafeShutdowns)
         .and_then(|attribute| raw(attribute, 6))
         .map(DiskCounter);
-    result.uncorrectable_errors = find(&[profile.error_id], AtaMetric::UncorrectableErrors)
+    result.uncorrectable_errors = find(profile.error_ids, AtaMetric::UncorrectableErrors)
         .and_then(|attribute| raw(attribute, 6))
         .map(DiskCounter);
     if let Some(unit) = profile.unit {

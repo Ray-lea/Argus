@@ -196,7 +196,7 @@ NVMe 硬盘使用标准接口，不需要按型号适配。SATA 硬盘与 USB �
 
 ### SATA 固态硬盘
 
-以下型号解析剩余寿命、累计读写与通电统计：
+以下型号通过 ATA SMART 解析剩余寿命、累计读写与通电统计。通过 USB 或 RAID 连接时，需要设备透传硬盘的型号、固件和 SMART 属性。
 
 | 品牌 | 支持的系列 |
 | --- | --- |
@@ -224,9 +224,10 @@ NVMe 硬盘使用标准接口，不需要按型号适配。SATA 硬盘与 USB �
 | 金泰克 | tigo SSD 120GB |
 | 长城 | GW500 240GB，固件 `HP3C09B3` |
 | 群联 | Phison SSO512GTLC9-SBC-4、Phison SATA SSD（固件 `SBFMB1.2`） |
+| 影驰 | GALAX KA1D1024A（固件 `SBFM61.3`） |
 | 十铨 | TEAM T253X6002T |
 | 朗科 | Netac SSD 512GB（固件 `HCS2426H`） |
-| 梵想 | S101、S100Pro 1 TB |
+| 梵想 | S101、S100Pro 1 TB、USB 移动固态硬盘 FF952 512 GB（固件 `X0329B00`） |
 | CF500 | CF500 256GB TLC（固件 `VG110018`） |
 | ROMSIA | A400128G |
 | 通用型号 | 部分标为“SSD 1TB”或“SATA SSD”的慧荣主控硬盘 |
@@ -234,7 +235,7 @@ NVMe 硬盘使用标准接口，不需要按型号适配。SATA 硬盘与 USB �
 
 同一型号可能先后使用不同主控。威刚、惠普、海康威视、致态、Lexar、PNY、Patriot、Goodram、“其他品牌”中的型号，以及 Crucial BX100 与 BX200，另须 SMART 属性或固件版本相符，不符时仍按未适配处理。
 
-PM851a mSATA 还需提供寿命和累计读写属性。闪迪 Ultra Plus、SSD PLUS、SD7TN6S256G1001、HPE、金泰克、长城、群联、十铨、朗科、CF500、梵想 S100Pro、ROMSIA 与上述通用型号须同时匹配固件版本与 SMART 属性。经 USB 连接时，以硬盘报告的 ATA 型号为准。
+PM851a mSATA 还需提供寿命和累计读写属性。闪迪 Ultra Plus、SSD PLUS、SD7TN6S256G1001、HPE、金泰克、长城、群联、影驰、十铨、朗科、CF500、梵想 S100Pro 与 FF952、ROMSIA 与上述通用型号须同时匹配固件版本与 SMART 属性。经 USB 连接时，以硬盘报告的 ATA 型号为准。
 
 闪迪 SSD PLUS 240 GB 和 Ultra Plus 128 GB 的部分固件还可在 SMART 属性表中查看擦除次数、坏块数、编程与擦除失败次数、NAND 写入量等名称。属性表保留设备返回的原始值。
 

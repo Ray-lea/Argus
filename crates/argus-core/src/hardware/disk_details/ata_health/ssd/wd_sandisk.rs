@@ -27,7 +27,7 @@ pub(super) fn profile(drive: &Drive<'_>) -> Option<Profile> {
         return Some(Profile {
             life_ids: &[245],
             hours_bytes: 3,
-            error_id: 13,
+            error_ids: &[13],
             ..Profile::standard(Some(1_000_000_000))
         });
     }
