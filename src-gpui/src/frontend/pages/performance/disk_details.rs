@@ -980,16 +980,11 @@ impl Desktop {
             .items_baseline()
             .gap_x(px(10.))
             .gap_y(px(4.))
-            .child(
-                div()
-                    .min_w_0()
-                    .max_w_full()
-                    .child(if shown {
-                        serial.to_owned()
-                    } else {
-                        "•".repeat(12)
-                    }),
-            )
+            .child(div().min_w_0().max_w_full().child(if shown {
+                serial.to_owned()
+            } else {
+                "•".repeat(12)
+            }))
             .child(
                 div()
                     .id(SharedString::from(format!("disk-serial-toggle-{index}")))
