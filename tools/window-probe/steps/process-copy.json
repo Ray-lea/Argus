@@ -1,5 +1,5 @@
 {
-  "about": "进程的复制与详细信息面板（模拟快照）。经 sample 写入一个进程的累计计数、工作集峰值、虚拟地址空间、电源使用情况与命令行，经 data 写入详细信息查询结果，选中后截取面板的进程、资源与累计各节（深浅主题）。Ctrl+C 复制名称，Ctrl+Shift+C 复制详细信息，核对 inspectLayout.lastCopy。在 CPU 列与名称列上右键，核对“复制”子菜单中有 CPU 列且名称无重复，经键盘选择 CPU 列与命令行。核对快捷键说明中的复制与 Shift+滚轮。按应用视图中对选中的应用组分两次单击，核对第一次松开后立即取消选中，第二次单击后展开并选中，再单击时立即取消选中。",
+  "about": "进程的复制与详细信息面板（模拟快照）。经 sample 写入一个进程的累计计数、工作集峰值、虚拟地址空间、电源使用情况与命令行，经 data 写入详细信息查询结果，选中后截取面板的进程、资源与累计各节（深浅主题）。Ctrl+C 复制名称，Ctrl+Shift+C 复制详细信息，核对 inspectLayout.lastCopy。在 CPU 列与名称列上右键，核对“复制”子菜单中有 CPU 列且名称无重复，经键盘选择 CPU 列与命令行。核对快捷键说明中的复制与 Shift+滚轮。按应用视图中对选中的应用组分两次单击，核对第一次松开后立即取消选中，第二次单击后展开并选中，再单击时立即取消选中。用 sample 模拟选中进程退出后 PID 被复用，用 data 送达迟到的详情。核对 inspectLayout 的 selectedRow、details.subject 和 details.shown，经 clickAnchor 复制与关闭，核对 lastCopy 保留原命令行和末次 CPU、专用工作集读数。用 language 切换中英文，核对字段译文及切回后的全文。用 pointer 打开多选菜单，让两个进程在菜单打开期间先后退出。核对 pickedRows 和 selectedRow 的变化，确认菜单与快捷键复制的都是最后一个进程的详情。",
   "window": [1500, 900],
   "steps": [
     {"control":{"page":"processes","view":"list","details":"open","motion":"off","sort":"name","pointerOutside":true,
