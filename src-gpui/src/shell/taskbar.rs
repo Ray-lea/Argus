@@ -1753,10 +1753,10 @@ impl Worker {
         let place = geometry.place(state.place);
         let found = rooms(&geometry, place).into_iter().find_map(|room| {
             let offset = pixels(offsets.of(room.side()));
-            let mut fit = |length| lay(&state.groups, length, state.look);
             if room.narrows
                 && let Some(buttons) = geometry.classic_buttons
             {
+                let mut fit = |length| lay(&state.groups, length, state.look);
                 let placed = self
                     .classic
                     .place(buttons, &geometry, room, offset, &mut fit)?;
@@ -1768,17 +1768,11 @@ impl Worker {
                 && geometry.centred
                 && state.place == Some(TaskbarPlace::Tray)
                 && room.side() == TaskbarPlace::Tray;
-            let (layout, offset) = offset::reach(length, offset, &mut fit, offset::counted)
-                .or_else(|| {
-                    if !preferred_tray || length <= 0 {
-                        return None;
-                    }
-                    let compact = stacked(state.look);
-                    let fit = |length| lay(&state.groups, length, compact);
-                    let placed = offset::reach(length, offset, fit, offset::counted)?;
-                    chosen = compact;
-                    Some(placed)
+            let (layout, offset, applied) =
+                fit_room(length, offset, state.look, preferred_tray, |length, look| {
+                    lay(&state.groups, length, look)
                 })?;
+            chosen = applied;
             // Free space: the classic buttons, narrowed for another room
             // before, get their length back.
             self.classic.clear();
@@ -2370,6 +2364,34 @@ fn ask(main: HWND, action: Action) {
     }
 }
 
+/// Try the chosen look first, then the temporary stacked look where allowed.
+/// The applied look accompanies the layout so all subsequent reach
+/// calculations use the same style.
+fn fit_room(
+    length: i32,
+    offset: i32,
+    look: Look,
+    preferred_tray: bool,
+    mut fit: impl FnMut(i32, Look) -> Option<Layout>,
+) -> Option<(Layout, i32, Look)> {
+    if let Some((layout, at)) =
+        offset::reach(length, offset, |length| fit(length, look), offset::counted)
+    {
+        return Some((layout, at, look));
+    }
+    if !preferred_tray || length <= 0 {
+        return None;
+    }
+    let compact = stacked(look);
+    let (layout, at) = offset::reach(
+        length,
+        offset,
+        |length| fit(length, compact),
+        offset::counted,
+    )?;
+    Some((layout, at, compact))
+}
+
 /// Keep the label above its value instead of dropping either in a narrow gap.
 fn stacked(look: Look) -> Look {
     Look {
@@ -2562,6 +2584,42 @@ mod tests {
         assert!((1..=room).contains(&compact.width));
         assert!(compact.cut.is_empty());
         assert_eq!(draw(stacked(look), 30).width, 0);
+    }
+
+    #[test]
+    fn preferred_tray_uses_compact_only_when_normal_does_not_fit() {
+        use super::{Layout, Look, fit_room, stacked};
+        use crate::settings::TaskbarStyle;
+
+        let normal = Look {
+            style: TaskbarStyle::Labels,
+            ..Default::default()
+        };
+        let compact = stacked(normal);
+        // Model the available widths independently of font rasterization.
+        // The real layout of each style is covered by the preceding test.
+        let fit = |room, look| {
+            let width = if look == normal { 120 } else { 80 };
+            (room >= width).then_some(Layout {
+                width,
+                height: 48,
+                ..Layout::default()
+            })
+        };
+        let choose = |length, offset, preferred| {
+            fit_room(length, offset, normal, preferred, fit)
+                .map(|(layout, at, look)| (layout.width, at, look))
+        };
+
+        assert_eq!(choose(160, 12, true), Some((120, 12, normal)));
+        assert_eq!(choose(99, 12, true), Some((80, 12, compact)));
+        assert_eq!(choose(99, 40, true), Some((80, 19, compact)));
+        assert_eq!(choose(79, 0, true), None);
+        // Automatic/left placement must not silently change appearance.
+        assert_eq!(choose(99, 0, false), None);
+        // Once the room grows, the normal look wins again, without
+        // persisting the temporary look as a preference.
+        assert_eq!(choose(160, 12, true), Some((120, 12, normal)));
     }
 
     #[test]
