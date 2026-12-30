@@ -11,7 +11,7 @@ use crate::frontend::monitors::{custom_hsla, metric_color};
 use crate::frontend::state::ColorTarget;
 use crate::settings::{
     Align, BarGraph, BarPlate, DeskArrange, DeskGraph, DeskGrouping, DeskStyle, DesktopMonitor,
-    Separator, TaskbarMonitor, desk_name_of, own_of, parse_hex_color,
+    Separator, ShowCondition, TaskbarMonitor, desk_name_of, own_of, parse_hex_color,
 };
 use argus_view_logic::desk_blocks::Block;
 use argus_view_logic::value_format::figure_of;
@@ -116,6 +116,31 @@ const DESK_PLATES: [DeskGrouping; 4] = [
 ];
 const BAR_PLATES: [BarPlate; 3] = [BarPlate::Card, BarPlate::Capsule, BarPlate::None];
 const SIDES: [Align; 3] = [Align::Left, Align::Center, Align::Right];
+
+/// Display conditions offered for a reading in its card; `None` always shows.
+const CONDITIONS: [(Option<ShowCondition>, &str); 6] = [
+    (None, "components.editor.card.condition.always"),
+    (
+        Some(ShowCondition::Charging),
+        "components.editor.card.condition.charging",
+    ),
+    (
+        Some(ShowCondition::Discharging),
+        "components.editor.card.condition.discharging",
+    ),
+    (
+        Some(ShowCondition::BatteryActive),
+        "components.editor.card.condition.batteryActive",
+    ),
+    (
+        Some(ShowCondition::PluggedIn),
+        "components.editor.card.condition.pluggedIn",
+    ),
+    (
+        Some(ShowCondition::OnBattery),
+        "components.editor.card.condition.onBattery",
+    ),
+];
 
 /// What a tile can draw of a value: in a panel anything; in a strip, whose
 /// tiles are as wide as their values, no ring before several values shown
@@ -782,6 +807,46 @@ impl Desktop {
             );
             parts.more.insert(0, shows);
         }
+        let conditions = match monitor {
+            Monitor::Desktop => &self.held.settings.desktop_monitor.conditions,
+            Monitor::Taskbar => &self.held.settings.taskbar_monitor.conditions,
+        };
+        let current = conditions
+            .get(&reading.text())
+            .or_else(|| {
+                reading
+                    .rate
+                    .and_then(|_| conditions.get(&reading.whole().text()))
+            })
+            .copied();
+        let of = reading.clone();
+        let condition = div()
+            .flex()
+            .flex_col()
+            .gap(px(5.))
+            .child(
+                div()
+                    .h(px(18.))
+                    .flex()
+                    .items_center()
+                    .text_size(theme::font(12.))
+                    .text_color(self.nav.palette.muted)
+                    .child(label("components.editor.card.showWhen")),
+            )
+            .child(self.select(
+                format!("editor-card-condition-{}", reading.text()),
+                label("components.editor.card.showWhen"),
+                CONDITIONS.iter().map(|(_, key)| label(key)).collect(),
+                CONDITIONS.iter().position(|(value, _)| *value == current),
+                false,
+                move |this, index, window, cx| {
+                    let patch = condition_patch(monitor, &of, CONDITIONS[index].0);
+                    this.change_monitor(patch, window, cx);
+                },
+                cx,
+            ))
+            .into_any_element();
+        parts.more.insert(0, condition);
         parts
     }
 
@@ -1142,6 +1207,26 @@ impl Desktop {
             .child(div().flex_1().min_w_0().child(label(title)))
             .child(switch)
             .into_any_element()
+    }
+}
+
+/// Gives `reading` of `monitor` the display condition `condition`, or takes
+/// its condition away.
+fn condition_patch(
+    monitor: Monitor,
+    reading: &Reading,
+    condition: Option<ShowCondition>,
+) -> MonitorPatch {
+    let conditions = Some(owning(reading, condition));
+    match monitor {
+        Monitor::Desktop => desk(DesktopMonitorPatch {
+            conditions,
+            ..Default::default()
+        }),
+        Monitor::Taskbar => bar(TaskbarMonitorPatch {
+            conditions,
+            ..Default::default()
+        }),
     }
 }
 

@@ -637,8 +637,17 @@
       "own": "개별 설정",
       "asRest": "전체 설정과 같게",
       "unit": "단위 표시",
+      "showWhen": "표시 조건",
       "raised": "위쪽 모서리에 표시",
-      "whole": "그룹 전체"
+      "whole": "그룹 전체",
+      "condition": {
+        "always": "항상",
+        "charging": "충전 중",
+        "discharging": "방전 중",
+        "batteryActive": "충전 또는 방전 중",
+        "pluggedIn": "전원 연결 중",
+        "onBattery": "배터리 사용 중"
+      }
     },
     "undo": "실행 취소",
     "redo": "다시 실행",

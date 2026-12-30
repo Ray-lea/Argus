@@ -4,8 +4,8 @@ use argus_core::monitors::{
     Align, BarGraph, BarPlate, ColorMode, DEFAULT_LABEL_COLOR, DEFAULT_VALUE_COLOR, DESK_ZOOM,
     Density, DeskArrange, DeskColumns, DeskGraph, DeskGrouping, DeskLayout, DeskStyle, DesktopLook,
     DesktopMonitor, Gap, Gaps, Limit, MAX_AVERAGE, MAX_CORNER, MONITOR_OPACITIES, Metric,
-    MonitorGroup, Reading, SavedLook, Separator, TASKBAR_FONT_WEIGHTS, TILES_WIDTH, TaskbarLook,
-    TaskbarMonitor, TaskbarPlace, TaskbarSize, TaskbarStyle, Thresholds, ValueFormat,
+    MonitorGroup, Reading, SavedLook, Separator, ShowCondition, TASKBAR_FONT_WEIGHTS, TILES_WIDTH,
+    TaskbarLook, TaskbarMonitor, TaskbarPlace, TaskbarSize, TaskbarStyle, Thresholds, ValueFormat,
     desk_name_key, font_family, normalize_hex_color, taskbar_names, taskbar_swapped,
 };
 use serde::{Deserialize, Serialize};
@@ -104,6 +104,8 @@ pub struct DesktopMonitorPatch {
     /// (none) as it is of itself; one by one, by reading.
     pub tones: Option<BTreeMap<String, Option<String>>>,
     pub unitless: Option<BTreeMap<String, bool>>,
+    /// Conditions a reading must meet to show, one by one over those saved.
+    pub conditions: Option<BTreeMap<String, Option<ShowCondition>>>,
     pub raised: Option<BTreeMap<String, Option<bool>>>,
     /// The family to set the text in; empty for the default.
     pub font: Option<String>,
@@ -216,6 +218,7 @@ impl DesktopMonitorPatch {
             swap: marked_as(&now.swapped, &then.swapped),
             tones: back_to(&now.tones, &then.tones),
             unitless: marked_as(&now.unitless, &then.unitless),
+            conditions: back_to(&now.conditions, &then.conditions),
             raised: back_to(&now.raised, &then.raised),
             looks: Some(then.looks.clone()),
             ..Self::look(then.into())
@@ -362,6 +365,7 @@ impl DesktopMonitorPatch {
         more(&mut self.swap, newer.swap);
         more(&mut self.tones, newer.tones);
         more(&mut self.unitless, newer.unitless);
+        more(&mut self.conditions, newer.conditions);
         more(&mut self.raised, newer.raised);
         if newer.font.is_some() {
             self.font = newer.font;
@@ -491,6 +495,10 @@ impl DesktopMonitorPatch {
             by_reading(self.unitless.unwrap_or_default()),
         );
         change(
+            &mut monitor.conditions,
+            by_reading(self.conditions.unwrap_or_default()),
+        );
+        change(
             &mut monitor.raised,
             by_reading(self.raised.unwrap_or_default()),
         );
@@ -545,6 +553,8 @@ pub struct TaskbarMonitorPatch {
     /// As `DesktopMonitorPatch`'s.
     pub tones: Option<BTreeMap<String, Option<String>>>,
     pub unitless: Option<BTreeMap<String, bool>>,
+    /// Conditions a reading must meet to show, one by one over those saved.
+    pub conditions: Option<BTreeMap<String, Option<ShowCondition>>>,
     pub looks: Option<Vec<SavedLook<TaskbarLook>>>,
     pub size: Option<TaskbarSize>,
     pub rows: Option<u8>,
@@ -597,6 +607,7 @@ impl TaskbarMonitorPatch {
             aligns: back_to(&BTreeMap::new(), &then.aligns),
             tones: back_to(&now.tones, &then.tones),
             unitless: marked_as(&now.unitless, &then.unitless),
+            conditions: back_to(&now.conditions, &then.conditions),
             looks: Some(then.looks.clone()),
             card: Some(then.card),
             display: Some(then.display.clone()),
@@ -709,6 +720,7 @@ impl TaskbarMonitorPatch {
         more(&mut self.plates, newer.plates);
         more(&mut self.tones, newer.tones);
         more(&mut self.unitless, newer.unitless);
+        more(&mut self.conditions, newer.conditions);
         if newer.looks.is_some() {
             self.looks = newer.looks;
         }
@@ -833,6 +845,10 @@ impl TaskbarMonitorPatch {
         mark(
             &mut monitor.unitless,
             by_reading(self.unitless.unwrap_or_default()),
+        );
+        change(
+            &mut monitor.conditions,
+            by_reading(self.conditions.unwrap_or_default()),
         );
         if let Some(looks) = self.looks {
             monitor.looks = looks;
@@ -1093,6 +1109,7 @@ mod tests {
             swapped: ["network".to_owned()].into(),
             tones: one("gpu", "#ABCDEF"),
             unitless: ["gpu".to_owned()].into(),
+            conditions: [("battery".to_owned(), ShowCondition::BatteryActive)].into(),
             raised: [("gpu".to_owned(), true)].into(),
             font: "Consolas".into(),
             format: ValueFormat {
@@ -1134,6 +1151,7 @@ mod tests {
             aligns: [("gpu".to_owned(), Align::Center)].into(),
             tones: one("gpu", "#ABCDEF"),
             unitless: ["gpu".to_owned()].into(),
+            conditions: [("cpu".to_owned(), ShowCondition::PluggedIn)].into(),
             looks: vec![SavedLook {
                 name: "Mine".into(),
                 look: TaskbarLook::from(&usual),

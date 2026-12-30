@@ -229,7 +229,7 @@ pub use argus_core::monitors::{
     DEFAULT_VALUE_COLOR, DESK_ZOOM, Decimals, Density, DeskArrange, DeskColumns, DeskGraph,
     DeskGrouping, DeskLayout, DeskStyle, DesktopLook, DesktopMonitor, Gap, Gaps, LIMIT_HOLDS,
     Limit, MAX_AVERAGE, MAX_CORNER, MAX_LOOK_NAME, MAX_LOOKS, MAX_TASKBAR_NAME, MAX_TASKBAR_OFFSET,
-    MONITOR_OPACITIES, Metric, MonitorGroup, Rate, Reading, SavedLook, Separator,
+    MONITOR_OPACITIES, Metric, MonitorGroup, Rate, Reading, SavedLook, Separator, ShowCondition,
     TASKBAR_FONT_WEIGHTS, TILES_WIDTH, TaskbarLook, TaskbarMonitor, TaskbarOffsets, TaskbarPlace,
     TaskbarSize, TaskbarStyle, Thresholds, ValueFormat, desk_name_of, font_family, lenient_metrics,
     lenient_monitor, lenient_order, look_name, normalize_hex_color, own_of, parse_hex_color,
@@ -1189,6 +1189,7 @@ mod tests {
                 swapped: ["network".into()].into(),
                 tones: [("in:network".into(), "#4FD18B".into())].into(),
                 unitless: ["cpu".into()].into(),
+                conditions: [("battery".into(), ShowCondition::BatteryActive)].into(),
                 raised: [("cpuPower".into(), true), ("cpuTemperature".into(), false)].into(),
                 font: "Contoso Sans".into(),
                 format: ValueFormat {
@@ -1219,6 +1220,7 @@ mod tests {
                 aligns: [("gpu".into(), Align::Right)].into(),
                 tones: [("gpuTemperature".into(), "#46CFF4".into())].into(),
                 unitless: ["gpuTemperature".into()].into(),
+                conditions: [("cpu".into(), ShowCondition::Discharging)].into(),
                 looks: vec![SavedLook {
                     name: "夜间".into(),
                     look: TaskbarLook::plain(TaskbarStyle::Figures),

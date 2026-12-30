@@ -657,8 +657,17 @@
       "own": "Propio",
       "asRest": "Usar el ajuste de todo el monitor",
       "unit": "Mostrar la unidad",
+      "showWhen": "Condición de visualización",
       "raised": "Mostrar en la esquina superior",
-      "whole": "Todo el grupo"
+      "whole": "Todo el grupo",
+      "condition": {
+        "always": "Siempre",
+        "charging": "Mientras carga",
+        "discharging": "Mientras descarga",
+        "batteryActive": "Mientras carga o descarga",
+        "pluggedIn": "Mientras está enchufado",
+        "onBattery": "Mientras usa la batería"
+      }
     },
     "undo": "Deshacer",
     "redo": "Rehacer",

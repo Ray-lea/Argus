@@ -652,8 +652,17 @@
       "own": "Eigene Einstellung",
       "asRest": "Einstellung der gesamten Anzeige verwenden",
       "unit": "Einheit anzeigen",
+      "showWhen": "Anzeigebedingung",
       "raised": "In der oberen Ecke anzeigen",
-      "whole": "Ganze Gruppe"
+      "whole": "Ganze Gruppe",
+      "condition": {
+        "always": "Immer",
+        "charging": "Beim Laden",
+        "discharging": "Beim Entladen",
+        "batteryActive": "Beim Laden oder Entladen",
+        "pluggedIn": "Bei angeschlossener Stromversorgung",
+        "onBattery": "Im Akkubetrieb"
+      }
     },
     "undo": "Rückgängig",
     "redo": "Wiederholen",

@@ -233,6 +233,23 @@ fn at_once(hold: &u8) -> bool {
     *hold == 0
 }
 
+/// When a reading is shown on a monitor. Readings with no condition always
+/// show; conditions are kept by reading as saved in `Reading::text`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ShowCondition {
+    /// While any battery is charging.
+    Charging,
+    /// While any battery is discharging.
+    Discharging,
+    /// While charging or discharging; hidden once plugged in and full.
+    BatteryActive,
+    /// While AC power is connected.
+    PluggedIn,
+    /// While running on battery power.
+    OnBattery,
+}
+
 impl Limit {
     /// What of it can be used: finite values of zero or more, and a hold on
     /// offer. A limit kept while off goes once the limit is on.
@@ -699,6 +716,10 @@ pub struct DesktopMonitor {
     pub tones: BTreeMap<String, String>,
     #[serde(deserialize_with = "lenient_monitor")]
     pub unitless: BTreeSet<String>,
+    /// Conditions a reading must meet to show, by reading as saved in
+    /// `Reading::text`; a reading with none always shows.
+    #[serde(deserialize_with = "lenient_monitor")]
+    pub conditions: BTreeMap<String, ShowCondition>,
     /// Readings put beside their tile's name (true) or kept from there; the
     /// first temperature stands there of itself.
     #[serde(deserialize_with = "look::lenient_own")]
@@ -764,6 +785,7 @@ impl Default for DesktopMonitor {
             swapped: BTreeSet::new(),
             tones: BTreeMap::new(),
             unitless: BTreeSet::new(),
+            conditions: BTreeMap::new(),
             raised: BTreeMap::new(),
             font: String::new(),
             format: ValueFormat::default(),
@@ -833,6 +855,7 @@ impl DesktopMonitor {
         self.raised = by_reading(std::mem::take(&mut self.raised));
         self.tones = reading_tones(std::mem::take(&mut self.tones));
         self.unitless = known_readings(&self.unitless);
+        self.conditions = known_conditions(std::mem::take(&mut self.conditions));
         self.looks = distinct_looks(std::mem::take(&mut self.looks));
         self.titles = own_names(&self.titles, |group| Some(group.to_owned()));
         self.names = own_names(&self.names, desk_name_key);
@@ -1268,6 +1291,10 @@ pub struct TaskbarMonitor {
     /// Readings whose values show without their units, by reading.
     #[serde(deserialize_with = "lenient_monitor")]
     pub unitless: BTreeSet<String>,
+    /// Conditions a reading must meet to show, by reading as saved in
+    /// `Reading::text`; a reading with none always shows.
+    #[serde(deserialize_with = "lenient_monitor")]
+    pub conditions: BTreeMap<String, ShowCondition>,
     /// Looks of one's own.
     #[serde(deserialize_with = "look::lenient_looks")]
     pub looks: Vec<SavedLook<TaskbarLook>>,
@@ -1385,6 +1412,7 @@ impl TaskbarMonitor {
         self.graphs = by_reading(std::mem::take(&mut self.graphs));
         self.tones = reading_tones(std::mem::take(&mut self.tones));
         self.unitless = known_readings(&self.unitless);
+        self.conditions = known_conditions(std::mem::take(&mut self.conditions));
         self.looks = distinct_looks(std::mem::take(&mut self.looks));
         // One that says what the style or every reading or group has anyway
         // says nothing.
@@ -1414,6 +1442,13 @@ impl TaskbarMonitor {
 fn known_readings(marked: &BTreeSet<String>) -> BTreeSet<String> {
     let known = marked.iter().filter_map(|key| Reading::parse(key));
     known.map(|reading| reading.text()).collect()
+}
+
+/// Conditions as kept: each under a reading this version knows.
+fn known_conditions(kept: BTreeMap<String, ShowCondition>) -> BTreeMap<String, ShowCondition> {
+    kept.into_iter()
+        .filter_map(|(key, condition)| Some((Reading::parse(&key)?.text(), condition)))
+        .collect()
 }
 
 /// The most characters a reading's own name on the taskbar takes.
@@ -1492,6 +1527,7 @@ impl Default for TaskbarMonitor {
             aligns: BTreeMap::new(),
             tones: BTreeMap::new(),
             unitless: BTreeSet::new(),
+            conditions: BTreeMap::new(),
             looks: Vec::new(),
             size: TaskbarSize::default(),
             font: String::new(),

@@ -657,8 +657,17 @@
       "own": "Definido aqui",
       "asRest": "Usar a configuração do monitor inteiro",
       "unit": "Mostrar a unidade",
+      "showWhen": "Condição de exibição",
       "raised": "Mostrar no canto superior",
-      "whole": "Grupo inteiro"
+      "whole": "Grupo inteiro",
+      "condition": {
+        "always": "Sempre",
+        "charging": "Durante o carregamento",
+        "discharging": "Durante a descarga",
+        "batteryActive": "Durante carga ou descarga",
+        "pluggedIn": "Enquanto conectado à tomada",
+        "onBattery": "Enquanto usa a bateria"
+      }
     },
     "undo": "Desfazer",
     "redo": "Refazer",

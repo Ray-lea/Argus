@@ -652,8 +652,17 @@
       "own": "Set here",
       "asRest": "Use the setting of the whole monitor",
       "unit": "Show the unit",
+      "showWhen": "Show condition",
       "raised": "Show in the top corner",
-      "whole": "Whole group"
+      "whole": "Whole group",
+      "condition": {
+        "always": "Always",
+        "charging": "While charging",
+        "discharging": "While discharging",
+        "batteryActive": "While charging or discharging",
+        "pluggedIn": "While plugged in",
+        "onBattery": "While on battery"
+      }
     },
     "undo": "Undo",
     "redo": "Redo",

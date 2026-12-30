@@ -637,8 +637,17 @@
       "own": "個別に設定",
       "asRest": "全体の設定に合わせる",
       "unit": "単位を表示",
+      "showWhen": "表示条件",
       "raised": "上の隅に表示",
-      "whole": "グループ全体"
+      "whole": "グループ全体",
+      "condition": {
+        "always": "常に",
+        "charging": "充電中",
+        "discharging": "放電中",
+        "batteryActive": "充電または放電中",
+        "pluggedIn": "電源接続中",
+        "onBattery": "バッテリー駆動中"
+      }
     },
     "undo": "元に戻す",
     "redo": "やり直し",

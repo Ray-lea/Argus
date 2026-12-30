@@ -27,6 +27,7 @@ pub mod held_order;
 pub mod history_series;
 pub mod inspector;
 pub mod model;
+pub mod monitor_conditions;
 pub mod monitor_drop;
 pub mod monitor_groups;
 pub mod monitor_projection;

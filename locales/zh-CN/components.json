@@ -637,8 +637,17 @@
       "own": "单独设定",
       "asRest": "恢复为与整体相同",
       "unit": "显示单位",
+      "showWhen": "显示条件",
       "raised": "放在右上角",
-      "whole": "整组"
+      "whole": "整组",
+      "condition": {
+        "always": "始终显示",
+        "charging": "充电中",
+        "discharging": "放电中",
+        "batteryActive": "充电或放电时",
+        "pluggedIn": "已接通电源",
+        "onBattery": "使用电池供电"
+      }
     },
     "undo": "撤销",
     "redo": "重做",

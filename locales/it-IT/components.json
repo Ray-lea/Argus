@@ -657,8 +657,17 @@
       "own": "Impostato qui",
       "asRest": "Usa l’impostazione di tutto il monitor",
       "unit": "Mostra l’unità",
+      "showWhen": "Condizione di visualizzazione",
       "raised": "Mostra nell’angolo in alto",
-      "whole": "Intero gruppo"
+      "whole": "Intero gruppo",
+      "condition": {
+        "always": "Sempre",
+        "charging": "Durante la ricarica",
+        "discharging": "Durante lo scaricamento",
+        "batteryActive": "Durante ricarica o scaricamento",
+        "pluggedIn": "Quando collegato alla corrente",
+        "onBattery": "A batteria"
+      }
     },
     "undo": "Annulla",
     "redo": "Ripeti",

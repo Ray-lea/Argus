@@ -657,8 +657,17 @@
       "own": "Réglage propre",
       "asRest": "Reprendre le réglage de tout le moniteur",
       "unit": "Afficher l’unité",
+      "showWhen": "Condition d'affichage",
       "raised": "Afficher dans l’angle supérieur",
-      "whole": "Groupe entier"
+      "whole": "Groupe entier",
+      "condition": {
+        "always": "Toujours",
+        "charging": "Pendant la charge",
+        "discharging": "Pendant la décharge",
+        "batteryActive": "Pendant la charge ou la décharge",
+        "pluggedIn": "Lorsque branché",
+        "onBattery": "Sur batterie"
+      }
     },
     "undo": "Annuler",
     "redo": "Rétablir",

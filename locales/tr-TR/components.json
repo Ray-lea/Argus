@@ -652,8 +652,17 @@
       "own": "Burada ayarlı",
       "asRest": "Tüm izleyicinin ayarını kullan",
       "unit": "Birimi göster",
+      "showWhen": "Görüntüleme koşulu",
       "raised": "Üst köşede göster",
-      "whole": "Tüm grup"
+      "whole": "Tüm grup",
+      "condition": {
+        "always": "Her zaman",
+        "charging": "Şarj olurken",
+        "discharging": "Deşarj olurken",
+        "batteryActive": "Şarj veya deşarj olurken",
+        "pluggedIn": "Fişe takılıyken",
+        "onBattery": "Pil ile çalışırken"
+      }
     },
     "undo": "Geri al",
     "redo": "Yinele",

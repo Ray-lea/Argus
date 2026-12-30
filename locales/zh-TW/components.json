@@ -637,8 +637,17 @@
       "own": "單獨設定",
       "asRest": "還原為與整體相同",
       "unit": "顯示單位",
+      "showWhen": "顯示條件",
       "raised": "放在右上角",
-      "whole": "整組"
+      "whole": "整組",
+      "condition": {
+        "always": "一律顯示",
+        "charging": "充電中",
+        "discharging": "放電中",
+        "batteryActive": "充電或放電時",
+        "pluggedIn": "已接通電源",
+        "onBattery": "使用電池供電"
+      }
     },
     "undo": "復原",
     "redo": "取消復原",

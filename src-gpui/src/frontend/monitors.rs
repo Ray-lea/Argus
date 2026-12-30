@@ -13,6 +13,7 @@ use crate::settings::{
 use argus_core::monitors::{TaskbarMonitor, in_order, own_of};
 use argus_view_logic::desk_blocks::{Block, blocks, dragged_columns, dragged_width};
 use argus_view_logic::desk_spacing::{Spaces, panel_width};
+use argus_view_logic::monitor_conditions::{visible_desktop, visible_taskbar};
 use argus_view_logic::monitor_groups::bar_shown;
 use argus_view_logic::units::ByteUnit;
 use desk::{Curve, Drawn, Inks, Shown};
@@ -1063,7 +1064,8 @@ impl Desktop {
 
     fn update_desk_monitor(&mut self, cx: &mut Context<Self>) {
         let desktop = self.held.settings.desktop_monitor.clone();
-        let wanted = desktop.shown();
+        let visible = visible_desktop(&desktop, self.snapshot.as_deref());
+        let wanted = desktop.shown() && !visible.metrics.is_empty();
         if !wanted {
             if let Some(Open { window, .. }) = self.monitors.desk.take() {
                 crate::shell::set_desktop_monitor_shown(false);
@@ -1079,8 +1081,8 @@ impl Desktop {
             }
             return;
         }
-        let gauges = self.desk_gauges(&desktop.readings(), &desktop.format);
-        let content = self.desk_content(&desktop, gauges);
+        let gauges = self.desk_gauges(&visible.readings(), &visible.format);
+        let content = self.desk_content(&visible, gauges);
         match self.monitors.desk.clone() {
             Some(Open { window, view }) => {
                 let _ = window.update(cx, |_, window, cx| {
@@ -1216,23 +1218,24 @@ impl Desktop {
             self.monitors.recent = Recent::default();
             return;
         }
-        let mut shown = self.preview_gauges(&taskbar.readings());
+        let visible = visible_taskbar(taskbar, self.snapshot.as_deref());
+        let mut shown = self.preview_gauges(&visible.readings());
         settle(
             &mut self.monitors.heat,
             &mut shown,
             std::time::Instant::now(),
         );
-        let format = taskbar.format;
+        let format = visible.format;
         write_values(
             &mut shown,
             &format,
             &mut self.monitors.recent,
             self.snapshot.as_ref().map(|snapshot| snapshot.seq),
         );
-        without_units(&mut shown, &taskbar.unitless);
+        without_units(&mut shown, &visible.unitless);
         // Text alone needs no recent values of the readings.
-        let timeline = taskbar.draws().then_some(&self.charts.timeline);
-        let groups = bar_shown(&shown, timeline, taskbar);
+        let timeline = visible.draws().then_some(&self.charts.timeline);
+        let groups = bar_shown(&shown, timeline, &visible);
         self.monitors.taskbar_rows = shown
             .iter()
             .map(|gauge| TaskbarRow::of(gauge, &taskbar.swapped))
@@ -1422,8 +1425,9 @@ impl Desktop {
             });
         } else if let Some(Open { view, .. }) = self.monitors.desk.clone() {
             let settings = &view.read(cx).settings;
-            let gauges = self.desk_gauges(&settings.readings(), &settings.format);
-            let content = self.desk_content(settings, gauges);
+            let visible = visible_desktop(settings, self.snapshot.as_deref());
+            let gauges = self.desk_gauges(&visible.readings(), &visible.format);
+            let content = self.desk_content(&visible, gauges);
             view.update(cx, |view, cx| view.set_content(content, cx));
         }
         self.refresh_taskbar_monitor();
