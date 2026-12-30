@@ -10,17 +10,24 @@ use std::{
         atomic::{AtomicBool, AtomicIsize, Ordering},
     },
 };
-use windows::Win32::{
-    Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM},
-    UI::{
-        HiDpi::GetDpiForWindow,
-        Shell::{DefSubclassProc, SetWindowSubclass},
-        WindowsAndMessaging::*,
+use windows::{
+    Win32::{
+        Foundation::{HWND, LPARAM, LRESULT, RECT, TRUE, WPARAM},
+        Graphics::Gdi::{EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO},
+        UI::{
+            HiDpi::GetDpiForWindow,
+            Shell::{DefSubclassProc, SetWindowSubclass},
+            WindowsAndMessaging::*,
+        },
     },
+    core::BOOL,
 };
 
 const SUBCLASS: usize = 0x5753_5441;
 const TIMER: usize = 0xA673;
+const MIN_VISIBLE_WIDTH: i32 = 100;
+const MIN_VISIBLE_HEIGHT: i32 = 64;
+const TOP_OVERHANG_TOLERANCE: i32 = 8;
 static WINDOW: AtomicIsize = AtomicIsize::new(0);
 static MAXIMIZE_ON_SHOW: AtomicBool = AtomicBool::new(false);
 static SUPPRESSED: AtomicBool = AtomicBool::new(false);
@@ -41,11 +48,138 @@ fn placement(hwnd: HWND) -> Option<WINDOWPLACEMENT> {
     Some(placement)
 }
 
+fn offset_rect(rect: RECT, dx: i32, dy: i32) -> RECT {
+    RECT {
+        left: rect.left + dx,
+        top: rect.top + dy,
+        right: rect.right + dx,
+        bottom: rect.bottom + dy,
+    }
+}
+
+/// Converts each display's `(rcMonitor, rcWork, primary)` from screen
+/// coordinates into `WINDOWPLACEMENT` workspace coordinates and returns the
+/// workspace origin offset alongside the work areas (primary display first).
+fn to_workspace_works(monitors: &[(RECT, RECT, bool)]) -> ((i32, i32), Vec<RECT>) {
+    let origin = monitors
+        .iter()
+        .find(|(_, _, primary)| *primary)
+        .map_or((0, 0), |(whole, work, _)| {
+            (work.left - whole.left, work.top - whole.top)
+        });
+    let mut ordered: Vec<(RECT, bool)> = monitors
+        .iter()
+        .filter(|(_, work, _)| work.right > work.left && work.bottom > work.top)
+        .map(|(_, work, primary)| (offset_rect(*work, -origin.0, -origin.1), *primary))
+        .collect();
+    ordered.sort_by_key(|(_, primary)| !*primary);
+    (origin, ordered.into_iter().map(|(work, _)| work).collect())
+}
+
+fn workspace_monitors() -> ((i32, i32), Vec<RECT>) {
+    unsafe extern "system" fn gather(
+        monitor: HMONITOR,
+        _: HDC,
+        _: *mut RECT,
+        data: LPARAM,
+    ) -> BOOL {
+        let list = unsafe { &mut *(data.0 as *mut Vec<(RECT, RECT, bool)>) };
+        let mut info = MONITORINFO {
+            cbSize: size_of::<MONITORINFO>() as u32,
+            ..Default::default()
+        };
+        if unsafe { GetMonitorInfoW(monitor, &mut info) }.as_bool() {
+            list.push((
+                info.rcMonitor,
+                info.rcWork,
+                info.dwFlags & MONITORINFOF_PRIMARY != 0,
+            ));
+        }
+        TRUE
+    }
+
+    let mut monitors: Vec<(RECT, RECT, bool)> = Vec::new();
+    unsafe {
+        let _ = EnumDisplayMonitors(
+            None,
+            None,
+            Some(gather),
+            LPARAM((&raw mut monitors) as isize),
+        );
+    }
+    to_workspace_works(&monitors)
+}
+
+/// Whether enough of `rect`'s title-bar region lies inside `work` for the user
+/// to see and drag the window. Tolerates standard invisible frame overhangs on
+/// snapped windows while rejecting rects that barely graze an edge.
+fn reachable(rect: RECT, work: RECT) -> bool {
+    let width = rect.right - rect.left;
+    let height = rect.bottom - rect.top;
+    if width <= 0 || height <= 0 {
+        return false;
+    }
+    let min_w = MIN_VISIBLE_WIDTH.min(width);
+    let min_h = MIN_VISIBLE_HEIGHT.min(height);
+    let overlap_x = rect.right.min(work.right) - rect.left.max(work.left);
+    let overlap_y = rect.bottom.min(work.bottom) - rect.top.max(work.top);
+    overlap_x >= min_w
+        && overlap_y >= min_h
+        && rect.top >= work.top - TOP_OVERHANG_TOLERANCE
+        && rect.top <= work.bottom - min_h
+}
+
+fn rect_distance_sq(a: RECT, b: RECT) -> i128 {
+    let dx = i128::from((a.left - b.right).max(b.left - a.right).max(0));
+    let dy = i128::from((a.top - b.bottom).max(b.top - a.bottom).max(0));
+    if dx != 0 || dy != 0 {
+        return dx * dx + dy * dy;
+    }
+    let cx = i128::from(a.left) + i128::from(a.right);
+    let cy = i128::from(a.top) + i128::from(a.bottom);
+    let bx = cx.clamp(i128::from(b.left) * 2, i128::from(b.right) * 2);
+    let by = cy.clamp(i128::from(b.top) * 2, i128::from(b.bottom) * 2);
+    let dcx = cx - bx;
+    let dcy = cy - by;
+    dcx * dcx + dcy * dcy
+}
+
+fn clamp_into(rect: RECT, work: RECT) -> RECT {
+    let work_w = work.right - work.left;
+    let work_h = work.bottom - work.top;
+    let width = (rect.right - rect.left).clamp(1, work_w);
+    let height = (rect.bottom - rect.top).clamp(1, work_h);
+    let left = rect.left.clamp(work.left, work.right - width);
+    let top = rect.top.clamp(work.top, work.bottom - height);
+    RECT {
+        left,
+        top,
+        right: left + width,
+        bottom: top + height,
+    }
+}
+
+/// Keeps `rect` untouched when it is already reachable on any display's work
+/// area; otherwise clamps its size and position into the nearest work area.
+fn fit_to_work_areas(rect: RECT, works: &[RECT]) -> RECT {
+    if works.is_empty() || works.iter().any(|&work| reachable(rect, work)) {
+        return rect;
+    }
+    let Some(target) = works
+        .iter()
+        .copied()
+        .min_by_key(|&work| rect_distance_sq(rect, work))
+    else {
+        return rect;
+    };
+    clamp_into(rect, target)
+}
+
 /// A move across DPIs can synchronously send WM_DPICHANGED. GPUI adopts
 /// the new DPI and, for a normal window, applies the suggested scaled
 /// rectangle. Our saved frame is already in physical pixels. Apply it once
 /// more at the destination DPI, keeping WINDOWPLACEMENT's workspace origin
-/// and letting Windows relocate an off-screen window on both passes.
+/// after clamping unreachable coordinates into an active work area.
 fn restore(
     saved: &WINDOWPLACEMENT,
     dpi: impl Fn() -> u32,
@@ -68,6 +202,16 @@ fn restore(
 pub fn install(hwnd: HWND, file: PathBuf) {
     if let Some(saved) = argus_app::preferences::window(&file) {
         let [left, top, right, bottom] = saved.rect;
+        let (_, works) = workspace_monitors();
+        let rect = fit_to_work_areas(
+            RECT {
+                left,
+                top,
+                right,
+                bottom,
+            },
+            &works,
+        );
         let visible = unsafe { IsWindowVisible(hwnd).as_bool() };
         let restored = WINDOWPLACEMENT {
             length: size_of::<WINDOWPLACEMENT>() as u32,
@@ -78,12 +222,7 @@ pub fn install(hwnd: HWND, file: PathBuf) {
                 (true, true) => SW_SHOWMAXIMIZED.0 as u32,
                 (true, false) => SW_SHOWNORMAL.0 as u32,
             },
-            rcNormalPosition: RECT {
-                left,
-                top,
-                right,
-                bottom,
-            },
+            rcNormalPosition: rect,
             ..Default::default()
         };
         if restore(
@@ -101,9 +240,39 @@ pub fn install(hwnd: HWND, file: PathBuf) {
     }
 }
 
-/// Before the window is shown: a maximized placement saved while it was
-/// hidden applies now.
-pub fn prepare_show(hwnd: HWND) {
+/// Moves an unreachable window back inside an active work area without
+/// showing or activating it.
+fn ensure_on_screen(hwnd: HWND) {
+    let Some(mut saved) = placement(hwnd) else {
+        return;
+    };
+    let (origin, works) = workspace_monitors();
+    let clamped = fit_to_work_areas(saved.rcNormalPosition, &works);
+    if clamped == saved.rcNormalPosition {
+        return;
+    }
+    let visible = unsafe { IsWindowVisible(hwnd).as_bool() };
+    if !visible {
+        saved.rcNormalPosition = clamped;
+        saved.showCmd = SW_HIDE.0 as u32;
+        let _ = unsafe { SetWindowPlacement(hwnd, &saved) };
+    } else if !unsafe { IsZoomed(hwnd).as_bool() } && !unsafe { IsIconic(hwnd).as_bool() } {
+        let screen = offset_rect(clamped, origin.0, origin.1);
+        let _ = unsafe {
+            SetWindowPos(
+                hwnd,
+                None,
+                screen.left,
+                screen.top,
+                screen.right - screen.left,
+                screen.bottom - screen.top,
+                SWP_NOZORDER | SWP_NOACTIVATE,
+            )
+        };
+    }
+}
+
+fn apply_maximize_on_show(hwnd: HWND) {
     if !MAXIMIZE_ON_SHOW.swap(false, Ordering::Relaxed) {
         return;
     }
@@ -116,6 +285,13 @@ pub fn prepare_show(hwnd: HWND) {
             let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
         }
     }
+}
+
+/// Before the window is shown: keeps its normal placement on-screen and
+/// applies a maximized placement saved while it was hidden.
+pub fn prepare_show(hwnd: HWND) {
+    ensure_on_screen(hwnd);
+    apply_maximize_on_show(hwnd);
 }
 
 /// Saves the current placement (also before the process exits).
@@ -160,9 +336,13 @@ unsafe extern "system" fn window_proc(
         flush();
     }
     let result = unsafe { DefSubclassProc(hwnd, msg, wp, lp) };
+    if msg == WM_DISPLAYCHANGE {
+        crate::shell::displays::forget();
+        ensure_on_screen(hwnd);
+    }
     if msg == WM_WINDOWPOSCHANGED && !crate::window_motion::changing_visibility() {
         if unsafe { IsWindowVisible(hwnd).as_bool() } {
-            prepare_show(hwnd);
+            apply_maximize_on_show(hwnd);
         }
         unsafe {
             SetTimer(Some(hwnd), TIMER, 500, Some(settled));
@@ -180,8 +360,20 @@ unsafe extern "system" fn settled(hwnd: HWND, _: u32, id: usize, _: u32) {
 
 #[cfg(test)]
 mod tests {
-    use super::{RECT, SW_HIDE, SW_SHOWNORMAL, WINDOWPLACEMENT, restore};
+    use super::{
+        RECT, SW_HIDE, SW_SHOWNORMAL, WINDOWPLACEMENT, fit_to_work_areas, offset_rect, restore,
+        to_workspace_works,
+    };
     use std::cell::Cell;
+
+    fn rect(left: i32, top: i32, right: i32, bottom: i32) -> RECT {
+        RECT {
+            left,
+            top,
+            right,
+            bottom,
+        }
+    }
 
     #[test]
     fn repeated_restores_keep_the_saved_physical_frame() {
@@ -228,5 +420,91 @@ mod tests {
                 assert_eq!(frame, original);
             }
         }
+    }
+
+    #[test]
+    fn off_screen_and_barely_overlapping_rects_are_clamped_into_nearest_work_area() {
+        let laptop = rect(0, 0, 2560, 1368);
+        // Saved on a disconnected monitor below the laptop: only 2 px intersect
+        // the bottom of the work area and the width exceeds the remaining display.
+        assert_eq!(
+            fit_to_work_areas(rect(98, 1366, 2676, 2196), &[laptop]),
+            rect(0, 538, 2560, 1368)
+        );
+        // Completely off-screen to the right, left, and above.
+        assert_eq!(
+            fit_to_work_areas(rect(2700, 100, 3900, 900), &[laptop]),
+            rect(1360, 100, 2560, 900)
+        );
+        assert_eq!(
+            fit_to_work_areas(rect(-1600, 80, -400, 880), &[laptop]),
+            rect(0, 80, 1200, 880)
+        );
+        assert_eq!(
+            fit_to_work_areas(rect(200, -100, 1400, 700), &[laptop]),
+            rect(200, 0, 1400, 800)
+        );
+        // Only a 20 px sliver peeking in from the right edge is unreachable.
+        assert_eq!(
+            fit_to_work_areas(rect(2540, 100, 3740, 900), &[laptop]),
+            rect(1360, 100, 2560, 900)
+        );
+        // With two displays remaining, an unplugged third display far to the
+        // right clamps onto the nearer secondary display.
+        let primary = rect(0, 0, 1920, 1040);
+        let right = rect(1920, 0, 3840, 1040);
+        assert_eq!(
+            fit_to_work_areas(rect(4000, 100, 5200, 900), &[primary, right]),
+            rect(2640, 100, 3840, 900)
+        );
+        // No known work areas leaves the saved rect untouched.
+        assert_eq!(
+            fit_to_work_areas(rect(98, 1366, 2676, 2196), &[]),
+            rect(98, 1366, 2676, 2196)
+        );
+    }
+
+    #[test]
+    fn reachable_single_and_multi_monitor_rects_are_preserved() {
+        let primary = rect(0, 0, 2560, 1368);
+        let left = rect(-1920, 0, 0, 1040);
+        let above = rect(0, -1440, 2560, 0);
+
+        for saved in [
+            // Normal window inside the primary display.
+            rect(200, 100, 1400, 900),
+            // Aero-snapped left half with Windows' invisible 7 px shadow border.
+            rect(-7, 0, 1287, 1375),
+            // Window placed on a connected monitor to the left.
+            rect(-1500, 40, -200, 850),
+            // Window spanning two vertically stacked displays with its title bar
+            // reachable on the upper display.
+            rect(100, -100, 1300, 700),
+        ] {
+            assert_eq!(fit_to_work_areas(saved, &[primary, left, above]), saved);
+        }
+    }
+
+    #[test]
+    fn workspace_work_areas_shift_by_primary_taskbar_origin() {
+        let monitors = [
+            // Secondary monitor listed before primary to confirm sorting.
+            (rect(1920, 0, 3840, 1080), rect(1920, 0, 3840, 1080), false),
+            // Primary monitor with a 48 px top-docked taskbar.
+            (rect(0, 0, 1920, 1080), rect(0, 48, 1920, 1080), true),
+        ];
+        let (origin, works) = to_workspace_works(&monitors);
+        assert_eq!(origin, (0, 48));
+        assert_eq!(
+            works,
+            vec![rect(0, 0, 1920, 1032), rect(1920, -48, 3840, 1032)]
+        );
+
+        let clamped = fit_to_work_areas(rect(-1500, 0, -300, 800), &works);
+        assert_eq!(clamped, rect(0, 0, 1200, 800));
+        assert_eq!(
+            offset_rect(clamped, origin.0, origin.1),
+            rect(0, 48, 1200, 848)
+        );
     }
 }
