@@ -3259,6 +3259,68 @@ mod tests {
     }
 
     #[::core::prelude::v1::test]
+    fn sparse_repairs_above_and_below_a_stationary_chart_preserve_its_pixels() -> Result<()> {
+        let devices = DirectXDevices::create(true)?;
+        let mut tested = hidden_renderer(&devices, 200, 100)?;
+        let tile = test_image(&tested.renderer, 938_132)?;
+        let appearance = WindowBackgroundAppearance::Opaque;
+        let chart = Bounds::new(
+            point(ScaledPixels(10.), ScaledPixels(30.)),
+            size(ScaledPixels(180.), ScaledPixels(40.)),
+        );
+        // The enclosing repair crosses part of the chart, then all of it.
+        for (count, left) in [(3, 70.), (2, 1.)] {
+            let mut flips = Flips::with_count(&mut tested.renderer, 200, 100, count)?;
+            let mut original = None;
+            for step in 0..10 {
+                let mut scene = Scene::default();
+                scene.paint_revision = step + 1;
+                // Four distant changes in the header and table, then one
+                // more as a buffer that missed those changes comes back.
+                for (x, y, since) in [
+                    (left, 1., 4),
+                    (left + 32., 14., 4),
+                    (110., 75., 4),
+                    (179., 89., 4),
+                    (145., 6., 5),
+                ] {
+                    let color = if step < since { 0x102030 } else { 0xd0e0f0 };
+                    scene.quads.push(Quad {
+                        background: gpui::rgb(color).into(),
+                        ..quad(x, y)
+                    });
+                }
+                scene.polychrome_sprites.push(PolychromeSprite {
+                    order: 1,
+                    pad: PolychromeSprite::IN_SCENE_AREA_FILTER,
+                    tile,
+                    grayscale: false.into(),
+                    coverage_tint: 0,
+                    opacity: 1.,
+                    bounds: chart,
+                    content_mask: ContentMask { bounds: chart },
+                    corner_radii: Default::default(),
+                });
+                tested.renderer.render(&scene, appearance, true, None)?;
+                let frame = tested.renderer.read_render_target()?;
+                let chart_pixels = image::imageops::crop_imm(&frame, 10, 30, 180, 40).to_image();
+                let expected = original.get_or_insert_with(|| {
+                    assert_ne!(chart_pixels.get_pixel(0, 0), chart_pixels.get_pixel(179, 0));
+                    chart_pixels.clone()
+                });
+                let changed = chart_pixels
+                    .pixels()
+                    .zip(expected.pixels())
+                    .filter(|(a, b)| a != b)
+                    .count();
+                assert_eq!(changed, 0, "buffers={count}, step={step}");
+                flips.flip(&mut tested.renderer);
+            }
+        }
+        Ok(())
+    }
+
+    #[::core::prelude::v1::test]
     fn partial_frames_bring_every_flip_buffer_up_to_date() -> Result<()> {
         use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize};
         struct Com;

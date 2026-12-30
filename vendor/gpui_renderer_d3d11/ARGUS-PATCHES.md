@@ -16,6 +16,8 @@ Wide R8 masks in `src/atlas_pages.rs` reuse empty pages with the same physical d
 
 After a wide repaint, `src/scene_cache.rs` can track up to four disjoint regions of changed ink for `src/retained_frame.rs`. With a matching cached surface, the renderer copies those regions into the prefix and propagates the changes to the rotating buffers. Unknown pixels keep the whole-frame fallback. Frame trace stages 22–24 report the restore decision, the handoff wait in microseconds and the planned base area.
 
+When a returning buffer needs more than four scissored repairs, `src/retained_frame.rs` checks the merged scissor from `src/frame_damage.rs` before skipping the animated suffix. Changes above and below an unchanged chart can span its pixels after merging. The original changes still determine what is reported to the swap chain.
+
 In `src/retained_frame.rs`, a scissored prefix repair overwrites the entire repair rectangle. `Damage::omit_repair` in `src/frame_damage.rs` excludes those pixels from the preceding copy of the old background. The repaired prefix still goes back to the cache and presentation damage includes the full change.
 
 When the flip chain needs a full restore, subtract the repair from the viewport as well. Only the copy list becomes a set of disjoint strips. The stale-buffer history and presentation regions keep the full damage, and fixes are saved before drawing the suffix. `full_restore_and_scissor_cover_every_pixel_exactly_once` checks the partition including clipped edges.
