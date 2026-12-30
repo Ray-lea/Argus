@@ -11,7 +11,7 @@ pub(in crate::frontend) mod watch;
 use super::*;
 pub(super) use about::UpdateCheck;
 use argus_view_logic::fonts::FontRole;
-pub(super) use details::{cpu_time, date_time};
+pub(super) use details::{ExitedDetails, cpu_time, date_time};
 use gpui_kit::component::ActiveTheme;
 pub(super) use settings::{AdapterListing, FontTarget, PluginPanel, monitor_family};
 impl Desktop {

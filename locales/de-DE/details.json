@@ -35,7 +35,8 @@
     "health": "Zustand {percent} %"
   },
   "exited": {
-    "title": "Prozess wurde beendet"
+    "title": "Prozess wurde beendet",
+    "lastSample": "Letzte Messung um {time}"
   },
   "group": {
     "count": {

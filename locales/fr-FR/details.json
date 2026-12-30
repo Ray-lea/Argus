@@ -37,7 +37,8 @@
     "health": "Santé {percent} %"
   },
   "exited": {
-    "title": "Le processus s’est terminé"
+    "title": "Le processus s’est terminé",
+    "lastSample": "Dernier relevé le {time}"
   },
   "group": {
     "count": {

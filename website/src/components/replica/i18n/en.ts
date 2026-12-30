@@ -900,6 +900,8 @@ export const exact: Record<string, string> = {
   "CPU 时间": "CPU time",
   "最早启动": "First started",
   "文件位置": "File location",
+  "进程已退出": "Process has exited",
+  "最后采样时间 {time}": "Last sampled at {time}",
   "父进程": "Parent process",
   "启动时间": "Started",
   "用户": "User name",

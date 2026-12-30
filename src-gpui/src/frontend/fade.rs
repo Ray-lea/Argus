@@ -108,12 +108,15 @@ fn faded(opacity: f32) -> LiveTransformValue {
 }
 
 /// What the details pane is about.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Default)]
 pub(super) struct Subject {
     /// The row's key; empty for this computer's overview.
     pub(super) key: String,
     /// The rows picked together, shown as one selection in place of `key`.
     pub(super) picks: Vec<String>,
+    /// Keep the same read-only content through the closing fade, even
+    /// though clearing the selection immediately disables copying it.
+    pub(super) exited: Option<Rc<super::pages::ExitedDetails>>,
 }
 
 impl Subject {
@@ -248,6 +251,9 @@ impl PaneFade {
             self.pane.start((from, to), duration, curve, motions, done);
         }
         let placed = shown || self.pane.opacity() > 0.;
+        if !placed {
+            self.subject.take();
+        }
         let before = self.placed.replace(placed);
         self.gave_way.set(animate && before && !placed);
         placed
@@ -340,7 +346,7 @@ mod tests {
         fn select(&self, key: &str) {
             let subject = Subject {
                 key: key.into(),
-                picks: Vec::new(),
+                ..Default::default()
             };
             self.fade.show_subject(subject, true, &self.motions, |_| {});
         }
@@ -365,14 +371,17 @@ mod tests {
     #[test]
     fn the_pane_keeps_its_place_until_it_has_faded_out() {
         let mut pane = Pane::new(true);
+        pane.select("1:1");
         assert!(pane.show(false));
         pane.frames(16);
         let halfway = pane.fade.pane_opacity();
         assert!(halfway > 0.4 && halfway < 0.6);
         assert!(pane.show(false) && pane.fade.placed());
+        assert_eq!(pane.fade.subject().unwrap().key, "1:1");
         pane.frames(30);
         assert_eq!(pane.fade.pane_opacity(), 0.);
         assert!(!pane.show(false) && !pane.fade.placed());
+        assert!(pane.fade.subject().is_none());
     }
 
     #[test]

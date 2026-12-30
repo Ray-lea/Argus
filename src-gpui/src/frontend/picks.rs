@@ -128,6 +128,9 @@ impl Desktop {
     /// A plain selection of the process row `key`, or of none: what is
     /// picked with it drops, and the next range starts there.
     pub(super) fn end_picks(&mut self, key: Option<&str>) {
+        if key.is_none() || key != self.process_focus() {
+            self.process.exited_details = None;
+        }
         self.process.picks.select(key);
     }
 
@@ -158,6 +161,7 @@ impl Desktop {
             Pick::All => self.process.picks.all(focus.as_deref(), &order),
         };
         self.process.details_hold = None;
+        self.process.exited_details = None;
         match &next {
             Some(key) => {
                 self.process.selected.insert(Page::Processes, key.clone());

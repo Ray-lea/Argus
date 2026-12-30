@@ -516,6 +516,8 @@
   "CPU 时间": "details.json:cpuTime",
   "最早启动": "details.json:group.earliest",
   "文件位置": "details.json:section.location",
+  "进程已退出": "details.json:exited.title",
+  "最后采样时间 {time}": "details.json:exited.lastSample",
   "父进程": "details.json:parent",
   "启动时间": "details.json:started",
   "用户": "details.json:user",

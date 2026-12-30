@@ -84,6 +84,8 @@ pub(in crate::frontend) struct ProcessPageState {
     pub picks: argus_view_logic::selection::Picks,
     /// A row that can still receive the second press of a double click.
     pub details_hold: Option<row_click::DetailsHold>,
+    /// Read-only facts from the last sample of the single selected instance.
+    pub exited_details: Option<Rc<pages::ExitedDetails>>,
     pub details_mode: DetailsMode,
     /// The row whose details were asked for while the pane is hidden: the
     /// pane shows while it stays selected, without changing the saved mode.

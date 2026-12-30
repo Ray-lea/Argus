@@ -643,6 +643,7 @@ impl Desktop {
                 selected: HashMap::new(),
                 picks: Default::default(),
                 details_hold: None,
+                exited_details: None,
                 details_mode,
                 details_peek: None,
                 details_width: PanelSize::new(details_width),

@@ -837,25 +837,11 @@ impl Desktop {
         self.charts.sensor_layout.observe(&snapshot.hardware);
         self.work.timeline_us += start.elapsed().as_micros() as u64;
         self.reconcile_disks(&snapshot.hardware.disks);
-        let previous = self.snapshot.replace(snapshot);
-        if previous.is_none() {
-            crate::startup_timeline::mark(crate::startup_timeline::Step::FirstSnapshotAccepted);
-        }
-        self.refresh_device_picker_after_snapshot(previous.as_deref());
-        self.process.leaks = Arc::new(leaks);
-        self.notice_service_stop(
-            previous
-                .as_deref()
-                .and_then(|s| s.hardware.cpu_sensors.as_ref().map(|c| c.state.as_str())),
-        );
         // New processes are tinted for a few samples.
-        let start_up = previous.is_none();
+        let start_up = self.snapshot.is_none();
         let seen = std::mem::take(&mut self.process.first_seen);
-        self.process.first_seen = self
-            .snapshot
-            .as_deref()
-            .map(|s| s.processes.as_slice())
-            .unwrap_or_default()
+        self.process.first_seen = snapshot
+            .processes
             .iter()
             .map(|p| {
                 let id = p
@@ -870,6 +856,20 @@ impl Desktop {
                 (id, first)
             })
             .collect();
+        // Compare instance keys while the old snapshot still supplies all
+        // the context for the selected process (parent, device readings).
+        self.retain_exited_details(&seen);
+        let previous = self.snapshot.replace(snapshot);
+        if previous.is_none() {
+            crate::startup_timeline::mark(crate::startup_timeline::Step::FirstSnapshotAccepted);
+        }
+        self.refresh_device_picker_after_snapshot(previous.as_deref());
+        self.process.leaks = Arc::new(leaks);
+        self.notice_service_stop(
+            previous
+                .as_deref()
+                .and_then(|s| s.hardware.cpu_sensors.as_ref().map(|c| c.state.as_str())),
+        );
         self.process
             .tree_expanded
             .retain(|key| self.process.first_seen.contains_key(key.as_str()));
@@ -1692,8 +1692,7 @@ impl Desktop {
             FrontendAction::CopyAs(value, what) => self.copy_text(value, what, cx),
             FrontendAction::CopyDetails(key) => match self.details_text(&key) {
                 Some(details) => self.copy_text(details, label("actions.copyWhat.details"), cx),
-                // The process exited since its menu or pane offered this: the
-                // clipboard keeps what it holds.
+                // No live row or retained selection: leave the clipboard alone.
                 None => self.notify_toast(widgets::ToastKind::Error, label("actions.staleProcess")),
             },
             FrontendAction::CopyPicked(details) => self.copy_picked(details, window, cx),
@@ -2005,6 +2004,15 @@ impl Desktop {
             // Rows picked together copy a line each.
             if self.nav.page == Page::Processes && self.picking() {
                 self.copy_picked(m.shift, window, cx);
+                cx.stop_propagation();
+                return;
+            }
+            if self.nav.page == Page::Processes
+                && m.shift
+                && let Some(key) = self.process_focus()
+                && self.exited_details(key).is_some()
+            {
+                self.act(FrontendAction::CopyDetails(key.to_owned()), window, cx);
                 cx.stop_propagation();
                 return;
             }

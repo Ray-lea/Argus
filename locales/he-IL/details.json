@@ -37,7 +37,8 @@
     "health": "תקינות {percent}%"
   },
   "exited": {
-    "title": "התהליך הסתיים"
+    "title": "התהליך הסתיים",
+    "lastSample": "דגימה אחרונה ב־{time}"
   },
   "group": {
     "count": {

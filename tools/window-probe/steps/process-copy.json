@@ -33,6 +33,20 @@
     {"control":{"pointer":{"event":"up","clicks":2}},"wait":900,"inspect":"layout","label":"double-clicked","expect":{"selectedRow":"Google Chrome"},"capture":"group-unfolded"},
     {"control":{"pointer":{"at":[200,353],"event":"down"}},"wait":50},
     {"control":{"pointer":{"event":"up"}},"inspect":"layout","label":"single-click","expect":{"selectedRow":null}},
-    {"control":{"pointerOutside":true},"inspect":"layout","label":"deselected","expect":{"selectedRow":null}}
+    {"control":{"pointerOutside":true},"inspect":"layout","label":"deselected","expect":{"selectedRow":null}},
+
+    {"note":"A second sample changes the reading, then another instance takes the PID. Keep only the original selection's last details, including on a late answer."},
+    {"control":{"view":"list","details":"auto","sort":"name","sample":{"set":{"/processes":[{"pid":4242,"createTime":1792249516547,"name":"Collect.exe","description":"Contoso Report","path":"C:\\Contoso\\Collect.exe","commandLine":"Collect.exe --export metrics.csv","cpu":7.5,"privateWs":67108864,"workingSet":83886080}]}}}},
+    {"control":{"selectRow":1},"inspect":"layout","label":"exit-selected","expect":{"selectedRow":"Contoso Report","details.subject":"4242:1792249516547"}},
+    {"control":{"sample":{"set":{"/processes/0/cpu":23,"/processes/0/privateWs":100663296,"/processes/0/runtime":3700}}},"capture":"last-live"},
+    {"control":{"keys":["ctrl-c"]},"inspect":"layout","label":"before-exit","expect":{"lastCopy":"Contoso Report"}},
+    {"control":{"sample":{"set":{"/processes":[{"pid":4242,"createTime":1792249556500,"name":"Replacement.exe","commandLine":"Replacement.exe --new","cpu":99}]}}},"inspect":"layout","label":"pid-reused","expect":{"selectedRow":null,"details.shown":true,"details.subject":"4242:1792249516547"},"capture":"exited"},
+    {"control":{"keys":["ctrl-shift-c"]},"inspect":"layout","label":"copy-exited","expectNot":{"lastCopy":"Contoso Report"}},
+    {"control":{"data":{"details:4242:1792249516547":{"pid":4242,"accessible":true,"commandLine":"Late answer"}},"sample":{"set":{"/processes/0/cpu":5}}}},
+    {"control":{"clickAnchor":"copy-exited"},"inspect":"layout","label":"frozen-copy","expectSame":{"lastCopy":"copy-exited"}},
+    {"control":{"clickAnchor":"dismiss-exited"},"inspect":"layout","label":"exit-dismissed","expect":{"details.shown":false,"selectedRow":null}},
+    {"control":{"selectRow":1},"inspect":"layout","label":"replacement-selected","expect":{"selectedRow":"Replacement.exe","details.subject":"4242:1792249556500"}},
+    {"control":{"keys":["ctrl-shift-c"]},"inspect":"layout","label":"replacement-copy","expect":{"lastCopy.0":"R"}},
+    {"control":{"keys":["escape"]},"inspect":"layout","label":"replacement-cleared","expect":{"details.shown":false}}
   ]
 }

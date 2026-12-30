@@ -1,6 +1,7 @@
 /** @jsxImportSource @/components/replica/i18n */
 "use client";
 import { store, useShared } from "./store";
+import { momentLabel } from "./historyTime";
 import { Alerts, nameMarks, Traits, type Marks } from "./NameMarks";
 import type { MarkPrefs } from "./store";
 import { dateLocale } from "@/lib/languages";
@@ -1450,6 +1451,7 @@ function useGroupScroll(body: RefObject<HTMLDivElement | null>, rows: Row[], gro
 interface DetailsProps {
   entering?: boolean;
   row: Row | null;
+  exited: ReturnType<typeof exitedDetails> | null;
   list: Process[];
   tick: number;
   interval: number;
@@ -1611,11 +1613,22 @@ function detailsSheet(row: Row, proc: Process, ctx: SheetContext): Sheet {
       : signature,
   };
 }
+/** Keep the last facts of this row, without keeping the whole simulated process list. */
+export function exitedDetails(row: Row, ctx: SheetContext) {
+  const proc = ctx.byPid.get(row.pids[0]);
+  if (!proc) return null;
+  const sheet = detailsSheet(row, proc, ctx);
+  sheet.resources.unshift({ name: "CPU", value: `${percent(row.values.cpu)}%` });
+  const sampled = translate("最后采样时间 {time}").replace("{time}", momentLabel(ctx.tick));
+  return { row, proc, sheet, sampled, text: sheetText(row, proc, ctx, sheet, sampled) };
+}
 /** The row's details as text, as the pane lists them ("Copy details", Ctrl+Shift+C). */
 export function detailsText(row: Row, ctx: SheetContext) {
   const proc = ctx.byPid.get(row.pids[0]);
   if (!proc) return row.label;
-  const sheet = detailsSheet(row, proc, ctx);
+  return sheetText(row, proc, ctx, detailsSheet(row, proc, ctx));
+}
+function sheetText(row: Row, proc: Process, ctx: SheetContext, sheet: Sheet, sampled?: string) {
   const group = row.count > 1;
   // Each part in its own words, as the app fills details.copy.field.
   const field = translate("{name}：{value}");
@@ -1647,6 +1660,7 @@ export function detailsText(row: Row, ctx: SheetContext) {
     ["版本与签名", lines(sheet.version)],
   ];
   const head = [translate(row.label), [translate(group ? `${proc.exe} · ${row.count} 个进程` : proc.exe), company(proc)].filter(Boolean).join(" · ")];
+  if (sampled) head.push(translate("进程已退出"), sampled);
   return [
     head.filter(Boolean).join("\n"),
     ...sections.filter(([, l]) => l.length).map(([name, l]) => [translate(`【${name}】`), ...l].join("\n")),
@@ -1659,8 +1673,8 @@ function Facts({ facts, onSelectPid }: { facts: Fact[]; onSelectPid?: (pid: numb
         <div key={f.name}>
           <dt>{f.name}</dt>
           <dd className={f.faint ? "is-faint" : undefined} title={f.hint} data-i18n={f.context}>
-            {f.link !== undefined ? (
-              <button type="button" className="a-link" onClick={() => onSelectPid?.(f.link!)}>
+            {f.link !== undefined && onSelectPid ? (
+              <button type="button" className="a-link" onClick={() => onSelectPid(f.link!)}>
                 {f.value}
               </button>
             ) : (
@@ -1697,8 +1711,8 @@ const DETAILS_MIN = 300;
 const DETAILS_MAX = 560;
 let detailsWidth = DETAILS_WIDTH;
 export function Details(d: DetailsProps) {
-  const row = d.row;
-  const proc = row ? d.list.find((p) => p.pid === row.pids[0]) : undefined;
+  const row = d.exited?.row ?? d.row;
+  const proc = d.exited?.proc ?? (row ? d.list.find((p) => p.pid === row.pids[0]) : undefined);
   // The pane, opened, fades in.
   const pane = useRef<HTMLElement>(null);
   useIsoLayoutEffect(() => {
@@ -1782,7 +1796,7 @@ export function startWatch(pid: number, tick: number) {
   store.set({ watch: { pid, start: tick, stop: null }, request: { page: "history", at: Date.now() } });
 }
 function ProcessDetails(d: DetailsProps & { row: Row; proc: Process }) {
-  const { row, proc } = d;
+  const { row, proc, exited } = d;
   const group = row.count > 1;
   const members = row.pids.map((pid) => d.list.find((p) => p.pid === pid)).filter(Boolean) as Process[];
   const h = d.history(row.pids);
@@ -1799,7 +1813,7 @@ function ProcessDetails(d: DetailsProps & { row: Row; proc: Process }) {
     list: d.list,
     now: d.now,
   };
-  const sheet = detailsSheet(row, proc, ctx);
+  const sheet = exited?.sheet ?? detailsSheet(row, proc, ctx);
   const vendor = company(proc);
   const leak = row.pids.some((pid) => d.leaks.has(pid));
   // The names take the width of the longest one, shared by every section so
@@ -1816,9 +1830,49 @@ function ProcessDetails(d: DetailsProps & { row: Row; proc: Process }) {
     pen.font = getComputedStyle(names[0]).font;
     const widest = Math.max(...names.map((name) => pen.measureText(name.textContent ?? "").width));
     el.style.setProperty("--a-fact-name", Math.ceil(widest) + "px");
-  }, [lang, group, row.key]);
+  }, [lang, group, row.key, exited]);
+  const tools = (
+    <div className="a-details-tools is-stack">
+      <div>
+        <button
+          type="button"
+          className="a-icon-btn"
+          data-details-copy
+          title="复制详细信息（Ctrl+Shift+C）"
+          aria-label="复制详细信息（Ctrl+Shift+C）"
+          onClick={() => d.onCopy(exited?.text ?? detailsText(row, ctx), "详细信息")}
+        >
+          <Icon name="copy" size={14} />
+        </button>
+        <button type="button" className="a-icon-btn" aria-label="取消选中" title="取消选中" onClick={d.onDeselect}>
+          <Icon name="dismiss" size={14} />
+        </button>
+      </div>
+      {!exited && (
+        <button
+          type="button"
+          className="a-icon-btn"
+          aria-label="观察进程"
+          title="观察进程"
+          onClick={() => startWatch((members[0] ?? proc).pid, d.tick)}
+        >
+          <Icon name="eye" size={14} />
+        </button>
+      )}
+    </div>
+  );
   return (
     <div className="a-details-body" ref={fadeIn}>
+      {exited && (
+        <header className="a-details-head is-exited">
+          <Icon name="info" size={14} />
+          <div className="a-details-title">
+            <strong>进程已退出</strong>
+            <p translate="no">{exited.sampled}</p>
+          </div>
+          {tools}
+        </header>
+      )}
       <div className="a-details-scroll a-scroll" ref={scroll}>
         <header className="a-details-head">
           <span className="a-head-glyph">
@@ -1829,37 +1883,11 @@ function ProcessDetails(d: DetailsProps & { row: Row; proc: Process }) {
             <p>{group ? `${proc.exe} · ${row.count} 个进程` : proc.exe}</p>
             {vendor && <p>{vendor}</p>}
           </div>
-          {/* Copy and deselect, with watching the process under them (details.rs). */}
-          <div className="a-details-tools is-stack">
-            <div>
-              <button
-                type="button"
-                className="a-icon-btn"
-                data-details-copy
-                title="复制详细信息（Ctrl+Shift+C）"
-                aria-label="复制详细信息（Ctrl+Shift+C）"
-                onClick={() => d.onCopy(detailsText(row, ctx), "详细信息")}
-              >
-                <Icon name="copy" size={14} />
-              </button>
-              <button type="button" className="a-icon-btn" aria-label="取消选中" title="取消选中" onClick={d.onDeselect}>
-                <Icon name="dismiss" size={14} />
-              </button>
-            </div>
-            <button
-              type="button"
-              className="a-icon-btn"
-              aria-label="观察进程"
-              title="观察进程"
-              onClick={() => startWatch((members[0] ?? proc).pid, d.tick)}
-            >
-              <Icon name="eye" size={14} />
-            </button>
-          </div>
+          {!exited && tools}
         </header>
         {/* A leak alert comes first after the heading: it is why to look here (leaks.rs `leak_card`). */}
-        {leak && <LeakCard onIgnore={d.onIgnoreLeak} />}
-        <div className="a-minis">
+        {!exited && leak && <LeakCard onIgnore={d.onIgnoreLeak} />}
+        {!exited && <div className="a-minis">
           <div className="a-mini">
             <span>CPU</span>
             <b>{percent(row.values.cpu)}%</b>
@@ -1870,13 +1898,13 @@ function ProcessDetails(d: DetailsProps & { row: Row; proc: Process }) {
             <b>{memory(row.values.mem)}</b>
             <Curve series={[{ values: h.mem, color: "var(--a-mem)" }]} max={memMax} {...curve} />
           </div>
-        </div>
+        </div>}
         {hosted.length > 0 && (
           <>
             <h4>运行的服务（{hosted.length}）</h4>
             <div className="a-pick-list">
               {hosted.map((s) => (
-                <button type="button" key={s.name} title={s.description} onClick={() => d.onService(s.name)}>
+                <button type="button" key={s.name} title={s.description} disabled={!!exited} onClick={() => d.onService(s.name)}>
                   <span className="is-main">{s.display}</span>
                   <span className="is-side">{s.name}</span>
                 </button>
@@ -1887,7 +1915,7 @@ function ProcessDetails(d: DetailsProps & { row: Row; proc: Process }) {
         {!group && (
           <>
             <h4>进程</h4>
-            <Facts facts={sheet.process} onSelectPid={d.onSelectPid} />
+            <Facts facts={sheet.process} onSelectPid={exited ? undefined : d.onSelectPid} />
           </>
         )}
         <h4>资源</h4>
@@ -1933,7 +1961,7 @@ function ProcessDetails(d: DetailsProps & { row: Row; proc: Process }) {
           </>
         )}
       </div>
-      <div className="a-details-actions">
+      {!exited && <div className="a-details-actions">
         <footer className="a-details-foot">
           <button type="button" className="a-btn is-danger" onClick={() => d.onEnd(row, true)}>
             {group ? "全部结束" : "结束进程"}
@@ -1944,7 +1972,7 @@ function ProcessDetails(d: DetailsProps & { row: Row; proc: Process }) {
             </button>
           )}
         </footer>
-      </div>
+      </div>}
     </div>
   );
 }

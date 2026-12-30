@@ -7,12 +7,15 @@ use argus_core::details::{Architecture, ProcessDetails};
 use argus_view_logic::cores::{Layout, Means};
 
 /// How the pane shows a fact's text.
+#[derive(Clone)]
 pub(super) enum Look {
     Plain,
     /// Text that can be selected, by its element's id.
     Selectable(&'static str),
     /// Quiet text, such as a reading Argus cannot take.
     Faint,
+    /// A signature check still in flight when the process may exit.
+    Checking,
     /// Text in the alerts' amber.
     Alert,
     /// Text with a hint, by its element's id.
@@ -23,6 +26,7 @@ pub(super) enum Look {
     Cores(Cores),
 }
 
+#[derive(Clone)]
 pub(super) struct Cores {
     /// Its element's id.
     pub id: &'static str,
@@ -33,6 +37,7 @@ pub(super) struct Cores {
     pub choose: Option<Value>,
 }
 
+#[derive(Clone)]
 pub(super) struct Fact {
     pub label: String,
     pub text: String,
@@ -88,7 +93,10 @@ fn operations(count: f64, rate: bool) -> String {
     }
 }
 
+pub(super) type ExtraSections = Vec<(String, Vec<String>)>;
+
 /// What the pane lists about the selected row.
+#[derive(Clone)]
 pub(super) struct Sheet {
     /// A single process's identity and state; none for an app group.
     pub process: Vec<Fact>,
@@ -236,12 +244,12 @@ impl Desktop {
             .as_deref()
             .or_else(|| self.held.signatures.get(key));
         let Some(signature) = known else {
-            let text = if self.awaits(&Answer::Signature(key.to_owned())) {
-                "details.signature.checking"
+            let (text, look) = if self.awaits(&Answer::Signature(key.to_owned())) {
+                ("details.signature.checking", Look::Checking)
             } else {
-                "format.missing"
+                ("format.missing", Look::Faint)
             };
-            return Some(Fact::new(name, label(text), Look::Faint));
+            return Some(Fact::new(name, label(text), look));
         };
         let Some(told) = argus_view_logic::signatures::describe(signature) else {
             return Some(Fact::plain(name, label("format.missing")));
@@ -847,6 +855,9 @@ impl Desktop {
 
     /// The row's details as text, as the pane lists them ("Copy details").
     pub(in crate::frontend) fn details_text(&self, key: &str) -> Option<String> {
+        if let Some(last) = self.exited_details(key) {
+            return Some(last.text());
+        }
         let picked = self.details_pick(key)?;
         self.picked_text(key, picked)
     }
@@ -864,21 +875,15 @@ impl Desktop {
         let process = picked.process?;
         let info = self.held.details.get(key);
         let sheet = self.details_sheet(key, &picked, info);
-        let missing = label("format.missing");
-        let lines = |facts: &[Fact]| {
-            facts
-                .iter()
-                .filter(|fact| fact.text != missing)
-                .map(|fact| {
-                    tr!(
-                        "details.copy.field",
-                        name = &fact.label,
-                        value = fact.copied()
-                    )
-                })
-                .collect::<Vec<_>>()
-        };
-        let heading = |name: String| tr!("details.copy.heading", name = name);
+        let (head, extra) = self.details_labels(process, &picked);
+        Some(sheet.text(&head, extra))
+    }
+
+    pub(super) fn details_labels(
+        &self,
+        process: &argus_core::ProcessRow,
+        picked: &Picked<'_>,
+    ) -> ([String; 2], ExtraSections) {
         let name = process.name.to_string();
         let subtitle = if picked.group {
             joined([
@@ -899,26 +904,16 @@ impl Desktop {
         let company = process.company.as_deref().unwrap_or_default().to_owned();
         let head = [model::title(process), joined([subtitle, company])];
         let mut sections = Vec::new();
-        sections.push((
-            heading(label("details.section.process")),
-            lines(&sheet.process),
-        ));
-        sections.push((
-            heading(label("details.section.resources")),
-            lines(&sheet.resources),
-        ));
-        sections.push((
-            heading(label("details.section.totals")),
-            lines(&sheet.totals),
-        ));
         let hosted = self.hosted_service_list(&picked.members);
-        sections.push((
-            heading(tr!("details.services", count = hosted.len())),
-            hosted
-                .iter()
-                .map(|service| joined([service.display_name.clone(), service.name.clone()]))
-                .collect(),
-        ));
+        if !hosted.is_empty() {
+            sections.push((
+                tr!("details.services", count = hosted.len()),
+                hosted
+                    .iter()
+                    .map(|service| joined([service.display_name.clone(), service.name.clone()]))
+                    .collect(),
+            ));
+        }
         if !picked.group
             && let Some(units) = process
                 .subprocess
@@ -927,7 +922,7 @@ impl Desktop {
                 .filter(|u| !u.is_empty())
         {
             sections.push((
-                heading(tr!("details.tasks", count = units.len())),
+                tr!("details.tasks", count = units.len()),
                 units.iter().map(|u| u.title.as_ref().to_owned()).collect(),
             ));
         }
@@ -935,7 +930,7 @@ impl Desktop {
             let mut members = picked.members.clone();
             members.sort_by_key(|m| m.pid);
             sections.push((
-                heading(tr!("details.group.members", count = members.len())),
+                tr!("details.group.members", count = members.len()),
                 members
                     .iter()
                     .map(|member| {
@@ -955,16 +950,7 @@ impl Desktop {
                     .collect(),
             ));
         }
-        sections.push((heading(label("details.section.location")), sheet.paths));
-        sections.push((
-            heading(label("details.section.commandLine")),
-            sheet.command_line.into_iter().collect(),
-        ));
-        sections.push((
-            heading(label("details.section.version")),
-            lines(&sheet.version),
-        ));
-        Some(sheet_text(&head, &sections))
+        (head, sections)
     }
 
     /// The services hosted by these processes.
@@ -984,9 +970,125 @@ impl Desktop {
     }
 }
 
+impl Sheet {
+    pub(super) fn freeze(&mut self, process: &argus_core::ProcessRow) {
+        for fact in &mut self.process {
+            match &mut fact.look {
+                Look::Link(_) => fact.look = Look::Selectable("details-parent"),
+                Look::Cores(cores) => cores.choose = None,
+                _ => {}
+            }
+        }
+        for fact in &mut self.version {
+            if matches!(fact.look, Look::Checking) {
+                fact.text = label("format.missing");
+                fact.look = Look::Faint;
+            }
+        }
+        // Live CPU is above the sheet in a chart. A snapshot has no charts.
+        let cpu = columns::ProcessColumn::Cpu
+            .process_metric(process)
+            .map(|v| format!("{}%", theme::cpu(v)))
+            .unwrap_or_else(|| label("format.missing"));
+        self.resources
+            .insert(0, Fact::plain(label("common.resource.cpu"), cpu));
+    }
+
+    pub(super) fn text(self, head: &[String], extra: ExtraSections) -> String {
+        let missing = label("format.missing");
+        let lines = |facts: Vec<Fact>| {
+            facts
+                .into_iter()
+                .filter(|fact| fact.text != missing)
+                .map(|fact| {
+                    tr!(
+                        "details.copy.field",
+                        name = &fact.label,
+                        value = fact.copied()
+                    )
+                })
+                .collect::<Vec<_>>()
+        };
+        let heading = |name: String| tr!("details.copy.heading", name = name);
+        let mut sections = vec![
+            (
+                heading(label("details.section.process")),
+                lines(self.process),
+            ),
+            (
+                heading(label("details.section.resources")),
+                lines(self.resources),
+            ),
+            (heading(label("details.section.totals")), lines(self.totals)),
+        ];
+        sections.extend(
+            extra
+                .into_iter()
+                .map(|(name, values)| (heading(name), values)),
+        );
+        sections.push((heading(label("details.section.location")), self.paths));
+        sections.push((
+            heading(label("details.section.commandLine")),
+            self.command_line.into_iter().collect(),
+        ));
+        sections.push((
+            heading(label("details.section.version")),
+            lines(self.version),
+        ));
+        sheet_text(head, &sections)
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::sheet_text;
+    use super::{Cores, Fact, Look, Sheet, sheet_text};
+
+    #[test]
+    fn exit_retains_copyable_facts_but_no_live_targets_or_pending_checks() {
+        let mut sheet = Sheet {
+            process: vec![
+                Fact::new(
+                    "Parent".into(),
+                    "Contoso (42)".into(),
+                    Look::Link("42:1".into()),
+                ),
+                Fact::new(
+                    "CPU set".into(),
+                    "All".into(),
+                    Look::Cores(Cores {
+                        id: "sets",
+                        strip: None,
+                        choose: Some(serde_json::json!({"pid": 42})),
+                    }),
+                ),
+            ],
+            resources: vec![],
+            totals: vec![],
+            paths: vec!["C:/Contoso/Report.exe".into()],
+            command_line: Some("Report.exe --output sample.csv".into()),
+            version: vec![Fact::new(
+                "Signature".into(),
+                "pending".into(),
+                Look::Checking,
+            )],
+        };
+        sheet.freeze(&argus_core::ProcessRow {
+            cpu: 23.,
+            ..Default::default()
+        });
+        assert!(matches!(sheet.process[0].look, Look::Selectable(_)));
+        assert!(matches!(&sheet.process[1].look, Look::Cores(c) if c.choose.is_none()));
+        assert!(sheet.resources[0].text.contains("23"));
+        let copy = sheet.text(&["Report".into()], vec![]);
+        for expected in [
+            "Contoso (42)",
+            "C:/Contoso/Report.exe",
+            "Report.exe --output sample.csv",
+        ] {
+            assert!(copy.contains(expected));
+        }
+        assert!(!copy.contains("pending"));
+    }
 
     fn lines(items: &[&str]) -> Vec<String> {
         items.iter().map(|item| (*item).to_owned()).collect()

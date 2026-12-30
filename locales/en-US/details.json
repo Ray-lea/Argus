@@ -35,7 +35,8 @@
     "health": "Health {percent}%"
   },
   "exited": {
-    "title": "Process has exited"
+    "title": "Process has exited",
+    "lastSample": "Last sampled at {time}"
   },
   "group": {
     "count": {

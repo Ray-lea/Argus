@@ -33,7 +33,8 @@
     "health": "正常性 {percent}%"
   },
   "exited": {
-    "title": "プロセスが終了しました"
+    "title": "プロセスが終了しました",
+    "lastSample": "最終取得日時 {time}"
   },
   "group": {
     "count": {
