@@ -715,7 +715,7 @@ export function MonitorFace({
     <div
       className="w-face"
       data-kind={kind}
-      data-compact={(kind === "taskbar" && widgets.taskbar.compactLayout) || undefined}
+      data-density={kind === "taskbar" ? { 紧凑: "compact", 宽松: "loose" }[widgets.taskbar.density] : undefined}
       data-style={styleKeys[style]}
       data-grouping={kind === "desktop" ? grouping : undefined}
       style={faceStyle}

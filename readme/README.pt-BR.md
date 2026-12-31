@@ -98,7 +98,7 @@ Os tempos são medianas em um PC ocioso, do clique (na inicialização a frio, d
 <table>
 <tr>
 <td width="50%" valign="top"><b>Serviços e inicialização</b><br>Inicie, pare e exclua serviços, altere o tipo de inicialização e ative, desative ou exclua itens de inicialização. A página Inicialização inclui tarefas agendadas que não são do sistema, com filtro por «Local».</td>
-<td width="50%" valign="top"><b>Bandeja e monitores</b><br>O ícone da bandeja mostra CPU, memória, GPU, memória da GPU, tempo de atividade do disco ou NPU. O monitor da área de trabalho oferece blocos e matriz, e o da barra de tarefas tem um layout compacto. <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> mostra ou oculta a janela</td>
+<td width="50%" valign="top"><b>Bandeja e monitores</b><br>O ícone da bandeja mostra CPU, memória, GPU, memória da GPU, tempo de atividade do disco ou NPU. Nos monitores da área de trabalho e da barra de tarefas, arraste as leituras na prévia para agrupá-las e altere o estilo, os gráficos, as cores e o espaçamento. <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> mostra ou oculta a janela</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><b>Substituição do Gerenciador de Tarefas</b><br>Pode <a href="../docs-en/architecture/task-manager.md">substituir o Gerenciador de Tarefas do Windows</a> (documentação em inglês) e abrir com <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd>; executa novas tarefas e reinicia o Explorador de Arquivos. Executar nova tarefa oferece cinco identidades em «Executar como».</td>
@@ -150,12 +150,12 @@ As versões do Windows verificadas, diferenças entre recursos e permissões nec
 | Próxima página / página anterior | <kbd>Ctrl</kbd>+<kbd>Tab</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Tab</kbd> |
 | Pesquisar | <kbd>Ctrl</kbd>+<kbd>F</kbd> ou <kbd>/</kbd> |
 | Executar nova tarefa | <kbd>Ctrl</kbd>+<kbd>N</kbd> (fora da entrada de texto) |
-| Pausar atualizações temporariamente | Manter <kbd>Ctrl</kbd> pressionado; soltar para retomar (em Processos e Desempenho) |
+| Pausar atualizações temporariamente | Mantenha <kbd>Ctrl</kbd> pressionado em Processos ou Desempenho. Ao soltar a tecla, as atualizações são retomadas, exceto se você as pausou manualmente. |
 | Abrir detalhes | <kbd>Enter</kbd> |
-| Finalizar tarefa | <kbd>Alt</kbd>+<kbd>E</kbd> ou <kbd>Delete</kbd>; <kbd>Shift</kbd>+<kbd>Delete</kbd> ignora a confirmação |
-| Mostrar ou ocultar a janela (global) | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> |
+| Finalizar tarefa | Em Processos, pressione <kbd>Alt</kbd>+<kbd>E</kbd> ou, se a lista estiver em foco, <kbd>Delete</kbd>. <kbd>Shift</kbd>+<kbd>Delete</kbd> dispensa a confirmação. |
+| Mostrar ou ocultar a janela (global) | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> por padrão. Você pode [alterar ou desativar o atalho](../docs-en/guide/settings/shortcuts.md#global-shortcut) em Configurações. |
 
-A lista completa está em **Configurações → Atalhos de teclado → Ver atalhos**. O [guia do usuário](../docs-en/guide/README.md) (em inglês) traz mais detalhes.
+A lista completa está em **Configurações → Atalhos de teclado → Ver atalhos**. O [guia do usuário](../docs-en/guide/README.md#keyboard-controls) (em inglês) traz mais detalhes.
 
 <a id="documentation"></a>
 

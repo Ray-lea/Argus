@@ -61,6 +61,8 @@ pub(in crate::frontend) struct ProcessPageState {
     pub search_suggest: search_suggest::SearchSuggestState,
     pub composing: Option<type_search::ComposedSearch>,
     pub expanded: HashSet<String>,
+    /// App rows folded during the current process search.
+    pub search_folds: HashSet<String>,
     pub tree_expanded: HashSet<String>,
     pub sections: HashSet<String>,
     /// Folded user groups of the process list (`collapsedUsers`).
@@ -165,8 +167,6 @@ pub(in crate::frontend) struct PerformanceState {
     pub core_grid_size: Rc<Cell<(Size<Pixels>, Pixels)>>,
     pub core_columns: Cell<usize>,
     pub core_caption: Cell<model::CoreCaption>,
-    /// Kind of reading or individual reading dragged on Components to arrange a monitor.
-    pub readings_order: reorder::Reorder,
     /// The history subpage shown, the system's or the observation's
     /// (`HistoryState::source`).
     pub history: pages::history::HistoryState,
@@ -195,6 +195,8 @@ pub(in crate::frontend) struct PerformanceState {
 /// itself only `disk_reads_held`.
 #[derive(Default)]
 pub(in crate::frontend) struct FixtureTrace {
+    /// Read the ranked rows from the fixture's card without keeping it open.
+    pub device_card: RefCell<Option<WeakEntity<pages::performance::AppCard>>>,
     /// The diagnostic summary a copy would have put on the clipboard.
     pub diagnostic_copy: Option<String>,
     /// What any other copy would have put there (`Desktop::copy_text`).
@@ -441,6 +443,8 @@ pub(in crate::frontend) enum ColorTarget {
     DesktopValue,
     TaskbarLabel,
     TaskbarValue,
+    /// The reading whose card is open in the editor.
+    Reading,
 }
 
 /// Active mouse drag inside the colour picker popover.

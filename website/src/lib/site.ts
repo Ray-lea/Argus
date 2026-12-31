@@ -3,6 +3,7 @@ import { downloadOrigin, origin, repo } from "../../scripts/release.mjs";
 import { languages, localized, notesLanguage, languageInfo, type Language } from "./languages";
 import { withLanguages } from "./site-i18n";
 import type { Figures } from "./repository";
+import type { ReleaseKind } from "./release-kinds";
 
 export { downloadOrigin, origin, repo };
 
@@ -86,7 +87,7 @@ export interface ReleaseNote {
   introHtml: string;
   groups: {
     title: string;
-    kind: "feature" | "fix" | "performance" | "breaking" | "upgrade" | "known" | "other";
+    kind: ReleaseKind;
     items: { label: string; text: string; html: string }[];
   }[];
 }

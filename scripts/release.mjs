@@ -54,6 +54,7 @@ const CHANGELOGS = LANGUAGES.map((language) => changelogFile(language.locale));
 const SECTIONS = [
   ["breaking", "breaking"],
   ["feat", "feature"],
+  ["device", "device"],
   ["fix", "fix"],
   ["perf", "performance"],
   ["revert", "revert"],
@@ -394,7 +395,12 @@ function repoUrl() {
   return m ? `https://github.com/${m[1]}` : null;
 }
 
-function renderSection(version, prevTag, commits) {
+function renderSection(version, prevTag, commits, range) {
+  // Support additions update this list in the same commit. Keep the original
+  // type for SemVer, fixes, reverts and breaking notices, regardless of scope.
+  const deviceChanges = new Set(
+    git("log", "--no-merges", "--format=%H", range, "--", "docs/guide/hardware-support/supported.md").split("\n"),
+  );
   const repo = repoUrl();
   const link = (hash) => (repo ? `[${hash.slice(0, 7)}](${repo}/commit/${hash})` : hash.slice(0, 7));
   const entry = ({ hash, header, parsed }, text) => {
@@ -406,7 +412,7 @@ function renderSection(version, prevTag, commits) {
   for (const commit of commits) {
     const { parsed } = commit;
     if (parsed?.breaking) groups.get("breaking").push(entry(commit, parsed.note));
-    const key = parsed ? parsed.type : "other";
+    const key = parsed?.type === "feat" && deviceChanges.has(commit.hash) ? "device" : parsed?.type ?? "other";
     if (groups.has(key)) groups.get(key).push(entry(commit));
   }
   const body = SECTIONS.filter(([key]) => groups.get(key).length)
@@ -561,7 +567,8 @@ function cmdBump(args) {
   }
 
   const prevTag = tryGit("describe", "--tags", "--abbrev=0", "--match", "v[0-9]*");
-  const commits = readCommits(prevTag ? `${prevTag}..HEAD` : "HEAD");
+  const range = prevTag ? `${prevTag}..HEAD` : "HEAD";
+  const commits = readCommits(range);
   if (prevTag && !commits.length) fail(t(`${prevTag} 之后没有新提交`, `No new commits since ${prevTag}`));
 
   let next;
@@ -588,7 +595,7 @@ function cmdBump(args) {
   const written = before !== null && headingPattern(version).test(before);
   const changelog = written
     ? before.replace(headingPattern(version), () => sectionHeading(version, prevTag))
-    : prepend(before ?? changelogHead(SOURCE), renderSection(version, prevTag, commits));
+    : prepend(before ?? changelogHead(SOURCE), renderSection(version, prevTag, commits, range));
   const problems = changelogProblems(changelog, version);
   if (problems.length) fail(needsEditing(CHANGELOG, problems));
   const entry = changelogEntries(changelog).find((e) => e.version === version);

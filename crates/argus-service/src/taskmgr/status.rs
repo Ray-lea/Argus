@@ -338,7 +338,7 @@ pub fn status() -> Result<Status> {
     let protected = (|| {
         let parent_dir = machine.dir.parent().ok_or(87u32)?;
         let parent = security::protect_directory(parent_dir, &machine.dir)?;
-        let dir = security::protect_directory(&machine.dir, &machine.dir)?;
+        let dir = pin_folder(&machine.dir, &live, crate::registration::is_registered)?;
         Ok::<_, u32>((parent, dir))
     })();
     let _pins = match protected {
@@ -396,6 +396,9 @@ pub fn status() -> Result<Status> {
             status.detail = TaskmgrDetail::UnsafeRecovery;
             return Ok(status);
         }
+        // As if there were none: the next maintenance deletes it
+        // (`follow::settle_record`).
+        Err(error) if nothing_to_restore(&error, &live) => None,
         Err(error) => return Err(error),
     };
     if let Some(journal) = &journal {
@@ -510,6 +513,33 @@ pub(super) fn journal_state(journal: &Journal, live: &Observation) -> TaskmgrSta
     } else {
         TaskmgrState::Disabled
     }
+}
+
+/// Pins the service folder. Without a registered service or a changed
+/// taskmgr.exe entry no folder is expected, so its absence is not logged.
+pub(super) fn pin_folder(
+    dir: &Path,
+    live: &Observation,
+    registered: impl Fn() -> bool,
+) -> crate::util::Result<crate::util::Handle> {
+    match security::protect_present(dir, dir) {
+        // Unlike `protect_present`, this logs the absence.
+        Err(2 | 3) if *live != Observation::default() || registered() => {
+            security::protect_directory(dir, dir)
+        }
+        pinned => pinned,
+    }
+}
+
+/// Whether the record `load` refused with `error` can be passed over: what it
+/// says is not usable, as opposed to the file not being safe or possible to
+/// read, and taskmgr.exe's entry is empty. Argus enables only over an empty
+/// entry, so there is nothing a usable record could restore either.
+pub(super) fn nothing_to_restore(error: &TaskmgrError, live: &Observation) -> bool {
+    matches!(
+        error,
+        TaskmgrError::RecordTooLong | TaskmgrError::RecordCorrupt | TaskmgrError::RecordMismatch
+    ) && *live == Observation::default()
 }
 
 /// Whether the entry holds a configuration that is not Argus's.

@@ -19,6 +19,7 @@ const sections: [string, string, UiIcon][] = [
 const rowIcons: Record<string, UiIcon> = {
   托盘图标: "tray",
   悬停卡片: "pointer",
+  悬停卡片提示: "pointer",
   右键单击托盘图标: "dashboard",
   显示方式: "panel",
   分组: "apps",
@@ -43,6 +44,7 @@ const rowIcons: Record<string, UiIcon> = {
 const descriptions: Record<string, string> = {
   托盘图标: "应用图标保持静态，其他样式实时显示下方选择的指标。",
   悬停卡片: "指针停留在托盘图标上时显示 CPU、内存、GPU、NPU 与网络的实时读数；关闭后显示系统提示。",
+  悬停卡片提示: "在悬停卡片底部显示单击与右键单击的作用。",
   右键单击托盘图标: "快捷面板显示实时读数、占用最高的进程与常用操作；菜单仅列出常用操作。",
   显示方式: "面板按设备分组竖排；横条横向排列，宽度不足时在组之间换行。",
   分组: "列表与曲线样式中区分各设备读数的方式。",
@@ -52,7 +54,7 @@ const descriptions: Record<string, string> = {
   位置: "“任务栏左侧”在垂直任务栏上为顶部；Windows 11 原生任务栏的按钮靠左排列时，仍显示在托盘旁。",
   显示器: "所选显示器未连接或未显示任务栏时，显示在主显示器上。",
   后台常驻时的刷新间隔: "窗口关闭到后台或隐藏到托盘时生效，最小化时不生效。间隔越长，后台开销越低，但新进程规则与历史采样会相应延后。",
-  从托盘打开: "通过托盘或快捷键重新打开窗口时生效。",
+  从托盘打开: "窗口隐藏到托盘后，通过托盘图标、任务栏监控或快捷键重新打开时生效。恢复最小化的窗口时保留当前页面。",
   显示的读数: "拖动类别或读数可调整顺序。有多块显卡、磁盘或多个网卡时，可为每个设备单独选择。",
 };
 function Row({
@@ -128,6 +130,14 @@ export default function Components({ tick }: { tick: number }) {
                 >
                   <Switch state label="悬停卡片" checked={w.card} onChange={(card) => setWidgets({ card })} />
                 </Row>
+                {w.card && (
+                  <Row
+                    title="悬停卡片提示"
+                    desc="在悬停卡片底部显示单击与右键单击的作用。"
+                  >
+                    <Switch state label="悬停卡片提示" checked={w.cardHints} onChange={(cardHints) => setWidgets({ cardHints })} />
+                  </Row>
+                )}
                 <Row title="右键单击托盘图标">
                   <Segments
                     label="右键单击托盘图标"
@@ -263,12 +273,13 @@ export default function Components({ tick }: { tick: number }) {
                         />
                       </Row>
                     )}
-                    <Row title="紧凑布局" icon="columns">
-                      <Switch
-                        state
-                        label="紧凑布局"
-                        checked={w.taskbar.compactLayout}
-                        onChange={(compactLayout) => setMonitor("taskbar", { compactLayout })}
+                    <Row title="间距" icon="columns">
+                      <Segments
+                        label="间距"
+                        i18n="spacing"
+                        value={w.taskbar.density}
+                        onChange={(density) => setMonitor("taskbar", { density })}
+                        items={opts(["紧凑", "标准", "宽松"])}
                       />
                     </Row>
                     {(w.taskbar.style === "标签" || w.taskbar.style === "双排曲线") && (

@@ -27,7 +27,7 @@ mod shortcuts;
 mod startup;
 mod transfer;
 mod update;
-pub(in crate::frontend) use fonts::FontTarget;
+pub(in crate::frontend) use fonts::{FontTarget, monitor_family};
 
 pub(in crate::frontend) use animation::AdapterListing;
 pub(in crate::frontend) use cards::BODY_INDENT;
@@ -332,6 +332,24 @@ impl Desktop {
                     "settings.typeGroups.title",
                     "settings.typeGroups.desc",
                     vec![self.type_grouping_setting(cx)],
+                ));
+                let device_apps = self.toggle(
+                    "deviceAppsOnHover",
+                    label("settings.deviceApps.title"),
+                    self.prefs.get("deviceAppsOnHover", false),
+                    false,
+                    |this, on, window, cx| {
+                        this.preference("deviceAppsOnHover", json!(on), window, cx);
+                    },
+                    window,
+                    cx,
+                );
+                cards.push(self.setting_text(
+                    "deviceAppsOnHover",
+                    "ListIcon",
+                    "settings.deviceApps.title",
+                    "settings.deviceApps.desc",
+                    vec![device_apps],
                 ));
                 let hold = self.toggle(
                     "holdOrder",

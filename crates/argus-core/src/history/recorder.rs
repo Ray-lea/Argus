@@ -73,9 +73,11 @@ pub(super) struct ProcAcc {
     pub(super) handles: u32,
     pub(super) pid: u32,
     missing: u32,
+    present_samples: u32,
     last_sample_seq: u32,
     last_sample_hits: u16,
     measured: bool,
+    npu_measured: bool,
 }
 
 impl ProcAcc {
@@ -521,6 +523,7 @@ impl HistoryRecorder {
             if acc.last_sample_seq == cur_sample_seq {
                 acc.last_sample_hits = acc.last_sample_hits.saturating_add(1);
             } else {
+                acc.present_samples += 1;
                 acc.last_sample_seq = cur_sample_seq;
                 acc.last_sample_hits = 1;
             }
@@ -574,6 +577,7 @@ impl HistoryRecorder {
                 && n.util.is_finite()
                 && !p.counters_pending
             {
+                acc.npu_measured = true;
                 acc.npu += f64::from(n.util);
                 let shares = acc
                     .gpu_shares
@@ -722,6 +726,30 @@ impl HistoryRecorder {
         }
         let mut w = std::mem::take(&mut self.window);
         (w.programs, w.program_count) = programs_of(&mut w.program_scratch, &w.procs, w.samples);
+        // A frame cannot encode a partial adapter list and an untold share.
+        // When the slots filled before the NPU appeared (or GPU use spilled
+        // afterwards), keep both totals using the existing aggregate channels.
+        let channel = |key: &str| {
+            self.catalog
+                .by_key
+                .get(key)
+                .and_then(|&i| u16::try_from(i).ok())
+        };
+        if let (Some(npu), Some(gpu)) = (channel("npu"), channel("gpu")) {
+            for p in &mut w.procs {
+                if p.npu_measured
+                    && let Some(shares) = p.gpu_shares.as_mut()
+                    && (p.gpu_untold != 0.
+                        || shares.untold != 0.
+                        || shares.value(Some(npu)).is_none())
+                {
+                    p.gpu_untold = 0.;
+                    **shares = GpuShares::default();
+                    shares.add(gpu, p.gpu);
+                    shares.add(npu, p.npu);
+                }
+            }
+        }
         if self.stopped {
             w.by_pid_birth = Default::default();
             w.by_key = Default::default();
@@ -732,6 +760,19 @@ impl HistoryRecorder {
                 self.window = w;
             }
             return;
+        }
+        // Disk rates are integrated over the whole frame. An absent process
+        // contributes zero, but a present one with unavailable counters is
+        // still unknown. Apply this before ranking and writing either format.
+        for p in &mut w.procs {
+            let absent = w.samples - p.present_samples;
+            if absent > 0 {
+                for rate in [&mut p.disk_read, &mut p.disk_write] {
+                    if rate.n > 0 {
+                        rate.n = rate.n.saturating_add(absent);
+                    }
+                }
+            }
         }
         match self.write(&w) {
             Ok(false) => (),

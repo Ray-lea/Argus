@@ -43,7 +43,7 @@ pub use foreground::{
 };
 pub(crate) use foreground::{ignored_pointer, ignores_pointer, show_task_manager};
 pub(crate) use gdi_icon::{TaskbarGroup, TaskbarLook, clear_preview_painter};
-pub use gdi_icon::{taskbar_color, taskbar_preview};
+pub use gdi_icon::{taskbar_color, taskbar_gaps, taskbar_preview};
 pub use main_wndproc::{mark_right_press, right_press, sample_anchor, tray_hover};
 pub(crate) use taskbar::{Adjust as TaskbarAdjust, Adjusted as TaskbarAdjusted};
 pub(crate) use taskbar_draw::default_family as taskbar_default_family;

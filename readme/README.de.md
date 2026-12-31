@@ -98,7 +98,7 @@ Die Zeiten sind Mediane auf einem PC im Leerlauf, vom Mausklick (beim Kaltstart 
 <table>
 <tr>
 <td width="50%" valign="top"><b>Dienste und Autostart-Apps</b><br>Dienste starten, beenden und löschen, den Starttyp ändern, Autostart-Apps aktivieren, deaktivieren oder löschen. Der Autostart zeigt auch geplante Aufgaben außerhalb der Systemaufgaben und lässt sich nach Speicherort filtern.</td>
-<td width="50%" valign="top"><b>Infobereich und Anzeigen</b><br>Das Symbol im Infobereich zeigt wahlweise CPU, Arbeitsspeicher, GPU, GPU-Speicher, aktive Datenträgerzeit oder NPU. Die Desktopanzeige bietet Kacheln und Matrix, die Taskleistenanzeige ein kompaktes Layout. <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> blendet das Fenster jederzeit ein oder aus</td>
+<td width="50%" valign="top"><b>Infobereich und Anzeigen</b><br>Das Symbol im Infobereich zeigt wahlweise CPU, Arbeitsspeicher, GPU, GPU-Speicher, aktive Datenträgerzeit oder NPU. In der Vorschau der Desktop- und der Taskleistenanzeige lassen sich Messwerte durch Ziehen gruppieren sowie Stil, Grafik, Farben und Abstände ändern. <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> blendet das Fenster jederzeit ein oder aus</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><b>Task-Manager ersetzen</b><br>Kann den <a href="../docs-en/architecture/task-manager.md">Windows-Task-Manager ersetzen</a> —Dokumentation auf Englisch— und auf <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd> öffnen; führt neue Aufgaben aus und startet den Windows-Explorer neu. „Neue Aufgabe ausführen“ bietet unter „Ausführen als“ fünf Optionen.</td>
@@ -150,12 +150,12 @@ Geprüfte Windows-Versionen, Funktionsunterschiede und erforderliche Berechtigun
 | Nächste / vorherige Seite | <kbd>Ctrl</kbd>+<kbd>Tab</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Tab</kbd> |
 | Suchen | <kbd>Ctrl</kbd>+<kbd>F</kbd> oder <kbd>/</kbd> |
 | Neue Aufgabe ausführen | <kbd>Ctrl</kbd>+<kbd>N</kbd> (außer bei Texteingabe) |
-| Aktualisierung vorübergehend anhalten | <kbd>Ctrl</kbd> gedrückt halten; zum Fortsetzen loslassen, auf den Seiten Prozesse und Leistung |
+| Aktualisierung vorübergehend anhalten | Auf den Seiten Prozesse und Leistung <kbd>Ctrl</kbd> gedrückt halten. Beim Loslassen wird die Aktualisierung fortgesetzt, sofern sie nicht manuell angehalten wurde. |
 | Details öffnen | <kbd>Enter</kbd> |
-| Task beenden | <kbd>Alt</kbd>+<kbd>E</kbd> oder <kbd>Delete</kbd>; <kbd>Shift</kbd>+<kbd>Delete</kbd> überspringt die Bestätigung |
-| Fenster global ein- oder ausblenden | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> |
+| Task beenden | Auf der Seite Prozesse <kbd>Alt</kbd>+<kbd>E</kbd> drücken. Hat die Prozessliste den Fokus, funktioniert auch <kbd>Delete</kbd>. <kbd>Shift</kbd>+<kbd>Delete</kbd> überspringt die Bestätigung. |
+| Fenster global ein- oder ausblenden | Standardmäßig <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd>. In den Einstellungen lässt sich die Tastenkombination [ändern oder deaktivieren](../docs-en/guide/settings/shortcuts.md#global-shortcut). |
 
-Die vollständige Liste steht unter **Einstellungen → Tastenkombinationen → Tastenkombinationen anzeigen**. Weitere Bedienhinweise enthält die [Benutzeranleitung](../docs-en/guide/README.md) auf Englisch.
+Die vollständige Liste steht unter **Einstellungen → Tastenkombinationen → Tastenkombinationen anzeigen**. Weitere Bedienhinweise enthält die [Benutzeranleitung](../docs-en/guide/README.md#keyboard-controls) auf Englisch.
 
 <a id="documentation"></a>
 

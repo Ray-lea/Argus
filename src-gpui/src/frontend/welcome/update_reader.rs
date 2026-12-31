@@ -554,8 +554,9 @@ impl Desktop {
     /// How many changes of each kind several releases bring, in the
     /// website's order of kinds, under the changelog's own headings.
     fn change_summary(&self, notes: &[Note]) -> AnyElement {
-        const ORDER: [Kind; 7] = [
+        const ORDER: [Kind; 8] = [
             Kind::Feature,
+            Kind::Device,
             Kind::Fix,
             Kind::Performance,
             Kind::Breaking,
@@ -968,6 +969,7 @@ impl Desktop {
         let p = self.nav.palette;
         match kind {
             Kind::Feature => p.network,
+            Kind::Device => p.accent,
             Kind::Fix => p.cpu,
             Kind::Performance => p.io,
             Kind::Breaking => p.gpu,

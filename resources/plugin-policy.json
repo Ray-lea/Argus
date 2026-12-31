@@ -434,6 +434,7 @@
     "settings.errorHelp",
     "settings.fonts.",
     "settings.holdOrder.",
+    "settings.deviceApps.",
     "settings.hotkey.",
     "settings.leaks.",
     "settings.motion.",

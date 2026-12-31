@@ -13,7 +13,9 @@
 - 设置 I/O 优先级（`ProcessIoPriority`，仅非常低、低与正常）与内存优先级（`ProcessMemoryPriority`）
 - 设置可用的核心（CPU 集与 CPU 相关性），见[可用的核心](#可用的核心)
 - 开关效率模式（EcoQoS 加低优先级，与系统任务管理器相同）
-- 暂停与恢复进程（`NtSuspendProcess`／`NtResumeProcess` 各调用一次，并等待至多 250 ms 确认线程状态）
+- 暂停与恢复进程（每次操作至多调用一次 `NtSuspendProcess` 或 `NtResumeProcess`，调用后等待至多 250 ms 确认线程状态）
+
+恢复前，`set_suspended` 重新查询目标进程的线程状态。只有全部线程都已暂停时才调用 `NtResumeProcess`，避免重复恢复时唤醒程序或调试器单独暂停的线程。查询失败时返回 `StillSuspended`。
 
 操作在以下情况下被拒绝：
 
@@ -64,7 +66,9 @@
 
 ### 服务
 
-`services.rs` 通过服务控制管理器（SCM）读取和控制服务。一次 `EnumServicesStatusExW` 取得全部服务的状态。启动类型、路径与描述保存在有效期 60 秒的 `ServiceCatalog` 配置缓存中，名称与描述按界面语言从 MUI 读取。`services::sweep_caches` 定时释放过期缓存，避免单次查询长期驻留数百项服务描述。
+`services.rs` 通过服务控制管理器（SCM）读取和控制服务。一次 `EnumServicesStatusExW` 取得全部服务的状态。启动类型、路径与描述保存在 `ServiceCatalog` 的配置缓存中，名称与描述按界面语言从 MUI 读取。`services::sweep_caches` 定时释放超过 60 秒未使用的缓存，避免单次查询长期驻留数百项服务描述。
+
+SCM 把配置变更写入服务的注册表键。读取列表时，每隔 60 秒比较一次各键的最后写入时间，只重新读取时间有变化的服务。以下服务每次比较时都重新读取：读取配置前 60 秒内写入过键的、有待生效启动类型的，以及未能读到启动类型或键写入时间的。名称与描述所在的 DLL 更新时不一定写入注册表键，因此缓存持续使用时每小时完整重读一次。
 
 服务的操作包括启停服务、修改启动类型和删除服务。删除运行中的服务时，Windows 在服务停止后将其移除。
 

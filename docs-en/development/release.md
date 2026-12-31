@@ -174,7 +174,7 @@ Before matching commands, the script decodes HTML numeric character references, 
 [`issue-triage.yml`](../../.github/workflows/issue-triage.yml) and the `triage` job in `nightly.yml` maintain status labels, respond to maintainer slash commands, and perform nightly sweeps via `scripts/lib/issue-triage.mjs` (sparse-checking out scripts only from the default branch and never executing PR code):
 
 - **Status and check labels**: Automatically transitions `needs-triage`, `needs-info`, `waiting-for-author`, `confirmed`/`planned`, and closure resolution labels. Non-draft PRs touching UI, locales, or the website without screenshots or an exemption note receive `needs-screenshot`, and PRs adding new files that overlap with another open PR receive a comment notice.
-- For new `hardware-support` issues, the workflow finds issues with the same hardware identifier, such as `amd-smu:004C0007`, in the title or identifier field. It comments with links and leaves the issue open. Use `confirmed` and `help wanted` for issues awaiting data to avoid the `needs-info` timeout.
+- **Hardware support requests** have the `hardware-support` label. For new issues, the workflow uses the identifier of the primary issue, such as `amd-smu:004C0007`, to find issues about the same hardware. It comments with links and leaves the issue open. The identifier comes from the title or the identifier field of the form. If both lack it, the only `Primary` entry in the report summary is used. Use the [report index](hardware-support.md#check-a-report) to search for the other items. Use `confirmed` and `help wanted` for issues awaiting data to avoid the `needs-info` timeout.
 - Maintainers can comment with `/dup <number>`, `/info [logs|steps|diag|shot|perfmon|report]`, `/scope`, `/wontfix`, `/confirm`, or `/plan`. A `+1` reaction indicates success and `confused` indicates failure.
 - Nightly sweeps remind and close stale items awaiting replies, automatically reopening them on activity within 30 days. Closed items inactive for 90 days are locked as `resolved`. Every Monday the workflow posts a new comment to the maintenance digest discussion in **General**, creating it if needed. It skips duplicate posts on the same day.
 
@@ -253,7 +253,7 @@ Formatting rules:
 
 | type | Purpose | Release notes section | Version bump |
 | --- | --- | --- | --- |
-| `feat` | New feature or user-visible behavior | Features | Minor |
+| `feat` | New feature or user-visible behavior | Features or Device support | Minor |
 | `fix` | Bug fix (including stutter or visual defects) | Fixes | Patch |
 | `perf` | Performance improvement | Performance | Patch |
 | `revert` | Revert a previous commit | Reverts | Patch |
@@ -352,10 +352,13 @@ Entries generated from commits are drafts only; before releasing, edit them into
 - Include only in-app features and other user-visible changes. Omit website, CI, build scripts, tests, and diagnostic-log-only changes.
 - Use the previous release as baseline: if a new feature added in this cycle was later fixed or adjusted, fold those into the feature entry and describe only the final behavior. List only bugs that existed in the previous release under Fixes.
 - Merge related features or fixes into a single entry where appropriate.
+- **Device support** lists newly supported hardware and new device readings. Group entries by device family, and state the readings, the models covered and any required conditions. For wrong readings on devices that were already supported, use the behavior of the previous release to decide whether they belong under Fixes.
 - List major dependency upgrades under Other: runtime dependencies shipped with the app (GPUI and GPUI Kit, `windows` crate, etc.) or Rust toolchain major/minor upgrades or security-advisory upgrades. State the new version and user-visible impact (or that no action is needed). Omit website, CI, or dev-tool dependencies.
 - List performance improvements from refactors under Performance with the affected scenario and measured conclusion, omitting refactor internals. Omit refactors with neither behavior changes nor measurable improvements.
 - Use formal written language following ASD-STE100 principles: short sentences, one idea per sentence, active voice, and terminology matching `locales/`.
 - Keep each entry to two or three sentences.
+
+The release script places a `feat` entry under Device support, after Features, when its commit also updates [Supported hardware](../guide/hardware-support/supported.md). Other `feat` entries stay under Features. When editing the draft, adjust the grouping to the actual content, and fold later corrections for devices added in this cycle into their entries. A changelog written in advance can use the level-three heading for Device support directly.
 
 ### Attribution and Issue Links
 
@@ -379,7 +382,7 @@ Link related issues at the end using `https://github.com/Ray-lea/Argus/issues/nu
 
 `changelog/zh-CN.md` is the Simplified Chinese changelog. Other languages under `changelog/` are named by their `locales/` tags, covering all supported languages. Each corresponds entry by entry to the Chinese changelog and is translated at release time.
 
-Language names and section titles are maintained in `resources/changelog.json`, used by release scripts, the application, and the website to distinguish Features, Fixes, and other sections.
+Language names and section titles are maintained in `resources/changelog.json`, used by release scripts, the application, and the website to distinguish Features, Device support, Fixes, and other sections.
 
 Match UI terminology from `locales/<locale>`. Labeled entries use `**标签**：text` (full-width colon) in Traditional Chinese and Japanese, and `**Label**: text` (colon directly after the label, with no space even in French) in all other languages so the app can parse the label.
 

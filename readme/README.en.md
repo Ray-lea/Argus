@@ -92,7 +92,7 @@ Times are medians on an idle PC, from the mouse click (for a cold start, from la
 <table>
 <tr>
 <td width="50%" valign="top"><b>Services and startup apps</b><br>Start, stop and delete services, change their startup type, and enable, disable or delete startup apps. Startup includes non-system scheduled tasks and supports filtering by the “Location” column.</td>
-<td width="50%" valign="top"><b>Tray and monitors</b><br>Choose CPU, memory, GPU, GPU memory, disk active time or NPU for the tray icon. Desktop monitors offer tiles and a matrix. The taskbar monitor has a compact layout. <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> shows or hides the window at any time</td>
+<td width="50%" valign="top"><b>Tray and monitors</b><br>Choose CPU, memory, GPU, GPU memory, disk active time or NPU for the tray icon. For the desktop and taskbar monitors, drag readings into groups in the preview and change the style, graphs, colors and spacing. <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> shows or hides the window at any time</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><b>Task Manager replacement</b><br>Can <a href="../docs-en/architecture/task-manager.md">replace Windows Task Manager</a> and open on <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd>; runs new tasks and restarts Windows Explorer. Run new task offers five choices under Run as.</td>
@@ -140,12 +140,12 @@ See [compatibility](../docs-en/guide/hardware-data.md#system-compatibility) for 
 | Next / previous page | <kbd>Ctrl</kbd>+<kbd>Tab</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Tab</kbd> |
 | Search | <kbd>Ctrl</kbd>+<kbd>F</kbd> or <kbd>/</kbd> |
 | Run new task | <kbd>Ctrl</kbd>+<kbd>N</kbd> (when not typing) |
-| Temporarily pause updates | Hold <kbd>Ctrl</kbd>; release to resume (Processes and Performance) |
+| Temporarily pause updates | Hold <kbd>Ctrl</kbd> on Processes or Performance. Releasing it resumes updates unless you paused them manually. |
 | Open details | <kbd>Enter</kbd> |
-| End task | <kbd>Alt</kbd>+<kbd>E</kbd> or <kbd>Delete</kbd> (<kbd>Shift</kbd>+<kbd>Delete</kbd> skips the confirmation) |
-| Show or hide the window (global) | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> |
+| End task | Press <kbd>Alt</kbd>+<kbd>E</kbd> on Processes or <kbd>Delete</kbd> when the process list has focus. <kbd>Shift</kbd>+<kbd>Delete</kbd> skips confirmation. |
+| Show or hide the window (global) | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> by default. You can [change or disable it](../docs-en/guide/settings/shortcuts.md#global-shortcut) in Settings. |
 
-The full shortcut list is available in Settings → Keyboard shortcuts → View shortcuts, and further usage details are covered in the [user guide](../docs-en/guide/README.md).
+The full shortcut list is available in Settings → Keyboard shortcuts → View shortcuts, and further usage details are covered in the [user guide](../docs-en/guide/README.md#keyboard-controls).
 
 ## 📚 Documentation
 

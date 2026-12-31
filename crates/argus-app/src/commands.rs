@@ -989,6 +989,9 @@ pub fn set_tray(
             if let Some(card) = patch.card {
                 s.tray_card = card;
             }
+            if let Some(hints) = patch.card_hints {
+                s.tray_card_hints = hints;
+            }
             if let Some(menu) = patch.menu {
                 s.tray_menu = menu;
             }
@@ -1477,6 +1480,12 @@ pub fn hardware_issue_page(repository: &str, title: &str, code: &str) -> String 
             })
             .collect::<String>()
     };
+    if code.starts_with("reading:") {
+        return format!(
+            "{repository}/issues/new?template=data_reading.yml&title={}",
+            encode(title)
+        );
+    }
     format!(
         "{repository}/issues/new?template=hardware_support.yml&title={}&code={}",
         encode(title),
@@ -2105,6 +2114,15 @@ mod tests {
 
     #[test]
     fn a_hardware_issue_starts_with_its_title_and_code_only() {
+        let reading = hardware_issue_page(
+            "https://github.com/example/argus",
+            "reading:cpu:power&x",
+            "reading:cpu:power",
+        );
+        assert_eq!(
+            reading,
+            "https://github.com/example/argus/issues/new?template=data_reading.yml&title=reading%3Acpu%3Apower%26x"
+        );
         let url = hardware_issue_page(
             "https://github.com/example/argus",
             "[适配] CPU & more · amd-smu:004C0007",

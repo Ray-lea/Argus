@@ -58,6 +58,7 @@ impl WidthSource {
                 sort: self.sort,
                 descending: false,
                 expanded: &none,
+                search_folds: &none,
                 tree_expanded: &none,
                 sections: &none,
                 hosted: &self.hosted,

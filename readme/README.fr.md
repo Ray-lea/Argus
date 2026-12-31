@@ -98,7 +98,7 @@ Les durées sont des médianes sur un PC au repos, du clic (pour un démarrage �
 <table>
 <tr>
 <td width="50%" valign="top"><b>Services et applications au démarrage</b><br>Démarrer, arrêter ou supprimer les services, modifier leur type de démarrage, activer, désactiver ou supprimer les applications au démarrage. La page Démarrage inclut les tâches planifiées hors système et permet de filtrer la liste par la colonne « Emplacement ».</td>
-<td width="50%" valign="top"><b>Zone de notification et moniteurs</b><br>L’icône de notification peut afficher le CPU, la mémoire, le GPU, la mémoire GPU, le temps d’activité du disque ou le NPU. Le bureau propose des vignettes et une matrice, la barre des tâches une disposition compacte. <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> affiche ou masque la fenêtre</td>
+<td width="50%" valign="top"><b>Zone de notification et moniteurs</b><br>L’icône de notification peut afficher le CPU, la mémoire, le GPU, la mémoire GPU, le temps d’activité du disque ou le NPU. Pour les moniteurs de bureau et de barre des tâches, faites glisser les mesures dans l’aperçu pour les grouper, puis changez le style, les graphiques, les couleurs et l’espacement. <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> affiche ou masque la fenêtre</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><b>Remplacement du Gestionnaire des tâches</b><br>Peut <a href="../docs-en/architecture/task-manager.md">remplacer le Gestionnaire des tâches Windows</a> —documentation en anglais— et s’ouvrir avec <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd> ; lance de nouvelles tâches et redémarre l’Explorateur Windows. « Exécuter une nouvelle tâche » propose cinq options sous « Exécuter en tant que ».</td>
@@ -150,12 +150,12 @@ Les versions de Windows vérifiées, les différences fonctionnelles et les auto
 | Page suivante / précédente | <kbd>Ctrl</kbd>+<kbd>Tab</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Tab</kbd> |
 | Rechercher | <kbd>Ctrl</kbd>+<kbd>F</kbd> ou <kbd>/</kbd> |
 | Exécuter une nouvelle tâche | <kbd>Ctrl</kbd>+<kbd>N</kbd> (hors saisie de texte) |
-| Suspendre temporairement l’actualisation | Maintenir <kbd>Ctrl</kbd>, puis relâcher pour reprendre, sur les pages Processus et Performances |
+| Suspendre temporairement l’actualisation | Maintenez <kbd>Ctrl</kbd> sur la page Processus ou Performances. L’actualisation reprend au relâchement de la touche, sauf si vous l’avez suspendue manuellement. |
 | Ouvrir les détails | <kbd>Enter</kbd> |
-| Terminer une tâche | <kbd>Alt</kbd>+<kbd>E</kbd> ou <kbd>Delete</kbd> ; <kbd>Shift</kbd>+<kbd>Delete</kbd> ignore la confirmation |
-| Afficher ou masquer la fenêtre, globalement | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> |
+| Terminer une tâche | Sur la page Processus, appuyez sur <kbd>Alt</kbd>+<kbd>E</kbd> ou, si la liste a le focus, sur <kbd>Delete</kbd>. <kbd>Shift</kbd>+<kbd>Delete</kbd> permet de passer l’étape de confirmation. |
+| Afficher ou masquer la fenêtre, globalement | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> par défaut. Vous pouvez [modifier ou désactiver ce raccourci](../docs-en/guide/settings/shortcuts.md#global-shortcut) dans les paramètres. |
 
-La liste complète se trouve dans **Paramètres → Raccourcis clavier → Voir les raccourcis**. Le [guide d’utilisation](../docs-en/guide/README.md), en anglais, fournit d’autres explications.
+La liste complète se trouve dans **Paramètres → Raccourcis clavier → Voir les raccourcis**. Le [guide d’utilisation](../docs-en/guide/README.md#keyboard-controls), en anglais, fournit d’autres explications.
 
 <a id="documentation"></a>
 

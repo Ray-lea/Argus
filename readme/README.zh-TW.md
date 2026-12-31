@@ -96,7 +96,7 @@ Argus 以 Rust 直接呼叫 Windows 原生介面，使用 GPUI Kit 原生元件�
 <table>
 <tr>
 <td width="50%" valign="top"><b>服務與啟動項目</b><br>啟動、停止或刪除服務並修改啟動類型，啟用、停用或刪除啟動項目。啟動頁包含非系統排程工作，可依位置篩選。</td>
-<td width="50%" valign="top"><b>系統匣與監控</b><br>系統匣圖示可顯示 CPU、記憶體、GPU、顯示記憶體、磁碟使用時間或 NPU。桌面監控支援磚格與矩陣，工作列監控支援緊湊版面配置。<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> 隨時顯示或隱藏視窗</td>
+<td width="50%" valign="top"><b>系統匣與監控</b><br>系統匣圖示可顯示 CPU、記憶體、GPU、顯示記憶體、磁碟使用時間或 NPU。桌面監控與工作列監控可在預覽上拖曳讀數分組，並更換樣式、圖形、色彩與間距。<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> 隨時顯示或隱藏視窗</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><b>取代工作管理員</b><br>可<a href="../docs/architecture/task-manager.md">取代 Windows 工作管理員</a>並回應 <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd>（連結文件為簡體中文）；可執行新工作、重新啟動檔案總管。「執行新工作」提供五種執行身分。</td>
@@ -148,12 +148,12 @@ Argus 在本機處理處理程序、硬體、網路連線與資源使用資料�
 | 下一個 / 上一個頁面 | <kbd>Ctrl</kbd>+<kbd>Tab</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Tab</kbd> |
 | 搜尋 | <kbd>Ctrl</kbd>+<kbd>F</kbd> 或 <kbd>/</kbd> |
 | 執行新工作 | <kbd>Ctrl</kbd>+<kbd>N</kbd>（輸入文字時無效） |
-| 暫時停止重新整理 | 按住 <kbd>Ctrl</kbd>，放開後恢復（處理程序頁、效能頁） |
+| 暫時停止重新整理 | 在處理程序頁或效能頁按住 <kbd>Ctrl</kbd>。放開後恢復重新整理，若已手動暫停則維持暫停。 |
 | 開啟詳細資料 | <kbd>Enter</kbd> |
-| 結束處理程序 | <kbd>Alt</kbd>+<kbd>E</kbd> 或 <kbd>Delete</kbd>（<kbd>Shift</kbd>+<kbd>Delete</kbd> 略過確認） |
-| 顯示或隱藏視窗（全域） | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> |
+| 結束處理程序 | 在處理程序頁按 <kbd>Alt</kbd>+<kbd>E</kbd>，清單取得焦點時也可按 <kbd>Delete</kbd>。<kbd>Shift</kbd>+<kbd>Delete</kbd> 略過確認。 |
+| 顯示或隱藏視窗（全域） | 預設為 <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd>，可在設定中[變更或停用](../docs/guide/settings/shortcuts.md#全局快捷键)。 |
 
-完整按鍵清單可在「設定 → 快速鍵 → 檢視快速鍵」中查看；更多操作說明見[使用指南](../docs/guide/README.md)（簡體中文）。
+完整按鍵清單可在「設定 → 快速鍵 → 檢視快速鍵」中查看；更多操作說明見[使用指南](../docs/guide/README.md#键盘操作)（簡體中文）。
 
 <a id="documentation"></a>
 

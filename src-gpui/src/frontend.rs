@@ -165,9 +165,11 @@ pub(in crate::frontend) enum FrontendAction {
     CpuMode(CpuMode),
     CpuPage(DevicePage),
     Invoke(crate::app_command::UiCommand),
-    /// Writes the taskbar monitor's readings this way, or shows what a
-    /// format of one's own is made of.
-    TaskbarFormat(Option<crate::settings::ValueFormat>),
+    /// Writes a monitor's readings this way, or shows what a format of one's
+    /// own is made of.
+    MonitorFormat(monitors::Monitor, Option<crate::settings::ValueFormat>),
+    /// Turns the monitors' editor to this one.
+    EditMonitor(monitors::Monitor),
     Dialog(String, Value),
     Popup(Vec<MenuItem>),
     /// Persisted preference key and new value.
@@ -626,6 +628,7 @@ impl Desktop {
                 search_suggest: search_suggest::SearchSuggestState::default(),
                 composing: None,
                 expanded: HashSet::new(),
+                search_folds: HashSet::new(),
                 tree_expanded: HashSet::new(),
                 sections,
                 user_folds,
@@ -680,7 +683,6 @@ impl Desktop {
                 core_grid_size: Rc::new(Cell::new((size(px(0.), px(0.)), px(0.)))),
                 core_columns: Cell::new(0),
                 core_caption: Cell::new(model::CoreCaption::Full),
-                readings_order: Default::default(),
                 history: Default::default(),
                 history_parked: pages::history::HistoryState::watch(),
                 history_glide_queued: false,
@@ -774,7 +776,11 @@ impl Desktop {
         this.subscriptions.push(
             cx.subscribe_in(&search, window, |this, _, event, window, cx| match event {
                 InputEvent::Change => {
-                    this.process.query = this.process.search.read(cx).value().to_string();
+                    let query = this.process.search.read(cx).value().to_string();
+                    if this.nav.page == Page::Processes && this.process.query != query {
+                        this.process.search_folds.clear();
+                    }
+                    this.process.query = query;
                     this.process.search_suggest.dismissed = false;
                     let cursor = this.process.search.read(cx).cursor();
                     let query = this.process.query.clone();
@@ -1004,6 +1010,7 @@ pub(crate) fn run(
         .with_assets(assets::Assets)
         .run(move |cx| {
             gpui_kit::init(cx);
+            tables::bind_keys(cx);
             // GPUI Base takes the layout direction from the system's preferred
             // language: on an Arabic or Hebrew system the components laid out
             // with logical sides (table rows, menus) would mirror while the rest
@@ -1112,7 +1119,7 @@ pub(crate) fn run(
                 // state; their tasks and commands stay with this one.
                 cx.keep_in_window(view.entity_id(), window.window_handle().window_id());
                 // The rows carry the counters of the saved columns from the start.
-                view.read(cx).sync_extra_counters(true);
+                view.read(cx).sync_extra_counters();
                 // Apply platform integration after the component root is constructed.
                 window.defer(cx, move |window, cx| {
                     crate::platform::attach_window(&host, &options, window, cx);

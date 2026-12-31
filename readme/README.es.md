@@ -98,7 +98,7 @@ Los tiempos son medianas en un equipo inactivo, desde el clic (en un arranque en
 <table>
 <tr>
 <td width="50%" valign="top"><b>Servicios y aplicaciones de inicio</b><br>Iniciar, detener y eliminar servicios, cambiar su tipo de inicio, y activar, desactivar o eliminar aplicaciones de inicio. Inicio incluye tareas programadas que no son del sistema y permite filtrar por «Ubicación».</td>
-<td width="50%" valign="top"><b>Bandeja y monitores</b><br>El icono de la bandeja puede mostrar CPU, memoria, GPU, memoria de GPU, tiempo de actividad del disco o NPU. El monitor de escritorio ofrece mosaicos y matriz, y el de la barra de tareas, un diseño compacto. <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> muestra u oculta la ventana</td>
+<td width="50%" valign="top"><b>Bandeja y monitores</b><br>El icono de la bandeja puede mostrar CPU, memoria, GPU, memoria de GPU, tiempo de actividad del disco o NPU. En los monitores de escritorio y de la barra de tareas puede arrastrar las lecturas en la vista previa para agruparlas y cambiar el estilo, los gráficos, los colores y el espaciado. <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> muestra u oculta la ventana</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><b>Sustitución del Administrador de tareas</b><br>Puede <a href="../docs-en/architecture/task-manager.md">sustituir el Administrador de tareas de Windows</a> —documentación en inglés— y abrirse con <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd>; ejecuta tareas nuevas y reinicia el Explorador de Windows. Ejecutar nueva tarea ofrece cinco opciones en «Ejecutar como».</td>
@@ -150,12 +150,12 @@ Las versiones de Windows verificadas, las diferencias entre funciones y los perm
 | Página siguiente / anterior | <kbd>Ctrl</kbd>+<kbd>Tab</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Tab</kbd> |
 | Buscar | <kbd>Ctrl</kbd>+<kbd>F</kbd> o <kbd>/</kbd> |
 | Ejecutar nueva tarea | <kbd>Ctrl</kbd>+<kbd>N</kbd> (fuera de la entrada de texto) |
-| Pausar temporalmente las actualizaciones | Mantener <kbd>Ctrl</kbd>; soltar para reanudar, en Procesos y Rendimiento |
+| Pausar temporalmente las actualizaciones | Mantenga pulsada <kbd>Ctrl</kbd> en Procesos o Rendimiento. Al soltarla, las actualizaciones se reanudan salvo que estén en pausa manual. |
 | Abrir detalles | <kbd>Enter</kbd> |
-| Finalizar tarea | <kbd>Alt</kbd>+<kbd>E</kbd> o <kbd>Delete</kbd>; <kbd>Shift</kbd>+<kbd>Delete</kbd> omite la confirmación |
-| Mostrar u ocultar la ventana, global | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> |
+| Finalizar tarea en Procesos | <kbd>Alt</kbd>+<kbd>E</kbd> o, si la lista tiene el foco, <kbd>Delete</kbd>. Con <kbd>Shift</kbd>+<kbd>Delete</kbd> se omite la confirmación. |
+| Mostrar u ocultar la ventana (atajo global) | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> de forma predeterminada. Puede [cambiarlo o desactivarlo](../docs-en/guide/settings/shortcuts.md#global-shortcut) en Configuración. |
 
-La lista completa está en **Configuración → Atajos de teclado → Ver atajos**. La [guía de uso](../docs-en/guide/README.md), en inglés, incluye más detalles.
+La lista completa está en **Configuración → Atajos de teclado → Ver atajos**. Consulte la [guía de atajos de teclado](../docs-en/guide/README.md#keyboard-controls) en inglés.
 
 <a id="documentation"></a>
 

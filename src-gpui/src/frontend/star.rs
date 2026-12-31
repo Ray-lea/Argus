@@ -453,7 +453,8 @@ impl Desktop {
             }));
         let element = div()
             .id("star-card")
-            .occlude()
+            // In a dialog the enclosing notification stack handles the wheel.
+            .when(self.overlay.modal.is_none(), |card| card.occlude())
             .relative()
             .top(px((1. - entered) * 20.))
             .left(px(left * 24.))

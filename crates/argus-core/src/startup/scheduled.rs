@@ -8,7 +8,8 @@ use std::path::Path;
 use windows::Win32::Foundation::{CloseHandle, HANDLE, HLOCAL, LocalFree, VARIANT_BOOL};
 use windows::Win32::Security::Authorization::ConvertSidToStringSidW;
 use windows::Win32::Security::{
-    GetTokenInformation, LookupAccountNameW, PSID, SID_NAME_USE, TOKEN_QUERY, TOKEN_USER, TokenUser,
+    GetTokenInformation, LookupAccountNameW, PSID, SID_NAME_USE, SidTypeDomain, TOKEN_QUERY,
+    TOKEN_USER, TokenUser,
 };
 use windows::Win32::System::Com::{
     CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoUninitialize,
@@ -197,7 +198,61 @@ pub(super) fn list(meta: &MetaStore) -> Vec<StartupItem> {
         }
     }
 
+    distinguish_tasks(&mut out);
     out
+}
+
+// A file description identifies the program, not the schedule that launches it.
+fn distinguish_tasks(items: &mut [StartupItem]) {
+    let repeated = {
+        let mut seen = HashSet::new();
+        items
+            .iter()
+            .filter(|item| !seen.insert(item.name.as_str()))
+            .map(|item| item.name.clone())
+            .collect::<HashSet<_>>()
+    };
+    for item in items.iter_mut() {
+        if repeated.contains(&item.name)
+            && let Ok((_, task)) = split_task_path(&item.entry)
+        {
+            item.name = task.to_owned();
+        }
+    }
+
+    // Different folders may contain identical leaves. Keep full task paths
+    // private and use them only to assign stable, collision-free ordinals.
+    let mut names = HashSet::new();
+    let mut duplicates = HashSet::new();
+    for item in items.iter() {
+        if !names.insert(item.name.clone()) {
+            duplicates.insert(item.name.clone());
+        }
+    }
+    if duplicates.is_empty() {
+        return;
+    }
+    let mut ordered: Vec<_> = items
+        .iter_mut()
+        .filter(|t| duplicates.contains(&t.name))
+        .collect();
+    ordered.sort_unstable_by(|a, b| (&a.name, &a.entry).cmp(&(&b.name, &b.entry)));
+    let mut last = String::new();
+    let mut suffix = 0;
+    for task in ordered {
+        if last != task.name {
+            last.clone_from(&task.name);
+            suffix = 0;
+        }
+        loop {
+            suffix += 1;
+            let candidate = format!("{} ({suffix})", task.name);
+            if names.insert(candidate.clone()) {
+                task.name = candidate;
+                break;
+            }
+        }
+    }
 }
 
 pub(super) fn set_enabled(entry: &str, enabled: bool) -> Result<(), ActionError> {
@@ -648,7 +703,44 @@ fn resolve_account_sid(account: &str) -> Option<String> {
         _ => {}
     }
 
-    let name_w = wide(trimmed);
+    let (sid, kind) = lookup_account(trimmed)?;
+    // Task Scheduler gives a local account without its computer. Where both
+    // have the same name, Windows takes it for the computer.
+    if kind == SidTypeDomain && !trimmed.contains('\\') {
+        let mut computer = [0u16; 256];
+        let mut len = computer.len() as u32;
+        unsafe {
+            windows::Win32::System::WindowsProgramming::GetComputerNameW(
+                Some(PWSTR(computer.as_mut_ptr())),
+                &mut len,
+            )
+        }
+        .ok()?;
+        let computer = String::from_utf16(computer.get(..len as usize)?).ok()?;
+        return local_user_sid(trimmed, &computer, &sid, lookup_account);
+    }
+    Some(sid)
+}
+
+fn local_user_sid(
+    account: &str,
+    computer: &str,
+    domain_sid: &str,
+    lookup: impl FnOnce(&str) -> Option<(String, SID_NAME_USE)>,
+) -> Option<String> {
+    if account.is_empty() || account.contains('\\') || !computer.eq_ignore_ascii_case(account) {
+        return None;
+    }
+    let (sid, kind) = lookup(&format!("{computer}\\{account}"))?;
+    let (domain, rid) = sid.rsplit_once('-')?;
+    (kind == windows::Win32::Security::SidTypeUser
+        && domain == domain_sid
+        && rid.parse::<u32>().is_ok())
+    .then_some(sid)
+}
+
+fn lookup_account(name: &str) -> Option<(String, SID_NAME_USE)> {
+    let name_w = wide(name);
     let mut sid_len = 0u32;
     let mut domain_len = 0u32;
     let mut kind = SID_NAME_USE::default();
@@ -681,7 +773,7 @@ fn resolve_account_sid(account: &str) -> Option<String> {
     }
     .ok()?;
     let _ = &domain_buf;
-    sid_to_string(PSID(sid_buf.as_ptr() as *mut _))
+    sid_to_string(PSID(sid_buf.as_ptr() as *mut _)).map(|sid| (sid, kind))
 }
 
 fn classify_sid(sid: &str, current_sid: Option<&str>) -> Subject {
@@ -708,6 +800,31 @@ fn classify_account(account: &str, current_sid: Option<&str>) -> Option<Subject>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn same_name_lookup_only_accepts_the_local_domain_and_a_user() {
+        use windows::Win32::Security::{SidTypeGroup, SidTypeUser};
+        let lookup = |name: &str| {
+            assert_eq!(name, r"PC\pc");
+            Some(("S-1-5-21-123-1001".to_owned(), SidTypeUser))
+        };
+        let domain = "S-1-5-21-123";
+        assert_eq!(
+            local_user_sid("pc", "PC", domain, lookup).as_deref(),
+            Some("S-1-5-21-123-1001")
+        );
+        assert!(local_user_sid("pc", "PC", "S-1-5-21-456", lookup).is_none());
+        assert!(
+            local_user_sid("pc", "PC", domain, |_| Some((
+                "S-1-5-21-123-1001".into(),
+                SidTypeGroup
+            )))
+            .is_none()
+        );
+        for account in ["OTHER", r"PC\pc"] {
+            assert!(local_user_sid(account, "PC", domain, |_| unreachable!()).is_none());
+        }
+    }
 
     #[test]
     fn system_folders_and_invalid_task_paths_are_rejected() {
@@ -979,6 +1096,37 @@ mod tests {
             assert_eq!(command, r"C:\Contoso Missing\tool.exe --minimized");
             assert_eq!(exe.as_deref(), Some(r"C:\Contoso Missing\tool.exe"));
         }
+    }
+
+    #[test]
+    fn repeated_program_descriptions_show_the_task_names() {
+        let task = |entry: &str, name: &str| StartupItem {
+            entry: entry.into(),
+            name: name.into(),
+            description: Some(name.into()),
+            ..Default::default()
+        };
+        let mut items = [
+            task(r"\Git\Hourly", "Git"),
+            task(r"\Other", "Updater"),
+            task(r"\Git\Daily", "Git"),
+        ];
+        distinguish_tasks(&mut items);
+        assert_eq!(items[0].name, "Hourly");
+        assert_eq!(items[1].name, "Updater");
+        assert_eq!(items[2].name, "Daily");
+        assert_eq!(items[2].description.as_deref(), Some("Git"));
+        assert_eq!(items[2].entry, r"\Git\Daily");
+        let mut aliases = [
+            task(r"\B\Sync", "Agent"),
+            task(r"\A\Sync", "Agent"),
+            task(r"\Single", "Sync (1)"),
+        ];
+        distinguish_tasks(&mut aliases);
+        assert_eq!(aliases[0].name, "Sync (3)");
+        assert_eq!(aliases[1].name, "Sync (2)");
+        assert_eq!(aliases[2].name, "Sync (1)");
+        assert_eq!(aliases[0].entry, r"\B\Sync");
     }
 
     #[test]

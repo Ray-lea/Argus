@@ -687,24 +687,45 @@
   font-size: 14px;
 }
 
-/* Compact spacing keeps the same type size in all five styles. */
-.w-face[data-compact] {
+/* Spacing keeps the same type size in all five styles. */
+.w-face[data-density="compact"] {
   padding-inline: 3px;
 }
-.w-face[data-compact] :is(.w-tb-pill, .w-tb-tile) {
+.w-face[data-density="compact"] :is(.w-tb-pill, .w-tb-tile) {
   padding-inline: 4px;
 }
-.w-face[data-compact] > * + * {
+.w-face[data-density="compact"] > * + * {
   margin-left: 1px;
 }
-.w-face[data-compact] :is(.w-tb-row, .w-tb-rate) {
+.w-face[data-density="compact"] :is(.w-tb-row, .w-tb-rate) {
   gap: 2px;
 }
-.w-face[data-compact] .w-tb-pill :is(i, .w-tb-name) {
+.w-face[data-density="compact"] .w-tb-pill :is(i, .w-tb-name) {
   margin-right: 2px;
 }
-.w-face[data-compact] .w-tb-rate + .w-tb-rate {
+.w-face[data-density="compact"] .w-tb-rate + .w-tb-rate {
   margin-left: 3px;
+}
+.w-face[data-density="loose"] {
+  padding-inline: 12px;
+}
+.w-face[data-density="loose"] :is(.w-tb-pill, .w-tb-tile) {
+  padding-inline: 12px;
+}
+.w-face[data-density="loose"] > :is(.w-tb-column, .w-tb-figure) + * {
+  margin-left: 19px;
+}
+.w-face[data-density="loose"] > :is(.w-tb-pill, .w-tb-tile) + * {
+  margin-left: 10px;
+}
+.w-face[data-density="loose"] :is(.w-tb-row, .w-tb-rate) {
+  gap: 9px;
+}
+.w-face[data-density="loose"] .w-tb-pill :is(i, .w-tb-name) {
+  margin-right: 7px;
+}
+.w-face[data-density="loose"] .w-tb-rate + .w-tb-rate {
+  margin-left: 12px;
 }
 
 /* The readings checklist (components.rs `metric_card`): a grip in the icon
@@ -1106,9 +1127,11 @@
 }
 .w-tray-popup.is-card {
   width: 254px;
-  min-height: 204px;
   padding: 12px;
   gap: 12px;
+}
+.w-tray-popup.is-card.has-hints {
+  min-height: 204px;
 }
 .w-card-readings {
   display: grid;

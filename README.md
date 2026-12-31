@@ -92,7 +92,7 @@ Argus 采用 Rust 直接调用 Windows 原生接口，基于 GPUI Kit 原生组�
 <table>
 <tr>
 <td width="50%" valign="top"><b>服务与启动项</b><br>启停、删除服务，修改启动类型；启用、禁用或删除启动项。启动页包含非系统计划任务，可按位置筛选。</td>
-<td width="50%" valign="top"><b>托盘与监控</b><br>托盘图标可显示 CPU、内存、GPU、显存、磁盘活动时间或 NPU。桌面监控支持磁贴与矩阵，任务栏监控支持紧凑布局。<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> 随时显示或隐藏窗口</td>
+<td width="50%" valign="top"><b>托盘与监控</b><br>托盘图标可显示 CPU、内存、GPU、显存、磁盘活动时间或 NPU。桌面监控与任务栏监控可在预览上拖动读数分组，并更换样式、图形、颜色与间距。<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> 随时显示或隐藏窗口</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><b>替换任务管理器</b><br>可<a href="docs/architecture/task-manager.md">替换系统任务管理器</a>并响应 <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd>；可运行新任务、重新启动资源管理器。运行新任务时可选择五种运行身份。</td>
@@ -140,12 +140,12 @@ Argus 在本机处理进程、硬件、网络连接与资源占用数据。设�
 | 下一个 / 上一个页面 | <kbd>Ctrl</kbd>+<kbd>Tab</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Tab</kbd> |
 | 搜索 | <kbd>Ctrl</kbd>+<kbd>F</kbd> 或 <kbd>/</kbd> |
 | 运行新任务 | <kbd>Ctrl</kbd>+<kbd>N</kbd>（输入文字时不生效） |
-| 临时暂停刷新 | 按住 <kbd>Ctrl</kbd>，松开后恢复（进程页、性能页） |
+| 临时暂停刷新 | 在进程页或性能页按住 <kbd>Ctrl</kbd>。松开后恢复刷新，手动暂停时仍保持暂停。 |
 | 打开详细信息 | <kbd>Enter</kbd> |
-| 结束进程 | <kbd>Alt</kbd>+<kbd>E</kbd> 或 <kbd>Delete</kbd>（<kbd>Shift</kbd>+<kbd>Delete</kbd> 跳过确认） |
-| 显示或隐藏窗口（全局） | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> |
+| 结束进程 | 在进程页按 <kbd>Alt</kbd>+<kbd>E</kbd>，列表获得焦点时也可按 <kbd>Delete</kbd>。<kbd>Shift</kbd>+<kbd>Delete</kbd> 跳过确认。 |
+| 显示或隐藏窗口（全局） | 默认为 <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd>，可在设置中[更改或禁用](docs/guide/settings/shortcuts.md#全局快捷键)。 |
 
-完整按键列表可在“设置 → 快捷键 → 查看快捷键”中查看，更多操作说明请参阅[使用指南](docs/guide/README.md)。
+完整按键列表可在“设置 → 快捷键 → 查看快捷键”中查看，更多操作说明请参阅[使用指南](docs/guide/README.md#键盘操作)。
 
 ## 📚 文档
 

@@ -55,6 +55,9 @@ impl Desktop {
             self.act(FrontendAction::Page(page), window, cx);
         }
         if let Some(query) = control["query"].as_str() {
+            if self.nav.page == Page::Processes && self.process.query != query {
+                self.process.search_folds.clear();
+            }
             self.process.query = query.into();
             self.process
                 .search
