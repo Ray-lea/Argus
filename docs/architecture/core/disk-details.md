@@ -15,7 +15,7 @@
 | `disk_details.rs` | 返回结构与查询入口：`query` 只做本地读取，`query_privileged` 另加特权服务的固定查询 |
 | `io.rs` | 以零访问权限句柄执行本地查询：存储属性、NVMe 协议查询与 PCIe 链路；`HealthLog` 供周期采样改读健康日志温度（见[磁盘的计数与温度](hardware.md#磁盘的计数与温度)） |
 | `nvme.rs` | 解析 NVMe Identify Controller 与健康日志（02h） |
-| `pcie.rs` | 读取匹配的磁盘控制器的 PnP 链路属性（不读取 PCI 寄存器），并给出磁盘控制器的驱动服务名 |
+| `pcie.rs` | 按物理磁盘编号定位 PnP 设备节点，供 `io.rs` [补全磁盘型号](hardware.md#磁盘发现与型号补全)、查找控制器驱动及读取 PCIe 链路属性（不读取 PCI 寄存器） |
 | `legacy.rs` | 固定的只读健康查询：Windows 故障预测，以及 ATA、SAT 与 SCSI 命令；按 USB 设备的型号表安排 USB 桥接查询的顺序 |
 | `usb.rs` | 从 PnP 设备树找到磁盘所在的 USB 设备：集线器端口协商的速率，以及硬件 ID 中的厂商、产品与版本号 |
 | `usb_bridge.rs` | USB 桥接的型号表、Realtek／JMicron／ASMedia 专用命令的构造与应答校验，以及每次连接的读取结果记录，见 [USB 桥接](#usb-桥接) |
@@ -86,7 +86,7 @@ NVMe 使用标准 Identify Controller 和健康日志，覆盖开放该接口的
 
 普通权限下先查询 `IOCTL_STORAGE_PREDICT_FAILURE`；仅 ATA／SATA 总线的有效 SMART 扇区按 ATA 布局解析。
 
-特权服务使用固定的 ATA IDENTIFY 与 SMART READ DATA／READ THRESHOLDS／RETURN STATUS 命令，读取经 ATA pass-through 或 SAT 16／12 字节命令进行。ATA 身份查询未成功时，尝试 SCSI VPD 80h、LOG SENSE 2Fh／0Dh／03h／02h。
+特权服务经 ATA 透传或 SAT 16／12 字节命令执行 ATA IDENTIFY 和 SMART READ DATA／READ THRESHOLDS／RETURN STATUS。部分直连 SATA 固态硬盘另用 READ LOG EXT 补读[ATA 设备统计](#ata-设备统计)。ATA 身份查询未成功时，尝试 SCSI VPD 80h、LOG SENSE 2Fh／0Dh／03h／02h。
 
 SAT 命令中只有 SMART RETURN STATUS 要求设备回传 ATA 寄存器（CK_COND），回传的寄存器从描述符格式或固定格式的感测数据中读取。
 
@@ -97,6 +97,8 @@ SAT 命令中只有 SMART RETURN STATUS 要求设备回传 ATA 寄存器（CK_CO
 ATA IDENTIFY 另解析 ATA 标准、SATA 当前与最高速率、写入缓存和 NCQ 支持；旧服务未提供的新身份字段保持未知。
 
 ATA 扇区校验长度、校验和及重复属性编号，阈值按属性编号关联，原始属性按字节保留。SCSI 页面校验页号、参数长度和重复编号，保留 ASC／ASCQ。
+
+SCSI 当前温度优先取 0Dh 页，缺失时取 2Fh 页。[报告 989](https://github.com/Ray-lea/Argus/issues/989) 中，Intel VMD 驱动 `iaStorVD` 将两块 NVMe 硬盘呈现为 RAID 设备，SCSI 温度均为 1 °C，同机 NVMe 健康日志分别为 53 °C 和 35 °C。对这一驱动、总线及完整型号 `NVMe WDC PC SN530 SDBPNPZ-512G-1114` 或 `NVMe SAMSUNG MZVLW256HEHP-000L2` 的组合，逐页跳过 1 °C。旧服务已合并两页时也检查返回的当前温度。温度上限、健康状态和错误计数仍按原值处理。
 
 ## USB 桥接
 
@@ -153,6 +155,19 @@ USB 硬盘盒中的 NVMe 硬盘经 USB→PCIe 桥接芯片连接。Windows 的 U
 - **主机读写单位与寿命**：按厂商或主控以 512 字节、32 MiB 或 GiB 换算读写。寿命取归一化值或指定的原始字节，零寿命保留为 0%，缺失或无效保持 `null`。各型号的规则见 [SSD 适配目录](../../../crates/argus-core/src/hardware/disk_details/ata_health/ssd)。
 - **机械硬盘大类**：覆盖 Seagate ST、WD/HGST/Ultrastar、东芝及部分旧式 Samsung/Maxtor/Fujitsu/Hitachi ATA 系列，显示运行与扇区计数。存在重映射、待映射或离线不可校正扇区时显示“注意”；特定旧型号的时间、温度与扇区换算见 `ata_health/hdd.rs`。
 
+### ATA 设备统计
+
+[报告 1099 的设备统计](https://github.com/Ray-lea/Argus/issues/1099#issuecomment-8218774030)提供了 SMART 表中缺少的主机读写计数。仅下列固件启用补读。它们还须匹配对应的 SMART 属性组合。
+
+| 型号 | 固件 | 补读项 |
+| --- | --- | --- |
+| HPE MK0800GCTZB、VK0480GDJXV | 分别为 `5DV1HPG4`、`4IWVHPG1` | 累计写入与读取 |
+| Phison SSO512GTLC9-SBC-4、Phison SATA SSD | 分别为 `SBFM61.3`、`SBFMB1.2` | 累计读取，写入仍取 SMART 241 号属性 |
+
+查询要求设备由 `storahci` 驱动直连，使用 ATA 透传，逻辑扇区为 512 字节。[IDENTIFY 第 84 或 87 字](https://github.com/smartmontools/smartmontools/blob/269af06ccae1ef3e2b0265f07568991960a5ef38/lib/atacmds.cpp#L1324-L1348)须确认支持通用日志。服务沿用单次详情查询的超时预算，通过 [48 位任务文件](https://github.com/smartmontools/smartmontools/blob/269af06ccae1ef3e2b0265f07568991960a5ef38/lib/atacmds.cpp#L819-L827)只读日志 `04h` 第 1 页的一个扇区。
+
+服务核对页号和修订号，分别取偏移 `18h` 与 `28h` 的 [6 字节逻辑扇区数](https://github.com/smartmontools/smartmontools/blob/269af06ccae1ef3e2b0265f07568991960a5ef38/src/ataprint.cpp#L1689-L1695)。仅接收已支持、有效且未归一化的计数，排除全 1，保留零。结果通过可选字段 `ataStatistics` 返回，客户端按每扇区 512 字节换算。缺项不影响其他读数，也不生成虚构的 SMART 属性。
+
 ### 共用主控的品牌
 
 致态、梵想、SPCC、PNY 等品牌的部分型号使用相同的主控，同一型号名也可能先后使用不同主控。`ssd/oem.rs` 要求型号与主控特有的属性编号同时相符，名称过于笼统的型号另须固件版本相符，如“SPCC Solid State Disk”。含有 SMI 主控的 160 或 161 号属性时跳过联芸和群联规则。
@@ -171,20 +186,38 @@ smartmontools 与 CrystalDiskInfo 的单位不一致时，累计读写保持未�
 
 表中主机写入和读取分别对应 241 和 242 号属性。245 号属性的含义由主控决定。慧荣主控用它记录 NAND 写入量，闪迪 CloudSpeed 用它记录剩余寿命。
 
+[闪迪 CZ880](https://github.com/Ray-lea/Argus/issues/1010#issuecomment-8217021079) 上报的 SSD PLUS 240 GB 和 Ultra Plus 128 GB 在匹配下表固件及属性组合后，才按 [Marvell 属性定义](https://github.com/smartmontools/smartmontools/blob/269af06ccae1ef3e2b0265f07568991960a5ef38/drivedb/drivedb.h#L2416-L2441)标注擦除次数、坏块数与 NAND 写入等。其余型号沿用各自的映射。
+
 | 型号 | 匹配条件 | 寿命与读写依据 |
 | --- | --- | --- |
 | 三星 PM851a mSATA 1 TB | 177、241、242 号属性 | [报告 979](https://github.com/Ray-lea/Argus/issues/979) 的 177 号归一化值和 512 字节计数 |
 | SanDisk SSD PLUS 240 GB | 固件 `UF4304RL` 与 Marvell 属性组合 | [报告 1010](https://github.com/Ray-lea/Argus/issues/1010) 的 230 号原始值第 2 字节为已用百分比，计数单位为 GiB |
 | SanDisk Ultra Plus SDSSDHP128G | 固件 `X2306RL` 与 Marvell 属性组合 | [报告 1093](https://github.com/Ray-lea/Argus/issues/1093) 的 230 号原始值第 2 字节为已用百分比，通电小时数取 9 号的低 24 位，主机读写以 GiB 计 |
 | SanDisk CloudSpeed Gen II SDLF1CRR-019T-1HA1 | 固件 `ZR08RPA1` 与 CloudSpeed 属性组合 | [报告 1064](https://github.com/Ray-lea/Argus/issues/1064) 的 245 号归一化值，读写单位为十进制 GB |
-| HPE MK0800GCTZB | 固件 `5DV1HPG4` 与八个特征属性 | [报告 1099](https://github.com/Ray-lea/Argus/issues/1099) 的 173 号归一化值与 HWiNFO 剩余寿命一致，原始值为 0。该组属性缺少主机读写计数 |
+| HPE MK0800GCTZB、VK0480GDJXV | 分别匹配 `5DV1HPG4`、`4IWVHPG1` 与八个特征属性 | [报告 1099](https://github.com/Ray-lea/Argus/issues/1099) 与[报告 1215](https://github.com/Ray-lea/Argus/issues/1215) 取 173 号归一化值。同固件[公开数据](https://github.com/linuxhw/EnterpriseDrive/blob/66faf203c101ca6b6bb96b5eb84610374b37e7ad/SSD/HP/VK0800/VK0800GDJYA/7C1227C66B09#L63-L167)的 87% 与设备统计中的已用 13% 互补 |
+| HPE VK1920GFLKL | 固件 `HPG0` 与 173、174、175、180、204、231、234、241、242、250 号属性 | [报告 1042](https://github.com/Ray-lea/Argus/issues/1042) 的 231 号归一化值与原始低字节一致时显示剩余寿命。主机读写以 GiB 计 |
+| 海康威视 E200PRO/PLP 1 TB | 固件 `A10XEK15` 与联芸第一种属性布局 | [报告 1131](https://github.com/Ray-lea/Argus/issues/1131) 的 231 号归一化值为剩余寿命，主机读写以 512 字节计 |
 | Phison SSO512GTLC9-SBC-4 | 固件 `SBFM61.3` 与群联属性组合 | [报告 1100](https://github.com/Ray-lea/Argus/issues/1100) 的 231 号原始值与 241 号主机写入量（GiB）均与 CrystalDiskInfo 相符 |
+| 影驰 GALAX KA1D1024A | 固件 `SBFM61.3` 与群联属性组合，另须有 241、242 号属性 | [报告 1217](https://github.com/Ray-lea/Argus/issues/1217) 取 231 号原始值为剩余寿命。按[同品牌同固件的 SMART 与设备统计](https://github.com/linuxhw/SMART/blob/cd6494d06b41f16820ff4268cb9edbb77565190e/SSD/GALAX/TA1/TA1D0240A/8178F090CCBA#L67-L125)，主机读写以 GiB 计 |
+| 梵想 FF952 512 GB | 固件 `X0329B00` 与慧荣属性组合，含 218、231、233、244–246 号 | [报告 1200 的对照截图](https://github.com/Ray-lea/Argus/issues/1200#issuecomment-8220039564)中，169 号原始值为剩余寿命，主机读写每单位 32 MiB。160、187 号与初始坏块计数相同，保留原值，缺少独立的不可校正错误计数 |
+| Phison SATA SSD | 固件 `SBFMB1.2` 与群联属性组合，缺少 242 号属性 | [报告 1162](https://github.com/Ray-lea/Argus/issues/1162) 的 HWiNFO 截图与 231 号原始值 29% 和 241 号写入量（GiB）相符 |
+| CF500 256GB TLC | 固件 `VG110018` 与[瑞昱前十项属性](https://github.com/hiyohiyo/CrystalDiskInfo/blob/99f885efb57bd98ccce8c2c24188f93c81383cec/AtaSmart.cpp#L5795-L5816) | [报告 996](https://github.com/Ray-lea/Argus/issues/996) 的 169 号归一化值和主机读写（GiB）。250 号为闪存写入 |
+| TEAM T253X6002T、Netac SSD 512GB | 固件分别为 `U0817A0`、`HCS2426H`，匹配慧荣属性 | [报告 1186](https://github.com/Ray-lea/Argus/issues/1186) 和[报告 1214](https://github.com/Ray-lea/Argus/issues/1214) 取 169 号原始值，主机计数单位为 32 MiB。另见[朗科同固件样本](https://github.com/linuxhw/SMART/blob/cd6494d06b41f16820ff4268cb9edbb77565190e/SSD/Netac/SSD/SSD%20240GB/9EB6D7C169B5#L89-L145) |
+| Intel SSDSC2BF180A4H | 固件 `LH6i`，含 225、232、233 号属性 | [报告 1191](https://github.com/Ray-lea/Argus/issues/1191) 按 [Intel 的属性布局](https://github.com/smartmontools/smartmontools/blob/269af06ccae1ef3e2b0265f07568991960a5ef38/drivedb/drivedb.h#L1745-L1775)取 233 号归一化值，主机计数单位为 32 MiB |
+| 东芝 THNSN8960PCSE | 固件 `8EET6101` 与 HK4R 属性组合 | [报告 1189](https://github.com/Ray-lea/Argus/issues/1189) 取 173 号归一化值减 100，主机读写采用 [HK4R 的 32 MiB 单位](https://github.com/smartmontools/smartmontools/blob/269af06ccae1ef3e2b0265f07568991960a5ef38/drivedb/drivedb.h#L4631-L4640) |
+| 闪迪 SD7TN6S256G1001 | 固件 `X3561201` 与联想 OEM 属性组合 | [报告 1154](https://github.com/Ray-lea/Argus/issues/1154) 取 233 号归一化值，按 [G1001 固件规则](https://github.com/hiyohiyo/CrystalDiskInfo/blob/99f885efb57bd98ccce8c2c24188f93c81383cec/AtaSmart.cpp#L5609-L5617)以 GiB 计量读写 |
+| 梵想 S100Pro 1 TB | 固件 `SN15628` 与联芸属性组合 | [报告 1198](https://github.com/Ray-lea/Argus/issues/1198) 取 231 号归一化值。主机计数按[同固件样本](https://github.com/linuxhw/SMART/blob/cd6494d06b41f16820ff4268cb9edbb77565190e/SSD/Fanxiang/S101/S101%201TB/2C960F52D77F#L91-L160)以 GiB 计 |
+| Lexar NS100 2 TB | 固件 `SN14546`，有 164–167 号属性，缺少 231 号 | [报告 1196](https://github.com/Ray-lea/Argus/issues/1196) 缺少寿命。主机计数按[同固件样本](https://github.com/linuxhw/SMART/blob/cd6494d06b41f16820ff4268cb9edbb77565190e/SSD/Team/T/T2532TB/B1515ECBF037)以 GiB 计 |
 | 致态 SC001 XT 2 TB | 固件 `ZTA02001`、缺少 167 号属性且有 206–208 号擦除计数等 | [报告 1063](https://github.com/Ray-lea/Argus/issues/1063) 的 231 号归一化值，累计读写保留原始值 |
 | SSD 1TB | 固件 `HPS2227P` 与慧荣属性组合 | [报告 974](https://github.com/Ray-lea/Argus/issues/974) 的寿命、主机读写与 HWiNFO 对照 |
 | ROMSIA A400128G | 固件 `T0910A0` 与慧荣属性组合 | [报告 1007](https://github.com/Ray-lea/Argus/issues/1007) 的慧荣属性布局 |
 | SATA SSD | 固件 `U0409A0` 与慧荣属性组合 | [报告 1020](https://github.com/Ray-lea/Argus/issues/1020) 的慧荣属性布局 |
 | tigo SSD 120GB | 固件 `R0724A0` 与慧荣属性组合 | [报告 1094](https://github.com/Ray-lea/Argus/issues/1094) 的 169 号原始值为剩余寿命，主机读写以 32 MiB 计 |
 | 长城 GW500 240GB | 固件 `HP3C09B3`，前 20 项符合 [CrystalDiskInfo 的属性顺序](https://github.com/hiyohiyo/CrystalDiskInfo/blob/99f885efb57bd98ccce8c2c24188f93c81383cec/AtaSmart.cpp#L5937-L5956) | [报告 1121](https://github.com/Ray-lea/Argus/issues/1121) 缺少 245 号属性，寿命取 169 号原始值，主机读写以 32 MiB 计 |
+
+HPE VK1920GFLKL 的两份公开样本均使用 512 字节逻辑扇区。[第一份](https://github.com/linuxhw/SMART/blob/cd6494d06b41f16820ff4268cb9edbb77565190e/SSD/SK%20hynix/VK1920/VK1920GFLKL/7754425A8B50#L91-L94)的[设备统计](https://github.com/linuxhw/SMART/blob/cd6494d06b41f16820ff4268cb9edbb77565190e/SSD/SK%20hynix/VK1920/VK1920GFLKL/7754425A8B50#L156-L158)为写入 348.29 GiB、读取 3,150.87 GiB，取整数部分与 241、242 号计数相符。[第二份](https://github.com/linuxhw/SMART/blob/cd6494d06b41f16820ff4268cb9edbb77565190e/SSD/SK%20hynix/VK1920/VK1920GFLKL/85C48913A1F8#L91-L93)的[设备统计](https://github.com/linuxhw/SMART/blob/cd6494d06b41f16820ff4268cb9edbb77565190e/SSD/SK%20hynix/VK1920/VK1920GFLKL/85C48913A1F8#L167-L169)同样吻合。
+
+海康威视 E200PRO/PLP 的[主控与固件](https://smarthdd.com/rus/database/HKVSN-HS-SSD-E200PRO-PLP-1024G/A10XEK15/)对应联芸。按 [smartmontools 的联芸属性定义](https://github.com/smartmontools/smartmontools/blob/269af06ccae1ef3e2b0265f07568991960a5ef38/drivedb/drivedb.h#L606-L645)，206–208 号为最小、最大和平均擦除次数，233、234 号为闪存内部读写，241、242 号为主机逻辑扇区数。
 
 慧荣贴牌硬盘沿用 CrystalDiskInfo 的[主控识别](https://github.com/hiyohiyo/CrystalDiskInfo/blob/99f885efb57bd98ccce8c2c24188f93c81383cec/AtaSmart.cpp#L5933)、[寿命取值](https://github.com/hiyohiyo/CrystalDiskInfo/blob/99f885efb57bd98ccce8c2c24188f93c81383cec/AtaSmart.cpp#L4879)和[写入换算](https://github.com/hiyohiyo/CrystalDiskInfo/blob/99f885efb57bd98ccce8c2c24188f93c81383cec/AtaSmart.cpp#L4598)。SanDisk 的计数单位见 [smartmontools 的 Marvell 条目](https://github.com/smartmontools/smartmontools/blob/6771be608a569b939ac1be09d794b16a1f8889e0/drivedb/drivedb.h#L2383)。
 

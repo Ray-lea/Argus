@@ -467,6 +467,8 @@ fn row(
     use gpui_kit::component::table::TableSelection;
     // Rows picked together are drawn as the selected one (`picks`).
     let selected = frame.selection == TableSelection::Row(index) || frame.picked.contains(&index);
+    // The delegate paints the incoming tint below the mark and cells.
+    let fading = selected && state.delegate().selection_entering(cx);
     let right_clicked = frame.right_clicked == Some(index);
     let bordered = selected || index + 1 != frame.rows || !frame.filled;
     let mut tr = state.delegate_mut().render_tr(index, window, cx);
@@ -511,7 +513,7 @@ fn row(
             frame: frame.clone(),
             row: index,
         })
-        .when(selected, |row| row.bg(active))
+        .when(selected && !fading, |row| row.bg(active))
         // The row a menu was opened on, until the menu shows its own mark.
         .when(right_clicked, |row| {
             row.border_color(gpui_kit::gpui::transparent_white()).child(

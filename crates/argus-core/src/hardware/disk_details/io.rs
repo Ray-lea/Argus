@@ -83,10 +83,22 @@ pub(super) fn query(index: u32) -> DiskDetails {
     let trim = property(handle.0, StorageDeviceTrimProperty)
         .and_then(|data| descriptor(&data, 9).and_then(|d| boolean(d[8])));
     result.trim_enabled = record(&mut result, DiskQuery::Trim, trim);
+    let node = super::pcie::disk_node(index);
+    let controller = node.and_then(super::super::disk::controller::of_disk);
+    if let Some(identity) = &mut result.identity
+        && let Some(model) = &mut identity.model
+        && let Some(full) = super::super::disk::model::resolve(
+            &identity.bus,
+            model,
+            result.capacity_bytes.unwrap_or_default(),
+            || node,
+        )
+    {
+        *model = full;
+    }
     let bus = result.identity.as_ref().map_or("", |i| i.bus.as_str());
     let native_nvme = bus == "nvme";
     let usb = bus == "usb";
-    let controller = super::pcie::controller(index);
     result.driver = super::super::disk::controller::shown(controller.as_deref());
     if probe_nvme(bus, result.solid_state, controller.as_deref()) {
         let identity = nvme_query(native_nvme, |scope| {
@@ -112,7 +124,7 @@ pub(super) fn query(index: u32) -> DiskDetails {
         result.nvme_health = record(&mut result, DiskQuery::NvmeHealth, health);
         if native_nvme || result.nvme_identity.is_some() || result.nvme_health.is_some() {
             result.solid_state = Some(true);
-            let link = super::pcie::query(index).ok_or(Failure {
+            let link = node.and_then(super::pcie::query).ok_or(Failure {
                 state: DiskQueryState::Unsupported,
                 code: None,
             });

@@ -2,6 +2,10 @@
   {
     "profile": "msi",
     "source": "Argus#1008",
+    "headers": {
+      "system": 4,
+      "pump": "PUMP_SYS1"
+    },
     "models": [
       "MPG B850M EDGE TI MAX WIFI (MS-7E92)"
     ]
@@ -9,6 +13,10 @@
   {
     "profile": "msi",
     "source": "Argus#1040",
+    "headers": {
+      "system": 5,
+      "pump": "PUMP_FAN1"
+    },
     "models": [
       "MPG X670E CARBON WIFI (MS-7D70)"
     ]
@@ -16,6 +24,10 @@
   {
     "profile": "msi",
     "source": "Argus#1041",
+    "headers": {
+      "system": 2,
+      "pump": "PUMP_FAN1"
+    },
     "models": [
       "MAG B560M MORTAR WIFI (MS-7D17)"
     ]
@@ -23,6 +35,10 @@
   {
     "profile": "msi",
     "source": "Argus#1057",
+    "headers": {
+      "system": 6,
+      "pump": "PUMP_FAN1"
+    },
     "models": [
       "MPG B650 EDGE WIFI (MS-7E10)"
     ]
@@ -30,6 +46,10 @@
   {
     "profile": "msi",
     "source": "Argus#1060",
+    "headers": {
+      "system": 6,
+      "pump": "PUMP_FAN1"
+    },
     "models": [
       "MEG B550 UNIFY-X (MS-7D13)"
     ]
@@ -37,6 +57,10 @@
   {
     "profile": "msi",
     "source": "Argus#1089",
+    "headers": {
+      "system": 3,
+      "pump": "PUMP_FAN1"
+    },
     "models": [
       "MAG B550M MORTAR (MS-7C94)"
     ]
@@ -44,6 +68,9 @@
   {
     "profile": "msi",
     "source": "Argus#1092",
+    "headers": {
+      "system": 2
+    },
     "models": [
       "PRO H610M-E DDR4 (MS-7D48)"
     ]
@@ -51,6 +78,10 @@
   {
     "profile": "msi",
     "source": "Argus#1102",
+    "headers": {
+      "system": 6,
+      "pump": "PUMP_FAN1"
+    },
     "models": [
       "PRO Z790-P WIFI (MS-7E06)"
     ]
@@ -58,6 +89,10 @@
   {
     "profile": "msi",
     "source": "Argus#1103",
+    "headers": {
+      "system": 2,
+      "pump": "PUMP_FAN1"
+    },
     "models": [
       "MAG B660M MORTAR WIFI DDR4 (MS-7D42)"
     ]
@@ -65,6 +100,10 @@
   {
     "profile": "msi",
     "source": "Argus#1112",
+    "headers": {
+      "system": 6,
+      "pump": "PUMP_FAN1"
+    },
     "models": [
       "MPG Z790 EDGE TI MAX WIFI (MS-7E25)"
     ]
@@ -72,6 +111,10 @@
   {
     "profile": "msi",
     "source": "Argus#1126",
+    "headers": {
+      "system": 4,
+      "pump": "PUMP_FAN1"
+    },
     "models": [
       "MPG B760M EDGE TI WIFI (MS-7E11)"
     ]
@@ -79,6 +122,10 @@
   {
     "profile": "msi",
     "source": "Argus#1136",
+    "headers": {
+      "system": 3,
+      "pump": "PUMP_FAN1"
+    },
     "models": [
       "MAG B650M MORTAR WIFI (MS-7D76)"
     ]
@@ -86,6 +133,10 @@
   {
     "profile": "msi",
     "source": "Argus#1144",
+    "headers": {
+      "system": 4,
+      "pump": "PUMP_FAN1"
+    },
     "models": [
       "MAG B760M MORTAR WIFI II (MS-7E13)"
     ]
@@ -93,23 +144,110 @@
   {
     "profile": "msi",
     "source": "LHM",
+    "headers": {
+      "system": 6,
+      "pump": "PUMP_FAN1"
+    },
+    "inputs": "ryzenDdr4",
     "models": [
       "B550-A PRO (MS-7C56)",
-      "B650M GAMING PLUS WIFI (MS-7E24)",
-      "MAG B650 TOMAHAWK WIFI (MS-7D75)",
-      "MEG X870E ACE MAX (MS-7E85)",
-      "MEG X870E GODLIKE X EDITION (MS-7E48)",
-      "MEG X870E UNIFY-X MAX (MS-7E73)",
-      "MEG Z790 GODLIKE MAX (MS-7D85)",
-      "MEG Z890 UNIFY-X (MS-7E20)",
       "MPG B550 GAMING PLUS (MS-7C56)",
-      "PRO B550-VC (MS-7C56)",
+      "PRO B550-VC (MS-7C56)"
+    ]
+  },
+  {
+    "profile": "msi",
+    "source": "LHM",
+    "headers": {
+      "system": 6,
+      "pump": "PUMP_FAN1"
+    },
+    "inputs": "ryzenVddio",
+    "models": [
+      "MAG B650 TOMAHAWK WIFI (MS-7D75)"
+    ]
+  },
+  {
+    "profile": "msi",
+    "source": "LHM",
+    "headers": {
+      "system": 3,
+      "pump": "PUMP_FAN1"
+    },
+    "inputs": "ryzenVddio",
+    "models": [
+      "B650M GAMING PLUS WIFI (MS-7E24)"
+    ]
+  },
+  {
+    "profile": "msi",
+    "source": "LHM",
+    "headers": {
+      "system": 5,
+      "pump": "PUMP_SYS1"
+    },
+    "inputs": "x870Dual",
+    "models": [
+      "MEG X870E ACE MAX (MS-7E85)",
+      "MEG X870E UNIFY-X MAX (MS-7E73)"
+    ]
+  },
+  {
+    "profile": "msi",
+    "source": "LHM",
+    "headers": {
+      "system": 7,
+      "pump": "PUMP_SYS1"
+    },
+    "inputs": "x870Dual",
+    "models": [
+      "MEG X870E GODLIKE X EDITION (MS-7E48)"
+    ]
+  },
+  {
+    "profile": "msi",
+    "source": "LHM",
+    "headers": {
+      "system": 7,
+      "pump": "PUMP_FAN1"
+    },
+    "inputs": "z790Godlike",
+    "models": [
+      "MEG Z790 GODLIKE MAX (MS-7D85)"
+    ]
+  },
+  {
+    "profile": "msi",
+    "source": "LHM",
+    "headers": {
+      "system": 4,
+      "pump": "PUMP_SYS1"
+    },
+    "inputs": "intelSocket",
+    "models": [
+      "MEG Z890 UNIFY-X (MS-7E20)"
+    ]
+  },
+  {
+    "profile": "msi",
+    "source": "LHM",
+    "headers": {
+      "system": 4,
+      "pump": "PUMP_SYS1"
+    },
+    "inputs": "intel",
+    "models": [
       "PRO Z890-S WIFI PZ (MS-7E58)"
     ]
   },
   {
     "profile": "msi",
     "source": "LHM#1306",
+    "headers": {
+      "system": 6,
+      "pump": "PUMP_FAN1"
+    },
+    "inputs": "z690Unify",
     "models": [
       "MEG Z690 UNIFY (MS-7D28)"
     ]
@@ -117,6 +255,11 @@
   {
     "profile": "msi",
     "source": "LHM#2668",
+    "headers": {
+      "system": 4,
+      "pump": "PUMP_SYS1"
+    },
+    "inputs": "ryzen",
     "models": [
       "B650E GAMING WIFI (MS-7E97)"
     ]
@@ -124,6 +267,11 @@
   {
     "profile": "msi",
     "source": "lm-sensors",
+    "headers": {
+      "system": 6,
+      "pump": "PUMP_FAN1"
+    },
+    "inputs": "ryzenDdr4",
     "models": [
       "MAG B550 TOMAHAWK (MS-7C91)"
     ]
@@ -131,51 +279,237 @@
   {
     "profile": "msi",
     "source": "nct6687d",
+    "headers": {
+      "system": 3,
+      "pump": "PUMP_SYS1"
+    },
     "models": [
       "B840M GAMING PLUS WIFI6E (MS-7E77)",
+      "B850M GAMING PLUS WIFI6E (MS-7E81)",
+      "PRO B850M-A WIFI (MS-7E66)"
+    ]
+  },
+  {
+    "profile": "msi",
+    "source": "nct6687d",
+    "headers": {
+      "system": 3,
+      "pump": "PUMP_SYS1"
+    },
+    "inputs": "b850",
+    "models": [
+      "PRO B850M-P WIFI (MS-7E71)"
+    ]
+  },
+  {
+    "profile": "msi",
+    "source": "nct6687d",
+    "headers": {
+      "system": 4,
+      "pump": "PUMP_SYS1"
+    },
+    "models": [
       "B850 GAMING PLUS WIFI (MS-7E56)",
       "B850 GAMING PLUS WIFI6E (MS-7E80)",
       "B850 GAMING PRO WIFI6E (MS-7E89)",
-      "B850M GAMING PLUS WIFI6E (MS-7E81)",
       "B850MPOWER (MS-7E83)",
-      "MAG B850 TOMAHAWK MAX WIFI (MS-7E62)",
       "MAG B850M MORTAR WIFI (MS-7E61)",
       "MAG B860M MORTAR WIFI (MS-7E40)",
-      "MAG X870 TOMAHAWK WIFI (MS-7E51)",
-      "MAG X870E TOMAHAWK MAX WIFI PZ (MS-7E84)",
-      "MAG X870E TOMAHAWK WIFI (MS-7E59)",
-      "MAG Z890 TOMAHAWK WIFI (MS-7E32)",
-      "MEG X870E GODLIKE (MS-7E48)",
-      "MEG Z890 ACE (MS-7E22)",
-      "MEG Z890 GODLIKE (MS-7E21)",
-      "MEG Z890M ACE (MS-7E23)",
-      "MPG B850 EDGE TI WIFI (MS-7E62)",
-      "MPG B850I EDGE TI WIFI (MS-7E79)",
-      "MPG X870E CARBON WIFI (MS-7E49)",
-      "MPG X870E EDGE TI WIFI (MS-7E59)",
-      "MPG Z890 CARBON WIFI (MS-7E17)",
-      "MPG Z890 EDGE TI WIFI (MS-7E19)",
-      "MPG Z890I EDGE TI WIFI (MS-7E33)",
-      "MPG Z890M CARBON WIFI (MS-7E18)",
       "PRO B840-P WIFI (MS-7E57)",
-      "PRO B850-P WIFI (MS-7E56)",
-      "PRO B850-S WIFI6E (MS-7E80)",
-      "PRO B850M-A WIFI (MS-7E66)",
-      "PRO B850M-P WIFI (MS-7E71)",
+      "PRO B850-P WIFI (MS-7E56)"
+    ]
+  },
+  {
+    "profile": "msi",
+    "source": "nct6687d",
+    "headers": {
+      "system": 4,
+      "pump": "PUMP_SYS1"
+    },
+    "inputs": "b850",
+    "models": [
+      "PRO B850-S WIFI6E (MS-7E80)"
+    ]
+  },
+  {
+    "profile": "msi",
+    "source": "nct6687d",
+    "headers": {
+      "system": 4,
+      "pump": "PUMP_SYS1"
+    },
+    "inputs": "intel",
+    "models": [
+      "PRO Z890-S WIFI (MS-7E54)",
+      "PRO Z890-S WIFI WHITE (MS-7E54)"
+    ]
+  },
+  {
+    "profile": "msi",
+    "source": "nct6687d",
+    "headers": {
+      "system": 6,
+      "pump": "PUMP_SYS1"
+    },
+    "inputs": "b850",
+    "models": [
+      "MAG B850 TOMAHAWK MAX WIFI (MS-7E62)"
+    ]
+  },
+  {
+    "profile": "msi",
+    "source": "nct6687d",
+    "headers": {
+      "system": 6,
+      "pump": "PUMP_SYS1"
+    },
+    "models": [
+      "MAG X870 TOMAHAWK WIFI (MS-7E51)",
+      "MPG B850 EDGE TI WIFI (MS-7E62)",
       "PRO X870-P WIFI (MS-7E47)",
       "PRO X870E-P WIFI (MS-7E70)",
-      "PRO Z890-A WIFI (MS-7E32)",
-      "PRO Z890-P WIFI (MS-7E34)",
-      "PRO Z890-S WIFI (MS-7E54)",
-      "PRO Z890-S WIFI WHITE (MS-7E54)",
       "X870 GAMING PLUS WIFI (MS-7E47)",
-      "X870E GAMING PLUS WIFI (MS-7E70)",
+      "X870E GAMING PLUS WIFI (MS-7E70)"
+    ]
+  },
+  {
+    "profile": "msi",
+    "source": "nct6687d",
+    "headers": {
+      "system": 6,
+      "pump": "PUMP_SYS1"
+    },
+    "inputs": "ryzenVddio",
+    "models": [
+      "MAG X870E TOMAHAWK MAX WIFI PZ (MS-7E84)",
+      "MAG X870E TOMAHAWK WIFI (MS-7E59)",
+      "MPG X870E EDGE TI WIFI (MS-7E59)"
+    ]
+  },
+  {
+    "profile": "msi",
+    "source": "nct6687d",
+    "headers": {
+      "system": 6,
+      "pump": "PUMP_SYS1"
+    },
+    "inputs": "intelSocket",
+    "models": [
+      "MAG Z890 TOMAHAWK WIFI (MS-7E32)"
+    ]
+  },
+  {
+    "profile": "msi",
+    "source": "nct6687d",
+    "headers": {
+      "system": 6,
+      "pump": "PUMP_SYS1"
+    },
+    "inputs": "intel",
+    "models": [
+      "MPG Z890 EDGE TI WIFI (MS-7E19)",
+      "PRO Z890-A WIFI (MS-7E32)"
+    ]
+  },
+  {
+    "profile": "msi",
+    "source": "nct6687d",
+    "headers": {
+      "system": 7,
+      "pump": "PUMP_SYS1"
+    },
+    "inputs": "x870Dual",
+    "models": [
+      "MEG X870E GODLIKE (MS-7E48)"
+    ]
+  },
+  {
+    "profile": "msi",
+    "source": "nct6687d",
+    "headers": {
+      "system": 7,
+      "pump": "PUMP_SYS1"
+    },
+    "models": [
+      "MEG Z890 GODLIKE (MS-7E21)"
+    ]
+  },
+  {
+    "profile": "msi",
+    "source": "nct6687d",
+    "headers": {
+      "system": 5,
+      "pump": "PUMP_SYS1"
+    },
+    "inputs": "intelSocket",
+    "models": [
+      "MEG Z890 ACE (MS-7E22)",
+      "MPG Z890 CARBON WIFI (MS-7E17)"
+    ]
+  },
+  {
+    "profile": "msi",
+    "source": "nct6687d",
+    "headers": {
+      "system": 5,
+      "pump": "PUMP_SYS1"
+    },
+    "inputs": "x870Dual",
+    "models": [
+      "MPG X870E CARBON WIFI (MS-7E49)"
+    ]
+  },
+  {
+    "profile": "msi",
+    "source": "nct6687d",
+    "headers": {
+      "system": 5,
+      "pump": "PUMP_SYS1"
+    },
+    "inputs": "intel",
+    "models": [
+      "PRO Z890-P WIFI (MS-7E34)",
       "Z890 GAMING PLUS WIFI (MS-7E34)"
     ]
   },
   {
     "profile": "msi",
+    "source": "nct6687d",
+    "models": [
+      "MEG Z890M ACE (MS-7E23)",
+      "MPG Z890M CARBON WIFI (MS-7E18)"
+    ]
+  },
+  {
+    "profile": "msi",
+    "source": "nct6687d",
+    "headers": {
+      "system": 1,
+      "pump": "PUMP_SYS1"
+    },
+    "models": [
+      "MPG B850I EDGE TI WIFI (MS-7E79)"
+    ]
+  },
+  {
+    "profile": "msi",
+    "source": "nct6687d",
+    "headers": {
+      "system": 1,
+      "pump": "PUMP_SYS1"
+    },
+    "inputs": "intel",
+    "models": [
+      "MPG Z890I EDGE TI WIFI (MS-7E33)"
+    ]
+  },
+  {
+    "profile": "msi",
     "source": "nct6687d#159",
+    "headers": {
+      "system": 6,
+      "pump": "PUMP_FAN1"
+    },
     "models": [
       "Z790 GAMING PLUS WIFI (MS-7E06)"
     ]
@@ -183,6 +517,10 @@
   {
     "profile": "msi",
     "source": "nct6687d#167",
+    "headers": {
+      "system": 5,
+      "pump": "PUMP_FAN1"
+    },
     "models": [
       "MPG B650 CARBON WIFI (MS-7D74)"
     ]
@@ -190,6 +528,10 @@
   {
     "profile": "msi",
     "source": "nct6687d#181",
+    "headers": {
+      "system": 6,
+      "pump": "PUMP_FAN1"
+    },
     "models": [
       "PRO Z690-A WIFI (MS-7D25)"
     ]
@@ -197,6 +539,10 @@
   {
     "profile": "msi",
     "source": "nct6687d#187",
+    "headers": {
+      "system": 5,
+      "pump": "PUMP_FAN1"
+    },
     "models": [
       "MAG B760 TOMAHAWK WIFI (MS-7D96)"
     ]
@@ -204,6 +550,10 @@
   {
     "profile": "msi",
     "source": "nct6687d#235",
+    "headers": {
+      "system": 3,
+      "pump": "PUMP_SYS1"
+    },
     "models": [
       "B860M GAMING PLUS WIFI (MS-7E42)"
     ]
@@ -211,38 +561,442 @@
   {
     "profile": "msi",
     "source": "nct6687d#67",
+    "headers": {
+      "system": 6,
+      "pump": "PUMP_FAN1"
+    },
     "models": [
       "PRO Z690-A DDR4 (MS-7D25)"
-    ]
+    ],
+    "inputs": "intel"
   },
   {
     "profile": "msi",
     "source": "nct6687d#98",
+    "headers": {
+      "system": 4,
+      "pump": "PUMP_FAN1"
+    },
     "models": [
       "PRO B650-S WIFI (MS-7E26)"
     ]
   },
   {
+    "profile": "msi",
+    "source": "nct6687d#54",
+    "headers": {
+      "system": 1
+    },
+    "inputs": "noFiveVolt",
+    "models": [
+      "B560M BOMBER (MS-7D20)"
+    ]
+  },
+  {
+    "profile": "msi",
+    "source": "nct6687d#26",
+    "headers": {
+      "system": 2,
+      "pump": "PUMP_FAN1"
+    },
+    "models": [
+      "B560M PRO-VDH (MS-7D18)"
+    ]
+  },
+  {
+    "profile": "msi",
+    "source": "nct6687d#13",
+    "headers": {
+      "system": 1,
+      "pump": "PUMP_FAN1"
+    },
+    "models": [
+      "H410I PRO WIFI (MS-7C86)"
+    ]
+  },
+  {
+    "profile": "msi",
+    "source": "nct6687d#38",
+    "headers": {
+      "system": 1
+    },
+    "models": [
+      "H410M-A PRO (MS-7C89)"
+    ]
+  },
+  {
+    "profile": "msi",
+    "source": "nct6687d#18",
+    "headers": {
+      "system": 1
+    },
+    "models": [
+      "H510M PRO (MS-7D22)"
+    ]
+  },
+  {
+    "profile": "msi",
+    "source": "nct6687d:B460M-7C83",
+    "headers": {
+      "system": 2,
+      "pump": "PUMP_FAN1"
+    },
+    "inputs": "intel",
+    "models": [
+      "MAG B460M BAZOOKA (MS-7C83)"
+    ]
+  },
+  {
+    "profile": "msi",
+    "source": "nct6687d#73",
+    "headers": {
+      "system": 6,
+      "pump": "PUMP_FAN1"
+    },
+    "inputs": "ryzenSocket",
+    "models": [
+      "MAG X670E TOMAHAWK WIFI (MS-7E12)"
+    ]
+  },
+  {
+    "profile": "msi",
+    "source": "nct6687d#17",
+    "headers": {
+      "system": 6,
+      "pump": "PUMP_FAN1"
+    },
+    "inputs": "noFiveVolt",
+    "models": [
+      "MAG Z590 TORPEDO (MS-7D08)"
+    ]
+  },
+  {
+    "profile": "msi",
+    "source": "nct6687d#50",
+    "headers": {
+      "system": 6,
+      "pump": "PUMP_FAN1"
+    },
+    "inputs": "socket",
+    "models": [
+      "MAG Z690 TORPEDO (MS-7D32)"
+    ]
+  },
+  {
+    "profile": "msi",
+    "source": "nct6687d#165",
+    "headers": {
+      "system": 1,
+      "pump": "PUMP_FAN1"
+    },
+    "models": [
+      "MPG B650I EDGE WIFI (MS-7D73)"
+    ]
+  },
+  {
+    "profile": "msi",
+    "source": "nct6687d#31",
+    "headers": {
+      "system": 6,
+      "pump": "PUMP_FAN1"
+    },
+    "inputs": "socket",
+    "models": [
+      "MPG X570S CARBON MAX WIFI (MS-7D52)"
+    ]
+  },
+  {
+    "profile": "msi",
+    "source": "nct6687d#133",
+    "headers": {
+      "system": 6,
+      "pump": "PUMP_FAN1"
+    },
+    "inputs": "socket",
+    "models": [
+      "MPG Z490 GAMING EDGE WIFI (MS-7C79)"
+    ]
+  },
+  {
+    "profile": "msi",
+    "source": "nct6687d#106",
+    "headers": {
+      "system": 6,
+      "pump": "PUMP_FAN1"
+    },
+    "models": [
+      "MPG Z690 CARBON WIFI (MS-7D30)"
+    ]
+  },
+  {
+    "profile": "msi",
+    "source": "FanControl#4310",
+    "headers": {
+      "system": 5,
+      "pump": "PUMP_FAN1"
+    },
+    "models": [
+      "MPG Z790 CARBON WIFI (MS-7D89)"
+    ]
+  },
+  {
+    "profile": "msi",
+    "source": "nct6687d#213",
+    "headers": {
+      "system": 6,
+      "pump": "PUMP_FAN1"
+    },
+    "inputs": "ryzenSocket",
+    "models": [
+      "PRO X670-P WIFI (MS-7D67)"
+    ]
+  },
+  {
+    "profile": "msi",
+    "source": "nct6687d#69",
+    "headers": {
+      "system": 6,
+      "pump": "PUMP_FAN1"
+    },
+    "models": [
+      "PRO Z790-P DDR4 (MS-7E06)"
+    ]
+  },
+  {
+    "profile": "msi",
+    "source": "nct6687d#161",
+    "headers": {
+      "system": 6,
+      "pump": "PUMP_FAN1"
+    },
+    "models": [
+      "X670E GAMING PLUS WIFI (MS-7E16)"
+    ]
+  },
+  {
+    "profile": "b550Taichi",
+    "source": "ASRock:B550TAICHI",
+    "asrock": {"board": 0},
+    "connectors": ["CPU_FAN1", "CHA_FAN3", "CPU_FAN2", "CHA_FAN1", "CHA_FAN2", "CHA_FAN4", "CHA_FAN5"],
+    "models": ["B550 Taichi"]
+  },
+  {
+    "profile": "z590Taichi",
+    "source": "ASRock:Z590TAICHI",
+    "asrock": {"v5": 5, "v12": 6, "vcore": 4, "dram": 10, "board": 1, "vrm": 2},
+    "connectors": ["CPU_FAN1", "CHA_FAN3", "CPU_FAN2", "CHA_FAN1", "CHA_FAN2", "MOS_FAN1"],
+    "models": ["Z590 Taichi"]
+  },
+  {
+    "profile": "z690Taichi",
+    "source": "ASRock:Z690TAICHI",
+    "asrock": {"v5": 5, "v12": 6, "vcore": 4, "board": 1, "vrm": 2},
+    "connectors": ["CPU_FAN1", "CHA_FAN1", "CPU_FAN2", "VRM_FAN1", "CPU_FAN3", "MOS_FAN1"],
+    "models": ["Z690 Taichi"]
+  },
+  {
     "profile": "z790Taichi",
-    "source": "LHM:428",
+    "source": "LHM:428;ASRock:Z790TAICHI,Z790TAICHILITE",
     "models": [
       "Z790 Taichi",
-      "Z790 Taichi Carrara"
-    ]
+      "Z790 Taichi Lite"
+    ],
+    "asrock": {
+      "v5": 5,
+      "v12": 6,
+      "vcore": 4,
+      "board": 1,
+      "vrm": 2
+    }
   },
   {
     "profile": "x870Taichi",
-    "source": "LHM:447",
+    "source": "LHM:447;ASRock:X870ETAICHI,X870ETAICHILITE",
     "models": [
       "X870E Taichi",
       "X870E Taichi Lite"
-    ]
+    ],
+    "asrock": {
+      "dram": 9,
+      "vrm": 2
+    }
   },
   {
     "profile": "b850iLightning",
-    "source": "LHM:461",
+    "source": "LHM:461;ASRock:B850ILTWIFI",
     "models": [
       "B850I Lightning WiFi"
-    ]
+    ],
+    "asrock": {
+      "vcc": 11,
+      "v5": 5,
+      "v12": 6,
+      "vcore": 4,
+      "soc": 8,
+      "dram": 10,
+      "board": 1,
+      "probes": [
+        2
+      ]
+    }
+  },
+  {
+    "profile": "asrock",
+    "source": "ASRock:A620ILTWIFI,B650ILTWIFI,B650EPGITX",
+    "asrock": {"vcc": 11, "v5": 5, "v12": 6, "vcore": 4, "soc": 8, "dram": 10, "board": 1},
+    "connectors": ["CPU_FAN1", "CPU_FAN2", null, "CHA_FAN1"],
+    "models": ["A620I Lightning WiFi", "B650I Lightning WiFi", "B650E PG-ITX WiFi"]
+  },
+  {
+    "profile": "asrock",
+    "source": "ASRock:B650STLLGD,B650ESTLLGD,B650LVMIX",
+    "asrock": {"vcc": 11, "v5": 5, "v12": 6, "vcore": 4, "soc": 8, "dram": 10, "board": 1},
+    "connectors": ["CPU_FAN1", "CPU_FAN2", "CHA_FAN4", "CHA_FAN1", "CHA_FAN2", "CHA_FAN3"],
+    "models": ["B650 Steel Legend WiFi", "B650E Steel Legend WiFi", "B650 LiveMixer"]
+  },
+  {
+    "profile": "asrock",
+    "source": "ASRock:X670ESTLLGD",
+    "asrock": {"vcc": 11, "v5": 5, "v12": 6, "vcore": 4, "soc": 8, "dram": 10, "board": 1},
+    "connectors": ["CPU_FAN1", "CPU_FAN2", "CHA_FAN4", "CHA_FAN1"],
+    "models": ["X670E Steel Legend"]
+  },
+  {
+    "profile": "asrock",
+    "source": "ASRock:B850LVMIX,B850RIPWIFI,B850STLLGD,X870LVMIX,X870RIPWIFI,X870STLLGD",
+    "asrock": {"vcc": 11, "v5": 5, "v12": 6, "vcore": 4, "soc": 8, "dram": 10, "board": 1, "probes": [0]},
+    "connectors": ["CPU_FAN1", "CPU_FAN2", "AIO_PUMP", "CHA_FAN3", "CHA_FAN2", "CHA_FAN1"],
+    "models": ["B850 LiveMixer WiFi", "B850 Riptide WiFi", "B850 Steel Legend WiFi", "X870 LiveMixer WiFi", "X870 Riptide WiFi", "X870 Steel Legend WiFi"]
+  },
+  {
+    "profile": "asrock",
+    "source": "ASRock:X870TAICRT",
+    "asrock": {"vcc": 12, "v5": 6, "v12": 7, "vcore": 5, "soc": 9, "dram": 11, "board": 1, "probes": [4]},
+    "connectors": ["CPU_FAN1", "CHA_FAN1", "CPU_FAN2", "AIO_PUMP", "CHA_FAN2", "CHA_FAN3", "CHA_FAN4"],
+    "models": ["X870 Taichi Creator"]
+  },
+  {
+    "profile": "asrock",
+    "source": "ASRock:B860LIGHTWIFI,B860LVMIX,B860STLLGDWIFI,Z890LVMIX,Z890STLLGDWIFI,Z890STLLGDWIFI",
+    "asrock": {"vcc": 11, "v5": 6, "v12": 7, "vcore": 4, "board": 1, "vrm": 2, "probes": [3]},
+    "connectors": ["CPU_FAN1", "CHA_FAN3", "CPU_FAN2", "CHA_FAN1", "CHA_FAN2", "CHA_FAN4", "CHA_FAN5", "AIO_PUMP"],
+    "models": ["B860 Lightning WiFi", "B860 LiveMixer WiFi", "B860 Steel Legend WiFi", "Z890 LiveMixer WiFi", "Z890 Steel Legend WiFi", "Z890 Lightning WiFi"]
+  },
+  {
+    "profile": "asrock",
+    "source": "ASRock:B860MLIGHTWIFI,B860MSTLLGDWIFI",
+    "asrock": {"vcc": 11, "v5": 6, "v12": 7, "vcore": 4, "board": 1, "vrm": 2, "probes": [3]},
+    "connectors": ["CPU_FAN1", "CHA_FAN3", "CPU_FAN2", "CHA_FAN1", "CHA_FAN2", "CHA_FAN4", null, "AIO_PUMP"],
+    "models": ["B860M Lightning WiFi", "B860M Steel Legend WiFi"]
+  },
+  {
+    "profile": "asrock",
+    "source": "ASRock:B860MLVMIX",
+    "asrock": {"vcc": 11, "v5": 6, "v12": 7, "vcore": 4, "board": 1, "vrm": 2, "probes": [3]},
+    "connectors": ["CPU_FAN1", "CHA_FAN3", "CPU_FAN2", "CHA_FAN1", "CHA_FAN2", null, null, "AIO_PUMP"],
+    "models": ["B860M LiveMixer WiFi"]
+  },
+  {
+    "profile": "asrock",
+    "source": "ASRock:B860ILIGHTWIFI",
+    "asrock": {"vcc": 11, "v5": 6, "v12": 7, "vcore": 4, "board": 1, "probes": [3]},
+    "connectors": ["CPU_FAN", null, null, "CHA_FAN1", null, null, null, "AIO_PUMP"],
+    "models": ["B860I Lightning WiFi"]
+  },
+  {
+    "profile": "asrock",
+    "source": "ASRock:Z890INOVA",
+    "asrock": {"vcc": 11, "v5": 6, "v12": 7, "vcore": 4, "board": 1, "vrm": 2, "probes": [3]},
+    "connectors": ["CPU_FAN", null, null, "CHA_FAN1", null, null, null, "AIO_PUMP"],
+    "models": ["Z890I Nova WiFi"]
+  },
+  {
+    "profile": "asrock",
+    "source": "ASRock:Z890PRORS,Z890PRORS,Z890PRORS,Z890PRORS",
+    "asrock": {"vcc": 11, "v5": 6, "v12": 7, "vcore": 4, "board": 1, "vrm": 2},
+    "connectors": ["CPU_FAN1", "CHA_FAN3", "CPU_FAN2", "CHA_FAN1", "CHA_FAN2", "CHA_FAN4", "CHA_FAN5", "AIO_PUMP"],
+    "models": ["Z890 Pro RS", "Z890 Pro RS WiFi", "Z890 Pro-A", "Z890 Pro-A WiFi"]
+  },
+  {
+    "profile": "asrock",
+    "source": "ASRock:Z890MRIPWIFI",
+    "asrock": {"vcc": 11, "v5": 6, "v12": 7, "vcore": 4, "board": 1, "vrm": 2, "probes": [3]},
+    "connectors": ["CPU_FAN1", "CHA_FAN3", "CPU_FAN2", "CHA_FAN1", "CHA_FAN2", null, "W_PUMP", "AIO_PUMP"],
+    "models": ["Z890M Riptide WiFi"]
+  },
+  {
+    "profile": "asrock",
+    "source": "ASRock:Z890RIPWIFI",
+    "asrock": {"vcc": 11, "v5": 6, "v12": 7, "vcore": 4, "board": 1, "vrm": 2, "probes": [3]},
+    "connectors": ["CPU_FAN1", "CHA_FAN3", "CPU_FAN2", "CHA_FAN1", "CHA_FAN2", "CHA_FAN4", "W_PUMP", "AIO_PUMP"],
+    "models": ["Z890 Riptide WiFi"]
+  },
+  {
+    "profile": "asrock",
+    "source": "ASRock:Z890TAICHI,Z890TAICHILITE,Z890NOVAWIFI",
+    "asrock": {"vcc": 21, "v5": 17, "v12": 18, "board": 1, "vrm": 2, "probes": [3, 4, 5]},
+    "connectors": ["CPU_FAN1", "CHA_FAN2", "CPU_FAN2", "W_PUMP", "CHA_FAN1", "CHA_FAN3", "CHA_FAN4", "AIO_PUMP"],
+    "models": ["Z890 Taichi", "Z890 Taichi Lite", "Z890 Nova WiFi"]
+  },
+  {
+    "profile": "asrock",
+    "source": "ASRock:Z890TAICHIAQUA",
+    "asrock": {"vcc": 21, "v5": 17, "v12": 18, "vcore": 16, "dram": 20, "board": 1, "vrm": 2, "probes": [3, 4, 5]},
+    "connectors": ["CPU_FAN1", "CHA_FAN3", "CPU_FAN2", "CHA_FAN1", "CHA_FAN2", "CHA_FAN4", "W_PUMP", "AIO_PUMP"],
+    "models": ["Z890 Taichi AQUA"]
+  },
+  {
+    "profile": "asrock",
+    "source": "ASRock:Z890TAICHIOCF",
+    "asrock": {"vcc": 21, "vcore": 16, "board": 1, "vrm": 2, "probes": [3]},
+    "connectors": ["CPU_FAN1", "CHA_FAN3", null, "CHA_FAN1", "CHA_FAN2", "CHA_FAN4", null, "AIO_PUMP"],
+    "models": ["Z890 Taichi OCF"]
+  },
+  {
+    "profile": "asrock",
+    "source": "ASRock:W790WS",
+    "asrock": {"vcc": 11, "v5": 5, "v12": 6, "board": 1, "vrm": 2},
+    "connectors": ["CPU_FAN1", "CHA_FAN1", "CPU_FAN2", "CHA_FAN3", "CHA_FAN2", "MOS_FAN1"],
+    "models": ["W790 WS"]
+  },
+  {
+    "profile": "asrock",
+    "source": "ASRock:W790WSR2",
+    "asrock": {"vcc": 11, "v5": 5, "v12": 6, "board": 1, "vrm": 2},
+    "connectors": ["CPU_FAN1", "CHA_FAN1", "CPU_FAN2", "CHA_FAN3", "CHA_FAN2"],
+    "models": ["W790 WS R2.0"]
+  },
+  {
+    "profile": "asrock",
+    "source": "ASRock:Z790PTGAMEITX",
+    "asrock": {"vcc": 24, "v5": 17, "v12": 18, "vcore": 16, "board": 0},
+    "connectors": [null, "CPU_FAN1", "CHA_FAN1", null, "CPU_FAN2", null, "MOS_FAN1"],
+    "models": ["Z790 PG-ITX/TB4"]
+  },
+  {
+    "profile": "asrock",
+    "source": "ASRock:B650ETAICHI,X670ETAICHI,X670ETAICHI",
+    "asrock": {"vrm": 2},
+    "connectors": ["CHA_FAN4", "CHA_FAN5", "CHA_FAN6", "MOS_FAN1"],
+    "models": ["B650E Taichi", "X670E Taichi", "X670E Taichi Carrara"]
+  },
+  {
+    "profile": "asrock",
+    "source": "ASRock:B650ETAICHILITE",
+    "asrock": {"vrm": 2},
+    "connectors": ["CHA_FAN4", "CHA_FAN5", "CHA_FAN6"],
+    "models": ["B650E Taichi Lite"]
+  },
+  {
+    "profile": "z790Taichi",
+    "source": "LHM:428",
+    "models": ["Z790 Taichi Carrara"]
+  },
+  {
+    "profile": "asrock",
+    "source": "ASRock:A620AIWIFI",
+    "asrock": {"vcc": 11, "v5": 5, "v12": 6, "vcore": 4, "soc": 8, "dram": 10, "board": 1},
+    "connectors": ["CPU_FAN1", "AIO_PUMP", null, "CHA_FAN1"],
+    "models": ["A620AI WiFi"]
   }
 ]
