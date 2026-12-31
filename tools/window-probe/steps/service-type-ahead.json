@@ -1,0 +1,13 @@
+{
+  "about": "服务页用 keys 键入字母，inspectLayout 核对选中的服务：土耳其语的 ş、Ö 与俄语的 ж 定位到以该字母开头的显示名称，i 与 ı 依次经过以 İ、I 开头的服务并从头继续，英文字母仍按原样定位。",
+  "window": [1000,680],
+  "steps": [
+    {"control":{"page":"services","data":{"services":[{"name":"LanmanWorkstation","displayName":"İş İstasyonu","state":"running","pid":80},{"name":"IPHelper","displayName":"IP Yardımcısı","state":"running","pid":84},{"name":"WalletService","displayName":"Ödeme Hizmeti","state":"stopped","pid":0},{"name":"LanmanServer","displayName":"Sunucu","state":"running","pid":88},{"name":"CryptSvc","displayName":"Şifreleme Hizmetleri","state":"running","pid":92},{"name":"EventLog","displayName":"Журнал событий Windows","state":"running","pid":96}]}},"inspect":"layout","label":"services","expect":{"processTree.visibleRows":6}},
+    {"control":{"keys":["ş->ş"]},"inspect":"layout","label":"turkish-s","expect":{"selectedRow":"Şifreleme Hizmetleri"},"capture":"turkish-s"},
+    {"control":{"keys":["ö->Ö"]},"inspect":"layout","label":"turkish-o-capital","expect":{"selectedRow":"Ödeme Hizmeti"},"capture":"turkish-o-capital"},
+    {"control":{"keys":["ж->ж"]},"inspect":"layout","label":"cyrillic","expect":{"selectedRow":"Журнал событий Windows"}},
+    {"control":{"keys":["s->s"]},"inspect":"layout","label":"latin-s","expect":{"selectedRow":"Sunucu"}},
+    {"control":{"keys":["home","i->i"]},"inspect":"layout","label":"dotted-i","expect":{"selectedRow":"İş İstasyonu"}},
+    {"control":{"keys":["ı->ı"]},"inspect":"layout","label":"dotless-i","expect":{"selectedRow":"IP Yardımcısı"}}
+  ]
+}
