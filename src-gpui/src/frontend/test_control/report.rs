@@ -221,7 +221,7 @@ impl Desktop {
                 "diagnosticCopy":if self.options.fixture.is_some() { self.trace.diagnostic_copy.as_deref() } else { None },
                 "diagnosticCopyReady":self.options.fixture.is_some() && self.trace.diagnostic_copy.is_some(),
                 "skippedRequest":self.trace.skipped_request,
-                "performance":self.performance_test_state(),
+                "performance":self.performance_test_state(cx),
                 "star":self.star_test_state(),
                 "history":self.history_inspect(window, cx),
                 "sequence":self.sequence,"timestamp":self.snapshot.as_deref().map(|s| s.timestamp),"processIcons":self.process.icons.borrow().len(),

@@ -22,6 +22,7 @@ mod detail;
 mod monitor;
 
 pub(in crate::frontend) use adjust::{AdjustAsk, inspect_adjusted};
+pub(in crate::frontend) use detail::ApplicationList;
 
 use super::monitors::{TaskbarPanel, TaskbarRow};
 use super::pages::components::TaskbarChoice;

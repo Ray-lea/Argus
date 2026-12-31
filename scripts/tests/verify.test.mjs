@@ -127,6 +127,11 @@ test("a frontend file runs its step files; one no rule names runs localization",
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/dialogs/toasts.rs"), ["localization", "toast-over-dialog", "restore-notice"]);
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/charts/sprites.rs"), ["performance-menus", "cpu-cores", "gpu-low-power", "desk-live"]);
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/pages/performance/cpu.rs"), ["performance-menus", "cpu-cores", "device-order", "device-drag-scroll", "gpu-low-power"]);
+  for (const file of ["pages/performance/app_card", "pages/performance/rail_view", "tray/detail"]) {
+    assert(stepFilesFor(`src-gpui/src/frontend/${file}.rs`).includes("device-apps"));
+  }
+  assert(stepFilesFor("crates/argus-view-logic/src/reading_card.rs").includes("device-apps"));
+  assert(stepFilesFor("src-gpui/src/frontend/pages/performance/app_card.rs").includes("touch-input"));
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/state.rs"), ["localization", "status-rate", "nav-icons", "window-picker"]);
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/layout/status.rs"), ["status-rate"]);
   assert.deepEqual(stepFilesFor("crates/argus-view-logic/src/status.rs"), ["status-rate"]);

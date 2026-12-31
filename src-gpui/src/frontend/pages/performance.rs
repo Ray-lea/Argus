@@ -1,5 +1,6 @@
 use super::*;
 use crate::frontend::units::{ByteUnit, ByteUnitExt, GIGA};
+mod app_card;
 mod battery_npu;
 mod cpu;
 mod cpu_motion;
@@ -15,6 +16,7 @@ pub(in crate::frontend) mod rail;
 mod rail_view;
 mod telemetry;
 
+pub(in crate::frontend) use app_card::AppCard;
 use battery_npu::{battery_state, npu_percent};
 use charts::{ChartHeight, Line, Look, MetricFormat, Scale};
 use cpu::{CoreKind, has_die_temperature};
@@ -199,7 +201,13 @@ impl Desktop {
     /// The device list, the CPU graphs' view, core type and kernel time layer,
     /// and the logical processors' grid as tests see them (test control
     /// `inspectLayout`).
-    pub(in crate::frontend) fn performance_test_state(&self) -> Value {
+    pub(in crate::frontend) fn performance_test_state(&self, cx: &App) -> Value {
+        let card = self
+            .trace
+            .device_card
+            .borrow()
+            .as_ref()
+            .and_then(WeakEntity::upgrade);
         let devices = self.listed_devices();
         let shown = self.shown_devices(&devices);
         let selected = rail_view::selected_device(&devices, &shown, &self.perf.device);
@@ -231,6 +239,7 @@ impl Desktop {
             "diskOrder": self.disk_order().key(),
             "arranged": self.prefs.get::<Vec<String>>(rail::ORDER, Vec::new()),
             "selected": devices.get(selected).map(|device| device.id.as_str()),
+            "appCard": card.and_then(|card| card.read(cx).inspect()),
             "kernelTime": self.prefs.get(KERNEL_TIME, true),
             "cpuMode": self.perf.cpu_mode,
             "coreFilter": self.core_filter(&kinds),

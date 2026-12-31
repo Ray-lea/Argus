@@ -100,9 +100,9 @@
 > [!IMPORTANT]
 > 与旧构建对照时，不要设置 `ARGUS_TEST_DATA_ROOT`：引入这个变量之前的构建不认它。
 
-模拟快照下，`inspectLayout.tableCsv` 提供表格导出结果，`inspectLayout.editor.settingsScrolls` 报告监控编辑窗口的设置区是否可滚动，见[布局检查的字段](gpui/test-controls.md#布局检查的字段)。
-
-在 CPU 详情页，`inspectLayout.performance.sensorScroll` 报告三张传感器表格的横向偏移和页面的纵向偏移。
+- 模拟快照下，`inspectLayout.tableCsv` 提供表格导出结果，`inspectLayout.editor.settingsScrolls` 报告监控编辑窗口的设置区是否可滚动，见[布局检查的字段](gpui/test-controls.md#布局检查的字段)。
+- 在 CPU 详情页，`inspectLayout.performance.sensorScroll` 报告三张传感器表格的横向偏移和页面的纵向偏移。
+- 模拟快照下，`inspectLayout.performance.appCard` 提供性能页当前显示的设备悬停卡片的内容。使用实时数据时，该字段始终为 `null`，不能据此判断卡片是否显示。
 
 ## 语言
 

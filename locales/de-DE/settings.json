@@ -996,5 +996,9 @@
     "auto": "Automatisch",
     "on": "Immer gruppieren",
     "off": "Nie gruppieren"
+  },
+  "deviceApps": {
+    "title": "Ressourcenintensive Apps",
+    "desc": "Auf der Leistungsseite mit der Maus auf ein Gerät zeigen, um die fünf Apps mit der höchsten Auslastung zu sehen."
   }
 }
