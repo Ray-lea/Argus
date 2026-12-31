@@ -584,6 +584,7 @@ impl DeskMonitor {
             )
         };
         let restyled = window_attrs(&settings) != window_attrs(&self.settings);
+        let reset_position = self.settings.position.is_some() && settings.position.is_none();
         let look = |s: &DesktopMonitor| {
             (
                 (s.layout, s.style, s.grouping, s.value_color_mode),
@@ -606,7 +607,9 @@ impl DeskMonitor {
         if drawn_changed {
             cx.notify();
         }
-        if restyled && let Some((width, height, _)) = self.placed {
+        if reset_position {
+            self.displays_changed(window, cx);
+        } else if restyled && let Some((width, height, _)) = self.placed {
             self.place(width, height, window, cx);
         }
     }
@@ -1431,6 +1434,21 @@ impl Desktop {
         self.monitors.heat.sweep(std::time::Instant::now());
     }
 
+    pub(in crate::frontend) fn reset_desktop_position(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.desk_look(
+            crate::settings::DesktopMonitorPatch {
+                reset_position: true,
+                ..Default::default()
+            },
+            window,
+            cx,
+        );
+    }
+
     /// The desktop monitor was dragged, an item of its menu chosen, or the
     /// pointer rested on a group of readings or pressed there.
     pub(in crate::frontend) fn desktop_monitor_event(
@@ -1471,6 +1489,9 @@ impl Desktop {
                     locked: Some(!current.locked),
                     ..Default::default()
                 }
+            }
+            DesktopMonitorEvent::Menu(DeskMenuAction::ResetPosition) => {
+                return self.reset_desktop_position(window, cx);
             }
             DesktopMonitorEvent::Menu(DeskMenuAction::Hide) => {
                 crate::settings::DesktopMonitorPatch {

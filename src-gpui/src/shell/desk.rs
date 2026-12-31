@@ -487,6 +487,15 @@ fn menu(hwnd: HWND) {
                 tr!("components.desktop.menu.locked"),
                 MF_STRING | check(monitor.locked),
             ),
+            (
+                6,
+                tr!("components.desktop.menu.resetPosition"),
+                if monitor.position.is_some() {
+                    MF_STRING
+                } else {
+                    MF_GRAYED
+                },
+            ),
             (0, String::new(), MF_SEPARATOR),
             (4, tr!("components.desktop.menu.settings"), MF_STRING),
             (5, tr!("components.desktop.menu.hide"), MF_STRING),
@@ -526,6 +535,7 @@ fn menu(hwnd: HWND) {
             3 => DeskMenuAction::Locked,
             4 => DeskMenuAction::Settings,
             5 => DeskMenuAction::Hide,
+            6 => DeskMenuAction::ResetPosition,
             10 => DeskMenuAction::LookPanel(DeskStyle::Tiles),
             11 => DeskMenuAction::LookPanel(DeskStyle::Matrix),
             12 => DeskMenuAction::LookPanel(DeskStyle::List),

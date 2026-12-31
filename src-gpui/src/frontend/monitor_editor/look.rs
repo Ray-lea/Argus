@@ -5,7 +5,7 @@ use super::shots::{Frame, Pick, View};
 use super::spacing::{gap_name, gap_patch, gap_widths};
 use super::*;
 use crate::frontend::state::ColorTarget;
-use crate::frontend::widgets::Handler;
+use crate::frontend::widgets::{ButtonExt, Handler};
 use crate::settings::{
     DEFAULT_CORNER, DEFAULT_TILES_WIDTH, DESK_ZOOM, DeskColorMode, DeskColumns, DeskStyle,
     DesktopMonitor, Gap, MAX_CORNER, MONITOR_OPACITIES, TILES_WIDTH,
@@ -430,7 +430,31 @@ impl Desktop {
                 })
             }),
         ];
-        let rows = settings
+        let manual = monitor.position.is_some();
+        let reset = self
+            .btn(
+                "editor-resetPosition",
+                label("components.desktop.menu.resetPosition"),
+                None,
+                Tone::Plain,
+            )
+            .inert_dimmed(!manual)
+            .relative()
+            .children(self.editor_anchor("editor-resetPosition"))
+            .on_click(cx.listener(|this, _, window, cx| {
+                this.reset_desktop_position(window, cx);
+            }))
+            .into_any_element();
+        let position = self.editor_row(
+            label("components.editor.sheet.place"),
+            Some(label(if manual {
+                "components.desktop.position.manual"
+            } else {
+                "components.desktop.position.automatic"
+            })),
+            vec![reset],
+        );
+        let mut rows: Vec<_> = settings
             .into_iter()
             .map(|(id, texts, on, described, make)| {
                 let title = format!("components.desktop.{texts}.title");
@@ -439,6 +463,7 @@ impl Desktop {
                 self.editor_row(label(&title), desc, vec![toggle])
             })
             .collect();
+        rows.insert(1, position);
         vec![self.editor_card(None, rows)]
     }
 

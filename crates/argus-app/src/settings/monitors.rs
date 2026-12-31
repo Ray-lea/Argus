@@ -111,6 +111,8 @@ pub struct DesktopMonitorPatch {
     /// Every look of one's own, in place of those saved.
     pub looks: Option<Vec<SavedLook<DesktopLook>>>,
     pub position: Option<[i32; 2]>,
+    /// Forget a manual placement. Omitting both fields leaves it alone.
+    pub reset_position: bool,
 }
 
 /// Puts `changes` over what `kept` holds: a value, or none to take it out.
@@ -372,8 +374,9 @@ impl DesktopMonitorPatch {
         if newer.looks.is_some() {
             self.looks = newer.looks;
         }
-        if newer.position.is_some() {
+        if newer.position.is_some() || newer.reset_position {
             self.position = newer.position;
+            self.reset_position = newer.reset_position;
         }
     }
 
@@ -504,8 +507,8 @@ impl DesktopMonitorPatch {
             monitor.looks = looks;
         }
         monitor.sanitize();
-        if let Some(position) = self.position {
-            monitor.position = Some(position);
+        if self.position.is_some() || self.reset_position {
+            monitor.position = self.position;
         }
     }
 }
@@ -962,6 +965,34 @@ mod tests {
         let mut monitor = monitor.clone();
         patch.apply(&mut monitor);
         monitor
+    }
+
+    #[test]
+    fn the_last_drag_or_reset_wins_without_changing_the_rest_of_the_monitor() {
+        let saved = DesktopMonitor {
+            enabled: true,
+            locked: true,
+            position: Some([-500, 40]),
+            ..Default::default()
+        };
+        let drag = DesktopMonitorPatch {
+            position: Some([300, 200]),
+            ..Default::default()
+        };
+        let reset = DesktopMonitorPatch {
+            reset_position: true,
+            ..Default::default()
+        };
+        let mut pending = drag.clone();
+        pending.merge(reset);
+        pending.merge(DesktopMonitorPatch::default());
+        let mut expected = saved.clone();
+        expected.position = None;
+        assert_eq!(changed(pending.clone(), &saved), expected);
+
+        pending.merge(drag);
+        expected.position = Some([300, 200]);
+        assert_eq!(changed(pending, &saved), expected);
     }
 
     /// Readings and groups changed while a change is on its way to be saved:

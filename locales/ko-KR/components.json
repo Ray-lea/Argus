@@ -278,6 +278,7 @@
       "open": "Argus 열기",
       "topmost": "항상 위에 표시",
       "locked": "위치 고정",
+      "resetPosition": "기본 위치로 복원",
       "settings": "데스크톱 모니터 편집…",
       "hide": "데스크톱 모니터 끄기",
       "look": "배치",
@@ -326,6 +327,10 @@
     },
     "corner": {
       "title": "모서리 둥글기"
+    },
+    "position": {
+      "manual": "수동 위치 지정",
+      "automatic": "주 디스플레이 오른쪽 위에 자동 배치"
     }
   },
   "taskbar": {
