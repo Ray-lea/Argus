@@ -349,15 +349,20 @@ fn add_board(s: &argus_core::hardware::CpuSensors, out: &mut Vec<Reading>) {
             index: None,
         };
         for fan in &s.board_fans {
-            out.push(board.reading(
+            let mut reading = board.reading(
                 &format!("fan{}", u16::from(fan.channel) + 1),
                 "performance.cpu.boardSensor",
                 "RPM",
                 "superio",
                 value(Some(fan.rpm)),
-            ));
+            );
+            if let Some(header) = fan.header_name() {
+                reading.device.push_str(" · ");
+                reading.device.push_str(header);
+            }
+            out.push(reading);
         }
-        for m in &s.board_metrics {
+        for m in s.board_readings() {
             let key = m.kind.as_str();
             out.push(board.reading(
                 key,
@@ -420,4 +425,41 @@ pub fn choices(hardware: &Hardware, disks: &[&DiskDetails]) -> Vec<Reading> {
         add_disk(disk, &mut out);
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use argus_core::hardware::{BoardMetric, BoardMetricKind as Board, CpuFanReading, CpuSensors};
+
+    #[test]
+    fn board_input_choices_keep_their_units_channel_keys_and_distinct_labels() {
+        let mut sensors = CpuSensors {
+            board_sensor: Some("NCT6796DS + NCT6686D".into()),
+            board_fans: vec![CpuFanReading {
+                channel: 19,
+                header: Some("MOS_FAN1".into()),
+                rpm: 2160.,
+            }],
+            ..Default::default()
+        };
+        for (kind, value) in [
+            (Board::MotherboardCelsius, 40.),
+            (Board::Probe1Celsius, 29.5),
+            (Board::Probe2Celsius, 37.),
+            (Board::VcoreVolts, 1.104),
+            (Board::Unknown, 2.),
+        ] {
+            sensors.add_board_reading(BoardMetric { kind, value });
+        }
+        let mut items = Vec::new();
+        add_board(&sensors, &mut items);
+        assert_eq!(items.len(), 5);
+        assert!(items[0].code.ends_with(":fan20"));
+        assert!(items[0].device.contains("MOS_FAN1"));
+        assert_eq!(items[1].unit, "V");
+        assert_eq!(items[4].unit, "°C");
+        assert_ne!(items[3].label_key, items[4].label_key);
+        assert_ne!(items[3].code, items[4].code);
+    }
 }

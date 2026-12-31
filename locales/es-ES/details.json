@@ -134,7 +134,12 @@
     "state": "Código de estado",
     "wait": "Código de espera",
     "cpu": "Tiempo CPU (ms)",
-    "switches": "Cambios de contexto"
+    "switches": "Cambios de contexto",
+    "allTypes": "Todos los tipos",
+    "hideUnnamed": "Ocultar identificadores sin nombre",
+    "hideEtw": "Ocultar identificadores ETW",
+    "noMatches": "No hay identificadores que coincidan",
+    "copyAllHandles": "Copiar todos los identificadores, incluidos los ocultos"
   },
   "signature": {
     "verified": "Comprobada",

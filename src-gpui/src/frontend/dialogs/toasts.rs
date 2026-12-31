@@ -5,6 +5,40 @@ use widgets::{Handler, Toast, ToastKind, Tone};
 const GAP: f32 = 8.;
 const ENTER_OFFSET: f32 = 16.;
 
+/// Replaces the text of the live notice carrying `tag`; false when none is
+/// showing and a new one is needed. A notice whose time is already up starts
+/// leaving instead of being revived, so the caller gives a full new period
+/// and two live notices never share the tag.
+fn update_tagged_text(toasts: &mut [Toast], tag: &'static str, text: &str) -> bool {
+    let now = Instant::now();
+    let keep = toasts.iter().position(|toast| {
+        toast.tag == Some(tag)
+            && toast.leaving.is_none()
+            && !toast.expires.is_some_and(|at| at <= now)
+    });
+    for (index, toast) in toasts.iter_mut().enumerate() {
+        if Some(index) != keep && toast.tag == Some(tag) && toast.leaving.is_none() {
+            toast.leaving = Some(now);
+        }
+    }
+    if let Some(index) = keep {
+        toasts[index].text = text.to_owned();
+        true
+    } else {
+        false
+    }
+}
+
+/// Fades out every live notice carrying `tag`.
+fn dismiss_tag(toasts: &mut [Toast], tag: &'static str) {
+    let now = Instant::now();
+    for toast in toasts {
+        if toast.tag == Some(tag) && toast.leaving.is_none() {
+            toast.leaving = Some(now);
+        }
+    }
+}
+
 /// Leave a compact confirmation entirely visible if the space above it
 /// holds a two-line notification with an action, including its entrance.
 fn protected_area(mut footer: Bounds<Pixels>, body_top: Pixels) -> Bounds<Pixels> {
@@ -62,21 +96,28 @@ impl Desktop {
         if hidden <= shown || (info.away_ms as f64) <= shown {
             return;
         }
-        self.toast_with(
+        let text = argus_core::i18n::format(
+            &format!("shell.background.notice.{away}"),
+            &[
+                (
+                    "from",
+                    &crate::regional::numeric((shown / 1000.).to_string()),
+                ),
+                (
+                    "to",
+                    &crate::regional::numeric((hidden / 1000.).to_string()),
+                ),
+            ],
+        );
+        // A notice that is still showing takes the newer text instead of
+        // stacking a second copy; the two quiet keys keep the sources apart.
+        if update_tagged_text(&mut self.overlay.toasts, quiet, &text) {
+            return;
+        }
+        self.push_toast(
             ToastKind::Info,
-            argus_core::i18n::format(
-                &format!("shell.background.notice.{away}"),
-                &[
-                    (
-                        "from",
-                        &crate::regional::numeric((shown / 1000.).to_string()),
-                    ),
-                    (
-                        "to",
-                        &crate::regional::numeric((hidden / 1000.).to_string()),
-                    ),
-                ],
-            ),
+            None,
+            text,
             10000,
             vec![
                 (
@@ -94,11 +135,13 @@ impl Desktop {
                     label("shell.background.notice.quiet"),
                     Rc::new(
                         move |this: &mut Desktop, _: &mut Window, _: &mut Context<Desktop>| {
-                            this.prefs.set(quiet, true)
+                            this.prefs.set(quiet, true);
+                            dismiss_tag(&mut this.overlay.toasts, quiet);
                         },
                     ),
                 ),
             ],
+            Some(quiet),
         );
     }
 
@@ -143,6 +186,18 @@ impl Desktop {
         ms: u64,
         actions: Vec<(String, Handler)>,
     ) -> u64 {
+        self.push_toast(kind, title, text, ms, actions, None)
+    }
+
+    fn push_toast(
+        &mut self,
+        kind: ToastKind,
+        title: Option<String>,
+        text: impl Into<String>,
+        ms: u64,
+        actions: Vec<(String, Handler)>,
+        tag: Option<&'static str>,
+    ) -> u64 {
         self.overlay.toast_seq += 1;
         let id = self.overlay.toast_seq;
         let now = Instant::now();
@@ -170,6 +225,7 @@ impl Desktop {
         self.overlay.toasts.push(Toast {
             id,
             kind,
+            tag,
             title,
             text: text.into(),
             actions,
@@ -401,6 +457,21 @@ impl Desktop {
                             Some("DismissIcon"),
                             Tone::Ghost,
                         )
+                        .when(self.options.test, |button| {
+                            let anchors = self.nav.anchors.clone();
+                            button.child(
+                                canvas(
+                                    move |bounds, _, _| {
+                                        anchors
+                                            .borrow_mut()
+                                            .insert(format!("toast-close-{id}").into(), bounds);
+                                    },
+                                    |_, _, _, _| {},
+                                )
+                                .absolute()
+                                .inset_0(),
+                            )
+                        })
                         .accessibility_label(label("common.close"))
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.dismiss_toast(id);
@@ -496,5 +567,147 @@ impl Desktop {
             .with_priority(priority)
             .into_any_element(),
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Toast, ToastKind, dismiss_tag, update_tagged_text};
+    use std::time::{Duration, Instant};
+
+    fn toast(id: u64, tag: Option<&'static str>, text: &str) -> Toast {
+        Toast {
+            id,
+            kind: ToastKind::Info,
+            tag,
+            title: None,
+            text: text.to_owned(),
+            actions: Vec::new(),
+            born: Instant::now(),
+            expires: None,
+            hovered: false,
+            leaving: None,
+        }
+    }
+
+    #[test]
+    fn a_live_notice_keeps_its_id_and_expiry_when_updated() {
+        let mut toasts = vec![
+            toast(1, Some("notice.minimizedRate"), "old"),
+            toast(2, Some("notice.trayRate"), "tray"),
+            toast(3, None, "other"),
+        ];
+        let expires = Instant::now() + Duration::from_secs(10);
+        toasts[0].expires = Some(expires);
+        assert!(update_tagged_text(
+            &mut toasts,
+            "notice.minimizedRate",
+            "new"
+        ));
+        assert_eq!(toasts[0].id, 1);
+        assert_eq!(toasts[0].text, "new");
+        assert_eq!(toasts[0].expires, Some(expires));
+        assert_eq!(toasts[1].text, "tray");
+        assert_eq!(toasts[2].text, "other");
+    }
+
+    #[test]
+    fn a_leaving_notice_is_not_updated_while_another_live_one_is() {
+        let mut toasts = vec![
+            toast(1, Some("notice.minimizedRate"), "fading"),
+            toast(2, None, "other"),
+            toast(3, Some("notice.minimizedRate"), "live"),
+        ];
+        toasts[0].leaving = Some(Instant::now());
+        assert!(update_tagged_text(
+            &mut toasts,
+            "notice.minimizedRate",
+            "new"
+        ));
+        assert_eq!(toasts[0].text, "fading");
+        assert_eq!(toasts[1].text, "other");
+        assert_eq!(toasts[2].text, "new");
+    }
+
+    #[test]
+    fn no_live_notice_of_the_tag_needs_a_new_one() {
+        let mut toasts = vec![toast(1, Some("notice.trayRate"), "fading")];
+        toasts[0].leaving = Some(Instant::now());
+        assert!(!update_tagged_text(
+            &mut toasts,
+            "notice.minimizedRate",
+            "new"
+        ));
+        assert!(!update_tagged_text(&mut toasts, "notice.trayRate", "new"));
+        assert_eq!(toasts[0].text, "fading");
+    }
+
+    #[test]
+    fn dont_remind_me_dismisses_only_live_notices_of_that_source() {
+        let mut toasts = vec![
+            toast(1, Some("notice.minimizedRate"), "min"),
+            toast(2, Some("notice.minimizedRate"), "min again"),
+            toast(3, Some("notice.trayRate"), "tray"),
+            toast(4, None, "other"),
+            toast(5, Some("notice.minimizedRate"), "already leaving"),
+        ];
+        let earlier = Instant::now() - Duration::from_secs(1);
+        toasts[4].leaving = Some(earlier);
+        dismiss_tag(&mut toasts, "notice.minimizedRate");
+        assert!(toasts[0].leaving.is_some());
+        assert!(toasts[1].leaving.is_some());
+        assert!(toasts[2].leaving.is_none());
+        assert!(toasts[3].leaving.is_none());
+        assert_eq!(toasts[4].leaving, Some(earlier));
+    }
+
+    #[test]
+    fn an_expired_notice_is_not_reused() {
+        let mut toasts = vec![
+            toast(1, Some("notice.minimizedRate"), "expired"),
+            toast(2, None, "other"),
+        ];
+        toasts[0].expires = Some(Instant::now() - Duration::from_millis(1));
+        assert!(!update_tagged_text(
+            &mut toasts,
+            "notice.minimizedRate",
+            "new"
+        ));
+        assert!(toasts[0].leaving.is_some());
+        assert_eq!(toasts[0].text, "expired");
+        assert!(toasts[1].leaving.is_none());
+        assert_eq!(toasts[1].text, "other");
+    }
+
+    #[test]
+    fn a_hovered_notice_without_expiry_keeps_none() {
+        let mut toasts = vec![toast(1, Some("notice.minimizedRate"), "old")];
+        toasts[0].hovered = true;
+        assert!(update_tagged_text(
+            &mut toasts,
+            "notice.minimizedRate",
+            "new"
+        ));
+        assert_eq!(toasts[0].text, "new");
+        assert_eq!(toasts[0].expires, None);
+        assert!(toasts[0].leaving.is_none());
+    }
+
+    #[test]
+    fn an_expired_duplicate_leaves_while_another_live_one_updates() {
+        let mut toasts = vec![
+            toast(1, Some("notice.minimizedRate"), "expired"),
+            toast(2, Some("notice.minimizedRate"), "current"),
+        ];
+        toasts[0].expires = Some(Instant::now() - Duration::from_millis(1));
+        assert!(update_tagged_text(
+            &mut toasts,
+            "notice.minimizedRate",
+            "new"
+        ));
+        assert!(toasts[0].leaving.is_some());
+        assert_eq!(toasts[0].text, "expired");
+        assert!(toasts[1].leaving.is_none());
+        assert_eq!(toasts[1].text, "new");
     }
 }

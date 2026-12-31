@@ -8,6 +8,8 @@
 
 `run` 的默认超时为 10 分钟。指定 `--stop-after` 时，探针在实例退出期限后再等 30 秒，两者合计最长 3 小时，可用于同一进程的两小时内存对照。
 
+### 测试实例与命令列表
+
 步骤的 `probe` 向探针发送一行命令，写法见[步骤的键](verification.md#步骤的键)。除 `app`、`mark`、`observe`、`commit-limit` 和 `clock` 外，命令在主窗口出现后才生效。
 
 | 命令 | 作用 |
@@ -39,6 +41,10 @@
 
 录制默认从捕获会话开始计时。使用 `--from-first-frame` 时，探针收到并保存首帧后输出 `recording-ready`，携带目录与首帧的 `qpc100ns`，从该帧开始计算录制时长。启动捕获会话后等待首帧的上限为 5 秒。
 
+### 主窗口帧需求
+
+用 `inspectLayout.frameDemand` 查看主窗口此刻是否仍有帧需求。检查实时曲线时可在步骤中指定 `"settle": false`，间隔取样；要判断整个应用是否已静置，请看 `ui-settled` 的 `settled`，它同时核对未完成请求及其他可见窗口。
+
 ## 相关测试与工具
 
 测试实例设置 `ARGUS_GPUI_TEST_OUTPUTLESS_RESIZE` 后，可交替发送 `size` 命令，核对无显示输出显卡的大幅缩放与小幅缩放。各阶段的时间点见[帧跟踪记录](../performance/frame-trace.md#帧跟踪记录)。
@@ -50,6 +56,7 @@
 | `cargo test -p argus --test touch_input` | 检查触点标识复用、捕获丢失、多指接触、点按、双击、滑动取消、消息重入与长按菜单 |
 | [`touch-input.json`](../../../tools/window-probe/steps/touch-input.json) | 用隔离窗口复核进程树、重新排序后的长按目标、菜单、图表、150% 界面缩放下的页面滚动及滚动条拖动与取消 |
 | [`cpu-sensors.json`](../../../tools/window-probe/steps/cpu-sensors.json) | 核对 CPU 详情的传感器分组，用 `inspectLayout.performance.sensorScroll` 检查各表独立横向滚动和页面纵向滚动 |
+| [`device-apps.json`](../../../tools/window-probe/steps/device-apps.json) | 用模拟快照检查性能页设备悬停卡片的应用排序、缺少网络数据时的提示，以及打开和关闭设备菜单时卡片的隐藏与恢复 |
 | `cargo test -p argus --test image_atlas_edges` | 在始终隐藏的窗口中读取 GPU 绘制结果，检查放大、缩小、半透明及单纹素图片的四条边 |
 | `cargo test -p argus --test display_reentry` | 检查显示器回调在窗口更新期间重入、连续通知合并、原生嵌套消息循环及窗口关闭后的延迟处理 |
 | `cargo test -p argus --test frame_reentry` | 检查应用更新期间到达的帧请求推迟到更新之后，已排队的下一帧回调不丢失 |

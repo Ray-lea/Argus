@@ -131,7 +131,12 @@
     "state": "Durum kodu",
     "wait": "Bekleme nedeni kodu",
     "cpu": "CPU süresi (ms)",
-    "switches": "Bağlam geçişleri"
+    "switches": "Bağlam geçişleri",
+    "allTypes": "Tüm türler",
+    "hideUnnamed": "Adsız tanıtıcıları gizle",
+    "hideEtw": "ETW tanıtıcılarını gizle",
+    "noMatches": "Eşleşen tanıtıcı yok",
+    "copyAllHandles": "Gizlenenler dahil tüm tanıtıcıları kopyala"
   },
   "signature": {
     "verified": "Doğrulandı",

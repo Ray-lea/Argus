@@ -562,6 +562,12 @@ pub fn set_suspended(
         settles(handle.0, pid, birth, true);
         return Ok(());
     }
+    // A stale Resume must not wake threads the program kept suspended.
+    match suspension(pid, birth) {
+        Ok(Some(Suspension::All)) => {}
+        Ok(_) => return Ok(()),
+        Err(_) => return Err(ActionError::StillSuspended),
+    }
     check(unsafe { crate::nt::NtResumeProcess(handle.0) })?;
     // Running, partly suspended by its own choice, or gone: resumed. Still
     // fully suspended, or unreadable throughout: not confirmed.
@@ -1118,6 +1124,12 @@ pub(crate) mod tests {
         );
         assert_ne!(unsafe { SuspendThread(own.0) }, u32::MAX);
         super::set_suspended(pid, created, true).unwrap();
+        super::set_suspended(pid, created, false).unwrap();
+        assert_eq!(
+            crate::process::suspension(pid, birth).unwrap(),
+            Some(crate::process::Suspension::Partial)
+        );
+        // A second Resume can arrive from a menu built before the first one.
         super::set_suspended(pid, created, false).unwrap();
         assert_eq!(
             crate::process::suspension(pid, birth).unwrap(),

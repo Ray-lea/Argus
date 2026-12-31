@@ -115,7 +115,11 @@ Intel 在读数前后核对通道容量与预充电寄存器。AMD 按内存性�
 
 Family 6 的 Kaby Lake-U（8Eh，含 i7-8550U）和 Comet Lake-U（A6h）支持 LPDDR3。按 [Linux 的内存类型定义](https://github.com/torvalds/linux/blob/ec4bfec84a86f7dc056c3d44d7bf27e394e2c2d7/include/drm/intel/mchbar_regs.h#L135-L140)核对 `0x5000` 的低 2 位为 2。按 Intel [第 8 代](https://cdrdv2-public.intel.com/337345/8th-gen-core-family-datasheet-vol-2.pdf#page=163)和[第 10 代](https://cdrdv2-public.intel.com/615212/615212-003.pdf#page=148)数据手册卷二，tRCD 和 tRPpb 共用低 6 位，第 6、7 位是全存储体预充电的额外延迟。界面将同组激活间隔显示为 tRRD。
 
-AMD 的 LPDDR5 时序限定在 Family 19h Model 44h 与 Family 1Ah Model 24h。按 [ZenStates-Core 的通道枚举](https://github.com/irusanov/ZenStates-Core/blob/66af5ae4871a478e492cef1f65db83c0ce2c41f6/Hardware/DRAM/MemoryConfig.cs#L946)在节点 0 检查最多 4 个 UMC。固件类型为 LPDDR5 时，另按 [zensmu 的类型识别](https://github.com/brauliobo/zensmu/blob/fcd3de4d42fdd683957270088903a93608862113/crates/zensmu-core/src/ops/memory/umc.rs#L237)核对 `0x50100` 的低 3 位，并确认当前时序组的 WCK 与 CK 之比为 2∶1 或 4∶1。
+AMD 的 LPDDR5 时序限定在 Family 19h Model 44h、74h、75h 与 Family 1Ah Model 24h、70h。按 [ZenStates-Core 的通道枚举](https://github.com/irusanov/ZenStates-Core/blob/66af5ae4871a478e492cef1f65db83c0ce2c41f6/Hardware/DRAM/MemoryConfig.cs#L946)在节点 0 检查最多 4 个 UMC。固件类型为 LPDDR5 时，另按 [zensmu 的类型识别](https://github.com/brauliobo/zensmu/blob/fcd3de4d42fdd683957270088903a93608862113/crates/zensmu-core/src/ops/memory/umc.rs#L237)核对 `0x50100` 的低 3 位，并确认当前时序组的 WCK 与 CK 之比为 2∶1 或 4∶1。
+
+[Ryzen 7 H 260](https://github.com/Ray-lea/Argus/issues/1193) 的 75h 与 74h 使用同一套通道检查。[Ryzen AI Max+ 395](https://github.com/Ray-lea/Argus/issues/1185) 对应的 [Strix Halo 四通道样本](https://github.com/brauliobo/zensmu/issues/48)中，类型码为 6，时钟为 1,000 MHz，tREFI 和 tRFC 分别为 3,906 和 280 个周期。
+
+[报告 1127](https://github.com/Ray-lea/Argus/issues/1127) 的 Ryzen 7 7840HS 搭配 LPDDR5-6400。[同型号的 UMC 数据](https://github.com/irusanov/ZenTimings/issues/43#issuecomment-1871368776)中，通道 0 与 2 的时钟均为 800 MHz，WCK 与 CK 之比为 4∶1。两个通道的 tCL、tRCDRD、tRCDWR、tRPpb 和 tRAS 分别为 17、15、7、15 和 34 个周期。
 
 内存性能状态取自 [DebugMisc 的低 3 位](https://github.com/irusanov/ZenStates-Core/blob/66af5ae4871a478e492cef1f65db83c0ce2c41f6/Hardware/DRAM/Ddr5Timings.cs#L253)。时序组间隔为 `0x100`，按 [DDR5 时序位段](https://github.com/irusanov/ZenStates-Core/blob/66af5ae4871a478e492cef1f65db83c0ce2c41f6/Dictionaries/DDR5Dictionary.cs#L48)解析。LPDDR5 的 tRPpb 使用 `0x50208` 的第 24–29 位。读完复核性能状态、时钟配置及两组主时序寄存器。
 
@@ -129,11 +133,17 @@ DDR5 CUDIMM、CSODIMM 和 CAMM 沿用 DIMM 与 SODIMM 的 SPD5118 探测，模�
 
 `disk.rs` 与 `disk/worker.rs` 以 `FILE_ANY_ACCESS` 的存储 IOCTL 查询型号、容量、介质、卷及温度。活动时间、传输速率和响应时间通过 `IOCTL_DISK_PERFORMANCE` 计算。温度只向由 `stornvme`、`storahci`、`atapi` 管理的 NVMe、SATA 与 ATA 磁盘查询，原因见[存储驱动的限定](#存储驱动的限定)。
 
+### 磁盘发现与型号补全
+
 每块物理磁盘在独立后台工作线程（`disk/worker.rs`）中完成打开句柄、几何查询与周期采样，避免单块异常或无响应的磁盘阻塞采样线程、延迟首帧或连累其余健康磁盘。拓扑变化由 `disk/discovery.rs` 的零 I/O SetupDi 枚举、`QueryDosDeviceW` 与 `GUID_DEVINTERFACE_DISK` PnP 接口通知驱动。已存活且信息完整的磁盘不再周期重开句柄或重复发送 `IOCTL_DISK_GET_DRIVE_GEOMETRY_EX`。
+
+部分 NVMe 驱动按 [SCSI 的 16 字节产品字段](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/scsi/ns-scsi-_inquirydata)截短型号，见[报告 1061](https://github.com/Ray-lea/Argus/issues/1061)。`disk/model.rs` 在读取描述符时检查去掉总线前缀后长 15 或 16 字节的产品名，按磁盘接口定位当前设备实例，依次核对[总线报告的描述](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/devpkey-device-busreporteddevicedesc)和[设备名称](https://learn.microsoft.com/en-us/windows-hardware/drivers/install/devpkey-device-friendlyname)。候选名称须延续原前缀，长度在 [NVMe 型号字段](https://learn.microsoft.com/en-us/windows/win32/api/nvme/ns-nvme-nvme_identify_controller_data)的 40 字节以内，且末尾标有 GB 或 TB 容量。已知容量时，容许与标称容量相差 2%。监控项和历史记录的设备键仍用原描述符或原设备路径。
 
 启动初始化与首轮预热共享 400 ms 有界预算（与显卡和电池初始化重叠），稳态每拍至多等待 50 ms。超时未返回的磁盘进入延迟状态：10 秒内沿用上次读数，超过 10 秒清空实时速率与温度但保留磁盘条目，并在延迟调用最终返回时重置计数基线。发生 `ERROR_SEM_TIMEOUT`、2 秒以上的慢失败或 10 秒以上的严重阻塞时，该磁盘进入 30 s、60 s、120 s 指数退避；PnP 到达事件或未超时的成功读取会重置冷却。
 
 初次识别和重新枚举时，几何查询先检查设备电源状态。低功耗设备保留型号和性能计数，容量暂时未知。仅有待补容量的磁盘每隔至少 5 秒检查一次电源状态，确认唤醒后才补查容量。首次查询电源状态失败时沿用原有的容量读取方式。
+
+### 温度查询与重试
 
 温度查询发送前按磁盘的状态判断：
 
@@ -200,7 +210,7 @@ DDR5 CUDIMM、CSODIMM 和 CAMM 沿用 DIMM 与 SODIMM 的 SPD5118 探测，模�
 
 占用率结合有效的进程引擎读数与 NVIDIA 核心利用率，并注明来源。适配器最高温度同时识别十分之一摄氏度与整摄氏度口径，风扇转速过滤 `0xFFFF` 等未接线哨兵值。PCI 地址用于匹配厂商设备。
 
-`gpu/metadata.rs` 在枚举时读取驱动版本、INF 驱动日期和用于排序的 PnP 位置标志。PnP 属性与 DXGI 适配器均按完整 LUID 匹配。显卡名称取自 D3DKMT 的 `AdapterString`。若 AMD 显卡仅报告“AMD Radeon(TM) Graphics”等通用名称，且唯一匹配到一个设备，Argus 依次检查设备描述、设备名称和驱动描述。找到 Radeon PRO W 系列型号时采用首个匹配的名称，否则保留原名。名称和驱动信息保存在共享的 `GpuInfo` 中，供周期采样复用。
+`gpu/metadata.rs` 在枚举时读取驱动版本、INF 驱动日期和用于排序的 PnP 位置标志。PnP 属性与 DXGI 适配器均按完整 LUID 匹配。显卡名称取自 D3DKMT 的 `AdapterString`。若 AMD 显卡仅报告“AMD Radeon(TM) Graphics”等通用名称，且唯一匹配到一个设备，Argus 依次检查设备描述、设备名称和驱动描述。找到 Radeon PRO 系列型号时采用首个匹配的名称，否则保留原名。名称和驱动信息保存在共享的 `GpuInfo` 中，供周期采样复用。
 
 启动时，采集器在首份快照之后首次读取显卡驱动时查询 DirectX 能力。独立显卡持续休眠时，DirectX 版本一行保持未知，等显卡唤醒后再查询，避免为读取版本而唤醒显卡。查询使用 Direct3D 12 的空设备输出探测最高功能级别，失败时查询 Direct3D 11。结果保存在 `GpuInfo` 中，缺失字段保持未知。
 
@@ -243,6 +253,8 @@ ADL 按 `ADL2_Adapter_ASICFamilyType_Get` 区分独显与核显，只有确认�
 
 IGCL 的温度、频率、电压及芯片能量不依赖电源域枚举。各项逐一校验支持标记、单位、类型与范围，保留有效零值，失败后间隔 5 秒重试。
 
+[Intel 显卡风扇](https://github.com/Ray-lea/Argus/issues/1180)沿用同一份 [IGCL 遥测](https://github.com/intel/drivers.gpu.control-library/blob/master/include/igcl_api.h#L6785)。当 D3DKMT 转速缺失或为零时，在最多 5 路 `fanSpeed` 中取最高有效值。每路须标为支持、单位为 RPM 且在 0–20,000 范围内。首次检测到转动后才显示零转速。
+
 ### NVIDIA 与按需采集
 
 `nvml.rs` 读取 NVIDIA 板卡功耗、功耗上限及可选的 GPU 核心利用率。它只从 System32 加载驱动附带的 `nvml.dll`，按 PCI 位置匹配，不支持或无效的读数不参与补充。
@@ -263,6 +275,10 @@ NVML 的初始化会唤醒全部 NVIDIA 适配器，因此推迟到首个 NVIDIA
 
 `npu.rs` 从 System32 加载 `dxcore.dll`，按 `DXCORE_HARDWARE_TYPE_ATTRIBUTE_NPU` 枚举硬件 NPU 适配器。枚举排除软件与 GPU 适配器，并从 `gpu.rs` 的显卡列表中扣除同一 LUID 的设备。
 
-利用率取最忙的节点，由 D3DKMT 节点累计运行时间的增量计算，最高为 100%。累计时间是持续递增的有符号 64 位计数，部分 AMD NPU 报告的计数为负，因此只取两次采样之差，不按正负取舍。计数回退、查询失败、采样间隔为零或超过 35 秒时，采集器重新建立基线。
+枚举时从 DXCore 读取共享系统内存、设备专用内存与专用系统内存容量。采集器按完整 LUID 匹配计算加速器类的 PnP 节点。仅在匹配唯一时采用该设备的驱动版本、INF 日期和物理位置。容量和设备信息保存在共享的 `NpuInfo` 中。
 
-适配器列表失效时重新枚举，并保留仍存在设备的计时基线。
+`npu/memory.rs` 按 D3DKMT 报告的分段数查询各段的 `BytesResident`。共享用量只计入 `Aperture` 非零的段，总用量计入全部段。任一分段查询失败时，本轮两项用量均缺测，5 秒后重试。内存与节点计时独立采样。
+
+利用率取最忙的节点，由 D3DKMT 节点累计运行时间的增量计算，最高为 100%。累计时间是持续递增的有符号 64 位计数，部分 AMD NPU 报告的计数为负，因此只取两次采样之差，不按正负取舍。计数回退、节点计时查询失败、采样间隔为零或超过 35 秒时，采集器重新建立基线。
+
+重新枚举时，`npu/sampling.rs` 为同一 LUID 的有效设备保留采样状态。若拓扑查询失败，采集器继续读取已知节点的计时，5 秒后重试拓扑查询。确认节点数变化后才重建各节点的计时基线。内存分段数未变时，重新枚举不会提前或推迟内存查询的重试时间。

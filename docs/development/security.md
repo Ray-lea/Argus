@@ -59,7 +59,7 @@
 
 2026-12-05 升级到 GPUI Kit 0.12.0 后，GPUI Kit 仍引入 `instant` 与 `paste`，vendored GPUI 引入 `chrono` 与 `ttf-parser`。SVG 依赖 `usvg` 0.49 改用 HarfRust，`rustybuzz`（[RUSTSEC-2026-0206](https://rustsec.org/advisories/RUSTSEC-2026-0206.html)）已不在依赖树中。迁移需与现有的本地 GPUI 补丁一并评估。
 
-GPUI Kit 1.1 的基础库通过 `ashpd` 0.14 使用 `zbus` 6.x。Windows 宿主[直接接入组件与平台层](gpui/vendor.md#升级上游)后，锁文件中仅保留 `zbus` 6.9.0，已修复 [RUSTSEC-2026-0724](https://rustsec.org/advisories/RUSTSEC-2026-0724.html)。重新引入跨平台启动器或增加平台时，需复核整个锁文件的审计结果。
+GPUI Kit 1.1 的基础库通过 `ashpd` 0.14 使用 `zbus` 6.x。Windows 宿主[直接接入组件与平台层](gpui/vendor.md#升级上游)后，锁文件中仅保留 `zbus` 6.10.0，已修复 [RUSTSEC-2026-0724](https://rustsec.org/advisories/RUSTSEC-2026-0724.html) 与 [RUSTSEC-2026-0740](https://rustsec.org/advisories/RUSTSEC-2026-0740.html)。重新引入跨平台启动器或增加平台时，需复核整个锁文件的审计结果。
 
 每次发版以最新的审计数据库与实际的目标依赖树为准，相关的检查命令如下，`<包名>` 为要核对的依赖：
 

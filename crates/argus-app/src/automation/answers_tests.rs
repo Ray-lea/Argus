@@ -310,6 +310,21 @@ fn shared_program_paths_omit_the_file_servers_address() {
 }
 
 #[test]
+fn startup_exposes_only_the_task_leaf_for_schedules() {
+    let mut fake = machine();
+    let mut task = fake.startup[0].clone();
+    task.location = "userTask";
+    task.entry = r"\PrivateFolder\Daily".into();
+    task.id = format!("userTask|{}", task.entry);
+    fake.startup.push(task);
+    let reply = ask(&fake, Query::Startup).unwrap();
+    assert!(reply["items"][0].get("taskName").is_none());
+    assert_eq!(reply["items"][1]["taskName"], "Daily");
+    assert!(!reply.to_string().contains("PrivateFolder"));
+    assert!(!reply.to_string().contains("secret"));
+}
+
+#[test]
 fn startup_reports_administrative_access_for_a_current_user_task() {
     let mut fake = machine();
     fake.startup[0].location = "userTask";
@@ -350,6 +365,7 @@ fn npu_is_independent_from_gpu_and_groups_by_physical_engine() {
         id: "91".into(),
         name: "Contoso".into(),
         util: Some(66.),
+        ..Default::default()
     });
     for (p, (node, load)) in snapshot.processes[1..4]
         .iter_mut()
@@ -1147,6 +1163,41 @@ fn an_unrecorded_process_is_refused_as_unavailable() {
     }
     drop(recorder);
     std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn history_moment_distinguishes_unrecorded_traffic_from_idle_processes() {
+    for (tag, enabled) in [("net-off", false), ("net-on", true)] {
+        let query = Query::HistoryMoment { at: NOW, limit: 2 };
+        let result = recorded_answer(tag, query, |rec| {
+            rec.configure(history::Recording {
+                groups: history::RecordGroups {
+                    process_network: enabled,
+                    ..Default::default()
+                },
+                ..Default::default()
+            });
+            let mut active = row(10, 0, "active.exe", 20., 10);
+            active.net_received = 8192;
+            rec.record(&Snapshot {
+                timestamp: NOW,
+                process_network: true,
+                processes: vec![active, row(11, 0, "idle.exe", 10., 10)],
+                ..Default::default()
+            });
+            rec.stop(false);
+        });
+        let rows = result["processes"].as_array().unwrap();
+        assert_eq!(rows.len(), 2);
+        let rates = rows.iter().map(|p| &p["networkKiBps"]).collect::<Vec<_>>();
+        if enabled {
+            assert!(rates[0].as_f64().unwrap() > 0.);
+            assert_eq!(rates[1], 0.);
+        } else {
+            assert!(rows.iter().all(|p| p.get("networkKiBps").is_some()));
+            assert_eq!(rates, [&Value::Null, &Value::Null]);
+        }
+    }
 }
 
 #[test]

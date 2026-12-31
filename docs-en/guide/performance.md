@@ -13,6 +13,10 @@ The device list includes CPU, memory, disks, network adapters, GPUs, NPUs, and b
 
 Drag the divider on the right to resize the list. Double-click to return smoothly to the default width. Drag again during the transition to resume from the current width. Turning off interface animations makes the reset immediate.
 
+Hover over CPU, Memory, a disk, a network adapter, or a GPU to see up to five applications using that resource. The list updates with each sample. If space is tight, the card keeps the names and usage bars and hides the numbers. Click an application to select its busiest process on the **Processes** page.
+
+The GPU list covers only the GPU under the pointer. Application disk and network rates are totals across all disks or all network adapters. If per-process counters are unavailable, the card explains why the list is empty.
+
 ### Hiding Devices
 
 Right-click any item in the device list to hide it—for example, a rarely used removable drive or virtual network adapter—and the remaining items shift up. In the context menu, **Shown devices** toggles individual devices, **Shown device names** hides or restores individual device names, and **Restore default view** restores all devices and their names.
