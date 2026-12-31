@@ -13,7 +13,9 @@
 - 设置 I/O 优先级（`ProcessIoPriority`，仅非常低、低与正常）与内存优先级（`ProcessMemoryPriority`）
 - 设置可用的核心（CPU 集与 CPU 相关性），见[可用的核心](#可用的核心)
 - 开关效率模式（EcoQoS 加低优先级，与系统任务管理器相同）
-- 暂停与恢复进程（`NtSuspendProcess`／`NtResumeProcess` 各调用一次，并等待至多 250 ms 确认线程状态）
+- 暂停与恢复进程（每次操作至多调用一次 `NtSuspendProcess` 或 `NtResumeProcess`，调用后等待至多 250 ms 确认线程状态）
+
+恢复前，`set_suspended` 重新查询目标进程的线程状态。只有全部线程都已暂停时才调用 `NtResumeProcess`，避免重复恢复时唤醒程序或调试器单独暂停的线程。查询失败时返回 `StillSuspended`。
 
 操作在以下情况下被拒绝：
 
