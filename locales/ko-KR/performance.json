@@ -564,14 +564,23 @@
     "receiveLinkSpeed": "수신 링크 속도",
     "sendLinkSpeed": "송신 링크 속도",
     "ipv4": "IPv4 주소",
+    "subnetMask": "서브넷 마스크",
     "ipv6": "IPv6 주소",
+    "gateway": "기본 게이트웨이",
+    "dns": "DNS 서버",
     "mac": "물리적 주소",
     "copyIpv4": "IPv4 주소 복사",
+    "copySubnetMask": "서브넷 마스크 복사",
     "copyIpv6": "IPv6 주소 복사",
+    "copyGateway": "기본 게이트웨이 복사",
+    "copyDns": "DNS 서버 주소 복사",
     "copyMac": "물리적 주소 복사",
     "copied": {
       "ipv4": "IPv4 주소",
+      "subnetMask": "서브넷 마스크",
       "ipv6": "IPv6 주소",
+      "gateway": "기본 게이트웨이",
+      "dns": "DNS 서버 주소",
       "mac": "물리적 주소"
     }
   },

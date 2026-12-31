@@ -5,20 +5,20 @@ use std::sync::Arc;
 #[cfg(windows)]
 use std::{
     collections::HashMap,
-    net::{Ipv4Addr, Ipv6Addr},
+    net::{IpAddr, Ipv4Addr, Ipv6Addr},
     time::{Duration, Instant},
 };
 
 use serde::{Deserialize, Serialize};
 #[cfg(windows)]
 use windows::Win32::NetworkManagement::IpHelper::{
-    FreeMibTable, GAA_FLAG_SKIP_ANYCAST, GAA_FLAG_SKIP_DNS_SERVER, GAA_FLAG_SKIP_MULTICAST,
+    FreeMibTable, GAA_FLAG_INCLUDE_GATEWAYS, GAA_FLAG_SKIP_ANYCAST, GAA_FLAG_SKIP_MULTICAST,
     GetAdaptersAddresses, GetIfTable2, IP_ADAPTER_ADDRESSES_LH, MIB_IF_ROW2, MIB_IF_TABLE2,
 };
 #[cfg(windows)]
 use windows::Win32::NetworkManagement::Ndis::IfOperStatusUp;
 #[cfg(windows)]
-use windows::Win32::Networking::WinSock::{AF_INET, AF_INET6, AF_UNSPEC};
+use windows::Win32::Networking::WinSock::{AF_INET, AF_INET6, AF_UNSPEC, SOCKET_ADDRESS};
 
 #[cfg(windows)]
 use crate::util::{AlignedBuf, from_wide};
@@ -54,8 +54,19 @@ pub struct NicInfo {
     /// Transmit link speed in bits per second, 0 when unknown.
     pub transmit_link_speed: u64,
     pub mac: Option<String>,
+    #[serde(flatten)]
+    pub addresses: NicAddresses,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct NicAddresses {
     pub ipv4: Vec<String>,
+    /// Of the addresses in `ipv4`, each once.
+    pub subnet_masks: Vec<String>,
     pub ipv6: Vec<String>,
+    pub gateways: Vec<String>,
+    pub dns: Vec<String>,
 }
 
 #[derive(Default, Deserialize)]
@@ -69,8 +80,8 @@ struct NicInfoWire {
     receive_link_speed: u64,
     transmit_link_speed: u64,
     mac: Option<String>,
-    ipv4: Vec<String>,
-    ipv6: Vec<String>,
+    #[serde(flatten)]
+    addresses: NicAddresses,
 }
 
 impl<'de> serde::Deserialize<'de> for NicInfo {
@@ -97,8 +108,7 @@ impl<'de> serde::Deserialize<'de> for NicInfo {
             receive_link_speed,
             transmit_link_speed,
             mac: w.mac,
-            ipv4: w.ipv4,
-            ipv6: w.ipv6,
+            addresses: w.addresses,
         })
     }
 }
@@ -118,7 +128,7 @@ pub struct NicStats {
 pub(crate) struct NicTracker {
     prev: HashMap<u64, (u64, u64)>,
     infos: HashMap<u64, Arc<NicInfo>>,
-    addresses: HashMap<u64, (Vec<String>, Vec<String>)>,
+    addresses: HashMap<u64, NicAddresses>,
     addresses_at: Option<Instant>,
     last: Option<Instant>,
 }
@@ -238,10 +248,7 @@ mod ops {
         }
     }
 
-    pub(super) fn describe(
-        row: &MIB_IF_ROW2,
-        addrs: Option<&(Vec<String>, Vec<String>)>,
-    ) -> NicInfo {
+    pub(super) fn describe(row: &MIB_IF_ROW2, addresses: Option<&NicAddresses>) -> NicInfo {
         let hardware = row.InterfaceAndOperStatusFlags._bitfield & 0x01 != 0;
         let mac_len = (row.PhysicalAddressLength as usize).min(row.PhysicalAddress.len());
         let mac = (mac_len == 6).then(|| {
@@ -251,7 +258,6 @@ mod ops {
                 .collect::<Vec<_>>()
                 .join("-")
         });
-        let (ipv4, ipv6) = addrs.cloned().unwrap_or_default();
         let (receive_link_speed, transmit_link_speed) = link_speeds(row);
         NicInfo {
             id: unsafe { row.InterfaceLuid.Value }.to_string(),
@@ -268,14 +274,13 @@ mod ops {
             receive_link_speed,
             transmit_link_speed,
             mac,
-            ipv4,
-            ipv6,
+            addresses: addresses.cloned().unwrap_or_default(),
         }
     }
 
-    /// Unicast addresses per interface LUID.
-    pub(super) fn adapter_addresses() -> HashMap<u64, (Vec<String>, Vec<String>)> {
-        let flags = GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER;
+    /// Unicast, gateway and DNS server addresses per interface LUID.
+    pub(super) fn adapter_addresses() -> HashMap<u64, NicAddresses> {
+        let flags = GAA_FLAG_SKIP_ANYCAST | GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_INCLUDE_GATEWAYS;
         adapter_addresses_with_query(|buffer, size| unsafe {
             GetAdaptersAddresses(AF_UNSPEC.0 as u32, flags, None, Some(buffer), size)
         })
@@ -283,7 +288,7 @@ mod ops {
 
     pub(super) fn adapter_addresses_with_query(
         mut query: impl FnMut(*mut IP_ADAPTER_ADDRESSES_LH, &mut u32) -> u32,
-    ) -> HashMap<u64, (Vec<String>, Vec<String>)> {
+    ) -> HashMap<u64, NicAddresses> {
         const MAX_ADDR_BYTES: usize = 16 * 1024 * 1024;
         let mut map = HashMap::new();
         let mut size = 16 * 1024u32;
@@ -323,40 +328,100 @@ mod ops {
         let mut cur = buf.as_ptr() as *const IP_ADAPTER_ADDRESSES_LH;
         while !cur.is_null() {
             let a = unsafe { &*cur };
-            let (mut v4, mut v6) = (Vec::new(), Vec::new());
+            let mut out = NicAddresses::default();
             let mut u = a.FirstUnicastAddress;
             while !u.is_null() {
                 let ua = unsafe { &*u };
-                let sa = ua.Address.lpSockaddr;
-                let len = ua.Address.iSockaddrLength as usize;
-                if !sa.is_null() && len >= 8 {
-                    let bytes = unsafe { std::slice::from_raw_parts(sa as *const u8, len) };
-                    let family = u16::from_le_bytes([bytes[0], bytes[1]]);
-                    if family == AF_INET.0 && len >= 8 {
-                        v4.push(Ipv4Addr::new(bytes[4], bytes[5], bytes[6], bytes[7]).to_string());
-                    } else if family == AF_INET6.0 && len >= 24 {
-                        let mut octets = [0u8; 16];
-                        octets.copy_from_slice(&bytes[8..24]);
-                        let ip = Ipv6Addr::from(octets);
-                        // Link-local addresses are noise for most users; keep global ones.
-                        if !ip.is_unicast_link_local() {
-                            v6.push(ip.to_string());
-                        }
+                match unsafe { ip_address(&ua.Address) } {
+                    Some(IpAddr::V4(ip)) => {
+                        out.ipv4.push(ip.to_string());
+                        push_new(&mut out.subnet_masks, subnet_mask(ua.OnLinkPrefixLength));
                     }
+                    // Link-local addresses are noise for most users; keep global ones.
+                    Some(IpAddr::V6(ip)) if !ip.is_unicast_link_local() => {
+                        out.ipv6.push(ip.to_string());
+                    }
+                    _ => {}
                 }
                 u = ua.Next;
             }
-            map.insert(unsafe { a.Luid.Value }, (v4, v6));
+            let mut g = a.FirstGatewayAddress;
+            while !g.is_null() {
+                let gateway = unsafe { &*g };
+                if let Some(ip) = unsafe { ip_address(&gateway.Address) } {
+                    push_new(&mut out.gateways, with_zone(ip, a.Ipv6IfIndex));
+                }
+                g = gateway.Next;
+            }
+            let mut d = a.FirstDnsServerAddress;
+            while !d.is_null() {
+                let server = unsafe { &*d };
+                if let Some(ip) = unsafe { ip_address(&server.Address) }
+                    && !placeholder_dns(ip)
+                {
+                    push_new(&mut out.dns, with_zone(ip, a.Ipv6IfIndex));
+                }
+                d = server.Next;
+            }
+            map.insert(unsafe { a.Luid.Value }, out);
             cur = a.Next;
         }
         map
+    }
+
+    /// # Safety
+    /// `address` must point to a socket address of the length it states.
+    unsafe fn ip_address(address: &SOCKET_ADDRESS) -> Option<IpAddr> {
+        let sa = address.lpSockaddr;
+        let len = address.iSockaddrLength as usize;
+        if sa.is_null() || len < 8 {
+            return None;
+        }
+        let bytes = unsafe { std::slice::from_raw_parts(sa as *const u8, len) };
+        let family = u16::from_le_bytes([bytes[0], bytes[1]]);
+        if family == AF_INET.0 {
+            Some(Ipv4Addr::new(bytes[4], bytes[5], bytes[6], bytes[7]).into())
+        } else if family == AF_INET6.0 && len >= 24 {
+            let octets: [u8; 16] = bytes[8..24].try_into().ok()?;
+            Some(Ipv6Addr::from(octets).into())
+        } else {
+            None
+        }
+    }
+
+    fn push_new(list: &mut Vec<String>, value: String) {
+        if !list.contains(&value) {
+            list.push(value);
+        }
+    }
+
+    pub(super) fn subnet_mask(prefix: u8) -> String {
+        let bits = u32::MAX.checked_shl(32 - u32::from(prefix.min(32)));
+        Ipv4Addr::from(bits.unwrap_or(0)).to_string()
+    }
+
+    /// A link-local address needs the interface it belongs to, as in ipconfig.
+    pub(super) fn with_zone(ip: IpAddr, interface: u32) -> String {
+        match ip {
+            IpAddr::V6(v6) if v6.is_unicast_link_local() => format!("{ip}%{interface}"),
+            _ => ip.to_string(),
+        }
+    }
+
+    /// Windows lists the site-local fec0:0:0:ffff::1 to ::3 for an adapter
+    /// that has no IPv6 DNS server.
+    pub(super) fn placeholder_dns(ip: IpAddr) -> bool {
+        match ip {
+            IpAddr::V6(ip) => matches!(ip.segments(), [0xfec0, 0, 0, 0xffff, 0, 0, 0, 1..=3]),
+            IpAddr::V4(_) => false,
+        }
     }
 }
 
 #[cfg(windows)]
 use ops::{adapter_addresses, describe, link_speeds, wanted};
 #[cfg(all(test, windows))]
-use ops::{adapter_addresses_with_query, known_speed};
+use ops::{adapter_addresses_with_query, known_speed, placeholder_dns, subnet_mask, with_zone};
 
 #[cfg(test)]
 mod wire_tests {
@@ -384,13 +449,55 @@ mod wire_tests {
 
 #[cfg(all(test, windows))]
 mod tests {
-    use super::{adapter_addresses_with_query, known_speed};
+    use super::{
+        adapter_addresses_with_query, known_speed, placeholder_dns, subnet_mask, with_zone,
+    };
     use windows::Win32::NetworkManagement::IpHelper::IP_ADAPTER_ADDRESSES_LH;
 
     #[test]
     fn unknown_link_speeds_read_as_zero() {
         assert_eq!(known_speed(u64::MAX), 0);
         assert_eq!(known_speed(648_500_000), 648_500_000);
+    }
+
+    #[test]
+    fn subnet_masks_cover_every_prefix_length() {
+        for (prefix, mask) in [
+            (0, "0.0.0.0"),
+            (8, "255.0.0.0"),
+            (20, "255.255.240.0"),
+            (24, "255.255.255.0"),
+            (32, "255.255.255.255"),
+            (255, "255.255.255.255"),
+        ] {
+            assert_eq!(subnet_mask(prefix), mask);
+        }
+    }
+
+    #[test]
+    fn only_the_site_local_dns_placeholders_are_left_out() {
+        for (ip, placeholder) in [
+            ("fec0:0:0:ffff::1", true),
+            ("fec0:0:0:ffff::3", true),
+            ("fec0:0:0:ffff::53", false),
+            ("fec0::1", false),
+            ("fe80::1", false),
+            ("2001:db8::53", false),
+            ("192.0.2.53", false),
+        ] {
+            assert_eq!(placeholder_dns(ip.parse().unwrap()), placeholder, "{ip}");
+        }
+    }
+
+    #[test]
+    fn only_link_local_addresses_name_their_interface() {
+        for (ip, shown) in [
+            ("fe80::1", "fe80::1%9"),
+            ("2001:db8::1", "2001:db8::1"),
+            ("192.0.2.1", "192.0.2.1"),
+        ] {
+            assert_eq!(with_zone(ip.parse().unwrap(), 9), shown);
+        }
     }
 
     #[test]

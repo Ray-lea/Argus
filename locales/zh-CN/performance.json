@@ -564,14 +564,23 @@
     "receiveLinkSpeed": "接收链路速度",
     "sendLinkSpeed": "发送链路速度",
     "ipv4": "IPv4 地址",
+    "subnetMask": "子网掩码",
     "ipv6": "IPv6 地址",
+    "gateway": "默认网关",
+    "dns": "DNS 服务器",
     "mac": "物理地址",
     "copyIpv4": "复制 IPv4 地址",
+    "copySubnetMask": "复制子网掩码",
     "copyIpv6": "复制 IPv6 地址",
+    "copyGateway": "复制默认网关",
+    "copyDns": "复制 DNS 服务器地址",
     "copyMac": "复制物理地址",
     "copied": {
       "ipv4": " IPv4 地址",
+      "subnetMask": "子网掩码",
       "ipv6": " IPv6 地址",
+      "gateway": "默认网关",
+      "dns": " DNS 服务器地址",
       "mac": "物理地址"
     }
   },

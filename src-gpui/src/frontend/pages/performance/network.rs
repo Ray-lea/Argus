@@ -188,25 +188,44 @@ impl Desktop {
                 vec![(label("performance.network.linkSpeed"), speed(receive))]
             };
         let nic_id = &info.id;
-        let ipv4 = self.addresses(
-            format!("nic-{nic_id}-ipv4"),
-            info.ipv4.clone(),
-            AddressCopy {
-                action: "performance.network.copyIpv4",
-                what: "performance.network.copied.ipv4",
-            },
-            window,
-            cx,
+        let mut list = |id: &str, addresses: &[String], action, what| {
+            self.addresses(
+                format!("nic-{nic_id}-{id}"),
+                addresses.to_vec(),
+                AddressCopy { action, what },
+                window,
+                cx,
+            )
+        };
+        let ipv4 = list(
+            "ipv4",
+            &info.addresses.ipv4,
+            "performance.network.copyIpv4",
+            "performance.network.copied.ipv4",
         );
-        let ipv6 = self.addresses(
-            format!("nic-{nic_id}-ipv6"),
-            info.ipv6.clone(),
-            AddressCopy {
-                action: "performance.network.copyIpv6",
-                what: "performance.network.copied.ipv6",
-            },
-            window,
-            cx,
+        let subnet_mask = list(
+            "mask",
+            &info.addresses.subnet_masks,
+            "performance.network.copySubnetMask",
+            "performance.network.copied.subnetMask",
+        );
+        let ipv6 = list(
+            "ipv6",
+            &info.addresses.ipv6,
+            "performance.network.copyIpv6",
+            "performance.network.copied.ipv6",
+        );
+        let gateway = list(
+            "gateway",
+            &info.addresses.gateways,
+            "performance.network.copyGateway",
+            "performance.network.copied.gateway",
+        );
+        let dns = list(
+            "dns",
+            &info.addresses.dns,
+            "performance.network.copyDns",
+            "performance.network.copied.dns",
         );
         let mac = match info.mac.as_deref().filter(|mac| !mac.is_empty()) {
             Some(mac) => self.copyable_address(
@@ -233,7 +252,10 @@ impl Desktop {
         rows.extend(link_rows);
         rows.extend([
             (label("performance.network.ipv4"), ipv4),
+            (label("performance.network.subnetMask"), subnet_mask),
             (label("performance.network.ipv6"), ipv6),
+            (label("performance.network.gateway"), gateway),
+            (label("performance.network.dns"), dns),
             (label("performance.network.mac"), mac),
         ]);
         vec![

@@ -999,6 +999,7 @@ export default function Performance(p: Props) {
             ["连接类型", wifi ? "Wi-Fi" : "虚拟适配器"],
             ...linkSpecs,
             ["IPv4 地址", wifi ? "192.0.2.24" : "198.51.100.1"],
+            ["子网掩码", wifi ? "255.255.255.0" : "255.255.240.0"],
             [
               "IPv6 地址",
               // WSL's switch carries no IPv6 address.
@@ -1011,6 +1012,9 @@ export default function Performance(p: Props) {
                 "—"
               ),
             ],
+            // WSL's switch has neither a gateway nor DNS servers.
+            ["默认网关", wifi ? "192.0.2.1" : "—"],
+            ["DNS 服务器", wifi ? "192.0.2.53" : "—"],
             ["物理地址", wifi ? "02-00-00-00-00-01" : "02-00-00-00-00-02"],
           ]}
         />

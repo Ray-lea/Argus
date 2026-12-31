@@ -100,14 +100,13 @@ fn main() {
     }
     for n in &hw.nics {
         println!(
-            "NIC {:?} ({}) kind={} link={} Mbps mac={:?} v4={:?} v6={:?} | rx {} KB/s tx {} KB/s",
+            "NIC {:?} ({}) kind={} link={} Mbps mac={:?} {:?} | rx {} KB/s tx {} KB/s",
             n.info.name,
             n.info.description,
             n.info.kind,
             n.info.link_speed / 1_000_000,
             n.info.mac,
-            n.info.ipv4,
-            n.info.ipv6,
+            n.info.addresses,
             n.rx / 1024,
             n.tx / 1024
         );

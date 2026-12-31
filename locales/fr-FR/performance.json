@@ -584,14 +584,23 @@
     "receiveLinkSpeed": "Vitesse de liaison (réception)",
     "sendLinkSpeed": "Vitesse de liaison (envoi)",
     "ipv4": "Adresse IPv4",
+    "subnetMask": "Masque de sous-réseau",
     "ipv6": "Adresse IPv6",
+    "gateway": "Passerelle par défaut",
+    "dns": "Serveurs DNS",
     "mac": "Adresse physique",
     "copyIpv4": "Copier l’adresse IPv4",
+    "copySubnetMask": "Copier le masque de sous-réseau",
     "copyIpv6": "Copier l’adresse IPv6",
+    "copyGateway": "Copier la passerelle par défaut",
+    "copyDns": "Copier l’adresse du serveur DNS",
     "copyMac": "Copier l’adresse physique",
     "copied": {
       "ipv4": "adresse IPv4",
+      "subnetMask": "masque de sous-réseau",
       "ipv6": "adresse IPv6",
+      "gateway": "passerelle par défaut",
+      "dns": "adresse du serveur DNS",
       "mac": "adresse physique"
     }
   },

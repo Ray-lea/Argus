@@ -576,14 +576,23 @@
     "receiveLinkSpeed": "Bağlantı hızı (alma)",
     "sendLinkSpeed": "Bağlantı hızı (gönderme)",
     "ipv4": "IPv4 adresi",
+    "subnetMask": "Alt ağ maskesi",
     "ipv6": "IPv6 adresi",
+    "gateway": "Varsayılan ağ geçidi",
+    "dns": "DNS sunucuları",
     "mac": "Fiziksel adres",
     "copyIpv4": "IPv4 adresini kopyala",
+    "copySubnetMask": "Alt ağ maskesini kopyala",
     "copyIpv6": "IPv6 adresini kopyala",
+    "copyGateway": "Varsayılan ağ geçidini kopyala",
+    "copyDns": "DNS sunucusu adresini kopyala",
     "copyMac": "Fiziksel adresi kopyala",
     "copied": {
       "ipv4": "IPv4 adresi",
+      "subnetMask": "Alt ağ maskesi",
       "ipv6": "IPv6 adresi",
+      "gateway": "Varsayılan ağ geçidi",
+      "dns": "DNS sunucusu adresi",
       "mac": "Fiziksel adres"
     }
   },
