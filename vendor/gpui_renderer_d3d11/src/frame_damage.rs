@@ -274,17 +274,21 @@ pub(super) fn present_regions(partial: bool, unpresented: &Damage) -> Option<Vec
     }
 }
 
-/// The scissored passes for `rects`: more than four merge into their bounds.
-pub(super) fn passes(rects: &[RECT]) -> Vec<RECT> {
+/// More than four scissored passes merge into their bounds.
+pub(super) fn merged_pass(rects: &[RECT]) -> Option<RECT> {
     if rects.len() <= 4 {
-        return rects.to_vec();
+        return None;
     }
-    vec![rects.iter().skip(1).fold(rects[0], |a, r| RECT {
+    Some(rects.iter().skip(1).fold(rects[0], |a, r| RECT {
         left: a.left.min(r.left),
         top: a.top.min(r.top),
         right: a.right.max(r.right),
         bottom: a.bottom.max(r.bottom),
-    })]
+    }))
+}
+
+pub(super) fn passes(rects: &[RECT]) -> Vec<RECT> {
+    merged_pass(rects).map_or_else(|| rects.to_vec(), |rect| vec![rect])
 }
 
 #[cfg(test)]

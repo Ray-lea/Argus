@@ -10,10 +10,10 @@ This page lists planned work grouped by platform and hardware, interface and int
 - [ ] **Older Intel integrated GPUs**: Building on existing Comet Lake S/H support, expand register layouts per model and verify sources for driver frequencies and measured reference clocks.
 - [ ] **Granite Ridge and Raphael integrated GPU power**: Verify the graphics power-domain sensors and units, validate readings under workloads applied separately to the CPU and integrated GPU, and then expose wattage for PCI devices `1002:13C0` (Granite Ridge) and `1002:164E` (Raphael).
 - [ ] **ARM64 kernel sensors**: Enable the kernel sensors toggle on ARM64 once officially signed modules provide temperature, frequency, or power readings. Current status:
-  - The PawnIO driver provides an ARM64 build, but the [signed modules embedded](architecture/privileged-service.md#pawnio-modules) in Argus are all restricted to loading on x64.
+  - PawnIO provides an ARM64 driver. The [signed modules](architecture/privileged-service/sensors.md#pawnio-modules) embedded in Argus load only on x64.
   - As of PawnIO.Modules 0.2.12, the only official ARM64 module, ARMMSR, only allows reading the processor identification register `MIDR_EL1` and does not provide temperature, frequency, or power readings.
 - [ ] **Memory controller and temperature**: Add timing layouts for more processors beyond the [current coverage](architecture/core/hardware.md#memory-controller). Map temperature sensors to memory slots when motherboards provide a reliable mapping.
-- [ ] **Other consumer hardware**: Expand coverage for hardware released since 2010 based on confirmed interfaces and sensor layouts. See [Hardware data sources and limits](guide/hardware-data.md) for current coverage.
+- [ ] **Other consumer hardware**. Extend coverage of models released since 2010 as interfaces and sensor layouts are confirmed. Check [Supported hardware](guide/hardware-support/supported.md) for current coverage or [submit a hardware report](guide/hardware-support.md).
 
 ## Interface and interaction
 

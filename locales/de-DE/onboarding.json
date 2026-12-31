@@ -27,14 +27,14 @@
   "components": {
     "title": "Infobereich und Anzeigen",
     "body": "Den Systemzustand im Blick behalten, ohne das Fenster zu öffnen: Infobereich, Taskleiste und Desktop können Werte live anzeigen.",
-    "trayHint": "Alle Stile außer dem App-Symbol zeigen die CPU-Auslastung live.",
+    "trayHint": "Ein dynamischer Stil zeigt den unten gewählten Messwert an.",
     "taskbarHint": "Zeigt CPU, Arbeitsspeicher und weitere Werte dauerhaft in der Taskleiste.",
     "desktopHint": "Zeigt Werte in einem kleinen Fenster auf dem Desktop.",
     "more": "Werte, Stile und Schwellenwerte lassen sich auf der Seite Komponenten festlegen."
   },
   "update": {
     "title": "Aktuell bleiben",
-    "body": "Argus bezieht neue Versionen aus GitHub Releases. Installationspakete müssen die Signaturprüfung bestehen und werden erst nach Bestätigung installiert.",
+    "body": "Argus sucht über die gewählte Quelle nach Updates. Die Signaturen des Installationsprogramms werden geprüft. Vor der Installation ist eine Bestätigung erforderlich.",
     "checkHint": "Etwa eine Minute nach dem Start, danach einmal täglich.",
     "notifyHint": "Per Windows-Benachrichtigung, wenn Argus im Hintergrund ist.",
     "betaHint": "Beta erhält auch Vorabversionen: neue Funktionen früher, aber möglicherweise weniger stabil.",
@@ -48,11 +48,11 @@
     "features": {
       "end": "Prozesse anderer Benutzer beenden, anhalten oder fortsetzen, ausgenommen kritische Systemprozesse",
       "tune": "CPU-, I/O- und Speicherpriorität sowie Effizienzmodus setzen, auch per Regel",
-      "inspect": "Dateisperren, Netzwerkverkehr sowie Datenträgerzugriffe aller Prozesse und SMART-Daten der Datenträger anzeigen",
+      "inspect": "Benutzernamen, Dateisperren, Netzwerk- und Datenträgerzugriffe pro Prozess sowie SMART-Daten anzeigen",
       "control": "Windows-Dienste steuern und löschen sowie Netzwerkverbindungen schließen",
       "sensors": "Zugriff auf Kernelsensoren bereitstellen; der Treiber wird separat aktiviert"
     },
-    "risk": "Die Berechtigung gilt für das aktuelle Windows-Konto. Jedes unter diesem Konto ausgeführte Programm kann diese Funktionen nutzen und erhält damit einen Teil der Administratorrechte. Den Dienst nur für ein selbst genutztes Konto installieren.",
+    "risk": "Nur geprüfte Argus-Kopien in diesem Windows-Konto können den Dienst nutzen. Diese Aktionen erfordern keine erneute Freigabe und können Schutzprogramme oder Backups stören. Argus nur aus vertrauenswürdigen Quellen beziehen.",
     "replace": "In den nächsten Schritten können Kernelsensoren und die Task-Manager-Ersetzung eingerichtet werden.",
     "manage": "Details anzeigen oder den Dienst aktualisieren bzw. neu installieren unter Einstellungen → Berechtigungen."
   },

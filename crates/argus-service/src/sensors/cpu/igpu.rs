@@ -250,6 +250,18 @@ fn limits(raw: u32) -> Vec<IntegratedGpuLimit> {
 }
 
 #[cfg(test)]
+pub(super) fn fuzz(mut next: impl FnMut() -> Option<u32>) {
+    let raw = Registers {
+        temperature: next(),
+        performance: next(),
+        capabilities: next(),
+        memory: next(),
+        limits: next(),
+    };
+    std::hint::black_box(decode(&raw));
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 

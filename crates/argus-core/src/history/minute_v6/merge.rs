@@ -261,7 +261,7 @@ pub(in crate::history) fn merge_day_v6(dir: &Path, day: i64, cap: u32) -> io::Re
 
         let n_ch = idx.catalog.rows.len();
         let peak_ch = idx.catalog.by_key.get("cpuPeak").copied();
-        let mut agg = FastMinuteAgg::new(n_ch, idx.ids.len());
+        let mut agg = FastMinuteAgg::new(&idx.catalog, idx.ids.len());
         #[cfg(test)]
         let max_proc_raw_bytes = TEST_V6_PROC_RAW_CAP
             .with(|c| c.get())
@@ -518,7 +518,7 @@ pub(in crate::history) fn merge_day_v6(dir: &Path, day: i64, cap: u32) -> io::Re
             return Err(e);
         }
 
-        let _publish = maintenance::PUBLICATION
+        let _publish = publication::PUBLICATION
             .write()
             .unwrap_or_else(|e| e.into_inner());
         let current = fs::metadata(&path)?;
@@ -528,12 +528,12 @@ pub(in crate::history) fn merge_day_v6(dir: &Path, day: i64, cap: u32) -> io::Re
         {
             return Err(invalid());
         }
-        maintenance::rename_file(&tmp, &path, maintenance::RenameMode::Replace)?;
+        publication::rename_file(&tmp, &path, publication::RenameMode::Replace)?;
         forget(dir);
-        maintenance::remove_sidecars(&path)
+        publication::remove_sidecars(&path)
     })();
     if result.is_err() {
-        let _ = maintenance::remove_if_exists(&tmp);
+        let _ = publication::remove_if_exists(&tmp);
     }
     result
 }

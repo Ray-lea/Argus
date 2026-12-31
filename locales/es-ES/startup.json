@@ -11,9 +11,6 @@
     "systemTask": "Tarea programada (SYSTEM)",
     "otherTask": "Tarea programada (otro usuario)"
   },
-  "menu": {
-    "copyCommand": "Copiar comando"
-  },
   "delete": {
     "title": "¿Eliminar la aplicación de inicio {name}?",
     "registry": "Se quitará «{entry}» de {location}. Esta acción no se puede deshacer; el programa se conserva.",

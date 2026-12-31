@@ -286,7 +286,7 @@ export async function writeMarkdown(dir) {
     const path = file.replace(/\\/g, "/").replace(/index\.html$/, "");
     if (skippedPages.has(path)) continue;
     const html = await readFile(join(dir, file), "utf8");
-    const document = path.startsWith("docs/")
+    const document = path.startsWith("docs/") || path.startsWith("en/docs/")
       ? await readFile(join(dir, "llms.mdx", path, "content.md"), "utf8")
       : undefined;
     await writeFile(join(dir, dirname(file), "index.md"), pageMarkdown(html, path, document));

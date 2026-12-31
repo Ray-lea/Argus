@@ -8,8 +8,11 @@
 use super::*;
 use crate::frontend::state::ProcessChromeMeasurement;
 use crate::frontend::units::{ByteUnit, ByteUnitExt, GIGA};
+use argus_view_logic::vitals::{self as sizing, CardFit, GAP};
 use charts::{Line, Look, Overlay, Scale};
 use gpui_kit::gpui::{linear_color_stop, linear_gradient, transparent_black};
+
+mod resize;
 
 /// Where a card's tooltip wraps, as the table's own tips do: a sentence
 /// or two stays inside a window that isn't maximized.
@@ -74,7 +77,7 @@ impl Desktop {
     }
 
     fn vitals_page_minimum(&self, mode: BandMode) -> Pixels {
-        theme::dimension("vitalsHeight") + px(10.) + self.table_height_below_vitals(mode)
+        self.vitals_height() + px(GAP) + self.table_height_below_vitals(mode)
     }
 
     /// The process table's least height: its header and the rows down to
@@ -153,32 +156,44 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        // Keep the charts at their full size while revealing their viewport;
-        // raster dimensions and history never shrink with the accordion.
-        let full = theme::dimension("vitalsHeight") + px(10.);
-        let available = self.process.page_height.get().map_or(full, |height| {
-            (height - self.minimum_process_table_height()).clamp(px(0.), full)
-        });
-        let target = if self.show_vitals_band() {
-            full
+        let preview = self.process.vitals.preview;
+        let target = self.vitals_target();
+        let transition = if self.resizing_vitals() {
+            gpui_kit::base::motion::Transition::new(std::time::Duration::ZERO)
         } else {
-            px(0.)
+            theme::transition_slow(cx)
         };
         let height = gpui_kit::base::motion::transition(
             band_transition(self.process.page_height.get().is_some()),
             target,
-            theme::transition_slow(cx),
+            transition,
             window,
             cx,
         )
-        .clamp(px(0.), available);
-        let content = (height > px(0.)).then(|| {
+        .clamp(px(0.), self.vitals_limit());
+        // Resize the charts with the pointer. During a reveal or a hide,
+        // only the viewport moves, so the curves retain their dimensions.
+        let saved = self.vitals_height();
+        let previous = &self.process.vitals;
+        let changing_size =
+            previous.displayed > px(0.) && target > px(0.) && previous.card != saved;
+        let card = if preview.is_some() || changing_size {
+            (height - px(GAP)).max(px(sizing::MIN))
+        } else if target == px(0.) && height > px(0.) {
+            previous.card
+        } else {
+            saved
+        };
+        self.process.vitals.card = card;
+        self.process.vitals.displayed = height;
+        let viewport = (height - px(GAP)).max(px(0.));
+        let visible = (f32::from(viewport) / sizing::MIN).min(1.);
+        let opacity = visible * visible;
+        self.process.vitals.opacity.set(opacity);
+        let content = (viewport > px(0.)).then(|| {
             self.region(
                 regions::RegionKind::Vitals,
-                StyleRefinement::default()
-                    .w_full()
-                    .h(theme::dimension("vitalsHeight"))
-                    .flex_shrink_0(),
+                StyleRefinement::default().w_full().h(card).flex_shrink_0(),
                 cx,
             )
         });
@@ -190,8 +205,21 @@ impl Desktop {
             .flex_shrink_0()
             // At rest the band keeps its usual compositing path. Once closed,
             // omitting the region unregisters its charts and their frame ticks.
-            .when(height < full, |d| d.overflow_hidden())
-            .children(content)
+            .when_some(content, |d, content| {
+                if viewport < card {
+                    // Keep the grip clear of the readings down to the last pixel.
+                    d.child(
+                        div()
+                            .w_full()
+                            .h(viewport)
+                            .overflow_hidden()
+                            .when(opacity < 1., |d| d.opacity(opacity))
+                            .child(crop::partly_shown(content, point(false, true))),
+                    )
+                } else {
+                    d.child(content)
+                }
+            })
             .when(self.options.test, |d| {
                 d.child(
                     canvas(
@@ -212,18 +240,18 @@ impl Desktop {
     /// its height comes to rest up to one device pixel from the target (138
     /// reads 137.6 at 125 %), and the band counts as settled within that.
     pub(in crate::frontend) fn vitals_band_state(&self, scale: f32) -> Value {
-        let shown = self.nav.page == Page::Processes && self.show_vitals_band();
+        let target = if self.nav.page == Page::Processes {
+            f32::from(self.vitals_target())
+        } else {
+            0.
+        };
+        let shown = target > 0.;
         let height = if self.nav.page == Page::Processes {
             self.nav
                 .anchors
                 .borrow()
                 .get("vitals-band")
                 .map_or(0., |b| f32::from(b.size.height))
-        } else {
-            0.
-        };
-        let target = if shown {
-            f32::from(theme::dimension("vitalsHeight")) + 10.
         } else {
             0.
         };
@@ -273,6 +301,8 @@ enum Readings {
 }
 /// A vital card's text, laid out alike by the page and by the chart layer.
 struct Face {
+    fit: CardFit,
+    gap: Pixels,
     index: usize,
     name: String,
     color: Hsla,
@@ -306,7 +336,7 @@ impl Face {
         };
         let tip = |text: &Option<String>| text.clone().filter(|_| desktop.is_some());
         let p = &self.palette;
-        let small = theme::font(12.);
+        let small = px(self.fit.small);
         let name = div()
             .flex()
             .items_center()
@@ -353,9 +383,10 @@ impl Face {
                     widgets::wrapping_tooltip(tip.clone().into(), px(TIP_WIDTH), window, cx)
                 })
             });
-        let readings = match &self.readings {
+        let readings = (self.fit.readings > 0.).then(|| match &self.readings {
             Readings::Detail(text, hint) => div()
                 .id(("vital-detail", self.index))
+                .opacity(self.fit.readings)
                 .min_w_0()
                 .truncate()
                 .text_size(small)
@@ -370,6 +401,7 @@ impl Face {
                 .into_any_element(),
             Readings::Metrics(metrics, font) => div()
                 .flex()
+                .opacity(self.fit.readings)
                 .gap(*font * 0.75)
                 .h(*font * 1.4)
                 .min_w_0()
@@ -390,23 +422,23 @@ impl Face {
                     }
                 }))
                 .into_any_element(),
-        };
+        });
         div()
             .absolute()
             .top_0()
             .left_0()
             .size_full()
-            .pt(px(11.))
+            .pt(px(self.fit.top))
             .px(px(16.))
             .flex()
             .flex_col()
-            .gap(px(5.))
+            .gap(self.gap)
             .overflow_hidden()
             .font_family(self.family.clone())
             .line_height(relative(1.4))
             .child(name)
             .child(left_to_right(figure))
-            .child(readings)
+            .children(readings)
     }
     /// The scale's top line across the card and its label in the headroom
     /// above. The page draws them, under the curve, which keeps below them:
@@ -435,7 +467,7 @@ impl Face {
                     .top(px(LABEL_TOP))
                     .right(px(16.))
                     .font_family(self.family.clone())
-                    .text_size(theme::font(11.))
+                    .text_size(theme::font(11.).min(px(self.fit.small)))
                     .line_height(relative(1.4))
                     .font_features(tabular())
                     .text_color(self.palette.muted)
@@ -455,6 +487,12 @@ impl Desktop {
         };
         let p = self.nav.palette;
         let sys = &snapshot.system;
+        let card_height = self.process.vitals.card;
+        let sizing = CardFit::new(
+            f32::from(card_height),
+            f32::from(theme::dimension("vitalsHeight")),
+            f32::from(theme::font(12.)),
+        );
         let hw = &snapshot.hardware;
         let cpu_metrics = [
             (
@@ -478,7 +516,7 @@ impl Desktop {
             (
                 "vital-cpu-power",
                 performance::cpu_power(&hw.power)
-                    .map(|(v, source)| (format!("{} W", charts::watts(v)), label(source))),
+                    .map(|(v, source)| (format!("{} W", units::watts(v)), label(source))),
             ),
         ];
         let disk = model::disk_rate(&hw.disks);
@@ -535,7 +573,7 @@ impl Desktop {
                     .into_iter()
                     .filter_map(|(id, reading)| Some((id, reading?)))
                     .collect(),
-                theme::font(12.),
+                px(sizing.small),
             )
         };
         let mut cards = vec![
@@ -624,7 +662,7 @@ impl Desktop {
         if let Some(gpu) = gpu {
             let power = gpu
                 .board_power
-                .map(|v| format!("{} W", charts::watts(f64::from(v))))
+                .map(|v| format!("{} W", units::watts(f64::from(v))))
                 .or_else(|| {
                     gpu.power
                         .filter(|v| *v > 0.)
@@ -657,6 +695,27 @@ impl Desktop {
                 figure_tip: Some(label(&format!("performance.gpu.utilSource.{source}"))),
             });
         }
+        if let Some(n) = argus_view_logic::monitor_projection::busiest_npu(hw) {
+            let util = n.util.filter(|v| v.is_finite());
+            cards.push(Card {
+                id: "npu",
+                device: format!("npu:{}", n.id),
+                key: "totals.npu",
+                color: p.npu,
+                top: 100.,
+                scale: "100%".into(),
+                figure: util
+                    .map(|v| v.round().to_string())
+                    .unwrap_or_else(|| label("format.missing")),
+                unit: if util.is_some() {
+                    "%".into()
+                } else {
+                    String::new()
+                },
+                readings: Readings::Detail(n.name.clone(), Some(n.name.clone())),
+                figure_tip: Some(n.name.clone()),
+            });
+        }
         let count = cards.len();
         // The figures fit their card, which large text or scale can make
         // narrow: `clamp(16px, 33cqw, 34rem / 13)` of the card's content width,
@@ -679,15 +738,19 @@ impl Desktop {
             (
                 (content * 0.33)
                     .min(theme::font_dimension("figureSize"))
+                    .min(px(sizing.figure_limit))
                     .max(px(16.)),
-                (content * 0.15).min(theme::font(15.)).max(px(9.)),
+                (content * 0.15)
+                    .min(theme::font(15.))
+                    .min(px(sizing.unit_limit))
+                    .max(px(9.)),
                 content,
             )
         };
         // The scale's top sits under a headroom that holds its label: the
         // chart's top is raised so that the scale's top is drawn there.
-        let height = theme::dimension("vitalsHeight") - px(2. + BASELINE);
-        let headroom = px(LABEL_TOP) + theme::font(11.) * 1.4 + px(2.);
+        let height = card_height - px(2. + BASELINE);
+        let headroom = px(LABEL_TOP) + theme::font(11.).min(px(sizing.small)) * 1.4 + px(2.);
         let stroke = theme::dimension("chartStrokeWidth");
         let stretch = f64::from(f32::from(height - stroke / 2.))
             / f64::from(f32::from(height - headroom).max(1.));
@@ -699,7 +762,7 @@ impl Desktop {
         let mut band = div()
             .flex()
             .flex_shrink_0()
-            .h(theme::dimension("vitalsHeight"))
+            .h(card_height)
             .mx(px(12.))
             .border_1()
             .border_color(p.stroke)
@@ -751,6 +814,8 @@ impl Desktop {
                 label(&format!("common.resource.{id}"))
             };
             let face = Rc::new(Face {
+                fit: sizing,
+                gap: px(sizing.gap(f32::from(card_height), f32::from(figure_size))),
                 index,
                 name: name.clone(),
                 color,
@@ -767,6 +832,7 @@ impl Desktop {
                 palette: p,
             });
             let overlay = Rc::new(Overlay {
+                opacity: self.process.vitals.opacity.clone(),
                 inset: Edges {
                     bottom: px(BASELINE),
                     ..Edges::default()

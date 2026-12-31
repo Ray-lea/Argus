@@ -4,6 +4,7 @@ use std::cmp::Ordering;
 use std::ffi::c_void;
 use std::path::{Path, PathBuf};
 
+use argus_core::command_line::quote;
 use windows::Win32::Foundation::{HANDLE, WAIT_OBJECT_0};
 use windows::Win32::Globalization::{CSTR_EQUAL, CSTR_LESS_THAN, CompareStringOrdinal};
 use windows::Win32::System::Environment::ExpandEnvironmentStringsW;
@@ -12,7 +13,7 @@ use windows::Win32::System::Threading::{GetExitCodeProcess, WaitForSingleObject}
 use windows::Win32::UI::WindowsAndMessaging::{SW_HIDE, SW_SHOWNORMAL};
 use windows::core::PCWSTR;
 
-use super::tokens::{quote, wide};
+use super::tokens::wide;
 use super::{Existing, TaskError, environment_block, environment_entries, split_command};
 
 /// What `CreateProcess*` starts by itself: images (a screen saver is one), and
@@ -813,5 +814,70 @@ mod tests {
                 "{command_line}"
             );
         }
+    }
+}
+
+/// Commands typed into the run window or kept by a shortcut, against a disk
+/// that has whatever the input says it has.
+#[cfg(test)]
+mod fuzz {
+    use super::*;
+
+    #[test]
+    fn fuzz_command_lines() {
+        let sys = Path::new(r"C:\Windows\System32");
+        argus_fuzz::Fuzz::new(
+            "app-command-lines",
+            [
+                &b"\x01notepad.exe C:\\Contoso\\a b.txt"[..],
+                b"\x02\"C:\\Program Files\\Contoso\\app.exe\" --flag \"x\\\\\" y",
+                b"\x03%SystemRoot%\\system32\\devmgmt.msc /s",
+                b"\x04https://example.com/?a=1&b=%20",
+                b"\x05C:\\Program Files\\Contoso\\run.bat 1",
+                b"\x06code .",
+            ],
+        )
+        .words(&[
+            "\"", " ", "\\", "%", "..", ".msc", ".cpl", "://", "\t", "é", "ß", "%A%", "\u{3000}",
+        ])
+        .run(|input| {
+            let Some((&seen, text)) = input.split_first() else {
+                return;
+            };
+            let text = String::from_utf8_lossy(text);
+            let long = "x".repeat(20_000);
+            let entries = [
+                ("A", "b c"),
+                ("SystemRoot", r"C:\Windows"),
+                ("LONG", long.as_str()),
+                ("é", "%A%"),
+            ];
+            let Ok(expanded) = expand_with_entries(&text, &entries) else {
+                return;
+            };
+            // Which of the paths asked about exist, and as what.
+            let existing = |path: &Path| {
+                let n = path.as_os_str().len() as u8;
+                match n.wrapping_mul(seen | 1).wrapping_add(seen) % 5 {
+                    0 => Some(Existing::File),
+                    1 => Some(Existing::Other),
+                    2 => Some(Existing::Denied),
+                    _ => None,
+                }
+            };
+            for probe in [sys, Path::new(r"C:\Contoso"), Path::new("")] {
+                if let Ok(line) = build_process_command_line(&expanded, sys, probe, existing) {
+                    let _ = line.show();
+                    let units: Vec<u16> = input
+                        .as_chunks::<2>()
+                        .0
+                        .iter()
+                        .map(|c| u16::from_le_bytes(*c))
+                        .collect();
+                    std::hint::black_box(line.environment(&units));
+                }
+            }
+            std::hint::black_box(quote(&text));
+        });
     }
 }

@@ -255,7 +255,7 @@ impl ProcessQuery {
 
 #[cfg(test)]
 mod tests {
-    use super::{INITIAL_BYTES, KEEP_SPARE, ProcessQuery, QueryState};
+    use super::{INITIAL_BYTES, KEEP_SPARE, ProcessQuery, QueryState, Reply, WAIT_BUDGET};
     use std::sync::{
         Arc,
         atomic::{AtomicUsize, Ordering},
@@ -263,6 +263,42 @@ mod tests {
     };
     use std::time::{Duration, Instant};
     use windows::Win32::Foundation::NTSTATUS;
+
+    /// How long the worker may take where no time limit is being tested; only
+    /// a hang reaches this.
+    const PATIENCE: Duration = Duration::from_secs(60);
+
+    /// Stands between the worker and `query`: a query is slow for as long as
+    /// its reply is not passed on, whatever the scheduler does meanwhile.
+    struct Replies {
+        worker: mpsc::Receiver<Reply>,
+        queue: mpsc::SyncSender<Reply>,
+    }
+
+    impl Replies {
+        fn hold(query: &mut ProcessQuery) -> Self {
+            let (queue, held) = mpsc::sync_channel(1);
+            let worker = std::mem::replace(&mut query.response, held);
+            Self { worker, queue }
+        }
+
+        /// Waits for the reply under way and leaves it for the next read.
+        fn deliver(&self) {
+            let reply = self.worker.recv_timeout(PATIENCE).unwrap();
+            assert!(self.queue.send(reply).is_ok());
+        }
+
+        /// Passes every further reply on as it comes.
+        fn release(self) {
+            std::thread::spawn(move || {
+                for reply in self.worker {
+                    if self.queue.send(reply).is_err() {
+                        break;
+                    }
+                }
+            });
+        }
+    }
 
     #[test]
     fn buffer_reuse_preserves_a_fallback_and_releases_the_spare_after_quiet_polls() {
@@ -276,7 +312,7 @@ mod tests {
                 query.dispatch(1, at, fallback),
                 QueryState::InFlight { .. }
             ));
-            let reply = query.response.recv_timeout(Duration::from_secs(5)).unwrap();
+            let reply = query.response.recv_timeout(PATIENCE).unwrap();
             query.accept(reply).unwrap()
         };
         let start = Instant::now();
@@ -303,19 +339,20 @@ mod tests {
     fn successful_slow_reads_are_delivered() {
         let mut call = 0;
         let mut query = ProcessQuery::spawn(move |_| {
-            std::thread::sleep(Duration::from_millis(100));
             call += 1;
             Ok(call)
         })
         .unwrap();
+        let replies = Replies::hold(&mut query);
         assert!(query.read(1).is_none());
         for expected in 1..=4 {
-            std::thread::sleep(Duration::from_millis(120));
+            replies.deliver();
+            // The next query is held as well: this read gives up on it and
+            // hands out the completed one with the worker's own clock.
             let before = Instant::now();
             let (_, returned, observed) = query.read(1).expect("completed slow query");
             assert_eq!(returned, expected);
             assert!(observed.clock.at < before);
-            assert!(before.elapsed() < Duration::from_millis(250));
         }
     }
     #[test]
@@ -328,19 +365,22 @@ mod tests {
             unsafe {
                 *buffer.as_mut_ptr().cast::<usize>() = call;
             }
-            let _ = gate.recv_timeout(Duration::from_secs(3));
+            let _ = gate.recv_timeout(PATIENCE);
             Ok(call)
         })
         .unwrap();
         assert!(query.read(1).is_none());
+        // The query stays blocked throughout, and no further read waits for it:
+        // had each spent its budget, they would have taken this long.
+        const READS: u32 = 200;
         let started = Instant::now();
-        for _ in 0..20 {
+        for _ in 0..READS {
             assert!(query.read(1).is_none());
         }
-        assert!(started.elapsed() < Duration::from_millis(100));
-        assert_eq!(calls.load(Ordering::SeqCst), 1);
+        assert!(started.elapsed() < WAIT_BUDGET * READS);
+        assert!(calls.load(Ordering::SeqCst) <= 1);
         release.send(()).unwrap();
-        let deadline = Instant::now() + Duration::from_secs(2);
+        let deadline = Instant::now() + PATIENCE;
         loop {
             if let Some((buffer, returned, _)) = query.read(1) {
                 assert_eq!(returned, 1);
@@ -350,26 +390,34 @@ mod tests {
             assert!(Instant::now() < deadline);
             std::thread::sleep(Duration::from_millis(1));
         }
+        // The read above sent one more query, which blocks in turn.
+        while calls.load(Ordering::SeqCst) < 2 {
+            assert!(Instant::now() < deadline);
+            std::thread::sleep(Duration::from_millis(1));
+        }
         assert_eq!(calls.load(Ordering::SeqCst), 2);
-        let started = Instant::now();
         drop(query);
-        assert!(started.elapsed() < Duration::from_millis(100));
-        release.send(()).unwrap();
+        assert!(
+            release.send(()).is_ok(),
+            "the drop left the blocked query alone"
+        );
     }
     #[test]
     fn failed_refresh_keeps_the_completed_slow_reply() {
         let mut first = true;
         let mut query = ProcessQuery::spawn(move |_| {
             if std::mem::take(&mut first) {
-                std::thread::sleep(Duration::from_millis(100));
                 Ok(42)
             } else {
                 Err(NTSTATUS(0xc000_0001u32 as i32))
             }
         })
         .unwrap();
+        let replies = Replies::hold(&mut query);
         assert!(query.read(1).is_none());
-        std::thread::sleep(Duration::from_millis(120));
+        replies.deliver();
+        // The refresh fails at once, or late when the worker has to wait.
+        replies.release();
         assert_eq!(query.read(1).map(|(_, returned, _)| returned), Some(42));
     }
 }

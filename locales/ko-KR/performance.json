@@ -23,7 +23,6 @@
     "restore": "기본 표시 설정으로 복원"
   },
   "cpu": {
-    "coreType": "코어 유형",
     "coreKind": {
       "p": "성능 코어",
       "e": "효율 코어",
@@ -40,19 +39,9 @@
       "lp": "LP E 코어만"
     },
     "filterAll": "전체",
-    "filterTitle": {
-      "all": "모든 논리 프로세서 표시",
-      "p": "성능 코어(P 코어)만 표시",
-      "e": "효율 코어(E 코어)만 표시",
-      "lp": "저전력 효율 코어(LP E 코어)만 표시"
-    },
     "graph": "CPU 그래프",
     "overall": "전체",
     "logical": "논리 프로세서별",
-    "modeTitle": {
-      "overall": "모든 논리 프로세서의 전체 사용률",
-      "logical": "논리 프로세서별 사용률 그래프"
-    },
     "pages": "CPU 페이지",
     "page": {
       "overview": "개요",
@@ -60,13 +49,13 @@
     },
     "filterShort": {
       "p": "P 코어",
-      "e": "E 코어",
-      "lp": "LP E 코어"
+      "e": "E 코어"
     },
     "utilizationChart": "사용률 %",
     "total": "전체",
     "kernel": "커널",
     "kernelTime": "커널 시간",
+    "showCoreMetrics": "코어별 지표 표시",
     "showKernelTime": "커널 시간 표시",
     "coreTip": "논리 프로세서 {index}, 물리 코어 {core}",
     "coreTipP": "논리 프로세서 {index}, 물리 코어 {core} (P 코어)",
@@ -274,7 +263,17 @@
       "batteryVolts": "CMOS 배터리",
       "vrmCelsius": "전원부 온도",
       "motherboardCelsius": "메인보드 온도",
-      "chipsetCelsius": "칩셋 온도"
+      "chipsetCelsius": "칩셋 온도",
+      "avsbVolts": "AVSB",
+      "vcoreVolts": "Vcore",
+      "socVolts": "CPU SoC",
+      "vddioVolts": "CPU VDDIO",
+      "dramVolts": "DRAM",
+      "cpuSocketCelsius": "CPU 소켓 온도",
+      "probe1Celsius": "온도 프로브 1",
+      "probe2Celsius": "온도 프로브 2",
+      "probe3Celsius": "온도 프로브 3",
+      "chipsetBCelsius": "칩셋 B 온도"
     }
   },
   "memory": {
@@ -336,6 +335,7 @@
     "title": "디스크 {index}",
     "titleVolumes": "디스크 {index} ({volumes})",
     "removableMedia": "이동식",
+    "ramDisk": "RAM 디스크",
     "activeTime": "활성 시간",
     "transferRate": "디스크 전송 속도",
     "read": "읽기",
@@ -518,7 +518,19 @@
       "offlineUncorrectable": "오프라인 검사에서 수정할 수 없는 섹터",
       "crc": "인터페이스 CRC 오류",
       "vendor": "제조사 정의 특성",
-      "lifeIndicator": "수명 지표"
+      "lifeIndicator": "수명 지표",
+      "totalErase": "총 쓰기/지우기 횟수",
+      "minErase": "최소 지우기 횟수",
+      "minBadPerDie": "다이당 최소 불량 블록 수",
+      "maxErase": "최대 지우기 횟수",
+      "badBlocks": "총 불량 블록 수",
+      "programFails": "프로그램 실패 횟수",
+      "eraseFails": "지우기 실패 횟수",
+      "avgErase": "평균 지우기 횟수",
+      "phyErrors": "SATA PHY 오류",
+      "nandWrites": "NAND 쓰기량",
+      "wearBc": "쓰기/지우기 비율(BC)",
+      "throttling": "열 제한"
     },
     "scsi": {
       "sense": "장치 상태 경고: ASC {asc}, ASCQ {ascq}",
@@ -685,7 +697,10 @@
   },
   "npu": {
     "utilizationChart": "사용률 %",
-    "utilization": "사용률"
+    "utilization": "사용률",
+    "sharedMemory": "공유 메모리",
+    "totalMemory": "전체 메모리",
+    "physicalLocation": "물리적 위치"
   },
   "battery": {
     "title": "배터리",

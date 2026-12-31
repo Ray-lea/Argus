@@ -14,12 +14,15 @@ Each directory has the following responsibilities:
 | `crates/argus-service` | Optional privileged service, fixed sensor modules, and Task Manager helper executables |
 | `crates/argus-app` | Use-case orchestration, port boundaries, sampling scheduling, settings, UI preferences, task launching, and installer helpers |
 | `crates/argus-view-logic` | Pure UI logic independent of GPUI, OS interfaces, and `argus-app` |
+| `crates/argus-gpui` | Connects GPUI Kit components to the Windows platform layer and provides common app initialization and window root views |
 | `crates/argus-update-signature` | ML-DSA-65 post-quantum signatures for updates: client verification and signing tool generation |
+| `crates/argus-plugin` | Defines, parses and validates the language plugin format without file, network or system access |
+| `crates/argus-fuzz` | Test-only [fuzz testing tools](../development/README.md#fuzz-testing) |
 | `src-gpui` | GPUI views, window lifecycle, system tray, shortcuts, platform adapters, and updates |
 | `resources` | Application metadata, icons, themes, animation parameters, and hardware metric definitions |
-| `tools` | Standalone window-capture probe and release signing tools |
+| `tools` | Standalone window capture probe, release signing tools and command-line tools for language plugins |
 
-`crates/argus-view-logic` contains process rows and grouping, process columns, visibility filters, UI preferences, regional formatting, history series bucketing, disk health sheet layout, monitor projections, and taskbar monitor layout. The `argus-core` domain layer, `argus-view-logic`, and `argus-app` form a cross-platform clean dependency closure verified by compilation checks against the `aarch64-apple-darwin` target.
+`crates/argus-view-logic` contains process rows and grouping, process columns, visibility filters, UI preferences, regional formatting, history series bucketing, disk health sheet layout, monitor projections and taskbar monitor layout. The `aarch64-apple-darwin` compilation check verifies that `argus-plugin`, the `argus-core` domain layer, `argus-view-logic`, `argus-app` and their dependencies remain portable.
 
 ## Data Flow
 

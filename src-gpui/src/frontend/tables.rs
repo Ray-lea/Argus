@@ -35,11 +35,12 @@ mod paging;
 mod rows;
 mod schema;
 mod sorting;
+mod startup;
+pub(super) use startup::StartupOrder;
 mod totals;
 mod tracks;
 mod view;
 mod width_rows;
-pub(super) use cells::row_icon_id;
 pub(super) use delegate::{NativeTable, order_held_mark};
 use display::{ListEntry, copied_cell, display_cell, entry_cell, pending_start_type};
 pub(in crate::frontend) use display::{base_priority, base_priority_hint};
@@ -54,18 +55,16 @@ pub(super) use sorting::{
 };
 pub(super) use tracks::list_widths_preference;
 use tracks::{ListEntries, TableLayout, WidthGlide};
-pub(super) use view::TableFrame;
+pub(super) use view::{TableFrame, bind_keys};
 pub(super) use width_rows::WIDTH_ROWS_EVERY;
 pub(in crate::frontend) use width_rows::WidthRows;
 pub(in crate::frontend) use widths::WidthRow;
-// Still at the paths they had when this file held them, though nothing names
-// them there.
-#[allow(unused_imports)]
-pub(super) use {filters::COLUMN_FILTER, width_rows::WidthSource};
 /// Header and row geometry of the tables.
 const ROW_HEIGHT: f32 = 30.;
 const ROW_INSET: f32 = 4.;
 const CELL_PADDING: f32 = 10.;
+const MIN_COLUMN_WIDTH: f32 = 48.;
+const MAX_LIST_WIDTH: f32 = 1200.;
 /// How far the rows of a user's group stand in from its heading.
 const USER_INSET: f32 = 20.;
 /// The process table's header band: a total above each label, the interface's

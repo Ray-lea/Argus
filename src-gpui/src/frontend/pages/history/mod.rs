@@ -113,6 +113,7 @@ fn watch_fixture_points(points: &[argus_core::watch::WatchPoint]) -> Points {
             "workingSet",
             "cpu",
             "gpu",
+            "npu",
             "gpuMemory",
             "diskRead",
             "diskWrite",
@@ -153,7 +154,7 @@ fn precise_now_ms() -> f64 {
 fn local(ts: i64) -> Option<time::OffsetDateTime> {
     time::OffsetDateTime::from_unix_timestamp(ts.div_euclid(1000))
         .ok()
-        .map(|t| t.to_offset(time::UtcOffset::local_offset_at(t).unwrap_or(time::UtcOffset::UTC)))
+        .and_then(crate::regional::local_time)
 }
 /// The local midnight starting the day of `ts`: buckets are counted from it, so
 /// that six-hour buckets start at 0, 6, 12 and 18 o'clock.
@@ -288,27 +289,6 @@ fn edge_label(ts: i64, span: i64, now: i64) -> String {
         clock(ts, span <= 15 * MINUTE)
     } else {
         moment_label(ts, false)
-    }
-}
-/// A duration in words: "2 小时 5 分钟".
-pub(in crate::frontend) fn duration_label(ms: i64) -> String {
-    let minutes = ms / MINUTE;
-    if ms < MINUTE {
-        tr!("history.duration.seconds", count = (ms / SECOND).max(1))
-    } else if minutes < 60 {
-        tr!("history.duration.minutes", count = minutes)
-    } else if minutes < 24 * 60 {
-        tr!(
-            "history.duration.hoursMinutes",
-            hours = minutes / 60,
-            minutes = minutes % 60
-        )
-    } else {
-        tr!(
-            "history.duration.daysHours",
-            days = minutes / (24 * 60),
-            hours = minutes % (24 * 60) / 60
-        )
     }
 }
 
@@ -961,6 +941,11 @@ impl Desktop {
         self.perf.history.readings = match self.perf.history.source {
             Source::System => {
                 let hardware = self.snapshot.as_ref().map(|s| &s.hardware);
+                self.perf.history.catalogue_npus = hardware
+                    .into_iter()
+                    .flat_map(|hw| &hw.npus)
+                    .map(|n| n.id.clone())
+                    .collect();
                 self.perf.history.catalogue_gpus = hardware
                     .into_iter()
                     .flat_map(|hw| &hw.gpus)
@@ -979,6 +964,11 @@ impl Desktop {
         let current = self.snapshot.as_ref().map_or(&[][..], |s| &s.hardware.gpus);
         self.perf.history.source == Source::System
             && (previous.len() != current.len()
+                || self.perf.history.catalogue_npus.iter().ne(self
+                    .snapshot
+                    .iter()
+                    .flat_map(|s| &s.hardware.npus)
+                    .map(|n| &n.id))
                 || previous
                     .iter()
                     .zip(current)
@@ -989,11 +979,27 @@ impl Desktop {
         self.perf.history.readings.iter().find(|r| r.id == id)
     }
 
+    fn history_has_npu(&self) -> bool {
+        self.snapshot
+            .as_ref()
+            .is_some_and(|s| !s.hardware.npus.is_empty())
+            || self
+                .perf
+                .history
+                .channels
+                .iter()
+                .any(|c| c.key == "npu" || c.key.starts_with("npu."))
+    }
+
     /// The readings over the chart as tabs; the rest are in the chooser.
     fn history_tab_ids(&self) -> Vec<String> {
         match self.perf.history.source {
             Source::System => readings::tab_ids(&self.perf.history.readings),
-            Source::Watch => readings::WATCH_TABS.map(str::to_owned).to_vec(),
+            Source::Watch => readings::WATCH_TABS
+                .into_iter()
+                .filter(|&key| key != "npu" || self.history_has_npu())
+                .map(str::to_owned)
+                .collect(),
         }
     }
 
@@ -1141,11 +1147,7 @@ impl Desktop {
         if let Some((_, width)) = self.perf.history.geometry.borrow().plot_x() {
             return width;
         }
-        let navigation = if self.navigation_at_top(window) {
-            0.
-        } else {
-            self.visible_side_nav_width(window) + if self.nav.nav_expanded { 8. } else { 0. }
-        };
+        let navigation = self.chart_nav_width(window);
         (f32::from(window.viewport_size().width) - navigation - 24. - 2. * lanes::GUTTER - 40.)
             .max(120.)
     }
@@ -1929,7 +1931,7 @@ impl Desktop {
                         .history
                         .keep_trends(table, self.nav.page == Page::History),
                     Some(Answer::HistoryCurve(_)) => {
-                        if let Some(key) = ["cpu", "mem", "disk", "net", "gpu"]
+                        if let Some(key) = ["cpu", "mem", "disk", "net", "gpu", "npu"]
                             .into_iter()
                             .find(|k| *k == trend.as_str())
                         {
@@ -2098,8 +2100,8 @@ impl Desktop {
                     .retain(|cache, _| !matches!(cache, Answer::HistoryCurve(_)));
             }
             Command::Settings => {
-                self.act(FrontendAction::SettingsSection("data".into()), window, cx);
-                self.act(FrontendAction::Page(Page::Settings), window, cx);
+                self.locate_setting("data", "history", window, cx);
+                cx.notify();
                 return;
             }
             Command::Picker => {

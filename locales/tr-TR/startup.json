@@ -11,9 +11,6 @@
     "systemTask": "Zamanlanmış görev (SYSTEM)",
     "otherTask": "Zamanlanmış görev (diğer kullanıcı)"
   },
-  "menu": {
-    "copyCommand": "Komutu kopyala"
-  },
   "delete": {
     "title": "{name} başlangıç uygulaması silinsin mi?",
     "registry": "“{entry}”, {location} konumundan kaldırılacak. Bu işlem geri alınamaz; programın kendisi korunur.",

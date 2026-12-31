@@ -57,18 +57,25 @@ enum TopologyFuses {
 }
 
 impl TopologyFuses {
-    fn needed(id: Identity, cores: &[CoreSampler]) -> Option<Self> {
+    /// Only these topologies have a verified correspondence between
+    /// CoreId (or the resolved fuse map) and physical PM table lanes.
+    fn supported(id: Identity, count: usize) -> Option<Self> {
         if id.intel {
             return None;
         }
-        if id.family == 0x19 && id.model == 0x21 && cores.len() == 6 {
-            return Some(Self::Vermeer);
+        match (id.family, id.model) {
+            (0x19, 0x21) if count == 6 => Some(Self::Vermeer),
+            (0x19, 0x60..=0x6f) => Some(Self::Raphael),
+            (0x1a, 0x40..=0x4f) => Some(Self::GraniteRidge),
+            _ => None,
         }
-        let topology = match (id.family, id.model) {
-            (0x19, 0x60..=0x6f) => Self::Raphael,
-            (0x1a, 0x40..=0x4f) => Self::GraniteRidge,
-            _ => return None,
-        };
+    }
+
+    fn needed(id: Identity, cores: &[CoreSampler]) -> Option<Self> {
+        let topology = Self::supported(id, cores.len())?;
+        if matches!(topology, Self::Vermeer) {
+            return Some(topology);
+        }
         // Full 8-core CCDs starting at CCD0 have no lane gap, so CoreIds are
         // the SMU lanes either way. Partial CCDs (7500F, 9900X, 9600X, BIOS
         // downcoring) or CCD1-only bins need the fuse map.
@@ -304,6 +311,7 @@ impl Telemetry {
         started: Instant,
         power_unit: Option<u64>,
     ) {
+        let mapped = TopologyFuses::supported(id, self.cores.len()).is_some();
         for core in &mut self.cores {
             if started.elapsed().as_millis() >= 500 {
                 break;
@@ -314,6 +322,10 @@ impl Telemetry {
             };
             let mut reading = CpuCoreSensors {
                 core: core.core,
+                smu_slot: core
+                    .smu_slot
+                    .filter(|&slot| mapped && slot < 16)
+                    .map(|slot| slot as u8),
                 group: first.group,
                 processor: first.processor,
                 efficient: core.efficient,
@@ -547,11 +559,28 @@ fn intel_limit(value: u64, power: f64, time: f64) -> (Option<f32>, Option<f32>) 
 }
 
 #[cfg(test)]
+pub(super) fn fuzz(value: u64, power: f64, time: f64) {
+    std::hint::black_box(intel_limit(value, power, time));
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
     fn vermeer_fuses_map_dense_and_sparse_ids_without_guessing_disabled_lanes() {
+        let id = Identity {
+            intel: false,
+            family: 0x19,
+            model: 0x21,
+            thermal: 0,
+        };
+        assert!(matches!(
+            TopologyFuses::supported(id, 6),
+            Some(TopologyFuses::Vermeer)
+        ));
+        assert!(TopologyFuses::supported(id, 12).is_none());
+        assert!(TopologyFuses::supported(Identity { intel: true, ..id }, 6).is_none());
         let vermeer = TopologyFuses::Vermeer;
         assert_eq!(vermeer.enabled_ccds(0x80400000, 0x3f), Some(vec![0]));
         assert_eq!(vermeer.enabled_ccds(0x40400000, 0x3f), Some(vec![1]));

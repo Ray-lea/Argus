@@ -11,9 +11,6 @@
     "systemTask": "Tarefa agendada (SYSTEM)",
     "otherTask": "Tarefa agendada (outro usuário)"
   },
-  "menu": {
-    "copyCommand": "Copiar comando"
-  },
   "delete": {
     "title": "Excluir item de inicialização {name}?",
     "registry": "“{entry}” será removido do {location}. Esta ação não pode ser desfeita; o programa em si será mantido.",

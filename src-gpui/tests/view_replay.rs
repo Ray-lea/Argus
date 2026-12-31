@@ -107,38 +107,113 @@ fn a_cached_composition_overlay_replays_at_its_current_draw_order() {
 }
 
 #[test]
-fn a_transformed_bar_keeps_its_compositor_geometry_across_replay() {
-    use gpui_test::{Bounds, size};
+fn a_replayed_pane_splits_the_card_until_a_dialog_takes_over() {
+    use gpui_test::{OverlayFade, canvas, fill};
+    use std::time::{Duration, Instant};
 
-    struct Bar(
-        Rc<Cell<usize>>,
-        Rc<Cell<Option<gpui_test::PaintedPrimitive>>>,
-    );
-    impl Render for Bar {
+    struct Pane(Rc<Cell<usize>>);
+    impl Render for Pane {
         fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
             self.0.set(self.0.get() + 1);
-            let handle = self.1.clone();
-            gpui_test::canvas(
+            canvas(
                 |_, _, _| {},
-                move |region, _, window, _| {
-                    window.with_visual_transform(point(px(4.), px(0.)), 0.5, |window| {
-                        let bar = Bounds::new(
-                            region.origin + point(px(8.), px(8.)),
-                            size(px(12.), px(20.)),
-                        );
-                        handle.set(window.paint_animated_rect(
-                            bar,
-                            region,
-                            rgb(0x336699).into(),
-                            px(0.),
-                        ));
-                    });
+                |bounds, _, window, _| {
+                    window.paint_quad(fill(bounds, rgb(0x112233)));
+                    let mut card = bounds;
+                    card.origin.y += px(32.);
+                    card.size.height -= px(32.);
+                    window.separate_composition_layers(card);
+                    window.paint_quad(fill(bounds, rgb(0x334455)));
                 },
             )
             .size_full()
         }
     }
-    struct Page(Entity<Bar>);
+
+    struct Page(Entity<Pane>, Option<OverlayFade>);
+    impl Render for Page {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div()
+                .relative()
+                .size_full()
+                .child(
+                    self.0
+                        .clone()
+                        .cached(StyleRefinement::default().size_full()),
+                )
+                .children(self.1.map(|fade| {
+                    canvas(
+                        |_, _, _| {},
+                        move |bounds, _, window, _| {
+                            window.paint_fading_overlay(bounds, rgb(0x000000).into(), fade);
+                        },
+                    )
+                    .absolute()
+                    .inset_0()
+                }))
+        }
+    }
+
+    let mut cx = TestAppContext::single();
+    let renders = Rc::new(Cell::new(0));
+    let window = cx.add_window(|_, cx| Page(cx.new(|_| Pane(renders.clone())), None));
+    let fade = OverlayFade::from_level(Instant::now(), Duration::from_secs(1), true, 0.);
+    for next in [Some(fade), None, None] {
+        cx.run_until_parked();
+        window
+            .update(&mut cx, |page, window, cx| {
+                let scene = window.rendered_scene();
+                let split = scene.composition_overlay.unwrap();
+                let order = |color| {
+                    scene
+                        .quads
+                        .iter()
+                        .find(|q| q.background.as_solid() == Some(rgb(color).into()))
+                        .unwrap()
+                        .order
+                };
+                assert!(order(0x112233) < split);
+                assert_eq!(scene.overlay_fade.map(|(fade, _)| fade), page.1);
+                let top = if page.1.is_some() { 0. } else { 32. };
+                assert_eq!(scene.composition_overlay_top.0, top * window.scale_factor());
+                assert_eq!(order(0x334455) < split, page.1.is_some());
+                assert_ne!(order(0x334455), split);
+                page.1 = next;
+                cx.notify();
+            })
+            .unwrap();
+    }
+    assert_eq!(renders.get(), 1);
+}
+
+#[test]
+fn a_moved_image_keeps_its_bounds_across_replay() {
+    use gpui_test::{Bounds, RenderImage, size};
+
+    /// A chart image, as wide and as tall as given, 8 pixels into the window.
+    fn chart(top: f32, height: f32) -> Bounds<gpui_test::Pixels> {
+        Bounds::new(point(px(8.), px(top)), size(px(12.), px(height)))
+    }
+    struct Chart(
+        Rc<Cell<usize>>,
+        Rc<Cell<Option<gpui_test::PaintedPrimitive>>>,
+        std::sync::Arc<RenderImage>,
+    );
+    impl Render for Chart {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            self.0.set(self.0.get() + 1);
+            let (handle, image) = (self.1.clone(), self.2.clone());
+            gpui_test::canvas(
+                |_, _, _| {},
+                move |_, _, window, _| {
+                    let painted = window.paint_image_subpixel_in_scene(chart(8., 20.), image, 0);
+                    handle.set(painted.unwrap());
+                },
+            )
+            .size_full()
+        }
+    }
+    struct Page(Entity<Chart>);
     impl Render for Page {
         fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
             div().size_full().child(
@@ -151,29 +226,31 @@ fn a_transformed_bar_keeps_its_compositor_geometry_across_replay() {
     let mut cx = TestAppContext::single();
     let renders = Rc::new(Cell::new(0));
     let handle = Rc::new(Cell::new(None));
-    let window = cx.add_window(|_, cx| Page(cx.new(|_| Bar(renders.clone(), handle.clone()))));
-    for frame in 0..2 {
+    let frame = image::Frame::new(image::RgbaImage::new(12, 20));
+    let image = std::sync::Arc::new(RenderImage::new(vec![frame]));
+    let window =
+        cx.add_window(|_, cx| Page(cx.new(|_| Chart(renders.clone(), handle.clone(), image))));
+    for (before, after) in [
+        (chart(8., 20.), chart(12., 16.)),
+        // Replayed into this scene, the image is where it was moved to, and
+        // the handle of the paint before no longer reaches it.
+        (chart(12., 16.), chart(12., 16.)),
+    ] {
         cx.run_until_parked();
         window
             .update(&mut cx, |_, window, cx| {
-                let scene = window.rendered_scene();
-                assert_eq!(scene.retained_bars.len(), 1);
-                let (&index, bar) = scene.retained_bars.first_key_value().unwrap();
-                let (bounds, fill) = bar.paint().unwrap();
-                assert_eq!(scene.quads[index].bounds, bounds);
-                assert_eq!(scene.quads[index].background, fill);
-                assert_eq!(bar.color.a, 0.5);
-                if frame == 0 {
-                    let new_bounds = Bounds::new(point(px(8.), px(12.)), size(px(12.), px(16.)));
-                    assert!(window.update_painted_bounds(&handle.get().unwrap(), new_bounds));
-                }
-                let bar = window
-                    .rendered_scene()
-                    .retained_bars
-                    .first_key_value()
-                    .unwrap()
-                    .1;
-                assert_eq!(bar.bounds.size.height, px(16.).scale(window.scale_factor()));
+                let shown = |window: &Window| {
+                    let scene = window.rendered_scene();
+                    assert_eq!(scene.polychrome_sprites.len(), 1);
+                    let image = &scene.polychrome_sprites[0];
+                    assert_eq!(scene.animated_order, Some(image.order));
+                    image.bounds
+                };
+                let scale = window.scale_factor();
+                assert_eq!(shown(window), before.scale(scale));
+                let moved = window.update_painted_bounds(&handle.get().unwrap(), after);
+                assert_eq!(moved, before != after);
+                assert_eq!(shown(window), after.scale(scale));
                 cx.notify();
             })
             .unwrap();

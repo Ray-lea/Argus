@@ -1,9 +1,8 @@
-use super::directory::{MARKER, mark, pin_marker};
-use super::maintenance::{RenameMode, rename_file};
+use super::marker::{MARKER, PUBLISH, mark, pin_marker};
+use super::publication::{RenameMode, rename_file};
 use super::*;
 
 const STAGING: &str = ".argus-history-copy";
-pub(super) const PUBLISH: &str = ".argus-history-publish";
 
 pub(super) fn recover(dir: &Path) -> io::Result<()> {
     let staging = dir.join(STAGING);

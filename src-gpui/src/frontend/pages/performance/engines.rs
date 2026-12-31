@@ -492,12 +492,15 @@ impl Desktop {
         } else {
             "grid".into()
         };
-        let share_state = window.use_keyed_state("gpu-engine-share", cx, |_, _| None::<f32>);
-        let share = clamp_share(
-            share_state
-                .read(cx)
-                .unwrap_or_else(|| self.prefs.get("gpuEngineShare", SHARE_DEFAULT)),
-        );
+        let share_state = window.use_keyed_state("gpu-engine-share", cx, |_, _| None::<PanelSize>);
+        let share = share_state.update(cx, |size, cx| {
+            if let Some(size) = size {
+                size.advance(window, cx);
+                size.value
+            } else {
+                clamp_share(self.prefs.get("gpuEngineShare", SHARE_DEFAULT))
+            }
+        });
         let save = |next: EngineChoice| {
             let mut map = choices.clone();
             if !map.is_object() {
@@ -788,6 +791,12 @@ impl Desktop {
             .flex_none()
             .h(px(HANDLE))
             .cursor_row_resize()
+            .when(self.options.test, |d| {
+                d.child(layout::anchor_probe(
+                    "gpu-share-splitter",
+                    self.nav.anchors.clone(),
+                ))
+            })
             .child(
                 div()
                     .absolute()
@@ -804,7 +813,8 @@ impl Desktop {
             .on_drag(ShareDrag, |_, _, _, cx| cx.new(|_| DragGhost))
             .on_click(cx.listener(move |this, event: &ClickEvent, _, cx| {
                 if event.click_count() >= 2 {
-                    handle_state.update(cx, |share, _| *share = Some(SHARE_DEFAULT));
+                    let reset = PanelSize::resetting(share, SHARE_DEFAULT, cx);
+                    handle_state.update(cx, |size, _| *size = Some(reset));
                     this.prefs.set("gpuEngineShare", SHARE_DEFAULT);
                     cx.notify();
                 }
@@ -863,13 +873,13 @@ impl Desktop {
                             (f32::from(event.event.position.y - bounds.top()) - HANDLE / 2.)
                                 / usable,
                         );
-                        move_state.update(cx, |share, _| *share = Some(next));
+                        move_state.update(cx, |share, _| *share = Some(PanelSize::new(next)));
                         cx.notify();
                     }),
                 )
                 .on_drop(cx.listener(move |this, _: &ShareDrag, _, cx| {
                     if let Some(share) = *drop_state.read(cx) {
-                        this.prefs.set("gpuEngineShare", share);
+                        this.prefs.set("gpuEngineShare", share.value);
                     }
                     cx.notify();
                 }))
@@ -1008,7 +1018,7 @@ impl Desktop {
         if let Some(watts) = gpu.board_power.map(f64::from) {
             stats.push(self.stat(
                 label("performance.gpu.power"),
-                charts::watts(watts),
+                units::watts(watts),
                 Some("W".into()),
                 None,
             ));
@@ -1088,7 +1098,7 @@ impl Desktop {
         if let Some(limit) = gpu.board_power_limit.map(f64::from).filter(|v| *v != 0.) {
             rows.push((
                 label("performance.gpu.powerLimit"),
-                plain(format!("{} W", charts::watts(limit))),
+                plain(format!("{} W", units::watts(limit))),
             ));
         }
         if let Some(max) = info.temperature_max.map(f64::from).filter(|v| *v != 0.) {

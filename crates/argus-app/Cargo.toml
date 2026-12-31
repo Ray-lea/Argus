@@ -6,6 +6,10 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 
+# No doc examples: scripts/tests/rust-test-targets.test.mjs holds the crate to that.
+[lib]
+doctest = false
+
 [dependencies]
 argus-core = { path = "../argus-core" }
 argus-plugin = { path = "../argus-plugin" }
@@ -20,3 +24,6 @@ zeroize = "1.9"
 [target.'cfg(windows)'.dependencies]
 argus-service = { path = "../argus-service" }
 windows.workspace = true
+
+[dev-dependencies]
+argus-fuzz = { path = "../argus-fuzz" }

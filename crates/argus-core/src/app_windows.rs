@@ -37,6 +37,9 @@ pub struct TaskbarWindow {
 pub struct WindowScan {
     pub taskbar: Vec<TaskbarWindow>,
     pub visible_pids: std::collections::HashSet<u32>,
+    /// Possible tray apps. The collector checks the process and its parent
+    /// before letting a hidden window affect grouping.
+    pub hidden_app_pids: std::collections::HashSet<u32>,
     pub console_hosts: std::collections::HashMap<u32, u32>,
 }
 
@@ -138,13 +141,14 @@ mod native {
         GetProcessTimes, OpenProcess, PROCESS_ACCESS_RIGHTS, PROCESS_QUERY_LIMITED_INFORMATION,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
-        EnumWindows, FindWindowExW, GA_ROOT, GW_OWNER, GWL_EXSTYLE, GetAncestor, GetClassNameW,
-        GetPropW, GetWindow, GetWindowLongPtrW, GetWindowPlacement, GetWindowRect,
-        GetWindowThreadProcessId, InternalGetWindowText, IsHungAppWindow, IsIconic, IsWindow,
-        IsWindowVisible, PostMessageW, SHOW_WINDOW_CMD, SW_MAXIMIZE, SW_MINIMIZE, SW_RESTORE,
-        SW_SHOWMAXIMIZED, SW_SHOWMINIMIZED, SW_SHOWMINNOACTIVE, SetForegroundWindow,
-        ShowWindowAsync, WINDOWPLACEMENT, WM_CLOSE, WS_EX_APPWINDOW, WS_EX_LAYERED,
-        WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
+        EnumWindows, FindWindowExW, GA_ROOT, GW_OWNER, GWL_EXSTYLE, GWL_STYLE, GetAncestor,
+        GetClassNameW, GetClientRect, GetPropW, GetWindow, GetWindowLongPtrW, GetWindowPlacement,
+        GetWindowRect, GetWindowThreadProcessId, InternalGetWindowText, IsHungAppWindow, IsIconic,
+        IsWindow, IsWindowVisible, PostMessageW, SHOW_WINDOW_CMD, SW_MAXIMIZE, SW_MINIMIZE,
+        SW_RESTORE, SW_SHOWMAXIMIZED, SW_SHOWMINIMIZED, SW_SHOWMINNOACTIVE, SetForegroundWindow,
+        ShowWindowAsync, WINDOWPLACEMENT, WM_CLOSE, WS_CAPTION, WS_EX_APPWINDOW, WS_EX_LAYERED,
+        WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT, WS_MAXIMIZEBOX, WS_MINIMIZEBOX,
+        WS_SYSMENU, WS_THICKFRAME,
     };
     use windows::core::{BOOL, PCWSTR, s, w};
 
@@ -180,10 +184,7 @@ mod native {
         eq_ascii(class, b"PseudoConsoleWindow")
     }
 
-    /// Single-pass enumeration returning taskbar windows (Z-order, front to
-    /// back) together with PIDs owning any visible, uncloaked, non-zero-area
-    /// top-level window (for detaching standalone tray/auxiliary GUI apps from
-    /// their launchers without promoting them into "Apps").
+    /// Collect taskbar windows and grouping evidence in one enumeration.
     pub fn scan() -> WindowScan {
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -192,6 +193,7 @@ mod native {
             hung_since: now - HUNG_AFTER_MS,
             found: Vec::new(),
             visible_pids: HashSet::new(),
+            hidden_app_pids: HashSet::new(),
             console_hosts: HashMap::new(),
         };
         unsafe {
@@ -203,6 +205,7 @@ mod native {
         WindowScan {
             taskbar: listing.found,
             visible_pids: listing.visible_pids,
+            hidden_app_pids: listing.hidden_app_pids,
             console_hosts: listing.console_hosts,
         }
     }
@@ -230,6 +233,7 @@ mod native {
         hung_since: i64,
         found: Vec<TaskbarWindow>,
         visible_pids: HashSet<u32>,
+        hidden_app_pids: HashSet<u32>,
         console_hosts: HashMap<u32, u32>,
     }
 
@@ -399,6 +403,9 @@ mod native {
         // SAFETY: `windows` passes its listing and outlives the enumeration.
         let listing = unsafe { &mut *(lparam.0 as *mut Listing) };
         if !unsafe { IsWindowVisible(hwnd) }.as_bool() {
+            if let Some(pid) = hidden_app_window_owner(hwnd) {
+                listing.hidden_app_pids.insert(pid);
+            }
             return true.into();
         }
         let mut class_buf = [0u16; 64];
@@ -582,7 +589,7 @@ mod native {
     /// The process a taskbar window belongs to, and the window whose thread
     /// answers for it: the window itself, or for a packaged app's frame the
     /// app's core window inside it. None for every other window.
-    fn app_window(hwnd: HWND) -> Option<(u32, HWND)> {
+    pub(crate) fn app_window(hwnd: HWND) -> Option<(u32, HWND)> {
         if !unsafe { IsWindowVisible(hwnd) }.as_bool() {
             return None;
         }
@@ -667,6 +674,49 @@ mod native {
             process_id(owner)
         };
         (host_pid != 0 && host_pid != pid).then_some((pid, host_pid))
+    }
+
+    /// A hidden main window can outlive the tray app's taskbar button. Most
+    /// hidden windows are message sinks; reject those before querying DWM.
+    fn hidden_app_window_owner(hwnd: HWND) -> Option<u32> {
+        let style = unsafe { GetWindowLongPtrW(hwnd, GWL_STYLE) } as u32;
+        if style & WS_CAPTION.0 != WS_CAPTION.0 {
+            return None;
+        }
+        let ex = unsafe { GetWindowLongPtrW(hwnd, GWL_EXSTYLE) } as u32;
+        let controls = WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_THICKFRAME;
+        if (style & controls.0 == 0 && ex & WS_EX_APPWINDOW.0 == 0)
+            || ex & (WS_EX_TOOLWINDOW.0 | WS_EX_NOACTIVATE.0) != 0
+            || unsafe { GetWindow(hwnd, GW_OWNER) }.is_ok_and(|owner| !owner.is_invalid())
+        {
+            return None;
+        }
+        let mut rect = RECT::default();
+        // Only check for a caption. Do not send WM_GETTEXT or keep its text.
+        if unsafe { GetClientRect(hwnd, &mut rect) }.is_err()
+            || rect.right <= rect.left
+            || rect.bottom <= rect.top
+            || unsafe { InternalGetWindowText(hwnd, &mut [0; 2]) } <= 0
+        {
+            return None;
+        }
+        let mut buf = [0; 64];
+        let class = class_name_wide(hwnd, &mut buf);
+        if class.is_empty()
+            || is_shell_class(class)
+            || is_application_frame(class)
+            || is_pseudo_console(class)
+            || is_ghost(class)
+            || is_core_window(class)
+            || eq_ascii(class, b"IME")
+            || eq_ascii(class, b"Default IME")
+            || eq_ascii(class, b"MSCTFIME UI")
+            || cloaked(hwnd) != 0
+        {
+            return None;
+        }
+        let pid = process_id(hwnd);
+        (pid != 0).then_some(pid)
     }
 
     /// A visible, uncloaked, non-zero-area top-level window that is not a
@@ -984,9 +1034,10 @@ mod tests {
         CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GetForegroundWindow,
         GetMessageW, GetWindowThreadProcessId, HWND_BOTTOM, HWND_TOPMOST, IsWindow, MSG, PM_REMOVE,
         PeekMessageW, PostThreadMessageW, RegisterClassW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
-        SetWindowPos, TranslateMessage, WINDOW_EX_STYLE, WINDOW_STYLE, WM_QUIT, WNDCLASSW,
-        WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
-        WS_EX_TRANSPARENT, WS_OVERLAPPEDWINDOW, WS_POPUP, WS_VISIBLE,
+        SWP_NOZORDER, SWP_SHOWWINDOW, SetWindowPos, TranslateMessage, WINDOW_EX_STYLE,
+        WINDOW_STYLE, WM_QUIT, WNDCLASSW, WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_NOACTIVATE,
+        WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_OVERLAPPEDWINDOW, WS_POPUP,
+        WS_VISIBLE,
     };
     use windows::core::{PCWSTR, w};
 
@@ -1097,6 +1148,21 @@ mod tests {
         unsafe { DefWindowProcW(hwnd, msg, wparam, lparam) }
     }
 
+    /// Registers the class of the test windows. Every test that creates one calls this, directly
+    /// or through `spawn_window_thread`: the tests run in any order, or alone.
+    fn register_test_class() {
+        static CLASS: OnceLock<()> = OnceLock::new();
+        CLASS.get_or_init(|| unsafe {
+            let wc = WNDCLASSW {
+                lpfnWndProc: Some(test_wndproc),
+                hInstance: GetModuleHandleW(None).unwrap().into(),
+                lpszClassName: w!("ArgusTestAppWindow"),
+                ..Default::default()
+            };
+            assert_ne!(RegisterClassW(&wc), 0, "register the test window class");
+        });
+    }
+
     fn spawn_window_thread(
         desktop: usize,
         ex_style: WINDOW_EX_STYLE,
@@ -1105,17 +1171,8 @@ mod tests {
         let (ready_tx, ready_rx) = mpsc::channel();
         let handle = std::thread::spawn(move || unsafe {
             enter_isolated_desktop(desktop);
-            static CLASS: OnceLock<()> = OnceLock::new();
+            register_test_class();
             let hinstance = GetModuleHandleW(None).unwrap();
-            CLASS.get_or_init(|| {
-                let wc = WNDCLASSW {
-                    lpfnWndProc: Some(test_wndproc),
-                    hInstance: hinstance.into(),
-                    lpszClassName: w!("ArgusTestAppWindow"),
-                    ..Default::default()
-                };
-                let _ = RegisterClassW(&wc);
-            });
             let hwnd = CreateWindowExW(
                 ex_style,
                 w!("ArgusTestAppWindow"),
@@ -1131,6 +1188,20 @@ mod tests {
                 None,
             )
             .expect("create test window");
+            // A program started hidden, as a script starts the tests, has
+            // that applied to the first window it creates.
+            if style.contains(WS_VISIBLE) {
+                SetWindowPos(
+                    hwnd,
+                    None,
+                    0,
+                    0,
+                    0,
+                    0,
+                    SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_SHOWWINDOW,
+                )
+                .expect("show test window");
+            }
             let mut msg = MSG::default();
             while PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
                 let _ = TranslateMessage(&msg);
@@ -1935,6 +2006,53 @@ mod tests {
     }
 
     #[test]
+    fn hidden_main_window_is_only_a_grouping_hint() {
+        on_isolated_desktop(|_| unsafe {
+            register_test_class();
+            let me = std::process::id();
+            let instance = GetModuleHandleW(None).unwrap();
+            let create = |ex, style, title, owner| {
+                CreateWindowExW(
+                    ex,
+                    w!("ArgusTestAppWindow"),
+                    title,
+                    style,
+                    0,
+                    0,
+                    400,
+                    300,
+                    owner,
+                    None,
+                    Some(instance.into()),
+                    None,
+                )
+                .unwrap()
+            };
+            let plain = WINDOW_EX_STYLE(0);
+            let owner = create(plain, WS_POPUP, w!(""), None);
+            for (ex, style, title, parent) in [
+                (plain, WS_OVERLAPPEDWINDOW, w!(""), None),
+                (plain, WS_OVERLAPPEDWINDOW, w!("Panel"), Some(owner)),
+                (WS_EX_TOOLWINDOW, WS_OVERLAPPEDWINDOW, w!("Tool"), None),
+                (WS_EX_NOACTIVATE, WS_OVERLAPPEDWINDOW, w!("Overlay"), None),
+                (plain, WS_POPUP, w!("Messages"), None),
+            ] {
+                let helper = create(ex, style, title, parent);
+                assert!(!super::scan().hidden_app_pids.contains(&me));
+                DestroyWindow(helper).unwrap();
+            }
+            DestroyWindow(owner).unwrap();
+            let main = create(plain, WS_OVERLAPPEDWINDOW, w!("Main"), None);
+            let scan = super::scan();
+            assert!(scan.hidden_app_pids.contains(&me));
+            assert!(!scan.visible_pids.contains(&me));
+            assert!(!scan.taskbar.iter().any(|w| w.pid == me));
+            DestroyWindow(main).unwrap();
+            assert!(!super::scan().hidden_app_pids.contains(&me));
+        });
+    }
+
+    #[test]
     fn scan_collects_non_zero_visible_windows_for_detachment_and_skips_zero_area() {
         on_isolated_desktop(|desktop| {
             let me = std::process::id();
@@ -1943,6 +2061,7 @@ mod tests {
                 let (done_tx, done_rx) = mpsc::channel::<()>();
                 let join = std::thread::spawn(move || unsafe {
                     enter_isolated_desktop(desktop);
+                    register_test_class();
                     let hinstance = GetModuleHandleW(None).unwrap();
                     let hwnd = CreateWindowExW(
                         ex,

@@ -33,7 +33,7 @@ This setting applies only while **Window transitions** is on. Turning off **Wind
 
 ## Chart animations
 
-**Chart animations** offers four presets—Smooth, Balanced, Power saving, and Off—and also governs scale-ceiling transitions on charts. For differences and overhead across presets, see [Chart animations](../../design/charts.md).
+**Chart animations** offers Smooth, Balanced, Power saving, and Off. This setting also controls transitions in the upper chart limit and the memory composition bar. For differences and overhead, see [Chart animations](../../design/charts.md).
 
 ## Hardware acceleration
 

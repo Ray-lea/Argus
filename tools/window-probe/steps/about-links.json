@@ -21,7 +21,7 @@
     {"control": {"clickAnchor": "community"}, "inspect": "layout", "label": "join-qq", "expect": {"skippedRequest.command": "open_community"}},
     {"control": {"clickAnchor": "discord"}, "inspect": "layout", "label": "join-discord", "expect": {"skippedRequest.command": "open_project_page", "skippedRequest.args.page": "discord"}},
     {"control": {"clickAnchor": "channel"}, "inspect": "layout", "label": "join-telegram", "expect": {"skippedRequest.command": "open_channel"}},
-    {"control": {"clickAnchor": "copy-community"}, "inspect": "layout", "label": "copy-qq", "expect": {"lastCopy": "453803497"}},
+    {"control": {"clickAnchor": "copy-community"}, "inspect": "layout", "label": "copy-qq", "expect": {"lastCopy": "1102367945"}},
     {"note": "a copy's notice stays about two seconds at the window's bottom right, where the notices stack over the next rows' copy buttons: let it go first", "wait": 2500, "inspect": "layout", "label": "qq-notice-gone", "expect": {"toasts": []}},
     {"control": {"clickAnchor": "copy-discord"}, "inspect": "layout", "label": "copy-discord", "expect": {"lastCopy": "https://discord.gg/DUJzvrTNDq", "toasts": ["已复制 Discord 邀请链接。"]}},
     {"wait": 2500, "inspect": "layout", "label": "discord-notice-gone", "expect": {"toasts": []}},

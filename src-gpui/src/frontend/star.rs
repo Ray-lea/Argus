@@ -9,10 +9,10 @@
 //! reason; nothing loops.
 use super::*;
 use std::f32::consts::{PI, TAU};
-use widgets::{ToastKind, Tone};
+use widgets::Tone;
 
 /// Whether the reminder is on; it is until turned off.
-pub(super) const REMIND: &str = "star.remind";
+const REMIND: &str = "star.remind";
 /// The local day the card last came in, as `2026-11-10`.
 const SHOWN: &str = "star.shown";
 /// How long the window has to be in view before the card comes in.
@@ -183,7 +183,7 @@ impl Desktop {
     }
 
     /// Sends the card away, if it shows.
-    pub(in crate::frontend) fn dismiss_star(&mut self) {
+    fn dismiss_star(&mut self) {
         if let Some(card) = self
             .overlay
             .star
@@ -253,7 +253,7 @@ impl Desktop {
         cx.notify();
     }
 
-    /// Turns the reminder off and says where it can be turned on again.
+    /// Turns off future reminders and dismisses the card.
     fn star_quiet(&mut self, cx: &mut Context<Self>) {
         if !self
             .overlay
@@ -266,19 +266,6 @@ impl Desktop {
         }
         self.prefs.set(REMIND, false);
         self.dismiss_star();
-        self.toast_with(
-            ToastKind::Info,
-            label("shell.star.off"),
-            8000,
-            vec![(
-                label("shell.star.settings"),
-                Rc::new(
-                    |this: &mut Desktop, window: &mut Window, cx: &mut Context<Desktop>| {
-                        this.locate_setting("update", "starReminder", window, cx)
-                    },
-                ),
-            )],
-        );
         cx.notify();
     }
 
@@ -466,7 +453,8 @@ impl Desktop {
             }));
         let element = div()
             .id("star-card")
-            .occlude()
+            // In a dialog the enclosing notification stack handles the wheel.
+            .when(self.overlay.modal.is_none(), |card| card.occlude())
             .relative()
             .top(px((1. - entered) * 20.))
             .left(px(left * 24.))

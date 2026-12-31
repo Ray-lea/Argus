@@ -155,7 +155,14 @@ fn across_a_quarter(tag: &str, fail: bool) -> (PathBuf, HistoryRecorder) {
     let mut rec = HistoryRecorder::new(dir.clone());
     let quarter_end = SEG_BASE - SEG_BASE.rem_euclid(ROLL_MS) + ROLL_MS;
     let n = (quarter_end - SEG_BASE) / FRAME_MS + 6;
+    // The seal waits for the last frame: once the recorder learns that one
+    // failed it pauses for five real seconds and drops the frames of that time.
+    let gate = writer::set_test_bg_gate(day_path(&dir, SEG_DAY), writer::GatePoint::Seal);
+    let watchdog = gate.watchdog(std::time::Duration::from_secs(60));
     record_each(&mut rec, SEG_BASE, n, |ts| two_processes(ts, 3000));
+    gate.wait_entered(1);
+    assert!(!watchdog.fired(), "the recorder waited for the held seal");
+    gate.open();
     rec.wait_background_idle_for_test();
     (dir, rec)
 }

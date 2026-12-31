@@ -15,9 +15,10 @@ const CHANNELS: [(UpdateChannel, &str); 2] = [
 ];
 
 /// The routes on offer, each with the text that names it.
-const ROUTES: [(UpdateRoute, &str); 3] = [
+const ROUTES: [(UpdateRoute, &str); 4] = [
     (UpdateRoute::Auto, "settings.update.route.auto"),
     (UpdateRoute::Direct, "settings.update.route.direct"),
+    (UpdateRoute::Official, "settings.update.route.official"),
     (UpdateRoute::Proxy, "settings.update.route.proxy"),
 ];
 
@@ -178,6 +179,7 @@ impl Desktop {
                     this.request(
                         crate::app_command::AppCommand::OpenReleasePage {
                             version: version.clone(),
+                            portable_download: true,
                         },
                         None,
                         crate::app_command::RequestMeta::default(),
@@ -247,26 +249,9 @@ impl Desktop {
         if !self.held.settings.unread {
             self.update_preferences(cards, window, cx);
         }
-        let star = self.toggle(
-            "star-reminder",
-            label("settings.update.star.title"),
-            self.prefs.get(star::REMIND, true),
-            false,
-            |this, on, window, cx| this.preference(star::REMIND, json!(on), window, cx),
-            window,
-            cx,
-        );
-        cards.push(self.setting_text(
-            "starReminder",
-            "StarIcon",
-            "settings.update.star.title",
-            "settings.update.star.desc",
-            vec![star],
-        ));
     }
 
-    /// The update preferences come from settings.json. The star reminder
-    /// above is independent and is kept in preferences.json.
+    /// The update preferences come from settings.json.
     fn update_preferences(
         &mut self,
         cards: &mut Vec<SectionCard>,
@@ -396,10 +381,14 @@ impl Desktop {
             "updateRoute",
             "GlobeIcon",
             "settings.update.route.label",
-            "settings.update.route.desc",
+            if route == UpdateRoute::Official {
+                "settings.update.route.mirrorOnly"
+            } else {
+                "settings.update.route.desc"
+            },
             vec![route_select],
         ));
-        if route != UpdateRoute::Direct {
+        if route.uses_proxy() {
             let proxy = self.held.settings.update_proxy.clone();
             let presets = crate::updater::PROXY_PRESETS;
             let custom = self.overlay.proxy_draft.is_some() || !presets.contains(&proxy.as_str());

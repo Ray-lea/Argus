@@ -311,6 +311,37 @@ export function runSeconds(steps) {
 }
 
 /**
+ * How long a run of the steps takes, in seconds, to share the step files out
+ * evenly. Fitted to 126 runs of the nightly: nearly all of it is waiting.
+ */
+export function expectedSeconds(steps) {
+  return steps.reduce((sum, step) => sum + ((step.wait ?? 0) + (step.record?.ms ?? 0)) / 1000 + 0.15, 2.5);
+}
+
+/** `K/N`, the Kth of N parts, as [K, N]. */
+export function parseShard(text) {
+  const [, index, count] = (/^(\d+)\/(\d+)$/.exec(text ?? "") ?? []).map(Number);
+  if (!(index >= 1 && index <= count)) throw new Error(`"${text}" is not a part such as 2/3`);
+  return [index, count];
+}
+
+/**
+ * The names in part `index` (from 1) of `count`, in order: the longest first,
+ * each goes to the part that has the least to do so far. Every name is in
+ * exactly one part, and each part works that out for itself.
+ */
+export function shard(seconds, index, count) {
+  const parts = Array.from({ length: count }, () => ({ seconds: 0, names: [] }));
+  const byName = (a, b) => (a < b ? -1 : 1);
+  for (const name of Object.keys(seconds).sort((a, b) => seconds[b] - seconds[a] || byName(a, b))) {
+    const least = parts.reduce((least, part) => (part.seconds < least.seconds ? part : least));
+    least.seconds += seconds[name];
+    least.names.push(name);
+  }
+  return parts[index - 1].names.sort(byName);
+}
+
+/**
  * What a run produced, by name, for results.json: the answer of each labelled
  * inspection (`inspections[label]`) and the image files written, in order.
  * Steps after one that failed produced nothing and have no result.

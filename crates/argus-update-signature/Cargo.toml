@@ -6,6 +6,12 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 
+# Tested by tests/signatures.rs through its public interface; no doc examples
+# either (scripts/tests/rust-test-targets.test.mjs).
+[lib]
+test = false
+doctest = false
+
 [dependencies]
 base64 = "0.23.1"
 # Not audited yet: pinned to the exact version, upgraded only on purpose

@@ -14,7 +14,7 @@ export interface CurveProps {
 }
 // How the hover readout writes each kind of value.
 export const percentOf = (v: number) => Math.round(v) + "%";
-/** Watts as the app writes them (charts.rs `watts`): 0.012, 7.4, 78. */
+/** Watts as the app writes them (units.rs `watts`): 0.012, 7.4, 78. */
 export const wattsText = (v: number) => (v > 0 && v < 1 ? v.toFixed(3) : v < 10 ? v.toFixed(1) : String(Math.round(v)));
 export const seriesOf = (count: number, f: (t: number) => number, tick: number) =>
   Array.from({ length: count }, (_, i) => f(tick - count + 1 + i));

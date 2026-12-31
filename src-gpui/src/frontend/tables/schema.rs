@@ -4,14 +4,12 @@ use super::*;
 
 #[derive(Clone, Copy, PartialEq)]
 pub(super) enum CellKind {
-    Dim,
+    Text,
     Mono,
-    MonoDim,
     Count,
     Pid,
     ServicePid,
     Port,
-    PortDim,
     Percent,
     Memory,
     Rate,
@@ -63,8 +61,21 @@ pub(super) struct Field {
     pub(super) key: &'static str,
     pub(super) label: String,
     pub(super) kind: CellKind,
+    /// The same sample's unit conversion, shared by cells, copy and CSV.
+    pub(super) scale: Option<columns::ResourceScale>,
     pub(super) track: Track,
     pub(super) end: bool,
+}
+
+impl Field {
+    /// Supporting text can be either proportional (descriptions) or
+    /// monospaced (startup commands). Endpoints use the normal foreground.
+    pub(super) fn secondary(&self) -> bool {
+        matches!(
+            self.key,
+            "description" | "command" | "commandLine" | "path" | "company" | "version"
+        )
+    }
 }
 pub(super) fn fields(page: Page, sources: columns::Sources, _available: f32) -> Vec<Field> {
     use CellKind::*;
@@ -79,7 +90,7 @@ pub(super) fn fields(page: Page, sources: columns::Sources, _available: f32) -> 
                 Name,
                 Fit(160., 360.),
             ),
-            ("name", "common.name", Dim, Fit(96., 280.)),
+            ("name", "common.name", Text, Fit(96., 280.)),
             (
                 "pid",
                 "processes.column.pid.label",
@@ -96,7 +107,7 @@ pub(super) fn fields(page: Page, sources: columns::Sources, _available: f32) -> 
             (
                 "description",
                 "services.column.description",
-                Dim,
+                Text,
                 Fill(240.),
             ),
         ],
@@ -105,7 +116,7 @@ pub(super) fn fields(page: Page, sources: columns::Sources, _available: f32) -> 
             (
                 "publisher",
                 "startup.column.publisher",
-                Dim,
+                Text,
                 Fit(100., 280.),
             ),
             ("enabled", "common.status", Enabled, Fixed(0.)),
@@ -121,7 +132,7 @@ pub(super) fn fields(page: Page, sources: columns::Sources, _available: f32) -> 
                 StartupTrigger,
                 Fit(60., 160.),
             ),
-            ("command", "common.command", MonoDim, Fill(240.)),
+            ("command", "common.command", Mono, Fill(240.)),
         ],
         Page::Network => vec![
             ("name", "connections.column.process", Name, Flex(180., 1.1)),
@@ -148,13 +159,13 @@ pub(super) fn fields(page: Page, sources: columns::Sources, _available: f32) -> 
             (
                 "remoteAddress",
                 "connections.column.remoteAddress",
-                MonoDim,
+                Mono,
                 Flex(130., 0.9),
             ),
             (
                 "remotePort",
                 "connections.column.remotePort",
-                PortDim,
+                Port,
                 Fixed(88.),
             ),
             ("state", "common.status", ConnectionState, Fixed(96.)),
@@ -167,10 +178,11 @@ pub(super) fn fields(page: Page, sources: columns::Sources, _available: f32) -> 
             key,
             label: label(title),
             kind,
+            scale: None,
             track,
             end: matches!(
                 kind,
-                Count | Pid | ServicePid | Port | PortDim | Percent | Memory | Rate
+                Count | Pid | ServicePid | Port | Percent | Memory | Rate
             ),
         })
         .collect()
@@ -208,6 +220,7 @@ pub(super) fn process_fields(
                 key: column.key,
                 label: label(&format!("processes.column.{}.label", column.key)),
                 kind,
+                scale: None,
                 // Automatic widths are settled in `NativeTable::configure`;
                 // until then a column takes its designed width.
                 track: Track::Fixed(if preferences.auto_width {

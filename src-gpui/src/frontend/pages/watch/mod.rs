@@ -420,7 +420,7 @@ impl Desktop {
                     last.unwrap_or(0)
                 };
                 let duration = first
-                    .map(|first| super::history::duration_label((end - first).max(0)))
+                    .map(|first| units::duration_label((end - first).max(0)))
                     .unwrap_or_else(|| label("format.missing"));
                 let stamp = |ts: Option<i64>| {
                     ts.map(|ts| date_time(ts as f64))
@@ -441,7 +441,7 @@ impl Desktop {
                     .text_size(theme::font(13.))
                     .font_features(theme::tabular())
                     .text_color(p.ink)
-                    .when(selected, |d| d.bg(p.accent.opacity(widgets::SELECTED_TINT)))
+                    .when(selected, |d| d.bg(p.accent.opacity(theme::SELECTED_TINT)))
                     .when(!selected, |d| {
                         d.cursor_pointer().hover(move |s| s.bg(p.hover))
                     })

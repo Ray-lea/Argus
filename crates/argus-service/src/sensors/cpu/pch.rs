@@ -47,11 +47,18 @@ impl Pch {
             return;
         }
         if let Some(value) = celsius(out[0], out[1]) {
-            frame.board_metrics.push(BoardMetric {
-                kind: BoardMetricKind::ChipsetCelsius,
-                value,
-            });
+            publish(frame, value);
         }
+    }
+}
+
+// Board sampling runs first. Prefer the direct PCH reading when available.
+fn publish(frame: &mut CpuSensors, value: f32) {
+    let kind = BoardMetricKind::ChipsetCelsius;
+    if let Some(metric) = frame.board_metrics.iter_mut().find(|m| m.kind == kind) {
+        metric.value = value;
+    } else {
+        frame.board_metrics.push(BoardMetric { kind, value });
     }
 }
 
@@ -68,8 +75,29 @@ fn celsius(raw: u64, route: u64) -> Option<f32> {
 }
 
 #[cfg(test)]
+pub(super) fn fuzz(raw: u64) {
+    for route in [ROUTE_THERMAL_BAR, ROUTE_PWRM, raw] {
+        std::hint::black_box(celsius(raw, route));
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn direct_pch_replaces_only_the_chipset_reading() {
+        let mut frame = CpuSensors::default();
+        frame.board_metrics.push(BoardMetric {
+            kind: BoardMetricKind::VrmCelsius,
+            value: 47.,
+        });
+        publish(&mut frame, 38.);
+        publish(&mut frame, 41.);
+        assert_eq!(frame.board_metrics.len(), 2);
+        assert_eq!(frame.board_metrics[0].value, 47.);
+        assert_eq!(frame.board_metrics[1].value, 41.);
+    }
 
     #[test]
     fn both_layouts_decode_and_invalid_samples_are_dropped() {

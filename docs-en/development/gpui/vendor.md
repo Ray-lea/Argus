@@ -76,7 +76,9 @@ git fetch origin vendor-upstream:vendor-upstream   # Fetch the branch in another
 
 ## Upgrading upstream
 
-`gpui-kit` pins `gpui`, `gpui_platform_windows`, and `gpui_renderer_d3d11` with `=x.y.z`, so the component library upgrades together with the snapshots. Update `gpui-kit`, `gpui_test`, and `gpui_windows` in `src-gpui/Cargo.toml` in lockstep; the latter two are aliases for `gpui` and `gpui_platform_windows`.
+[`argus-gpui`](../../../crates/argus-gpui/Cargo.toml) directly depends on GPUI Kit's `gpui-base`, `gpui-component`, and `gpui-kit-assets`, and creates the app through `gpui_platform_windows`. `src-gpui` imports this workspace member as `gpui_kit`. Cargo resolves only the host's platform entry point, avoiding the Linux desktop backend brought in by the cross-platform launcher.
+
+Upgrade these three packages together and check which `gpui` version they require. When the official GPUI version changes, update `gpui` and `gpui_platform_windows` in `argus-gpui` along with the corresponding `gpui_test` and `gpui_windows` aliases in `src-gpui/Cargo.toml`. The following steps upgrade the three vendored snapshots.
 
 Perform upgrades inside a worktree under `target/worktrees/` so the main workspace's dev script does not repeatedly rebuild mid-upgrade. `upgrade` requires `vendor/` to have no uncommitted changes.
 

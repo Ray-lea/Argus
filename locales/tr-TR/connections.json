@@ -31,9 +31,7 @@
   },
   "menu": {
     "end": "{name} işlemini sonlandır",
-    "close": "Bu bağlantıyı kapat",
-    "copyLocal": "Yerel adresi kopyala",
-    "copyRemote": "Uzak adresi kopyala"
+    "close": "Bu bağlantıyı kapat"
   },
   "copied": {
     "local": "Yerel adres",

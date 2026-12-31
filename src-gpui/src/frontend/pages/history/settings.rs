@@ -38,7 +38,7 @@ type Recorded = fn(&RecordGroups) -> bool;
 /// What can be left out, in the order shown: whether it is read through the
 /// privileged service when Argus runs with standard rights, and whether it
 /// is recorded.
-const GROUPS: [(&str, bool, Recorded); 11] = [
+const GROUPS: [(&str, bool, Recorded); 12] = [
     ("cpuExtra", false, |record| record.cpu_extra),
     ("sensors", true, |record| record.sensors),
     ("memoryDetail", false, |record| record.memory_detail),
@@ -46,6 +46,7 @@ const GROUPS: [(&str, bool, Recorded); 11] = [
     ("disks", false, |record| record.disks),
     ("nics", false, |record| record.nics),
     ("gpus", false, |record| record.gpus),
+    ("npus", false, |record| record.npus),
     ("batteryDetail", false, |record| record.battery_detail),
     ("processDisk", false, |record| record.process_disk),
     ("processNetwork", true, |record| record.process_network),
@@ -266,6 +267,15 @@ impl Desktop {
                 Some(self.history_badge(None, label("settings.data.history.record.alwaysBadge"))),
             ));
         for (key, service, recorded) in GROUPS {
+            if key == "npus"
+                && self
+                    .snapshot
+                    .as_ref()
+                    .is_none_or(|s| s.hardware.npus.is_empty())
+                && !self.perf.history.channels.iter().any(|c| c.key == "npu")
+            {
+                continue;
+            }
             let on = recorded(&settings.history_record);
             let badge = service.then(|| {
                 if ready {

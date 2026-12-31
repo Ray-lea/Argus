@@ -44,11 +44,14 @@ pub(crate) fn run(rx: mpsc::Receiver<Option<Duration>>, mut read: impl FnMut()) 
 #[cfg(test)]
 mod tests {
     use super::run;
+    use crate::snapshot::tests::PATIENCE;
     use std::{sync::mpsc, time::Duration};
 
     #[test]
     fn collection_pauses_do_not_stop_refresh_and_disable_stops_the_worker() {
-        let (tx, rx) = mpsc::channel();
+        // Without a buffer: a sent command has been taken by the worker, which
+        // was not reading then.
+        let (tx, rx) = mpsc::sync_channel(0);
         let (sample, received) = mpsc::channel();
         let worker = std::thread::spawn(move || {
             run(rx, || {
@@ -58,14 +61,13 @@ mod tests {
         assert!(received.recv_timeout(Duration::from_millis(30)).is_err());
         tx.send(Some(Duration::from_millis(10))).unwrap();
         for _ in 0..4 {
-            received.recv_timeout(Duration::from_secs(1)).unwrap();
+            received.recv_timeout(PATIENCE).unwrap();
         }
         tx.send(None).unwrap();
-        std::thread::sleep(Duration::from_millis(30));
         while received.try_recv().is_ok() {}
         assert!(received.recv_timeout(Duration::from_millis(30)).is_err());
         tx.send(Some(Duration::from_millis(10))).unwrap();
-        received.recv_timeout(Duration::from_secs(1)).unwrap();
+        received.recv_timeout(PATIENCE).unwrap();
         drop(tx);
         worker.join().unwrap();
     }

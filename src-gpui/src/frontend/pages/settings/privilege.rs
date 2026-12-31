@@ -214,6 +214,18 @@ impl Desktop {
                 label("settings.privilege.incompatible"),
                 Some(crate::help::Help::ServiceUpdate),
             )),
+            #[cfg(debug_assertions)]
+            Some(status)
+                if matches!(
+                    status.error,
+                    Some(argus_service::ServiceIssue::ClientMismatch)
+                ) =>
+            {
+                Some(CardError::new(
+                    label("settings.privilege.devClientMismatch"),
+                    Some(crate::help::Help::ServiceUpdate),
+                ))
+            }
             Some(status) => status.error.as_ref().map(|issue| {
                 CardError::new(
                     crate::errors::format_service_issue(issue),
@@ -337,7 +349,7 @@ impl Desktop {
                         controls.push(action(
                             self,
                             "update",
-                            "settings.privilege.update",
+                            service_update_key(status, app, cfg!(debug_assertions)),
                             ManageServiceAction::Update,
                             cx,
                         ));
@@ -1197,6 +1209,25 @@ impl Desktop {
     }
 }
 
+/// A connected development service may deliberately keep running its
+/// earlier build while the UI is rebuilt in the same watcher session.
+fn service_update_key(
+    status: &argus_service::ServiceStatus,
+    app: &str,
+    development: bool,
+) -> &'static str {
+    if development
+        && !app.is_empty()
+        && status.version.as_deref() == Some(app)
+        && !status.incompatible
+        && service_connected(status)
+    {
+        "settings.privilege.manualUpdate"
+    } else {
+        "settings.privilege.update"
+    }
+}
+
 /// What the removal's confirmation says about the task manager entry, by the
 /// state the card shows: the removal restores Windows Task Manager only where
 /// Argus's value is in the entry, and keeps another program's configuration
@@ -1243,11 +1274,32 @@ fn stopped(scm: Option<ServiceState>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{
-        AdministratorView, SensorsView, administrator_view, sensors_view, stopped, uninstall_lead,
+        AdministratorView, SensorsView, administrator_view, sensors_view, service_update_key,
+        stopped, uninstall_lead,
     };
     use crate::help::Help;
     use argus_core::hardware::SensorState;
     use argus_service::ServiceState;
+
+    #[test]
+    fn only_a_connected_matching_development_service_has_an_optional_update() {
+        let mut status = argus_service::ServiceStatus::default();
+        status.state = ServiceState::Running;
+        status.authorized = true;
+        status.version = Some("1.0.0".into());
+        let update = "settings.privilege.update";
+        assert_eq!(
+            service_update_key(&status, "1.0.0", true),
+            "settings.privilege.manualUpdate"
+        );
+        assert_eq!(service_update_key(&status, "1.0.0", false), update);
+        assert_eq!(service_update_key(&status, "1.0.1", true), update);
+        status.incompatible = true;
+        assert_eq!(service_update_key(&status, "1.0.0", true), update);
+        status.incompatible = false;
+        status.error = Some(argus_service::ServiceIssue::ClientMismatch);
+        assert_eq!(service_update_key(&status, "1.0.0", true), update);
+    }
 
     #[test]
     fn the_removal_says_what_becomes_of_the_task_manager_entry() {

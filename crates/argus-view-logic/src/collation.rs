@@ -9,12 +9,6 @@ use std::sync::{Arc, LazyLock, OnceLock, RwLock};
 #[derive(Clone, Default, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct SortKey(Arc<[u8]>);
 
-impl SortKey {
-    pub fn from_bytes(bytes: impl Into<Arc<[u8]>>) -> Self {
-        Self(bytes.into())
-    }
-}
-
 /// Platform provider computing language-aware collation keys.
 pub trait CollationProvider: Send + Sync + 'static {
     /// Returns the sort key bytes for `text` in `language` (a tag as `fr-FR`),
@@ -152,16 +146,6 @@ pub fn key_with(provider: &dyn CollationProvider, language: &str, text: &str) ->
     )
 }
 
-/// Compares `a` against `b` in `language` using an explicit [`CollationProvider`].
-pub fn compare_with(
-    provider: &dyn CollationProvider,
-    language: &str,
-    a: &str,
-    b: &str,
-) -> Ordering {
-    key_with(provider, language, a).cmp(&key_with(provider, language, b))
-}
-
 /// The key of `text` in `language` using the active provider cache.
 pub fn key_for(language: &str, text: &str) -> SortKey {
     if let Some(cached) = read_keys().get_cached(language, text) {
@@ -215,10 +199,7 @@ mod tests {
             key_with(&fallback, "en-US", "Alpha"),
             key_with(&fallback, "en-US", "alpha")
         );
-        assert_eq!(
-            compare_with(&fallback, "en-US", "alpha", "BETA"),
-            Ordering::Less
-        );
+        assert!(key_with(&fallback, "en-US", "alpha") < key_with(&fallback, "en-US", "BETA"));
     }
 
     #[test]

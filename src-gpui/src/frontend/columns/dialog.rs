@@ -36,12 +36,57 @@ fn category_icon(category: &str) -> &'static str {
         "io" => "DiskIcon",
         "network" => "NetworkIcon",
         "gpu" => "GpuIcon",
+        "npu" => "CpuIcon",
         _ => "ProcessesIcon",
     }
 }
 
 fn column_label(key: &str) -> String {
     label(&format!("processes.column.{key}.label"))
+}
+
+/// Keep the tabs in a stable order and open on the resource under the pointer.
+fn resource_menu(resources: ResourceValues, clicked: Option<&str>, has_npu: bool) -> MenuItem {
+    let selected = clicked
+        .and_then(ProcessColumn::from_key)
+        .map(ProcessColumn::resource);
+    let tabs = resources
+        .choices()
+        .into_iter()
+        .filter(|(column, _)| *column != ProcessColumn::Npu || has_npu)
+        .map(|(column, percent)| {
+            let choices = [
+                (true, "processes.columns.percentages"),
+                (false, "processes.columns.values"),
+            ]
+            .map(|(choice, title)| {
+                let item = MenuItem::new(
+                    label(title),
+                    FrontendAction::ResourcePercentage(column, choice),
+                )
+                .checked(percent == choice);
+                if !choice
+                    && matches!(
+                        column,
+                        ProcessColumn::Cpu | ProcessColumn::Gpu | ProcessColumn::Npu
+                    )
+                {
+                    item.detail("ms/s")
+                } else {
+                    item
+                }
+            });
+            MenuItem::new(column_label(column.key()), FrontendAction::CloseOverlay)
+                .checked(selected == Some(column))
+                .submenu(choices.into())
+        })
+        .collect();
+    MenuItem::new(
+        label("processes.columns.resourceValues"),
+        FrontendAction::CloseOverlay,
+    )
+    .icon("GaugeIcon")
+    .tabbed(tabs)
 }
 
 /// The scroll handle of the order list in dialog `id`.
@@ -164,8 +209,13 @@ impl Desktop {
             );
             items.push(MenuItem::separator());
         }
-        // Columns are chosen in the dialog alone: a category's list grew
-        // too long for a menu, which does not scroll.
+        items.push(resource_menu(
+            preferences.resources,
+            column.as_deref(),
+            self.snapshot
+                .as_ref()
+                .is_some_and(|s| !s.hardware.npus.is_empty()),
+        ));
         items.push(
             MenuItem::new(
                 label("processes.columns.chooseMore"),
@@ -288,7 +338,7 @@ impl Desktop {
             self.rebuild_rows(false, cx);
         }
         self.prefs.set(PREFERENCE, preferences);
-        self.sync_extra_counters(true);
+        self.sync_extra_counters();
         // Automatic widths turned on measure the open list from the start.
         self.refresh_width_rows(None, cx);
         cx.notify();
@@ -983,6 +1033,14 @@ impl Desktop {
         let preferences = Preferences::parse(&modal.args["draft"]);
         let query = modal.args["query"].as_str().unwrap_or("");
         let searching = !query.trim().is_empty();
+        let show_npu = self
+            .snapshot
+            .as_ref()
+            .is_some_and(|s| !s.hardware.npus.is_empty())
+            || preferences
+                .selected
+                .iter()
+                .any(|key| key.starts_with("npu"));
         let category = if searching {
             "all"
         } else {
@@ -999,6 +1057,7 @@ impl Desktop {
             ["all"]
                 .into_iter()
                 .chain(CATEGORIES)
+                .filter(|key| *key != "npu" || show_npu)
                 .map(|key| {
                     (
                         label(&format!("processes.columns.category.{key}")),
@@ -1017,6 +1076,7 @@ impl Desktop {
             .unwrap_or_default();
         let sections = CATEGORIES
             .into_iter()
+            .filter(|key| *key != "npu" || show_npu)
             .filter_map(|group| {
                 let columns = shown
                     .iter()

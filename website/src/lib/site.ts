@@ -3,6 +3,7 @@ import { downloadOrigin, origin, repo } from "../../scripts/release.mjs";
 import { languages, localized, notesLanguage, languageInfo, type Language } from "./languages";
 import { withLanguages } from "./site-i18n";
 import type { Figures } from "./repository";
+import type { ReleaseKind } from "./release-kinds";
 
 export { downloadOrigin, origin, repo };
 
@@ -10,7 +11,7 @@ export type { Language } from "./languages";
 export { localized } from "./languages";
 export const policies = ["privacy", "security"] as const;
 export type Policy = (typeof policies)[number];
-interface Download {
+export interface Download {
   name: string;
   size: number;
   sha256: string;
@@ -86,7 +87,7 @@ export interface ReleaseNote {
   introHtml: string;
   groups: {
     title: string;
-    kind: "feature" | "fix" | "performance" | "breaking" | "upgrade" | "known" | "other";
+    kind: ReleaseKind;
     items: { label: string; text: string; html: string }[];
   }[];
 }
@@ -98,6 +99,8 @@ export interface Edition {
   base: string;
   folder: string;
   routes: Record<string, string>;
+  /** Pages taken from another commit than `ref`: the commit of each. */
+  corrected?: Record<string, string>;
   nav: { label: string; items: DocLink[] }[];
 }
 // Keep in sync with siteFormat in scripts/paths.mjs.
@@ -115,7 +118,7 @@ export const site = {
 };
 // The stars and forks the build fetched, which pages show until the browser has newer ones.
 export const builtFigures = (): Figures | null =>
-  site.repository && { stars: site.repository.stars, forks: site.repository.forks, checked: site.repository.checked };
+  site.repository;
 export const [stable, development] = site.editions;
 export const [stableEn, developmentEn] = site.editionsEn ?? site.editions;
 export const docsEditionsFor = (lang: Language) =>

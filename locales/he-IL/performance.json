@@ -31,7 +31,6 @@
     "restore": "שחזר את תצוגת ברירת המחדל"
   },
   "cpu": {
-    "coreType": "סוג ליבה",
     "coreKind": {
       "p": "ליבות P",
       "e": "ליבות E",
@@ -48,19 +47,9 @@
       "lp": "ליבות LP E בלבד"
     },
     "filterAll": "הכל",
-    "filterTitle": {
-      "all": "הצג את כל המעבדים הלוגיים",
-      "p": "הצג ליבות ביצועים (ליבות P) בלבד",
-      "e": "הצג ליבות יעילות (ליבות E) בלבד",
-      "lp": "הצג ליבות יעילות בהספק נמוך (ליבות LP E) בלבד"
-    },
     "graph": "גרף CPU",
     "overall": "כולל",
     "logical": "לוגי",
-    "modeTitle": {
-      "overall": "ניצול כל המעבדים הלוגיים יחד",
-      "logical": "תרשים נפרד לכל מעבד לוגי"
-    },
     "pages": "דפי CPU",
     "page": {
       "overview": "סקירה כללית",
@@ -68,13 +57,13 @@
     },
     "filterShort": {
       "p": "ליבות P",
-      "e": "ליבות E",
-      "lp": "ליבות LP E"
+      "e": "ליבות E"
     },
     "utilizationChart": "% ניצול",
     "total": "סך הכל",
     "kernel": "ליבת מערכת",
     "kernelTime": "זמן ליבת מערכת",
+    "showCoreMetrics": "הצג מדדים לכל ליבה",
     "showKernelTime": "הצג זמן ליבת מערכת",
     "coreTip": "מעבד לוגי {index}, ליבה פיזית {core}",
     "coreTipP": "מעבד לוגי {index}, ליבה פיזית {core} (ליבת P)",
@@ -290,7 +279,17 @@
       "batteryVolts": "סוללת CMOS",
       "vrmCelsius": "טמפרטורת VRM",
       "motherboardCelsius": "טמפרטורת לוח האם",
-      "chipsetCelsius": "טמפרטורת ערכת השבבים"
+      "chipsetCelsius": "טמפרטורת ערכת השבבים",
+      "avsbVolts": "AVSB",
+      "vcoreVolts": "Vcore",
+      "socVolts": "CPU SoC",
+      "vddioVolts": "CPU VDDIO",
+      "dramVolts": "DRAM",
+      "cpuSocketCelsius": "טמפרטורת תושבת ה-CPU",
+      "probe1Celsius": "גשש טמפרטורה 1",
+      "probe2Celsius": "גשש טמפרטורה 2",
+      "probe3Celsius": "גשש טמפרטורה 3",
+      "chipsetBCelsius": "טמפרטורת ערכת השבבים B"
     }
   },
   "memory": {
@@ -352,6 +351,7 @@
     "title": "דיסק {index}",
     "titleVolumes": "דיסק {index} ({volumes})",
     "removableMedia": "נשלף",
+    "ramDisk": "דיסק RAM",
     "activeTime": "זמן פעיל",
     "transferRate": "קצב העברה בדיסק",
     "read": "קריאה",
@@ -534,7 +534,19 @@
       "offlineUncorrectable": "סקטורים שאינם ניתנים לתיקון במצב לא מקוון",
       "crc": "שגיאות CRC בממשק",
       "vendor": "תכונת יצרן",
-      "lifeIndicator": "מחוון אורך חיים"
+      "lifeIndicator": "מחוון אורך חיים",
+      "totalErase": "סך מחזורי כתיבה ומחיקה",
+      "minErase": "מינימום מחזורי מחיקה",
+      "minBadPerDie": "מינימום בלוקים פגומים לשבב",
+      "maxErase": "מקסימום מחזורי מחיקה",
+      "badBlocks": "סך הבלוקים הפגומים",
+      "programFails": "כשלי תכנות",
+      "eraseFails": "כשלי מחיקה",
+      "avgErase": "ממוצע מחזורי מחיקה",
+      "phyErrors": "שגיאות SATA PHY",
+      "nandWrites": "כתיבות ל־NAND",
+      "wearBc": "יחס כתיבה ומחיקה (BC)",
+      "throttling": "הגבלה תרמית"
     },
     "scsi": {
       "sense": "התראת תקינות התקן: ASC {asc}, ASCQ {ascq}",
@@ -705,7 +717,10 @@
   },
   "npu": {
     "utilizationChart": "% ניצול",
-    "utilization": "ניצול"
+    "utilization": "ניצול",
+    "sharedMemory": "זיכרון משותף",
+    "totalMemory": "סך הזיכרון",
+    "physicalLocation": "מיקום פיזי"
   },
   "battery": {
     "title": "סוללה",

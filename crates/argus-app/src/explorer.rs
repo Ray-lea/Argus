@@ -2,6 +2,8 @@
 
 #[cfg(windows)]
 mod process;
+#[cfg(windows)]
+mod readiness;
 
 use argus_core::ProcessBirthMs;
 use serde::Serialize;
@@ -102,6 +104,7 @@ mod native {
     use std::time::{Duration, Instant};
 
     use super::process;
+    use super::readiness::{self, TaskbarNotice};
     use super::{ErrorKind, Identity, RestartError, Stage};
     use argus_core::{NtBirthTicks, ProcessBirthMs};
     use windows::Win32::Foundation::{
@@ -115,7 +118,7 @@ mod native {
     use windows::Win32::System::Threading::{
         GetProcessId, GetProcessTimes, OpenProcess, OpenProcessToken, PROCESS_NAME_WIN32,
         PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, PROCESS_TERMINATE,
-        QueryFullProcessImageNameW, TerminateProcess, WaitForSingleObject,
+        QueryFullProcessImageNameW, TerminateProcess,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
         FindWindowW, GetShellWindow, GetWindowThreadProcessId, IsWindowVisible, PostMessageW,
@@ -128,6 +131,9 @@ mod native {
     const HELPER: &str = "--argus-restart-explorer";
     const EXIT_EXPLORER: u32 = 0x5B4;
     const FORCE_SHUTDOWN_TIMEOUT_MS: u32 = 30_000;
+    // Shell logon tasks can hold back the taskbar for 30 seconds after
+    // Explorer has already started answering window messages.
+    const DESKTOP_READY_TIMEOUT: Duration = Duration::from_secs(40);
     static RESTARTING: AtomicBool = AtomicBool::new(false);
 
     impl RestartError {
@@ -377,7 +383,7 @@ mod native {
         }
     }
 
-    fn taskbar(pid: u32) -> Option<HWND> {
+    pub(super) fn taskbar(pid: u32) -> Option<HWND> {
         match find_taskbar(pid, true) {
             Taskbar::Owned(hwnd) => Some(hwnd),
             Taskbar::Foreign | Taskbar::Missing => None,
@@ -400,29 +406,25 @@ mod native {
             .0 != 0
     }
 
-    fn ready(old: Identity) -> Option<Identity> {
+    fn ready(old: Identity) -> Option<(Identity, HWND)> {
         let shell = current()?;
+        let tray = taskbar(shell.pid)?;
         (shell != old
             && responsive(unsafe { GetShellWindow() })
-            && taskbar(shell.pid).is_some_and(responsive)
-            && current() == Some(shell))
-        .then_some(shell)
+            && responsive(tray)
+            && current() == Some(shell)
+            && taskbar(shell.pid) == Some(tray))
+        .then_some((shell, tray))
     }
 
-    fn wait_ready(old: Identity, timeout: Duration) -> bool {
+    fn wait_ready(old: Identity, notice: &TaskbarNotice, timeout: Duration) -> bool {
         let until = Instant::now() + timeout;
-        let mut candidate: Option<(Identity, Instant)> = None;
+        let mut candidate = readiness::Candidate::default();
         loop {
-            match ready(old) {
-                Some(shell) => match candidate {
-                    Some((previous, since)) if previous == shell => {
-                        if since.elapsed() >= Duration::from_secs(1) {
-                            return true;
-                        }
-                    }
-                    _ => candidate = Some((shell, Instant::now())),
-                },
-                None => candidate = None,
+            let announced = notice.announced();
+            let sample = ready(old);
+            if candidate.confirmed(sample, announced, Instant::now()) {
+                return true;
             }
             if Instant::now() >= until {
                 return false;
@@ -438,7 +440,7 @@ mod native {
         finish_shutdown_with(
             unsafe { GetProcessId(process) },
             graceful_ms,
-            |ms| unsafe { WaitForSingleObject(process, ms) },
+            |ms| readiness::wait_for_exit(process, ms),
             || unsafe { TerminateProcess(process, 1460) },
         )
     }
@@ -503,6 +505,10 @@ mod native {
         };
         let graceful =
             tray.is_some_and(|tray| responsive(unsafe { GetShellWindow() }) && responsive(tray));
+        // Subscribe before requesting exit: Windows may replace the shell
+        // itself before the old process handle signals.
+        let notice = TaskbarNotice::listen()
+            .map_err(|e| RestartError::win(ErrorKind::Prepare, e).at(Stage::DesktopReady))?;
         // Prepare the replacement shell using kernel handles before ending the
         // old shell; this works even when Explorer's message loop is already hung.
         let prepared = process::Prepared::new(&shell)?;
@@ -555,7 +561,7 @@ mod native {
         drop(shell);
         // Any non-graceful or forced exit may trigger Windows' own AutoRestartShell
         // recovery. Give that shell a chance to settle; do not launch a second Explorer.
-        if (forced || !graceful_sent) && wait_ready(old, Duration::from_secs(2)) {
+        if (forced || !graceful_sent) && wait_ready(old, &notice, Duration::from_secs(2)) {
             log::info!(
                 "Explorer restart: system recovered desktop; new_pid={}",
                 shell_pid()
@@ -563,7 +569,7 @@ mod native {
             return Ok(());
         }
         if shell_pid() != 0 {
-            if wait_ready(old, Duration::from_secs(15)) {
+            if wait_ready(old, &notice, DESKTOP_READY_TIMEOUT) {
                 log::info!(
                     "Explorer restart: existing replacement responsive; new_pid={}",
                     shell_pid()
@@ -573,7 +579,7 @@ mod native {
             return Err(RestartError::new(ErrorKind::Restore, 1460).at(Stage::DesktopReady));
         }
         prepared.start()?;
-        if !wait_ready(old, Duration::from_secs(15)) {
+        if !wait_ready(old, &notice, DESKTOP_READY_TIMEOUT) {
             return Err(RestartError::new(ErrorKind::Restore, 1460).at(Stage::DesktopReady));
         }
         log::info!(

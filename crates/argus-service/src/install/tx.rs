@@ -5,8 +5,7 @@ use super::health::{OWNER_FILE, OwnerStore, Record, image_missing};
 use super::scm::{Machine, ScmControl};
 use crate::util::{DAMAGED, OTHER_OWNER, Result, TASK_MANAGER_CONFLICT, io};
 
-/// The service's executable, which the registration names. Argus 0.5 and
-/// earlier gave every copy a name of its own (`legacy_image_name`).
+/// The service's executable, which the registration names.
 pub(crate) const IMAGE: &str = "argus-service.exe";
 pub(super) const STEM: &str = "argus-service";
 /// A new executable, written in full before it takes `IMAGE`'s place.
@@ -103,26 +102,12 @@ fn write_binary_inner(path: &Path) -> Result<()> {
 pub(crate) use crate::layout::new_protected_file;
 
 /// The service's executables in its folder: `IMAGE`, a new one on its way
-/// there (`STAGED`), the one it replaced (`argus-service.old.exe`, see
-/// `swap`), and copies of Argus 0.5 and earlier.
+/// there (`STAGED`), and the one it replaced (`argus-service.old.exe`, see
+/// `swap`).
 pub(super) fn image_name(name: &str) -> bool {
     name.eq_ignore_ascii_case(IMAGE)
         || name.eq_ignore_ascii_case(STAGED)
         || crate::layout::is_aside(STEM, name)
-        || legacy_image_name(name)
-}
-
-/// The names Argus 0.5 and earlier gave the service's copies:
-/// argus-service-<process>-<time>.exe.
-fn legacy_image_name(name: &str) -> bool {
-    name.strip_prefix("argus-service-")
-        .and_then(|rest| rest.strip_suffix(".exe"))
-        .and_then(|stamp| stamp.split_once('-'))
-        .is_some_and(|(process, time)| {
-            [process, time]
-                .iter()
-                .all(|part| !part.is_empty() && part.bytes().all(|b| b.is_ascii_digit()))
-        })
 }
 
 /// Deletes a file of the pinned service folder; one already gone is fine.
@@ -140,15 +125,13 @@ pub(super) fn remove_file(path: &Path) -> Result<()> {
 /// executable.
 ///
 /// The registration names `IMAGE`, which an update replaces in place
-/// (`swap`). One of Argus 0.5 or earlier names a copy of its own: the update
-/// writes `IMAGE` beside it and changes the registration once (`change`).
+/// (`swap`).
 ///
 /// The SCM changes its database in the registry at once, but the registry
 /// reaches the disk lazily: a crash can bring back a registration from before
 /// the last change. So an image is deleted only once a registration that does
-/// not name it has been written to disk (`settle`); until then every image a
-/// registration named stays, and the service can start whatever comes back.
-/// `IMAGE` itself is only ever replaced in one step, never deleted.
+/// not name it has been written to disk (`settle`); until then it stays, and
+/// the service can start whatever comes back.
 pub(super) fn install_or_update<S: ScmControl + ImageStore + OwnerStore>(
     system: &mut S,
     sid: &str,
@@ -168,18 +151,12 @@ pub(super) fn install_or_update<S: ScmControl + ImageStore + OwnerStore>(
     };
     let (image, staged) = (system.path(IMAGE), system.path(STAGED));
     system.write(&staged)?;
-    let result = if old.as_deref().is_some_and(|old| same_path(old, &image)) {
+    let result = if old.is_some() {
         swap(system, &image, &staged, was_running)
     } else {
-        system.rename(&staged, &image).and_then(|()| {
-            change(
-                system,
-                old.as_deref(),
-                &image,
-                was_running,
-                authorize.then_some(sid),
-            )
-        })
+        system
+            .rename(&staged, &image)
+            .and_then(|()| register(system, &image, authorize.then_some(sid)))
     };
     settle(system, old.is_none() && result.is_err());
     result
@@ -212,9 +189,8 @@ fn swap<S: ScmControl + ImageStore>(
     }
     let result = replace(system, image, staged, was_running);
     // Written back whatever the outcome: the replacement has run by now, and
-    // what it did was measured against no actions. An in-place update never
-    // reaches `point`, so this is also where an earlier version's registration
-    // gets them.
+    // what it did was measured against no actions. This is also where an
+    // earlier version's registration gets them.
     system.set_failure_actions();
     result
 }
@@ -266,47 +242,21 @@ fn replace<S: ScmControl + ImageStore>(
     Ok(())
 }
 
-/// Registers `new`, in place of `old` if there is one, and starts it. When
-/// that fails, the registration goes back to an `old` that is still there.
-fn change<S: ScmControl + ImageStore + OwnerStore>(
+/// Registers a service that runs `image`, for the account `authorize` names
+/// if its record is not there yet, and starts it. One that does not start is
+/// not left registered.
+fn register<S: ScmControl + OwnerStore>(
     system: &mut S,
-    old: Option<&Path>,
-    new: &Path,
-    was_running: bool,
+    image: &Path,
     authorize: Option<&str>,
 ) -> Result<()> {
-    let Some(old) = old else {
-        if let Some(sid) = authorize {
-            system.authorize(sid)?;
-        }
-        system.create(new)?;
-        if let Err(error) = system.start() {
-            system.stop()?;
-            system.delete()?;
-            return Err(error);
-        }
-        return Ok(());
-    };
-    // The registration is pointed before anything is stopped. A restart the SCM
-    // queued for a failure before the update runs at its delay, after the stop
-    // as easily as before it, and starts whatever the registration names at
-    // that moment. Pointed first, that is the image being installed, and the
-    // start below only has to wait for it. Pointed after, it would be the image
-    // being replaced: it would come back up under a registration naming the
-    // new one, and a start finding it running could not tell them apart.
-    system.point(new)?;
-    if let Err(error) = system.stop().and_then(|()| system.start()) {
-        // An image that is gone is nothing to go back to: a new one that
-        // got registered stays, and may start the next time. Going back names
-        // `old` first, for the same reason, and even when the service refuses
-        // to stop: what runs then is what the registration has to name.
-        if system.present(old) {
-            system.point(old)?;
-            system.stop()?;
-            if was_running {
-                system.start()?;
-            }
-        }
+    if let Some(sid) = authorize {
+        system.authorize(sid)?;
+    }
+    system.create(image)?;
+    if let Err(error) = system.start() {
+        system.stop()?;
+        system.delete()?;
         return Err(error);
     }
     Ok(())
@@ -367,7 +317,7 @@ pub(super) fn clean(
     for image in directory.names(image_name)? {
         result = result.and(directory.remove_file(&image));
     }
-    for name in crate::sensors::guard::FILES {
+    for name in crate::layout::SENSOR_PROBE_FILES {
         result = result.and(directory.remove_file(name));
     }
     if recovery_files_unused {
@@ -410,8 +360,7 @@ pub(super) fn replacement_failure(stage: &'static str, error: &crate::taskmgr::E
 }
 
 /// Restores the system task manager before the service changes, then deletes
-/// the interface copies nothing names any more (older versions left them).
-/// The caller holds install.lock.
+/// the interface copies nothing names any more. The caller holds install.lock.
 pub(super) fn restore_task_manager(dir: &Path) -> Result<()> {
     crate::taskmgr::restore_for_maintenance(dir).map_err(|error| {
         replacement_failure("service change: task manager restore", &error);

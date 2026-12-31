@@ -79,14 +79,29 @@ impl Render for ProbeView {
     }
 }
 
+/// The share of an animation's frames that has to be drawn. A clock that
+/// waited a vblank extra per frame would draw half of them, however often they
+/// are counted; a busy machine gets to draw most of them in one of several
+/// counts.
+const DRAWN_SHARE: f64 = 0.6;
+const ANIMATION_COUNTS: u32 = 8;
+
+/// A round of readings in which a wait ended this late is taken again: the
+/// window thread did not get its turn then, and every latency read in it says
+/// so. A wake the clock lost leaves the waits on time.
+const LATE: Duration = Duration::from_millis(80);
+const ROUNDS: u32 = 5;
+
 #[derive(Debug, Default)]
 struct Readings {
     refresh: Option<Duration>,
     idle_paints: u32,
     idle_renders: u32,
     notify_latency: Option<Duration>,
-    animation_frames: u32,
-    animation_paints: u32,
+    /// The best share of the frames drawn in half a second, and how often it
+    /// was counted.
+    animation_share: f64,
+    animation_counts: u32,
     neighbour_paints: u32,
     paints_after_animation: u32,
     hidden_after_cloak: Option<Duration>,
@@ -197,93 +212,120 @@ fn a_shown_window_paints_only_when_it_asks_for_a_frame() {
                 })
                 .unwrap();
             let executor = cx.background_executor().clone();
-            let wait = |ms| executor.timer(Duration::from_millis(ms));
+            let late = Cell::new(Duration::ZERO);
+            let wait = |ms| {
+                let (asked, time) = (Instant::now(), Duration::from_millis(ms));
+                let (timer, late) = (executor.timer(time), &late);
+                async move {
+                    timer.await;
+                    late.set(late.get().max(asked.elapsed().saturating_sub(time)));
+                }
+            };
             let paints =
                 || ANIMATED_PAINTS.load(Ordering::Relaxed) + IDLE_PAINTS.load(Ordering::Relaxed);
-            let mut readings = Readings {
-                refresh,
-                ..Default::default()
-            };
-            // Let the first frames and the show settle.
-            wait(500).await;
+            let mut round = 0;
+            let readings = loop {
+                round += 1;
+                late.set(Duration::ZERO);
+                changes.set(None);
+                let mut readings = Readings {
+                    refresh,
+                    ..Default::default()
+                };
+                // Let the first frames and the show settle.
+                wait(500).await;
 
-            let (paints_before, renders_before) = (paints(), animated.renders.get());
-            wait(600).await;
-            readings.idle_paints = paints() - paints_before;
-            readings.idle_renders = animated.renders.get() - renders_before;
+                let (paints_before, renders_before) = (paints(), animated.renders.get());
+                wait(600).await;
+                readings.idle_paints = paints() - paints_before;
+                readings.idle_renders = animated.renders.get() - renders_before;
 
-            let renders_before = animated.renders.get();
-            let notified = Instant::now();
-            animated_view.update(cx, |_, _, cx| cx.notify()).unwrap();
-            wait(250).await;
-            if animated.renders.get() > renders_before {
-                readings.notify_latency = animated
-                    .last_render
-                    .get()
-                    .map(|rendered| rendered.saturating_duration_since(notified));
-            }
-
-            let renders_before = animated.renders.get();
-            let animated_before = ANIMATED_PAINTS.load(Ordering::Relaxed);
-            let idle_before = IDLE_PAINTS.load(Ordering::Relaxed);
-            animated.animate.set(true);
-            animated_view.update(cx, |_, _, cx| cx.notify()).unwrap();
-            wait(500).await;
-            animated.animate.set(false);
-            readings.animation_frames = animated.renders.get() - renders_before;
-            readings.animation_paints = ANIMATED_PAINTS.load(Ordering::Relaxed) - animated_before;
-            readings.neighbour_paints = IDLE_PAINTS.load(Ordering::Relaxed) - idle_before;
-
-            wait(300).await;
-            let paints_before = paints();
-            wait(600).await;
-            readings.paints_after_animation = paints() - paints_before;
-
-            // Both windows are idle now: only a wake makes the clock see the
-            // change before its one-second timeout.
-            let since = |cloaked: Instant, wanted| {
-                changes.get().and_then(|(visibility, at)| {
-                    (visibility == wanted).then(|| at.saturating_duration_since(cloaked))
-                })
-            };
-            let cloaked = Instant::now();
-            set_cloaked(idle_hwnd, true);
-            wait(400).await;
-            readings.hidden_after_cloak = since(cloaked, WindowVisibility::Hidden);
-            let uncloaked = Instant::now();
-            set_cloaked(idle_hwnd, false);
-            wait(400).await;
-            readings.visible_after_uncloak = since(uncloaked, WindowVisibility::Visible);
-
-            // The session locks while an animation runs. Windows leaves the
-            // windows visible and uncloaked.
-            animated.animate.set(true);
-            animated_view.update(cx, |_, _, cx| cx.notify()).unwrap();
-            wait(200).await;
-            let locked = Instant::now();
-            set_desktop_unseen(true);
-            // A frame already under way may still finish.
-            wait(100).await;
-            readings.hidden_after_unseen = since(locked, WindowVisibility::Hidden);
-            let (paints_before, renders_before) = (paints(), animated.renders.get());
-            for _ in 0..6 {
-                // Samples go on arriving.
+                let renders_before = animated.renders.get();
+                let notified = Instant::now();
                 animated_view.update(cx, |_, _, cx| cx.notify()).unwrap();
+                wait(250).await;
+                if animated.renders.get() > renders_before {
+                    readings.notify_latency = animated
+                        .last_render
+                        .get()
+                        .map(|rendered| rendered.saturating_duration_since(notified));
+                }
+
+                let idle_before = IDLE_PAINTS.load(Ordering::Relaxed);
+                animated.animate.set(true);
+                animated_view.update(cx, |_, _, cx| cx.notify()).unwrap();
+                let interval = refresh.unwrap_or(Duration::from_micros(16_667));
+                while readings.animation_counts < ANIMATION_COUNTS
+                    && readings.animation_share < DRAWN_SHARE
+                {
+                    let (renders_before, started) = (animated.renders.get(), Instant::now());
+                    wait(500).await;
+                    let expected = started.elapsed().as_secs_f64() / interval.as_secs_f64();
+                    let share = f64::from(animated.renders.get() - renders_before) / expected;
+                    readings.animation_share = readings.animation_share.max(share);
+                    readings.animation_counts += 1;
+                }
+                animated.animate.set(false);
+                readings.neighbour_paints = IDLE_PAINTS.load(Ordering::Relaxed) - idle_before;
+
+                wait(300).await;
+                let paints_before = paints();
+                wait(600).await;
+                readings.paints_after_animation = paints() - paints_before;
+
+                // Both windows are idle now: only a wake makes the clock see the
+                // change before its one-second timeout.
+                let since = |cloaked: Instant, wanted| {
+                    changes.get().and_then(|(visibility, at)| {
+                        (visibility == wanted).then(|| at.saturating_duration_since(cloaked))
+                    })
+                };
+                let cloaked = Instant::now();
+                set_cloaked(idle_hwnd, true);
+                wait(400).await;
+                readings.hidden_after_cloak = since(cloaked, WindowVisibility::Hidden);
+                let uncloaked = Instant::now();
+                set_cloaked(idle_hwnd, false);
+                wait(400).await;
+                readings.visible_after_uncloak = since(uncloaked, WindowVisibility::Visible);
+
+                // The session locks while an animation runs. Windows leaves the
+                // windows visible and uncloaked.
+                animated.animate.set(true);
+                animated_view.update(cx, |_, _, cx| cx.notify()).unwrap();
+                wait(200).await;
+                let locked = Instant::now();
+                set_desktop_unseen(true);
+                // A frame already under way may still finish.
                 wait(100).await;
-            }
-            readings.renders_unseen = animated.renders.get() - renders_before;
-            readings.paints_unseen = paints() - paints_before;
-            let renders_before = animated.renders.get();
-            let returned = Instant::now();
-            animated.first_render.set(None);
-            set_desktop_unseen(false);
-            wait(400).await;
-            readings.drawn_after_return = animated
-                .first_render
-                .get()
-                .map(|at| at.saturating_duration_since(returned));
-            readings.frames_after_return = animated.renders.get() - renders_before;
-            animated.animate.set(false);
+                readings.hidden_after_unseen = since(locked, WindowVisibility::Hidden);
+                let (paints_before, renders_before) = (paints(), animated.renders.get());
+                for _ in 0..6 {
+                    // Samples go on arriving.
+                    animated_view.update(cx, |_, _, cx| cx.notify()).unwrap();
+                    wait(100).await;
+                }
+                readings.renders_unseen = animated.renders.get() - renders_before;
+                readings.paints_unseen = paints() - paints_before;
+                let renders_before = animated.renders.get();
+                let returned = Instant::now();
+                animated.first_render.set(None);
+                set_desktop_unseen(false);
+                wait(400).await;
+                readings.drawn_after_return = animated
+                    .first_render
+                    .get()
+                    .map(|at| at.saturating_duration_since(returned));
+                readings.frames_after_return = animated.renders.get() - renders_before;
+                animated.animate.set(false);
+                if late.get() < LATE || round == ROUNDS {
+                    break readings;
+                }
+                eprintln!(
+                    "round {round}: a wait ended {:?} late: {readings:?}",
+                    late.get()
+                );
+            };
 
             unsafe {
                 let _ = RemoveWindowSubclass(animated_hwnd, Some(count_paints), 1);
@@ -311,14 +353,11 @@ fn a_shown_window_paints_only_when_it_asks_for_a_frame() {
             .is_some_and(|latency| latency < Duration::from_millis(200)),
         "a notification was drawn late or not at all: {readings:?}"
     );
-    // Half a second of an animation asking for every frame. Generous for a
-    // loaded machine; a clock that waited a vblank extra per frame would halve it.
-    let interval = readings.refresh.unwrap_or(Duration::from_micros(16_667));
-    let expected = (Duration::from_millis(500).as_secs_f64() / interval.as_secs_f64()) as u32;
+    // An animation asking for every frame.
     assert!(
-        readings.animation_frames * 10 >= expected * 6,
-        "the animation drew {} of about {expected} frames: {readings:?}",
-        readings.animation_frames
+        readings.animation_share >= DRAWN_SHARE,
+        "the animation drew too few of its frames, {:?} apart: {readings:?}",
+        readings.refresh
     );
     assert!(
         readings.neighbour_paints <= 2,

@@ -146,7 +146,7 @@ const child = spawn(
     "--identifier",
     identifier,
     "--stop-after",
-    // The scroll-copy cases take 56 wheel steps, 112 stable images and 56
+    // The scroll-copy cases take 59 wheel steps, 118 stable images and 59
     // comparisons: over three minutes on a slow machine, after which the
     // instance would exit and the next capture find no window.
     String(scrollCopy ? 600 : 180 + 12 * retainedDevices.length),
@@ -649,12 +649,16 @@ try {
       // Inside the list of the 1000 × 680 window at each scale.
       ["scale-125", { theme: "dark", preference: { uiScale: 125 } }, [300, 330]],
       ["scale-150", { theme: "light", preference: { uiScale: 150 } }, [300, 300]],
+      // Without interface motion a notch jumps in a single frame, which
+      // there is no earlier frame of the glide to copy from.
+      ["jump", { theme: "dark", uiMotion: "off", preference: { uiScale: 100 } }, [300, 450]],
       // Last: the grouping stays for the cases that follow.
       ["groups", { theme: "dark", ...groups, preference: { ...groups.preference, uiScale: 100 } }, [300, 450], 2000],
       ["groups-light", { theme: "light", ...groups }, [300, 450], 2000],
     ]) {
       let caseCopied = 0;
-      send({ page: "processes", uiMotion: "off", motion: "fluid", details: false, pointerOutside: true, ...state });
+      const jumps = state.uiMotion === "off";
+      send({ page: "processes", uiMotion: "on", motion: "fluid", details: false, pointerOutside: true, ...state });
       await sleep(1600);
       // Curves hold still: only the list changes between the two captures.
       send({ chartTime: fixture.snapshot.timestamp + 700 });
@@ -670,10 +674,10 @@ try {
         ["sideways", { lines: -3, shift: true }],
         ["sideways-back", { lines: 3, shift: true }],
         ["down-late", { lines: -3 }],
-      ]) {
+      ].slice(0, jumps ? 3 : undefined)) {
         const start = events.length;
         send({ wheel: { x: at[0], y: at[1], ...wheel }, passive: true });
-        // A glide lasts at most 200 ms.
+        // A glide lasts at most 400 ms.
         await sleep(settle);
         const before = `${name}-${step}-copied`, after = `${name}-${step}-full`;
         await captureSettled(before);
@@ -691,7 +695,8 @@ try {
       }
       // The list scrolled: some frames were copied (the sideways steps move
       // each row on its own and are drawn the usual way).
-      if (!process.env.ARGUS_GPUI_DISABLE_SCROLL_COPY) assert(caseCopied > 0, `${name}: no scroll frame was copied`);
+      if (jumps) assert.equal(caseCopied, 0, `${name}: a jump was copied`);
+      else if (!process.env.ARGUS_GPUI_DISABLE_SCROLL_COPY) assert(caseCopied > 0, `${name}: no scroll frame was copied`);
     }
     if (process.env.ARGUS_GPUI_DISABLE_SCROLL_COPY) assert.equal(copied, 0, "scroll copy ran while disabled");
     else assert(copied > 0, "no scroll frame was copied");
@@ -739,6 +744,18 @@ try {
     }
   } else if (retained) {
     let expectedSteps = 0;
+    // The step that left each captured picture on screen.
+    const measured = [];
+    const chartStep = async (time, label) => {
+      const start = events.length;
+      send({ chartTime: time });
+      expectedSteps += 1;
+      return waitForReply(start, e => e.event === "ui-chart-step", performance.now() + 10000, `${label}: no chart step`);
+    };
+    // A step falls back to an ordinary paint while the window still has one
+    // to do, which a busy machine gets to late. Repeating it covers that and
+    // is reported; a step that is never retained fails.
+    const STEP_LIMIT = 20;
     // Check every pose, so a card comparison in one theme cannot hide
     // a separate chart readout regression in the other cases.
     const mismatches = [];
@@ -775,21 +792,32 @@ try {
         await sleep(1400);
       }
       const settled = events.length;
+      // The main plot paints its readout dot at the curve's current height.
+      // Its GPU layers are checked below; other plots can also skip GPUI paint.
+      const retains = hover?.hoverChart !== "cpu-overall-plot";
       let background;
       for (const [index, offset] of [50, 200, 700].entries()) {
         if (hover?.hoverChart === "cpu-overall-plot" && index > 0) {
           send({ ...hover, hoverAt: [index === 1 ? 0.6 : 0.4, 0.5], passive: true });
         }
-        // Give the asynchronous backdrop scan its own presentation before measuring.
-        send({ chartTime: fixture.snapshot.timestamp + offset - 2 });
-        expectedSteps += 3;
-        await sleep(150);
-        send({ chartTime: fixture.snapshot.timestamp + offset - 1 });
-        await sleep(150);
-        send({ chartTime: fixture.snapshot.timestamp + offset });
-        await sleep(250);
         const before = `${name}-${index}-retained`, after = `${name}-${index}-full`;
         const animated = `${name}-${index}-animated`;
+        // The first two give the asynchronous backdrop scan its own
+        // presentation before measuring.
+        let step;
+        let steps = 0;
+        // Retained steps in a row. One alone would also come from a cache that
+        // works only some of the time.
+        let row = 0;
+        do {
+          steps += 1;
+          step = await chartStep(fixture.snapshot.timestamp + offset - 2 / steps, animated);
+          row = step.retained ? row + 1 : 0;
+          await sleep(150);
+        } while (steps < 3 || (retains && row < 3 && steps < STEP_LIMIT));
+        await sleep(100);
+        measured.push({ name, picture: animated, steps, retained: row >= 3 });
+        if (steps > 3) console.log(`${animated}: ${row} retained steps in a row at step ${steps} of at most ${STEP_LIMIT}`);
         await capture(animated, false, false);
         // Compare an ordinary parent redraw separately from retained animation.
         send({ inspectLayout: `${before}-reuse` });
@@ -816,12 +844,10 @@ try {
           }
         }
       }
-      // The main plot paints its readout dot at the curve's current height.
-      // Its GPU layers are checked below; other plots can also skip GPUI paint.
-      if (hover?.hoverChart !== "cpu-overall-plot") {
-        const steps = events.slice(settled).filter(e => e.event === "ui-chart-step");
-        assert(steps.filter((_, index) => index % 3 === 2).every(e => e.retained),
-          `${name}: a captured frame did not exercise retained presentation`);
+      if (retains) {
+        const painted = measured.filter((step) => step.name === name && !step.retained);
+        assert(painted.length === 0,
+          `${name}: a captured frame did not exercise retained presentation: ${JSON.stringify(painted)}`);
       } else if (process.argv.includes("--require-readout-cache")) {
         assert(events.slice(start).some(e => e.event === "gpu-chart-overlay-patch" && e.readoutDots > 0),
           `${name}: the moving readout did not use a compositor visual`);

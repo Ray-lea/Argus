@@ -7,6 +7,7 @@
 //! window (`in_main`), which is there to take their answers however soon this
 //! one closes.
 use super::dialogs::{CoreHost, CorePicker};
+use super::tool_window::ToolWindow;
 use super::*;
 use crate::frontend::backend::settings_edit::{self, SettingsEdit};
 use argus_core::rules::{ProcessRule, RuleCores, Unfit};
@@ -207,64 +208,19 @@ impl Desktop {
         if self.rules.opening {
             return;
         }
-        let scale = self.nav.ui_scale as f32 / 100.;
-        let screen = window
-            .display(cx)
-            .or_else(|| cx.primary_display())
-            .map(|display| display.visible_bounds());
-        let within = |wanted: Size<f32>| {
-            let wanted = size(px(wanted.width * scale), px(wanted.height * scale));
-            screen.map_or(wanted, |screen| wanted.min(&screen.size))
-        };
-        let mut bounds = Bounds::centered_at(window.bounds().center(), within(SIZE));
-        if let Some(screen) = screen {
-            let last = screen.bottom_right() - point(bounds.size.width, bounds.size.height);
-            bounds.origin = bounds.origin.min(&last).max(&screen.origin);
-        }
-        let test = self.options.test;
-        let options = WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(bounds)),
-            focus: !test,
-            show: !test,
-            app_id: Some(self.options.identifier.clone()),
-            window_min_size: Some(within(LEAST)),
-            window_background: if crate::platform::supports_backdrop() {
-                WindowBackgroundAppearance::MicaBackdrop
-            } else {
-                WindowBackgroundAppearance::Opaque
+        self.open_tool_window(
+            ToolWindow {
+                size: SIZE,
+                least: LEAST,
+                beside: true,
+                creation: "rules window creation",
             },
-            ..TitleBar::window_options()
-        };
-        let owner = cx.weak_entity();
-        let creating = crate::graphics_startup::hold();
-        let opened = gpui_kit::open_window(options, cx, move |window, cx| {
-            crate::graphics_startup::opened(creating, window);
-            let view = cx.new(|cx| RulesWindow {
-                desktop: owner.clone(),
-                focus: cx.focus_handle(),
-            });
-            let _ = owner.update(cx, |this, cx| this.rules_opened(&view, window, cx));
-            if test {
-                crate::platform::show_beneath(window, bounds);
-                window.bounds_changed(cx);
-                window.refresh();
-            }
-            view
-        });
-        self.rules.opening = true;
-        cx.spawn(async move |this, cx| {
-            let opened = opened.await;
-            let _ = this.update(cx, |this, _| {
-                this.rules.opening = false;
-                if let Err(error) = opened {
-                    argus_core::diagnostics::warn(
-                        "rules window creation",
-                        argus_core::diagnostics::error_chain(error.as_ref()),
-                    );
-                }
-            });
-        })
-        .detach();
+            |this| &mut this.rules.opening,
+            |desktop, focus| RulesWindow { desktop, focus },
+            Self::rules_opened,
+            window,
+            cx,
+        );
     }
 
     /// Takes up the window before its first frame.

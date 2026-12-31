@@ -25,7 +25,9 @@ const [file, choice] = rest;
 assert(file && rest.length <= 2 && leave.every(Boolean), "usage: node scripts/stage-part.mjs <file> [<hunks|all> [--leave TEXT]… [--dry-run]]");
 
 const git = (args, input) => {
-  const result = spawnSync("git", args, { input, encoding: "utf8", maxBuffer: 256 * 1024 ** 2 });
+  // A caller with literal pathspecs enabled would treat a `:(literal)` prefix as part of the filename.
+  const env = { ...process.env, GIT_LITERAL_PATHSPECS: "1", GIT_GLOB_PATHSPECS: "0", GIT_NOGLOB_PATHSPECS: "0", GIT_ICASE_PATHSPECS: "0" };
+  const result = spawnSync("git", args, { env, input, encoding: "utf8", maxBuffer: 256 * 1024 ** 2 });
   if (result.status !== 0) throw Error(`git ${args[0]}: ${result.stderr.trim()}`);
   return result.stdout;
 };

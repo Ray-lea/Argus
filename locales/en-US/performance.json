@@ -29,7 +29,6 @@
     "restore": "Restore default view"
   },
   "cpu": {
-    "coreType": "Core type",
     "coreKind": {
       "p": "P-cores",
       "e": "E-cores",
@@ -46,19 +45,9 @@
       "lp": "LP E-cores only"
     },
     "filterAll": "All",
-    "filterTitle": {
-      "all": "Show all logical processors",
-      "p": "Show performance cores (P-cores) only",
-      "e": "Show efficient cores (E-cores) only",
-      "lp": "Show low-power efficient cores (LP E-cores) only"
-    },
     "graph": "CPU graph",
     "overall": "Overall",
     "logical": "Logical",
-    "modeTitle": {
-      "overall": "Utilization of all logical processors together",
-      "logical": "One chart per logical processor"
-    },
     "pages": "CPU pages",
     "page": {
       "overview": "Overview",
@@ -66,13 +55,13 @@
     },
     "filterShort": {
       "p": "P-cores",
-      "e": "E-cores",
-      "lp": "LP E-cores"
+      "e": "E-cores"
     },
     "utilizationChart": "% Utilization",
     "total": "Total",
     "kernel": "Kernel",
     "kernelTime": "Kernel time",
+    "showCoreMetrics": "Show per-core metrics",
     "showKernelTime": "Show kernel time",
     "coreTip": "Logical processor {index}, physical core {core}",
     "coreTipP": "Logical processor {index}, physical core {core} (P-core)",
@@ -286,7 +275,17 @@
       "batteryVolts": "CMOS battery",
       "vrmCelsius": "VRM temperature",
       "motherboardCelsius": "Motherboard temperature",
-      "chipsetCelsius": "Chipset temperature"
+      "chipsetCelsius": "Chipset temperature",
+      "avsbVolts": "AVSB",
+      "vcoreVolts": "Vcore",
+      "socVolts": "CPU SoC",
+      "vddioVolts": "CPU VDDIO",
+      "dramVolts": "DRAM",
+      "cpuSocketCelsius": "CPU socket temperature",
+      "probe1Celsius": "Temperature probe 1",
+      "probe2Celsius": "Temperature probe 2",
+      "probe3Celsius": "Temperature probe 3",
+      "chipsetBCelsius": "Chipset B temperature"
     }
   },
   "memory": {
@@ -348,6 +347,7 @@
     "title": "Disk {index}",
     "titleVolumes": "Disk {index} ({volumes})",
     "removableMedia": "Removable",
+    "ramDisk": "RAM disk",
     "activeTime": "Active time",
     "transferRate": "Disk transfer rate",
     "read": "Read",
@@ -530,7 +530,19 @@
       "offlineUncorrectable": "Offline uncorrectable sectors",
       "crc": "Interface CRC errors",
       "vendor": "Vendor attribute",
-      "lifeIndicator": "Life indicator"
+      "lifeIndicator": "Life indicator",
+      "totalErase": "Total write/erase cycles",
+      "minErase": "Minimum erase cycles",
+      "minBadPerDie": "Min. bad blocks per die",
+      "maxErase": "Maximum erase cycles",
+      "badBlocks": "Total bad blocks",
+      "programFails": "Program failures",
+      "eraseFails": "Erase failures",
+      "avgErase": "Average erase cycles",
+      "phyErrors": "SATA PHY errors",
+      "nandWrites": "NAND writes",
+      "wearBc": "Write/erase ratio (BC)",
+      "throttling": "Thermal throttling"
     },
     "scsi": {
       "sense": "Device health alert: ASC {asc}, ASCQ {ascq}",
@@ -700,7 +712,10 @@
   },
   "npu": {
     "utilizationChart": "% Utilization",
-    "utilization": "Utilization"
+    "utilization": "Utilization",
+    "sharedMemory": "Shared memory",
+    "totalMemory": "Total memory",
+    "physicalLocation": "Physical location"
   },
   "battery": {
     "title": "Battery",

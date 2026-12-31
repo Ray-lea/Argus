@@ -49,7 +49,8 @@ pub struct PortableCleanupReport {
 }
 
 /// Whether portable cleanup has already removed the current account's data
-/// folders (suppressing exit-time preference/settings writes).
+/// folders: from then on this run writes no preferences or settings, also not
+/// for what the user changes before leaving Argus.
 pub fn data_deleted() -> bool {
     DATA_DELETED.load(Ordering::Acquire)
 }
@@ -217,6 +218,9 @@ fn remove_data(app: &Host) -> Result<Vec<String>, Guided> {
     crate::logging::close();
     crate::window_state::suppress();
     DATA_DELETED.store(true, Ordering::Release);
+    // Neither a save in progress nor a later one brings the folders back.
+    app.settings().retire();
+    argus_view_logic::prefs::flush(std::time::Duration::from_secs(2));
     let dirs: Vec<PathBuf> = [
         app.path().app_config_dir().ok(),
         app.path().app_local_data_dir().ok(),
