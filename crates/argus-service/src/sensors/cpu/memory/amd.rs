@@ -112,6 +112,48 @@ pub(super) fn sample(kind: Dram, mut read: impl FnMut(u32) -> Option<u32>) -> Ve
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn wrx80_replay_keeps_the_active_bank_unknown_until_confirmed() {
+        // #1234: populated UMCs 0, 1 and 3 agree with the reference on bank
+        // zero, but the live state register returned all ones on each UMC.
+        let read = |offset: u32| {
+            Some(match offset {
+                0xdf0 => 0x30,
+                0 => 1,
+                4 => 0x201,
+                8 | 12 => 0,
+                0xd6c => u32::MAX,
+                0x200 => 0x1930,
+                0x204 => 0x16163416,
+                0x208 => 0x0016004a,
+                0x20c => 0x0c000804,
+                0x210 => 0x22,
+                0x214 => 0x000c0412,
+                0x230 => 0x30c0,
+                0x260 => 0x400d0230,
+                0x264 => 0x21060138,
+                _ => return None,
+            })
+        };
+        assert!(channel(Dram::Ddr4, read).is_none());
+        // Explicitly select the reference bank only in this offline replay.
+        let t = channel(Dram::Ddr4, |offset| {
+            if offset == 0xd6c {
+                Some(0)
+            } else {
+                read(offset)
+            }
+        })
+        .unwrap();
+        assert_eq!((t.cl, t.rcd, t.rp, t.ras, t.rc), (22, 22, 22, 52, Some(74)));
+        assert_eq!(
+            (t.rrd_s, t.rrd_l, t.faw, t.cwl),
+            (Some(4), Some(8), Some(34), Some(18))
+        );
+        assert_eq!((t.refi, t.rfc), (Some(12480), Some(560)));
+    }
+
     fn register(offset: u32) -> Option<u32> {
         Some(match offset {
             0xdf0 => 0,
