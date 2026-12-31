@@ -366,11 +366,11 @@ All top-level fields of `ui-layout` (other than `event` and `label`) are listed 
 | `caption` | Whether **Always on top** is enabled, whether the pin button is in the client area, and whether dragging works beneath title-bar buttons |
 | `device` | Selected device identifier on the Performance page |
 | `performance` | Listed, hidden, and named (`named`) devices and their order, CPU chart mode and core grid, kernel time, sensor table scroll offsets, and disk details |
-| `performance.pinnedUnit` | Active hardware unit identifier on the Performance page, even when `pinnedTimestamp` is `null` |
+| `performance.pinnedUnit` | Active hardware unit identifier on the Performance page even when `pinnedTimestamp` is `null`; `null` on Battery |
 | `performance.pinnedTimestamp` | Pinned sample timestamp (Unix ms) for the active unit, or `null` in live mode |
 | `performance.unitPanelCompact` | Whether the Performance unit process panel uses compact single-line rows |
 | `performance.unitPanelFilter` | Current filter text entered in the unit process panel |
-| `performance.unitPanelRows` | Number of attributed process rows visible after filtering |
+| `performance.unitPanelRows` | Count of filtered attributed apps in the active sample even when the panel is not rendered (such as on CPU Details) |
 | `cpuPlot` | Bounds array `[left, top, width, height]` of the CPU overview plot area, or `null` if not drawn |
 | `performanceScrollY` | Vertical scroll range of the Performance details card; 0 when content fits without scrolling |
 | `performanceCardHeight` | Content height of the Performance details card, or `null` before first layout |

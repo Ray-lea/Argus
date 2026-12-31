@@ -102,7 +102,7 @@ With mock snapshots, `inspectLayout.tableCsv` contains exported table data and `
 
 On the CPU details page, `inspectLayout.performance.sensorScroll` gives the horizontal offsets of the three sensor tables and the page's vertical offset.
 
-On the Performance page, `inspectLayout.performance` also exposes `pinnedUnit` (identifies the active unit even when `pinnedTimestamp` is `null`), `pinnedTimestamp` (pinned Unix ms or `null`), `unitPanelCompact`, `unitPanelFilter`, and `unitPanelRows`.
+On the Performance page, `inspectLayout.performance` also exposes `pinnedUnit` (identifies the active unit even when `pinnedTimestamp` is `null`, except on Battery where it is `null`), `pinnedTimestamp` (pinned Unix ms or `null`), `unitPanelCompact`, `unitPanelFilter`, and `unitPanelRows`.
 
 ## Language
 

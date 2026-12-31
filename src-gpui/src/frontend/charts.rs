@@ -1963,6 +1963,10 @@ impl Desktop {
         let scrub_move = Rc::clone(&self.perf.chart_scrub_origin);
         let scrub_up = Rc::clone(&self.perf.chart_scrub_origin);
         let scrub_up_out = Rc::clone(&self.perf.chart_scrub_origin);
+        let down_owner_id = click_id.clone();
+        let move_owner_id = move_id.clone();
+        let up_owner_id = click_id.clone();
+        let up_out_owner_id = click_id.clone();
         let test_anchor = look.test_anchor.clone();
         let border_opacity = if look.selected { 0.85 } else { FRAME_OPACITY };
         frame = frame.child(
@@ -2023,14 +2027,17 @@ impl Desktop {
                                     else {
                                         return;
                                     };
-                                    scrub_down.set(Some(event.position.x));
+                                    *scrub_down.borrow_mut() =
+                                        Some((down_owner_id.clone(), event.position.x));
                                     cx.stop_propagation();
                                     on_click(at, false, window, cx);
                                 })
                                 .on_mouse_move(move |event: &MouseMoveEvent, window, cx| {
-                                    if event.pressed_button != Some(MouseButton::Left)
-                                        || scrub_move.get().is_none()
-                                    {
+                                    let owned = scrub_move
+                                        .borrow()
+                                        .as_ref()
+                                        .is_some_and(|(owner, _)| owner == &move_owner_id);
+                                    if event.pressed_button != Some(MouseButton::Left) || !owned {
                                         return;
                                     }
                                     let Some(at) =
@@ -2042,7 +2049,18 @@ impl Desktop {
                                     on_move(at, true, window, cx);
                                 })
                                 .on_mouse_up(MouseButton::Left, move |event, window, cx| {
-                                    if let Some(start_x) = scrub_up.take()
+                                    let start_x = {
+                                        let mut slot = scrub_up.borrow_mut();
+                                        if slot
+                                            .as_ref()
+                                            .is_some_and(|(owner, _)| owner == &up_owner_id)
+                                        {
+                                            slot.take().map(|(_, x)| x)
+                                        } else {
+                                            None
+                                        }
+                                    };
+                                    if let Some(start_x) = start_x
                                         && let Some(on_end) = &click_end
                                     {
                                         let was_click = (event.position.x - start_x).abs() < px(4.);
@@ -2050,7 +2068,13 @@ impl Desktop {
                                     }
                                 })
                                 .on_mouse_up_out(MouseButton::Left, move |_, _, _| {
-                                    scrub_up_out.set(None);
+                                    let mut slot = scrub_up_out.borrow_mut();
+                                    if slot
+                                        .as_ref()
+                                        .is_some_and(|(owner, _)| owner == &up_out_owner_id)
+                                    {
+                                        *slot = None;
+                                    }
                                 })
                         });
                     if look.frame {

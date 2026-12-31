@@ -178,8 +178,8 @@ pub(in crate::frontend) struct PerformanceState {
     pub gpu_unit_focus: HashMap<String, GpuUnitFocus>,
     /// Whether the Performance unit process panel uses compact single-line rows.
     pub unit_panel_compact: bool,
-    /// Starting X coordinate while left-drag scrubbing a Performance chart.
-    pub chart_scrub_origin: Rc<Cell<Option<Pixels>>>,
+    /// Owning chart ID and starting X coordinate while left-drag scrubbing a Performance chart.
+    pub chart_scrub_origin: Rc<RefCell<Option<(String, Pixels)>>>,
     pub sidebar_width: PanelSize,
     /// Viewport height less performance card content height, as last laid out.
     pub card_chrome: Rc<Cell<Option<Pixels>>>,

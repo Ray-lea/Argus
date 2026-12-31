@@ -682,7 +682,7 @@ impl Desktop {
                 pinned_samples: HashMap::new(),
                 gpu_unit_focus: HashMap::new(),
                 unit_panel_compact,
-                chart_scrub_origin: Rc::new(Cell::new(None)),
+                chart_scrub_origin: Rc::new(RefCell::new(None)),
                 sidebar_width: PanelSize::new(sidebar_width),
                 card_chrome: Rc::new(Cell::new(None)),
                 device_scroll: ScrollHandle::new(),
