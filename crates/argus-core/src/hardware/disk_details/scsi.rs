@@ -1,6 +1,8 @@
 //! Bounded SCSI INQUIRY and LOG SENSE responses. ATA sectors never enter here.
 use serde::{Deserialize, Serialize};
 
+use super::DiskIdentity;
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ScsiIdentity {
@@ -75,6 +77,31 @@ fn temperature(value: u8) -> Option<f32> {
     (value != 255).then_some(value as f32)
 }
 
+/// A dedicated temperature page takes precedence over the informational
+/// exceptions page. In #989 both drives returned 1 C over VMD while their
+/// NVMe logs read 53 C and 35 C. One degree is valid on other SCSI devices.
+pub(super) fn current_temperature(
+    identity: Option<&DiskIdentity>,
+    driver: Option<&str>,
+    dedicated: Option<f32>,
+    exceptions: Option<f32>,
+) -> Option<f32> {
+    const MODELS: [&str; 2] = [
+        "NVMe WDC PC SN530 SDBPNPZ-512G-1114",
+        "NVMe SAMSUNG MZVLW256HEHP-000L2",
+    ];
+    let model = identity
+        .filter(|i| i.bus == "raid")
+        .and_then(|i| i.model.as_deref());
+    if driver.is_some_and(|d| d.eq_ignore_ascii_case("iaStorVD"))
+        && model.is_some_and(|m| MODELS.iter().any(|known| m.eq_ignore_ascii_case(known)))
+    {
+        let valid = |&t: &f32| t != 1.;
+        return dedicated.filter(valid).or(exceptions.filter(valid));
+    }
+    dedicated.or(exceptions)
+}
+
 #[cfg(any(windows, test))]
 pub(super) fn counters(data: &[u8], write: bool) -> Option<Vec<ScsiCounter>> {
     let mut result = Vec::new();
@@ -95,6 +122,72 @@ pub(super) fn counters(data: &[u8], write: bool) -> Option<Vec<ScsiCounter>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::hardware::disk_details::{DiskDetails, SmartSource};
+
+    const WD: &str = "NVMe WDC PC SN530 SDBPNPZ-512G-1114";
+    const SAMSUNG: &str = "NVMe SAMSUNG MZVLW256HEHP-000L2";
+
+    #[test]
+    fn vmd_temperature_uses_the_other_page_only_when_it_is_usable() {
+        for model in [WD, SAMSUNG] {
+            let identity = DiskIdentity {
+                model: Some(model.to_ascii_lowercase()),
+                bus: "raid".into(),
+                ..Default::default()
+            };
+            let read = |page, fallback| {
+                current_temperature(Some(&identity), Some("IASTORVD"), page, fallback)
+            };
+            assert_eq!(read(Some(1.), Some(1.)), None);
+            assert_eq!(read(Some(1.), None), None);
+            assert_eq!(read(None, Some(1.)), None);
+            assert_eq!(read(Some(1.), Some(35.)), Some(35.));
+            assert_eq!(read(Some(53.), Some(1.)), Some(53.));
+            assert_eq!(read(Some(0.), Some(53.)), Some(0.));
+            assert_eq!(read(Some(35.), Some(53.)), Some(35.));
+        }
+    }
+
+    #[test]
+    fn vmd_exception_requires_the_full_identity_and_preserves_other_health_fields() {
+        let reply = |model: &str, bus: &str, driver: Option<&str>, source: SmartSource| {
+            let mut details: DiskDetails = serde_json::from_value(serde_json::json!({
+                "identity": {"model": model, "bus": bus},
+                "driver": driver,
+                "smartHealth": {
+                    "source": source, "predictFailure": true, "attributes": [],
+                    "scsiAsc": 93, "scsiAscq": 1,
+                    "temperatureCelsius": 1, "temperatureLimitCelsius": 60,
+                    "counters": [{"write": true, "parameter": 6, "value": 12}]
+                }
+            }))
+            .unwrap();
+            details.refresh_legacy_health();
+            details.refresh_legacy_health();
+            let health = details.smart_health.unwrap();
+            assert_eq!(health.temperature_limit_celsius, Some(60.));
+            assert_eq!(health.predict_failure, Some(true));
+            assert_eq!((health.scsi_asc, health.scsi_ascq), (Some(93), Some(1)));
+            assert_eq!(health.counters[0].value, 12);
+            health.temperature_celsius
+        };
+        let vmd = Some("iaStorVD");
+        let scsi = SmartSource::Scsi;
+        assert_eq!(reply(WD, "raid", vmd, scsi), None);
+        assert_eq!(reply(SAMSUNG, "raid", vmd, scsi), None);
+        for (model, bus, driver, source) in [
+            ("NVMe WDC PC SN530 SDBPNPZ-512G-1115", "raid", vmd, scsi),
+            ("NVMe SAMSUNG MZVLW256HEHP-000L2A", "raid", vmd, scsi),
+            ("Contoso SATA", "raid", vmd, scsi),
+            (WD, "scsi", vmd, scsi),
+            (WD, "raid", Some("iaStorAC"), scsi),
+            (WD, "raid", None, scsi),
+            (SAMSUNG, "raid", vmd, SmartSource::Ata),
+        ] {
+            assert_eq!(reply(model, bus, driver, source), Some(1.));
+        }
+        assert_eq!(current_temperature(None, vmd, None, Some(1.)), Some(1.));
+    }
 
     #[test]
     fn scsi_pages_keep_unknown_temperatures_and_reject_truncation() {

@@ -189,6 +189,12 @@ impl PaneFade {
         self.pane.running(motions)
     }
 
+    /// The selection brings the pane in. A change of subject in an open
+    /// pane only animates the content, not the row that was just selected.
+    pub(super) fn entering(&self, motions: &LiveMotions) -> bool {
+        self.shown.get() == Some(true) && self.crossing(motions)
+    }
+
     /// Whether the list ends at the pane rather than at the card's edge.
     pub(super) fn beside(&self, motions: &LiveMotions) -> bool {
         self.placed() && !self.crossing(motions)
@@ -377,6 +383,7 @@ mod tests {
         assert!(under(&pane) < NEAR && pane.fade.beside(&pane.motions));
         for shown in [false, true, false] {
             pane.show(shown);
+            assert_eq!(pane.fade.entering(&pane.motions), shown);
             // Over the last frames too, neither changes at once.
             let mut last = under(&pane);
             while crossing(&pane) {
@@ -387,6 +394,7 @@ mod tests {
                 pane.frames(0);
             }
             assert!((under(&pane) - f32::from(!shown)).abs() < NEAR);
+            assert!(!pane.fade.entering(&pane.motions));
             assert_eq!(pane.show(shown), shown);
             assert_eq!(pane.fade.beside(&pane.motions), shown);
         }
@@ -422,6 +430,7 @@ mod tests {
         pane.frames(15);
         let left = pane.fade.pane_opacity();
         assert!(pane.show(true));
+        assert!(pane.fade.entering(&pane.motions));
         assert!((pane.fade.pane_opacity() - left).abs() < NEAR);
         pane.frames(30);
         assert_eq!(pane.fade.pane_opacity(), 1.);
@@ -433,6 +442,7 @@ mod tests {
         let pane = Pane::new(true);
         assert!(!pane.fade.show(false, false, &pane.motions, |_| {}));
         assert!(pane.fade.show(true, false, &pane.motions, |_| {}));
+        assert!(!pane.fade.entering(&pane.motions));
         assert!(!pane.motions.active());
     }
 
@@ -462,6 +472,7 @@ mod tests {
         assert!(!pane.motions.active());
         pane.select("2:1");
         assert!(pane.fade.opacity() < NEAR);
+        assert!(!pane.fade.entering(&pane.motions));
         pane.frames(30);
         assert_eq!(pane.fade.opacity(), 1.);
     }

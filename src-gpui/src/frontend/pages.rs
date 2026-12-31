@@ -13,7 +13,7 @@ pub(super) use about::UpdateCheck;
 use argus_view_logic::fonts::FontRole;
 pub(super) use details::{cpu_time, date_time};
 use gpui_kit::component::ActiveTheme;
-pub(super) use settings::{AdapterListing, FontTarget, PluginPanel};
+pub(super) use settings::{AdapterListing, FontTarget, PluginPanel, monitor_family};
 impl Desktop {
     pub(in crate::frontend) fn page_content(
         &mut self,
@@ -195,6 +195,21 @@ impl Desktop {
                                             }),
                                     )
                                     .children(edges)
+                                    // On Mica, blending the fading pane into the card
+                                    // in one surface can flash on screen. Keep the
+                                    // original fades and let DWM combine the two.
+                                    .when(under && crate::platform::supports_backdrop(), |card| {
+                                        card.child(
+                                            canvas(
+                                                |_, _, _| {},
+                                                |bounds, _, window, _| {
+                                                    window.separate_composition_layers(bounds);
+                                                },
+                                            )
+                                            .absolute()
+                                            .inset_0(),
+                                        )
+                                    })
                                     .children(pane),
                             ),
                     )
@@ -560,7 +575,7 @@ impl Desktop {
             | argus_view_logic::name_marks::ELEVATED => {
                 self.prefs.set(key, value.as_bool().unwrap_or(true));
                 // Programs are checked while their mark is shown.
-                self.sync_extra_counters(false);
+                self.sync_extra_counters();
                 self.rebuild_rows(false, cx);
                 cx.notify();
                 return;
@@ -756,7 +771,7 @@ impl Desktop {
         // Columns set as a whole (by a test control) still tell the sampler
         // which counters the rows need.
         if key == columns::PREFERENCE {
-            self.sync_extra_counters(true);
+            self.sync_extra_counters();
         }
         cx.notify();
     }

@@ -68,8 +68,6 @@ pub(in crate::frontend) const COMPONENTS: [Component; 4] = [
 /// A row of options: a device, the default one of its kind, or the CPU, the
 /// memory and the rest.
 pub(in crate::frontend) struct OptionRow {
-    /// Its place among the rows of its kind.
-    pub id: String,
     pub title: String,
     pub detail: String,
     /// The device its readings name; none for the default.
@@ -515,8 +513,7 @@ impl Desktop {
         let snapshot = self.snapshot.as_deref();
         let hardware = snapshot.map(|s| &s.hardware);
         let group_title = label(&format!("components.metrics.group.{group}"));
-        let row = |id: String, title: String, detail: String, device: Option<String>| OptionRow {
-            id,
+        let row = |title: String, detail: String, device: Option<String>| OptionRow {
             title,
             detail,
             device,
@@ -551,7 +548,7 @@ impl Desktop {
                 }
                 _ => String::new(),
             };
-            let mut only = row(group.into(), group_title, detail, None);
+            let mut only = row(group_title, detail, None);
             // Battery metrics are offered where there is a battery, or once chosen.
             if group == "other" && hardware.is_none_or(|h| h.batteries.is_empty()) {
                 only.metrics.retain(|metric| {
@@ -563,23 +560,19 @@ impl Desktop {
         };
         let devices = devices(snapshot, kind);
         let mut rows = match devices.as_slice() {
-            [] => vec![row(group.into(), group_title, String::new(), None)],
+            [] => vec![row(group_title, String::new(), None)],
             many if kind == "npu" => {
                 let mut rows = Vec::new();
                 if chosen
                     .iter()
                     .any(|r| r.metric == Metric::Npu && r.device.is_none())
                 {
-                    rows.push(row(group.into(), group_title, String::new(), None));
+                    rows.push(row(group_title, String::new(), None));
                 }
-                rows.extend(many.iter().enumerate().map(|(index, d)| {
-                    row(
-                        format!("npu-{index}"),
-                        d.detail.clone(),
-                        d.title.clone(),
-                        Some(d.key.clone()),
-                    )
-                }));
+                rows.extend(
+                    many.iter()
+                        .map(|d| row(d.detail.clone(), d.title.clone(), Some(d.key.clone()))),
+                );
                 rows
             }
             // A disk selected by key stays distinct from the smart entry
@@ -602,7 +595,7 @@ impl Desktop {
                 };
                 // Readings chosen under its key while there were several,
                 // such as a docked GPU's, stay visible and removable here.
-                let mut only_row = row(group.into(), group_title, detail, None);
+                let mut only_row = row(group_title, detail, None);
                 only_row.alias = Some(only.key.clone());
                 vec![only_row]
             }
@@ -611,7 +604,7 @@ impl Desktop {
                 // which follow it; the others name theirs.
                 let main = main_gpu_key(snapshot, many);
                 let mut rows = Vec::new();
-                for (index, device) in many.iter().enumerate() {
+                for device in many {
                     let is_main = main.as_deref() == Some(device.key.as_str());
                     let detail = if is_main {
                         tr!("components.metrics.gpuMain", memory = device.detail.clone())
@@ -619,7 +612,6 @@ impl Desktop {
                         device.detail.clone()
                     };
                     let mut gpu = row(
-                        format!("gpu-{index}"),
                         device.title.clone(),
                         detail,
                         (!is_main).then(|| device.key.clone()),
@@ -634,14 +626,12 @@ impl Desktop {
                 rows
             }
             many => std::iter::once(row(
-                group.into(),
                 label(&format!("components.metrics.all.{group}")),
                 label(&format!("components.metrics.all.{group}Detail")),
                 None,
             ))
-            .chain(many.iter().enumerate().map(|(index, device)| {
+            .chain(many.iter().map(|device| {
                 row(
-                    format!("{group}-{index}"),
                     device.title.clone(),
                     device.detail.clone(),
                     Some(device.key.clone()),
@@ -660,9 +650,8 @@ impl Desktop {
                 away.push(key);
             }
         }
-        for (index, key) in away.into_iter().enumerate() {
+        for key in away {
             rows.push(row(
-                format!("{group}-away-{index}"),
                 absent_name(key),
                 label("components.metrics.absent"),
                 Some(key.to_owned()),
@@ -682,14 +671,11 @@ impl Desktop {
         row: &OptionRow,
         metric: Metric,
     ) -> (Reading, bool, Vec<String>) {
-        let reading = Reading {
-            metric,
-            device: row.device.clone(),
-        };
-        let alias = row.alias.clone().map(|device| Reading {
-            metric,
-            device: Some(device),
-        });
+        let reading = Reading::of(metric, row.device.clone());
+        let alias = row
+            .alias
+            .clone()
+            .map(|device| Reading::of(metric, Some(device)));
         let on =
             chosen.contains(&reading) || alias.as_ref().is_some_and(|alias| chosen.contains(alias));
         let mut next = chosen
@@ -716,17 +702,18 @@ impl Desktop {
     pub(in crate::frontend) fn taskbar_panel_kinds(&self) -> Vec<PanelKind> {
         let (chosen, order) = self.monitor_readings(Monitor::Taskbar);
         let positions = DeviceOrder::saved(order, chosen);
-        let cut = crate::shell::taskbar_cut();
+        // One rate of a pair cut counts for the pair.
+        let cut = crate::shell::taskbar_cut()
+            .into_iter()
+            .map(|key| Reading::parse(&key).map_or(key, |reading| reading.whole().text()))
+            .collect::<Vec<_>>();
         let option = |row: &OptionRow, metric: Metric, text: String, tip: String| {
             let (reading, on, readings) = self.toggled(chosen, order, &positions, row, metric);
             // Chosen under its device's other key, it is cut under that.
-            let alias = row.alias.clone().map(|device| {
-                Reading {
-                    metric,
-                    device: Some(device),
-                }
-                .text()
-            });
+            let alias = row
+                .alias
+                .clone()
+                .map(|device| Reading::of(metric, Some(device)).text());
             let cut = on
                 && (cut.contains(&reading.text())
                     || alias.is_some_and(|alias| cut.contains(&alias)));

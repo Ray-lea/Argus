@@ -6,7 +6,7 @@ use argus_core::hardware::disk_details::DiskDetails;
 use argus_core::hardware::{
     SmuSampleState, SupportGap, UnsupportedCpu, UnsupportedSmuTable, disk_gap, support_gaps,
 };
-use argus_view_logic::hardware_report::{self, Report};
+use argus_view_logic::hardware_report::{self, Report, feedback};
 use layout::anchor_probe;
 use pages::section_rail::SectionCard;
 use widgets::Tone;
@@ -35,11 +35,20 @@ pub(in crate::frontend) fn gap_text(gap: &SupportGap) -> String {
                 }
             }
         }
-        SupportGap::BoardChip { id, .. } => {
-            tr!(
-                "settings.hardwareSupport.boardChip",
-                id = format!("0x{id:04X}")
-            )
+        SupportGap::BoardChip { id, failure, .. } => {
+            use argus_core::hardware::BoardProbeFailure;
+            let reason = match failure {
+                Some(BoardProbeFailure::Firmware) => "settings.hardwareSupport.firmwareMismatch",
+                Some(BoardProbeFailure::NoInputs) => "settings.hardwareSupport.noInputs",
+                Some(BoardProbeFailure::Read) => "settings.hardwareSupport.readFailed",
+                None => {
+                    return tr!(
+                        "settings.hardwareSupport.boardChip",
+                        id = format!("0x{id:04X}")
+                    );
+                }
+            };
+            format!("0x{id:04X} · {}", label(reason))
         }
         SupportGap::Memory { kind, .. } => {
             tr!("settings.hardwareSupport.memory", kind = kind)
@@ -63,6 +72,8 @@ pub(in crate::frontend) enum SupportScope {
     Memory,
     /// By the disk's number.
     Disk(u32),
+    /// A user-selected decoded value, independent of missing support.
+    Reading(Option<u32>),
 }
 
 impl SupportScope {
@@ -73,6 +84,7 @@ impl SupportScope {
             Self::Processor => json!({"scope": "processor"}),
             Self::Memory => json!({"scope": "memory"}),
             Self::Disk(index) => json!({"scope": "disk", "disk": index}),
+            Self::Reading(index) => json!({"scope":"reading","disk":index}),
         }
     }
 
@@ -80,6 +92,9 @@ impl SupportScope {
         match args["scope"].as_str() {
             Some("processor") => Self::Processor,
             Some("memory") => Self::Memory,
+            Some("reading") => {
+                Self::Reading(args["disk"].as_u64().and_then(|i| u32::try_from(i).ok()))
+            }
             Some("disk") => args["disk"]
                 .as_u64()
                 .and_then(|index| u32::try_from(index).ok())
@@ -99,7 +114,7 @@ impl SupportScope {
                     | SupportGap::BoardChip { .. }
             ),
             Self::Memory => matches!(gap, SupportGap::Memory { .. }),
-            Self::Disk(_) => false,
+            Self::Disk(_) | Self::Reading(_) => false,
         }
     }
 }
@@ -149,6 +164,8 @@ pub(in crate::frontend) struct SupportPreview {
     pub issue: Option<(String, String)>,
     pub copied: std::cell::Cell<bool>,
     pub recopy: bool,
+    pub selected: usize,
+    pub readings: Rc<Vec<feedback::Reading>>,
 }
 
 fn same_disk(previous: &[DiskStats], current: &[DiskStats], index: u64) -> bool {
@@ -230,7 +247,7 @@ impl Desktop {
             .filter(|index| match scope {
                 SupportScope::All => true,
                 SupportScope::Disk(shown) => shown == *index,
-                SupportScope::Processor | SupportScope::Memory => false,
+                SupportScope::Processor | SupportScope::Memory | SupportScope::Reading(_) => false,
             })
             .filter_map(|index| self.held.disk_details.get(&u64::from(index)))
             .filter(|details| disk_gap(details).is_some())
@@ -279,12 +296,25 @@ impl Desktop {
         scope: SupportScope,
     ) -> Rc<SupportPreview> {
         let gaps = self.reportable_gaps(scope);
+        let selection = self
+            .overlay
+            .modal
+            .as_ref()
+            .filter(|m| m.id == id)
+            .and_then(|m| {
+                m.args["selected"]
+                    .as_str()
+                    .map(|code| (code, m.args["selectedDisk"].as_u64()))
+            });
         let revision = (
             self.held
                 .smu_samples
                 .for_gaps(&gaps)
                 .map_or(0, |s| s.asked()),
-            if matches!(scope, SupportScope::All | SupportScope::Disk(_)) {
+            if matches!(
+                scope,
+                SupportScope::All | SupportScope::Disk(_) | SupportScope::Reading(_)
+            ) {
                 self.held.disk_revision
             } else {
                 0
@@ -292,14 +322,6 @@ impl Desktop {
         );
         let service = self.service_version();
         let mut held = self.overlay.support_preview.borrow_mut();
-        if let Some(old) = held.as_ref()
-            && old.id == id
-            && old.revision == revision
-            && old.gaps == gaps
-            && old.service.as_deref() == service
-        {
-            return old.clone();
-        }
         let info = &self.held.info;
         let argus = if info.build.trim().is_empty() {
             &info.version
@@ -307,27 +329,81 @@ impl Desktop {
             &info.build
         };
         let hardware = self.snapshot.as_deref().map(|s| &s.hardware);
-        let issue = hardware.and_then(|hw| hardware_report::issue(hw, &gaps));
-        let text = if let Some(hardware) = hardware.filter(|_| !gaps.is_empty()) {
-            Report {
+        let previous = held.as_ref().filter(|old| old.id == id);
+        // Freeze all choices together. A later selection refers to the same
+        // snapshot, and replacing a disk always invalidates its readings.
+        let readings = if let (Some(hw), SupportScope::Reading(disk)) = (hardware, scope) {
+            if let Some(old) =
+                previous.filter(|p| p.revision == revision && p.service.as_deref() == service)
+            {
+                old.readings.clone()
+            } else {
+                let disks: Vec<_> = hw
+                    .disks
+                    .iter()
+                    .filter(|d| disk.is_none_or(|index| d.info.index == index))
+                    .filter_map(|d| self.held.disk_details.get(&u64::from(d.info.index)))
+                    .collect();
+                let mut entries = feedback::choices(hw, &disks);
+                if let Some(index) = disk {
+                    entries.retain(|r| r.disk_index == Some(index));
+                }
+                Rc::new(entries)
+            }
+        } else {
+            Rc::new(Vec::new())
+        };
+        // An item can disappear while the report is open. A list index
+        // would silently select its neighbour on the next refresh.
+        let selected = selection
+            .and_then(|(code, disk)| {
+                if matches!(scope, SupportScope::Reading(_)) {
+                    readings.iter().position(|item| {
+                        item.code == code && item.disk_index.map(u64::from) == disk
+                    })
+                } else {
+                    gaps.iter().position(|gap| gap.code() == code)
+                }
+            })
+            .unwrap_or(0);
+        if let Some(old) = previous
+            && old.revision == revision
+            && old.selected == selected
+            && old.gaps == gaps
+            && old.service.as_deref() == service
+        {
+            return old.clone();
+        }
+        let reading = readings.get(selected);
+        let mut ordered = gaps.clone();
+        if selected < ordered.len() {
+            let primary = ordered.remove(selected);
+            ordered.insert(0, primary);
+        }
+        let issue = reading
+            .map(feedback::Reading::issue)
+            .or_else(|| hardware.and_then(|hw| hardware_report::issue(hw, &ordered)));
+        let text = if let Some(hardware) = hardware.filter(|_| issue.is_some()) {
+            let report = Report {
                 argus,
                 service,
                 windows: info.windows.as_deref(),
                 board: &info.board,
                 hardware,
-                gaps: &gaps,
+                gaps: &ordered,
                 disks: &self.unsupported_disks(scope),
                 samples: &self.held.smu_samples,
-            }
-            .markdown()
+            };
+            reading.map_or_else(|| report.markdown(), |r| report.reading(r))
         } else {
             String::new()
         };
-        let previous = held.as_ref().filter(|old| old.id == id);
         let copied = previous.is_some_and(|old| old.copied.get() && old.text.as_ref() == text);
         let recopy = previous.is_some_and(|old| old.recopy || old.copied.get());
         let preview = Rc::new(SupportPreview {
             id,
+            readings,
+            selected,
             revision,
             service: service.map(str::to_owned),
             gaps,
@@ -350,6 +426,15 @@ impl Desktop {
     ) -> Option<AnyElement> {
         let gaps = self.support_gaps(scope);
         if gaps.is_empty() {
+            if let SupportScope::Disk(index) = scope
+                && self
+                    .held
+                    .disk_details
+                    .get(&u64::from(index))
+                    .is_some_and(|d| d.ata_health.is_some())
+            {
+                return Some(self.reading_button(Some(index), cx));
+            }
             return None;
         }
         let link = gaps.iter().any(SupportGap::reportable).then(|| {
@@ -385,15 +470,33 @@ impl Desktop {
         )
     }
 
+    fn reading_button(&self, disk: Option<u32>, cx: &Context<Self>) -> AnyElement {
+        div()
+            .relative()
+            .child(
+                self.btn(
+                    "support-feedback",
+                    label("settings.hardwareSupport.feedback"),
+                    None,
+                    Tone::Plain,
+                )
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.open_support_report(SupportScope::Reading(disk), window, cx);
+                })),
+            )
+            .child(anchor_probe("support-feedback", self.nav.anchors.clone()))
+            .into_any_element()
+    }
+
     /// The About page's row: what is not supported yet, and the report.
     pub(in crate::frontend) fn support_card(&self, cx: &mut Context<Self>) -> SectionCard {
         let gaps = self.support_gaps(SupportScope::All);
-        let connected = self.held.settings.kernel_sensors
-            && self
-                .snapshot
-                .as_deref()
-                .and_then(|snapshot| snapshot.hardware.cpu_sensors.as_ref())
-                .is_some_and(|sensors| sensors.state == argus_core::hardware::SensorState::Ready);
+        let state = self
+            .snapshot
+            .as_deref()
+            .and_then(|snapshot| snapshot.hardware.cpu_sensors.as_ref())
+            .filter(|_| self.held.settings.kernel_sensors)
+            .map(|sensors| sensors.state);
         let desc = if !gaps.is_empty() {
             // "Not supported yet" is for what a report can change; the rest
             // says why instead.
@@ -406,16 +509,34 @@ impl Desktop {
                 .chain(closed.into_iter().map(gap_text))
                 .collect()
         } else {
-            vec![
-                label(if connected {
-                    "settings.hardwareSupport.none"
-                } else {
-                    "settings.hardwareSupport.idle"
-                }),
-                label("settings.hardwareSupport.disks"),
-            ]
+            use argus_core::hardware::SensorState;
+            let status = match state {
+                Some(SensorState::Ready) => label("settings.hardwareSupport.none"),
+                Some(state) => format!(
+                    "{} · {}",
+                    label("settings.sensors.title"),
+                    label(&format!("performance.cpu.sensorState.{}", state.as_str()))
+                ),
+                None => label("settings.hardwareSupport.idle"),
+            };
+            vec![status, label("settings.hardwareSupport.disks")]
         };
         let title = label("settings.hardwareSupport.title");
+        let can_report = self.snapshot.as_ref().is_some_and(|s| {
+            s.hardware.cpu_sensors.is_some()
+                || s.hardware
+                    .memory_sensors
+                    .as_ref()
+                    .is_some_and(|m| !m.timings.is_empty() || !m.temperatures.is_empty())
+                || s.hardware.disks.iter().any(|d| {
+                    self.held
+                        .disk_details
+                        .get(&u64::from(d.info.index))
+                        .is_some_and(|details| {
+                            details.ata_health.is_some() || details.nvme_health.is_some()
+                        })
+                })
+        });
         let view = gaps.iter().any(SupportGap::reportable).then(|| {
             div()
                 .relative()
@@ -443,7 +564,9 @@ impl Desktop {
                     .into_any_element(),
             ),
             None,
-            view.into_iter().collect(),
+            view.into_iter()
+                .chain(can_report.then(|| self.reading_button(None, cx)))
+                .collect(),
         );
         SectionCard::new(element, [title, desc.join(" ")])
     }

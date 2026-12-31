@@ -279,7 +279,17 @@
       "batteryVolts": "Bateria CMOS",
       "vrmCelsius": "Temperatura do VRM",
       "motherboardCelsius": "Temperatura da placa-mãe",
-      "chipsetCelsius": "Temperatura do chipset"
+      "chipsetCelsius": "Temperatura do chipset",
+      "avsbVolts": "AVSB",
+      "vcoreVolts": "Vcore",
+      "socVolts": "CPU SoC",
+      "vddioVolts": "CPU VDDIO",
+      "dramVolts": "DRAM",
+      "cpuSocketCelsius": "Temperatura do soquete da CPU",
+      "probe1Celsius": "Sonda de temperatura 1",
+      "probe2Celsius": "Sonda de temperatura 2",
+      "probe3Celsius": "Sonda de temperatura 3",
+      "chipsetBCelsius": "Temperatura do chipset B"
     }
   },
   "memory": {
@@ -341,6 +351,7 @@
     "title": "Disco {index}",
     "titleVolumes": "Disco {index} ({volumes})",
     "removableMedia": "Removível",
+    "ramDisk": "Disco RAM",
     "activeTime": "Tempo de atividade",
     "transferRate": "Taxa de transferência do disco",
     "read": "Leitura",
@@ -527,7 +538,19 @@
       "offlineUncorrectable": "Setores incorrigíveis offline",
       "crc": "Erros de CRC da interface",
       "vendor": "Atributo do fabricante",
-      "lifeIndicator": "Indicador de vida útil"
+      "lifeIndicator": "Indicador de vida útil",
+      "totalErase": "Ciclos de gravação/apagamento",
+      "minErase": "Mín. de ciclos de apagamento",
+      "minBadPerDie": "Mín. de blocos ruins por chip",
+      "maxErase": "Máx. de ciclos de apagamento",
+      "badBlocks": "Total de blocos ruins",
+      "programFails": "Falhas de programação",
+      "eraseFails": "Falhas de apagamento",
+      "avgErase": "Média de ciclos de apagamento",
+      "phyErrors": "Erros de PHY SATA",
+      "nandWrites": "Gravações na NAND",
+      "wearBc": "Taxa de gravação/apagamento (BC)",
+      "throttling": "Limitação térmica"
     },
     "scsi": {
       "sense": "Alerta de saúde do dispositivo: ASC {asc}, ASCQ {ascq}",
@@ -698,7 +721,10 @@
   },
   "npu": {
     "utilizationChart": "% de utilização",
-    "utilization": "Utilização"
+    "utilization": "Utilização",
+    "sharedMemory": "Memória compartilhada",
+    "totalMemory": "Memória total",
+    "physicalLocation": "Localização física"
   },
   "battery": {
     "title": "Bateria",

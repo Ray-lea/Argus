@@ -23,6 +23,11 @@ impl Default for NumberFormat {
 pub trait RegionalFormatProvider: Send + Sync + 'static {
     fn number_format(&self) -> NumberFormat;
     fn format_date_time(&self, value: time::OffsetDateTime) -> Option<String>;
+
+    /// The time and the date as the taskbar's clock writes them.
+    fn format_clock(&self, _value: time::OffsetDateTime) -> Option<[String; 2]> {
+        None
+    }
 }
 
 struct FallbackRegionalProvider;
@@ -184,6 +189,22 @@ fn local_time_with(
     // `local_offset_at` converts to UTC itself and panics where that fails.
     let utc = value.checked_to_offset(time::UtcOffset::UTC)?;
     utc.checked_to_offset(offset_at(utc).unwrap_or(time::UtcOffset::UTC))
+}
+
+/// The time and the date of `value`, a local time, as the taskbar's clock
+/// writes them.
+pub fn clock(value: time::OffsetDateTime) -> [String; 2] {
+    provider().format_clock(value).unwrap_or_else(|| {
+        [
+            format!("{:02}:{:02}", value.hour(), value.minute()),
+            format!(
+                "{}/{}/{}",
+                value.year(),
+                u8::from(value.month()),
+                value.day()
+            ),
+        ]
+    })
 }
 
 /// Input is already converted with the offset valid at this instant, including DST.

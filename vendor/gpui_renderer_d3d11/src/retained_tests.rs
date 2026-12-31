@@ -67,6 +67,36 @@ fn full_depth_needs_enough_clipped_opaque_ink_above_the_background() {
 }
 
 #[test]
+fn a_card_below_the_toolbar_only_needs_depth_if_it_covers_earlier_ink() {
+    let area = |top, height| {
+        Bounds::new(
+            point(ScaledPixels(0.), ScaledPixels(top)),
+            size(ScaledPixels(100.), ScaledPixels(height)),
+        )
+    };
+    let mut scene = Scene::default();
+    let background = Quad {
+        bounds: area(0., 100.),
+        content_mask: ContentMask {
+            bounds: area(0., 20.),
+        },
+        background: gpui::white().into(),
+        ..Default::default()
+    };
+    scene.quads.push(background);
+    scene.quads.push(Quad {
+        content_mask: ContentMask {
+            bounds: area(20., 80.),
+        },
+        ..background
+    });
+    let depth = |scene: &Scene| super::argus_renderer::use_full_depth(scene, 100, 100);
+    assert!(!depth(&scene));
+    scene.quads[0].content_mask.bounds = area(0., 100.);
+    assert!(depth(&scene));
+}
+
+#[test]
 fn replay_snaps_chart_frames_and_rules_after_the_composed_transform() {
     use gpui::{Axis, Edges, Point, VisualTransform};
 

@@ -68,9 +68,13 @@ Columns such as **PID**, **Status**, **Startup type**, and **Location** stay com
 
 As the window narrows, text columns such as Name shrink first so the last column keeps roughly one-third of the table width. When the window is wide enough that the last column fits completely, text columns expand to show their full content. When every column reaches its minimum width and still cannot fit, a horizontal scrollbar appears at the bottom of the table, just like on the Processes and Connections pages.
 
-Drag a column divider to resize that column; the last column adjusts in tandem. Narrowing a column gives space to the last column; widening a column takes space from the last column and other text columns down to their minimum widths, so the table never scrolls horizontally.
+Drag a column divider to resize that column. Narrowing a column gives the freed space to the last column. Widening a column takes space from the last column and other text columns until they reach their minimum widths.
 
-Manual column widths are saved across restarts. If the window narrows too far to fit, manually resized columns also shrink proportionally. Double-click a column divider to restore content-based sizing for that column.
+Manual column widths are saved across restarts. Double-click a column divider to restore content-based sizing for that column.
+
+On **Services**, manually resized columns also shrink proportionally when the window becomes too narrow. **Startup** follows this rule only when the minimum widths of all columns fit in the table.
+
+If the columns on **Startup** need horizontal scrolling even at their minimum widths, the table keeps the widths you set. Widening **Name**, **Publisher**, or another column further then extends the horizontal scrolling range. The width of the pinned **Name** column is capped so that at least 48 px remains for the columns to its right.
 
 ## Deleting Services and Startup Items
 

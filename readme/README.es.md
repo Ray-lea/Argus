@@ -98,7 +98,7 @@ Los tiempos son medianas en un equipo inactivo, desde el clic (en un arranque en
 <table>
 <tr>
 <td width="50%" valign="top"><b>Servicios y aplicaciones de inicio</b><br>Iniciar, detener y eliminar servicios, cambiar su tipo de inicio, y activar, desactivar o eliminar aplicaciones de inicio. Inicio incluye tareas programadas que no son del sistema y permite filtrar por «Ubicación».</td>
-<td width="50%" valign="top"><b>Bandeja y monitores</b><br>El icono de la bandeja puede mostrar CPU, memoria, GPU, memoria de GPU, tiempo de actividad del disco o NPU. El monitor de escritorio ofrece mosaicos y matriz, y el de la barra de tareas, un diseño compacto. <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> muestra u oculta la ventana</td>
+<td width="50%" valign="top"><b>Bandeja y monitores</b><br>El icono de la bandeja puede mostrar CPU, memoria, GPU, memoria de GPU, tiempo de actividad del disco o NPU. En los monitores de escritorio y de la barra de tareas puede arrastrar las lecturas en la vista previa para agruparlas y cambiar el estilo, los gráficos, los colores y el espaciado. <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> muestra u oculta la ventana</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><b>Sustitución del Administrador de tareas</b><br>Puede <a href="../docs-en/architecture/task-manager.md">sustituir el Administrador de tareas de Windows</a> —documentación en inglés— y abrirse con <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd>; ejecuta tareas nuevas y reinicia el Explorador de Windows. Ejecutar nueva tarea ofrece cinco opciones en «Ejecutar como».</td>

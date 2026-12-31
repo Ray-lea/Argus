@@ -6,7 +6,7 @@
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use argus_core::hardware::{CpuSensors, SmuSampleState, SmuTableFrame, SmuTableSample};
+use argus_core::hardware::{CpuSensors, SmuRead, SmuSampleState, SmuTableFrame, SmuTableSample};
 
 use super::smu::{BLOB, candidate_metrics, layout_for, table_bytes};
 use super::{Affinity, Identity, Module, PciGuard};
@@ -22,8 +22,8 @@ const COOLDOWN: Duration = Duration::from_secs(10);
 const PAGE: usize = 4096;
 
 trait Table {
-    fn version(&mut self) -> Option<u32>;
-    fn read(&mut self, cells: &mut [u64]) -> bool;
+    fn version(&mut self) -> Result<u32, SmuRead>;
+    fn read(&mut self, cells: &mut [u64]) -> Result<(), SmuRead>;
 }
 
 struct ModuleTable {
@@ -39,23 +39,25 @@ impl ModuleTable {
 }
 
 impl Table for ModuleTable {
-    fn version(&mut self) -> Option<u32> {
-        let _bus = Self::bus()?;
+    fn version(&mut self) -> Result<u32, SmuRead> {
+        let _bus = Self::bus().ok_or(SmuRead::BusBusy)?;
         let mut info = [0u64; 2];
         // info[1] is the table's physical address: used by the module only.
         self.module
             .call(b"ioctl_resolve_pm_table", &[], &mut info)
             .then(|| u32::try_from(info[0]).ok())
             .flatten()
+            .ok_or(SmuRead::Failed)
     }
 
-    fn read(&mut self, cells: &mut [u64]) -> bool {
-        let Some(_bus) = Self::bus() else {
-            return false;
-        };
-        self.module
+    fn read(&mut self, cells: &mut [u64]) -> Result<(), SmuRead> {
+        let _bus = Self::bus().ok_or(SmuRead::BusBusy)?;
+        (self
+            .module
             .call_retry_prereq(b"ioctl_update_pm_table", &[], &mut [])
-            && self.module.call(b"ioctl_read_pm_table", &[], cells)
+            && self.module.call(b"ioctl_read_pm_table", &[], cells))
+        .then_some(())
+        .ok_or(SmuRead::Failed)
     }
 }
 
@@ -94,8 +96,14 @@ pub(crate) fn sample(
         return ended(None, SmuSampleState::Busy);
     }
     let _affinity = Affinity::set(0, 0);
-    let Ok(module) = Module::open(BLOB) else {
-        return ended(None, SmuSampleState::Unavailable);
+    let module = match Module::open(BLOB) {
+        Ok(module) => module,
+        Err(state) => {
+            return SmuTableSample {
+                sensor_failure: Some(state),
+                ..ended(None, SmuSampleState::Unavailable)
+            };
+        }
     };
     frames(&mut ModuleTable { module }, id, readings, SPACING)
 }
@@ -136,8 +144,14 @@ fn frames(
     readings: impl Fn(Instant, Duration) -> Option<(Instant, CpuSensors)>,
     spacing: Duration,
 ) -> SmuTableSample {
-    let Some(version) = table.version() else {
-        return ended(None, SmuSampleState::Unavailable);
+    let version = match table.version() {
+        Ok(version) => version,
+        Err(reason) => {
+            return SmuTableSample {
+                attempts: vec![reason],
+                ..ended(None, SmuSampleState::Unavailable)
+            };
+        }
     };
     if layout_for(version, id).is_ok() {
         return ended(Some(version), SmuSampleState::NotNeeded);
@@ -157,10 +171,11 @@ fn frames(
         std::thread::sleep(next.saturating_duration_since(Instant::now()));
         let mut cells = [0u64; PAGE / 8];
         let cells = &mut cells[..shown.div_ceil(8)];
-        let ok = table.read(cells);
+        let result = table.read(cells);
         let at = Instant::now();
         next = at + spacing;
-        if !ok {
+        if let Err(reason) = result {
+            sample.attempts.push(reason);
             continue;
         }
         let mut words: Vec<u32> = cells
@@ -169,10 +184,20 @@ fn frames(
             .collect();
         words.truncate(shown / 4);
         if words.iter().all(|word| *word == 0) {
+            sample.attempts.push(SmuRead::Empty);
             continue;
         }
+        sample.attempts.push(SmuRead::Read);
         let (reference_offset_ms, readings) = reference(at, readings(at, TOLERANCE));
+        let smu_slots = readings
+            .cores
+            .iter()
+            .map(|c| c.smu_slot)
+            .collect::<Option<Vec<_>>>()
+            .unwrap_or_default();
         sample.frames.push(SmuTableFrame {
+            smu_slots,
+            repeated_rails: false,
             elapsed_ms: at.duration_since(started).as_millis() as u32,
             reference_offset_ms,
             package_interval_ms: readings.package_interval_ms,
@@ -194,7 +219,15 @@ fn frames(
 pub(crate) fn with_candidates(mut sample: SmuTableSample) -> SmuTableSample {
     if let Some(version) = sample.version {
         for frame in &mut sample.frames {
-            frame.candidate = candidate_metrics(version, &frame.words);
+            if version == 0x540208 && frame.words.len() >= 62 {
+                let header: [f32; 62] = std::array::from_fn(|i| f32::from_bits(frame.words[i]));
+                frame.repeated_rails = super::smu::incomplete_sample(version, &header);
+            }
+            frame.candidate = if frame.repeated_rails {
+                Vec::new()
+            } else {
+                candidate_metrics(version, &frame.words)
+            };
         }
     }
     sample
@@ -211,13 +244,13 @@ mod tests {
         reads: Vec<usize>,
     }
     impl Table for Fake {
-        fn version(&mut self) -> Option<u32> {
-            self.version
+        fn version(&mut self) -> Result<u32, SmuRead> {
+            self.version.ok_or(SmuRead::Failed)
         }
-        fn read(&mut self, cells: &mut [u64]) -> bool {
+        fn read(&mut self, cells: &mut [u64]) -> Result<(), SmuRead> {
             self.reads.push(cells.len());
             cells.fill(self.fill);
-            true
+            Ok(())
         }
     }
 
@@ -320,6 +353,21 @@ mod tests {
     }
 
     #[test]
+    fn supported_hx470_never_exports_the_power_table() {
+        let id = Identity {
+            family: 0x1a,
+            model: 0x24,
+            ..PHOENIX
+        };
+        let (sample, reads) = run(Some(0x5d000c), id, 1);
+        assert_eq!(sample.state, SmuSampleState::NotNeeded);
+        assert!(reads.is_empty() && sample.frames.is_empty());
+        let (sample, reads) = run(Some(0x5d000d), id, 1);
+        assert_eq!(sample.state, SmuSampleState::SizeUnknown);
+        assert!(reads.is_empty() && sample.frames.is_empty());
+    }
+
+    #[test]
     fn a_layout_confirmed_on_another_processor_is_sampled_at_its_own_size() {
         let raphael = Identity {
             model: 0x61,
@@ -350,6 +398,91 @@ mod tests {
         assert!(!turn.take(now + COOLDOWN / 2));
         assert!(turn.take(now + COOLDOWN));
         assert!(!turn.take(now + COOLDOWN));
+    }
+
+    #[test]
+    fn bus_contention_is_distinct_from_the_request_cooldown() {
+        struct Locked(bool);
+        impl Table for Locked {
+            fn version(&mut self) -> Result<u32, SmuRead> {
+                self.0.then_some(0x4c0007).ok_or(SmuRead::BusBusy)
+            }
+            fn read(&mut self, _: &mut [u64]) -> Result<(), SmuRead> {
+                Err(SmuRead::BusBusy)
+            }
+        }
+        for (resolved, count) in [(false, 1), (true, FRAMES)] {
+            let result = frames(
+                &mut Locked(resolved),
+                PHOENIX,
+                |_, _| panic!("unexpected reference"),
+                Duration::ZERO,
+            );
+            assert!(result.frames.is_empty());
+            assert_eq!(result.attempts, vec![SmuRead::BusBusy; count]);
+            assert_eq!(result.state, SmuSampleState::Unavailable);
+        }
+    }
+
+    #[test]
+    fn reports_separate_failed_and_empty_reads_and_preserve_core_slots() {
+        struct Partial(u8);
+        impl Table for Partial {
+            fn version(&mut self) -> Result<u32, SmuRead> {
+                Ok(0x4c0007)
+            }
+            fn read(&mut self, cells: &mut [u64]) -> Result<(), SmuRead> {
+                self.0 += 1;
+                if self.0 == 3 {
+                    cells[0] = 1;
+                }
+                (self.0 != 1).then_some(()).ok_or(SmuRead::Failed)
+            }
+        }
+        let sample = frames(
+            &mut Partial(0),
+            PHOENIX,
+            |at, _| {
+                Some((
+                    at,
+                    CpuSensors {
+                        cores: vec![argus_core::hardware::CpuCoreSensors {
+                            core: 2,
+                            smu_slot: Some(4),
+                            ..Default::default()
+                        }],
+                        ..Default::default()
+                    },
+                ))
+            },
+            Duration::ZERO,
+        );
+        assert_eq!(
+            sample.attempts,
+            [SmuRead::Failed, SmuRead::Empty, SmuRead::Read]
+        );
+        assert_eq!(sample.frames.len(), 1);
+        assert_eq!(sample.frames[0].smu_slots, [4]);
+    }
+
+    #[test]
+    fn only_the_confirmed_repeated_rail_signature_is_flagged() {
+        let mut words = vec![0; 564];
+        for i in [11, 51, 56, 61] {
+            words[i] = 24.04f32.to_bits();
+        }
+        for version in [0x540208, 0x540108, 0x540209] {
+            let result = with_candidates(SmuTableSample {
+                version: Some(version),
+                frames: vec![SmuTableFrame {
+                    words: words.clone(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            });
+            assert_eq!(result.frames[0].words, words);
+            assert_eq!(result.frames[0].repeated_rails, version == 0x540208);
+        }
     }
 
     #[test]

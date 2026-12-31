@@ -4,6 +4,60 @@
 
 User-visible changes in each Argus release. Versions follow [Semantic Versioning](https://semver.org/). This file is translated from the [Simplified Chinese changelog](zh-CN.md), entry for entry.
 
+## [0.10.1](https://github.com/Ray-lea/Argus/compare/v0.10.0...v0.10.1) - 2026-12-29
+
+v0.10.1 lets you arrange the desktop and taskbar monitors right in their preview: drag readings into groups, change graphs, colors and spacing one by one, and save your own styles. More processors, motherboards, memory and SSDs show fan speeds, temperatures, timings and health readings.
+
+This release fixes lists that could not be used in the first-run setup, notifications hidden behind dialogs, and PCs that could not install or remove the privileged service. Read “Upgrading” before you look for the new hardware readings.
+
+### Features
+
+- **Edit monitors in the preview**: Click a reading in the preview of the monitor editor to rename, move or remove it. The settings are on six pages with tabs above them. “Undo” and “Redo” (Ctrl+Z, Ctrl+Y) take back or restore the last 60 changes, and “Presets” replaces the readings with a ready-made set.
+- **Groups of readings**: Drag a reading into another group or into one of its own. Readings of different devices can share a group. Disk read and write, and network receive and send, can be split and placed separately. On the “Order and groups” page, “By device” and “By use” arrange all readings anew.
+- **Graphs, colors and My styles**: Change the graph, background, alignment and color separately, for the whole monitor or for a single group or reading. The Tiles style of the desktop monitor adds “Side curve” and “Ring”. Save the result in “My styles”, up to 12 for each monitor. ([#1056](https://github.com/Ray-lea/Argus/issues/1056))
+- **Font and number format**: The desktop monitor also has a font and a number format of its own. Both monitors add the “Even” number format, which shows rates with three significant figures so that their width changes less.
+- **Spacing and separators**: Set the spacing of both monitors to “Compact”, “Standard” or “Loose”, or adjust each gap. The taskbar monitor can show a line or a dot between groups. ([#986](https://github.com/Ray-lea/Argus/issues/986), [#993](https://github.com/Ray-lea/Argus/issues/993), [#1074](https://github.com/Ray-lea/Argus/issues/1074))
+- **Monitor names**: Clear a name to show none on the monitor, and click “Restore default” to bring it back. On the taskbar monitor, network receive and send, and disk read and write, can be named separately. ([#1054](https://github.com/Ray-lea/Argus/issues/1054))
+- **Report incorrect readings**: If a hardware reading is wrong or missing, click “Report incorrect readings” in “About → Hardware support” to create a report on that reading. In a hardware support report, choose a “Primary issue”, then click “Copy and open form” and paste the report on GitHub.
+
+### Device support
+
+- **Dual-socket Xeon**: Dual-socket platforms such as Xeon E5-2600 v3, v4 and Gold 6242R show package temperature and per-core readings for each socket, and the combined package power of both processors. ([#953](https://github.com/Ray-lea/Argus/issues/953), [#1003](https://github.com/Ray-lea/Argus/issues/1003), [#1120](https://github.com/Ray-lea/Argus/issues/1120))
+- **Ryzen mobile processors**: Some Ryzen 7045HX and 8040HX series processors show power limits, voltage rails, memory clock, and the temperature, power and C-state residency of each core. ([#1023](https://github.com/Ray-lea/Argus/issues/1023), [#1033](https://github.com/Ray-lea/Argus/issues/1033), [#1077](https://github.com/Ray-lea/Argus/issues/1077), [#1086](https://github.com/Ray-lea/Argus/issues/1086))
+- **Ryzen AI 9 HX 470**: With some firmware versions, the PPT, TDC and EDC limits and their usage are shown. The current PPT value and its usage appear only when they agree with the package power measured at the same time. ([#1073](https://github.com/Ray-lea/Argus/issues/1073))
+- **Memory timings**: Ryzen 7 6800HS and Ryzen AI 9 HX 370 show live LPDDR5 timings. Mobile processors such as Core i7-8550U and i7-10710U show live LPDDR3 timings. ([#1037](https://github.com/Ray-lea/Argus/issues/1037), [#1045](https://github.com/Ray-lea/Argus/issues/1045), [#1052](https://github.com/Ray-lea/Argus/issues/1052), [#1062](https://github.com/Ray-lea/Argus/issues/1062), [#1113](https://github.com/Ray-lea/Argus/issues/1113))
+- **Fans on MSI motherboards**: Some MSI motherboards with an NCT6687D or NCT6687D-R chip show fan speeds, up to 16 channels as enabled by the firmware. ([#866](https://github.com/Ray-lea/Argus/issues/866), [#976](https://github.com/Ray-lea/Argus/issues/976))
+- **Fans on other motherboards**: Motherboards with an NCT6701D, IT8613E, IT8638E, IT8689E or IT8696E chip show fan speeds. Fans are numbered by hardware channel. ([#1015](https://github.com/Ray-lea/Argus/issues/1015), [#1017](https://github.com/Ray-lea/Argus/issues/1017), [#1018](https://github.com/Ray-lea/Argus/issues/1018), [#1022](https://github.com/Ray-lea/Argus/issues/1022), [#1052](https://github.com/Ray-lea/Argus/issues/1052))
+- **Samsung and SanDisk SSDs**: Samsung PM851a mSATA 1 TB and some versions of SanDisk SSD PLUS 240 GB, Ultra Plus 128 GB and CloudSpeed Gen II show remaining life and total reads and writes. ([#979](https://github.com/Ray-lea/Argus/issues/979), [#1010](https://github.com/Ray-lea/Argus/issues/1010), [#1064](https://github.com/Ray-lea/Argus/issues/1064), [#1093](https://github.com/Ray-lea/Argus/issues/1093))
+- **SSDs with Silicon Motion controllers**: Kingtiger tigo SSD 120GB, ROMSIA A400128G and some drives labeled “SSD 1TB” or “SATA SSD” show remaining life and total reads and writes. The readings depend on the firmware version. ([#974](https://github.com/Ray-lea/Argus/issues/974), [#1007](https://github.com/Ray-lea/Argus/issues/1007), [#1020](https://github.com/Ray-lea/Argus/issues/1020), [#1094](https://github.com/Ray-lea/Argus/issues/1094))
+- **Other SATA SSDs**: ZhiTai SC001 XT 2 TB, HPE MK0800GCTZB, Phison SSO512GTLC9-SBC-4 and Great Wall GW500 240GB show remaining life, temperature and power-on time with some firmware versions. The Phison drive also shows total writes, and the Great Wall drive total reads and writes. ([#1063](https://github.com/Ray-lea/Argus/issues/1063), [#1099](https://github.com/Ray-lea/Argus/issues/1099), [#1100](https://github.com/Ray-lea/Argus/issues/1100), [#1121](https://github.com/Ray-lea/Argus/issues/1121))
+
+### Fixes
+
+- **Drop-down lists**: The lists in the first-run setup and in “Run new task” open and accept a choice again. ([@purusfons](https://github.com/purusfons) [#1006](https://github.com/Ray-lea/Argus/pull/1006), [#1025](https://github.com/Ray-lea/Argus/issues/1025))
+- **Notifications**: With a dialog open, notifications appear above it and their buttons can be clicked. ([@BassemZouari](https://github.com/BassemZouari) [#1026](https://github.com/Ray-lea/Argus/pull/1026), [#1024](https://github.com/Ray-lea/Argus/issues/1024))
+- **Keys in lists**: After you click a row on the Processes, Services, Startup or Connections page, the arrow keys, Home, End, Page Up and Page Down work again and no longer collapse a category by mistake. ([@qetqet910](https://github.com/qetqet910) [#1083](https://github.com/Ray-lea/Argus/pull/1083), [#995](https://github.com/Ray-lea/Argus/issues/995))
+- **Privileged service and uninstalling**: PCs on which version 0.5 or earlier replaced Task Manager can install and update the privileged service and turn on starting as administrator. Uninstalling no longer fails because another program is using a parent folder. ([#1030](https://github.com/Ray-lea/Argus/issues/1030))
+- **Settings file**: If the settings file cannot be parsed at startup and backing it up fails, the original file is kept and no longer overwritten with the default settings. ([@kiko-love](https://github.com/kiko-love) [#997](https://github.com/Ray-lea/Argus/pull/997))
+- **Disk reads and writes in history**: Disk reads and writes in the history are no longer too high when a process exits partway through. ([@kiko-love](https://github.com/kiko-love) [#1001](https://github.com/Ray-lea/Argus/pull/1001))
+- **NPU utilization in history**: Processes with high NPU utilization are kept when older history is merged into one entry per minute. Processes that use several GPUs at once no longer lack NPU utilization. ([@thejesh23](https://github.com/thejesh23) [#1091](https://github.com/Ray-lea/Argus/pull/1091))
+- **Column width on the Startup page**: Columns can still be widened by dragging the divider once the page scrolls horizontally. ([@LDH1103](https://github.com/LDH1103) [#1065](https://github.com/Ray-lea/Argus/pull/1065), [#1058](https://github.com/Ray-lea/Argus/issues/1058))
+- **Connections page**: Several connections of one process at the same endpoint can be selected row by row. ([@Plastic-time](https://github.com/Plastic-time) [#888](https://github.com/Ray-lea/Argus/pull/888))
+- **Leftover process alerts**: Git's background file monitor is no longer reported as a leftover process. ([@MTamas831](https://github.com/MTamas831) [#1105](https://github.com/Ray-lea/Argus/pull/1105), [#1080](https://github.com/Ray-lea/Argus/issues/1080))
+- **RAM disks**: The Performance page shows the type of Romex RAM disks as “RAM disk”. ([@Renakoni](https://github.com/Renakoni) [#961](https://github.com/Ray-lea/Argus/pull/961), [#955](https://github.com/Ray-lea/Argus/issues/955))
+- **Russian interface**: Searching Settings and Components for е also finds entries with ё. On the desktop monitor, the period of abbreviations such as “Выкл.” no longer stands apart from the word. ([@hayxe1](https://github.com/hayxe1) [#932](https://github.com/Ray-lea/Argus/pull/932))
+- **Taskbar monitor**: Adjacent readings of one device start a new column, so that GPU utilization and temperature, for example, line up. The width of the monitor may change as a result. In the Large figures style, each name is centered above its value. Arrows stand right beside their rates, and curves no longer extend beyond the rounded corners of the card. ([@DearVa](https://github.com/DearVa) [#1048](https://github.com/Ray-lea/Argus/pull/1048))
+- **Desktop monitor**: In the Matrix style, the readings after the first of each group are right-aligned in columns. The Tiles style follows the order set in the editor and no longer moves the temperature to the front. Swapping read and write, or receive and send, now applies to all styles.
+
+### Other
+
+- **Reopen from tray**: The description of the setting now says that it also decides the page when a click on the taskbar monitor opens the hidden window. ([@Renakoni](https://github.com/Renakoni) [#963](https://github.com/Ray-lea/Argus/pull/963), [#690](https://github.com/Ray-lea/Argus/issues/690))
+
+### Upgrading
+
+- **Privileged service**: The privileged service provides the new processor, motherboard and memory readings, so update it to this version as well, and turn on “Settings → Permissions → Kernel sensors”. The installer updates the service if it is installed. With a portable copy, or if setup did not update the service, click “Update service” in “Settings → Permissions → Privileged service”.
+- **Monitor settings**: Your styles, readings and their order are kept, and “Compact layout” becomes “Compact” under “Spacing”. After a downgrade to 0.10.0 or earlier, groups, individual settings, “My styles” and other new settings no longer apply, and are lost as soon as you change any setting in the older version.
+
 ## [0.10.0](https://github.com/Ray-lea/Argus/compare/v0.9.2...v0.10.0) - 2026-12-27
 
 v0.10.0 lets you pick CPU cores for a process on a core map and apply the selection automatically when a program starts. You can search by field in Processes, Services, Startup and Connections. The desktop monitor adds “Tiles” and “Matrix” styles, and the taskbar monitor adds a compact layout. Each monitor now has its own editor with a live preview.

@@ -281,6 +281,7 @@ mod tests {
                 id: "12".into(),
                 name: "Contoso".into(),
                 util: Some(54.),
+                ..Default::default()
             });
             rec.record(&s);
         }
@@ -323,11 +324,13 @@ mod tests {
                     id: "42".into(),
                     name: "Contoso Neural".into(),
                     util: Some(38.),
+                    ..Default::default()
                 },
                 NpuStats {
                     id: "43".into(),
                     name: "Contoso Neural".into(),
                     util: None,
+                    ..Default::default()
                 },
             ];
             rec.record(&s);
@@ -424,6 +427,20 @@ mod tests {
         assert_eq!(all.processes.len(), 500);
         // All 510 busy processes tie. The first 500 PIDs must win in order.
         assert!(all.processes.iter().map(|p| p.pid).eq(1000..1500));
+        let keys = [TrendKey::of("mem")];
+        let limited = |limit| {
+            let query = TableQuery::new(from, to, &keys, 5);
+            read_tables(&dir, query, TableSort::Cpu, limit).swap_remove(0)
+        };
+        assert!(limited(0).processes.is_empty());
+        let full = limited(usize::MAX);
+        assert!(full.processes.len() > 500);
+        assert!(
+            all.processes
+                .iter()
+                .map(|p| p.pid)
+                .eq(full.processes.iter().take(500).map(|p| p.pid))
+        );
         let day = DAY_MS as u64;
         let [one, cpu] = &tables_of_pid(&dir, from, to, &["mem", "cpu"], day, 7)[..] else {
             panic!("a table for each trend");

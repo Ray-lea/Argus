@@ -68,7 +68,7 @@
     },
     "trayPage": {
       "title": "Reabrir pela bandeja do sistema",
-      "desc": "Aplica-se ao reabrir a janela pela bandeja do sistema ou por um atalho.",
+      "desc": "Aplica-se ao reabrir a janela oculta pelo ícone da bandeja, pelo monitor da barra de tarefas ou por um atalho de teclado. Ao restaurar a janela minimizada, a página atual é mantida.",
       "current": "Manter a página atual",
       "default": "Abrir a página padrão"
     },
@@ -929,7 +929,24 @@
     "clear": "Limpar amostras",
     "kept": "Amostras brutas no relatório: {groups}. Quadros por amostra: {frames}.",
     "retryFailed": "A coleta falhou. Os dados brutos anteriores foram mantidos no relatório.",
-    "recopy": "O relatório mudou. Confira e copie novamente."
+    "recopy": "O relatório mudou. Confira e copie novamente.",
+    "feedback": "Relatar leituras incorretas",
+    "metric": "Leitura",
+    "life": "Vida útil restante",
+    "notProvided": "Não fornecido pelo dispositivo",
+    "primary": "Problema principal",
+    "copyOpen": "Copiar e abrir formulário",
+    "paste": "Revise o relatório e cole-o em “Hardware support report” no GitHub. Recorte as capturas para mostrar apenas as leituras e oculte os números de série.",
+    "diskCompare": "Compare a vida útil restante e os totais de leitura e gravação no mesmo instante. Informe as unidades.",
+    "ec": "Um controlador integrado gerencia as ventoinhas. Informe o modelo do computador, a ferramenta do fabricante e as rotações.",
+    "x99": "O módulo atual não acessa os registradores de temporização do X99. Repetir a coleta não fornece novos dados.",
+    "firmwareMismatch": "Este firmware do controlador de ventoinhas ainda não é compatível.",
+    "noInputs": "Nenhuma entrada de ventoinha ativada foi detectada.",
+    "readFailed": "Falha na leitura. Tente novamente mais tarde.",
+    "sizeUnknown": "Tamanho da tabela desconhecido. Envie o relatório sem a tabela bruta. Não é preciso repetir a coleta.",
+    "quality": "Grupos {groups} · amostras {frames} · válidas para comparar potência {usable}",
+    "pasteReading": "Cole o relatório em “Incorrect value” no GitHub e inclua o valor de referência e os logs de diagnóstico. Recorte as capturas e oculte os números de série.",
+    "busBusy": "O barramento de hardware está ocupado. Pause as outras ferramentas de monitoramento e colete outra amostra em 10 segundos."
   },
   "plugins": {
     "title": "Plug-ins de idioma",
