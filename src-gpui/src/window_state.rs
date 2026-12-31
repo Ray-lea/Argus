@@ -49,57 +49,45 @@ fn placement(hwnd: HWND) -> Option<WINDOWPLACEMENT> {
     Some(placement)
 }
 
-fn offset_rect(rect: RECT, dx: i32, dy: i32) -> RECT {
-    RECT {
-        left: rect.left + dx,
-        top: rect.top + dy,
-        right: rect.right + dx,
-        bottom: rect.bottom + dy,
+#[derive(Clone, Copy)]
+enum Coordinates {
+    Placement,
+    Screen,
+}
+
+fn work_area(whole: RECT, work: RECT, coordinates: Coordinates) -> RECT {
+    match coordinates {
+        // WINDOWPLACEMENT excludes the top and left insets of the window's
+        // own display. Other monitors can have different taskbar positions.
+        Coordinates::Placement => RECT {
+            left: whole.left,
+            top: whole.top,
+            right: whole.left + (work.right - work.left),
+            bottom: whole.top + (work.bottom - work.top),
+        },
+        Coordinates::Screen => work,
     }
 }
 
-/// Converts each display's `(rcMonitor, rcWork, primary)` from screen
-/// coordinates into `WINDOWPLACEMENT` workspace coordinates and returns the
-/// workspace origin offset alongside the work areas (primary display first).
-fn to_workspace_works(monitors: &[(RECT, RECT, bool)]) -> ((i32, i32), Vec<RECT>) {
-    let origin = monitors
-        .iter()
-        .find(|(_, _, primary)| *primary)
-        .map_or((0, 0), |(whole, work, _)| {
-            (work.left - whole.left, work.top - whole.top)
-        });
-    let mut ordered: Vec<(RECT, bool)> = monitors
-        .iter()
-        .filter(|(_, work, _)| work.right > work.left && work.bottom > work.top)
-        .map(|(_, work, primary)| (offset_rect(*work, -origin.0, -origin.1), *primary))
-        .collect();
-    ordered.sort_by_key(|(_, primary)| !*primary);
-    (origin, ordered.into_iter().map(|(work, _)| work).collect())
-}
-
-fn workspace_monitors() -> ((i32, i32), Vec<RECT>) {
+fn work_areas(coordinates: Coordinates) -> Vec<RECT> {
     unsafe extern "system" fn gather(
         monitor: HMONITOR,
         _: HDC,
         _: *mut RECT,
         data: LPARAM,
     ) -> BOOL {
-        let list = unsafe { &mut *(data.0 as *mut Vec<(RECT, RECT, bool)>) };
+        let list = unsafe { &mut *(data.0 as *mut Vec<MONITORINFO>) };
         let mut info = MONITORINFO {
             cbSize: size_of::<MONITORINFO>() as u32,
             ..Default::default()
         };
         if unsafe { GetMonitorInfoW(monitor, &mut info) }.as_bool() {
-            list.push((
-                info.rcMonitor,
-                info.rcWork,
-                info.dwFlags & MONITORINFOF_PRIMARY != 0,
-            ));
+            list.push(info);
         }
         TRUE
     }
 
-    let mut monitors: Vec<(RECT, RECT, bool)> = Vec::new();
+    let mut monitors: Vec<MONITORINFO> = Vec::new();
     unsafe {
         let _ = EnumDisplayMonitors(
             None,
@@ -108,7 +96,12 @@ fn workspace_monitors() -> ((i32, i32), Vec<RECT>) {
             LPARAM((&raw mut monitors) as isize),
         );
     }
-    to_workspace_works(&monitors)
+    monitors.sort_by_key(|m| m.dwFlags & MONITORINFOF_PRIMARY == 0);
+    monitors
+        .into_iter()
+        .filter(|m| m.rcWork.right > m.rcWork.left && m.rcWork.bottom > m.rcWork.top)
+        .map(|m| work_area(m.rcMonitor, m.rcWork, coordinates))
+        .collect()
 }
 
 /// Whether enough of `rect`'s title-bar region lies inside `work` for the user
@@ -179,13 +172,8 @@ fn fit_to_work_areas(rect: RECT, works: &[RECT]) -> RECT {
 /// A move across DPIs can synchronously send WM_DPICHANGED. GPUI adopts
 /// the new DPI and, for a normal window, applies the suggested scaled
 /// rectangle. Our saved frame is already in physical pixels. Apply it once
-/// more at the destination DPI, keeping WINDOWPLACEMENT's workspace origin
-/// after clamping unreachable coordinates into an active work area.
-fn restore(
-    saved: &WINDOWPLACEMENT,
-    dpi: impl Fn() -> u32,
-    mut apply: impl FnMut(&WINDOWPLACEMENT) -> bool,
-) -> bool {
+/// more at the destination DPI without changing coordinate systems.
+fn restore<T>(saved: &T, dpi: impl Fn() -> u32, mut apply: impl FnMut(&T) -> bool) -> bool {
     let before = dpi();
     if !apply(saved) {
         return false;
@@ -203,7 +191,7 @@ fn restore(
 pub fn install(hwnd: HWND, file: PathBuf) {
     if let Some(saved) = argus_app::preferences::window(&file) {
         let [left, top, right, bottom] = saved.rect;
-        let (_, works) = workspace_monitors();
+        let works = work_areas(Coordinates::Placement);
         let rect = fit_to_work_areas(
             RECT {
                 left,
@@ -258,38 +246,43 @@ fn ensure_on_screen(hwnd: HWND) {
     if defer {
         return;
     }
-    let Some(mut saved) = placement(hwnd) else {
-        return;
-    };
-    let (origin, works) = workspace_monitors();
-    let clamped = fit_to_work_areas(saved.rcNormalPosition, &works);
-    if clamped == saved.rcNormalPosition {
+    let dpi = || unsafe { GetDpiForWindow(hwnd) };
+    if !visible {
+        let Some(mut saved) = placement(hwnd) else {
+            return;
+        };
+        let fitted = fit_to_work_areas(saved.rcNormalPosition, &work_areas(Coordinates::Placement));
+        if fitted != saved.rcNormalPosition {
+            saved.rcNormalPosition = fitted;
+            saved.showCmd = SW_HIDE.0 as u32;
+            restore(&saved, dpi, |p| {
+                unsafe { SetWindowPlacement(hwnd, p) }.is_ok()
+            });
+        }
         return;
     }
-    saved.rcNormalPosition = clamped;
-    saved.showCmd = SW_HIDE.0 as u32;
-    restore(
-        &saved,
-        || unsafe { GetDpiForWindow(hwnd) },
-        |p| {
-            if !visible {
-                return unsafe { SetWindowPlacement(hwnd, p) }.is_ok();
-            }
-            let screen = offset_rect(p.rcNormalPosition, origin.0, origin.1);
+    // A snapped window's restore rectangle can differ from its actual frame.
+    let mut frame = RECT::default();
+    if unsafe { GetWindowRect(hwnd, &mut frame) }.is_err() {
+        return;
+    }
+    let fitted = fit_to_work_areas(frame, &work_areas(Coordinates::Screen));
+    if fitted != frame {
+        restore(&fitted, dpi, |r| {
             unsafe {
                 SetWindowPos(
                     hwnd,
                     None,
-                    screen.left,
-                    screen.top,
-                    screen.right - screen.left,
-                    screen.bottom - screen.top,
+                    r.left,
+                    r.top,
+                    r.right - r.left,
+                    r.bottom - r.top,
                     SWP_NOZORDER | SWP_NOACTIVATE,
                 )
             }
             .is_ok()
-        },
-    );
+        });
+    }
 }
 
 fn apply_maximize_on_show(hwnd: HWND) {
@@ -386,8 +379,8 @@ unsafe extern "system" fn settled(hwnd: HWND, _: u32, id: usize, _: u32) {
 #[cfg(test)]
 mod tests {
     use super::{
-        RECT, SW_HIDE, SW_SHOWNORMAL, WINDOWPLACEMENT, fit_to_work_areas, offset_rect, restore,
-        to_workspace_works,
+        Coordinates, RECT, SW_HIDE, SW_SHOWNORMAL, WINDOWPLACEMENT, fit_to_work_areas, restore,
+        work_area,
     };
     use std::cell::Cell;
 
@@ -553,25 +546,35 @@ mod tests {
     }
 
     #[test]
-    fn workspace_work_areas_shift_by_primary_taskbar_origin() {
-        let monitors = [
-            // Secondary monitor listed before primary to confirm sorting.
-            (rect(1920, 0, 3840, 1080), rect(1920, 0, 3840, 1080), false),
-            // Primary monitor with a 48 px top-docked taskbar.
-            (rect(0, 0, 1920, 1080), rect(0, 48, 1920, 1080), true),
+    fn placements_exclude_each_monitors_own_taskbar_insets() {
+        let primary = rect(0, 0, 1920, 1080);
+        let right = rect(1920, 0, 3840, 1080);
+        let works = [
+            work_area(primary, rect(0, 48, 1920, 1080), Coordinates::Placement),
+            work_area(right, right, Coordinates::Placement),
         ];
-        let (origin, works) = to_workspace_works(&monitors);
-        assert_eq!(origin, (0, 48));
+        assert_eq!(works, [rect(0, 0, 1920, 1032), right]);
         assert_eq!(
-            works,
-            vec![rect(0, 0, 1920, 1032), rect(1920, -48, 3840, 1032)]
+            fit_to_work_areas(rect(4000, -100, 5200, 700), &works),
+            rect(2640, 0, 3840, 800)
         );
-
-        let clamped = fit_to_work_areas(rect(-1500, 0, -300, 800), &works);
-        assert_eq!(clamped, rect(0, 0, 1200, 800));
+        let left = rect(-2560, 0, 0, 1440);
         assert_eq!(
-            offset_rect(clamped, origin.0, origin.1),
-            rect(0, 48, 1200, 848)
+            work_area(left, rect(-2500, 48, 0, 1440), Coordinates::Placement),
+            rect(-2560, 0, -60, 1392)
+        );
+    }
+
+    #[test]
+    fn visible_frames_use_screen_coordinates_including_the_taskbar() {
+        let whole = rect(-2560, 0, 0, 1440);
+        let work = rect(-2560, 48, 0, 1368);
+        let screen = work_area(whole, work, Coordinates::Screen);
+        let snapped = rect(-2567, 48, -1273, 1375);
+        assert_eq!(fit_to_work_areas(snapped, &[screen]), snapped);
+        assert_eq!(
+            fit_to_work_areas(rect(-2000, 0, -600, 900), &[screen]),
+            rect(-2000, 48, -600, 948)
         );
     }
 }
