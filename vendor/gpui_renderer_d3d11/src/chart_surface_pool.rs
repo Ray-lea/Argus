@@ -3,13 +3,21 @@
 use super::*;
 
 #[derive(Clone)]
-pub(super) enum ChartSurfaces {
+pub(in super::super) enum ChartSurfaces {
     Dedicated(IDCompositionSurfaceFactory),
     Window(IDCompositionDevice),
 }
 
 impl ChartSurfaces {
-    pub(super) fn surface(
+    pub(in super::super) fn new(device: &IDCompositionDevice, dxgi: &IDXGIDevice) -> Self {
+        device
+            .cast::<IDCompositionDevice2>()
+            .and_then(|device| unsafe { device.CreateSurfaceFactory(dxgi) })
+            .map(Self::Dedicated)
+            .unwrap_or_else(|_| Self::Window(device.clone()))
+    }
+
+    pub(in super::super) fn surface(
         &self,
         width: u32,
         height: u32,
@@ -57,11 +65,7 @@ impl ChartComposition {
     ) -> ChartSurfaces {
         let area = u64::from(width) * u64::from(height);
         let pool = self.surface_pool.get_or_insert_with(|| {
-            let factory = device
-                .cast::<IDCompositionDevice2>()
-                .and_then(|device| unsafe { device.CreateSurfaceFactory(dxgi) })
-                .map(ChartSurfaces::Dedicated)
-                .unwrap_or_else(|_| ChartSurfaces::Window(device.clone()));
+            let factory = ChartSurfaces::new(device, dxgi);
             if diagnostics() {
                 let separate = matches!(factory, ChartSurfaces::Dedicated(_));
                 println!(

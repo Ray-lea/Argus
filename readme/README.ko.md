@@ -98,7 +98,7 @@ Argus는 Rust에서 Windows 네이티브 API를 직접 호출하고 GPUI Kit 네
 <table>
 <tr>
 <td width="50%" valign="top"><b>서비스 및 시작 프로그램</b><br>서비스 시작·중지·삭제 및 시작 유형 변경, 시작 프로그램 사용·사용 안 함·삭제. 시작 프로그램에는 시스템 작업을 제외한 예약 작업도 표시되며 위치별로 필터링할 수 있습니다.</td>
-<td width="50%" valign="top"><b>시스템 트레이 및 모니터</b><br>트레이 아이콘에 CPU, 메모리, GPU, GPU 메모리, 디스크 활성 시간 또는 NPU를 표시합니다. 데스크톱 모니터는 타일과 행렬을, 작업 표시줄 모니터는 간결한 레이아웃을 지원합니다. <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd>로 언제든 창 표시·숨기기</td>
+<td width="50%" valign="top"><b>시스템 트레이 및 모니터</b><br>트레이 아이콘에 CPU, 메모리, GPU, GPU 메모리, 디스크 활성 시간 또는 NPU를 표시합니다. 데스크톱 모니터와 작업 표시줄 모니터는 미리 보기에서 측정값을 끌어 그룹으로 묶고 스타일, 그래프, 색, 간격을 바꿀 수 있습니다. <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd>로 언제든 창 표시·숨기기</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><b>작업 관리자 대체</b><br><a href="../docs-en/architecture/task-manager.md">Windows 작업 관리자 대체</a>(문서는 영어) 후 <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd>로 열기, 새 작업 실행 및 Windows 탐색기 다시 시작. ‘새 작업 실행’에서 다섯 가지 실행 계정 옵션 중 하나를 선택할 수 있습니다.</td>

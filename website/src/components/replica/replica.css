@@ -5040,6 +5040,9 @@ button.a-th:active {
 .a-whatsnew-group.is-feature {
   --kind: var(--a-net);
 }
+.a-whatsnew-group.is-device {
+  --kind: var(--a-accent);
+}
 .a-whatsnew-group.is-fix {
   --kind: var(--a-cpu);
 }

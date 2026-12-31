@@ -205,8 +205,31 @@ impl Desktop {
     fn ai_client_card(&self, cx: &mut Context<Self>) -> SectionCard {
         let status = self.held.ai_access.get().filter(|s| !s.program.is_empty());
         let command = status.map(|s| s.command_line()).unwrap_or_default();
-        let config = status.map(|s| s.client_config()).unwrap_or_default();
+        let config = status
+            .map(|s| {
+                if self.ai_toml {
+                    s.client_config_toml()
+                } else {
+                    s.client_config()
+                }
+            })
+            .unwrap_or_default();
         let controls = vec![
+            self.select(
+                "ai-copy-format",
+                label("settings.ai.client.config"),
+                vec![
+                    label("settings.ai.client.formatJson"),
+                    label("settings.ai.client.formatToml"),
+                ],
+                Some(usize::from(self.ai_toml)),
+                status.is_none(),
+                |this, index, _, cx| {
+                    this.ai_toml = index == 1;
+                    cx.notify();
+                },
+                cx,
+            ),
             self.ai_copy(
                 "ai-copy-config",
                 "settings.ai.client.copyConfig",

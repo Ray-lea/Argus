@@ -16,6 +16,7 @@ enum Dram {
     Ddr3,
     Ddr4,
     Ddr5,
+    Lp3,
     Lp4,
     Lp5,
 }
@@ -25,6 +26,7 @@ impl Dram {
             "DDR3" => Self::Ddr3,
             "DDR4" => Self::Ddr4,
             "DDR5" => Self::Ddr5,
+            "LPDDR3" => Self::Lp3,
             "LPDDR4" => Self::Lp4,
             "LPDDR5" => Self::Lp5,
             _ => return None,
@@ -55,7 +57,7 @@ fn valid(v: u16, min: u16, max: u16) -> Option<u16> {
 }
 fn checked(mut t: MemoryTiming, kind: Dram) -> Option<MemoryTiming> {
     let floor = match kind {
-        Dram::Ddr3 => 4,
+        Dram::Ddr3 | Dram::Lp3 => 4,
         Dram::Ddr4 => 6,
         Dram::Ddr5 => 16,
         Dram::Lp4 | Dram::Lp5 => 4,
@@ -180,7 +182,14 @@ impl crate::snapshot::Source for Source {
 /// Memory controllers that answer any register with anything.
 #[cfg(test)]
 pub(super) fn fuzz(model: u32, mut next: impl FnMut() -> Option<u64>) {
-    for kind in [Dram::Ddr3, Dram::Ddr4, Dram::Ddr5, Dram::Lp4, Dram::Lp5] {
+    for kind in [
+        Dram::Ddr3,
+        Dram::Ddr4,
+        Dram::Ddr5,
+        Dram::Lp3,
+        Dram::Lp4,
+        Dram::Lp5,
+    ] {
         let mut kept = std::collections::BTreeMap::new();
         std::hint::black_box(amd::sample(kind, |at| {
             *kept.entry(at).or_insert_with(|| next().map(|v| v as u32))

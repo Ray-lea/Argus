@@ -105,7 +105,7 @@ The Desktop monitor shows selected readings in a compact window on the desktop. 
 
 ### Readings Shown
 
-The editor's **Content** tab lists displayed devices and readings, one device per row. Click a device to expand its settings. Click a reading to show or hide it. **Add a device** lists devices still available to add with a click. The monitor follows the order below by default.
+**Readings shown** in the editor lists the displayed devices, one per row, with the readings available for each. Click a reading to show or hide it. A check mark means it is shown. **Add a device** lists devices still available to add with a click. **Presets** replaces everything shown with a set of readings, as described under [Presets](#presets). The default order and the available readings are as follows.
 
 - **CPU**: Utilization (default), Temperature, Clock, Power.
 - **Memory**: Percentage (default), In use (GB), Temperature.
@@ -128,57 +128,74 @@ GPUs, NPUs, disks, and network adapters each have separate entries. Motherboard 
 - Argus remembers selected devices by model and name across restarts and reconnections. Disconnected readings show a dash and the device stays listed as “Not connected” for removal. An individually selected disk stays separate from **Smart disk display** even when it is the only disk left.
 - Per-device readings prefix the device name on the Desktop monitor (such as "C: Temperature" or "UHD Graphics 770 Utilization") and use the device name as the rate heading; on the Taskbar monitor, they use drive letter, connection name, or GPU index. Multi-GPU numbering matches the **Performance** page, starting at `GPU0`.
 
-Reading order is configured independently for each monitor and saves immediately on drop:
+### Order and groups
 
-- Drag a device row up or down. Each disk and **Smart disk display** move independently. For instance, move drive D before drive C or put Network between two disks. Read/write speed, activity, and temperature move with the disk.
-- Expand a device and drag a reading to reorder it for every device in that category. Clicking still toggles it. The desktop monitor shows the first reading as the large value, or the curve in Curves style. Moving Power before Utilization makes power the main CPU reading.
-- Other categories move as a unit, with the default device first and the rest in Windows order.
+The monitors show readings in groups. Readings in a group stand together, with a gap between groups. By default, each device is one group. Each monitor has its own order and groups.
+
+Drag in the editor's preview or on the **Order and groups** page. The reading or group follows the pointer as it looks on the monitor, the rest makes room at once, and the preview shows the monitor as it would be. Releasing saves the change, and Esc cancels it.
+
+- **Drag a group** by its tag, its three-dot handle, or its empty part to place it before or after another group. For instance, move drive D before drive C or put Network between two disks. Groups of the taskbar monitor can be dragged left and right along the row of tags without moving onto the readings. Past either end, the group becomes the first or the last.
+- **Drag one reading** beside another to add it to that group, which can mix devices. Drop it between two groups to give it a group of its own.
+- **Drag away from the monitor** and release to remove. On the taskbar monitor and the strip, drag up or down. The preview says what changed, and **Undo** there takes it back.
+- **Drag in a reading that is not shown** from **Readings shown** on the **Common settings** page or from the list at the bottom of the **Order and groups** page. A click adds it to the group of its device.
+
+Disk read and write rates and network receive and send rates can be separated, so that each has its own place or group. The card of a reading or group also offers **Give it its own group**, **Split up**, and **Join the previous group** under **More**.
+
+**By device** and **By use** at the top right of **Order and groups** rearrange all readings. **By use** groups utilization and percentages, temperatures, rates, and so on.
+
+On the desktop monitor, the first reading of each group is the large value, or the curve in Curves style. Moving Power before Utilization makes power the main CPU reading. In a group that mixes devices, each reading names its device and the group name lists the devices. You can also name the group yourself.
 
 ### Layout and Styles
 
-Adjacent readings from the same device share a heading. Additional readings use their editor names, such as Temperature, Clock, Power, or In use.
+When the readings of one device form a group, the group name appears once. The other readings use their editor names, such as Temperature, Clock, Power, or In use.
 
-Choose the layout at the top right of the editor.
+Choose the layout to the right of **Style** in the editor.
 
-- **Panel** (default) groups devices and offers Tiles, Matrix, List, Curves, and Gauges.
-- **Strip** arranges readings along a screen edge and wraps between groups when wider than the work area. Choose Tiles, Matrix, or Classic. Classic separates groups with vertical lines.
+- **Panel** (default) arranges groups in one of five styles: Tiles, Matrix, List, Curves, or Gauges.
+- **Strip** arranges all readings in one row along a screen edge and wraps between groups when wider than the work area. Choose Tiles, Matrix, or Classic. Classic separates groups with vertical lines.
 
-Choose a style under **Appearance** to update the preview.
+Choose a style under **Style** to update the preview.
 
-- **Tiles** gives each device a tile with a one-minute background curve or bars below the values. The number of tiles per row depends on width. See [Tiles and matrix](#tiles-and-matrix).
-- **Matrix** gives each device one row of text. Single readings and paired rates align in their own columns. Up time has a separate row.
+- **Tiles** gives each group a tile with a one-minute background curve or bars below the values. The number of tiles per row depends on width. See [Tiles and matrix](#tiles-and-matrix).
+- **Matrix** gives each group one row of text without graphics. Single readings and paired rates align in their own columns, and the readings after them align right, column by column. Up time has a separate row.
 
 - **List** (default): Each group's first row shows the group name, progress bar, and value. Additional bounded readings (percentages, temperatures, memory in use) each get an aligned progress bar row, while unbounded readings (clocks, power, and so on) arrange below in three columns.
 - **Curves**: Group name and value on the left, with a 1-minute curve for the group's first reading filling the full group height on the right (0 at bottom, max at top; dual lines for disk and network).
 - **Gauges**: Two-column tiles per group; bounded lead readings render as a ring gauge beside the name and value with extra readings below, and a lone tile on the last row spans full width.
 
-List and Curves offer three **Grouping** choices. These are **Cards** (default), **Color strips**, and **Dividers**.
+In Tiles, List, and Curves, **Group look** on the **Shape** page chooses how groups are set apart. The choices are **Cards** (default), **Color strips**, **Dividers**, and **None**. With **Cards**, **Rounded corners** ranges from 0 to 16 px and defaults to 6 px.
 
 Disk read and write rates and network receive and send rates each have a fixed position and their own unit. The list reserves space for the device name in the current language and shortens long names with an ellipsis. Tiles with bars use the available width to place pairs side by side or vertically. Rate and unit changes preserve that arrangement.
 
 ### Tiles and matrix
 
-In **Content**, click a device or its tile in the preview to expand the device settings.
+Tiles and Matrix can be set group by group. Click a group or one of its readings in the editor's preview, or click a group name or reading on **Order and groups**. A card opens beside it with these settings.
 
-- **Names** accepts up to 12 characters for the device and each reading. Changes appear immediately on the desktop monitor only. Clear a name to restore its default.
+- **Name** accepts up to 12 characters for the group and each reading. Changes appear immediately on the desktop monitor only. Clear a name to show none. Click **Restore default** to the right of the name for the default one.
 - **Swap the two readings** (⇅) changes the order of read and write or receive and send.
-- **Graph** in Tiles selects a curve, bar, or no graphic for that device.
-- **Width** in a Tiles panel offers **Standard** or **Double**. A double tile spans two columns. Wider tiles show additional readings in labeled columns.
+- **Arrangement** (Tiles panel): **One leads** shows the first reading as a large value and the rest smaller. **Side by side** shows all readings at the same size in columns. **One per line** gives each reading a line with its name before the value. The default is **Side by side** for groups that mix devices and **One leads** otherwise.
+- **Graph** (Tiles) selects a curve, side curve, bar, ring, or no graphic for the group.
+- **Alignment** (Tiles panel) aligns the values of the group left, center, or right.
+- **Width** (Tiles panel) offers **Standard** or **Double**. A double tile spans two columns. Wider tiles show additional readings in labeled columns.
 
-For Tiles, changing **Graph** under **Appearance** overrides all individual selections.
+**Graph** on the **Shape** page (Tiles) applies to every group. Changing it also replaces what was chosen for single groups and readings.
 
 - **Curve** (default) fills each tile from zero at the bottom to the upper limit at the top. Disk and network use two lines with read and receive more prominent.
+- **Side curve** draws the curve beside the values, in the panel.
 - **Bar** places bars below values with the same limit as curves.
+- **Ring** draws a ring beside the values, filled up to the same limit, in the panel.
 - **None** displays values only.
 
-Tiles and Matrix omit names when the unit identifies a reading, such as `52 °C` for temperature or `3.94 GHz` for frequency. Names appear before ambiguous readings such as GPU memory or hotspot temperature, custom names, and missing values.
+**Arrangement** and **Alignment** on the **Shape** page also apply to every group. **Auto** arranges groups by the defaults above. For the settings of a single reading, see [Individual settings](#individual-settings).
+
+Tiles and Matrix omit names when the unit identifies a reading, such as `52 °C` for temperature or `3.94 GHz` for frequency. Names appear before ambiguous readings such as GPU memory or hotspot temperature, custom names, readings without a unit, and missing values. The readings after the first follow their order in the editor. By default, Tiles places the first temperature beside the group name. Another reading can take that place.
 
 ### Tile and matrix width
 
 The panel's **Width** determines the contents of each row.
 
 - **Tiles** ranges from 164 to 1,000 px. The default 336 px fits two tiles. Wider panels fit more tiles per row. Each row fills the width, including the last.
-- **Matrix** offers **Brief** for the first two readings per device, **Full** (default) for all readings, and **Two columns** for devices in two columns.
+- **Matrix** offers **Brief** for the first two readings per group, **Full** (default) for all readings, and **Two columns** for groups in two columns.
 
 Drag either side of the unlocked monitor window or the handle on the right of the tile panel in the editor preview. The opposite edge stays in place. On release, the width snaps to a whole number of tiles or the closest matrix layout.
 
@@ -217,7 +234,7 @@ Once open, moving to another group switches the card immediately (Battery and Up
 
 ### Monitor window options
 
-The editor's **Appearance** and **Window** tabs provide these settings. The first three also appear on the Components card.
+The editor's **Window**, **Shape**, and **Text and color** pages provide these settings. The first three also appear on the Components card.
 
 - **Always on top**: On by default; turning it off lets other windows cover it normally.
 - **Lock position** disables dragging and edge resizing.
@@ -239,23 +256,32 @@ Monochrome text adapts to the taskbar's light or dark theme. Values turn amber a
 
 ### Taskbar Styles
 
-Choose one of five styles on the editor's **Appearance** tab. The preview above shows the selected readings as they will appear on the taskbar.
+Choose one of five styles under **Style** in the editor. The thumbnail of each style and the preview above show the selected readings.
 
-- **Labels** (default): Device-colored name on the left and value on the right, arranged in two rows by default (or one row). Single-value readings pair into two-row columns while disk and network rates each occupy a column; in one-row mode, readings line up horizontally. A taskbar too short for two rows always uses one row.
+- **Labels** (default): Device-colored name on the left and value on the right, arranged in two rows by default (or one row). Single-value readings pair into two-row columns, and adjacent readings of the same device start a new column, so that GPU utilization and temperature, for example, stand one above the other. Disk and network rates each occupy a column. In one-row mode, readings line up horizontally. A taskbar too short for two rows always uses one row.
 - **Two-row curves**: The same two rows of names and values as Labels, with each reading that has history drawing its last 40 samples as a curve behind the text (uptime has no trend and draws no curve). Curves use the device color as in the Curves style, but at about 60% of its opacity, so the text always stands out more than the curve; disk and network draw one curve each for their two rates, above and below. On a low taskbar it shows as Labels.
 - **Curves**: A tinted mini-tile per item with name and value above a 40-sample sparkline in the device color (CPU cyan, Memory purple, GPU pink, NPU blue, Disk amber, Network green), shifting to amber or red on threshold alerts.
-- **Capsules**: Rounded pills in a single row showing a device-colored dot, a name, and a right-aligned value. Disk and network pair both rates in one capsule, each right-aligned in the width reserved after its device-colored arrow.
-- **Large figures**: Each column has a small device-colored label at the top left. The large figure and its smaller, dimmed unit align to the right below it. Disk and network each show two rates on separate rows.
+- **Capsules**: Rounded pills in a single row showing a device-colored dot, a name, and a right-aligned value. Disk and network pair both rates in one capsule, with the device-colored arrow right next to each value.
+- **Large figures**: Each column has a small device-colored label centered above a large figure and its smaller, dimmed unit. Without a name, the figure stands in the middle of the taskbar's height. Disk and network each show two rates on separate rows.
 
 In the Curves and Two-row curves styles, percentages and temperatures scale to 100; rates scale to the window peak (at least 1 MB/s so idle stays near the bottom); clocks, power, and fan speed scale between their window min and max so changes stand out.
 
 Two-row curves, Curves, Capsules, and Large figures require two rows of height and fall back to Labels on a short taskbar. Labels, Two-row curves, Capsules, and Large figures expand immediately to fit wider readings. They shrink once the wider readings fall outside the last 60 seconds.
 
-Under **Appearance → Layout**, set **Rows** for Labels or enable **Compact layout** to reduce spacing and padding while preserving text sizes for labels, values, and units. Compact layout defaults to off and works with all five styles and vertical taskbars. For consistently abbreviated rate units, select **Compact** in [Number format](#number-format) under **Content**.
+Set **Rows** for Labels on the **Shape** page. [Spacing](#spacing-alignment-and-separator) works with all five styles and vertical taskbars, and keeps the text sizes of labels, values, and units. For consistently abbreviated rate units, also select **Compact** in [Number format](#number-format) on the **Text and color** page.
 
 Values and units align together at the right edge. Horizontal **Labels** and **Two-row curves** keep all digits of long byte rates and shorten the unit to its initial, for example `1023.99G`.
 
-The remaining **Appearance** settings take effect immediately and update the preview.
+### Graph and background of the taskbar monitor
+
+A style determines how names and values are laid out. The **Shape** page can also change the graph and background that come with the style.
+
+- **Graph**: **Curve**, **Bar**, or **None**. Labels, for example, can have curves, and Curves can show bars instead. When a short taskbar has no room for the graph, only the text is shown.
+- **Background**: **Card**, **Capsule**, or **None**.
+
+Choosing another style restores the graph and background that come with it.
+
+Except for **Rows**, the following settings are on the **Text and color** page. They take effect immediately and update the preview.
 
 - **Rows**: **Two rows** (default) or **One row**, applying only to Labels on a horizontal taskbar (low taskbars always use one row).
 - **Label color**: **Monochrome** uses black on a light taskbar and white on a dark taskbar, **Colored** (default) colors labels by device, and **Custom** lets you pick from a palette or enter a hex code.
@@ -267,23 +293,24 @@ The remaining **Appearance** settings take effect immediately and update the pre
 
 ### Taskbar Monitor Font
 
-Under **Appearance**, click the name next to **Font** to replace the settings area with installed fonts. The list and search match [Interface font](settings/appearance.md#interface-font-and-monospaced-font). Click a font to apply it and update the preview. The list flags missing characters and variable-width digits that could shift as numbers change. Click **Back** or press Esc to return. The first entry, **Default**, or **Reset** beside the font name restores Segoe UI Variable.
+On the editor's **Text and color** page, click the font name to the right of **Font** to unfold the installed fonts below that row. The list and search match the dialog for [Interface font](settings/appearance.md#interface-font-and-monospaced-font). Click a font to apply it and update the preview. The list flags missing characters and variable-width digits that could shift as numbers change. Click the font name again or press Esc to fold the list. The first entry, **Default**, or **Restore default** beside the font name restores Segoe UI Variable.
 
 The font button and list use the current display language for font names. Numbers render with tabular digits, and fallback rules for missing fonts and saving by English family name match [Interface font and monospaced font](settings/appearance.md#interface-font-and-monospaced-font).
 
 ### Number Format
 
-**Number format** on the editor's **Content** tab controls percentages, temperatures, and rates for all five taskbar styles. It leaves the desktop monitor, hover card, tray icon, and formatting for clocks, power, fans, memory in use, and uptime unchanged. Each choice updates the preview immediately.
+**Number format** on the editor's **Text and color** page controls percentages, temperatures, and rates. Each monitor has its own setting, which applies to all of its styles. The hover card and tray icon, and the formatting of clocks, power, fans, memory in use, and uptime, stay unchanged. Each choice updates the preview immediately.
 
-- **Standard** (default): Matches the Desktop monitor, e.g., `74%`, `1.3 MB/s`, `86 KB/s`.
+- **Standard** (default): The unit determines the decimals, e.g., `74%`, `1.3 MB/s`, `86 KB/s`.
 - **Compact**: Drops `B` and `/s` on rates to keep only the unit's first letter (starting at `K`), drops decimals at 10 and above, and promotes to the next unit at 1000, e.g., `1.3M`, `12M`, `86K`. Percentages and temperatures stay unchanged.
 - **Steady**: Shows the average of the latest 3 samples using Standard formatting.
+- **Even**: Shows rates with three significant figures, e.g., `1.30 MB/s`, `12.4 MB/s`, `860 KB/s`, so that their width changes less. Percentages and temperatures stay unchanged.
 
 Choose **Custom** for individual options. A summary below the selected format shows differences from the standard format.
 
 - **Rate style**: Standard (default) or Brief (same as Compact).
 - **Smallest rate unit**: **Auto** (default) or `MB/s` (`MiB/s` under IEC units), forcing rates below 1 MB/s to show in MB/s (e.g., `0.1 MB/s`), or at least `Mbps` when using [bits per second](metrics.md#network-rate-units).
-- **Decimals**: **Auto** (default), **0**, or **1**, applying to percentages, temperatures, and rates. Auto matches the Desktop monitor (whole numbers for percentages, temperatures, and KB/s; 1 decimal for MB/s and bit rates; 2 decimals for GB/s; under Brief rates, 1 decimal below 10, 0 decimals at 10+, and 0 decimals for `K` byte rates).
+- **Decimals**: **Auto** (default), **0**, **1**, or **Even**. The first three apply to percentages, temperatures, and rates, and Even applies to rates only. With Auto, the unit determines the decimals (whole numbers for percentages, temperatures, and KB/s; 1 decimal for MB/s and bit rates; 2 decimals for GB/s; under Brief rates, 1 decimal below 10, 0 decimals at 10+, and 0 decimals for `K` byte rates).
 - **Percent sign**: **Show** (default) or **Hide** (numbers only).
 - **Smoothing**: **Off** (default), **Average of 2**, or **Average of 3**. Smoothing affects displayed digits only—threshold colors still evaluate the latest raw sample, and curves in the Curves and Two-row curves styles, history, and other components keep raw values.
 
@@ -291,7 +318,7 @@ Choose **Custom** for individual options. A summary below the selected format sh
 
 Readings are labeled by device name by default, switching subsequent adjacent readings of the same CPU or GPU to parameter names (such as `CPU 74%` followed by `Temp 75 °C`).
 
-Expand a device under **Content** in the editor to name each visible reading. Names accept up to 12 characters and apply immediately. Clear the name for the default. Click ⇅ to swap paired disk or network rates vertically or horizontally. These changes affect the taskbar monitor only. Two-row curves uses the same positional default names as Labels and always shows two rows regardless of **Rows**.
+Click a reading in the editor's preview or on **Order and groups** to name it in its card. Names accept up to 12 characters and apply immediately. Clear the name to show none. Click **Restore default** to the right of the name for the default one. The two rates of disk and network can also be named separately. Click ⇅ to swap paired disk or network rates vertically or horizontally. These changes affect the taskbar monitor only. Two-row curves uses the same positional default names as Labels and always shows two rows regardless of **Rows**.
 
 ### Vertical Taskbar
 
@@ -299,7 +326,7 @@ When the taskbar is docked on the left or right edge of the screen, readings sta
 
 ### Display
 
-The taskbar monitor starts on the primary display. Choose another display under **Position** in the editor or in the taskbar monitor panel. Argus remembers the device across restarts and reconnections to the same port. **Main display** always follows the Windows primary display.
+The taskbar monitor starts on the primary display. Choose another display on the editor's **Position** page or in the taskbar monitor panel. Argus remembers the device across restarts and reconnections to the same port. **Main display** always follows the Windows primary display.
 
 If the chosen display disconnects or has no taskbar (when Windows' **Show my taskbar on all displays** is off), the monitor temporarily falls back to the main display and moves back within ~2 seconds once the chosen taskbar returns. The same applies when switching projection modes (Win+P): returning to Extend restores the monitor to your chosen display automatically.
 
@@ -331,13 +358,13 @@ On Windows 10 and classic taskbars (StartIsBack, StartAllBack, and similar), the
 
 ### Offset
 
-The editor's **Position → Offset** sets the gap to the tray or the left or top edge, in pixels at 100% scaling. It defaults to 0 and saves separate values for **Next to tray** and **Left side**. Use it to leave room for other widgets. Click **Adjust position** in the editor or the taskbar monitor's right-click panel. Drag along the taskbar or use arrow keys (Shift for 10 px). Press Enter to save or Esc to cancel.
+**Offset** on the editor's **Position** page sets the gap to the tray or the left or top edge, in pixels at 100% scaling. It defaults to 0 and saves separate values for **Next to tray** and **Left side**. Use it to leave room for other widgets. Click **Adjust position** in the editor or the taskbar monitor's right-click panel. Drag along the taskbar or use arrow keys (Shift for 10 px). Press Enter to save or Esc to cancel.
 
 ### Clicking and Panel
 
 Click the Taskbar monitor to show or hide the Argus window, just like clicking the tray icon. Resting the pointer on a reading opens that device's [Detail card](#detail-cards) (adjacent readings of the same device share one card, while VRAM readings open a separate card sorted by dedicated GPU memory; Motherboard fan, Battery, and Up time have no card); resting on `+N` lists readings hidden for lack of space. Moving the pointer away briefly or clicking the monitor closes the card.
 
-Turn off **Reading card on hover** (on by default) under **Content** to suppress cards for readings and “+N” and remove hover highlighting. Click and right-click actions still work.
+Turn off **Reading card on hover** (on by default) on the editor's **Position** page to suppress cards for readings and “+N” and remove hover highlighting. Click and right-click actions still work.
 
 Right-clicking opens the Taskbar monitor panel above the monitor (beside it on vertical taskbars):
 
@@ -345,7 +372,7 @@ Right-clicking opens the Taskbar monitor panel above the monitor (beside it on v
 - **Display**: Lists Main display and all connected displays on multi-monitor setups; clicking moves the monitor and closes the panel.
 - **Readings shown** lists CPU, Memory, GPU, NPU, Disk, Network, Motherboard, and Other rows in taskbar order, with the same options as the editor. Selected readings use their device color. Those hidden for lack of space have a dashed outline and “Not shown” label, with a count above the list.
 
-Drag category names to reorder categories or drag individual readings within a category. Dragging **Disk** moves all disks together in their existing order. For a single disk, open **Edit taskbar monitor → Content** and drag that disk's row.
+Drag category names to reorder categories or drag individual readings within a category. Dragging **Disk** moves all disks together in their existing order. For a single disk, open **Edit taskbar monitor → Order and groups** and drag that disk's readings or the group they are in.
 
 Tabs switch between GPUs or disks. A dot marks tabs with selected readings. Hover for the model. Each NPU and network adapter has a separate entry.
 
@@ -365,37 +392,122 @@ Click an app to locate it on the Processes page. Hovering reveals `⋯`; click `
 
 Footer links **Open in Performance** (hidden for disconnected adapters) and **View history** jump to those pages. Hiding the Taskbar or Desktop monitor closes any open card.
 
-The two monitors have independent **Reading card on hover** settings in their editors.
+Each monitor has its own **Reading card on hover** setting, on the editor's **Window** page for the desktop monitor and on **Position** for the taskbar monitor. Neither affects the other.
 
 ## Monitor editor
 
-The desktop and taskbar monitors share an editor window. Changes take effect and save immediately. Open it from any of these places.
+All settings of the desktop and taskbar monitors are changed in a separate editor window. Changes take effect and save immediately. Open it from any of these places.
 
 - Click **Edit** on a monitor card in Components.
 - Choose **Edit desktop monitor** in the desktop monitor context menu or **Edit taskbar monitor** at the bottom of the taskbar panel.
-- Search Components for a setting that moved to the editor. Click **Open in editor** to go directly to its tab.
+- Search Components for a setting that moved to the editor. Click **Open in editor** to go directly to its page.
 
-Choosing the other monitor switches the same window in place. Use **Show** at the top right to enable or disable the monitor. Editing remains available while disabled.
+Both monitors share one window. Switch between them at the left of the title bar. **Show** at the right of the title bar turns the monitor on or off. Editing remains available while it is off.
+
+When the editor first opens, it shows four tips one after another. Do what a tip says or click **Next** for the next one. **Skip** stops showing them. Click **Tips** in the title bar to see them again.
 
 ### Preview
 
-The preview shows current readings at actual size. The desktop panel appears on the left. A strip or taskbar monitor appears above the settings. Changing settings preserves the preview area's size and position. Scroll to see overflow.
+The preview shows current readings at actual size. The desktop panel appears on the left of the window. A strip or taskbar monitor appears above the settings. Changing settings preserves the preview's position and size. Scroll to see what extends beyond it.
 
-Click a device in the desktop preview to expand it under **Content**. Use dark, light, or white preview backgrounds to check opacity and text contrast without affecting the actual window.
+The desktop monitor's preview has dark, light, and white backgrounds for checking background opacity and text contrast. They do not affect the window on the desktop.
 
-### Editor tabs
+You can change the monitor right in the preview.
 
-Each tab lists only options supported by the current style.
+- **Click a reading or group** to open its card beside it. Rename it, move it earlier or later, remove it, or give its graph, color, and other looks [individual settings](#individual-settings). Three dots at the top mark the groups of the desktop monitor. Tags above mark those of the taskbar monitor.
+- **Drag a reading or group** to change the order and groups. See [Order and groups](#order-and-groups).
+- **Click ＋** to add from the readings that are not shown.
+- **Drag the gap between two groups** to change the space between all groups. The current width appears at the bottom left or top left of the preview. For a narrow gap, the handle appears only while the pointer is on it.
+- **Drag the handle on the right of the tile panel** to change the panel's width.
+- After selecting a reading or group with Tab, press an arrow key to move it, Enter to open its card, or Delete to remove it.
 
-| Tab | Desktop monitor | Taskbar monitor |
+### Undo
+
+**Undo** and **Redo** in the title bar (Ctrl+Z, Ctrl+Y) take back or restore the changes made in the window, one after another. Each monitor keeps its own last 60 steps. Continuous dragging or typing counts as one step. Turning the monitor on or off and the position of the desktop window are not included. Closing the editor clears the steps.
+
+After you remove a reading or apply a preset, the preview says what changed. **Undo** there takes it back as well.
+
+### Editor pages
+
+The settings are divided into six pages with tabs above them. The tabs are always visible, and a click leads to any page. Each page keeps its scroll position, and switching monitors stays on the same page. Rest the pointer on a tab to see what is set there. Each page lists only what the current style supports.
+
+| Page | Desktop monitor | Taskbar monitor |
 | --- | --- | --- |
-| Content | Devices, readings, order, names, tile graphs and widths | Devices, readings, order, names, number format, reading card on hover |
-| Appearance | Style, graph or grouping, width, zoom, value color, opacity | Style, rows, compact layout, font, text size, weight, colors, opacity |
-| Window or Position | Always on top, lock position, click-through, reading card on hover | Display, side, offset |
+| Common settings | Style and layout, presets, readings shown, three densities, my styles | Style, presets, readings shown, three densities, my styles |
+| Shape | Arrangement, graph, group look, alignment, rounded corners, width, zoom | Rows, graph, background, alignment, separator |
+| Spacing | Three densities and individual gaps | Three densities and individual gaps |
+| Text and color | Font, number format, value color, background opacity, opacity | Font, text size, font weight, number format, colors, opacity |
+| Order and groups | Order and groups of the readings, names and individual settings of each group and reading | Same |
+| Window or Position | Always on top, lock position, click-through, reading card on hover | Display, side, offset, reading card on hover |
 
-After selecting **Custom** for a color, click its swatch. Use the palette or enter a six-digit hex value. Enter or leaving the field saves a valid value.
+After selecting **Custom** for a color, click its swatch to open the color picker. Choose from the palette or enter a six-digit hex value. Enter or leaving the field saves a valid value.
 
-Press Esc to collapse an expanded device. Minimizing the main window leaves the editor open. Hiding it in the tray closes the editor, which can still be reopened from a monitor's menu while the main window is hidden.
+Press Esc to cancel a drag, or to close the open card or tip. The page stays the same. Minimizing the main window leaves the editor open. Hiding it in the tray closes the editor, which can still be opened from a monitor's menu while the main window is hidden.
+
+### Presets
+
+**Presets** above **Readings shown** replaces what the monitor shows with a set of readings. It lists only readings that this PC has, and devices already shown keep their order.
+
+| Preset | Desktop monitor | Taskbar monitor |
+| --- | --- | --- |
+| Everyday | CPU and GPU utilization, memory percentage, network receive and send rates | Same |
+| Gaming | CPU and GPU utilization and temperature, memory percentage, GPU memory percentage | Same |
+| Temperatures | Temperatures of the CPU, memory, GPU, and disks | Same |
+| Network | Not offered | Network receive and send rates |
+| Everything | All readings of each kind of device | Not offered |
+
+Names, colors, spacing, and other settings stay unchanged. If you change your mind, click **Undo** in the preview.
+
+### Individual settings
+
+The settings on the pages apply to the whole monitor. To set a group or reading apart from the rest, click it and choose in the card that opens. The tabs at the top of the card switch between the whole group and its readings. Some options are under **More**, which stays unfolded on every card once you open it.
+
+| Setting | Applies to |
+| --- | --- |
+| Graph | Groups and readings of the taskbar monitor and of the Tiles style |
+| Color | Readings of the taskbar monitor and of the List, Curves, Gauges, and Tiles styles of the desktop monitor |
+| Show the unit | Readings with a unit |
+| Background | Groups of the taskbar monitor |
+| Alignment | Groups of the taskbar monitor and of the Tiles panel |
+| Arrangement, Width | Groups of the Tiles panel |
+| Show in the top corner | One reading other than the first, in Tiles panel groups arranged as **One leads** |
+
+- A setting that differs from the rest is marked **Set here** beside its title. Click the mark to use the setting of the whole monitor again. Changing the graph, background, alignment, or arrangement on the **Shape** page also replaces the individual choices.
+- **Color** applies to the graph of the reading and, with colored labels and values on the taskbar monitor, to its text. Choose one of six colors, the device color, or another color. Values still turn amber or red at their thresholds.
+- Tiles arranged as **One leads** draw a graph for the first reading only. With **Side by side** and **One per line**, each reading can have a graph of its own.
+
+### My styles
+
+Once you change the looks that come with a style, **Restore default** and **Save as my style** appear at the bottom of the **Common settings** page. The latter saves the current looks so that you can switch between several. Each monitor keeps up to 12 of its own.
+
+- **Save as my style** saves the current style with the settings on the **Shape**, **Spacing**, and **Text and color** pages, and names it automatically. Once a saved style is in use, you can change its name below, up to 24 characters.
+- Each saved style shows the current readings in its own looks. Click one to use it. The readings shown, their order, groups, and names, the individual settings of groups and readings, and the monitor's position stay unchanged.
+- **Restore default** discards the changes to the looks of the current style, including individual settings. The readings shown, their order, groups, and names stay unchanged.
+- Click × beside the name of a style to delete it. The monitor's current looks stay unchanged.
+
+After you use, restore, or delete a style, **Undo** in the preview takes it back.
+
+### Spacing, alignment, and separator
+
+**Spacing** of both monitors is set on the **Common settings** page as **Compact**, **Standard** (default), or **Loose**. It changes only the space between things and keeps text sizes.
+
+The gap between groups can also be dragged in the preview. To set each gap by itself, switch to the **Spacing** page. While you point at an item, the preview marks where that gap is. The page lists only the gaps that the current style has.
+
+| Setting | Where |
+| --- | --- |
+| Edges, Both ends | Between the edge of the desktop monitor and its content, and at both ends of the taskbar monitor |
+| Between groups | Between the tiles, cards, or readings of two groups |
+| Inside cards | Between the edge of a tile or card of the desktop monitor and its content |
+| Between readings | Between the readings of a group |
+| Name to value, Value to unit | Between the texts of the taskbar monitor |
+| Between rows | Between two rows of text |
+
+Gaps are in pixels at 100% scaling. Click the restore button beside a slider to have that gap follow the chosen density again. Choosing another density restores all gaps set individually.
+
+The taskbar monitor's **Shape** page also provides these settings.
+
+- **Alignment** places readings at the **Left**, **Center**, or **Right** of the width they take up. With **Auto** (default), the style decides. It applies to Labels, Two-row curves, and Large figures. The content determines the width of Curves and Capsules, which do not offer it. The Tiles panel of the desktop monitor offers **Left**, **Center**, and **Right** on the same page.
+- **Separator** shows a **Line** or a **Dot** between two groups. The default is **None**.
 
 ## Components Page
 
@@ -431,7 +543,7 @@ When **Keep running in the background when closed** is off, **Refresh rate in th
 
 ### Reopen From Tray
 
-**Reopen from tray** applies only after the window was hidden to the tray—when reopened via the global shortcut, tray icon, quick panel, tray menu, or launching Argus again. Restoring from minimized or focusing an already-visible window always keeps the current page. Opening a specific page from the quick panel, detail cards, or monitor menus always shows the requested page.
+**Reopen from tray** decides which page appears when a click on the tray icon or the taskbar monitor reopens a window hidden to the tray. It also applies when the window is reopened with the shortcut, the quick panel, or the tray menu, or by launching Argus again. Restoring from minimized or focusing an already-visible window always keeps the current page. Opening a specific page from the quick panel, detail cards, or monitor menus always shows the requested page.
 
 If an open dialog is pending, Argus keeps that page so you can finish your action. In-page filters and sort orders are also preserved.
 

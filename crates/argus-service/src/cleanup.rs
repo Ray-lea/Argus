@@ -47,13 +47,6 @@ pub(crate) struct Directory {
 
 impl Directory {
     pub(crate) fn open(path: &Path) -> Result<Option<Self>> {
-        let opened = Self::pin(path);
-        #[cfg(test)]
-        let opened = tests::past_other_programs(opened, path);
-        opened
-    }
-
-    fn pin(path: &Path) -> Result<Option<Self>> {
         if !path.is_absolute()
             || !matches!(path.components().next(), Some(Component::Prefix(p)) if matches!(p.kind(), Prefix::Disk(_) | Prefix::VerbatimDisk(_)))
             || path
@@ -64,14 +57,20 @@ impl Directory {
         }
         let mut pins: Vec<Handle> = Vec::new();
         for part in path.ancestors().collect::<Vec<_>>().into_iter().rev() {
-            // Pin every ancestor, including the volume root: none can be
-            // renamed or deleted meanwhile.
+            // Adding or renaming a sibling needs write sharing on its parent.
+            // Deny delete sharing throughout, including on the volume root,
+            // and keep the stricter exclusion on the directory being cleaned.
+            let share = if part == path {
+                FILE_SHARE_READ
+            } else {
+                FILE_SHARE_READ | FILE_SHARE_WRITE
+            };
             let opened = match pins.last() {
                 None => unsafe {
                     CreateFileW(
                         PCWSTR(wide(&part.to_string_lossy()).as_ptr()),
                         FILE_LIST_DIRECTORY.0 | FILE_READ_ATTRIBUTES.0,
-                        FILE_SHARE_READ,
+                        share,
                         None,
                         OPEN_EXISTING,
                         FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT,
@@ -84,7 +83,7 @@ impl Directory {
                     parent,
                     part.file_name().ok_or(87u32)?,
                     FILE_LIST_DIRECTORY | FILE_READ_ATTRIBUTES,
-                    FILE_SHARE_READ,
+                    share,
                     FILE_OPEN,
                     FILE_OPEN_FOR_BACKUP_INTENT,
                 ),
@@ -375,39 +374,14 @@ fn delete(handle: &Handle, file: bool) -> Result<()> {
 
 #[cfg(test)]
 pub(crate) mod tests {
-    use super::{Directory, Result};
+    use super::Directory;
     use std::fs;
     use std::os::windows::fs::OpenOptionsExt;
     use std::path::Path;
-    use std::time::{Duration, Instant};
     use windows::Win32::Storage::FileSystem::{FILE_ADD_FILE, FILE_FLAG_BACKUP_SEMANTICS};
 
-    /// `opened`, tried again while a folder above `path` is open for writing.
-    /// Tests work below the shared %TEMP%, which any program renaming an entry
-    /// there holds that way for a moment. `path` itself is held only by the
-    /// test that opens it, which expects the refusal.
-    pub(super) fn past_other_programs(
-        mut opened: Result<Option<Directory>>,
-        path: &Path,
-    ) -> Result<Option<Directory>> {
-        let deadline = Instant::now() + Duration::from_secs(10);
-        let mut only_itself = 0;
-        while matches!(opened, Err(32)) && only_itself < 20 && Instant::now() < deadline {
-            std::thread::sleep(Duration::from_millis(2));
-            let above = path.parent().map(Directory::pin);
-            only_itself = if matches!(above, Some(Err(32))) {
-                0
-            } else {
-                only_itself + 1
-            };
-            drop(above);
-            opened = Directory::pin(path);
-        }
-        opened
-    }
-
     #[test]
-    fn a_folder_renamed_beside_a_pinned_one_only_delays_the_tests() {
+    fn a_writer_on_an_ancestor_permits_cleanup_but_cannot_move_the_parent() {
         let root =
             std::env::temp_dir().join(format!("argus-cleanup-{}", crate::taskmgr::id().unwrap()));
         let dir = root.join("runtime");
@@ -421,14 +395,17 @@ pub(crate) mod tests {
                 .unwrap()
         };
         let held = writing(&root);
-        assert!(matches!(Directory::pin(&dir), Err(32)));
-        let release = std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_millis(50));
-            drop(held);
-        });
-        assert!(Directory::open(&dir).unwrap().is_some());
-        release.join().unwrap();
-        // The folder itself is held for good: refused.
+        fs::write(dir.join("grant.json"), b"retired").unwrap();
+        let pinned = Directory::open(&dir).unwrap().unwrap();
+        assert!(fs::rename(&root, root.with_extension("moved")).is_err());
+        fs::write(root.join("sibling.tmp"), b"keep").unwrap();
+        fs::rename(root.join("sibling.tmp"), root.join("sibling")).unwrap();
+        pinned.remove_file("grant.json").unwrap();
+        pinned.remove_empty().unwrap();
+        assert!(!dir.exists());
+        assert_eq!(fs::read(root.join("sibling")).unwrap(), b"keep");
+        drop(held);
+        fs::create_dir(&dir).unwrap();
         let held = writing(&dir);
         assert!(matches!(Directory::open(&dir), Err(32)));
         drop(held);

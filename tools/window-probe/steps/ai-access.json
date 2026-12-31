@@ -24,6 +24,10 @@
       "expectNot": {"lastCopy": "\"C:\\Program Files\\Argus\\argus.exe\" --mcp"}},
     {"control": {"clickAnchor": "ai-copy-config"}, "wait": 300, "inspect": "layout", "label": "copied-config",
       "expect": {"lastCopy": "{\n  \"mcpServers\": {\n    \"argus\": {\n      \"command\": \"C:\\\\Program Files\\\\Argus\\\\argus.exe\",\n      \"args\": [\n        \"--mcp\"\n      ]\n    }\n  }\n}"}},
+    {"control": {"clickAnchor": "ai-copy-format"}, "capture":"copy-config-formats"},
+    {"control": {"keys":["down","enter"],"pointerOutside":true}},
+    {"control": {"clickAnchor":"ai-copy-config"}, "wait":300, "inspect":"layout","label":"copied-toml",
+      "expect":{"lastCopy":"[mcp_servers.argus]\ncommand = \"C:\\\\Program Files\\\\Argus\\\\argus.exe\"\nargs = [\"--mcp\"]\n"}},
     {"note": "A client whose name is unknown, and a pipe that could not be opened."},
     {"control": {"pointerOutside": true, "data": {
       "aiAccess": {"listening": false, "failure": 231, "program": "C:\\Program Files\\Argus\\argus.exe", "args": ["--mcp"],

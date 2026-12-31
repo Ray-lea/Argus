@@ -818,6 +818,7 @@ pub fn glyph(name: &str) -> Icon {
         "GoToIcon" | "ArrowRightIcon" if gpui_kit::gpui::is_right_to_left_interface() => {
             "ArrowLeftIcon"
         }
+        "ArrowLeftIcon" if gpui_kit::gpui::is_right_to_left_interface() => "ArrowRightIcon",
         "PanelIcon" if gpui_kit::gpui::is_right_to_left_interface() => "NavSideIcon",
         "PanelAutoIcon" if gpui_kit::gpui::is_right_to_left_interface() => "PanelAutoLeftIcon",
         "ChevronRight" if gpui_kit::gpui::is_right_to_left_interface() => "ChevronLeft",
