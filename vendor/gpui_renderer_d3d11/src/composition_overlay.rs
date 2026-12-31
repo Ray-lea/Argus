@@ -7,8 +7,12 @@ pub(super) struct CompositionOverlay {
     root: IDCompositionVisual,
     base: IDCompositionSurface,
     foreground: IDCompositionSurface,
-    dim: Dim,
+    dim: Option<Dim>,
     painted: [Option<scene_cache::Snapshot>; 2],
+    split_top: i32,
+    /// A complete post-transition frame has flipped under the pane. Keep
+    /// the layers attached until the next presentation opportunity.
+    primed: bool,
 }
 
 /// A single solid texel between the page and its foreground. DWM samples
@@ -141,10 +145,18 @@ fn presentation_fade(
 }
 
 impl CompositionOverlay {
-    fn new(device: &IDCompositionDevice, size: (u32, u32)) -> Result<Self> {
+    fn new(
+        device: &IDCompositionDevice,
+        dxgi: &IDXGIDevice,
+        size: (u32, u32),
+        dimmed: bool,
+    ) -> Result<Self> {
         unsafe {
+            // Drop the full-window backing store with the transition. The
+            // window device's own surface pool can live until the HWND closes.
+            let factory = chart_composition::ChartSurfaces::new(device, dxgi);
             let surface = || {
-                device.CreateSurface(
+                factory.surface(
                     size.0,
                     size.1,
                     RENDER_TARGET_FORMAT,
@@ -158,7 +170,9 @@ impl CompositionOverlay {
             root.SetContent(&base)?;
             front.SetContent(&foreground)?;
             root.AddVisual(&front, true, None)?;
-            let dim = Dim::new(device, size, &root, &front)?;
+            let dim = dimmed
+                .then(|| Dim::new(device, size, &root, &front))
+                .transpose()?;
             Ok(Self {
                 size,
                 root,
@@ -166,6 +180,8 @@ impl CompositionOverlay {
                 foreground,
                 dim,
                 painted: [None, None],
+                split_top: 0,
+                primed: false,
             })
         }
     }
@@ -204,9 +220,9 @@ impl D3D11Renderer {
         &mut self,
         scene: &Scene,
         order: DrawOrder,
-        fade: (OverlayFade, Hsla),
     ) -> Result<()> {
         let size = (self.width, self.height);
+        let dimmed = scene.overlay_fade.is_some();
         let comp = self
             .direct_composition
             .as_mut()
@@ -214,13 +230,20 @@ impl D3D11Renderer {
         let attaching = comp
             .overlay
             .as_ref()
-            .is_none_or(|layers| layers.size != size);
+            .is_none_or(|layers| layers.size != size || layers.dim.is_some() != dimmed);
         let mut layers = if attaching {
-            CompositionOverlay::new(&comp.comp_device, size)?
+            let dxgi = self
+                .devices
+                .as_ref()
+                .and_then(|d| d.dxgi_device.as_ref())
+                .context("missing overlay DXGI device")?;
+            CompositionOverlay::new(&comp.comp_device, dxgi, size, dimmed)?
         } else {
             comp.overlay.take().unwrap()
         };
-        let result = self.update_overlay_layers(scene, order, fade, &mut layers, attaching);
+        // A quick reversal can start another fade before the root changed.
+        layers.primed = false;
+        let result = self.update_overlay_layers(scene, order, &mut layers, attaching);
         let comp = self.direct_composition.as_mut().unwrap();
         // If updating an attached tree failed, keep it until a complete flat
         // frame can take over. A failed replacement never displaces the old tree.
@@ -241,18 +264,24 @@ impl D3D11Renderer {
         &mut self,
         scene: &Scene,
         order: DrawOrder,
-        (fade, color): (OverlayFade, Hsla),
         layers: &mut CompositionOverlay,
         attaching: bool,
     ) -> Result<()> {
-        // The fill itself is on neither surface: the compositor draws it.
-        let batches = scene_split::split_primitive_batches(
-            scene,
-            split_batches(scene, Some(order)).into_iter(),
-            order.checked_add(1),
-        );
+        // Only a dim replaces a draw order. A plain split keeps every batch.
+        let mut batches = split_batches(scene, Some(order));
+        if layers.dim.is_some() {
+            batches = scene_split::split_primitive_batches(
+                scene,
+                batches.into_iter(),
+                order.checked_add(1),
+            );
+        }
         let cut = batches.partition_point(|batch| batch_last_order(scene, batch) < order);
-        let front = batches.partition_point(|batch| batch_last_order(scene, batch) <= order);
+        let front = if layers.dim.is_some() {
+            batches.partition_point(|batch| batch_last_order(scene, batch) <= order)
+        } else {
+            cut
+        };
         let resources = self
             .resources
             .as_mut()
@@ -263,7 +292,8 @@ impl D3D11Renderer {
             .clone()
             .context("missing overlay target")?;
         let ranges = [0..cut, front..batches.len()];
-        let force = scene.force_full_redraw.replace(false);
+        let top = (scene.composition_overlay_top.0.floor() as i32).clamp(0, self.height as i32);
+        let force = scene.force_full_redraw.replace(false) || layers.split_top != top;
         let mut dirty = [false; 2];
         for (i, range) in ranges.iter().enumerate() {
             let next = resources.snapshot(scene, &batches[range.clone()]);
@@ -274,30 +304,58 @@ impl D3D11Renderer {
                     .is_some_and(|(new, old)| new.matches(old, &self.fresh));
             resources.recycle(std::mem::replace(&mut layers.painted[i], next));
         }
+        // The moving curves share a batch across the vitals band and pane.
+        // Above the pane, blend them onto the card itself. A translucent
+        // gradient on its own DWM surface can brighten during the fade.
+        dirty[0] |= top > 0 && dirty[1];
         if dirty.contains(&true) {
             self.upload_scene_buffers(scene)?;
             self.prepare_batches(&batches)?;
             for (i, surface) in [&layers.base, &layers.foreground].into_iter().enumerate() {
                 if dirty[i] {
                     self.pre_draw(&[0.; 4], Base::Clear)?;
-                    self.draw_batches(scene, &batches, ranges[i].clone())?;
+                    if i == 0 || top == 0 {
+                        self.draw_batches(scene, &batches, ranges[i].clone())?;
+                    }
+                    if top > 0 {
+                        let mut clip = RECT {
+                            left: 0,
+                            top: 0,
+                            right: self.width as i32,
+                            bottom: self.height as i32,
+                        };
+                        if i == 0 {
+                            clip.bottom = top;
+                        } else {
+                            clip.top = top;
+                        }
+                        self.set_repair_scissor(clip, None)?;
+                        let drawn = self.draw_batches(scene, &batches, ranges[1].clone());
+                        self.restore_rasterizer();
+                        drawn?;
+                    }
                     let devices = self.devices.as_ref().context("missing overlay device")?;
                     chart_composition::copy_scene(surface, devices, &target, None)?;
                 }
             }
             // The scratch target now contains just one of the two layers.
             self.resources.as_mut().unwrap().forget();
+            layers.split_top = top;
         }
         self.fresh.clear();
         let comp = self.direct_composition.as_ref().unwrap();
         let mut clocks = self.overlay_clock;
-        layers.dim.apply(
-            &comp.comp_device,
-            self.devices.as_ref().unwrap(),
-            &mut clocks,
-            fade,
-            color,
-        )?;
+        if let (Some(dim), Some((fade, color))) = (&mut layers.dim, scene.overlay_fade) {
+            dim.apply(
+                &comp.comp_device,
+                self.devices.as_ref().unwrap(),
+                &mut clocks,
+                fade,
+                color,
+            )?;
+        } else {
+            clocks = None;
+        }
         unsafe {
             if attaching {
                 comp.comp_target.SetRoot(&layers.root)?;
@@ -307,7 +365,7 @@ impl D3D11Renderer {
         self.overlay_clock = clocks;
         if attaching && chart_composition::diagnostics() {
             println!(
-                "{{\"event\":\"gpu-composition-overlay\",\"active\":true,\"baseBatches\":{cut},\"batches\":{}}}",
+                "{{\"event\":\"gpu-composition-overlay\",\"active\":true,\"baseBatches\":{cut},\"batches\":{},\"splitTop\":{top}}}",
                 batches.len()
             );
         }
@@ -323,7 +381,23 @@ impl D3D11Renderer {
         if self.present(false)? == PresentOutcome::Busy {
             return Ok(PresentOutcome::Busy);
         }
-        // The swap chain last showed the window before the overlay did.
+        // GPU completion alone doesn't mean DWM has latched this flip.
+        // After a pane fade it can still show the selected row and pane
+        // from the previous flip for one refresh. Prime the hidden chain
+        // with a complete frame and request the next vblank. Even if the
+        // second flip is late, its predecessor now has the same selection.
+        let composed = self.composed_present();
+        if let Some(layers) = self
+            .direct_composition
+            .as_mut()
+            .and_then(|c| c.overlay.as_mut())
+            && layers.dim.is_none()
+            && !composed
+            && !layers.primed
+        {
+            layers.primed = true;
+            return Ok(PresentOutcome::Busy);
+        }
         self.wait_for_presented_frame();
         let comp = self
             .direct_composition

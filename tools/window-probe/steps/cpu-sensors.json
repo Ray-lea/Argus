@@ -1,5 +1,5 @@
 {
-  "about": "CPU 详情用 sample 模拟读数数量不同的四组传感器。缩窄窗口后，用触控板、Shift+滚轮和横向滚轮分别滚动三张表，通过 inspectLayout 的 performance.sensorScroll 核对各表与页面的偏移。再放宽窗口，核对暂时缺失的读数与表格复位。最后核对双路封装温度、核心所属插槽和单路缺测。",
+  "about": "CPU 详情用 sample 模拟读数数量不同的传感器。缩窄窗口后，用触控板、Shift+滚轮和横向滚轮分别滚动三张表，通过 inspectLayout 的 performance.sensorScroll 核对各表与页面的偏移。再放宽窗口，核对暂时缺失的读数与表格复位。核对双路封装温度、核心所属插槽和单路缺测，最后检查双芯片主板的风扇接口名、通道编号和停转读数。",
   "window": [1664, 950],
   "steps": [
     {"control":{"page":"performance","device":"cpu","cpuMode":"details","motion":"off","uiMotion":"off","theme":"dark","pointerOutside":true,
@@ -35,6 +35,27 @@
         "cores":[{"core":0,"celsius":69,"clockMhz":3200},{"core":1,"celsius":67,"clockMhz":3180},{"core":2,"celsius":53,"clockMhz":2400},{"core":3,"celsius":56,"clockMhz":2470}]}
     }}}},
     {"control":{"wheel":{"x":650,"y":440,"pixels":-3000}},"capture":"dual"},
-    {"control":{"sample":{"set":{"/hardware/cpuSensors/socketCelsius":[null,57],"/hardware/cpuSensors/packageCelsius":57,"/hardware/power/package":null,"/hardware/cpuSensors/packageWatts":null}}},"capture":"dual-missing"}
+    {"control":{"sample":{"set":{"/hardware/cpuSensors/socketCelsius":[null,57],"/hardware/cpuSensors/packageCelsius":57,"/hardware/power/package":null,"/hardware/cpuSensors/packageWatts":null}}},"capture":"dual-missing"},
+    {"control":{"sample":{"set":{"/hardware/cpuSensors":{"state":"ready","packageCelsius":55,
+      "boardSensor":"NCT6796DS + NCT6686D",
+      "boardMetrics":[{"kind":"plus12Volts","value":12.1},{"kind":"plus5Volts","value":5.04},{"kind":"plus3v3Volts","value":3.296},{"kind":"batteryVolts","value":3.02},{"kind":"motherboardCelsius","value":36.5},{"kind":"vrmCelsius","value":52}],
+      "boardFans":[{"channel":0,"header":"CHA_FAN1","rpm":541},{"channel":1,"header":"CPU_FAN1","rpm":1100},{"channel":2,"rpm":900},{"channel":3,"header":"AIO_PUMP","rpm":2510},{"channel":16,"header":"W_PUMP","rpm":1750},{"channel":17,"header":"CHA_FAN3","rpm":0},{"channel":19,"header":"MOS_FAN1","rpm":2300}]
+    }}}}},
+    {"control":{"wheel":{"x":650,"y":440,"pixels":-3000}},"capture":"board-headers"},
+    {"control":{"preference":{"uiScale":125},"theme":"dark"}},
+    {"control":{"wheel":{"x":650,"y":440,"pixels":-3000}},"capture":"board-headers-125"},
+    {"control":{"preference":{"uiScale":100},"sample":{"set":{
+      "/hardware/cpuSensors/boardSensor":"NCT6796DS + NCT5585D",
+      "/hardware/cpuSensors/boardFans":[{"channel":1,"header":"CPU_FAN1","rpm":884},{"channel":17,"header":"MOS_FAN1","rpm":1520}],
+      "/hardware/cpuSensors/additionalBoardMetrics":[{"kind":"vcoreVolts","value":1.136},{"kind":"socVolts","value":1.184},{"kind":"cpuSocketCelsius","value":42.5},{"kind":"probe1Celsius","value":28.5},{"kind":"probe2Celsius","value":32},{"kind":"probe3Celsius","value":30.5}]
+    }}}},
+    {"control":{"wheel":{"x":650,"y":440,"pixels":-3000}},"capture":"board-inputs"},
+    {"control":{"theme":"light","preference":{"uiScale":125},"sample":{"set":{
+      "/hardware/cpuSensors/boardSensor":"NCT6687D-R",
+      "/hardware/cpuSensors/boardFans":[{"channel":0,"header":"CPU_FAN1","rpm":970},{"channel":15,"header":"SYS_FAN1","rpm":757}],
+      "/hardware/cpuSensors/boardMetrics":[{"kind":"plus12Volts","value":12.024},{"kind":"plus5Volts","value":5.03},{"kind":"plus3v3Volts","value":3.296},{"kind":"standby3v3Volts","value":3.36},{"kind":"motherboardCelsius","value":35},{"kind":"vrmCelsius","value":45.5},{"kind":"chipsetCelsius","value":52}],
+      "/hardware/cpuSensors/additionalBoardMetrics":[{"kind":"avsbVolts","value":3.36},{"kind":"vcoreVolts","value":1.118},{"kind":"socVolts","value":1.206},{"kind":"dramVolts","value":1.368},{"kind":"chipsetBCelsius","value":50}]
+    }}}},
+    {"control":{"wheel":{"x":650,"y":440,"pixels":-3000}},"capture":"board-dual-chipset"}
   ]
 }

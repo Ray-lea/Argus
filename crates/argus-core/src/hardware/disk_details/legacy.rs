@@ -262,12 +262,16 @@ fn ata(details: &mut DiskDetails, handle: HANDLE, start: Instant) -> bool {
     };
     let mut identified = Err(unsupported());
     let mut selected = None;
+    let mut gpl = false;
     for transport in transports {
         if start.elapsed() >= BUDGET {
             break;
         }
-        identified = ata_command(handle, *transport, AtaRead::Identify)
-            .and_then(|reply| ata::identify(&reply.data).ok_or_else(Failure::invalid));
+        identified = ata_command(handle, *transport, AtaRead::Identify).and_then(|reply| {
+            let id = ata::identify(&reply.data).ok_or_else(Failure::invalid)?;
+            gpl = super::ata_statistics::supported(&reply.data);
+            Ok(id)
+        });
         if identified.is_ok() {
             selected = Some(*transport);
             break;
@@ -308,6 +312,10 @@ fn ata(details: &mut DiskDetails, handle: HANDLE, start: Instant) -> bool {
                 ata::thresholds(&reply.data, &mut health.attributes).ok_or_else(Failure::invalid)
             });
             record(details, DiskQuery::AtaThresholds, thresholds);
+        } else {
+            // Earlier Windows prediction data may still be in health.
+            // Never use that fallback to authorize another command.
+            gpl = false;
         }
         let status = read(AtaRead::Status).and_then(|reply| {
             let registers = reply.registers.ok_or_else(Failure::invalid)?;
@@ -325,6 +333,11 @@ fn ata(details: &mut DiskDetails, handle: HANDLE, start: Instant) -> bool {
         }
         if health.predict_failure.is_some() || !health.attributes.is_empty() {
             details.smart_health = Some(health);
+        }
+        if gpl && matches!(transport, Transport::Ata) && super::ata_statistics::eligible(details) {
+            details.ata_statistics = read(AtaRead::Statistics)
+                .ok()
+                .and_then(|reply| super::AtaStatistics::parse(&reply.data));
         }
         return true;
     }
@@ -345,6 +358,8 @@ fn scsi_health(details: &mut DiskDetails, handle: HANDLE, start: Instant) {
         .take()
         .unwrap_or_else(|| SmartHealth::new(SmartSource::Scsi));
     let mut read_any = false;
+    let mut dedicated = None;
+    let mut exceptions = None;
     for (page, query) in [
         (0x2f, DiskQuery::ScsiHealth),
         (0x0d, DiskQuery::ScsiTemperature),
@@ -364,14 +379,12 @@ fn scsi_health(details: &mut DiskDetails, handle: HANDLE, start: Instant) {
                         health.scsi_ascq = Some(ascq);
                         // Nonzero ASC is surfaced, not classified as a quiet healthy drive.
                         health.prediction(asc != 0);
-                        health.temperature_celsius = temp;
+                        exceptions = temp;
                     }
                     0x0d => {
                         let (temp, limit) =
                             scsi::temperatures(&reply.data).ok_or_else(Failure::invalid)?;
-                        if temp.is_some() {
-                            health.temperature_celsius = temp;
-                        }
+                        dedicated = temp;
                         health.temperature_limit_celsius = limit;
                     }
                     _ => health.counters.extend(
@@ -385,6 +398,12 @@ fn scsi_health(details: &mut DiskDetails, handle: HANDLE, start: Instant) {
     }
     if read_any {
         health.source = SmartSource::Scsi;
+        health.temperature_celsius = scsi::current_temperature(
+            details.identity.as_ref(),
+            details.driver.as_deref(),
+            dedicated,
+            exceptions,
+        );
     }
     if read_any || health.predict_failure.is_some() {
         details.smart_health = Some(health);
@@ -420,6 +439,7 @@ enum AtaRead {
     Attributes,
     Thresholds,
     Status,
+    Statistics,
 }
 impl AtaRead {
     #[cfg_attr(not(windows), allow(dead_code))]
@@ -429,11 +449,23 @@ impl AtaRead {
             Self::Attributes => [0xd0, 1, 0, 0x4f, 0xc2, 0, 0xb0, 0],
             Self::Thresholds => [0xd1, 1, 0, 0x4f, 0xc2, 0, 0xb0, 0],
             Self::Status => [0xda, 0, 0, 0x4f, 0xc2, 0, 0xb0, 0],
+            // READ LOG EXT: one sector, Device Statistics (04h), General (01h).
+            Self::Statistics => [0, 1, 4, 1, 0, 0x40, 0x2f, 0],
         }
     }
     #[cfg_attr(not(windows), allow(dead_code))]
     fn length(self) -> usize {
         if matches!(self, Self::Status) { 0 } else { 512 }
+    }
+
+    #[cfg(any(windows, test))]
+    fn flags(self) -> u16 {
+        // DRDY_REQUIRED, DATA_IN, and for READ LOG EXT, 48BIT_COMMAND.
+        match self {
+            Self::Status => 1,
+            Self::Statistics => 1 | 2 | 8,
+            _ => 1 | 2,
+        }
     }
 }
 
@@ -483,12 +515,15 @@ fn ata_command(handle: HANDLE, transport: Transport, command: AtaRead) -> Result
     let task = command.task_file();
     let length = command.length();
     if !matches!(transport, Transport::Ata) {
+        if matches!(command, AtaRead::Statistics) {
+            return Err(unsupported());
+        }
         return scsi_read(handle, &sat_cdb(transport, task, length), length);
     }
     let payload = 64usize;
     let mut buffer = vec![0; payload + length];
     buffer[..2].copy_from_slice(&(size_of::<AtaHeader>() as u16).to_le_bytes());
-    buffer[2..4].copy_from_slice(&(if length == 0 { 1u16 } else { 3u16 }).to_le_bytes());
+    buffer[2..4].copy_from_slice(&command.flags().to_le_bytes());
     put32(&mut buffer, offset_of!(AtaHeader, transfer), length as u32);
     put32(&mut buffer, offset_of!(AtaHeader, timeout), 2);
     put_size(
@@ -779,6 +814,12 @@ mod tests {
 
     #[test]
     fn transport_layouts_and_commands_are_read_only() {
+        assert_eq!(AtaRead::Statistics.flags(), 0x0b);
+        assert_eq!(AtaRead::Statistics.length(), 512);
+        assert_eq!(
+            AtaRead::Statistics.task_file(),
+            [0, 1, 4, 1, 0, 0x40, 0x2f, 0]
+        );
         assert_eq!(size_of::<AtaHeader>(), 48);
         assert_eq!(size_of::<ScsiHeader>(), 56);
         assert_eq!(offset_of!(AtaHeader, current), 40);
