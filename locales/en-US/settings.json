@@ -996,5 +996,9 @@
     "auto": "Automatic",
     "on": "Always group",
     "off": "Never group"
+  },
+  "deviceApps": {
+    "title": "Busiest apps on hover",
+    "desc": "Hover over a device on the Performance page to see the five apps using the most of that resource."
   }
 }

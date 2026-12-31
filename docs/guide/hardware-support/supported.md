@@ -255,10 +255,12 @@ PM851a mSATA 还需提供寿命和累计读写属性。闪迪 Ultra Plus、SSD P
 
 | 品牌 | 支持的系列 |
 | --- | --- |
-| 希捷 | ST 开头的 BarraCuda、IronWolf、Exos 等系列，另显示读写总量 |
+| 希捷 | ST 开头的 BarraCuda、IronWolf、Exos、Laptop Thin（ST…LT）等系列，另显示读写总量 |
 | 西部数据／HGST | WD 开头的各系列、Ultrastar、日立 Deskstar 与 Travelstar |
 | 东芝 | DT、HDW、MD、MG、MK、MQ 等系列 |
 | 早期品牌 | 三星 SpinPoint、Maxtor、富士通的部分型号 |
+
+其他系列的机械硬盘只显示重映射、待映射与离线不可校正扇区，存在此类扇区时健康状态同样为“注意”。
 
 ### USB 硬盘盒
 

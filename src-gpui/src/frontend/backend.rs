@@ -114,7 +114,25 @@ impl Desktop {
             skipped: &mut self.trace.skipped_request,
         };
         match self.backend.dispatch(command, &meta, standing, cx) {
-            DispatchOutcome::Handled => {}
+            DispatchOutcome::Handled => {
+                // A fixture skips "Run new task" without sending it; the
+                // control's later `resolve` completes this same request, so
+                // keep its metadata (not a default one made up at resolve).
+                if self.options.fixture.is_some()
+                    && matches!(&pending_cmd, PendingCommand::Unit("run_task"))
+                {
+                    self.next_request += 1;
+                    let id = self.next_request;
+                    self.pending.insert(
+                        id,
+                        Pending {
+                            command: pending_cmd,
+                            cache: None,
+                            meta,
+                        },
+                    );
+                }
+            }
             DispatchOutcome::Immediate(result) => {
                 self.next_request += 1;
                 let id = self.next_request;
@@ -617,6 +635,7 @@ impl Desktop {
                         sort,
                         descending,
                         self.process.expanded.clone(),
+                        self.process.search_folds.clone(),
                         self.process.tree_expanded.clone(),
                         self.process.sections.clone(),
                         self.hosted_services(),
@@ -633,7 +652,7 @@ impl Desktop {
                         super::leaks::LeakAnnotations::compute(&snapshot, &leak_filter);
                     let start = Instant::now();
                     let rows = options.map(|options| {
-                        let users = model::UserGroups::grouping(&snapshot.sessions, options.9);
+                        let users = model::UserGroups::grouping(&snapshot.sessions, options.10);
                         model::process_listing(
                             &snapshot,
                             model::ProcessOptions {
@@ -642,14 +661,15 @@ impl Desktop {
                                 sort: options.2,
                                 descending: options.3,
                                 expanded: &options.4,
-                                tree_expanded: &options.5,
-                                sections: &options.6,
-                                hosted: &options.7,
-                                visibility: options.8.as_ref(),
-                                featured: options.11.as_ref(),
+                                search_folds: &options.5,
+                                tree_expanded: &options.6,
+                                sections: &options.7,
+                                hosted: &options.8,
+                                visibility: options.9.as_ref(),
+                                featured: options.12.as_ref(),
                                 users: users.as_ref(),
-                                user_folds: &options.10,
-                                type_grouping: options.12,
+                                user_folds: &options.11,
+                                type_grouping: options.13,
                                 open: false,
                             },
                         )
@@ -880,9 +900,13 @@ impl Desktop {
             let (key, _) = model::split_scope(key);
             key.starts_with("g:") || self.process.first_seen.contains_key(key)
         });
+        self.process.search_folds.retain(|key| {
+            let (key, _) = model::split_scope(key);
+            key.starts_with("g:") || self.process.first_seen.contains_key(key)
+        });
         self.history_learn_kinds();
         // A group gains and loses members, a selected process exits.
-        self.sync_extra_counters(false);
+        self.sync_extra_counters();
         if self.nav.page == Page::Processes {
             // Recheck after the background work. A restore may have occurred
             // since the decision to skip preparation.
@@ -1512,9 +1536,79 @@ impl Desktop {
                     }
                     return;
                 } else {
-                    let set = &mut self.process.expanded;
-                    if !set.remove(&key) {
-                        set.insert(key);
+                    let row = self
+                        .process
+                        .rows
+                        .iter()
+                        .find(|row| row.key == key && row.expandable)
+                        .cloned();
+                    let expanded = row
+                        .as_ref()
+                        .map_or_else(|| self.process.expanded.contains(&key), |row| row.expanded);
+                    // A single-process app row uses its process identity as `row.key`,
+                    // whereas a multi-process group uses its `AppKeys` group key.
+                    // Keep both forms synchronized so search folds survive membership
+                    // transitions between one and multiple processes.
+                    let mut related = Vec::new();
+                    if let Some(row) = &row {
+                        match &row.kind {
+                            model::RowKind::Process { snapshot, index } => {
+                                if let Some(process) = snapshot.processes.get(*index as usize) {
+                                    let visibility = self.visibility_rules(Page::Processes);
+                                    let featured = self.featured_filter();
+                                    let keys = model::AppKeys::of_shown(&snapshot.processes, |p| {
+                                        visibility
+                                            .as_ref()
+                                            .is_none_or(|rules| !rules.hides_process(p))
+                                            && featured
+                                                .as_ref()
+                                                .is_none_or(|filter| filter.features(p))
+                                    });
+                                    let app = keys.get(*index as usize);
+                                    if !app.is_empty() {
+                                        let scoped = match self.user_groups() {
+                                            Some(users) => {
+                                                model::scoped_key(app, users.id_of(process))
+                                            }
+                                            None => app.to_owned(),
+                                        };
+                                        related.push(scoped);
+                                    }
+                                }
+                            }
+                            model::RowKind::ProcessGroup {
+                                snapshot,
+                                indices,
+                                group: model::GroupKind::App,
+                                ..
+                            } => {
+                                for &idx in indices {
+                                    if let Some(process) = snapshot.processes.get(idx as usize) {
+                                        related.push(model::identity(process));
+                                    }
+                                }
+                            }
+                            _ => {}
+                        }
+                    }
+                    if expanded {
+                        self.process.expanded.remove(&key);
+                        for other in &related {
+                            self.process.expanded.remove(other);
+                        }
+                        if self.process.searching() {
+                            self.process.search_folds.insert(key);
+                            // Automatic user grouping changes the app key on
+                            // sign-in and sign-out. Instance keys survive it
+                            // without folding the same app for another user.
+                            self.process.search_folds.extend(related);
+                        }
+                    } else {
+                        self.process.search_folds.remove(&key);
+                        for other in &related {
+                            self.process.search_folds.remove(other);
+                        }
+                        self.process.expanded.insert(key);
                     }
                 }
                 // Rows unfolded under the pointer join the order it holds.
@@ -1707,7 +1801,7 @@ impl Desktop {
             FrontendAction::Confirm => self.confirm_dialog(window, cx),
         }
         if shows_details {
-            self.sync_extra_counters(true);
+            self.sync_extra_counters();
         }
         cx.notify();
     }
@@ -1777,6 +1871,9 @@ impl Desktop {
                 self.process
                     .search
                     .update(cx, |s, cx| s.set_value("", window, cx));
+                if self.nav.page == Page::Processes {
+                    self.process.search_folds.clear();
+                }
                 self.process.query.clear();
                 self.rebuild_rows(false, cx);
                 self.nav.focus.focus(window, cx);
@@ -1920,10 +2017,11 @@ impl Desktop {
         {
             if let Some(index) = selected {
                 let row = self.process.rows[index].clone();
-                if row.expandable
-                    && row.expanded == (key == "left")
-                    && !self.process.searching_in(self.nav.page)
-                {
+                let fold_locked = self.process.searching_in(self.nav.page)
+                    && (self.nav.page != Page::Processes
+                        || self.process.view == ProcessView::Tree
+                        || row.section.is_some());
+                if row.expandable && row.expanded == (key == "left") && !fold_locked {
                     self.act(FrontendAction::Fold(row.key), window, cx);
                 } else {
                     let next = if key == "right" && row.expanded {
@@ -2056,7 +2154,7 @@ impl Desktop {
             && !m.platform
             && let Some(typed) = event.keystroke.key_char.as_deref()
             && let [typed] = typed.chars().collect::<Vec<_>>()[..]
-            && typed.is_ascii_alphanumeric()
+            && typed.is_alphanumeric()
         {
             let initials = self
                 .process
@@ -2099,6 +2197,7 @@ impl Desktop {
                 state.set_value(query.clone(), window, cx);
                 state.focus(window, cx);
             });
+            self.process.search_folds.clear();
             self.process.query = query;
             self.rebuild_rows(false, cx);
             cx.stop_propagation();

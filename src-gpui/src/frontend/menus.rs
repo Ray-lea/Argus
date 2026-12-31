@@ -1544,7 +1544,7 @@ impl Desktop {
             // left press does.
             if self.nav.page == Page::Processes && before.as_ref() != Some(&row.key) {
                 self.details_track(&row.key, window, cx);
-                self.sync_extra_counters(true);
+                self.sync_extra_counters();
             }
         } else if row.user.is_none() {
             return;

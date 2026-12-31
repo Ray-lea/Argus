@@ -27,7 +27,9 @@ use windows::Win32::Graphics::Gdi::{
     ClientToScreen, GetMonitorInfoW, HMONITOR, MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTONULL,
     MONITOR_DEFAULTTOPRIMARY, MONITORINFO, MonitorFromPoint, MonitorFromRect, MonitorFromWindow,
 };
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetDoubleClickTime, ReleaseCapture, SetCapture};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    GetCapture, GetDoubleClickTime, ReleaseCapture, SetCapture,
+};
 use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::PCWSTR;
@@ -44,6 +46,8 @@ static APPLIED_ALPHA: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8:
 /// were (screen pixels), the edge it took hold of, and whether it has moved
 /// the window or the edge yet.
 static PRESS: Mutex<Option<Press>> = Mutex::new(None);
+// Coalesce topology changes until the current pointer operation finishes.
+static DEFERRED_DISPLAY: AtomicBool = AtomicBool::new(false);
 /// When the last click without a drag ended, for a double click.
 static CLICKED: Mutex<Option<Instant>> = Mutex::new(None);
 /// Wake the view even if neither the readings nor the window size changed.
@@ -232,8 +236,12 @@ unsafe extern "system" fn procedure(
         }
         WM_LBUTTONUP => {
             let press = PRESS.lock().unwrap().take();
+            let defer = DEFERRED_DISPLAY.swap(false, Ordering::Relaxed);
             unsafe {
                 let _ = ReleaseCapture();
+            }
+            if defer && !press.as_ref().is_some_and(|p| p.moved) {
+                displays_changed(hwnd);
             }
             match press {
                 Some(press) if press.moved => released(hwnd, &press),
@@ -256,10 +264,14 @@ unsafe extern "system" fn procedure(
         }
         WM_CAPTURECHANGED => {
             // Lost to another window mid-drag: where it got to stays.
-            if let Some(press) = PRESS.lock().unwrap().take()
-                && press.moved
-            {
-                released(hwnd, &press);
+            let press = PRESS.lock().unwrap().take();
+            let defer = DEFERRED_DISPLAY.swap(false, Ordering::Relaxed);
+            if let Some(press) = press {
+                if press.moved {
+                    released(hwnd, &press);
+                } else if defer {
+                    displays_changed(hwnd);
+                }
             }
         }
         WM_RBUTTONDOWN => {
@@ -281,13 +293,22 @@ unsafe extern "system" fn procedure(
         }
         WM_DISPLAYCHANGE => {
             super::displays::forget();
-            if let Some((owner, wake)) = &*DISPLAY_CHANGES.lock().unwrap()
-                && *owner == hwnd.0 as isize
-            {
-                let _ = wake.try_send(());
+            if unsafe { GetCapture() } == hwnd {
+                DEFERRED_DISPLAY.store(true, Ordering::Relaxed);
+            } else {
+                displays_changed(hwnd);
             }
         }
+        // The new DPI can arrive after the display layout. Restore the
+        // margin once GPUI has applied the suggested rectangle, but never
+        // pull the window back while the user drags it across displays.
+        WM_DPICHANGED if unsafe { GetCapture() } != hwnd => {
+            let result = unsafe { DefSubclassProc(hwnd, message, w, l) };
+            displays_changed(hwnd);
+            return result;
+        }
         WM_NCDESTROY => {
+            DEFERRED_DISPLAY.store(false, Ordering::Relaxed);
             DISPLAY_CHANGES
                 .lock()
                 .unwrap()
@@ -306,6 +327,14 @@ unsafe extern "system" fn procedure(
         _ => {}
     }
     unsafe { DefSubclassProc(hwnd, message, w, l) }
+}
+
+fn displays_changed(hwnd: HWND) {
+    if let Some((owner, wake)) = &*DISPLAY_CHANGES.lock().unwrap()
+        && *owner == hwnd.0 as isize
+    {
+        let _ = wake.try_send(());
+    }
 }
 
 /// The end of a drag: where the window is, or how wide it is to be.
@@ -509,12 +538,16 @@ fn menu(hwnd: HWND) {
     }
 }
 
-/// Restore the saved client origin if its display is back. Otherwise keep
-/// the live window on the nearest work area, without reporting a drag.
+/// Restore the default corner or a saved origin on a connected display.
 /// The first move lets GPUI adopt the destination DPI before the view
-/// fits its measured content at the saved position again.
+/// fits its measured content again. While a saved display is missing,
+/// keep the live window on the nearest work area without reporting a drag.
 pub(crate) fn reposition(window: super::WindowHandle, saved: Option<[i32; 2]>) -> bool {
     let hwnd = window.0;
+    if unsafe { GetCapture() } == hwnd {
+        DEFERRED_DISPLAY.store(true, Ordering::Relaxed);
+        return false;
+    }
     let (x, y) = position(window);
     let mut client = RECT::default();
     if x <= -16_000
@@ -547,9 +580,14 @@ fn after_display_change(
     connected: impl FnOnce(i32, i32) -> Option<RECT>,
     nearest: impl FnOnce(i32, i32) -> Option<RECT>,
 ) -> Option<((i32, i32), bool)> {
-    if let Some([left, top]) = saved
-        && let Some(work) = connected(left, top)
-    {
+    let Some([left, top]) = saved else {
+        // The primary display contains (0, 0). Even if the old position
+        // still fits, ask the view to reapply the top-right margin at the
+        // new scale, just as on first show.
+        let primary = connected(0, 0)?;
+        return Some((inside(x, y, width, height, primary), true));
+    };
+    if let Some(work) = connected(left, top) {
         return Some((inside(left, top, width, height, work), true));
     }
     let work = nearest(x + width / 2, y)?;
@@ -859,20 +897,44 @@ mod tests {
     }
 
     #[test]
-    fn a_missing_anchor_keeps_the_current_display_or_waits_for_a_work_area() {
+    fn the_default_corner_follows_the_primary_even_when_the_old_position_still_fits() {
+        let wide = RECT {
+            right: 2560,
+            bottom: 1440,
+            ..WORK
+        };
+        let change = |at, primary| {
+            after_display_change(
+                None,
+                at,
+                (191, 77),
+                |x, y| {
+                    assert_eq!((x, y), (0, 0));
+                    primary
+                },
+                |_, _| unreachable!(),
+            )
+        };
+        // No preliminary move, but the view must still restore the corner.
+        assert_eq!(change((1729, 30), Some(wide)), Some(((1729, 30), true)));
+        // Move off the former primary before measuring at the new DPI.
+        assert_eq!(change((3000, 300), Some(wide)), Some(((2369, 300), true)));
+        assert_eq!(change((1729, 30), None), None);
+    }
+
+    #[test]
+    fn a_missing_saved_display_keeps_the_current_display_or_waits_for_a_work_area() {
         let left = RECT {
             left: -1920,
             right: 0,
             ..WORK
         };
-        for saved in [None, Some([-1940, 40])] {
-            // The saved point can be off-screen even if the client overlaps.
-            let change = |work| {
-                after_display_change(saved, (-700, 900), (250, 300), |_, _| None, |_, _| work)
-            };
-            assert_eq!(change(Some(left)), Some(((-700, 732), false)));
-            assert_eq!(change(None), None);
-        }
+        // The saved point can be off-screen even if the client overlaps.
+        let saved = Some([-1940, 40]);
+        let change =
+            |work| after_display_change(saved, (-700, 900), (250, 300), |_, _| None, |_, _| work);
+        assert_eq!(change(Some(left)), Some(((-700, 732), false)));
+        assert_eq!(change(None), None);
     }
 
     #[test]

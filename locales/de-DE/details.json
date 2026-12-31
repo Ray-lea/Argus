@@ -131,7 +131,12 @@
     "state": "Statuscode",
     "wait": "Warteursachencode",
     "cpu": "CPU-Zeit (ms)",
-    "switches": "Kontextwechsel"
+    "switches": "Kontextwechsel",
+    "allTypes": "Alle Typen",
+    "hideUnnamed": "Unbenannte Handles ausblenden",
+    "hideEtw": "ETW-Handles ausblenden",
+    "noMatches": "Keine passenden Handles",
+    "copyAllHandles": "Alle Handles einschließlich ausgeblendeter Einträge kopieren"
   },
   "signature": {
     "verified": "Verifiziert",

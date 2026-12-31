@@ -24,8 +24,15 @@
     {"control":{"selectRow":1,"keys":["enter"]},"inspect":"layout","label":"enter-brings-to-front","expect":{"selectedRow":"文档 - 文件管理器","skippedRequest.command":"control_process_window","skippedRequest.args.pid":1001,"skippedRequest.args.createTime":100,"skippedRequest.args.window":131410,"skippedRequest.args.action":"bringToFront"}},
     {"control":{"keys":["delete"]},"inspect":"layout","label":"delete-ends-nothing","expect":{"dialog":null}},
     {"control":{"keys":["ctrl-c"]},"inspect":"layout","label":"copy-title","expect":{"lastCopy":"文档 - 文件管理器","toasts.0":"已复制窗口标题。"}},
-    {"note":"A search finds an app by a window title and unfolds it."},
+    {"note":"A search finds an app by a window title and unfolds it, and the user can fold or unfold it again."},
     {"control":{"query":"计划"},"wait":300,"inspect":"layout","label":"search-title","expect":{"processTree.titles":["Management Console","任务计划程序"],"processTree.expandedParents":1}},
+    {"control":{"foldRow":0},"wait":300,"inspect":"layout","label":"search-title-folded","expect":{"processTree.titles":["Management Console"],"processTree.expandedParents":0}},
+    {"control":{"selectRow":0,"keys":["right"]},"wait":300,"inspect":"layout","label":"search-title-key-expanded","expect":{"processTree.titles":["Management Console","任务计划程序"],"processTree.expandedParents":1}},
+    {"control":{"keys":["left"]},"wait":300,"inspect":"layout","label":"search-title-key-folded","expect":{"processTree.titles":["Management Console"],"processTree.expandedParents":0}},
+    {"note":"A multi-process app auto-expanded during search can also be folded and reopened."},
+    {"control":{"query":"Browser"},"wait":300,"inspect":"layout","label":"search-multi-open","expect":{"processTree.titles":["Contoso Browser","Contoso 产品文档 - Contoso Browser","Browser.exe","Browser.exe"],"processTree.expandedParents":1},"capture":"search-multi-open-dark"},
+    {"control":{"foldRow":0},"wait":300,"inspect":"layout","label":"search-multi-folded","expect":{"processTree.titles":["Contoso Browser"],"processTree.expandedParents":0},"capture":"search-multi-folded-dark"},
+    {"control":{"foldRow":0},"wait":300,"inspect":"layout","label":"search-multi-reopened","expect":{"processTree.titles":["Contoso Browser","Contoso 产品文档 - Contoso Browser","Browser.exe","Browser.exe"],"processTree.expandedParents":1}},
     {"control":{"query":""},"wait":300},
     {"control":{"theme":"light"},"wait":500,"capture":"apps-open-light"}
   ]

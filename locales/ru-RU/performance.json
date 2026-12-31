@@ -727,7 +727,10 @@
   },
   "npu": {
     "utilizationChart": "Загрузка, %",
-    "utilization": "Загрузка"
+    "utilization": "Загрузка",
+    "sharedMemory": "Общая память",
+    "totalMemory": "Всего памяти",
+    "physicalLocation": "Физическое расположение"
   },
   "battery": {
     "title": "Батарея",

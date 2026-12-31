@@ -1006,5 +1006,9 @@
     "auto": "Automático",
     "on": "Sempre agrupar",
     "off": "Não agrupar"
+  },
+  "deviceApps": {
+    "title": "Aplicativos com maior uso",
+    "desc": "Passe o ponteiro sobre um dispositivo em Desempenho para ver os cinco aplicativos que mais usam esse recurso."
   }
 }
