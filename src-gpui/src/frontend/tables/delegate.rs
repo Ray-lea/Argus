@@ -9,6 +9,7 @@ pub(in crate::frontend) struct NativeTable {
     pub(super) fields: Vec<Field>,
     pub(super) columns: Vec<Column>,
     pub(super) available: Pixels,
+    pub(super) auto_pane: Pixels,
     pub(super) process_columns: columns::Preferences,
     pub(super) font_size: Pixels,
     /// The families in use when the widths were measured (`theme::font_epoch`).
@@ -98,6 +99,14 @@ pub(in crate::frontend) struct NativeTable {
     pub(in crate::frontend) context_column: Option<&'static str>,
 }
 impl NativeTable {
+    pub(super) fn selection_entering(&self, cx: &App) -> bool {
+        self.page == Page::Processes
+            && self.owner.upgrade().is_some_and(|owner| {
+                let charts = &owner.read(cx).charts;
+                charts.pane_fade.entering(&charts.live_motions)
+            })
+    }
+
     pub(super) fn new(owner: WeakEntity<Desktop>, tips: tips::Tips) -> Self {
         Self {
             owner,
@@ -131,6 +140,7 @@ impl NativeTable {
             fields: vec![],
             columns: vec![],
             available: px(0.),
+            auto_pane: px(0.),
             process_columns: columns::Preferences::default(),
             font_size: px(0.),
             font_epoch: 0,
@@ -941,34 +951,40 @@ impl TableDelegate for NativeTable {
             .when_some(tint, |d, tint| d.bg(tint))
             .when(fresh, |d| d.bg(p.network.opacity(0.15)))
             .when_some(picked_fill, |d, fill| d.bg(fill))
-            .when(self.page == Page::Processes && selected, |d| {
+            .when(selected && self.selection_entering(cx), |d| {
                 let Some(owner) = self.owner.upgrade() else {
                     return d;
                 };
                 let app = owner.read(cx);
                 let fade = &app.charts.pane_fade;
-                if !fade.entering(&app.charts.live_motions) {
-                    return d;
+                let pane = px(app.details_display_width(window));
+                let previous = div().absolute().inset_0().rounded(px(4.));
+                if self.own_rows {
+                    // Keep the actual Mica and hover colour underneath. An
+                    // opaque approximation darkens a hovered row on press.
+                    let hover = cx.theme().tokens.table_hover;
+                    let tint = div()
+                        .absolute()
+                        .inset_0()
+                        .right(pane)
+                        .rounded(px(4.))
+                        .bg(cx.theme().tokens.table_active);
+                    return d
+                        .child(fade.draw_under(previous.hover(move |s| s.bg(hover))))
+                        .child(fade.draw_pane(tint, &app.charts.live_motions));
                 }
-                // Both row renderers set the selected fill on the row itself.
-                // Reveal it from the previous face, below the mark and cells,
-                // at the pane's pace. Keep the part leaving under the pane
-                // on the card colour so the tint never sweeps across it.
+                // The component unconditionally paints the selected fill.
+                // Cover that fill while it enters, including under the pane.
                 let card = p.chart_surface;
                 let hover = card.blend(*cx.theme().tokens.table_hover);
-                let previous = div()
-                    .absolute()
-                    .inset_0()
-                    .rounded(px(4.))
-                    .bg(card)
-                    .hover(move |s| s.bg(hover));
+                let previous = previous.bg(card).hover(move |s| s.bg(hover));
                 d.child(
                     div()
                         .absolute()
                         .top_0()
                         .bottom_0()
                         .right_0()
-                        .w(px(app.details_display_width(window)))
+                        .w(pane)
                         .rounded_r(px(4.))
                         .bg(card),
                 )

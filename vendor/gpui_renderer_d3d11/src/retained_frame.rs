@@ -808,7 +808,11 @@ impl D3D11Renderer {
 
     /// Confine draws to the repair. Omit the clear only when the first
     /// primitive overwrites the entire scissor with opaque pixels.
-    fn set_repair_scissor(&mut self, rect: RECT, clear_color: Option<&[f32; 4]>) -> Result<()> {
+    pub(super) fn set_repair_scissor(
+        &mut self,
+        rect: RECT,
+        clear_color: Option<&[f32; 4]>,
+    ) -> Result<()> {
         let r = self.resources.as_ref().context("resources missing")?;
         let ctx = &self
             .devices

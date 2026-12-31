@@ -205,6 +205,7 @@ impl Desktop {
             let picked = self.picked_indices();
             table.update(cx, |state, cx| {
                 let available = state.delegate().available;
+                let auto_pane = state.delegate().auto_pane;
                 if available <= px(0.) {
                     return;
                 }
@@ -217,6 +218,7 @@ impl Desktop {
                     sources,
                     TableLayout {
                         available,
+                        auto_pane,
                         columns: &column_preferences,
                         totals,
                         bits,
@@ -586,6 +588,16 @@ impl Desktop {
             .map(|built| built.rows.clone());
         let leaks = self.process.leaks.clone();
         let list_widths = self.list_widths(page);
+        // With the automatic pane closed, also measure how much room the
+        // list would have on the next selection.
+        let auto_pane = if page == Page::Processes
+            && self.process.details_mode == DetailsMode::Auto
+            && !self.charts.pane_fade.placed()
+        {
+            px(self.details_display_width(window))
+        } else {
+            px(0.)
+        };
         let available = window.viewport_size().width
             - px(24.)
             - px(
@@ -623,6 +635,7 @@ impl Desktop {
             let delegate = state.delegate();
             !Arc::ptr_eq(&delegate.rows, &rows)
                 || delegate.available != available
+                || delegate.auto_pane != auto_pane
                 || (page == Page::Processes && delegate.process_columns != column_preferences)
                 || delegate.list_widths != list_widths
                 || delegate.font_size != theme::font(12.)
@@ -656,6 +669,7 @@ impl Desktop {
                     sources,
                     TableLayout {
                         available,
+                        auto_pane,
                         columns: &column_preferences,
                         totals,
                         bits,

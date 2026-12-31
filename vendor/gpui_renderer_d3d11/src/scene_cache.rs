@@ -4251,6 +4251,133 @@ mod tests {
     }
 
     #[::core::prelude::v1::test]
+    fn a_pane_split_keeps_the_band_gradient_on_its_opaque_card() -> Result<()> {
+        use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize};
+        struct Com;
+        impl Drop for Com {
+            fn drop(&mut self) {
+                unsafe { CoUninitialize() };
+            }
+        }
+        unsafe { CoInitializeEx(None, COINIT_MULTITHREADED).ok()? };
+        let _com = Com;
+        let devices = DirectXDevices::create(false)?;
+        let mut tested = hidden_renderer(&devices, 96, 64)?;
+        let renderer = &mut tested.renderer;
+        let bounds = Bounds::new(Point::default(), size(ScaledPixels(96.), ScaledPixels(64.)));
+        let mut scene = Scene::default();
+        scene.composition_overlay = Some(1);
+        let quad = |order, color: Hsla| Quad {
+            order,
+            bounds,
+            content_mask: ContentMask { bounds },
+            background: color.into(),
+            ..Default::default()
+        };
+        scene.quads.push(quad(0, rgb(0x282828).into()));
+        // One translucent batch crosses the boundary, just like the moving
+        // curves in the band and in the pane.
+        scene.quads.push(quad(2, rgba(0x4080ff40).into()));
+        let background = WindowBackgroundAppearance::Transparent;
+        for top in [24, 40] {
+            scene.paint_revision += 1;
+            scene.composition_overlay_top = ScaledPixels(top as f32);
+            renderer.draw(&scene, background)?;
+            // Both surfaces were updated. The scratch target holds the foreground.
+            let front = renderer.read_render_target()?;
+            assert_eq!(front.get_pixel(48, top - 1).0, [0; 4]);
+            assert_eq!(front.get_pixel(48, top).0[3], 64);
+        }
+        // Change just the prefix. The scratch target now holds the base.
+        scene.paint_revision += 1;
+        scene.quads[0].background = rgb(0x303030).into();
+        renderer.draw(&scene, background)?;
+        let base = renderer.read_render_target()?;
+        assert_eq!(base.get_pixel(48, 40).0, [48, 48, 48, 255]);
+        assert_eq!(base.get_pixel(48, 39).0[3], 255);
+        assert!(base.get_pixel(48, 39).0[2] > 90);
+        Ok(())
+    }
+
+    #[::core::prelude::v1::test]
+    fn a_pane_handoff_primes_the_hidden_chain_even_after_a_reversal() -> Result<()> {
+        use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize};
+        struct Com;
+        impl Drop for Com {
+            fn drop(&mut self) {
+                unsafe { CoUninitialize() };
+            }
+        }
+        unsafe { CoInitializeEx(None, COINIT_MULTITHREADED).ok()? };
+        let _com = Com;
+        let devices = DirectXDevices::create(false)?;
+        let mut tested = hidden_renderer(&devices, 96, 64)?;
+        let renderer = &mut tested.renderer;
+        let count = |renderer: &D3D11Renderer| unsafe {
+            renderer
+                .resources
+                .as_ref()
+                .unwrap()
+                .swap_chain
+                .GetLastPresentCount()
+        };
+        let attached = |renderer: &D3D11Renderer| {
+            renderer
+                .direct_composition
+                .as_ref()
+                .unwrap()
+                .overlay
+                .is_some()
+        };
+        let bounds = Bounds::new(Point::default(), size(ScaledPixels(96.), ScaledPixels(64.)));
+        let mut scene = Scene::default();
+        scene.quads.push(Quad {
+            bounds,
+            content_mask: ContentMask { bounds },
+            background: gpui::rgb(0x282828).into(),
+            ..Default::default()
+        });
+        let background = WindowBackgroundAppearance::Transparent;
+        for turn in 0..2 {
+            scene.paint_revision += 1;
+            scene.composition_overlay = Some(1);
+            scene.quads.push(Quad {
+                order: 2,
+                bounds,
+                content_mask: ContentMask { bounds },
+                background: gpui::rgb(0xff8866).into(),
+                ..Default::default()
+            });
+            assert_eq!(
+                renderer.draw(&scene, background)?,
+                PresentOutcome::Presented
+            );
+            assert!(attached(renderer));
+            scene.quads.pop();
+            scene.composition_overlay = None;
+            scene.paint_revision += 1;
+            let before = count(renderer)?;
+            assert_eq!(renderer.draw(&scene, background)?, PresentOutcome::Busy);
+            assert!(attached(renderer));
+            assert_eq!(count(renderer)?, before + 1, "hidden flip {turn}");
+        }
+        assert_eq!(
+            renderer.draw(&scene, background)?,
+            PresentOutcome::Presented
+        );
+        assert!(!attached(renderer));
+        assert!(
+            !renderer
+                .resources
+                .as_ref()
+                .unwrap()
+                .frames
+                .reports_dirty_rects()
+        );
+        Ok(())
+    }
+
+    #[::core::prelude::v1::test]
     fn showing_the_swap_chain_again_waits_until_its_frame_is_drawn() -> Result<()> {
         use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize};
         struct Com;

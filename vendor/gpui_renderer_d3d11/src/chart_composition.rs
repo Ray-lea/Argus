@@ -17,7 +17,8 @@ mod chart_surface_pool;
 mod foreground;
 #[path = "chart_readout.rs"]
 mod readout;
-use chart_surface_pool::{ChartSurfacePool, ChartSurfaces};
+use chart_surface_pool::ChartSurfacePool;
+pub(super) use chart_surface_pool::ChartSurfaces;
 #[path = "chart_output.rs"]
 mod chart_output;
 use chart_output::WindowBitmap;

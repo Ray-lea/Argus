@@ -169,14 +169,7 @@ impl Desktop {
                                     })
                                     .rounded(px(8.))
                                     .overflow_hidden()
-                                    // Keep one opaque base under both the list and the pane.
-                                    // On Mica the fading charts and buttons can flash even
-                                    // with a temporary backing just under the pane.
-                                    .bg(if crate::platform::supports_backdrop() {
-                                        self.nav.palette.chart_surface
-                                    } else {
-                                        self.nav.palette.layer
-                                    })
+                                    .bg(self.nav.palette.layer)
                                     .child(list)
                                     .child(
                                         div()
@@ -202,6 +195,21 @@ impl Desktop {
                                             }),
                                     )
                                     .children(edges)
+                                    // On Mica, blending the fading pane into the card
+                                    // in one surface can flash on screen. Keep the
+                                    // original fades and let DWM combine the two.
+                                    .when(under && crate::platform::supports_backdrop(), |card| {
+                                        card.child(
+                                            canvas(
+                                                |_, _, _| {},
+                                                |bounds, _, window, _| {
+                                                    window.separate_composition_layers(bounds);
+                                                },
+                                            )
+                                            .absolute()
+                                            .inset_0(),
+                                        )
+                                    })
                                     .children(pane),
                             ),
                     )
