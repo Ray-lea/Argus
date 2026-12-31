@@ -2615,6 +2615,174 @@
           "bat:0"
         ]
       }
+    },
+    {
+      "control": {
+        "preference": {
+          "diskDisplay": "letter"
+        }
+      }
+    },
+    {
+      "control": {
+        "preference": {
+          "poolDisplay": "folded"
+        }
+      }
+    },
+    {
+      "control": {
+        "preference": {
+          "vitalsMode": "show"
+        }
+      }
+    },
+    {
+      "control": {
+        "contentZoom": 1,
+        "pointerOutside": true
+      }
+    },
+    {
+      "control": {
+        "page": "processes"
+      }
+    },
+    {
+      "control": {
+        "sample": {
+          "at": 0,
+          "set": {
+            "/hardware/disks/1/active": 99
+          }
+        }
+      },
+      "wait": 400
+    },
+    {
+      "inspect": "layout",
+      "label": "vitals-shared-ready",
+      "expect": {
+        "page": "processes",
+        "vitals.targetVisible": true
+      }
+    },
+    {
+      "control": {
+        "pointer": {
+          "at": "vitals-band",
+          "fraction": [
+            0.53,
+            0.5
+          ],
+          "event": "down"
+        }
+      }
+    },
+    {
+      "control": {
+        "pointer": {
+          "at": "vitals-band",
+          "fraction": [
+            0.53,
+            0.5
+          ],
+          "event": "up"
+        }
+      },
+      "wait": 400
+    },
+    {
+      "inspect": "layout",
+      "label": "vitals-shared-opens-volume-g",
+      "expect": {
+        "page": "performance",
+        "device": "volume:G:",
+        "performance.selected": "volume:G:",
+        "performance.diskDisplay": "letter"
+      }
+    },
+    {
+      "control": {
+        "preference": {
+          "diskDisplay": "physical"
+        }
+      }
+    },
+    {
+      "inspect": "layout",
+      "label": "vitals-shared-origin-kept-disk7",
+      "expect": {
+        "device": "disk:7",
+        "performance.selected": "disk:7",
+        "performance.diskDisplay": "physical"
+      }
+    },
+    {
+      "control": {
+        "preference": {
+          "diskDisplay": "letter"
+        }
+      }
+    },
+    {
+      "control": {
+        "sample": {
+          "at": 0,
+          "set": {
+            "/hardware/disks/10/active": 120
+          }
+        }
+      },
+      "wait": 400
+    },
+    {
+      "control": {
+        "page": "processes"
+      },
+      "wait": 300
+    },
+    {
+      "control": {
+        "pointer": {
+          "at": "vitals-band",
+          "fraction": [
+            0.53,
+            0.5
+          ],
+          "event": "down"
+        }
+      }
+    },
+    {
+      "control": {
+        "pointer": {
+          "at": "vitals-band",
+          "fraction": [
+            0.53,
+            0.5
+          ],
+          "event": "up"
+        }
+      },
+      "wait": 400
+    },
+    {
+      "inspect": "layout",
+      "label": "vitals-unlettered-falls-back-physical",
+      "expect": {
+        "page": "performance",
+        "device": "disk:30",
+        "performance.selected": "disk:30",
+        "performance.diskDisplay": "physical"
+      }
+    },
+    {
+      "control": {
+        "preference": {
+          "vitalsMode": "auto"
+        }
+      }
     }
   ]
 }

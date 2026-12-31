@@ -447,23 +447,21 @@ fn pending_volume_label_reads(
     to_read
 }
 
-/// Stores finished background label reads in the cache and notifies the view.
-fn queue_volume_label_results<T: 'static>(
+/// Stores one finished background label read in the cache, clears its
+/// pending flag and notifies the view.
+fn queue_volume_label_result<T: 'static>(
     cx: &mut Context<T>,
-    task: impl std::future::Future<Output = Vec<(String, String)>> + Send + 'static,
+    task: impl std::future::Future<Output = (String, String)> + Send + 'static,
 ) {
     cx.spawn(async move |this, cx| {
-        let read = task.await;
+        let (letter, label) = task.await;
         let _ = this.update(cx, |_this, cx| {
             {
                 let mut cache = volume_labels()
                     .lock()
                     .unwrap_or_else(|error| error.into_inner());
-                let now = Instant::now();
-                for (letter, label) in read {
-                    cache.pending.remove(&letter);
-                    cache.labels.insert(letter, (label, now));
-                }
+                cache.pending.remove(&letter);
+                cache.labels.insert(letter, (label, Instant::now()));
             }
             cx.notify();
         });
@@ -472,14 +470,16 @@ fn queue_volume_label_results<T: 'static>(
 }
 
 /// Production label refresh scheduling shared by `ensure_volume_labels` and
-/// tests: marks stale/missing labels pending, runs `read_label` on the
-/// background executor inside `disk_reads` markers, then stores results in
-/// the shared cache and notifies `cx`'s entity to redraw.
+/// tests: marks stale/missing labels pending and runs one independent
+/// background task per volume (bounded by the distinct pending-marked letters,
+/// so later frames never re-queue a read in flight). Each task wraps its native
+/// query in `disk_reads::read` and publishes its own result as soon as it
+/// finishes, so a stalled volume never delays labels already read for others.
 fn schedule_volume_label_reads<T: 'static>(
     executor: &gpui::BackgroundExecutor,
     cx: &mut Context<T>,
     snapshot: &argus_core::Snapshot,
-    read_label: impl Fn(&str) -> String + Send + 'static,
+    read_label: impl Fn(&str) -> String + Send + Sync + 'static,
 ) {
     let now = Instant::now();
     let to_read = {
@@ -488,19 +488,15 @@ fn schedule_volume_label_reads<T: 'static>(
             .unwrap_or_else(|error| error.into_inner());
         pending_volume_label_reads(&mut cache, snapshot, now)
     };
-    if to_read.is_empty() {
-        return;
+    let read_label = std::sync::Arc::new(read_label);
+    for (letter, disk) in to_read {
+        let reader = std::sync::Arc::clone(&read_label);
+        let task = executor.spawn(async move {
+            let label = crate::disk_reads::read(disk, || reader(&letter));
+            (letter, label)
+        });
+        queue_volume_label_result(cx, task);
     }
-    let task = executor.spawn(async move {
-        to_read
-            .into_iter()
-            .map(|(letter, disk)| {
-                let label = crate::disk_reads::read(disk, || read_label(&letter));
-                (letter, label)
-            })
-            .collect::<Vec<_>>()
-    });
-    queue_volume_label_results(cx, task);
 }
 
 /// The physical disk id to match when switching away from row `current_id`:
@@ -695,6 +691,45 @@ fn arrange_listed(
     };
     let shown = shown_for(&listed);
     (listed, shown)
+}
+
+/// Resolves a shortcut's target row id (see `Desktop::device_target`).
+/// `volumes` are `preferred`'s drive letters and `physical_exists` says whether
+/// `preferred` is a `disk:N` present in the current snapshot.
+fn shortcut_target(
+    devices: &[Device],
+    shown: &[bool],
+    hidden: &HashSet<String>,
+    volumes: &[String],
+    physical_exists: bool,
+    kind: &str,
+    preferred: String,
+) -> String {
+    if kind == "disk" && preferred.starts_with("disk:") && physical_exists {
+        return preferred;
+    }
+    let candidates = devices
+        .iter()
+        .zip(shown)
+        .filter(|(device, shown)| **shown && device.kind == kind)
+        .map(|(device, _)| &device.id)
+        .collect::<Vec<_>>();
+    if candidates.iter().any(|id| **id == preferred) {
+        return preferred;
+    }
+    if kind == "disk"
+        && let Some(id) = matching_disk_row(devices, hidden, &preferred, volumes)
+        && let Some(device) = devices
+            .iter()
+            .zip(shown)
+            .find(|(device, shown)| device.id == id && **shown && device.kind == kind)
+    {
+        return device.0.id.clone();
+    }
+    candidates
+        .first()
+        .map(|id| (*id).clone())
+        .unwrap_or(preferred)
 }
 
 /// Which rows are drawn given `shown` (those not hidden by the user): in the
@@ -1353,39 +1388,40 @@ impl Desktop {
         }
     }
 
-    /// The device a shortcut to one of `kind` opens: `preferred` while the
-    /// list shows it, else the first of its kind the list shows. With none
-    /// of them shown it is `preferred`, which opening returns to the list.
+    /// The device a shortcut to one of `kind` opens. An existing physical
+    /// `disk:N` target passes through unchanged so `FrontendAction::Device`
+    /// resolves its row (`resolve_action_device` falls back to physical
+    /// display for unlettered disks, keeps `volume_origin` for shared
+    /// volumes, and applies the handler's hidden-reveal policy). Other
+    /// targets return `preferred` while shown, else the first shown row of
+    /// `kind`, else `preferred`.
     pub(in crate::frontend) fn device_target(&self, kind: &str, preferred: String) -> String {
         let devices = self.listed_devices();
         let shown = self.shown_devices(&devices);
-        let candidates = devices
-            .iter()
-            .zip(&shown)
-            .filter(|(device, shown)| **shown && device.kind == kind)
-            .map(|(device, _)| &device.id)
-            .collect::<Vec<_>>();
-        if candidates.iter().any(|id| **id == preferred) {
-            return preferred;
-        }
-        if kind == "disk"
-            && let Some(id) = matching_disk_row(
-                &devices,
-                &self.hidden_devices(),
-                &preferred,
-                &self.disk_volumes(&preferred),
-            )
-            && let Some(device) = devices
-                .iter()
-                .zip(&shown)
-                .find(|(device, shown)| device.id == id && **shown && device.kind == kind)
-        {
-            return device.0.id.clone();
-        }
-        candidates
-            .first()
-            .map(|id| (*id).clone())
-            .unwrap_or(preferred)
+        let physical_exists = kind == "disk"
+            && preferred
+                .strip_prefix("disk:")
+                .and_then(|number| number.parse::<u32>().ok())
+                .is_some_and(|index| {
+                    self.snapshot.as_deref().is_some_and(|snapshot| {
+                        snapshot
+                            .hardware
+                            .disks
+                            .iter()
+                            .any(|disk| disk.info.index == index)
+                    })
+                });
+        let hidden = self.hidden_devices();
+        let volumes = self.disk_volumes(&preferred);
+        shortcut_target(
+            &devices,
+            &shown,
+            &hidden,
+            &volumes,
+            physical_exists,
+            kind,
+            preferred,
+        )
     }
 
     /// The device list's menu, opened on `target`'s row or on the list itself.
@@ -2512,8 +2548,8 @@ mod tests {
     use super::{
         Device, Hsla, Instant, VolumeLabels, arrange_listed, drag_keeps_disk_order, grouped,
         is_nested_member, matching_disk_row, newly_nested_selected, pending_volume_label_reads,
-        pool_owners, rail, schedule_volume_label_reads, shown_pool_owners, switch_disk_identity,
-        visible_with_pools, volume_label, volume_labels,
+        pool_owners, rail, schedule_volume_label_reads, shortcut_target, shown_pool_owners,
+        switch_disk_identity, visible_with_pools, volume_label, volume_labels,
     };
     use std::collections::HashSet;
 
@@ -3061,6 +3097,7 @@ mod tests {
 
         let main_tid = std::thread::current().id();
         let (gate_tx, gate_rx) = mpsc::channel::<()>();
+        let gate_rx = Arc::new(std::sync::Mutex::new(gate_rx));
         let (started_tx, started_rx) = mpsc::channel::<std::thread::ThreadId>();
         let read_finished = Arc::new(AtomicUsize::new(0));
         let calls = Arc::new(AtomicUsize::new(0));
@@ -3071,7 +3108,10 @@ mod tests {
             reader_calls.fetch_add(1, Ordering::SeqCst);
             let _ = started_tx.send(std::thread::current().id());
             // Simulated stalled/disconnected volume: blocks until released.
-            let _ = gate_rx.recv_timeout(Duration::from_secs(10));
+            let _ = gate_rx
+                .lock()
+                .unwrap()
+                .recv_timeout(Duration::from_secs(10));
             reader_finished.fetch_add(1, Ordering::SeqCst);
             LABEL.to_owned()
         };
@@ -3084,7 +3124,7 @@ mod tests {
         }
         let mut cx = TestAppContext::single();
         // Runs the production scheduling function itself: pending marking,
-        // executor.spawn with disk_reads markers, and queue_volume_label_results
+        // executor.spawn with disk_reads markers, and queue_volume_label_result
         // (task.await -> this.update -> cache write -> cx.notify()).
         let host = cx.new(|cx| {
             schedule_volume_label_reads(&background_executor, cx, &snapshot, reader);
@@ -3179,5 +3219,207 @@ mod tests {
             assert!(!cache.pending.contains(LETTER));
             cache.labels.remove(LETTER);
         }
+    }
+
+    #[test]
+    fn completed_volume_label_publishes_while_another_volume_stalls() {
+        use gpui_test::{AppContext as _, BackgroundExecutor, TestAppContext, ThreadedDispatcher};
+        use std::sync::{
+            Arc,
+            atomic::{AtomicUsize, Ordering},
+            mpsc,
+        };
+        use std::time::Duration;
+
+        // Distinct letters from other tests: volume_labels() is a process-wide
+        // cache and parallel tests must not share a drive letter's pending flag.
+        // Sorted by disk index: slow U: (disk 1) is queued BEFORE fast V: (disk 4),
+        // so a batched collect() could never publish V: until U: unblocked.
+        let (slow_letter, fast_letter) = ("U:", "V:");
+        let mut snapshot = argus_core::Snapshot::default();
+        snapshot.hardware.disks =
+            vec![disk_stats(1, &[slow_letter]), disk_stats(4, &[fast_letter])];
+        {
+            let mut cache = volume_labels()
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            for letter in [slow_letter, fast_letter] {
+                cache.labels.remove(letter);
+                cache.pending.remove(letter);
+            }
+        }
+
+        let background_executor = BackgroundExecutor::new(Arc::new(ThreadedDispatcher::new()));
+        let (slow_gate_tx, slow_gate_rx) = mpsc::channel::<()>();
+        let slow_gate_rx = Arc::new(std::sync::Mutex::new(slow_gate_rx));
+        let (slow_started_tx, slow_started_rx) = mpsc::channel::<()>();
+        let slow_finished = Arc::new(AtomicUsize::new(0));
+        let slow_finished_in = slow_finished.clone();
+
+        let reader = move |letter: &str| {
+            if letter == slow_letter {
+                let _ = slow_started_tx.send(());
+                let _ = slow_gate_rx
+                    .lock()
+                    .unwrap()
+                    .recv_timeout(Duration::from_secs(10));
+                slow_finished_in.fetch_add(1, Ordering::SeqCst);
+                "SlowU".to_owned()
+            } else {
+                "FastV".to_owned()
+            }
+        };
+
+        let notified = Arc::new(AtomicUsize::new(0));
+        let notified_in = notified.clone();
+        struct Host;
+        let mut cx = TestAppContext::single();
+        let _host = cx.new(|cx| {
+            schedule_volume_label_reads(&background_executor, cx, &snapshot, reader);
+            cx.observe_self(move |_host, _cx| {
+                notified_in.fetch_add(1, Ordering::SeqCst);
+            })
+            .detach();
+            Host
+        });
+
+        slow_started_rx
+            .recv_timeout(Duration::from_secs(5))
+            .expect("stalled volume read started");
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while volume_label(fast_letter) != "FastV" {
+            cx.update(|_| ());
+            while cx.dispatcher.tick(false) {}
+            cx.update(|_| ());
+            assert!(
+                Instant::now() < deadline,
+                "fast volume label must publish without waiting for the stalled volume"
+            );
+            std::thread::sleep(Duration::from_millis(2));
+        }
+
+        // The stalled volume is still blocked, yet V: is cached, cleared from
+        // pending, and its notification already reached observers.
+        assert_eq!(slow_finished.load(Ordering::SeqCst), 0);
+        assert_eq!(volume_label(slow_letter), "");
+        assert!(notified.load(Ordering::SeqCst) >= 1);
+        {
+            let cache = volume_labels()
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            assert!(cache.pending.contains(slow_letter));
+            assert!(!cache.pending.contains(fast_letter));
+        }
+
+        // Release the stalled volume and confirm it lands and clears pending too.
+        slow_gate_tx.send(()).ok();
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while volume_label(slow_letter) != "SlowU" {
+            cx.update(|_| ());
+            while cx.dispatcher.tick(false) {}
+            cx.update(|_| ());
+            assert!(
+                Instant::now() < deadline,
+                "slow volume label arrived after release"
+            );
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        {
+            let mut cache = volume_labels()
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            assert!(!cache.pending.contains(slow_letter));
+            cache.labels.remove(slow_letter);
+            cache.labels.remove(fast_letter);
+        }
+    }
+
+    #[test]
+    fn shortcut_target_passes_physical_disk_ids_to_action_handler() {
+        let mut vol_c = row("volume:C:", "disk", 0, false, "");
+        vol_c.disk = Some((67, Some("C:".to_owned())));
+        vol_c.disk_id = Some("disk:0".to_owned());
+        let mut vol_g = row("volume:G:", "disk", 8, false, "");
+        vol_g.disk = Some((71, Some("G:".to_owned())));
+        vol_g.disk_id = Some("disk:1".to_owned());
+        // Letter mode: physical disk ids are not row ids.
+        let devices = vec![
+            row("cpu", "cpu", 0, false, ""),
+            vol_c,
+            vol_g,
+            row("nic:1", "network", 0, false, ""),
+        ];
+        let shown = vec![true, true, true, true];
+        let hidden = HashSet::new();
+
+        // 1) Unlettered non-pool physical disk: must NOT fall back to someone
+        // else's volume:C:; pass disk:30 so the handler switches to physical.
+        assert_eq!(
+            shortcut_target(
+                &devices,
+                &shown,
+                &hidden,
+                &[],
+                true,
+                "disk",
+                "disk:30".to_owned(),
+            ),
+            "disk:30"
+        );
+
+        // 2) Secondary backing disk of a shared spanned volume G:: must pass
+        // disk:7 (not volume:G:) so the handler records volume_origin = disk:7.
+        assert_eq!(
+            shortcut_target(
+                &devices,
+                &shown,
+                &hidden,
+                &["G:".to_owned()],
+                true,
+                "disk",
+                "disk:7".to_owned(),
+            ),
+            "disk:7"
+        );
+
+        // 3) Nonexistent physical disk keeps the existing shown-candidate fallback.
+        assert_eq!(
+            shortcut_target(
+                &devices,
+                &shown,
+                &hidden,
+                &[],
+                false,
+                "disk",
+                "disk:99".to_owned(),
+            ),
+            "volume:C:"
+        );
+
+        // 4) Non-disk kinds keep the shown-candidate fallback unchanged.
+        assert_eq!(
+            shortcut_target(
+                &devices,
+                &shown,
+                &hidden,
+                &[],
+                false,
+                "network",
+                "nic:9".to_owned(),
+            ),
+            "nic:1"
+        );
+        assert_eq!(
+            shortcut_target(
+                &devices,
+                &shown,
+                &hidden,
+                &[],
+                false,
+                "network",
+                "nic:1".to_owned(),
+            ),
+            "nic:1"
+        );
     }
 }
