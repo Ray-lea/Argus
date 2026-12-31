@@ -655,6 +655,10 @@
 .cl-filter [data-kind="feature"] {
   --kind: var(--series-net);
 }
+.cl-filter [data-kind="device"],
+.cl-group.is-device {
+  --kind: var(--accent);
+}
 .cl-filter [data-kind="fix"] {
   --kind: var(--series-cpu);
 }

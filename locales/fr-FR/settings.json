@@ -68,7 +68,7 @@
     },
     "trayPage": {
       "title": "Réouverture depuis la zone de notification",
-      "desc": "S’applique à la réouverture depuis la zone de notification ou avec un raccourci clavier.",
+      "desc": "S’applique à la réouverture de la fenêtre masquée via l’icône de notification, le moniteur de barre des tâches ou un raccourci clavier. La restauration de la fenêtre réduite conserve la page actuelle.",
       "current": "Conserver la page actuelle",
       "default": "Ouvrir la page par défaut"
     },
@@ -929,7 +929,24 @@
     "clear": "Effacer les mesures",
     "kept": "Mesures brutes dans le rapport : {groups}. Trames par mesure : {frames}.",
     "retryFailed": "La mesure a échoué. Le rapport conserve les données brutes précédentes.",
-    "recopy": "Le rapport a changé. Vérifiez-le et copiez-le à nouveau."
+    "recopy": "Le rapport a changé. Vérifiez-le et copiez-le à nouveau.",
+    "feedback": "Signaler une mesure incorrecte",
+    "metric": "Mesure",
+    "life": "Durée de vie restante",
+    "notProvided": "Non fourni par le périphérique",
+    "primary": "Problème principal",
+    "copyOpen": "Copier et ouvrir le formulaire",
+    "paste": "Vérifiez le rapport et collez-le dans « Hardware support report » sur GitHub. Recadrez les captures sur les mesures et masquez les numéros de série.",
+    "diskCompare": "Comparez la durée de vie restante et les volumes lus et écrits au même instant. Précisez les unités.",
+    "ec": "Un contrôleur intégré gère les ventilateurs. Indiquez le modèle du PC, l’outil du fabricant et les vitesses de rotation.",
+    "x99": "Le module actuel ne peut pas lire les registres de temporisation X99. Répéter la mesure ne fournira pas plus de données.",
+    "firmwareMismatch": "Le micrologiciel de ce contrôleur de ventilateurs n’est pas encore pris en charge.",
+    "noInputs": "Aucune entrée de ventilateur activée détectée.",
+    "readFailed": "Échec de la lecture. Réessayez plus tard.",
+    "sizeUnknown": "Taille de table inconnue. Envoyez le rapport sans la table brute. Inutile de recommencer.",
+    "quality": "Groupes {groups} · trames {frames} · trames utilisables pour comparer la puissance {usable}",
+    "pasteReading": "Collez le rapport dans « Incorrect value » sur GitHub et ajoutez la valeur de référence et les journaux de diagnostic. Recadrez les captures et masquez les numéros de série.",
+    "busBusy": "Le bus matériel est occupé. Suspendez les autres outils de surveillance et refaites une mesure dans 10 secondes."
   },
   "plugins": {
     "title": "Extensions de langue",

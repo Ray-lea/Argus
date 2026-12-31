@@ -1,4 +1,4 @@
-//! The taskbar monitor's number format (`ValueFormat`), in its editor: one of
+//! A monitor's number format (`ValueFormat`), in its editor: one of
 //! the presets, which the stage shows at once, or one's own, whose items
 //! unfold a row each. A format that no preset matches is one's own.
 use super::*;
@@ -28,6 +28,7 @@ fn summary(format: &ValueFormat, units: ByteUnit) -> String {
         Decimals::Auto => {}
         Decimals::None => parts.push(wording("summary.whole")),
         Decimals::One => parts.push(wording("summary.tenths")),
+        Decimals::Even => parts.push(wording("summary.even")),
     }
     if format.bare {
         parts.push(wording("summary.bare"));
@@ -40,30 +41,68 @@ fn summary(format: &ValueFormat, units: ByteUnit) -> String {
     parts.join(&label("common.listSeparator"))
 }
 
+/// What tests know `monitor`'s format by.
+fn format_id(monitor: Monitor) -> &'static str {
+    match monitor {
+        Monitor::Desktop => "setting-desktopFormat",
+        Monitor::Taskbar => "setting-taskbarFormat",
+    }
+}
+
+/// What writes the readings of `monitor` as `format`.
+fn format_patch(monitor: Monitor, format: ValueFormat) -> MonitorPatch {
+    let format = Some(format);
+    match monitor {
+        Monitor::Desktop => MonitorPatch::Desktop(DesktopMonitorPatch {
+            format,
+            ..Default::default()
+        }),
+        Monitor::Taskbar => MonitorPatch::Taskbar(TaskbarMonitorPatch {
+            format,
+            ..Default::default()
+        }),
+    }
+}
+
 impl Desktop {
-    /// Writes the taskbar monitor's readings as `format`; none unfolds the
-    /// items of the one in use, to make one of one's own.
+    pub(super) fn monitor_format(&self, monitor: Monitor) -> ValueFormat {
+        match monitor {
+            Monitor::Desktop => self.held.settings.desktop_monitor.format,
+            Monitor::Taskbar => self.held.settings.taskbar_monitor.format,
+        }
+    }
+
+    /// Writes the readings of `monitor` as `format`; none unfolds the items
+    /// of the one in use, to make one of one's own.
     pub(in crate::frontend) fn choose_format(
         &mut self,
+        monitor: Monitor,
         format: Option<ValueFormat>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         self.editor.format_open = format.is_none();
-        if format.is_some_and(|format| format != self.held.settings.taskbar_monitor.format) {
-            let patch = TaskbarMonitorPatch {
-                format,
-                ..Default::default()
-            };
-            self.change_monitor(MonitorPatch::Taskbar(patch), window, cx);
+        if let Some(format) = format.filter(|format| *format != self.monitor_format(monitor)) {
+            self.change_monitor(format_patch(monitor, format), window, cx);
         }
         self.notify_editor(cx);
     }
 
+    /// What the format of `monitor` is called: a preset's name, or what one's
+    /// own sets apart; none for the standard one.
+    pub(super) fn format_says(&self, monitor: Monitor) -> Option<String> {
+        let format = self.monitor_format(monitor);
+        match PRESETS.iter().position(|(_, preset)| *preset == format) {
+            Some(0) => None,
+            Some(at) => Some(wording(&format!("{}.title", PRESETS[at].0))),
+            None => Some(summary(&format, ByteUnit::current())),
+        }
+    }
+
     /// The number format's card: the presets and one's own, what the one
     /// chosen does, and the items of one's own.
-    pub(super) fn format_cards(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let format = self.held.settings.taskbar_monitor.format;
+    pub(super) fn format_card(&self, monitor: Monitor, cx: &mut Context<Self>) -> AnyElement {
+        let format = self.monitor_format(monitor);
         let units = ByteUnit::current();
         let preset = PRESETS.iter().find(|(_, preset)| *preset == format);
         let own = self.editor.format_open || preset.is_none();
@@ -73,19 +112,19 @@ impl Desktop {
                 (
                     wording(&format!("{name}.title")),
                     None,
-                    FrontendAction::TaskbarFormat(Some(written)),
+                    FrontendAction::MonitorFormat(monitor, Some(written)),
                     !own && written == format,
                 )
             })
             .chain([(
                 wording("custom"),
                 None,
-                FrontendAction::TaskbarFormat(None),
+                FrontendAction::MonitorFormat(monitor, None),
                 own,
             )])
             .collect();
         let segments =
-            self.segments_moved_by(&self.editor.motions, "setting-taskbarFormat", choices, cx);
+            self.segments_moved_by(&self.editor.motions, format_id(monitor), choices, cx);
         let note = match preset {
             Some((name, _)) => wording(&format!("{name}.desc")),
             None => summary(&format, units),
@@ -106,29 +145,27 @@ impl Desktop {
                 .into_any_element(),
         ];
         if own {
-            rows.extend(self.format_items(&format, units, cx));
+            rows.extend(self.format_items(monitor, &format, units, cx));
         }
-        vec![self.editor_card(Some(label("components.taskbar.format.title")), rows)]
+        self.editor_card(Some(label("components.taskbar.format.title")), rows)
     }
 
     /// What a format is made of, a row each: its name and what it does beside
-    /// its choices; a rate's are written as the taskbar would write it.
+    /// its choices; a rate's are written as the monitor would write it.
     fn format_items(
         &self,
+        monitor: Monitor,
         format: &ValueFormat,
         units: ByteUnit,
         cx: &Context<Self>,
     ) -> Vec<AnyElement> {
         let row = |key: &str, desc: Option<String>, choices: Vec<(String, ValueFormat)>| {
             let control = self.monitor_segments(
-                format!("setting-taskbarFormat-{key}"),
+                format!("{}-{key}", format_id(monitor)),
                 choices
                     .into_iter()
                     .map(|(name, changed)| {
-                        let patch = MonitorPatch::Taskbar(TaskbarMonitorPatch {
-                            format: Some(changed),
-                            ..Default::default()
-                        });
+                        let patch = format_patch(monitor, changed);
                         (name, patch, changed == *format)
                     })
                     .collect(),
@@ -199,6 +236,7 @@ impl Desktop {
                     ("auto", Decimals::Auto),
                     ("none", Decimals::None),
                     ("one", Decimals::One),
+                    ("even", Decimals::Even),
                 ]
                 .into_iter()
                 .map(|(name, decimals)| {

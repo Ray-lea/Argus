@@ -864,6 +864,12 @@ test("reports of the same hardware are linked by the code in the title or the fo
   assert.equal(hardwareCode({ title: "[硬件适配] 7940HS", body: form("amd-smu:004C0007").replaceAll("\n", "\r\n") }), "amd-smu:004c0007");
   assert.equal(hardwareCode({ title: "[硬件适配]", body: form("_No response_") }), null, "codes in the report itself do not count");
   assert.equal(hardwareCode({ title: "gpu: temperature is missing", body: null }), null);
+  assert.equal(hardwareCode({ title: "[读数异常] reading:cpu:06-3F:packageCelsius" }), "reading:cpu:06-3f:packagecelsius");
+  assert.equal(hardwareCode({ title: "[硬件适配] memory:GenuineIntel:06-3F:DDR4", body: form("superio:D592") }), "memory:genuineintel:06-3f:ddr4");
+  const summary = "**Argus hardware support report**\n\n- Primary: `memory:GenuineIntel:06-3F:DDR4`\n- Not supported: `superio:D592`\n";
+  assert.equal(hardwareCode({ body: summary + summary }), "memory:genuineintel:06-3f:ddr4");
+  assert.equal(hardwareCode({ body: summary + summary.replace("06-3F", "06-55") }), null);
+  assert.equal(hardwareCode({ body: form("superio:D592") + "\n" + summary }), "superio:d592");
 
   const issue = (number, code, state = "open") => ({ number, state, title: `[硬件适配] ${code}`, body: "" });
   const issues = [issue(9, "amd-smu:004C0007"), issue(4, "amd-smu:004C0007", "closed"), issue(7, "amd-smu:004C0007"), issue(3, "amd-smu:00540208", "closed"), issue(5, "amd-smu:00540208", "closed")];
@@ -896,7 +902,7 @@ test("reports of the same hardware are linked by the code in the title or the fo
 test("the hardware form keeps the field IDs that Argus fills in through the address", () => {
   const form = readFileSync(join(ROOT, ".github/ISSUE_TEMPLATE/hardware_support.yml"), "utf8");
   const ids = [...form.matchAll(/^    id: (\S+)$/gm)].map((m) => m[1]);
-  assert.deepEqual(ids, ["category", "code", "report", "reference", "testing"]);
+  assert.deepEqual(ids, ["category", "code", "report", "model", "reference", "testing"]);
 });
 
 test("orchestration handles dry-run interception, multi-command reactions, nightly digest, and local CLI event files", async () => {

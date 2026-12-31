@@ -275,7 +275,17 @@
       "batteryVolts": "CMOS pili",
       "vrmCelsius": "VRM sıcaklığı",
       "motherboardCelsius": "Anakart sıcaklığı",
-      "chipsetCelsius": "Yonga seti sıcaklığı"
+      "chipsetCelsius": "Yonga seti sıcaklığı",
+      "avsbVolts": "AVSB",
+      "vcoreVolts": "Vcore",
+      "socVolts": "CPU SoC",
+      "vddioVolts": "CPU VDDIO",
+      "dramVolts": "DRAM",
+      "cpuSocketCelsius": "CPU soketi sıcaklığı",
+      "probe1Celsius": "Sıcaklık probu 1",
+      "probe2Celsius": "Sıcaklık probu 2",
+      "probe3Celsius": "Sıcaklık probu 3",
+      "chipsetBCelsius": "B yonga seti sıcaklığı"
     }
   },
   "memory": {
@@ -337,6 +347,7 @@
     "title": "Disk {index}",
     "titleVolumes": "Disk {index} ({volumes})",
     "removableMedia": "Çıkarılabilir",
+    "ramDisk": "RAM diski",
     "activeTime": "Etkin süre",
     "transferRate": "Disk aktarım hızı",
     "read": "Okuma",
@@ -519,7 +530,19 @@
       "offlineUncorrectable": "Çevrim dışı düzeltilemeyen sektörler",
       "crc": "Arabirim CRC hataları",
       "vendor": "Satıcı özniteliği",
-      "lifeIndicator": "Ömür göstergesi"
+      "lifeIndicator": "Ömür göstergesi",
+      "totalErase": "Toplam yazma/silme döngüsü",
+      "minErase": "En az silme döngüsü",
+      "minBadPerDie": "Yonga başına en az bozuk blok",
+      "maxErase": "En fazla silme döngüsü",
+      "badBlocks": "Toplam bozuk blok",
+      "programFails": "Programlama hataları",
+      "eraseFails": "Silme hataları",
+      "avgErase": "Ortalama silme döngüsü",
+      "phyErrors": "SATA PHY hataları",
+      "nandWrites": "NAND yazma miktarı",
+      "wearBc": "Yazma/silme oranı (BC)",
+      "throttling": "Isıl kısıtlama"
     },
     "scsi": {
       "sense": "Cihaz sağlığı uyarısı: ASC {asc}, ASCQ {ascq}",
@@ -689,7 +712,10 @@
   },
   "npu": {
     "utilizationChart": "% Kullanım",
-    "utilization": "Kullanım"
+    "utilization": "Kullanım",
+    "sharedMemory": "Paylaşılan bellek",
+    "totalMemory": "Toplam bellek",
+    "physicalLocation": "Fiziksel konum"
   },
   "battery": {
     "title": "Pil",

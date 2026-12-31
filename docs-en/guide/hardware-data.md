@@ -24,7 +24,7 @@ Sources for CPU and motherboard metrics:
 | Per-core temperature, CPU voltage | Fixed PawnIO CPU/SMU modules via privileged service | Intel DTS and AMD SMU table readings; see [Kernel sensor readings](#kernel-sensor-readings) |
 | Power and limits | Intel RAPL; AMD energy counters and SMU tables | Intel power, PL1/PL2, TDP, and thermal limit; AMD per-core power plus SMU PPT/TDC/EDC and thermal limit |
 | AMD extended telemetry | SMU tables matched by exact version | Voltage rails, memory and I/O die telemetry; see [Kernel sensor readings](#kernel-sensor-readings) |
-| Motherboard sensors | Nuvoton NCT6779 / NCT679x, ITE IT8728F; Intel chipsets | Fan speeds labeled by hardware channel number plus chipset temperature; see [Motherboard sensors](#motherboard-sensors) |
+| Motherboard sensors | Nuvoton and ITE monitoring chips, Intel chipsets | Fan speeds labeled by hardware channel number, and chipset temperature; see [Motherboard sensors](#motherboard-sensors) |
 
 #### CPU Utilization
 
@@ -63,6 +63,8 @@ Intel Core Ultra low-power efficiency cores (LP E-cores) are distinguished from 
 
 CPU temperature comes from internal processor sensors and requires **Settings → Permissions → Kernel sensors**; when disabled or unavailable, status labels and action links appear as described in [Hints when readings are missing](settings/kernel-sensors.md#hints-when-readings-are-missing). The Performance page labels the active source, and the temperature curve records whichever reading each sample used: package temperature first, then highest core temperature.
 
+On [supported two-socket Xeon systems](hardware-support/supported.md#intel-processors), CPU Details shows the package temperature of each processor by socket. The **Sockets** column in the per-core readings uses the same numbers. The temperature summary and curve use the highest valid package temperature. If a socket has no reading, its place shows “—” and the other sockets keep their numbers.
+
 On AMD Ryzen and Threadripper, brief misses in package, Tctl, or CCD temperatures hold their last valid reading for up to 3 seconds; in the tray or when minimized, the sampling interval is longer, and a single miss still keeps the previous reading.
 
 If the source or hottest core changes, existing curve history is preserved; missing readings leave gaps in the curve while keeping earlier history until it scrolls out of range.
@@ -72,6 +74,8 @@ If the source or hottest core changes, existing curve history is preserved; miss
 Argus [pauses sampling](settings/data.md#refresh-intervals) while the system suspends, pausing earlier when the display turns off on Modern Standby PCs except during Remote Desktop use. On resume, Windows energy meters need to rebuild their baselines, during which those power readings may briefly show as missing.
 
 The Overview prefers package power and falls back to core power. CPU Details plots package and core power separately, while integrated GPU power appears on the GPU page. Sleep and abnormal energy deltas reset baselines, and 0 W readings are distinguished from missing data.
+
+Two-socket Xeon systems use the package power provided by Windows. If that meter is missing, Kernel sensors calculates the power of each socket separately and shows the total only when both are valid.
 
 On ARM64 PCs (such as Snapdragon) without RAPL package/core meters, Argus reads Windows power meters following Microsoft's [rail naming convention](https://learn.microsoft.com/windows-hardware/drivers/powermeter/rail_naming):
 
@@ -84,11 +88,17 @@ Intel DTS provides core temperatures, thermal headroom, and throttling status; A
 
 AMD extended telemetry from exact-matched SMU tables includes core, SoC, and Misc voltages/VIDs/currents/VRM temperatures, FCLK/UCLK/MCLK, VDDP/VDDG, I/O die, and L3 temperatures. Rail power is computed by multiplying voltage and current from the same snapshot.
 
+Some Dragon Range mobile processors also provide per-core temperatures and C0, C1 and C6 residency in the SMU table. Per-core power prefers the energy counters and uses the SMU table when they are temporarily missing. Disabled cores are not counted.
+
+Extended readings on the Ryzen AI 9 HX 470 include the power limit (PPT), sustained current limit (TDC) and peak current limit (EDC). The current PPT value and its percentage of the limit are shown only when the value matches the package power of the same period. To view them, set the [refresh interval](settings/data.md) to 0.5 or 1 second. Both can stay blank for a short time on the first sample or while the load changes quickly.
+
 **Internal sensors** on the Performance page groups readings by Power, Voltage, Clocks, and Temperatures, with **Per-core readings** listed separately (hover for source). When a thermal limit is detected, it also appears on CPU Overview.
 
 #### Motherboard Sensors
 
-The [supported motherboard sensor chips](hardware-support/supported.md#motherboard-sensor-chips) report fan speeds by hardware channel. ITE chips provide only fan speeds. The ROG STRIX X670E-A with NCT6799D also exposes +5 V, +12 V, +3.3 V, AVCC, standby voltage, battery voltage when enabled, and motherboard and VRM temperatures.
+Motherboard fans are listed by hardware channel number, and the numbers may have gaps. A channel appears once a fan on it has been seen spinning. It shows 0 RPM if the fan stops later. For supported chips, see [Motherboard sensor chips](hardware-support/supported.md#motherboard-sensor-chips).
+
+ITE chips provide only fan speeds. The ROG STRIX X670E-A with NCT6799D also exposes +5 V, +12 V, +3.3 V, AVCC, standby voltage, battery voltage when enabled, and motherboard and VRM temperatures.
 
 Unknown motherboards never guess voltage dividers or header wiring, and never label unverified channels as CPU or pump headers.
 
@@ -234,6 +244,8 @@ The per-process network ETW session can be started by an elevated Argus instance
 Speeds are shown in MT/s: configured speed and configured voltage reflect active firmware settings, while rated speed is module specification. Ranks gives the rank count, and data / total width show data bits vs. total bits including parity/ECC (active ECC operation must be verified separately).
 
 **Live memory timings** come from currently programmed memory-controller registers in clock cycles (`MC` and `CH` for Intel controllers and channels, `UMC` for AMD memory controllers). `tCL`, `tRCD`, `tRP`, and `tRAS` represent CAS latency, RAS-to-CAS delay, row precharge time, and minimum row active time (`tRCDRD` and `tRCDWR` split when read/write delays differ), with additional timings shown as supported. See [Memory controllers](hardware-support/supported.md#memory-controllers) for supported processors and memory types.
+
+For LPDDR3, LPDDR4 and LPDDR5, tRPpb is the precharge time of a single bank. For LPDDR3, tRRD is the shortest interval between two row activations. On AMD mobile platforms, the memory P-state changes with the load. If it switches during a read, the timings of that read are skipped. When comparing with other tools, choose the same channel and P-state.
 
 **Memory temperatures** come from DDR4 TSOD or DDR5 SPD5118 sensors. Because sensor addresses have no universal mapping to SMBIOS slot numbers, temperatures are listed by sensor type and address. When memory is soldered onboard, lacks thermal sensors, has thermal polling disabled by firmware, or sits on an inaccessible bus, firmware slot details remain available.
 

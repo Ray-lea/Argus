@@ -21,6 +21,7 @@ import {
 import { repo, repositoryStats } from "./release.mjs";
 import { prepareReplicaCatalogs } from "./locales.mjs";
 import { languages } from "../src/lib/languages.ts";
+import { releaseKinds } from "../src/lib/release-kinds.ts";
 import { labelTables, translateHtml } from "./translate-html.mjs";
 
 const git = (args) =>
@@ -453,7 +454,7 @@ const plain = (text) =>
 // The section headings of each kind in every language, shared with the app and
 // scripts/release.mjs. Reverts and other sections read as "other".
 const changelogConf = JSON.parse(await readFile(join(root, "resources/changelog.json"), "utf8"));
-const groupKinds = ["feature", "fix", "performance", "breaking", "upgrade", "known"].map((kind) => [
+const groupKinds = releaseKinds.map((kind) => [
   kind,
   new Set(Object.values(changelogConf.sections[kind]).flat().map((name) => name.toLowerCase())),
 ]);

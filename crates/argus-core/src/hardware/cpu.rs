@@ -29,6 +29,8 @@ use crate::nt::NtPowerInformation;
 use crate::util::AlignedBuf;
 
 mod caches;
+#[cfg(any(windows, test))]
+mod packages;
 pub use caches::L3Cache;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -47,6 +49,10 @@ pub struct CpuInfo {
     #[serde(skip)]
     pub(crate) hybrid: bool,
     pub sockets: u32,
+    /// Zero-based package of each physical core, in first-processor order.
+    /// Empty on single-socket systems or when Windows supplied a partial map.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub core_sockets: Vec<u16>,
     pub cores: u32,
     /// Physical performance cores when more than one core type is present.
     pub performance_cores: u32,
@@ -83,6 +89,7 @@ struct CpuInfoWire {
     base_mhz: u32,
     base_source: Option<String>,
     sockets: u32,
+    core_sockets: Vec<u16>,
     cores: u32,
     performance_cores: u32,
     efficiency_cores: u32,
@@ -117,6 +124,7 @@ impl<'de> serde::Deserialize<'de> for CpuInfo {
                 .map(|s| crate::serde_intern::intern(&s, crate::serde_intern::CPU_BASE_SOURCES)),
             hybrid: false,
             sockets: w.sockets,
+            core_sockets: w.core_sockets,
             cores: w.cores,
             performance_cores: w.performance_cores,
             efficiency_cores: w.efficiency_cores,
@@ -472,6 +480,7 @@ pub fn cpu_info() -> CpuInfo {
     }
 
     let mut core_classes = Vec::new();
+    let mut packages = Vec::new();
     let mut l3_caches = Vec::new();
     let mut numa_masks = BTreeMap::<(u32, u16), usize>::new();
     let mut offset = 0usize;
@@ -530,7 +539,18 @@ pub fn cpu_info() -> CpuInfo {
                     }
                 }
             }
-            r if r == RelationProcessorPackage => info.sockets += 1,
+            r if r == RelationProcessorPackage => {
+                info.sockets += 1;
+                let p_ptr = unsafe { std::ptr::addr_of!((*rec_ptr).Anonymous.Processor) };
+                if (p_ptr as usize) + size_of::<PROCESSOR_RELATIONSHIP>() <= rec_end {
+                    let count = unsafe { (*p_ptr).GroupCount };
+                    let start = unsafe { std::ptr::addr_of!((*p_ptr).GroupMask) }.cast();
+                    let masks = masks_in_record(start, count, 0);
+                    if !masks.is_empty() && masks.len() == usize::from(count) {
+                        packages.push(masks.iter().map(|m| (m.Group, m.Mask)).collect());
+                    }
+                }
+            }
             r if r == RelationNumaNode || r == RelationNumaNodeEx => {
                 let node_ptr = unsafe { std::ptr::addr_of!((*rec_ptr).Anonymous.NumaNode) };
                 if (node_ptr as usize) + size_of::<NUMA_NODE_RELATIONSHIP>() > rec_end {
@@ -575,6 +595,9 @@ pub fn cpu_info() -> CpuInfo {
 
     info.threads
         .sort_unstable_by_key(|t| (t.group, t.processor));
+    if info.sockets > 1 && packages.len() == info.sockets as usize && offset == total_len {
+        info.core_sockets = packages::assign(&info, &packages).unwrap_or_default();
+    }
     info.l3_caches = caches::assign(&mut info.threads, &l3_caches);
     caches::mark_ccds(
         &mut info.l3_caches,
