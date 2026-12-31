@@ -150,12 +150,12 @@ Las versiones de Windows verificadas, las diferencias entre funciones y los perm
 | Página siguiente / anterior | <kbd>Ctrl</kbd>+<kbd>Tab</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Tab</kbd> |
 | Buscar | <kbd>Ctrl</kbd>+<kbd>F</kbd> o <kbd>/</kbd> |
 | Ejecutar nueva tarea | <kbd>Ctrl</kbd>+<kbd>N</kbd> (fuera de la entrada de texto) |
-| Pausar temporalmente las actualizaciones | Mantener <kbd>Ctrl</kbd>; soltar para reanudar, en Procesos y Rendimiento |
+| Pausar temporalmente las actualizaciones | Mantenga pulsada <kbd>Ctrl</kbd> en Procesos o Rendimiento. Al soltarla, las actualizaciones se reanudan salvo que estén en pausa manual. |
 | Abrir detalles | <kbd>Enter</kbd> |
-| Finalizar tarea | <kbd>Alt</kbd>+<kbd>E</kbd> o <kbd>Delete</kbd>; <kbd>Shift</kbd>+<kbd>Delete</kbd> omite la confirmación |
-| Mostrar u ocultar la ventana, global | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> |
+| Finalizar tarea en Procesos | <kbd>Alt</kbd>+<kbd>E</kbd> o, si la lista tiene el foco, <kbd>Delete</kbd>. Con <kbd>Shift</kbd>+<kbd>Delete</kbd> se omite la confirmación. |
+| Mostrar u ocultar la ventana (atajo global) | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> de forma predeterminada. Puede [cambiarlo o desactivarlo](../docs-en/guide/settings/shortcuts.md#global-shortcut) en Configuración. |
 
-La lista completa está en **Configuración → Atajos de teclado → Ver atajos**. La [guía de uso](../docs-en/guide/README.md), en inglés, incluye más detalles.
+La lista completa está en **Configuración → Atajos de teclado → Ver atajos**. Consulte la [guía de atajos de teclado](../docs-en/guide/README.md#keyboard-controls) en inglés.
 
 <a id="documentation"></a>
 
