@@ -266,6 +266,9 @@ impl Desktop {
             "diskDetails": self.disk_details_test_state(),
             "pinnedUnit": pinned_unit.as_ref().map(|u| u.key_string()),
             "pinnedTimestamp": pinned_timestamp,
+            "unitPanelCompact": self.perf.unit_panel_compact,
+            "unitPanelFilter": self.unit_panel_filter_query(cx),
+            "unitPanelRows": self.active_unit_panel_row_count(cx),
         })
     }
 

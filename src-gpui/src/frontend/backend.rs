@@ -1862,6 +1862,25 @@ impl Desktop {
             if self.overlay.popup.is_some() || self.overlay.modal.is_some() {
                 self.act(FrontendAction::CloseOverlay, window, cx);
             } else if self.nav.page == Page::Performance
+                && self
+                    .overlay
+                    .inputs
+                    .get("unitPanelFilter")
+                    .is_some_and(|input| {
+                        let state = input.read(cx);
+                        state.focus_handle(cx).is_focused(window) || !state.value().is_empty()
+                    })
+            {
+                if let Some(input) = self.overlay.inputs.get("unitPanelFilter").cloned()
+                    && !input.read(cx).value().is_empty()
+                {
+                    input.update(cx, |state, cx| state.set_value("", window, cx));
+                }
+                self.nav.focus.focus(window, cx);
+                cx.notify();
+                cx.stop_propagation();
+                return;
+            } else if self.nav.page == Page::Performance
                 && !typing
                 && self.clear_active_performance_pin(cx)
             {
@@ -2270,6 +2289,7 @@ impl Desktop {
                 self.history_input_drawn(key)
             }
             "componentsSearch" => self.nav.page == Page::Components,
+            "unitPanelFilter" => self.nav.page == Page::Performance,
             _ if key.starts_with("limit-") => self.nav.page == Page::Components,
             // Settings search (`settingsSearch`), appearance boxes, proxy and rule drafts.
             _ => self.nav.page == Page::Settings,

@@ -666,6 +666,7 @@ impl Desktop {
             );
         }
         let look = self.unit_chart_look(
+            "cpu-overall-plot",
             argus_view_logic::unit_history::PerformanceUnit::Cpu,
             Look::boxed(label("performance.cpu.utilizationChart"))
                 .top("100%")
@@ -1163,6 +1164,7 @@ impl Desktop {
             };
             let look = if interactive {
                 self.unit_chart_look(
+                    &format!("cpu-{index}"),
                     argus_view_logic::unit_history::PerformanceUnit::Cpu,
                     look,
                     false,

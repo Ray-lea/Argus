@@ -509,12 +509,12 @@ impl Desktop {
             map[&model_name] = next.to_json();
             FrontendAction::Preference("gpuEngines".into(), map)
         };
-        let gpu_mem_selected = self
+        let gpu_focus = self
             .perf
-            .gpu_unit_memory
+            .gpu_unit_focus
             .get(&device.stable)
-            .copied()
-            .unwrap_or(false);
+            .cloned()
+            .unwrap_or_default();
         let gpu_compute_unit =
             argus_view_logic::unit_history::PerformanceUnit::GpuCompute(device.stable.clone());
         let gpu_memory_unit =
@@ -713,19 +713,28 @@ impl Desktop {
                 window,
                 cx,
             );
+            let engine_unit = argus_view_logic::unit_history::PerformanceUnit::GpuEngine(
+                device.stable.clone(),
+                name.clone(),
+            );
+            let engine_selected = matches!(
+                gpu_focus,
+                crate::frontend::state::GpuUnitFocus::Compute
+            ) || matches!(&gpu_focus, crate::frontend::state::GpuUnitFocus::Engine(active) if active == name);
             let chart = self.chart_view(
                 &format!("gpu-engine-{index}"),
                 &[Line::new(format!("{prefix}.engines.{index}"), p.gpu)],
                 Some(Scale::Fixed(100.)),
                 ChartHeight::Fill,
                 self.unit_chart_look(
-                    gpu_compute_unit.clone(),
+                    &format!("gpu-engine-{index}"),
+                    engine_unit,
                     Look {
                         frame: true,
                         min_height: Some(px(1.)),
                         ..Look::default()
                     },
-                    !gpu_mem_selected,
+                    engine_selected,
                     cx,
                 ),
                 cx,
@@ -840,7 +849,9 @@ impl Desktop {
                 .format(MetricFormat::Gigabytes)
                 .min_height(px(SMALL_MIN));
             let look = if clickable {
-                self.unit_chart_look(gpu_memory_unit.clone(), look, gpu_mem_selected, cx)
+                let mem_selected =
+                    matches!(gpu_focus, crate::frontend::state::GpuUnitFocus::Memory);
+                self.unit_chart_look(id, gpu_memory_unit.clone(), look, mem_selected, cx)
             } else {
                 look
             };
@@ -1207,26 +1218,37 @@ impl Desktop {
                 "performance.gpu.kernelEnable"
             })));
         }
-        let active_gpu_unit = if gpu_mem_selected {
-            gpu_memory_unit
-        } else {
-            gpu_compute_unit
-        };
-        let gpu_panel_label = if gpu_mem_selected {
-            format!(
-                "{} {} · {}",
-                label("common.resource.gpu"),
-                device.index,
-                label("performance.unitPanel.gpuMemory")
-            )
-        } else {
-            format!("{} {}", label("common.resource.gpu"), device.index)
+        let (active_gpu_unit, gpu_panel_label) = match &gpu_focus {
+            crate::frontend::state::GpuUnitFocus::Memory => (
+                gpu_memory_unit,
+                format!(
+                    "{} {} · {}",
+                    label("common.resource.gpu"),
+                    device.index,
+                    label("performance.unitPanel.gpuMemory")
+                ),
+            ),
+            crate::frontend::state::GpuUnitFocus::Engine(engine) => (
+                argus_view_logic::unit_history::PerformanceUnit::GpuEngine(
+                    device.stable.clone(),
+                    engine.clone(),
+                ),
+                format!(
+                    "{} {} · {engine}",
+                    label("common.resource.gpu"),
+                    device.index
+                ),
+            ),
+            crate::frontend::state::GpuUnitFocus::Compute => (
+                gpu_compute_unit,
+                format!("{} {}", label("common.resource.gpu"), device.index),
+            ),
         };
         out.push(self.unit_process_panel(
             active_gpu_unit,
             gpu_panel_label,
             p.gpu,
-            Some((device.stable.clone(), gpu_mem_selected)),
+            Some((device.stable.clone(), gpu_focus)),
             window,
             cx,
         ));

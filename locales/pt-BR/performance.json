@@ -778,6 +778,15 @@
     "stop": "Parar",
     "gpuCompute": "Computação",
     "gpuMemory": "Memória dedicada",
-    "pid": "PID {pid}"
+    "pid": "PID {pid}",
+    "pinnedBadge": "Fixado {time}",
+    "filterPlaceholder": "Filtrar processos…",
+    "noMatches": "Nenhum processo corresponde a \"{query}\".",
+    "compact": "Compacto",
+    "detailed": "Detalhado",
+    "inspectAria": "Inspecionar {name}",
+    "suspendAria": "Suspender {name}",
+    "resumeAria": "Retomar {name}",
+    "stopAria": "Parar {name}"
   }
 }

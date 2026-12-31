@@ -772,6 +772,15 @@
     "stop": "Beenden",
     "gpuCompute": "Compute",
     "gpuMemory": "Dedizierter Speicher",
-    "pid": "PID {pid}"
+    "pid": "PID {pid}",
+    "pinnedBadge": "Fixiert {time}",
+    "filterPlaceholder": "Prozesse filtern…",
+    "noMatches": "Keine Prozesse entsprechen „{query}“.",
+    "compact": "Kompakt",
+    "detailed": "Ausführlich",
+    "inspectAria": "{name} anzeigen",
+    "suspendAria": "{name} anhalten",
+    "resumeAria": "{name} fortsetzen",
+    "stopAria": "{name} beenden"
   }
 }

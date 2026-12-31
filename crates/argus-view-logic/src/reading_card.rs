@@ -410,6 +410,47 @@ impl Adapter {
     }
 }
 
+/// `busiest` for a single engine (e.g. `"3D"`, `"Copy"`, `"Video Decode"`) of
+/// the GPU identified by `gpu_key` (matching `monitor_projection::distinct`
+/// over `gpu_key`).
+pub fn gpu_engine_busiest(
+    snapshot: &Snapshot,
+    gpu_key: &str,
+    engine_name: &str,
+    count: usize,
+) -> Busiest {
+    let gpus = &snapshot.hardware.gpus;
+    let place = monitor_projection::distinct(
+        gpus.iter()
+            .map(|gpu| monitor_projection::gpu_key(&gpu.info))
+            .collect(),
+    )
+    .iter()
+    .position(|candidate| candidate == gpu_key);
+    let Some(place) = place else {
+        return Busiest::default();
+    };
+    let adapter = Adapter {
+        luid: gpus[place].info.id.parse().ok(),
+        label: format!("GPU {place} - "),
+    };
+    engine_busiest(&snapshot.processes, count, |p| {
+        let mut usage = adapter.usage(p);
+        let matches_engine =
+            |name: &str| name.split_once(" - ").map_or(name, |(_, short)| short) == engine_name;
+        if !usage.engines.is_empty() {
+            usage.engines.retain(|e| matches_engine(&e.name));
+            usage.engine = None;
+            usage.gpu = 0.;
+            usage
+        } else if usage.engine.as_deref().is_some_and(matches_engine) {
+            usage
+        } else {
+            GpuUsage::default()
+        }
+    })
+}
+
 /// `busiest` for a GPU, of `adapter`'s engines or of all: an application's
 /// share is that of its busiest engine with its processes' work on each
 /// engine added up (`gpu_usage::aggregate`), as the processes page groups it.

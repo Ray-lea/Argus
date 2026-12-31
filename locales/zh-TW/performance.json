@@ -754,6 +754,15 @@
     "stop": "結束",
     "gpuCompute": "運算",
     "gpuMemory": "專用記憶體",
-    "pid": "PID {pid}"
+    "pid": "PID {pid}",
+    "pinnedBadge": "已固定 {time}",
+    "filterPlaceholder": "篩選處理程序…",
+    "noMatches": "沒有符合「{query}」的處理程序。",
+    "compact": "精簡",
+    "detailed": "詳細",
+    "inspectAria": "定位 {name}",
+    "suspendAria": "暫停 {name}",
+    "resumeAria": "繼續 {name}",
+    "stopAria": "結束 {name}"
   }
 }

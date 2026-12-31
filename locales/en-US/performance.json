@@ -769,6 +769,15 @@
     "stop": "Stop",
     "gpuCompute": "Compute",
     "gpuMemory": "Dedicated memory",
-    "pid": "PID {pid}"
+    "pid": "PID {pid}",
+    "pinnedBadge": "Pinned {time}",
+    "filterPlaceholder": "Filter processes…",
+    "noMatches": "No processes match \"{query}\".",
+    "compact": "Compact",
+    "detailed": "Detailed",
+    "inspectAria": "Inspect {name}",
+    "suspendAria": "Suspend {name}",
+    "resumeAria": "Resume {name}",
+    "stopAria": "Stop {name}"
   }
 }

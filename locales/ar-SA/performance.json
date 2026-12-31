@@ -789,6 +789,15 @@
     "stop": "إيقاف",
     "gpuCompute": "الحوسبة",
     "gpuMemory": "الذاكرة المخصصة",
-    "pid": "PID {pid}"
+    "pid": "PID {pid}",
+    "pinnedBadge": "مثبّت {time}",
+    "filterPlaceholder": "تصفية العمليات…",
+    "noMatches": "لا توجد عمليات تطابق \"{query}\".",
+    "compact": "مضغوط",
+    "detailed": "مفصّل",
+    "inspectAria": "فحص {name}",
+    "suspendAria": "تعليق {name}",
+    "resumeAria": "استئناف {name}",
+    "stopAria": "إيقاف {name}"
   }
 }

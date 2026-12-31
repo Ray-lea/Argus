@@ -1,0 +1,43 @@
+{
+  "about": "Verify clickable Performance charts, pin badge, keyboard stepping, drag-scrubbing, compact toggle, per-GPU-engine attribution, and Inspect navigation.",
+  "window": [1240, 860],
+  "steps": [
+    { "control": { "page": "performance", "device": "cpu", "pointerOutside": true } },
+    { "control": { "sample": { "at": 0, "set": { "/timestamp": 1792731866090, "/system/cpu": 35, "/processes/0/cpu": 20 } } } },
+    { "control": { "sample": { "at": 0, "set": { "/timestamp": 1792731867090, "/system/cpu": 55, "/processes/0/cpu": 35 } } } },
+    { "control": { "sample": { "at": 0, "set": { "/timestamp": 1792731868090, "/system/cpu": 75, "/processes/0/cpu": 50 } } } },
+    { "control": { "clickAnchor": "chart-cpu-overall-plot" }, "wait": 250, "capture": "cpu-pinned",
+      "inspect": "layout", "label": "cpu-pinned", "expect": { "performance.pinnedUnit": "cpu", "performance.pinnedTimestamp": 1792731865090 } },
+    { "control": { "keys": ["left"] }, "wait": 150,
+      "inspect": "layout", "label": "cpu-step-left", "expect": { "performance.pinnedTimestamp": 1792731865090 } },
+    { "control": { "keys": ["right"] }, "wait": 150,
+      "inspect": "layout", "label": "cpu-step-right", "expect": { "performance.pinnedTimestamp": 1792731866090 } },
+    { "control": { "keys": ["right"] }, "wait": 150,
+      "inspect": "layout", "label": "cpu-step-right-2", "expect": { "performance.pinnedTimestamp": 1792731867090 } },
+    { "control": { "keys": ["escape"] }, "wait": 150,
+      "inspect": "layout", "label": "cpu-unpinned", "expect": { "performance.pinnedTimestamp": null } },
+    { "note": "Drag-scrub horizontally across the CPU chart to pin a sample." },
+    { "control": { "pointer": { "at": "chart-cpu-overall-plot", "dx": -80, "event": "down" } }, "wait": 80 },
+    { "control": { "pointer": { "at": "chart-cpu-overall-plot", "dx": 40, "event": "move" } }, "wait": 80 },
+    { "control": { "pointer": { "event": "up" } }, "wait": 150,
+      "inspect": "layout", "label": "cpu-scrubbed", "expect": { "performance.pinnedUnit": "cpu" } },
+    { "control": { "clickAnchor": "unit-panel-compact" }, "wait": 150, "capture": "cpu-compact",
+      "inspect": "layout", "label": "cpu-compact", "expect": { "performance.unitPanelCompact": true } },
+    { "control": { "clickAnchor": "unit-panel-compact" }, "wait": 150,
+      "inspect": "layout", "label": "cpu-detailed", "expect": { "performance.unitPanelCompact": false } },
+    { "control": { "device": "gpu:7001", "pointerOutside": true }, "wait": 300 },
+    { "control": { "sample": { "at": 0, "set": {
+      "/timestamp": 1792731869090,
+      "/processes/116/gpu": 60, "/processes/116/gpuEngine": "GPU 0 - 3D",
+      "/processes/117/gpu": 40, "/processes/117/gpuEngine": "GPU 0 - Copy"
+    } } } },
+    { "control": { "clickAnchor": "chart-gpu-engine-0" }, "wait": 250, "capture": "gpu-engine",
+      "inspect": "layout", "label": "gpu-engine", "expect": { "performance.pinnedUnit": "gpu:NVIDIA GeForce RTX 4060 Laptop GPU:engine:3D" } },
+    { "control": { "clickAnchor": "chart-gpu-memory-dedicated" }, "wait": 250, "capture": "gpu-memory",
+      "inspect": "layout", "label": "gpu-memory", "expect": { "performance.pinnedUnit": "gpu:NVIDIA GeForce RTX 4060 Laptop GPU:memory" } },
+    { "control": { "clickAnchor": "unit-panel-gpu-compute" }, "wait": 200,
+      "inspect": "layout", "label": "gpu-compute", "expect": { "performance.pinnedUnit": "gpu:NVIDIA GeForce RTX 4060 Laptop GPU:compute" } },
+    { "control": { "clickAnchor": "unit-app-inspect-0" }, "wait": 250,
+      "inspect": "layout", "label": "inspect-nav", "expect": { "page": "processes" } }
+  ]
+}

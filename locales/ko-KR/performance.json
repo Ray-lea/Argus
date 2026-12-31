@@ -754,6 +754,15 @@
     "stop": "중지",
     "gpuCompute": "연산",
     "gpuMemory": "전용 메모리",
-    "pid": "PID {pid}"
+    "pid": "PID {pid}",
+    "pinnedBadge": "{time} 고정됨",
+    "filterPlaceholder": "프로세스 필터링…",
+    "noMatches": "\"{query}\"와(과) 일치하는 프로세스가 없습니다.",
+    "compact": "간단히",
+    "detailed": "자세히",
+    "inspectAria": "{name} 검사",
+    "suspendAria": "{name} 일시 중지",
+    "resumeAria": "{name} 다시 시작",
+    "stopAria": "{name} 중지"
   }
 }

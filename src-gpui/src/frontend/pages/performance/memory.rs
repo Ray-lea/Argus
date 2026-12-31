@@ -372,6 +372,7 @@ impl Desktop {
         }
         let mem_unit = argus_view_logic::unit_history::PerformanceUnit::Memory;
         let mem_look = self.unit_chart_look(
+            "memory-usage",
             mem_unit.clone(),
             Look::boxed(label("performance.memory.usage"))
                 .top(format!("{} {}", gb(total), gb_symbol()))

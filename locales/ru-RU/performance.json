@@ -784,6 +784,15 @@
     "stop": "Остановить",
     "gpuCompute": "Вычисления",
     "gpuMemory": "Выделенная память",
-    "pid": "PID {pid}"
+    "pid": "PID {pid}",
+    "pinnedBadge": "Закреплено {time}",
+    "filterPlaceholder": "Фильтр процессов…",
+    "noMatches": "Нет процессов, соответствующих «{query}».",
+    "compact": "Компактно",
+    "detailed": "Подробно",
+    "inspectAria": "Открыть {name}",
+    "suspendAria": "Приостановить {name}",
+    "resumeAria": "Возобновить {name}",
+    "stopAria": "Остановить {name}"
   }
 }

@@ -766,6 +766,15 @@
     "stop": "終了",
     "gpuCompute": "コンピュート",
     "gpuMemory": "専用メモリ",
-    "pid": "PID {pid}"
+    "pid": "PID {pid}",
+    "pinnedBadge": "{time} 固定",
+    "filterPlaceholder": "プロセスを絞り込み…",
+    "noMatches": "\"{query}\" に一致するプロセスがありません。",
+    "compact": "コンパクト",
+    "detailed": "詳細",
+    "inspectAria": "{name} を表示",
+    "suspendAria": "{name} を中断",
+    "resumeAria": "{name} を再開",
+    "stopAria": "{name} を終了"
   }
 }

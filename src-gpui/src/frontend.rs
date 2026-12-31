@@ -510,6 +510,8 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) -> Self {
         let search = cx.new(|cx| InputState::new(window, cx));
+        let unit_panel_filter = cx.new(|cx| InputState::new(window, cx));
+        let unit_panel_compact = prefs.get("perfUnitPanelCompact", false);
         let held = held::Held::new(
             crate::commands::get_settings(&host),
             crate::commands::app_info(&host),
@@ -678,7 +680,9 @@ impl Desktop {
                 disk_details_open: None,
                 unit_history: Default::default(),
                 pinned_samples: HashMap::new(),
-                gpu_unit_memory: HashMap::new(),
+                gpu_unit_focus: HashMap::new(),
+                unit_panel_compact,
+                chart_scrub_origin: Cell::new(None),
                 sidebar_width: PanelSize::new(sidebar_width),
                 card_chrome: Rc::new(Cell::new(None)),
                 device_scroll: ScrollHandle::new(),
@@ -776,6 +780,18 @@ impl Desktop {
             },
             overlay: state::OverlayModalState::default(),
         };
+        this.subscriptions.push(cx.subscribe_in(
+            &unit_panel_filter,
+            window,
+            |_, _, event, _, cx| {
+                if matches!(event, InputEvent::Change) {
+                    cx.notify();
+                }
+            },
+        ));
+        this.overlay
+            .inputs
+            .insert("unitPanelFilter".into(), unit_panel_filter);
         this.subscriptions.push(
             cx.subscribe_in(&search, window, |this, _, event, window, cx| match event {
                 InputEvent::Change => {

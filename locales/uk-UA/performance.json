@@ -779,6 +779,15 @@
     "stop": "Зупинити",
     "gpuCompute": "Обчислення",
     "gpuMemory": "Виділена пам’ять",
-    "pid": "PID {pid}"
+    "pid": "PID {pid}",
+    "pinnedBadge": "Закріплено {time}",
+    "filterPlaceholder": "Фільтр процесів…",
+    "noMatches": "Немає процесів, що відповідають «{query}».",
+    "compact": "Компактно",
+    "detailed": "Докладно",
+    "inspectAria": "Переглянути {name}",
+    "suspendAria": "Призупинити {name}",
+    "resumeAria": "Відновити {name}",
+    "stopAria": "Зупинити {name}"
   }
 }

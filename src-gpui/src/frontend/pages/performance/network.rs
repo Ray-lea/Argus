@@ -239,6 +239,7 @@ impl Desktop {
         let net_unit =
             argus_view_logic::unit_history::PerformanceUnit::Network(device.stable.clone());
         let net_look = self.unit_chart_look(
+            "network-throughput",
             net_unit.clone(),
             Look::boxed(label("performance.network.throughput"))
                 .format(MetricFormat::NetworkAlt(bits))

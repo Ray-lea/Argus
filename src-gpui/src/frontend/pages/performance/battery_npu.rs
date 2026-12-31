@@ -108,6 +108,7 @@ impl Desktop {
         .collect();
         let npu_unit = argus_view_logic::unit_history::PerformanceUnit::Npu(device.stable.clone());
         let npu_look = self.unit_chart_look(
+            "npu-utilization",
             npu_unit.clone(),
             Look::boxed(label("performance.npu.utilizationChart"))
                 .top("100%")

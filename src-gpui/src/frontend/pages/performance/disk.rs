@@ -186,6 +186,7 @@ impl Desktop {
         let disk_unit =
             argus_view_logic::unit_history::PerformanceUnit::Disk(device.stable.clone());
         let active_look = self.unit_chart_look(
+            "disk-active",
             disk_unit.clone(),
             Look::boxed(label("performance.disk.activeTime"))
                 .top("100%")
@@ -195,6 +196,7 @@ impl Desktop {
             cx,
         );
         let rate_look = self.unit_chart_look(
+            "disk-rate",
             disk_unit.clone(),
             Look::boxed(label("performance.disk.transferRate"))
                 .format(MetricFormat::ByteRate)

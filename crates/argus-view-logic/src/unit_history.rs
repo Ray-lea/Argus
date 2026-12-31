@@ -35,6 +35,7 @@ pub enum PerformanceUnit {
     Network(String),
     GpuCompute(String),
     GpuMemory(String),
+    GpuEngine(String, String),
     Npu(String),
 }
 
@@ -46,7 +47,7 @@ impl PerformanceUnit {
             Self::Memory => Device::Memory,
             Self::Disk(_) => Device::Disk,
             Self::Network(_) => Device::Network,
-            Self::GpuCompute(_) | Self::GpuMemory(_) => Device::Gpu,
+            Self::GpuCompute(_) | Self::GpuMemory(_) | Self::GpuEngine(_, _) => Device::Gpu,
             Self::Npu(_) => Device::Npu,
         }
     }
@@ -60,6 +61,7 @@ impl PerformanceUnit {
             Self::Network(k) => k.clone(),
             Self::GpuCompute(k) => format!("{k}:compute"),
             Self::GpuMemory(k) => format!("{k}:memory"),
+            Self::GpuEngine(k, engine) => format!("{k}:engine:{engine}"),
             Self::Npu(k) => k.clone(),
         }
     }
@@ -178,7 +180,7 @@ impl UnitHistory {
                 Device::Gpu,
                 TOP_UNIT_APPS,
             ));
-            for key in gpu_keys {
+            for (gpu, key) in hw.gpus.iter().zip(gpu_keys) {
                 let compute_reading = Reading::of(Metric::Gpu, Some(key.clone()));
                 let compute = Arc::new(reading_card::busiest_of(
                     snapshot,
@@ -192,6 +194,20 @@ impl UnitHistory {
                     compute,
                     &mut present,
                 );
+                for engine in &gpu.info.engines {
+                    let eng = Arc::new(reading_card::gpu_engine_busiest(
+                        snapshot,
+                        &key,
+                        engine,
+                        TOP_UNIT_APPS,
+                    ));
+                    self.record(
+                        PerformanceUnit::GpuEngine(key.clone(), engine.clone()),
+                        ts,
+                        eng,
+                        &mut present,
+                    );
+                }
                 self.record(
                     PerformanceUnit::GpuMemory(key),
                     ts,
@@ -317,6 +333,30 @@ impl UnitHistory {
     pub fn clear(&mut self) {
         self.entries.clear();
     }
+}
+
+/// Filters attributed applications by a free-text query matching name, engine,
+/// executable path, or PID (case-insensitive). An empty or whitespace-only
+/// query returns every entry unchanged.
+pub fn filter_apps<'a>(apps: &'a [App], query: &str) -> Vec<&'a App> {
+    let needle = query.trim().to_lowercase();
+    if needle.is_empty() {
+        return apps.iter().collect();
+    }
+    apps.iter()
+        .filter(|app| {
+            app.name.to_lowercase().contains(&needle)
+                || app.pid.to_string().contains(&needle)
+                || app
+                    .engine
+                    .as_deref()
+                    .is_some_and(|e| e.to_lowercase().contains(&needle))
+                || app
+                    .path
+                    .as_deref()
+                    .is_some_and(|p| p.to_lowercase().contains(&needle))
+        })
+        .collect()
 }
 
 /// Current lifecycle status of a historically attributed application/process.
@@ -864,5 +904,87 @@ mod tests {
         let st = live_app_state(&snap, &gone);
         assert_eq!(st.status, LiveAppStatus::Exited);
         assert!(!st.can_end && !st.can_suspend && !st.can_resume);
+    }
+
+    #[test]
+    fn gpu_engine_attribution_isolates_engines_and_prunes() {
+        let mut history = UnitHistory::new();
+        let mut snap = base_snapshot(10_000);
+        // Give GPU 0 engines ["3D", "Copy"] and let alpha use 3D (70%) while beta uses Copy (45%).
+        snap.hardware.gpus[0].info = serde_json::from_value::<GpuInfo>(json!({
+            "id": "1",
+            "name": "GPU Alpha",
+            "engines": ["3D", "Copy"]
+        }))
+        .unwrap()
+        .into();
+        snap.processes[1].gpu_engines.push(
+            serde_json::from_value(json!({
+                "id": "1:0:1",
+                "name": "GPU 0 - Copy",
+                "util": 45.0
+            }))
+            .unwrap(),
+        );
+        let gpu0_key = monitor_projection::gpu_key(&snap.hardware.gpus[0].info);
+        history.push(&snap);
+
+        let unit_3d = PerformanceUnit::GpuEngine(gpu0_key.clone(), "3D".into());
+        let unit_copy = PerformanceUnit::GpuEngine(gpu0_key.clone(), "Copy".into());
+        assert_eq!(unit_3d.key_string(), format!("{gpu0_key}:engine:3D"));
+        assert_eq!(unit_copy.device(), Device::Gpu);
+
+        let sample_3d = history.latest(&unit_3d).unwrap();
+        assert_eq!(sample_3d.busiest.apps.len(), 1);
+        assert_eq!(sample_3d.busiest.apps[0].pid, 100);
+        assert_eq!(sample_3d.busiest.apps[0].figures[0], 70.0);
+
+        let sample_copy = history.latest(&unit_copy).unwrap();
+        assert_eq!(sample_copy.busiest.apps.len(), 1);
+        assert_eq!(sample_copy.busiest.apps[0].pid, 200);
+        assert_eq!(sample_copy.busiest.apps[0].figures[0], 45.0);
+
+        // Removing GPU 0 prunes its engine histories.
+        let mut snap2 = base_snapshot(11_000);
+        snap2.hardware.gpus.remove(0);
+        history.push(&snap2);
+        assert!(history.latest(&unit_3d).is_none());
+        assert!(history.latest(&unit_copy).is_none());
+    }
+
+    #[test]
+    fn filter_apps_matches_name_pid_engine_and_path() {
+        let make = |pid: u32, name: &str, engine: Option<&str>, path: Option<&str>| App {
+            key: format!("g:{pid}"),
+            name: name.into(),
+            count: 1,
+            ready: true,
+            engine: engine.map(str::to_owned),
+            figures: [10.0, 0.0],
+            share: 1.0,
+            pid,
+            create_time: ProcessBirthMs(100),
+            icon: None,
+            icon_source: crate::process_icon::Source::default(),
+            path: path.map(Arc::from),
+        };
+        let apps = vec![
+            make(1042, "Blender", Some("3D"), Some(r"C:\Tools\blender.exe")),
+            make(
+                2088,
+                "Chrome",
+                Some("Video Decode"),
+                Some(r"C:\Program Files\chrome.exe"),
+            ),
+            make(3000, "Notepad", None, Some(r"C:\Windows\notepad.exe")),
+        ];
+
+        assert_eq!(filter_apps(&apps, "").len(), 3);
+        assert_eq!(filter_apps(&apps, "   ").len(), 3);
+        assert_eq!(filter_apps(&apps, "BLENDER")[0].pid, 1042);
+        assert_eq!(filter_apps(&apps, "2088")[0].name, "Chrome");
+        assert_eq!(filter_apps(&apps, "video decode")[0].pid, 2088);
+        assert_eq!(filter_apps(&apps, "windows\\note")[0].pid, 3000);
+        assert!(filter_apps(&apps, "nonexistent").is_empty());
     }
 }

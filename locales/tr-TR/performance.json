@@ -769,6 +769,15 @@
     "stop": "Durdur",
     "gpuCompute": "Hesaplama",
     "gpuMemory": "Adanmış bellek",
-    "pid": "PID {pid}"
+    "pid": "PID {pid}",
+    "pinnedBadge": "Sabitlendi {time}",
+    "filterPlaceholder": "İşlemleri filtrele…",
+    "noMatches": "\"{query}\" ile eşleşen işlem yok.",
+    "compact": "Sıkışık",
+    "detailed": "Ayrıntılı",
+    "inspectAria": "{name} öğesini incele",
+    "suspendAria": "{name} öğesini askıya al",
+    "resumeAria": "{name} öğesini sürdür",
+    "stopAria": "{name} öğesini durdur"
   }
 }

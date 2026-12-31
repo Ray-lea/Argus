@@ -148,6 +148,15 @@ pub(in crate::frontend) struct NetworkListState {
     pub connection_building: Option<lists::ConnectionInputs>,
 }
 
+/// Active inspected sub-unit for a GPU on the Performance page.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(in crate::frontend) enum GpuUnitFocus {
+    #[default]
+    Compute,
+    Memory,
+    Engine(String),
+}
+
 /// Performance, vitals, and history/watch page state.
 pub(in crate::frontend) struct PerformanceState {
     pub device: String,
@@ -165,8 +174,12 @@ pub(in crate::frontend) struct PerformanceState {
         argus_view_logic::unit_history::PerformanceUnit,
         argus_view_logic::unit_history::UnitSample,
     >,
-    /// Per-GPU toggle indicating whether Dedicated VRAM (`true`) or Compute (`false`) is inspected.
-    pub gpu_unit_memory: HashMap<String, bool>,
+    /// Active inspected sub-unit per GPU (`Compute`, `Memory`, or specific `Engine`).
+    pub gpu_unit_focus: HashMap<String, GpuUnitFocus>,
+    /// Whether the Performance unit process panel uses compact single-line rows.
+    pub unit_panel_compact: bool,
+    /// Starting X coordinate while left-drag scrubbing a Performance chart.
+    pub chart_scrub_origin: Cell<Option<Pixels>>,
     pub sidebar_width: PanelSize,
     /// Viewport height less performance card content height, as last laid out.
     pub card_chrome: Rc<Cell<Option<Pixels>>>,

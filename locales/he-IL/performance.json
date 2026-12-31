@@ -774,6 +774,15 @@
     "stop": "עצור",
     "gpuCompute": "חישוב",
     "gpuMemory": "זיכרון ייעודי",
-    "pid": "PID {pid}"
+    "pid": "PID {pid}",
+    "pinnedBadge": "נעוץ {time}",
+    "filterPlaceholder": "סינון תהליכים…",
+    "noMatches": "אין תהליכים התואמים ל-\"{query}\".",
+    "compact": "מצומצם",
+    "detailed": "מפורט",
+    "inspectAria": "בדוק את {name}",
+    "suspendAria": "השהה את {name}",
+    "resumeAria": "המשך את {name}",
+    "stopAria": "עצור את {name}"
   }
 }
