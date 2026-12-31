@@ -798,6 +798,7 @@
     "inspectAria": "فحص {name}",
     "suspendAria": "تعليق {name}",
     "resumeAria": "استئناف {name}",
-    "stopAria": "إيقاف {name}"
+    "stopAria": "إيقاف {name}",
+    "allGpuMemory": "الذاكرة المخصصة للتطبيق هي الإجمالي عبر جميع وحدات GPU."
   }
 }

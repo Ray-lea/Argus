@@ -110,6 +110,28 @@ impl Desktop {
         self.performance_unit_for(device)
     }
 
+    /// Whether the `UnitProcessPanel` (and its filter input) is currently
+    /// drawn in the active Performance view (false on Details subpages and Battery).
+    pub(in crate::frontend) fn unit_panel_visible(&self) -> bool {
+        if self.nav.page != Page::Performance {
+            return false;
+        }
+        let devices = self.listed_devices();
+        let shown = self.shown_devices(&devices);
+        let idx = selected_device(&devices, &shown, &self.perf.device);
+        let Some(device) = devices.get(idx) else {
+            return false;
+        };
+        let details = match device.kind {
+            "cpu" => self.perf.cpu_page == DevicePage::Details,
+            "disk" => self.perf.disk_page == DevicePage::Details,
+            "memory" => self.hardware_page("memoryPage") == DevicePage::Details,
+            "gpu" => self.hardware_page("gpuPage") == DevicePage::Details,
+            _ => false,
+        };
+        !details && self.performance_unit_for(device).is_some()
+    }
+
     /// Pins `unit` to the nearest buffered attribution sample for `target_ms`.
     pub(super) fn pin_chart_time(
         &mut self,
@@ -233,7 +255,8 @@ impl Desktop {
                 }
             });
         if pinned_at.is_some() {
-            look.on_clear_pin(move |_, cx| {
+            let back_focus = self.focus_for(&format!("{chart_id}-back-to-live"), cx);
+            look.clear_pin_focus(back_focus).on_clear_pin(move |_, cx| {
                 let unit = clear_unit.clone();
                 let _ = owner_clear.update(cx, |this, cx| {
                     this.unpin_unit(&unit, cx);
@@ -314,6 +337,8 @@ impl Desktop {
                 let is_mem = matches!(focus, GpuUnitFocus::Memory);
                 let compute_label = label("performance.unitPanel.gpuCompute");
                 let mem_label = label("performance.unitPanel.gpuMemory");
+                let compute_focus = self.focus_for("unit-panel-gpu-compute", cx);
+                let mem_focus = self.focus_for("unit-panel-gpu-memory", cx);
                 controls = controls.child(
                     div()
                         .flex()
@@ -325,11 +350,10 @@ impl Desktop {
                         .gap(px(2.))
                         .text_size(theme::font(11.5))
                         .child(
-                            div()
-                                .id("unit-panel-gpu-compute")
+                            Button::new("unit-panel-gpu-compute")
                                 .relative()
-                                .role(Role::Button)
-                                .aria_label(compute_label.clone())
+                                .track_focus(&compute_focus)
+                                .accessibility_label(compute_label.clone())
                                 .cursor_pointer()
                                 .px(px(8.))
                                 .py(px(3.))
@@ -353,11 +377,10 @@ impl Desktop {
                                 }),
                         )
                         .child(
-                            div()
-                                .id("unit-panel-gpu-memory")
+                            Button::new("unit-panel-gpu-memory")
                                 .relative()
-                                .role(Role::Button)
-                                .aria_label(mem_label.clone())
+                                .track_focus(&mem_focus)
+                                .accessibility_label(mem_label.clone())
                                 .cursor_pointer()
                                 .px(px(8.))
                                 .py(px(3.))
@@ -389,8 +412,6 @@ impl Desktop {
                                 group.child(
                                     div()
                                         .id("unit-panel-gpu-engine-chip")
-                                        .role(Role::Button)
-                                        .aria_label(engine.clone())
                                         .px(px(8.))
                                         .py(px(3.))
                                         .rounded(px(4.))
@@ -410,12 +431,12 @@ impl Desktop {
                 "performance.unitPanel.compact"
             });
             let owner_compact = cx.entity().downgrade();
+            let compact_focus = self.focus_for("unit-panel-compact", cx);
             controls = controls.child(
-                div()
-                    .id("unit-panel-compact")
+                Button::new("unit-panel-compact")
                     .relative()
-                    .role(Role::Button)
-                    .aria_label(compact_label.clone())
+                    .track_focus(&compact_focus)
+                    .accessibility_label(compact_label.clone())
                     .cursor_pointer()
                     .px(px(8.))
                     .py(px(3.))
@@ -446,12 +467,12 @@ impl Desktop {
                 let clear_unit = unit.clone();
                 let owner = cx.entity().downgrade();
                 let back_label = label("performance.unitPanel.backToLive");
+                let back_focus = self.focus_for("unit-panel-back-to-live", cx);
                 controls = controls.child(
-                    div()
-                        .id("unit-panel-back-to-live")
+                    Button::new("unit-panel-back-to-live")
                         .relative()
-                        .role(Role::Button)
-                        .aria_label(back_label.clone())
+                        .track_focus(&back_focus)
+                        .accessibility_label(back_label.clone())
                         .cursor_pointer()
                         .px(px(9.))
                         .py(px(4.))
@@ -567,6 +588,7 @@ impl Desktop {
         let scope_note = match unit {
             PerformanceUnit::Disk(_) => Some("components.taskbar.detail.allDiskRates"),
             PerformanceUnit::Network(_) => Some("components.taskbar.detail.allNetworkRates"),
+            PerformanceUnit::GpuMemory(_) => Some("performance.unitPanel.allGpuMemory"),
             _ => None,
         };
 
@@ -618,9 +640,13 @@ impl Desktop {
             let snapshot = self.snapshot.as_deref();
             let mut list = div().flex().flex_col();
             for (row_idx, app) in filtered_apps.iter().enumerate() {
+                let sample_members = active_sample
+                    .and_then(|s| s.member_identities.get(&app.key))
+                    .map(Vec::as_slice);
                 let row = self.unit_panel_row(
                     row_idx,
                     app,
+                    sample_members,
                     device_kind,
                     by_memory,
                     color,
@@ -691,6 +717,7 @@ impl Desktop {
         &self,
         row_idx: usize,
         app: &AttributedApp,
+        sample_members: Option<&[(u32, argus_core::ProcessBirthMs)]>,
         device_kind: CardDevice,
         by_memory: bool,
         color: Hsla,
@@ -701,12 +728,13 @@ impl Desktop {
         cx: &Context<Self>,
     ) -> AnyElement {
         let p = self.nav.palette;
-        let live = snapshot.map(|s| live_app_state(s, app));
+        let live = snapshot.map(|s| live_app_state(s, app, sample_members));
         let status = live
             .as_ref()
             .map_or(LiveAppStatus::Exited, |state| state.status);
         let is_exited = status == LiveAppStatus::Exited;
         let is_suspended = status == LiveAppStatus::Suspended;
+        let inspect_target = live.as_ref().and_then(|s| s.inspect_target);
         let can_end = live.as_ref().is_some_and(|s| s.can_end);
         let can_suspend = live.as_ref().is_some_and(|s| s.can_suspend);
         let can_resume = live.as_ref().is_some_and(|s| s.can_resume);
@@ -733,7 +761,7 @@ impl Desktop {
         let bar_pct = (app.share.clamp(0., 1.) as f32).max(0.04);
         let bar_color = if is_exited { p.faint } else { color };
 
-        let (pid, create_time) = (app.pid, app.create_time.0);
+        let pid = app.pid;
         let app_name = app.name.clone();
         let app_name_suspend = app.name.clone();
         let app_name_resume = app.name.clone();
@@ -753,6 +781,7 @@ impl Desktop {
         let anchors = self.nav.anchors.clone();
 
         let action_btn = |id: String,
+                          focus_key: String,
                           glyph: &'static str,
                           text: String,
                           aria: String,
@@ -782,11 +811,11 @@ impl Desktop {
                 p.hover
             };
             let tip = text.clone();
-            div()
-                .id(SharedString::from(id))
+            let focus = enabled.then(|| self.focus_for(&focus_key, cx));
+            Button::new(SharedString::from(id))
                 .relative()
-                .role(Role::Button)
-                .aria_label(aria)
+                .accessibility_label(aria)
+                .when_some(focus, |b, handle| b.track_focus(&handle))
                 .when(enabled, |d| d.cursor_pointer())
                 .when(!enabled, |d| d.opacity(0.45))
                 .flex()
@@ -817,21 +846,22 @@ impl Desktop {
         let owner_inspect = cx.entity().downgrade();
         let inspect_btn = action_btn(
             format!("unit-app-inspect-{row_idx}-{pid}"),
+            format!("unit-panel-row-{row_idx}-inspect"),
             "ExternalLinkIcon",
             label("performance.unitPanel.inspect"),
             tr!(
                 "performance.unitPanel.inspectAria",
                 name = app.name.as_str()
             ),
-            !is_exited,
+            inspect_target.is_some(),
             false,
             Some(format!("unit-app-inspect-{row_idx}")),
         )
-        .when(!is_exited, |btn| {
+        .when_some(inspect_target, |btn, (target_pid, target_create_time)| {
             btn.on_click(move |_, window, cx| {
                 let _ = owner_inspect.update(cx, |this, cx| {
                     this.reveal_process_payload(
-                        json!({"pid": pid, "createTime": create_time}),
+                        json!({"pid": target_pid, "createTime": target_create_time}),
                         window,
                         cx,
                     );
@@ -845,6 +875,7 @@ impl Desktop {
             let name = app_name_resume;
             action_btn(
                 format!("unit-app-resume-{row_idx}-{pid}"),
+                format!("unit-panel-row-{row_idx}-suspend"),
                 "PlayIcon",
                 label("performance.unitPanel.resume"),
                 tr!("performance.unitPanel.resumeAria", name = app.name.as_str()),
@@ -874,6 +905,7 @@ impl Desktop {
             let name = app_name_suspend;
             action_btn(
                 format!("unit-app-suspend-{row_idx}-{pid}"),
+                format!("unit-panel-row-{row_idx}-suspend"),
                 "PauseIcon",
                 label("performance.unitPanel.suspend"),
                 tr!(
@@ -907,6 +939,7 @@ impl Desktop {
         let owner_stop = cx.entity().downgrade();
         let stop_btn = action_btn(
             format!("unit-app-stop-{row_idx}-{pid}"),
+            format!("unit-panel-row-{row_idx}-stop"),
             "StopIcon",
             label("performance.unitPanel.stop"),
             tr!("performance.unitPanel.stopAria", name = app.name.as_str()),

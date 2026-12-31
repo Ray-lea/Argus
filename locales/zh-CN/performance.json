@@ -763,6 +763,7 @@
     "inspectAria": "定位 {name}",
     "suspendAria": "挂起 {name}",
     "resumeAria": "恢复 {name}",
-    "stopAria": "结束 {name}"
+    "stopAria": "结束 {name}",
+    "allGpuMemory": "应用显存占用按全部 GPU 合计。"
   }
 }

@@ -793,6 +793,7 @@
     "inspectAria": "Открыть {name}",
     "suspendAria": "Приостановить {name}",
     "resumeAria": "Возобновить {name}",
-    "stopAria": "Остановить {name}"
+    "stopAria": "Остановить {name}",
+    "allGpuMemory": "Выделенная память приложения суммируется по всем GPU."
   }
 }

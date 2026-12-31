@@ -787,6 +787,7 @@
     "inspectAria": "Inspecter {name}",
     "suspendAria": "Suspendre {name}",
     "resumeAria": "Reprendre {name}",
-    "stopAria": "Arrêter {name}"
+    "stopAria": "Arrêter {name}",
+    "allGpuMemory": "La mémoire dédiée par application est cumulée sur tous les GPU."
   }
 }

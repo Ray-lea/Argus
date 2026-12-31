@@ -778,6 +778,7 @@
     "inspectAria": "Inspect {name}",
     "suspendAria": "Suspend {name}",
     "resumeAria": "Resume {name}",
-    "stopAria": "Stop {name}"
+    "stopAria": "Stop {name}",
+    "allGpuMemory": "Application dedicated memory is totaled across all GPU adapters."
   }
 }

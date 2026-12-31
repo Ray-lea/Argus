@@ -855,6 +855,24 @@ impl Desktop {
         let start = Instant::now();
         self.charts.timeline.push(&snapshot, self.interval as f64);
         self.perf.unit_history.push(&snapshot);
+        self.perf
+            .pinned_samples
+            .retain(|unit, _| self.perf.unit_history.contains_unit(unit));
+        self.perf
+            .gpu_unit_focus
+            .retain(|gpu_key, focus| match focus {
+                crate::frontend::state::GpuUnitFocus::Compute
+                | crate::frontend::state::GpuUnitFocus::Memory => {
+                    self.perf.unit_history.has_gpu(gpu_key)
+                }
+                crate::frontend::state::GpuUnitFocus::Engine(engine) => self
+                    .perf
+                    .unit_history
+                    .contains_unit(&argus_view_logic::unit_history::PerformanceUnit::GpuEngine(
+                        gpu_key.clone(),
+                        engine.clone(),
+                    )),
+            });
         self.charts.sensor_layout.observe(&snapshot.hardware);
         self.work.timeline_us += start.elapsed().as_micros() as u64;
         self.reconcile_disks(&snapshot.hardware.disks);
@@ -1843,7 +1861,8 @@ impl Desktop {
         let section_searching = self.section_searching(window, cx);
         let history_searching = self.history_searching(window, cx);
         let typing = searching || section_searching || self.other_input_focused(window, cx);
-        if self.nav.page == Page::Performance
+        let unit_panel_visible = self.unit_panel_visible();
+        if unit_panel_visible
             && !typing
             && self.overlay.modal.is_none()
             && self.overlay.popup.is_none()
@@ -1861,7 +1880,7 @@ impl Desktop {
             }
             if self.overlay.popup.is_some() || self.overlay.modal.is_some() {
                 self.act(FrontendAction::CloseOverlay, window, cx);
-            } else if self.nav.page == Page::Performance
+            } else if unit_panel_visible
                 && self
                     .overlay
                     .inputs
@@ -1880,10 +1899,7 @@ impl Desktop {
                 cx.notify();
                 cx.stop_propagation();
                 return;
-            } else if self.nav.page == Page::Performance
-                && !typing
-                && self.clear_active_performance_pin(cx)
-            {
+            } else if unit_panel_visible && !typing && self.clear_active_performance_pin(cx) {
                 cx.stop_propagation();
                 return;
             } else if self.nav.page == Page::Startup && self.table_chrome.held_order {
@@ -2289,7 +2305,7 @@ impl Desktop {
                 self.history_input_drawn(key)
             }
             "componentsSearch" => self.nav.page == Page::Components,
-            "unitPanelFilter" => self.nav.page == Page::Performance,
+            "unitPanelFilter" => self.unit_panel_visible(),
             _ if key.starts_with("limit-") => self.nav.page == Page::Components,
             // Settings search (`settingsSearch`), appearance boxes, proxy and rule drafts.
             _ => self.nav.page == Page::Settings,

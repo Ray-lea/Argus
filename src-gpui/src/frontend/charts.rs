@@ -173,6 +173,8 @@ pub(in crate::frontend) struct Look {
     pub on_click_time: Option<ClickTimeHandler>,
     /// Callback invoked when the user clicks the quick "Back to live" header button.
     pub on_clear_pin: Option<ClearPinHandler>,
+    /// Optional focus handle for the chart-header "Back to live" button.
+    pub clear_pin_focus: Option<FocusHandle>,
     /// Callback invoked on left mouse release with `was_click` (`true` if not dragged).
     pub on_click_end: Option<ClickEndHandler>,
     /// Optional test anchor name registered for automated window-probe tests.
@@ -247,6 +249,10 @@ impl Look {
         handler: impl Fn(&mut Window, &mut App) + 'static,
     ) -> Self {
         self.on_clear_pin = Some(Rc::new(handler));
+        self
+    }
+    pub(in crate::frontend) fn clear_pin_focus(mut self, focus: FocusHandle) -> Self {
+        self.clear_pin_focus = Some(focus);
         self
     }
     pub(in crate::frontend) fn on_click_end(
@@ -1874,6 +1880,7 @@ impl Desktop {
             // Its value at the end of the scale, over the bottom row's.
             let pinned_label = look.pinned_label.clone();
             let clear_pin = look.on_clear_pin.clone();
+            let clear_pin_focus = look.clear_pin_focus.clone();
             let top_row = if pinned_label.is_some() || clear_pin.is_some() {
                 let p = self.nav.palette;
                 div()
@@ -1918,10 +1925,11 @@ impl Desktop {
                             .when_some(clear_pin, |el, on_clear| {
                                 let clear_text = label("performance.unitPanel.backToLive");
                                 el.child(
-                                    div()
-                                        .id(SharedString::from(back_id))
-                                        .role(Role::Button)
-                                        .aria_label(clear_text.clone())
+                                    Button::new(SharedString::from(back_id))
+                                        .when_some(clear_pin_focus, |b, focus| {
+                                            b.track_focus(&focus)
+                                        })
+                                        .accessibility_label(clear_text.clone())
                                         .cursor_pointer()
                                         .px(px(6.))
                                         .py(px(1.))
@@ -1951,9 +1959,10 @@ impl Desktop {
         let click_end = look.on_click_end.clone();
         let click_placements = self.charts.placements.clone();
         let move_placements = self.charts.placements.clone();
-        let scrub_down = self.perf.chart_scrub_origin.clone();
-        let scrub_move = self.perf.chart_scrub_origin.clone();
-        let scrub_up = self.perf.chart_scrub_origin.clone();
+        let scrub_down = Rc::clone(&self.perf.chart_scrub_origin);
+        let scrub_move = Rc::clone(&self.perf.chart_scrub_origin);
+        let scrub_up = Rc::clone(&self.perf.chart_scrub_origin);
+        let scrub_up_out = Rc::clone(&self.perf.chart_scrub_origin);
         let test_anchor = look.test_anchor.clone();
         let border_opacity = if look.selected { 0.85 } else { FRAME_OPACITY };
         frame = frame.child(
@@ -2039,6 +2048,9 @@ impl Desktop {
                                         let was_click = (event.position.x - start_x).abs() < px(4.);
                                         on_end(was_click, window, cx);
                                     }
+                                })
+                                .on_mouse_up_out(MouseButton::Left, move |_, _, _| {
+                                    scrub_up_out.set(None);
                                 })
                         });
                     if look.frame {

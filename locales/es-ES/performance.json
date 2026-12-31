@@ -768,7 +768,7 @@
     "liveTitle": "Procesos que usan {unit}",
     "pinnedTitle": "Procesos que usaban {unit} a las {time}",
     "clickHint": "Haz clic en el gráfico para inspeccionar muestras anteriores",
-    "backToLive": "Volver a en vivo",
+    "backToLive": "Volver al modo en vivo",
     "empty": "Ningún proceso activo registró uso de {unit} en esta muestra.",
     "exited": "Finalizado",
     "suspended": "Suspendido",
@@ -787,6 +787,7 @@
     "inspectAria": "Inspeccionar {name}",
     "suspendAria": "Suspender {name}",
     "resumeAria": "Reanudar {name}",
-    "stopAria": "Detener {name}"
+    "stopAria": "Detener {name}",
+    "allGpuMemory": "La memoria dedicada por aplicación es el total de todas las GPU."
   }
 }

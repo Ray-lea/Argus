@@ -9,7 +9,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 
 use argus_core::monitors::{Metric, Reading};
-use argus_core::{ProcessRow, Snapshot};
+use argus_core::{ProcessBirthMs, ProcessRow, Snapshot};
 
 use crate::model;
 use crate::monitor_projection;
@@ -79,12 +79,38 @@ pub struct UnitSample {
     pub timestamp: i64,
     /// Top processes/applications attributed to this unit at `timestamp`.
     pub busiest: Arc<Busiest>,
+    /// Process `(pid, create_time)` identities belonging to each attributed
+    /// app key at sample time so restarted packaged/AUMID groups do not
+    /// inherit actions meant for an exited historical instance.
+    pub member_identities: Arc<HashMap<String, Vec<(u32, ProcessBirthMs)>>>,
+}
+
+/// Captures `(pid, create_time)` identities for every app in `busiest` as of `snapshot`.
+fn identities_for(
+    snapshot: &Snapshot,
+    keys: &model::AppKeys,
+    busiest: &Busiest,
+) -> Arc<HashMap<String, Vec<(u32, ProcessBirthMs)>>> {
+    let mut map = HashMap::with_capacity(busiest.apps.len());
+    for app in &busiest.apps {
+        let mut members: Vec<(u32, ProcessBirthMs)> = keys
+            .members(&snapshot.processes, &app.key)
+            .filter(|p| p.pid > 0)
+            .map(|p| (p.pid, p.create_time))
+            .collect();
+        if members.is_empty() && app.pid > 0 {
+            members.push((app.pid, app.create_time));
+        }
+        map.insert(app.key.clone(), members);
+    }
+    Arc::new(map)
 }
 
 /// Ring-buffered attribution history keyed by [`PerformanceUnit`].
 #[derive(Clone, Debug, Default)]
 pub struct UnitHistory {
     entries: HashMap<PerformanceUnit, VecDeque<UnitSample>>,
+    last_timestamp: Option<i64>,
 }
 
 impl UnitHistory {
@@ -92,12 +118,35 @@ impl UnitHistory {
         Self::default()
     }
 
+    /// Whether `unit` was present in the most recent pushed snapshot.
+    pub fn contains_unit(&self, unit: &PerformanceUnit) -> bool {
+        self.entries.contains_key(unit)
+    }
+
+    /// Whether any unit belonging to GPU `gpu_key` is currently present.
+    pub fn has_gpu(&self, gpu_key: &str) -> bool {
+        self.entries.keys().any(|unit| match unit {
+            PerformanceUnit::GpuCompute(k)
+            | PerformanceUnit::GpuMemory(k)
+            | PerformanceUnit::GpuEngine(k, _) => k == gpu_key,
+            _ => false,
+        })
+    }
+
     /// Records attribution for every present hardware unit in `snapshot`,
-    /// evicts entries beyond [`MAX_SAMPLES`], and prunes devices that are no
-    /// longer present.
+    /// skips duplicate timestamps, resets on clock rollback (matching
+    /// [`crate::model::Timeline::push`]), evicts entries beyond
+    /// [`MAX_SAMPLES`], and prunes devices that are no longer present.
     pub fn push(&mut self, snapshot: &Snapshot) {
         let ts = snapshot.timestamp;
+        if self.last_timestamp == Some(ts) {
+            return;
+        }
+        if self.last_timestamp.is_some_and(|prev| ts < prev) {
+            self.entries.clear();
+        }
         let mut present: HashSet<PerformanceUnit> = HashSet::new();
+        let keys = model::AppKeys::of(&snapshot.processes);
 
         // CPU and Memory
         let cpu = Arc::new(reading_card::busiest_of(
@@ -106,7 +155,8 @@ impl UnitHistory {
             Device::Cpu,
             TOP_UNIT_APPS,
         ));
-        self.record(PerformanceUnit::Cpu, ts, cpu, &mut present);
+        let cpu_ids = identities_for(snapshot, &keys, &cpu);
+        self.record(PerformanceUnit::Cpu, ts, cpu, cpu_ids, &mut present);
 
         let memory = Arc::new(reading_card::busiest_of(
             snapshot,
@@ -114,7 +164,14 @@ impl UnitHistory {
             Device::Memory,
             TOP_UNIT_APPS,
         ));
-        self.record(PerformanceUnit::Memory, ts, memory, &mut present);
+        let memory_ids = identities_for(snapshot, &keys, &memory);
+        self.record(
+            PerformanceUnit::Memory,
+            ts,
+            memory,
+            memory_ids,
+            &mut present,
+        );
 
         let hw = &snapshot.hardware;
 
@@ -132,11 +189,13 @@ impl UnitHistory {
                 Device::Disk,
                 TOP_UNIT_APPS,
             ));
+            let shared_disk_ids = identities_for(snapshot, &keys, &shared_disk);
             for key in disk_keys {
                 self.record(
                     PerformanceUnit::Disk(key),
                     ts,
                     Arc::clone(&shared_disk),
+                    Arc::clone(&shared_disk_ids),
                     &mut present,
                 );
             }
@@ -156,11 +215,13 @@ impl UnitHistory {
                 Device::Network,
                 TOP_UNIT_APPS,
             ));
+            let shared_net_ids = identities_for(snapshot, &keys, &shared_net);
             for key in nic_keys {
                 self.record(
                     PerformanceUnit::Network(key),
                     ts,
                     Arc::clone(&shared_net),
+                    Arc::clone(&shared_net_ids),
                     &mut present,
                 );
             }
@@ -180,6 +241,7 @@ impl UnitHistory {
                 Device::Gpu,
                 TOP_UNIT_APPS,
             ));
+            let shared_vram_ids = identities_for(snapshot, &keys, &shared_vram);
             for (gpu, key) in hw.gpus.iter().zip(gpu_keys) {
                 let compute_reading = Reading::of(Metric::Gpu, Some(key.clone()));
                 let compute = Arc::new(reading_card::busiest_of(
@@ -188,10 +250,12 @@ impl UnitHistory {
                     Device::Gpu,
                     TOP_UNIT_APPS,
                 ));
+                let compute_ids = identities_for(snapshot, &keys, &compute);
                 self.record(
                     PerformanceUnit::GpuCompute(key.clone()),
                     ts,
                     compute,
+                    compute_ids,
                     &mut present,
                 );
                 for engine in &gpu.info.engines {
@@ -201,10 +265,12 @@ impl UnitHistory {
                         engine,
                         TOP_UNIT_APPS,
                     ));
+                    let eng_ids = identities_for(snapshot, &keys, &eng);
                     self.record(
                         PerformanceUnit::GpuEngine(key.clone(), engine.clone()),
                         ts,
                         eng,
+                        eng_ids,
                         &mut present,
                     );
                 }
@@ -212,6 +278,7 @@ impl UnitHistory {
                     PerformanceUnit::GpuMemory(key),
                     ts,
                     Arc::clone(&shared_vram),
+                    Arc::clone(&shared_vram_ids),
                     &mut present,
                 );
             }
@@ -230,12 +297,14 @@ impl UnitHistory {
                     Device::Npu,
                     TOP_UNIT_APPS,
                 ));
-                self.record(PerformanceUnit::Npu(key), ts, npu, &mut present);
+                let npu_ids = identities_for(snapshot, &keys, &npu);
+                self.record(PerformanceUnit::Npu(key), ts, npu, npu_ids, &mut present);
             }
         }
 
         // Prune unplugged hardware units so memory stays bounded.
         self.entries.retain(|unit, _| present.contains(unit));
+        self.last_timestamp = Some(ts);
     }
 
     fn record(
@@ -243,10 +312,15 @@ impl UnitHistory {
         unit: PerformanceUnit,
         timestamp: i64,
         busiest: Arc<Busiest>,
+        member_identities: Arc<HashMap<String, Vec<(u32, ProcessBirthMs)>>>,
         present: &mut HashSet<PerformanceUnit>,
     ) {
         let deque = self.entries.entry(unit.clone()).or_default();
-        deque.push_back(UnitSample { timestamp, busiest });
+        deque.push_back(UnitSample {
+            timestamp,
+            busiest,
+            member_identities,
+        });
         while deque.len() > MAX_SAMPLES {
             deque.pop_front();
         }
@@ -332,6 +406,7 @@ impl UnitHistory {
     /// Clears all buffered unit histories.
     pub fn clear(&mut self) {
         self.entries.clear();
+        self.last_timestamp = None;
     }
 }
 
@@ -377,31 +452,44 @@ pub struct LiveAppState<'a> {
     pub members: Vec<&'a ProcessRow>,
     pub running_members: Vec<&'a ProcessRow>,
     pub suspended_members: Vec<&'a ProcessRow>,
+    /// Live `(pid, create_time_ms)` to reveal when clicking **Inspect**.
+    /// Prefers the recorded representative process if still alive, otherwise
+    /// falls back to a surviving original group member.
+    pub inspect_target: Option<(u32, i64)>,
     pub can_end: bool,
     pub can_suspend: bool,
     pub can_resume: bool,
 }
 
 /// Checks whether a historical [`App`] is still live in `snapshot` and computes
-/// safe Suspend / Resume / End targets following the same rules as the
-/// Processes page menu (no PID 0/4, no unready processes with negative birth
-/// time, no double-suspending already suspended processes, and never offering
-/// suspend/resume on Windows-frozen packaged apps).
-pub fn live_app_state<'a>(snapshot: &'a Snapshot, app: &App) -> LiveAppState<'a> {
+/// safe Suspend / Resume / End / Inspect targets following the same rules as
+/// the Processes page menu (no PID 0/4, no unready processes with negative
+/// birth time, no double-suspending already suspended processes, never
+/// offering suspend/resume on Windows-frozen packaged apps, and never
+/// matching replacement processes of a restarted packaged/AUMID group).
+pub fn live_app_state<'a>(
+    snapshot: &'a Snapshot,
+    app: &App,
+    sample_members: Option<&[(u32, ProcessBirthMs)]>,
+) -> LiveAppState<'a> {
+    let fallback = [(app.pid, app.create_time)];
+    let expected: &[(u32, ProcessBirthMs)] = sample_members
+        .filter(|list| !list.is_empty())
+        .unwrap_or(&fallback);
+
     let keys = model::AppKeys::of(&snapshot.processes);
     let mut members: Vec<&'a ProcessRow> = keys
         .members(&snapshot.processes, &app.key)
-        .filter(|p| p.pid > 0)
+        .filter(|p| p.pid > 0 && expected.contains(&(p.pid, p.create_time)))
         .collect();
 
-    // Fall back to exact (pid, create_time) identity if the group key shifted.
-    if members.is_empty()
-        && let Some(exact) = snapshot
+    // Fall back to exact sample-time identities if the group key shifted.
+    if members.is_empty() {
+        members = snapshot
             .processes
             .iter()
-            .find(|p| p.pid == app.pid && p.pid > 0 && p.create_time == app.create_time)
-    {
-        members.push(exact);
+            .filter(|p| p.pid > 0 && expected.contains(&(p.pid, p.create_time)))
+            .collect();
     }
 
     if members.is_empty() {
@@ -410,11 +498,18 @@ pub fn live_app_state<'a>(snapshot: &'a Snapshot, app: &App) -> LiveAppState<'a>
             members,
             running_members: Vec::new(),
             suspended_members: Vec::new(),
+            inspect_target: None,
             can_end: false,
             can_suspend: false,
             can_resume: false,
         };
     }
+
+    let inspect_target = members
+        .iter()
+        .find(|p| p.pid == app.pid && p.create_time == app.create_time)
+        .or_else(|| members.first())
+        .map(|p| (p.pid, p.create_time.0));
 
     let critical = members.iter().any(|p| p.pid <= 4);
     let identity_ready = members.iter().all(|p| p.create_time.0 >= 0);
@@ -442,6 +537,7 @@ pub fn live_app_state<'a>(snapshot: &'a Snapshot, app: &App) -> LiveAppState<'a>
         members,
         running_members,
         suspended_members,
+        inspect_target,
         can_end,
         can_suspend,
         can_resume,
@@ -875,35 +971,127 @@ mod tests {
         // Active normal process
         let idx_alpha = snap.processes.iter().position(|p| p.pid == 100).unwrap();
         let alpha = make_app(100, 10_000, keys.get(idx_alpha));
-        let st = live_app_state(&snap, &alpha);
+        let st = live_app_state(&snap, &alpha, None);
         assert_eq!(st.status, LiveAppStatus::Active);
+        assert_eq!(st.inspect_target, Some((100, 10_000)));
         assert!(st.can_end && st.can_suspend && !st.can_resume);
 
         // Critical System process (PID 4)
         let idx_sys = snap.processes.iter().position(|p| p.pid == 4).unwrap();
         let sys = make_app(4, 400, keys.get(idx_sys));
-        let st = live_app_state(&snap, &sys);
+        let st = live_app_state(&snap, &sys, None);
         assert!(!st.can_end && !st.can_suspend && !st.can_resume);
 
         // Suspended process
         let idx_paused = snap.processes.iter().position(|p| p.pid == 300).unwrap();
         let paused = make_app(300, 30_000, keys.get(idx_paused));
-        let st = live_app_state(&snap, &paused);
+        let st = live_app_state(&snap, &paused, None);
         assert_eq!(st.status, LiveAppStatus::Suspended);
         assert!(st.can_end && !st.can_suspend && st.can_resume);
 
         // Windows-frozen packaged app
         let idx_frozen = snap.processes.iter().position(|p| p.pid == 400).unwrap();
         let frozen = make_app(400, 40_000, keys.get(idx_frozen));
-        let st = live_app_state(&snap, &frozen);
+        let st = live_app_state(&snap, &frozen, None);
         assert_eq!(st.status, LiveAppStatus::Suspended);
         assert!(st.can_end && !st.can_suspend && !st.can_resume);
 
         // Exited process
         let gone = make_app(999, 99_900, "g:tree:999:99900");
-        let st = live_app_state(&snap, &gone);
+        let st = live_app_state(&snap, &gone, None);
         assert_eq!(st.status, LiveAppStatus::Exited);
+        assert_eq!(st.inspect_target, None);
         assert!(!st.can_end && !st.can_suspend && !st.can_resume);
+    }
+
+    #[test]
+    fn duplicate_timestamps_are_skipped_and_rollback_resets() {
+        let mut history = UnitHistory::new();
+        history.push(&base_snapshot(1_000));
+        history.push(&base_snapshot(2_000));
+        history.push(&base_snapshot(2_000));
+        history.push(&base_snapshot(3_000));
+
+        let samples = history.samples(&PerformanceUnit::Cpu).unwrap();
+        assert_eq!(
+            samples.iter().map(|s| s.timestamp).collect::<Vec<_>>(),
+            vec![1_000, 2_000, 3_000]
+        );
+        assert_eq!(
+            history
+                .step(&PerformanceUnit::Cpu, Some(2_000), 1)
+                .unwrap()
+                .timestamp,
+            3_000
+        );
+
+        // Clock rollback clears history and stores the new post-rollback sample.
+        history.push(&base_snapshot(1_500));
+        let samples = history.samples(&PerformanceUnit::Cpu).unwrap();
+        assert_eq!(
+            samples.iter().map(|s| s.timestamp).collect::<Vec<_>>(),
+            vec![1_500]
+        );
+        assert_eq!(
+            history
+                .nearest(&PerformanceUnit::Cpu, 1_500.0)
+                .unwrap()
+                .timestamp,
+            1_500
+        );
+    }
+
+    #[test]
+    fn restarted_packaged_app_does_not_match_and_surviving_member_is_kept() {
+        let make_pkg_snap = |timestamp: i64, pids: &[(u32, i64)]| {
+            let mut snap = base_snapshot(timestamp);
+            snap.processes = pids
+                .iter()
+                .map(|&(pid, birth)| {
+                    proc_row(
+                        pid,
+                        r"C:\Program Files\WindowsApps\Example_1.0\app.exe",
+                        json!({
+                            "createTime": birth,
+                            "instanceKey": format!("{pid}:{birth}"),
+                            "appId": "Example.Package!App",
+                            "cpu": 30.0
+                        }),
+                    )
+                })
+                .collect();
+            snap
+        };
+
+        let sample_snap = make_pkg_snap(1_000, &[(500, 50_000), (501, 50_100)]);
+        let mut history = UnitHistory::new();
+        history.push(&sample_snap);
+        let sample = history.latest(&PerformanceUnit::Cpu).unwrap();
+        let app = &sample.busiest.apps[0];
+        let ids = sample.member_identities.get(&app.key).map(Vec::as_slice);
+        assert_eq!(ids.unwrap().len(), 2);
+
+        // Wholly restarted packaged app shares AUMID key but has brand-new PIDs/birth times.
+        let restarted = make_pkg_snap(2_000, &[(800, 80_000), (801, 80_100)]);
+        let st_restarted = live_app_state(&restarted, app, ids);
+        assert_eq!(st_restarted.status, LiveAppStatus::Exited);
+        assert_eq!(st_restarted.inspect_target, None);
+        assert!(!st_restarted.can_end && !st_restarted.can_suspend);
+
+        // Representative exited while the second original member survived (plus a new replacement).
+        let surviving = make_pkg_snap(2_000, &[(501, 50_100), (900, 90_000)]);
+        let st_surviving = live_app_state(&surviving, app, ids);
+        assert_eq!(st_surviving.status, LiveAppStatus::Active);
+        assert_eq!(
+            st_surviving
+                .members
+                .iter()
+                .map(|p| p.pid)
+                .collect::<Vec<_>>(),
+            vec![501]
+        );
+        assert_eq!(st_surviving.inspect_target, Some((501, 50_100)));
+        assert!(st_surviving.can_end && st_surviving.can_suspend);
     }
 
     #[test]

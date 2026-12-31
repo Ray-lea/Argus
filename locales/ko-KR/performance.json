@@ -750,7 +750,7 @@
     "suspended": "일시 중지됨",
     "inspect": "검사",
     "suspend": "일시 중지",
-    "resume": "다시 시작",
+    "resume": "실행 재개",
     "stop": "중지",
     "gpuCompute": "연산",
     "gpuMemory": "전용 메모리",
@@ -762,7 +762,8 @@
     "detailed": "자세히",
     "inspectAria": "{name} 검사",
     "suspendAria": "{name} 일시 중지",
-    "resumeAria": "{name} 다시 시작",
-    "stopAria": "{name} 중지"
+    "resumeAria": "{name} 실행 재개",
+    "stopAria": "{name} 중지",
+    "allGpuMemory": "앱 전용 메모리는 모든 GPU의 합계입니다."
   }
 }

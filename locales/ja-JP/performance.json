@@ -775,6 +775,7 @@
     "inspectAria": "{name} を表示",
     "suspendAria": "{name} を中断",
     "resumeAria": "{name} を再開",
-    "stopAria": "{name} を終了"
+    "stopAria": "{name} を終了",
+    "allGpuMemory": "アプリの専用メモリはすべての GPU の合計です。"
   }
 }

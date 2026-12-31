@@ -787,6 +787,7 @@
     "inspectAria": "Inspecionar {name}",
     "suspendAria": "Suspender {name}",
     "resumeAria": "Retomar {name}",
-    "stopAria": "Parar {name}"
+    "stopAria": "Parar {name}",
+    "allGpuMemory": "A memória dedicada por aplicativo é o total em todos os adaptadores GPU."
   }
 }

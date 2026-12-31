@@ -763,6 +763,7 @@
     "inspectAria": "定位 {name}",
     "suspendAria": "暫停 {name}",
     "resumeAria": "繼續 {name}",
-    "stopAria": "結束 {name}"
+    "stopAria": "結束 {name}",
+    "allGpuMemory": "應用程式視訊記憶體用量依全部 GPU 合計。"
   }
 }

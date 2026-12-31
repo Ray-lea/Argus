@@ -788,6 +788,7 @@
     "inspectAria": "Переглянути {name}",
     "suspendAria": "Призупинити {name}",
     "resumeAria": "Відновити {name}",
-    "stopAria": "Зупинити {name}"
+    "stopAria": "Зупинити {name}",
+    "allGpuMemory": "Виділена пам’ять застосунку підсумовується по всіх GPU."
   }
 }

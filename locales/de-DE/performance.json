@@ -781,6 +781,7 @@
     "inspectAria": "{name} anzeigen",
     "suspendAria": "{name} anhalten",
     "resumeAria": "{name} fortsetzen",
-    "stopAria": "{name} beenden"
+    "stopAria": "{name} beenden",
+    "allGpuMemory": "Der dedizierte Speicher pro App ist die Summe über alle GPU-Adapter."
   }
 }

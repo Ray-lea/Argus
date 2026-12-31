@@ -1219,15 +1219,9 @@ impl Desktop {
             })));
         }
         let (active_gpu_unit, gpu_panel_label) = match &gpu_focus {
-            crate::frontend::state::GpuUnitFocus::Memory => (
-                gpu_memory_unit,
-                format!(
-                    "{} {} · {}",
-                    label("common.resource.gpu"),
-                    device.index,
-                    label("performance.unitPanel.gpuMemory")
-                ),
-            ),
+            crate::frontend::state::GpuUnitFocus::Memory => {
+                (gpu_memory_unit, label("performance.gpu.dedicatedMemory"))
+            }
             crate::frontend::state::GpuUnitFocus::Engine(engine) => (
                 argus_view_logic::unit_history::PerformanceUnit::GpuEngine(
                     device.stable.clone(),

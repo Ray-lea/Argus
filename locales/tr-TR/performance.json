@@ -778,6 +778,7 @@
     "inspectAria": "{name} öğesini incele",
     "suspendAria": "{name} öğesini askıya al",
     "resumeAria": "{name} öğesini sürdür",
-    "stopAria": "{name} öğesini durdur"
+    "stopAria": "{name} öğesini durdur",
+    "allGpuMemory": "Uygulama ayrılmış belleği tüm GPU'ların toplamıdır."
   }
 }
