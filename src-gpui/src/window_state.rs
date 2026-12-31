@@ -30,6 +30,7 @@ const MIN_VISIBLE_HEIGHT: i32 = 64;
 const TOP_OVERHANG_TOLERANCE: i32 = 8;
 static WINDOW: AtomicIsize = AtomicIsize::new(0);
 static MAXIMIZE_ON_SHOW: AtomicBool = AtomicBool::new(false);
+static CHECK_ON_RESTORE: AtomicBool = AtomicBool::new(false);
 static SUPPRESSED: AtomicBool = AtomicBool::new(false);
 static FILE: OnceLock<PathBuf> = OnceLock::new();
 
@@ -129,19 +130,19 @@ fn reachable(rect: RECT, work: RECT) -> bool {
         && rect.top <= work.bottom - min_h
 }
 
-fn rect_distance_sq(a: RECT, b: RECT) -> i128 {
-    let dx = i128::from((a.left - b.right).max(b.left - a.right).max(0));
-    let dy = i128::from((a.top - b.bottom).max(b.top - a.bottom).max(0));
-    if dx != 0 || dy != 0 {
-        return dx * dx + dy * dy;
-    }
+// Prefer the closest edges. Use the center only to break equal-distance
+// ties: a screen with a sliver of overlap must beat a disjoint one.
+fn rect_distance_sq(a: RECT, b: RECT) -> (i128, i128) {
+    let gap = |a: i32, b: i32| i128::from(a) - i128::from(b);
+    let dx = gap(a.left, b.right).max(gap(b.left, a.right)).max(0);
+    let dy = gap(a.top, b.bottom).max(gap(b.top, a.bottom)).max(0);
     let cx = i128::from(a.left) + i128::from(a.right);
     let cy = i128::from(a.top) + i128::from(a.bottom);
     let bx = cx.clamp(i128::from(b.left) * 2, i128::from(b.right) * 2);
     let by = cy.clamp(i128::from(b.top) * 2, i128::from(b.bottom) * 2);
     let dcx = cx - bx;
     let dcy = cy - by;
-    dcx * dcx + dcy * dcy
+    (dx * dx + dy * dy, dcx * dcx + dcy * dcy)
 }
 
 fn clamp_into(rect: RECT, work: RECT) -> RECT {
@@ -240,9 +241,23 @@ pub fn install(hwnd: HWND, file: PathBuf) {
     }
 }
 
+// Keep the shell's minimized and maximized placements intact. Re-evaluate
+// the normal frame once Windows has actually restored it.
+fn defer_until_normal(visible: bool, iconic: bool, zoomed: bool) -> bool {
+    visible && (iconic || zoomed)
+}
+
 /// Moves an unreachable window back inside an active work area without
 /// showing or activating it.
 fn ensure_on_screen(hwnd: HWND) {
+    let visible = unsafe { IsWindowVisible(hwnd).as_bool() };
+    let defer = defer_until_normal(visible, unsafe { IsIconic(hwnd).as_bool() }, unsafe {
+        IsZoomed(hwnd).as_bool()
+    });
+    CHECK_ON_RESTORE.store(defer, Ordering::Relaxed);
+    if defer {
+        return;
+    }
     let Some(mut saved) = placement(hwnd) else {
         return;
     };
@@ -251,25 +266,30 @@ fn ensure_on_screen(hwnd: HWND) {
     if clamped == saved.rcNormalPosition {
         return;
     }
-    let visible = unsafe { IsWindowVisible(hwnd).as_bool() };
-    if !visible {
-        saved.rcNormalPosition = clamped;
-        saved.showCmd = SW_HIDE.0 as u32;
-        let _ = unsafe { SetWindowPlacement(hwnd, &saved) };
-    } else if !unsafe { IsZoomed(hwnd).as_bool() } && !unsafe { IsIconic(hwnd).as_bool() } {
-        let screen = offset_rect(clamped, origin.0, origin.1);
-        let _ = unsafe {
-            SetWindowPos(
-                hwnd,
-                None,
-                screen.left,
-                screen.top,
-                screen.right - screen.left,
-                screen.bottom - screen.top,
-                SWP_NOZORDER | SWP_NOACTIVATE,
-            )
-        };
-    }
+    saved.rcNormalPosition = clamped;
+    saved.showCmd = SW_HIDE.0 as u32;
+    restore(
+        &saved,
+        || unsafe { GetDpiForWindow(hwnd) },
+        |p| {
+            if !visible {
+                return unsafe { SetWindowPlacement(hwnd, p) }.is_ok();
+            }
+            let screen = offset_rect(p.rcNormalPosition, origin.0, origin.1);
+            unsafe {
+                SetWindowPos(
+                    hwnd,
+                    None,
+                    screen.left,
+                    screen.top,
+                    screen.right - screen.left,
+                    screen.bottom - screen.top,
+                    SWP_NOZORDER | SWP_NOACTIVATE,
+                )
+            }
+            .is_ok()
+        },
+    );
 }
 
 fn apply_maximize_on_show(hwnd: HWND) {
@@ -340,6 +360,12 @@ unsafe extern "system" fn window_proc(
         crate::shell::displays::forget();
         ensure_on_screen(hwnd);
     }
+    if msg == WM_SIZE
+        && wp.0 == SIZE_RESTORED as usize
+        && CHECK_ON_RESTORE.swap(false, Ordering::Relaxed)
+    {
+        ensure_on_screen(hwnd);
+    }
     if msg == WM_WINDOWPOSCHANGED && !crate::window_motion::changing_visibility() {
         if unsafe { IsWindowVisible(hwnd).as_bool() } {
             apply_maximize_on_show(hwnd);
@@ -373,6 +399,48 @@ mod tests {
             right,
             bottom,
         }
+    }
+
+    #[test]
+    fn screen_changes_wait_for_the_normal_frame_and_refit_at_the_new_dpi() {
+        assert!(super::defer_until_normal(true, true, false));
+        assert!(super::defer_until_normal(true, false, true));
+        assert!(!super::defer_until_normal(false, false, true));
+        assert!(!super::defer_until_normal(true, false, false));
+        let laptop = rect(0, 0, 2560, 1368);
+        let fitted = fit_to_work_areas(rect(98, 1366, 2676, 2196), &[laptop]);
+        let placement = WINDOWPLACEMENT {
+            rcNormalPosition: fitted,
+            ..Default::default()
+        };
+        let dpi = Cell::new(96);
+        let mut calls = Vec::new();
+        assert!(restore(
+            &placement,
+            || dpi.get(),
+            |p| {
+                dpi.set(144);
+                calls.push(p.rcNormalPosition);
+                true
+            }
+        ));
+        assert_eq!(calls, vec![rect(0, 538, 2560, 1368); 2]);
+    }
+
+    #[test]
+    fn a_thin_overlap_still_prefers_its_own_work_area() {
+        let primary = rect(0, 0, 1920, 1040);
+        let right = rect(1920, 0, 3840, 1040);
+        let lost = rect(1100, 1030, 1900, 1830);
+        assert_eq!(
+            fit_to_work_areas(lost, &[primary, right]),
+            rect(1100, 240, 1900, 1040)
+        );
+        let left = rect(-1920, 0, 0, 1040);
+        assert_eq!(
+            fit_to_work_areas(rect(-1900, 1030, -1100, 1830), &[primary, left]),
+            rect(-1900, 240, -1100, 1040)
+        );
     }
 
     #[test]
