@@ -8,9 +8,7 @@
 use std::collections::BTreeMap;
 
 use argus_core::Snapshot;
-use argus_core::monitors::{
-    DesktopMonitor, MonitorGroup, Reading, ShowCondition, TaskbarMonitor, regrouped, whole_readings,
-};
+use argus_core::monitors::{DesktopMonitor, MonitorGroup, Reading, ShowCondition, TaskbarMonitor};
 
 /// Whether `condition` holds in `snapshot`.
 pub fn passes(condition: ShowCondition, snapshot: Option<&Snapshot>) -> bool {
@@ -33,24 +31,21 @@ pub fn passes(condition: ShowCondition, snapshot: Option<&Snapshot>) -> bool {
     }
 }
 
-/// The condition kept for `reading`, falling back from one rate of a pair to
-/// the whole pair.
+/// The condition kept for `reading`: the one of the whole pair it is a rate
+/// of, or else one kept for the reading itself.
 fn condition_for(
     conditions: &BTreeMap<String, ShowCondition>,
     reading: &Reading,
 ) -> Option<ShowCondition> {
     conditions
-        .get(&reading.text())
-        .or_else(|| {
-            reading
-                .rate
-                .and_then(|_| conditions.get(&reading.whole().text()))
-        })
+        .get(&reading.whole().text())
+        .or_else(|| conditions.get(&reading.text()))
         .copied()
 }
 
 /// `readings` and `groups` with only those readings whose condition holds in
-/// `snapshot`, with empty hand-made groups taken out.
+/// `snapshot`, with empty hand-made groups taken out. Readings keep the shape
+/// they were shown in: a pair's halves stay halves when split apart.
 fn visible_parts(
     readings: &[Reading],
     groups: &[MonitorGroup],
@@ -60,14 +55,30 @@ fn visible_parts(
     if conditions.is_empty() {
         return (readings.to_vec(), groups.to_vec());
     }
-    let kept = readings
+    let shown = |reading: &Reading| match condition_for(conditions, reading) {
+        Some(condition) => passes(condition, snapshot),
+        None => true,
+    };
+    let metrics = readings
         .iter()
-        .filter(|reading| match condition_for(conditions, reading) {
-            Some(condition) => passes(condition, snapshot),
-            None => true,
-        });
-    let metrics = whole_readings(kept.cloned());
-    let groups = regrouped(groups, &metrics);
+        .filter(|reading| shown(reading))
+        .cloned()
+        .collect();
+    let groups = groups
+        .iter()
+        .filter_map(|group| {
+            let readings: Vec<Reading> = group
+                .readings
+                .iter()
+                .filter(|reading| shown(reading))
+                .cloned()
+                .collect();
+            (!readings.is_empty()).then(|| MonitorGroup {
+                id: group.id.clone(),
+                readings,
+            })
+        })
+        .collect();
     (metrics, groups)
 }
 
@@ -224,5 +235,32 @@ mod tests {
         let json = serde_json::to_string(&settings).unwrap();
         let back: TaskbarMonitor = serde_json::from_str(&json).unwrap();
         assert_eq!(back.conditions, settings.conditions);
+    }
+
+    #[test]
+    fn a_pair_condition_covers_both_rates_kept_apart() {
+        let charging = snapshot(&[("charging", true, 50.)]);
+        let full = snapshot(&[("full", true, 100.)]);
+        let half = |text: &str| Reading::parse(text).unwrap();
+        let mut taskbar = TaskbarMonitor::default();
+        taskbar.metrics = vec![Reading::from(Metric::Cpu), Reading::from(Metric::Network)];
+        taskbar.groups = vec![
+            MonitorGroup::new("cpu", vec![Reading::from(Metric::Cpu)]),
+            MonitorGroup::new("sent", vec![half("out:network")]),
+            MonitorGroup::new("got", vec![half("in:network")]),
+        ];
+        taskbar
+            .conditions
+            .insert("network".into(), ShowCondition::Charging);
+
+        let visible = visible_taskbar(&taskbar, Some(&charging));
+        assert_eq!(visible.readings().len(), 3);
+        assert_eq!(visible.groups.len(), 3);
+        assert_eq!(visible.groups[1].readings, vec![half("out:network")]);
+
+        let visible = visible_taskbar(&taskbar, Some(&full));
+        assert_eq!(visible.readings(), vec![Reading::from(Metric::Cpu)]);
+        assert_eq!(visible.groups.len(), 1);
+        assert_eq!(visible.groups[0].id, "cpu");
     }
 }

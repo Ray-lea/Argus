@@ -433,12 +433,13 @@ fn drawn<'a>(
     gauges: &'a [Gauge],
     curves: &'a [Curve],
     look: &DesktopMonitor,
+    groups: &[MonitorGroup],
     background: f32,
     spots: Option<desk::Spots>,
 ) -> Drawn<'a> {
     Drawn {
         gauges,
-        groups: grouped(gauges, &look.groups),
+        groups: grouped(gauges, groups),
         curves,
         style: look.style,
         grouping: look.grouping,
@@ -459,16 +460,22 @@ struct Content {
     curves: Vec<Curve>,
     /// The readings by device, for the tiles and the matrix.
     blocks: Vec<Block>,
+    /// The groups as this content draws them: readings their conditions
+    /// hid are not in them, though the saved settings still keep them.
+    groups: Vec<MonitorGroup>,
 }
 
 impl Content {
     /// Whether both draw the same as `settings` say.
     fn alike(&self, other: &Self, settings: &DesktopMonitor) -> bool {
+        if self.groups != other.groups {
+            return false;
+        }
         if settings.style.blocks() {
             return self.blocks == other.blocks;
         }
         let (layout, style) = (settings.layout, settings.style);
-        gauges_visually_equal(&self.gauges, &other.gauges, &settings.groups, layout, style)
+        gauges_visually_equal(&self.gauges, &other.gauges, &self.groups, layout, style)
             && curves_visually_equal(&self.curves, &other.curves, layout, style)
     }
 }
@@ -608,14 +615,6 @@ impl DeskMonitor {
         }
         if restyled && let Some((width, height, _)) = self.placed {
             self.place(width, height, window, cx);
-        }
-    }
-
-    fn set_content(&mut self, content: Content, cx: &mut Context<Self>) {
-        let changed = !content.alike(&self.content, &self.settings);
-        self.content = content;
-        if changed {
-            cx.notify();
         }
     }
 
@@ -782,6 +781,7 @@ impl Render for DeskMonitor {
                 &self.content.gauges,
                 &self.content.curves,
                 settings,
+                &self.content.groups,
                 desk::background(settings),
                 Some(spots.clone()),
             );
@@ -1104,6 +1104,7 @@ impl Desktop {
                 blocks: blocks(&gauges, Some(timeline), settings),
                 gauges,
                 curves: Vec::new(),
+                groups: settings.groups.clone(),
             };
         }
         let curved = settings.layout == DeskLayout::Panel && settings.style == DeskStyle::Curves;
@@ -1119,6 +1120,7 @@ impl Desktop {
             gauges,
             curves,
             blocks: Vec::new(),
+            groups: settings.groups.clone(),
         }
     }
 
@@ -1413,7 +1415,9 @@ impl Desktop {
     /// desktop monitor when its saved settings show it, as at a start: the
     /// settings are read before any sample, and nothing else opens it until
     /// they change (the taskbar monitor is attached by the shell as the
-    /// main window is made).
+    /// main window is made). Later samples also open, update or close it, as
+    /// the readings' display conditions may now hold or not (the taskbar
+    /// monitor is refreshed below).
     pub(in crate::frontend) fn refresh_monitors(&mut self, cx: &mut Context<Self>) {
         if !self.monitors.sampled {
             self.monitors.sampled = true;
@@ -1423,12 +1427,11 @@ impl Desktop {
             cx.defer(move |cx| {
                 let _ = this.update(cx, |this, cx| this.sync_desk_monitor(cx));
             });
-        } else if let Some(Open { view, .. }) = self.monitors.desk.clone() {
-            let settings = &view.read(cx).settings;
-            let visible = visible_desktop(settings, self.snapshot.as_deref());
-            let gauges = self.desk_gauges(&visible.readings(), &visible.format);
-            let content = self.desk_content(&visible, gauges);
-            view.update(cx, |view, cx| view.set_content(content, cx));
+        } else {
+            // A reading's condition can start or stop holding between one
+            // sample and the next: the window opens, updates or closes as
+            // the latest sample says, not only when settings change.
+            self.update_desk_monitor(cx);
         }
         self.refresh_taskbar_monitor();
         self.monitors.heat.sweep(std::time::Instant::now());
@@ -1886,6 +1889,7 @@ impl Desktop {
                 &content.gauges,
                 &content.curves,
                 look,
+                &content.groups,
                 background,
                 Some(spots.clone()),
             );
@@ -1954,7 +1958,7 @@ impl Desktop {
                 "columns": view.settings.columns,
                 "density": view.settings.density,
                 "gaps": view.settings.gaps,
-                "groups": grouped(&view.content.gauges, &view.settings.groups).len(),
+                "groups": grouped(&view.content.gauges, &view.content.groups).len(),
                 "spots": crate::shell::desk::spot_count(),
                 "curves": view.content.curves.iter().map(Vec::len).collect::<Vec<_>>(),
                 // The tiles' or the matrix's devices: their names, what

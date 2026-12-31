@@ -665,7 +665,7 @@
         "charging": "Pendant la charge",
         "discharging": "Pendant la décharge",
         "batteryActive": "Pendant la charge ou la décharge",
-        "pluggedIn": "Lorsque branché",
+        "pluggedIn": "Lorsque l’appareil est branché",
         "onBattery": "Sur batterie"
       }
     },

@@ -665,8 +665,8 @@
         "charging": "בזמן טעינה",
         "discharging": "בזמן פריקה",
         "batteryActive": "בזמן טעינה או פריקה",
-        "pluggedIn": "כמחובר לחשמל",
-        "onBattery": "כפועל על סוללה"
+        "pluggedIn": "כשמחובר לחשמל",
+        "onBattery": "כשפועל על סוללה"
       }
     },
     "undo": "בטל",

@@ -812,12 +812,8 @@ impl Desktop {
             Monitor::Taskbar => &self.held.settings.taskbar_monitor.conditions,
         };
         let current = conditions
-            .get(&reading.text())
-            .or_else(|| {
-                reading
-                    .rate
-                    .and_then(|_| conditions.get(&reading.whole().text()))
-            })
+            .get(&reading.whole().text())
+            .or_else(|| conditions.get(&reading.text()))
             .copied();
         let of = reading.clone();
         let condition = div()
@@ -1211,13 +1207,14 @@ impl Desktop {
 }
 
 /// Gives `reading` of `monitor` the display condition `condition`, or takes
-/// its condition away.
+/// its condition away. Both rates of a pair share one condition, so the
+/// choice made on either half applies to the pair.
 fn condition_patch(
     monitor: Monitor,
     reading: &Reading,
     condition: Option<ShowCondition>,
 ) -> MonitorPatch {
-    let conditions = Some(owning(reading, condition));
+    let conditions = Some(owning(&reading.whole(), condition));
     match monitor {
         Monitor::Desktop => desk(DesktopMonitorPatch {
             conditions,
@@ -1264,12 +1261,13 @@ fn tone_patch(monitor: Monitor, reading: &Reading, hex: Option<String>) -> Monit
 #[cfg(test)]
 mod tests {
     use super::{
-        DESK_GRAPHS, TONES, bar_graphs_of, common, desk_group_graph, drawable, owning, owns, under,
-        unit_marks,
+        DESK_GRAPHS, TONES, bar_graphs_of, common, condition_patch, desk_group_graph, drawable,
+        owning, owns, under, unit_marks,
     };
-    use crate::frontend::monitors::MonitorPatch;
+    use crate::frontend::monitors::{Monitor, MonitorPatch};
     use crate::settings::{
-        BarGraph, DeskGraph, DesktopMonitor, Reading, TaskbarMonitor, parse_hex_color,
+        BarGraph, DeskGraph, DesktopMonitor, Reading, ShowCondition, TaskbarMonitor,
+        parse_hex_color,
     };
     use std::collections::BTreeSet;
 
@@ -1300,6 +1298,30 @@ mod tests {
         assert_eq!(under(&own, &sent, 0), 3);
         assert_eq!(under(&own, &pair, 0), 0);
         assert_eq!(under(&own, &read("cpu"), 0), 0);
+    }
+
+    #[test]
+    fn a_condition_given_to_one_rate_goes_for_its_whole_pair() {
+        let sent = read("out:network");
+        let MonitorPatch::Taskbar(patch) =
+            condition_patch(Monitor::Taskbar, &sent, Some(ShowCondition::Charging))
+        else {
+            panic!("the taskbar's");
+        };
+        let conditions = patch.conditions.unwrap();
+        assert_eq!(
+            conditions[&read("network").text()],
+            Some(ShowCondition::Charging)
+        );
+        assert_eq!(conditions[&read("in:network").text()], None);
+        assert_eq!(conditions[&sent.text()], None);
+
+        let MonitorPatch::Desktop(patch) = condition_patch(Monitor::Desktop, &sent, None) else {
+            panic!("the desktop's");
+        };
+        let conditions = patch.conditions.unwrap();
+        assert_eq!(conditions[&read("network").text()], None);
+        assert_eq!(conditions[&sent.text()], None);
     }
 
     #[test]
