@@ -1863,6 +1863,14 @@ impl Desktop {
             .selected
             .get(&self.nav.page)
             .and_then(|key| self.process.rows.iter().position(|r| &r.key == key));
+        // The distribution view draws no rows, and none of its parts has a menu.
+        if list_page && !self.shows_treemap() && menus::asks_for_menu(&event.keystroke) {
+            if let Some(index) = selected {
+                self.open_row_menu_from_keys(index, window, cx);
+            }
+            cx.stop_propagation();
+            return;
+        }
         if list_page && matches!(key, "up" | "down" | "home" | "end" | "pageup" | "pagedown") {
             // A page is the rows that fit, less one.
             let page = || {
@@ -1954,15 +1962,17 @@ impl Desktop {
         if matches!(key, "enter" | "space")
             && let Some(index) = selected
         {
-            // Focused switches and header buttons handle their own activation.
-            // Never also toggle the selected row underneath a focused control.
-            if self.nav.page == Page::Startup
-                && (event.is_held
-                    || m.modified()
-                    || !(self.nav.focus.is_focused(window)
-                        || self.table_chrome.table.as_ref().is_some_and(|table| {
-                            table.read(cx).focus_handle(cx).is_focused(window)
-                        })))
+            // Focused switches and buttons handle their own activation.
+            // Never also act on the selected row underneath a focused control.
+            let list_focused = self.nav.focus.is_focused(window)
+                || self
+                    .table_chrome
+                    .table
+                    .as_ref()
+                    .is_some_and(|table| table.read(cx).focus_handle(cx).is_focused(window));
+            if !list_focused && (key == "space" || m.modified() || window.default_prevented())
+                || self.nav.page == Page::Startup
+                    && (!list_focused || event.is_held || m.modified())
             {
                 return;
             }
@@ -2158,6 +2168,23 @@ impl Desktop {
             // Settings search (`settingsSearch`), appearance boxes, proxy and rule drafts.
             _ => self.nav.page == Page::Settings,
         }
+    }
+
+    /// The page takes the keyboard when what had it is no longer drawn, such
+    /// as the table of a page left with Ctrl+Tab: the window's keys would
+    /// otherwise reach nothing.
+    pub(in crate::frontend) fn watch_lost_focus(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.subscriptions
+            .push(cx.on_focus_lost(window, |this, window, cx| {
+                // An open dialog keeps the keyboard.
+                if this.overlay.modal.is_none() {
+                    this.nav.focus.focus(window, cx);
+                }
+            }));
     }
 
     /// Hands keyboard focus back to `nav.focus` when it rests on a text input

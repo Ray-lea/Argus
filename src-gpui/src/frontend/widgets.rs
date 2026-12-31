@@ -1,6 +1,6 @@
 //! Shared native controls and short, reduced-motion-aware transitions.
 use super::*;
-use gpui_kit::base::ElementExt;
+use gpui_kit::base::{A11yDisabledExt, ElementExt};
 
 /// Shared button faces: plain, accent, danger and ghost.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -1040,6 +1040,35 @@ impl Desktop {
             })
             .when(!text.is_empty(), |b| b.child(text))
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+    }
+
+    /// Makes a hand-drawn box with a click a button to the keyboard and to
+    /// assistive technology, named `name`: Tab stops at it, what scrolls
+    /// around it brings it into view (`scrollbar::follows_focus`), and Enter
+    /// or Space clicks it instead of reaching the page, which has uses of its
+    /// own for them. A press still gives the keyboard to the page.
+    pub(in crate::frontend) fn pressable<N: Into<SharedString>>(
+        &self,
+        face: Stateful<Div>,
+        name: N,
+    ) -> impl IntoElement + use<N> {
+        let page = self.nav.focus.clone();
+        face.tab_index(0)
+            .role(Role::Button)
+            .aria_label(name)
+            .on_key_down(|event, _, cx| {
+                let stroke = &event.keystroke;
+                if matches!(stroke.key.as_str(), "enter" | "space") && !stroke.modifiers.modified()
+                {
+                    cx.stop_propagation();
+                }
+            })
+            .on_mouse_down(MouseButton::Left, move |_, window, cx| {
+                page.focus(window, cx);
+                window.prevent_default();
+            })
+            // The library's root of a control, which reports where it is.
+            .a11y_disabled(false)
     }
 
     /// A persistent focus handle for a control drawn every frame.

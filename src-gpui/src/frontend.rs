@@ -830,6 +830,7 @@ impl Desktop {
             }));
         this.publish_monitor_state();
         this.watch_menu_window(window, cx);
+        this.watch_lost_focus(window, cx);
         let owner = cx.weak_entity();
         this.subscriptions
             .push(window.observe_window_visibility(move |visibility, _, cx| {

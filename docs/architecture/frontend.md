@@ -269,6 +269,8 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 
 菜单由 `menus` 在指针附近布局，靠近窗口边缘时调整方向。方向键可移动焦点和进入子菜单，Esc 返回。
 
+菜单键与 Shift+F10 由 `menus/keyboard.rs` 识别。各列表由 `Desktop::key_down` 打开选中行的菜单，性能页由获得焦点的设备行打开自己的菜单；菜单放在该行的下方，下方空间不足时放在上方，上下都放不下时只上移到能完整显示的位置。由按键打开的菜单立即显示首项的焦点，并记下打开前持有焦点的控件（`Popup::back`），关闭时交还焦点。
+
 进程优先级与核心共用一个子菜单。`menus/tabs.rs` 按所有页签中最宽和最高的内容确定面板位置，切换时保留页签栏的位置，面板高度随当前选项数变化。单选、应用组与多选共用 `Desktop::batch_items` 生成的选项。
 
 “CPU 核心”页签由 `frontend/cores.rs` 生成，首项是不可选中的核心条，按指针所在的选项预览核心。处理器的划分、快捷选项、编号解析与对话框的选择规则在 `argus-view-logic` 的 `cores` 模块，不依赖界面库。`dialogs/core_picker.rs` 只负责绘制与输入，`dialogs/core_change.rs` 提交更改、比较回读结果并提供撤销。规则窗口与该对话框共用核心图，由 `CoreHost` 区分所在的窗口。
@@ -482,6 +484,16 @@ System Informer 使用 Windows 签名，未启用签名查询时按 Microsoft �
 `inline` 用等宽占位将按钮和键帽嵌入一行文字，使控件随文本整体换行。数字与单位、标题与型号按首行基线对齐，基线取整到设备像素。
 
 `vendor/gpui` 中的独立扩展包括像素对齐辅助 `argus_layout.rs`、文本排版扩展 `argus_text.rs` 与零克隆样式栈 `text_style_stack.rs`。图像侧另有单通道覆盖率 `argus_coverage.rs` 与解码缓存只读查询 `argus_cached_image.rs`。相关补丁见 [GPUI 补丁](../../vendor/gpui/ARGUS-PATCHES.md)、[Windows 平台层补丁](../../vendor/gpui_platform_windows/ARGUS-PATCHES.md) 与 [Windows 渲染器补丁](../../vendor/gpui_renderer_d3d11/ARGUS-PATCHES.md)。
+
+## 键盘焦点
+
+获得焦点的控件由 GPUI 统一绘制轮廓（`FocusOutline`，见 [GPUI 补丁](../../vendor/gpui/ARGUS-PATCHES.md)），颜色在 `theme::apply` 中设置，各控件无需自行处理。轮廓只用于可由 Enter 或空格触发的元素，且仅在最近一次输入来自键盘时显示；以 `focus` 或 `focus_visible` 设置了自有焦点样式的元素保留该样式。
+
+主窗口中含控件的滚动区以 `scrollbar::follows_focus` 滚动到获得焦点的控件。
+
+组件库的按钮与标签自带 Tab 停靠与 Enter、空格触发。自行绘制的可单击方框经 `Desktop::pressable` 获得同样的行为，并以传入的名称供辅助技术读取；单击时键盘焦点仍交给页面。获得焦点的控件处理 Enter 与空格时，页面不再对选中行执行操作。
+
+持有焦点的元素不再绘制时，焦点交还页面（`Desktop::watch_lost_focus`），例如从列表中按 Ctrl+Tab 切换到其他页面。
 
 ## 辅助技术
 

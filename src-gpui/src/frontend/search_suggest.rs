@@ -162,12 +162,7 @@ impl Desktop {
                 cx.notify();
                 true
             }
-            "tab" => {
-                let item = set.items[current].clone();
-                self.apply_search_completion(set.replace, &item, window, cx);
-                true
-            }
-            "enter" => {
+            "tab" | "enter" => {
                 let active_token_non_empty = !set.replace.is_empty();
                 let should_apply = self.process.search_suggest.navigated
                     || active_token_non_empty
@@ -177,7 +172,12 @@ impl Desktop {
                     self.apply_search_completion(set.replace, &item, window, cx);
                     true
                 } else {
-                    self.process.search_suggest.dismissed = true;
+                    // Nothing typed or chosen to complete. Tab goes on to the
+                    // next control: it must not leave a filter behind in a box
+                    // it only passes through.
+                    if key == "enter" {
+                        self.process.search_suggest.dismissed = true;
+                    }
                     false
                 }
             }

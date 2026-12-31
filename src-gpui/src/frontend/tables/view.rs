@@ -353,6 +353,22 @@ impl Desktop {
             )
         })
     }
+    /// `row_bounds` once the list has scrolled just enough to show the row
+    /// whole (`bring_into_view` with `ScrollStrategy::Nearest`).
+    pub(in crate::frontend) fn revealed_row_bounds(
+        &self,
+        index: usize,
+        cx: &App,
+    ) -> Option<Bounds<Pixels>> {
+        let mut row = self.row_bounds(index, cx)?;
+        let table = self.table_chrome.table.as_ref()?.read(cx);
+        let list = table.delegate().list.as_ref()?.bounds();
+        row.origin.y = row
+            .top()
+            .min(list.bottom() - row.size.height)
+            .max(list.top());
+        Some(row)
+    }
     pub(in crate::frontend) fn table_view(
         &mut self,
         window: &mut Window,

@@ -107,6 +107,7 @@
     "pickRange": "Prozesse: alle Elemente vom zuletzt angeklickten bis zu diesem auswählen",
     "expand": "Prozesse: Reduzieren/Erweitern einer Gruppe oder Kategorie oder Auswählen eines übergeordneten/untergeordneten Elements",
     "details": "Prozesse: Details öffnen",
+    "menu": "Kontextmenü der Auswahl öffnen",
     "copyName": "Namen der Auswahl kopieren",
     "copyDetails": "Details der Auswahl kopieren",
     "endTable": "Prozesse: Auswahl beenden, mit Bestätigung",

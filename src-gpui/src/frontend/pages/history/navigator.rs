@@ -62,9 +62,15 @@ impl Desktop {
                     .hover(move |s| s.bg(p.hover_strong))
                     .child(self.history_range_name())
                     .child(icon("ChevronDown", p.muted).size(px(14.)))
-                    .on_click(
-                        cx.listener(|this, _, window, cx| this.history_toggle_ranges(window, cx)),
-                    ),
+                    .on_click(cx.listener(|this, event: &ClickEvent, window, cx| {
+                        // The open list takes its keys from the pill.
+                        if matches!(event, ClickEvent::Keyboard(_)) && this.history_ranges_open() {
+                            this.pick_select(None, window, cx);
+                        } else {
+                            this.history_toggle_ranges(window, cx);
+                        }
+                    }))
+                    .map(|d| self.pressable(d, self.history_range_name())),
             )
             .child(layout::anchor_probe(RANGES, self.nav.anchors.clone()));
         // The track: the reading over the range, the window as a box.
@@ -317,7 +323,8 @@ impl Desktop {
                         })
                         .on_click(cx.listener(|this, _, window, cx| {
                             this.history_command(Command::Latest, window, cx)
-                        })),
+                        }))
+                        .map(|d| self.pressable(d, label("history.live.off"))),
                 )
             });
         let _ = window;

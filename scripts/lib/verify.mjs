@@ -147,6 +147,9 @@ export const STEP_RULES = [
   [/^src-gpui\/src\/(window_state|platform\/)/, ["window-maximized-restore", "window-restore"]],
   [/^src-gpui\/src\/frontend\/(backend|command_backend)\.rs$/, ["localization", "process-order-held", "nav-icons"]],
   [/^src-gpui\/src\/frontend\/backend\.rs$/, ["empty-list-navigation", "list-click-keys"]],
+  // The window used without a pointer: where Tab stops, what is outlined, and
+  // the menus the Menu key opens.
+  [/^src-gpui\/src\/frontend\/(backend|layout|menus|menus\/keyboard|search_suggest|widgets|pages\/performance\/rail_view)\.rs$|^vendor\/gpui\/src\/elements\/div\/argus_focus\.rs$/, ["keyboard-navigation"]],
   [/^src-gpui\/src\/frontend\/(backend\.rs$|pages\/(section_rail\.rs$|history\/(mod|table)\.rs$))|^crates\/argus-view-logic\/src\/page\.rs$/, ["search-shortcut"]],
   [/^src-gpui\/src\/frontend\/(search_suggest|lists)\.rs$|^crates\/argus-view-logic\/src\/(search_filter|search_fold)\.rs$/, ["structured-search", "search-shortcut", "process-search-command-line"]],
   [/^src-gpui\/src\/frontend\/(pages|layout)\.rs$|^src-gpui\/src\/frontend\/tables\/filters\.rs$/, ["reveal-filtered-service"]],

@@ -107,6 +107,7 @@
     "pickRange": "Processus : sélectionner tous les éléments depuis le dernier élément cliqué jusqu’à celui-ci",
     "expand": "Processus : réduire/développer un groupe ou une catégorie, ou sélectionner un parent/enfant",
     "details": "Processus : ouvrir les détails",
+    "menu": "Ouvrir le menu contextuel de la sélection",
     "copyName": "Copier le nom de la sélection",
     "copyDetails": "Copier les détails de la sélection",
     "endTable": "Processus : terminer la sélection, avec confirmation",

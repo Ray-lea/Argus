@@ -679,6 +679,49 @@ fn thumb_color(dark: bool, active: bool) -> Hsla {
     })
 }
 
+/// Has `area`, scrolled along `axis` by `handle`, scroll to the control inside
+/// it that Tab or an arrow key has just given the keyboard, as the library's
+/// own scroll areas do.
+pub(in crate::frontend) fn follows_focus<E: InteractiveElement>(
+    area: E,
+    handle: &ScrollHandle,
+    axis: Axis,
+) -> E {
+    let handle = Rc::new(FromLeft(handle.clone()));
+    gpui_kit::base::Scrollbar::bind_scroll_parent(area, handle, axis.into())
+}
+
+/// A scroll handle whose offset the library reads and sets from the left edge.
+/// That of a mirrored area counts from its right edge, where a right-to-left
+/// interface starts (`ScrollHandle::is_mirrored`).
+struct FromLeft(ScrollHandle);
+
+impl FromLeft {
+    /// The one offset from the other, either way.
+    fn turned(&self, offset: Point<Pixels>) -> Point<Pixels> {
+        if self.0.is_mirrored() {
+            point(-offset.x - self.0.max_offset().x, offset.y)
+        } else {
+            offset
+        }
+    }
+}
+
+impl gpui_kit::base::ScrollbarHandle for FromLeft {
+    fn viewport_bounds(&self) -> Bounds<Pixels> {
+        self.0.bounds()
+    }
+    fn offset(&self) -> Point<Pixels> {
+        self.turned(self.0.offset())
+    }
+    fn set_offset(&self, offset: Point<Pixels>) {
+        self.0.set_offset(self.turned(offset));
+    }
+    fn content_size(&self) -> Size<Pixels> {
+        (self.0.max_offset() + self.0.bounds().size.into()).into()
+    }
+}
+
 /// A scroll handle that lives as long as the program, for a scroller with a
 /// fixed name whose builder has no window state to keep one in.
 pub(in crate::frontend) fn keyed_handle(name: &str) -> ScrollHandle {

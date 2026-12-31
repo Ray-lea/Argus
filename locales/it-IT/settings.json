@@ -107,6 +107,7 @@
     "pickRange": "Processi: seleziona tutti gli elementi dall'ultimo cliccato fino a questo",
     "expand": "Processi: comprimi / espandi un gruppo o una categoria, oppure seleziona un elemento padre / figlio",
     "details": "Processi: apri dettagli",
+    "menu": "Apri il menu contestuale della selezione",
     "copyName": "Copia il nome della selezione",
     "copyDetails": "Copia i dettagli della selezione",
     "endTable": "Processi: termina la selezione, con conferma",

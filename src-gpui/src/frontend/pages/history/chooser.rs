@@ -36,6 +36,8 @@ pub(in crate::frontend) struct Chooser {
     /// reading in force (else the first).
     highlight: Option<usize>,
     scroll: ScrollHandle,
+    /// What had the keyboard when a key opened it: it gets it back.
+    back: Option<FocusHandle>,
 }
 
 /// A line of the list.
@@ -88,6 +90,9 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let back = window
+            .focused(cx)
+            .filter(|_| window.last_input_was_keyboard());
         let input = self.history_chooser_input(window, cx);
         input.update(cx, |state, cx| {
             state.set_value("", window, cx);
@@ -105,14 +110,23 @@ impl Desktop {
             group: None,
             highlight: None,
             scroll: ScrollHandle::new(),
+            back,
         });
         cx.notify();
     }
 
-    pub(super) fn history_close_chooser(&mut self, cx: &mut Context<Self>) {
-        if self.perf.history.chooser.take().is_some() {
+    pub(super) fn history_close_chooser(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(chooser) = self.perf.history.chooser.take() {
+            self.history_chooser_left(&chooser, window, cx);
             cx.notify();
         }
+    }
+
+    /// The keyboard goes from the closed chooser's search box to the control a
+    /// key opened it from, or to the page.
+    fn history_chooser_left(&self, chooser: &Chooser, window: &mut Window, cx: &mut App) {
+        let back = chooser.back.as_ref().unwrap_or(&self.nav.focus);
+        back.focus(window, cx);
     }
 
     /// The search box, made once: typing filters the list and puts the keys
@@ -293,6 +307,7 @@ impl Desktop {
         let Some(chooser) = self.perf.history.chooser.take() else {
             return;
         };
+        self.history_chooser_left(&chooser, window, cx);
         let command = match line {
             Line::None => chooser.none.clone(),
             Line::Reading { id, .. } if add => Some(Command::AddLane(id)),
@@ -689,11 +704,15 @@ impl Desktop {
                         // A press anywhere else closes it.
                         .on_mouse_down(
                             MouseButton::Left,
-                            cx.listener(|this, _, _, cx| this.history_close_chooser(cx)),
+                            cx.listener(|this, _, window, cx| {
+                                this.history_close_chooser(window, cx)
+                            }),
                         )
                         .on_mouse_down(
                             MouseButton::Right,
-                            cx.listener(|this, _, _, cx| this.history_close_chooser(cx)),
+                            cx.listener(|this, _, window, cx| {
+                                this.history_close_chooser(window, cx)
+                            }),
                         )
                         .on_scroll(|_, _, cx| cx.stop_propagation())
                         .child(panel),

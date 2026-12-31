@@ -260,6 +260,12 @@ pub fn apply(mode: ThemeMode, window: &mut Window, cx: &mut App) {
     tokens.colors.border = color("stroke");
     tokens.colors.input = color("control");
     tokens.colors.ring = color("accent");
+    // Text's colour and its opposite, as the focus rectangle of Windows: the
+    // accent would not show on a control filled with it.
+    let outline = FocusOutline {
+        outer: color("ink"),
+        inner: color("window-bg"),
+    };
     tokens.typography.md.size = font(base_font_size());
     tokens.typography.sans = sans;
     theme.apply_semantic_tokens(&tokens);
@@ -304,6 +310,7 @@ pub fn apply(mode: ThemeMode, window: &mut Window, cx: &mut App) {
     theme.radius_lg = px(8.);
     theme.tokens = theme.colors.into();
     Theme::sync_base(cx);
+    cx.set_global(outline);
     if backdrop_subpixel_text() {
         window.set_subpixel_backdrop(Some(color("window-bg").into()));
     }

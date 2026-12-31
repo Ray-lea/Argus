@@ -3,7 +3,9 @@ use super::cores::CoreItem;
 use super::menu_presence::Presence;
 use super::*;
 
+mod keyboard;
 mod tabs;
+pub(super) use keyboard::asks_for_menu;
 
 /// Menu row height, padding, and gap between icon, label, and hint.
 const ROW: f32 = 30.;
@@ -31,7 +33,8 @@ const ENTER_SECONDS: f32 = 0.167;
 const ENTER_SCALE: f32 = 0.96;
 
 /// Where the keyboard focus sits in an open menu. The first item takes it
-/// when the menu opens, and the focus highlight shows once a key moves it.
+/// when the menu opens. The focus highlight shows at once when a key opened
+/// it, and otherwise once a key moves it.
 #[derive(Clone, Copy, PartialEq)]
 enum MenuFocus {
     None,
@@ -127,6 +130,8 @@ pub(super) struct Popup {
     viewport: Size<Pixels>,
     opened: Instant,
     focus_handle: FocusHandle,
+    /// What had the keyboard when a key opened the menu: it gets it back.
+    back: Option<FocusHandle>,
     focus: MenuFocus,
     focus_visible: bool,
     hovered: Option<Entry>,
@@ -503,6 +508,13 @@ impl Desktop {
         );
         let scrollable = anchor == Some(super::layout::PERFORMANCE_DEVICE_PICKER)
             || menu_needs_scroll(&measure(&items, window, cx), window.viewport_size());
+        let from_keys = window.last_input_was_keyboard();
+        let back = match &self.overlay.popup {
+            // This menu takes the place of an open one, which has the keyboard.
+            Some(open) => open.back.clone(),
+            None => window.focused(cx),
+        }
+        .filter(|_| from_keys);
         let focus_handle = cx.focus_handle();
         focus_handle.focus(window, cx);
         // A right press on a table row also opens the table's own (empty)
@@ -533,7 +545,8 @@ impl Desktop {
             viewport: window.viewport_size(),
             opened: Instant::now(),
             focus_handle,
-            focus_visible: false,
+            back,
+            focus_visible: from_keys,
             hovered: None,
             sub: None,
             timer: None,
@@ -783,7 +796,7 @@ impl Desktop {
             "menuScroll": scroll_details(&popup.menu_scroll),
             "submenuScroll": scroll_details(&popup.submenu_scroll),
             "submenuItems": popup.children().iter().map(|item| json!({"label":item.label,"checked":item.checked,"disabled":item.disabled})).collect::<Vec<_>>(),
-            "focus": {"in": place, "index": index, "item": focused},
+            "focus": {"in": place, "index": index, "item": focused, "visible": popup.focus_visible},
             "submenu": popup.sub.as_ref().map(|sub| sub.owner),
             "items": popup.items.iter().map(|item| &item.label).collect::<Vec<_>>(),
             "disabled": popup.items.iter().map(|item| item.disabled).collect::<Vec<_>>(),
@@ -792,13 +805,18 @@ impl Desktop {
     }
 
     /// Closes the menu, which goes at once. The keyboard goes back to the
-    /// window unless an item gave it to something else.
+    /// control a key opened it from, or to the window, unless an item gave it
+    /// to something else.
     pub(in crate::frontend) fn close_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(popup) = self.overlay.popup.take() else {
             return;
         };
         if popup.focus_handle.contains_focused(window, cx) {
-            self.nav.focus.focus(window, cx);
+            popup
+                .back
+                .as_ref()
+                .unwrap_or(&self.nav.focus)
+                .focus(window, cx);
         }
         cx.set_global(Presence::default());
         // The rows re-sort once the input that closed the menu is through: a

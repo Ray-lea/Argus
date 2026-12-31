@@ -288,8 +288,13 @@ impl Desktop {
         modal.id = id;
         // The primary control takes the focus, as the interface's buttons did.
         let primary = self.focus_for(&format!("modal-{id}-primary"), cx);
-        if let Some(top) = self.overlay.modal.take() {
-            self.overlay.below.push(top);
+        match self.overlay.modal.take() {
+            Some(top) => self.overlay.below.push(top),
+            None => {
+                self.overlay.dialog_back = window
+                    .focused(cx)
+                    .filter(|_| window.last_input_was_keyboard());
+            }
         }
         let owner = cx.entity().downgrade();
         window.open_dialog(cx, move |dialog, window, cx| {
@@ -379,13 +384,14 @@ impl Desktop {
         cx.notify();
     }
 
-    fn restore_after_last_dialog(&self, window: &mut Window, cx: &mut Context<Self>) {
+    fn restore_after_last_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.overlay.modal.is_none() {
             self.overlay
                 .scrim
                 .remove_panel(Instant::now(), cx.reduce_motion());
             self.notify_scrim(cx);
-            self.nav.focus.focus(window, cx);
+            let back = self.overlay.dialog_back.take();
+            back.as_ref().unwrap_or(&self.nav.focus).focus(window, cx);
         }
     }
 
@@ -400,6 +406,7 @@ impl Desktop {
             return;
         }
         self.overlay.dialog_leaving = None;
+        self.overlay.dialog_back = None;
         window.close_all_dialogs(cx);
         let closed = self
             .overlay
