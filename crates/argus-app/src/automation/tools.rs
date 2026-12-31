@@ -131,6 +131,10 @@ const TOOLS: &[Tool] = &[
         arguments: || {
             let mut arguments = range_arguments();
             arguments.push((
+                "nameContains",
+                json!({"type": "string", "description": "Only recorded executable names containing this text, ignoring case. Applied before ranking, including processes that have since exited."}),
+            ));
+            arguments.push((
                 "sortBy",
                 json!({"type": "string", "enum": ["cpu", "cpuPeak", "memory", "disk", "network", "gpu", "npu"], "description": "The ranking; cpu (average) when left out."}),
             ));
@@ -168,6 +172,10 @@ const TOOLS: &[Tool] = &[
         arguments: || {
             vec![
                 ("at", time_argument("The moment")),
+                (
+                    "pid",
+                    json!({"type": "integer", "minimum": 0, "description": "Only this process ID in the nearest recorded frame, even outside the top CPU results. Check startedAt for reused IDs. An empty list means the frame has no record for this PID."}),
+                ),
                 ("limit", limit_argument(15, 100)),
             ]
         },
@@ -335,6 +343,7 @@ pub fn query(
             Query::HistoryProcesses {
                 from,
                 to,
+                name: args.text("nameContains")?,
                 sort: args.choice(
                     "sortBy",
                     HistorySort::Cpu,
@@ -367,6 +376,7 @@ pub fn query(
         }
         "get_history_moment" => Query::HistoryMoment {
             at: args.time("at")?.unwrap_or(now),
+            pid: args.get("pid").map(|_| args.pid()).transpose()?,
             limit: args.limit(15, 100)?,
         },
         "list_services" => Query::Services {
@@ -591,6 +601,7 @@ mod tests {
                 from: NOW - 3_600_000,
                 to: NOW,
                 sort: HistorySort::CpuPeak,
+                name: None,
                 limit: 15
             })
         );
@@ -664,6 +675,9 @@ mod tests {
             ("list_processes", json!({"limit": 101})),
             ("get_process", json!({})),
             ("get_process", json!({"pid": -1})),
+            ("get_history_moment", json!({"at": "now", "pid": -1})),
+            ("get_history_moment", json!({"at": "now", "pid": 4.5})),
+            ("get_history_processes", json!({"nameContains": 7})),
             ("get_process_history", json!({})),
             (
                 "get_process_history",

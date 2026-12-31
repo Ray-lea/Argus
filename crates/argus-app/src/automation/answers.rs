@@ -23,7 +23,7 @@ use argus_core::services::ServiceInfo;
 use argus_core::startup::StartupItem;
 use serde_json::{Map, Value, json};
 
-use super::format::{iso, kibps, mib, path, round1};
+use super::format::{iso, iso_millis, kibps, mib, path, round1};
 use super::protocol::{HistorySort, ProcessMetric, ProcessSort, Query, Refusal, SeriesMetrics};
 
 /// What answers are made of. The host gives the instance's own state.
@@ -137,7 +137,8 @@ pub fn answer(query: &Query, sources: &dyn Sources) -> Result<Value, Refused> {
             to,
             sort,
             limit,
-        } => history_processes(sources, *from, *to, *sort, *limit),
+            name,
+        } => history_processes(sources, *from, *to, *sort, *limit, name.as_deref()),
         Query::ProcessHistory {
             pid,
             metrics,
@@ -145,7 +146,7 @@ pub fn answer(query: &Query, sources: &dyn Sources) -> Result<Value, Refused> {
             to,
             points,
         } => process_history(sources, *pid, metrics, *from, *to, *points),
-        Query::HistoryMoment { at, limit } => moment(sources, *at, *limit),
+        Query::HistoryMoment { at, limit, pid } => moment(sources, *at, *limit, *pid),
         Query::Services { state, name, limit } => {
             services(sources, state.as_deref(), name.as_deref(), *limit)
         }
@@ -193,6 +194,10 @@ struct Times<'a>(&'a dyn Sources);
 impl Times<'_> {
     fn at(&self, ms: i64) -> String {
         iso(ms, self.0.offset_at(ms))
+    }
+
+    fn precise(&self, ms: i64) -> String {
+        iso_millis(ms, self.0.offset_at(ms))
     }
 }
 
@@ -855,11 +860,11 @@ fn events(sources: &dyn Sources, from: i64, to: i64, limit: usize) -> Result<Val
     }))
 }
 
-fn history_row(p: &history::TableProcess, time: &Times<'_>) -> Value {
+fn history_row(p: &history::TableProcess, time: &Times<'_>, precise_start: bool) -> Value {
     json!({
         "name": p.name,
         "pid": p.pid,
-        "startedAt": p.create_time.map(|t| time.at(t)),
+        "startedAt": p.create_time.map(|t| if precise_start { time.precise(t) } else { time.at(t) }),
         "cpuAveragePercent": round1(p.cpu),
         "cpuPeakPercent": round1(p.cpu_max),
         "memoryPeakMiB": mib(p.mem),
@@ -880,17 +885,19 @@ fn history_processes(
     to: i64,
     sort: HistorySort,
     limit: usize,
+    name: Option<&str>,
 ) -> Result<Value, Refused> {
     range(from, to)?;
+    let name = name.filter(|s| !s.is_empty());
     let table = with_history(sources, |dir| {
-        history::table_sorted(dir, from, to, "cpu", 0, sort)
+        history::ranked_processes(dir, from, to, sort, name)
     })?;
     let time = Times(sources);
     let shown: Vec<_> = table
         .processes
         .iter()
         .take(limit)
-        .map(|p| history_row(p, &time))
+        .map(|p| history_row(p, &time, name.is_some()))
         .collect();
     Ok(json!({
         "recordedSeconds": table.recorded / 1000,
@@ -971,7 +978,7 @@ fn process_history(
                 let means: Vec<_> = trend.iter().map(|mean| mean.map(scale)).collect();
                 series.insert(name.to_owned(), json!(means));
             }
-            let mut row = history_row(p, &time);
+            let mut row = history_row(p, &time, false);
             row["series"] = Value::Object(series);
             row
         })
@@ -986,11 +993,20 @@ fn process_history(
     }))
 }
 
-fn moment(sources: &dyn Sources, at: i64, limit: usize) -> Result<Value, Refused> {
+fn moment(
+    sources: &dyn Sources,
+    at: i64,
+    limit: usize,
+    pid: Option<u32>,
+) -> Result<Value, Refused> {
     let frame = with_history(sources, |dir| history::frame(dir, at))?
         .ok_or_else(|| unavailable("Nothing was recorded at that time."))?;
     let time = Times(sources);
-    let mut processes: Vec<_> = frame.processes.iter().collect();
+    let mut processes: Vec<_> = frame
+        .processes
+        .iter()
+        .filter(|p| pid.is_none_or(|pid| p.pid == pid))
+        .collect();
     processes.sort_by(|a, b| b.cpu.total_cmp(&a.cpu));
     let system: Map<String, Value> = frame
         .system
@@ -1001,17 +1017,23 @@ fn moment(sources: &dyn Sources, at: i64, limit: usize) -> Result<Value, Refused
         "at": time.at(frame.ts),
         "spanSeconds": round1(frame.span as f64 / 1000.),
         "system": system,
-        "processes": processes.iter().take(limit).map(|p| json!({
-            "name": p.name,
-            "pid": p.pid,
-            "cpuPercent": round1(f64::from(p.cpu)),
-            "memoryMiB": mib(p.mem),
-            "gpuPercent": round1(f64::from(p.gpu)),
-            "npuPercent": p.npu.map(round1),
-            "diskReadKiBps": p.disk_read.map(kibps),
-            "diskWriteKiBps": p.disk_write.map(kibps),
-            "networkKiBps": kibps(p.net),
-        })).collect::<Vec<_>>(),
+        "processes": processes.iter().take(limit).map(|p| {
+            let mut row = json!({
+                "name": p.name,
+                "pid": p.pid,
+                "cpuPercent": round1(f64::from(p.cpu)),
+                "memoryMiB": mib(p.mem),
+                "gpuPercent": round1(f64::from(p.gpu)),
+                "npuPercent": p.npu.map(round1),
+                "diskReadKiBps": p.disk_read.map(kibps),
+                "diskWriteKiBps": p.disk_write.map(kibps),
+                "networkKiBps": kibps(p.net),
+            });
+            if pid.is_some() {
+                row["startedAt"] = json!(p.create_time.map(|t| time.precise(t)));
+            }
+            row
+        }).collect::<Vec<_>>(),
         "mostProcesses": frame.programs.iter().take(10).map(|p| json!({"name": p.name, "processes": p.count})).collect::<Vec<_>>(),
         "programCount": frame.program_count,
     }))

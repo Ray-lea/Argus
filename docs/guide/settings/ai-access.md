@@ -53,13 +53,15 @@ AI 客户端可调用以下工具：
 | `list_history_metrics` | 一段时间内记录了哪些读数 |
 | `get_history_series` | 最多 8 项读数或指定名称的网卡收发速率在一段时间内的平均值与最大值，最多 200 个点 |
 | `find_history_events` | 历史记录中 CPU、内存、GPU、NPU、磁盘、网络占用或 CPU 温度较高的时段，以及占用最多的程序 |
-| `get_history_processes` | 一段时间内各进程的平均或峰值 CPU、峰值内存、磁盘与网络总量、GPU 与 NPU 平均利用率 |
+| `get_history_processes` | 一段时间内各进程的平均或峰值 CPU、峰值内存、磁盘与网络总量、GPU 与 NPU 平均利用率，可按进程名筛选 |
 | `get_process_history` | 一个进程的 CPU、内存、磁盘、网络、GPU 或 NPU 占用在一段时间内的变化，最多 200 个点；已结束的进程也可查询 |
-| `get_history_moment` | 某一时刻记录的系统读数与 CPU 占用最高的进程 |
+| `get_history_moment` | 某一时刻记录的系统读数与 CPU 占用最高的进程，可指定进程 ID |
 | `list_services` | Windows 服务的状态、启动类型与进程 ID，可按状态或名称筛选 |
 | `list_startup_items` | 启动项的名称、发布者、位置、是否启用、更改时是否需要管理员权限及程序路径 |
 
 历史工具读取[数据与历史](data.md)中保存的记录。关闭**记录历史**后，仍可查询已保存的记录。
+
+向 `get_history_processes` 传入 `{"nameContains":"worker"}`，可在排序前按名称筛选进程，匹配时不区分大小写。再向 `get_history_moment` 传入 `at` 和 `pid`。最接近该时刻的记录中没有该进程 ID 时，进程列表为空，仍返回系统读数。Windows 可能复用进程 ID，可按启动时间 `startedAt` 区分进程。
 
 `get_process_history` 只能查到历史保留的进程。默认每帧只记录占用较高的约 20 个进程，占用较低的进程在部分时段没有读数，或完全查不到。要保留更多进程，在**设置 → 数据与历史**中把**每帧记录的进程**改为约 40 个或全部活跃进程，更改后开始生效，已保存的记录不会补全。
 

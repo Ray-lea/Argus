@@ -275,6 +275,8 @@ pub(in crate::history) struct TableQuery<'a> {
     numbers: Vec<Option<u16>>,
     /// Only the instances of this process ID; every process without it.
     pub(super) only: Option<u32>,
+    /// Lowercase executable name fragment, checked before allocating a row.
+    pub(super) name: Option<String>,
     roll_lz_buf: Vec<u8>,
     roll_batch: Vec<(usize, Totals)>,
 }
@@ -310,6 +312,7 @@ impl TableQuery<'_> {
             npu_slot: None,
             numbers: Vec::new(),
             only: None,
+            name: None,
             roll_lz_buf: Vec::with_capacity(16 * 1024),
             roll_batch: Vec::with_capacity(256),
         }
@@ -358,6 +361,10 @@ impl TableQuery<'_> {
     #[inline]
     fn wants(&self, id: &Identity) -> bool {
         self.only.is_none_or(|pid| id.pid == pid)
+            && self
+                .name
+                .as_ref()
+                .is_none_or(|name| id.name.to_lowercase().contains(name))
     }
 
     #[inline]
@@ -445,11 +452,14 @@ impl TableQuery<'_> {
     /// The query's row of the day's instance `day_id`, numbered on first use.
     #[inline]
     fn day_slot(&mut self, day_id: usize, ids: &[Identity], day_map: &mut [u32]) -> Option<usize> {
+        // Rejected names need only one comparison per day, even for long-lived processes.
+        const EXCLUDED: u32 = u32::MAX - 1;
         let mapped = day_map[day_id];
         if mapped != u32::MAX {
-            return Some(mapped as usize);
+            return (mapped != EXCLUDED).then_some(mapped as usize);
         }
         if !self.wants(&ids[day_id]) {
+            day_map[day_id] = EXCLUDED;
             return None;
         }
         let s = self.resolve_row_slot(&ids[day_id])?;
@@ -525,7 +535,11 @@ impl TableQuery<'_> {
         self.number_adapters(&idx.catalog);
         self.recorded += day.recorded;
         for row in day.rows {
-            let Some(slot) = self.resolve_row_slot(&idx.ids[row.day_id as usize]) else {
+            let id = &idx.ids[row.day_id as usize];
+            if !self.wants(id) {
+                continue;
+            }
+            let Some(slot) = self.resolve_row_slot(id) else {
                 return false;
             };
             let totals = self.renumbered(row.totals);
