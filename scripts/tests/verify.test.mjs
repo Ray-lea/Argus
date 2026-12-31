@@ -144,7 +144,7 @@ test("a frontend file runs its step files; one no rule names runs localization",
   assert(stepFilesFor("src-gpui/src/shell/desk.rs").includes("desk-detail"));
   assert(stepFilesFor("src-gpui/src/frontend/monitors/desk/tiles.rs").includes("desk-detail"));
   assert(stepFilesFor("crates/argus-view-logic/src/desk_blocks.rs").includes("desk-tiles"));
-  assert.deepEqual(stepFilesFor("src-gpui/src/frontend/monitor_editor/look.rs"), ["monitor-editor", "monitor-spacing", "desk-looks", "desk-tiles-settings"]);
+  assert.deepEqual(stepFilesFor("src-gpui/src/frontend/monitor_editor/look.rs"), ["monitor-editor", "monitor-spacing", "desk-looks", "desk-color-upgrade", "desk-tiles-settings"]);
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/monitor_editor/card.rs"), ["monitor-stage", "monitor-groups"]);
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/monitor_editor/looks.rs"), ["monitor-looks", "desk-tiles-settings", "monitor-spacing"]);
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/monitor_editor/board.rs"), ["monitor-groups", "monitor-order", "monitor-stage"]);
