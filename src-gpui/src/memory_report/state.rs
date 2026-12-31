@@ -38,6 +38,7 @@ static LOCK: AtomicU8 = AtomicU8::new(0);
 static SESSION: AtomicU8 = AtomicU8::new(0);
 static DISPLAY: AtomicU8 = AtomicU8::new(0);
 static POWER: AtomicU8 = AtomicU8::new(0);
+static RECORD_ON_AC: AtomicBool = AtomicBool::new(false);
 static MONITORS: AtomicU8 = AtomicU8::new(0);
 
 /// Whether the machine supports Modern Standby.
@@ -50,6 +51,27 @@ const REMOTE: u8 = 2;
 
 fn pause_sampling(suspended: bool, display: u8, modern_standby: bool, session: u8) -> bool {
     suspended || (modern_standby && display == DISPLAY_OFF && session != REMOTE)
+}
+
+fn pause_for_power(
+    suspended: bool,
+    display: u8,
+    modern: bool,
+    session: u8,
+    record_on_ac: bool,
+    ac_line: impl FnOnce() -> Option<u8>,
+) -> bool {
+    // Never query a driver during suspend, and never interpret unknown power as AC.
+    pause_sampling(suspended, display, modern, session)
+        && (suspended || !record_on_ac || ac_line() != Some(1))
+}
+
+pub(crate) fn recording_changed(history: bool, on_ac: bool) -> Option<bool> {
+    let enabled = history && on_ac;
+    if RECORD_ON_AC.swap(enabled, Relaxed) == enabled || DISPLAY.load(Relaxed) != DISPLAY_OFF {
+        return None;
+    }
+    sync()
 }
 
 /// Whether nobody can see this session's desktop: the lock screen covers it,
@@ -91,7 +113,19 @@ fn sync_sampling(display: u8, session: u8) -> Option<bool> {
         let mut caps = SYSTEM_POWER_CAPABILITIES::default();
         unsafe { GetPwrCapabilities(&mut caps) != 0 && caps.AoAc != 0 }
     });
-    let paused = pause_sampling(POWER.load(Relaxed) != 0, display, modern, session);
+    let paused = pause_for_power(
+        POWER.load(Relaxed) != 0,
+        display,
+        modern,
+        session,
+        RECORD_ON_AC.load(Relaxed),
+        || {
+            use windows::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
+            let mut power = SYSTEM_POWER_STATUS::default();
+            unsafe { GetSystemPowerStatus(&mut power) }.ok()?;
+            Some(power.ACLineStatus)
+        },
+    );
     argus_core::standby::set_paused(paused).then_some(paused)
 }
 
@@ -231,6 +265,11 @@ pub(crate) fn message(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> Option<bool
                 _ => Event::Dim,
             }
         }
+        (WM_POWERBROADCAST, PBT_APMPOWERSTATUSCHANGE)
+            if RECORD_ON_AC.load(Relaxed) && DISPLAY.load(Relaxed) == DISPLAY_OFF =>
+        {
+            return sync();
+        }
         (WM_POWERBROADCAST, PBT_APMSUSPEND) => {
             POWER.store(1, Relaxed);
             Event::Sleep
@@ -266,6 +305,7 @@ pub(crate) fn message(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> Option<bool
             DISPLAY.store(0, Relaxed);
             POWER.store(0, Relaxed);
             gpui_windows::set_desktop_unseen(false);
+            RECORD_ON_AC.store(false, Relaxed);
             return argus_core::standby::set_paused(false).then_some(false);
         }
         _ => return None,
@@ -405,6 +445,60 @@ mod tests {
                 ));
             }
         }
+    }
+
+    #[test]
+    fn screen_off_recording_follows_ac_but_never_overrides_suspend() {
+        use super::{DISPLAY_OFF, REMOTE, pause_for_power};
+        let never = || panic!("unexpected power query");
+        for session in [0, 1, 3] {
+            let paused = |ac| pause_for_power(false, DISPLAY_OFF, true, session, true, || ac);
+            assert!(!paused(Some(1)));
+            assert!(paused(Some(0)));
+            assert!(paused(Some(255)));
+            assert!(paused(None));
+            assert!(pause_for_power(
+                false,
+                DISPLAY_OFF,
+                true,
+                session,
+                false,
+                never
+            ));
+            assert!(pause_for_power(
+                true,
+                DISPLAY_OFF,
+                true,
+                session,
+                true,
+                never
+            ));
+            assert!(!pause_for_power(
+                false,
+                DISPLAY_OFF,
+                false,
+                session,
+                true,
+                never
+            ));
+            assert!(!pause_for_power(false, 2, true, session, true, never));
+        }
+        assert!(!pause_for_power(
+            false,
+            DISPLAY_OFF,
+            true,
+            REMOTE,
+            true,
+            never
+        ));
+        assert!(pause_for_power(
+            true,
+            DISPLAY_OFF,
+            true,
+            REMOTE,
+            true,
+            never
+        ));
     }
 
     #[test]

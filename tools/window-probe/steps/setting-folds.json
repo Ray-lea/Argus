@@ -21,7 +21,7 @@
     {"note": "History off folds only what is recorded: the limits, merging and folder still hold the records kept. Hardware acceleration off folds the graphics card away."},
     {"control": {"settingsSection": "data", "pointerOutside": true, "data": {"settings": {"history": false, "hardwareAcceleration": false}}}, "wait": 700,
       "inspect": "layout", "label": "history-off",
-      "expect": {"sections.folded.settings": ["graphicsAdapter", "historyRecord", "aiAccessStatus", "aiAccessPrompt", "aiAccessClient"]},
+      "expect": {"sections.folded.settings": ["graphicsAdapter", "historyScreenOffOnAc", "historyRecord", "aiAccessStatus", "aiAccessPrompt", "aiAccessClient"]},
       "capture": "history-off-dark"},
     {"record": {"name": "history-unfold", "ms": 1600}, "wait": 700, "settle": false},
     {"control": {"pointerOutside": true, "data": {"settings": {"history": true, "hardwareAcceleration": false}}}, "wait": 900},

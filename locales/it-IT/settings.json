@@ -400,7 +400,9 @@
         "processes20": "Circa 20 (predefinito)",
         "processes40": "Circa 40",
         "processes0": "Tutti i processi attivi",
-        "estimate": "Con questa selezione, un'intera giornata di registrazione occupa circa {size}."
+        "estimate": "Con questa selezione, un'intera giornata di registrazione occupa circa {size}.",
+        "screenOffOnAc": "Continua a registrare a schermo spento con alimentazione di rete",
+        "screenOffOnAcDesc": "Sui PC con standby moderno, il campionamento prosegue finché il sistema è attivo. Si interrompe a batteria o alla sospensione del sistema. Il consumo può aumentare."
       },
       "limit": {
         "title": "Limiti di conservazione",

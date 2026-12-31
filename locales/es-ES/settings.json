@@ -400,7 +400,9 @@
         "processes20": "Unos 20 (predeterminado)",
         "processes40": "Unos 40",
         "processes0": "Todos los procesos activos",
-        "estimate": "Con esta selección, un día completo de registro ocupa unos {size}."
+        "estimate": "Con esta selección, un día completo de registro ocupa unos {size}.",
+        "screenOffOnAc": "Seguir grabando con la pantalla apagada al usar corriente alterna",
+        "screenOffOnAcDesc": "En equipos con espera moderna, el muestreo continúa mientras el sistema siga activo. Se pausa al usar la batería o suspender el sistema. Puede aumentar el consumo de energía."
       },
       "limit": {
         "title": "Límites de conservación",

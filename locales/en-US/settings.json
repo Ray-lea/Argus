@@ -400,7 +400,9 @@
         "processes20": "About 20 (default)",
         "processes40": "About 40",
         "processes0": "All active processes",
-        "estimate": "With this selection, a full day of recording takes about {size}."
+        "estimate": "With this selection, a full day of recording takes about {size}.",
+        "screenOffOnAc": "Keep recording with the display off on AC power",
+        "screenOffOnAcDesc": "On Modern Standby PCs, sampling continues while the system is awake. It pauses on battery power or when the system suspends. This may increase power use."
       },
       "limit": {
         "title": "Retention limits",

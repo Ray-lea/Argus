@@ -147,6 +147,27 @@ impl Desktop {
         let usage = self.held.history_usage.get();
         let on = self.held.settings.history;
         cards.push(self.history_recording_card(window, cx));
+        let screen_off = self.toggle(
+            "historyScreenOffOnAc",
+            label("settings.data.history.record.screenOffOnAc"),
+            self.held.settings.history_screen_off_on_ac,
+            false,
+            |this, enabled, window, cx| {
+                this.history_set(json!({ "screenOffOnAc": enabled }), window, cx);
+            },
+            window,
+            cx,
+        );
+        cards.push(
+            self.setting_text(
+                "historyScreenOffOnAc",
+                "HistoryIcon",
+                "settings.data.history.record.screenOffOnAc",
+                "settings.data.history.record.screenOffOnAcDesc",
+                vec![screen_off],
+            )
+            .folded("historyScreenOffOnAc", on),
+        );
         // What is recorded matters only while it records. The limits, the
         // merging and the folder still hold the records kept: maintenance
         // goes on while it is off.

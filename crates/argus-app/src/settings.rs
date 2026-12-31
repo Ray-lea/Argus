@@ -346,6 +346,8 @@ pub struct Settings {
     pub rules: Vec<ProcessRule>,
     /// Record history for the history page.
     pub history: bool,
+    /// Keep recording while the console display is off on AC power.
+    pub history_screen_off_on_ac: bool,
     pub history_keep_days: Option<u32>,
     pub history_keep_bytes: Option<u64>,
     #[serde(deserialize_with = "lenient_monitor")]
@@ -405,6 +407,7 @@ impl Default for Settings {
             hotkey_enabled: true,
             rules: Vec::new(),
             history: true,
+            history_screen_off_on_ac: false,
             history_keep_days: HistoryLimit::default().days,
             history_keep_bytes: HistoryLimit::default().bytes,
             history_detail: HistoryDetail::default(),
@@ -455,6 +458,7 @@ fn nullable_limit<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
 #[derive(Debug, Default, Deserialize)]
 #[serde(default, rename_all = "camelCase", deny_unknown_fields)]
 pub struct HistoryOptionsPatch {
+    screen_off_on_ac: Option<bool>,
     #[serde(deserialize_with = "nullable_limit")]
     keep_days: Option<Option<u32>>,
     #[serde(deserialize_with = "nullable_limit")]
@@ -485,6 +489,9 @@ impl HistoryOptionsPatch {
         self.processes.is_none_or(|p| matches!(p, 0 | 20 | 40))
     }
     pub fn apply(self, s: &mut Settings) {
+        if let Some(enabled) = self.screen_off_on_ac {
+            s.history_screen_off_on_ac = enabled;
+        }
         if let Some(n) = self.keep_days {
             s.history_keep_days = n;
         }
@@ -1438,6 +1445,7 @@ mod tests {
         let store = SettingsStore::load(path.clone());
         let old = store.get();
         assert!(!old.history && !old.close_to_tray);
+        assert!(!old.history_screen_off_on_ac);
         assert_eq!(old.history_keep_days, Some(30));
         assert_eq!(old.history_keep_bytes, Some(2_u64 << 30));
         assert_eq!(old.history_detail, HistoryDetail::Minute7);
@@ -1445,7 +1453,7 @@ mod tests {
         assert_eq!(old.history_record, RecordGroups::default());
         assert!(old.history_dir.is_none());
         for json in [
-            r#"{"keepDays":null,"detail":"full","record":{"sensors":false},"processes":40}"#,
+            r#"{"keepDays":null,"detail":"full","record":{"sensors":false},"processes":40,"screenOffOnAc":true}"#,
             r#"{"keepBytes":null,"record":{"nics":false}}"#,
         ] {
             let patch: HistoryOptionsPatch = serde_json::from_str(json).unwrap();
@@ -1459,6 +1467,7 @@ mod tests {
         }
         let again = SettingsStore::load(path).get();
         assert_eq!(again.history_detail, HistoryDetail::Full);
+        assert!(again.history_screen_off_on_ac && !again.history);
         assert_eq!(again.history_dir, Some(dir.clone()));
         assert_eq!(
             (

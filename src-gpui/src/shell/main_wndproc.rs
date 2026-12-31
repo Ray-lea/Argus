@@ -430,6 +430,30 @@ fn tray_callback(app: &Host, hwnd: HWND, w: WPARAM, l: LPARAM) {
     }
 }
 
+fn apply_standby(paused: bool) {
+    if let Some(app) = RUNTIME.host.get() {
+        app.app().sampler.send(Control::Standby(paused));
+        if let Some(worker) = RUNTIME.tray.lock().unwrap().as_ref() {
+            worker.set_standby(paused);
+        }
+        if let Some(monitor) = RUNTIME.taskbar.lock().unwrap().as_ref() {
+            monitor.power_changed();
+        }
+    }
+}
+
+pub(crate) fn sync_history_power() {
+    if let Some(app) = RUNTIME.host.get() {
+        let settings = app.settings().get();
+        if let Some(paused) = crate::memory_report::recording_changed(
+            settings.history && !app.settings().unread(),
+            settings.history_screen_off_on_ac,
+        ) {
+            apply_standby(paused);
+        }
+    }
+}
+
 pub(super) unsafe extern "system" fn procedure(
     hwnd: HWND,
     message: u32,
@@ -442,17 +466,10 @@ pub(super) unsafe extern "system" fn procedure(
         super::displays::forget();
     }
     let _work = gpui_windows::ui_activity::subclass_dispatch(message);
-    let transition = crate::memory_report::message(hwnd, message, w, l);
+    if let Some(paused) = crate::memory_report::message(hwnd, message, w, l) {
+        apply_standby(paused);
+    }
     if let Some(app) = RUNTIME.host.get() {
-        if let Some(paused) = transition {
-            app.app().sampler.send(Control::Standby(paused));
-            if let Some(worker) = RUNTIME.tray.lock().unwrap().as_ref() {
-                worker.set_standby(paused);
-            }
-            if let Some(monitor) = RUNTIME.taskbar.lock().unwrap().as_ref() {
-                monitor.power_changed();
-            }
-        }
         if message != 0
             && message == taskbar_created_message()
             && let Some(worker) = RUNTIME.tray.lock().unwrap().clone()

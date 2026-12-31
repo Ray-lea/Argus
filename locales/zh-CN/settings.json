@@ -400,7 +400,9 @@
         "processes20": "约 20 个（默认）",
         "processes40": "约 40 个",
         "processes0": "全部活跃进程",
-        "estimate": "按当前选择，连续运行每天约占用 {size}。"
+        "estimate": "按当前选择，连续运行每天约占用 {size}。",
+        "screenOffOnAc": "接通电源时，熄屏后继续记录",
+        "screenOffOnAcDesc": "适用于支持现代待机的电脑。系统清醒时继续采样，切换到电池或系统挂起时暂停。开启后可能增加耗电。"
       },
       "limit": {
         "title": "保留上限",

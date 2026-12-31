@@ -400,7 +400,9 @@
         "processes20": "Etwa 20 (Standard)",
         "processes40": "Etwa 40",
         "processes0": "Alle aktiven Prozesse",
-        "estimate": "Mit dieser Auswahl belegt ein ganzer Tag Aufzeichnung etwa {size}."
+        "estimate": "Mit dieser Auswahl belegt ein ganzer Tag Aufzeichnung etwa {size}.",
+        "screenOffOnAc": "Bei Netzbetrieb mit ausgeschaltetem Bildschirm weiter aufzeichnen",
+        "screenOffOnAcDesc": "Auf Geräten mit Modern Standby läuft die Erfassung weiter, solange das System wach ist. Sie pausiert im Akkubetrieb oder im Ruhezustand. Dies kann den Stromverbrauch erhöhen."
       },
       "limit": {
         "title": "Aufbewahrungsgrenzen",

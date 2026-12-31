@@ -400,7 +400,9 @@
         "processes20": "Cerca de 20 (padrão)",
         "processes40": "Cerca de 40",
         "processes0": "Todos os processos ativos",
-        "estimate": "Com esta seleção, um dia inteiro de gravação ocupa cerca de {size}."
+        "estimate": "Com esta seleção, um dia inteiro de gravação ocupa cerca de {size}.",
+        "screenOffOnAc": "Continuar gravando com a tela apagada e o computador na tomada",
+        "screenOffOnAcDesc": "Em computadores com espera moderna, a coleta continua enquanto o sistema estiver ativo. Ela pausa na bateria ou quando o sistema é suspenso. O consumo de energia pode aumentar."
       },
       "limit": {
         "title": "Limites de retenção",

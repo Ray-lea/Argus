@@ -400,7 +400,9 @@
         "processes20": "Environ 20 (par défaut)",
         "processes40": "Environ 40",
         "processes0": "Tous les processus actifs",
-        "estimate": "Avec cette sélection, une journée complète d’enregistrement occupe environ {size}."
+        "estimate": "Avec cette sélection, une journée complète d’enregistrement occupe environ {size}.",
+        "screenOffOnAc": "Continuer l’enregistrement écran éteint sur secteur",
+        "screenOffOnAcDesc": "Sur les PC avec veille moderne, les mesures continuent tant que le système reste actif. Elles s’arrêtent sur batterie ou en cas de suspension. La consommation peut augmenter."
       },
       "limit": {
         "title": "Limites de conservation",

@@ -359,6 +359,7 @@ pub fn follow_visibility(window: &NativeWindow) {
     let installed = unsafe { SetWindowSubclass(hwnd, Some(procedure), 0x415247, 0) };
     let state = window_state(hwnd);
     if installed.as_bool() {
+        super::sync_history_power();
         crate::memory_report::follow(hwnd, state);
     }
     RUNTIME.view.store(state as u8, Ordering::Relaxed);

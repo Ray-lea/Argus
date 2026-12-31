@@ -378,7 +378,9 @@
         "processes20": "約 20 個（預設）",
         "processes40": "約 40 個",
         "processes0": "所有使用中的處理程序",
-        "estimate": "依目前的選擇，連續執行每天約佔用 {size}。"
+        "estimate": "依目前的選擇，連續執行每天約佔用 {size}。",
+        "screenOffOnAc": "接上電源時，螢幕關閉後繼續記錄",
+        "screenOffOnAcDesc": "適用於支援新式待命的電腦。系統保持運作時繼續取樣，切換至電池或系統暫停時停止取樣。開啟後耗電量可能增加。"
       },
       "limit": {
         "title": "保留上限",
