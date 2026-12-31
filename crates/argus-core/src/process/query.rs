@@ -18,12 +18,14 @@ const SLOW_STREAK: u32 = 2;
 const SLOW_STEPS: [Duration; 3] = [
     Duration::from_secs(2),
     Duration::from_secs(5),
-    Duration::from_secs(10),
+    // Below the sampler's 10 s stale threshold: the last step must leave room
+    // for the accepting tick, or every cycle would dim a stale tick.
+    Duration::from_secs(7),
 ];
 const INITIAL_BYTES: usize = 512 * 1024;
 const KEEP_SPARE: Duration = Duration::from_secs(60);
 
-/// Exponential cooldown for a sustained slow kernel walk (`2s -> 5s -> 10s`).
+/// Exponential cooldown for a sustained slow kernel walk (`2s -> 5s -> 7s`).
 /// Process rows are fresher-critical, so the steps are far shorter than the
 /// disk reader's; a fast completion clears it at once.
 #[derive(Default)]
@@ -175,18 +177,20 @@ impl ProcessQuery {
         })
     }
     fn accept(&mut self, reply: Reply) -> Option<(usize, Observation)> {
+        // A fast completion clears the streak whether the query succeeded or
+        // not; a slow one counts either way, the kernel walk costs the same.
+        if let Some(step) = self.backoff.observe(Instant::now(), reply.elapsed) {
+            diagnostics::warn(
+                "process query",
+                format!(
+                    "sustained slow walks ({} ms); pausing dispatches for {} s",
+                    reply.elapsed.as_millis(),
+                    step.as_secs()
+                ),
+            );
+        }
         match reply.result {
             Ok(returned) => {
-                if let Some(step) = self.backoff.observe(Instant::now(), reply.elapsed) {
-                    diagnostics::warn(
-                        "process query",
-                        format!(
-                            "sustained slow walks ({} ms); pausing dispatches for {} s",
-                            reply.elapsed.as_millis(),
-                            step.as_secs()
-                        ),
-                    );
-                }
                 self.spare = Some(std::mem::replace(&mut self.current, reply.buffer));
                 Some((returned, reply.observation))
             }
@@ -503,20 +507,31 @@ mod tests {
     fn sustained_slow_walks_pause_dispatches() {
         let calls = Arc::new(AtomicUsize::new(0));
         let count = calls.clone();
-        let mut query = ProcessQuery::spawn(move |_| {
-            count.fetch_add(1, Ordering::SeqCst);
+        let mut query = ProcessQuery::spawn(move |buffer| {
+            let call = count.fetch_add(1, Ordering::SeqCst) + 1;
+            unsafe {
+                *buffer.as_mut_ptr().cast::<usize>() = call;
+            }
             // Just over `WAIT_BUDGET`, so every completion counts as slow.
             std::thread::sleep(WAIT_BUDGET + Duration::from_millis(10));
-            Ok(1)
+            Ok(call)
         })
         .unwrap();
-        // Walk through the streak: two slow completions arm the cooldown on
-        // the second one, whose reply is still handed out once.
-        let mut returned = None;
-        for _ in 0..5 {
-            returned = query.read(1).map(|(_, n, _)| n).or(returned);
+        // Walk through the streak: the second slow completion arms the
+        // cooldown, and that reply is still handed out once. Poll for it
+        // instead of counting blocking reads, the worker outlasts the budget
+        // and later reads may take the nonblocking delayed path meanwhile.
+        let deadline = Instant::now() + PATIENCE;
+        let mut delivered = None;
+        while delivered != Some(2) {
+            assert!(
+                Instant::now() < deadline,
+                "the reply that arms the cooldown never arrived"
+            );
+            delivered = query
+                .read(1)
+                .map(|(buffer, _, _)| unsafe { *buffer.as_ptr().cast::<usize>() });
         }
-        assert_eq!(returned, Some(1), "the reply that armed the cooldown");
         assert_eq!(calls.load(Ordering::SeqCst), 2);
         // The cooldown holds across further reads: no fresh dispatch.
         for _ in 0..3 {
@@ -547,11 +562,11 @@ mod tests {
         );
         assert_eq!(
             backoff.observe(now, Duration::from_millis(60)).unwrap(),
-            Duration::from_secs(10)
+            Duration::from_secs(7)
         );
         assert_eq!(
             backoff.observe(now, Duration::from_millis(60)).unwrap(),
-            Duration::from_secs(10)
+            Duration::from_secs(7)
         );
         // A fast completion clears the streak and any cooldown.
         assert!(backoff.observe(now, Duration::from_millis(10)).is_none());
