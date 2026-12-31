@@ -158,6 +158,15 @@ pub(in crate::frontend) struct PerformanceState {
     pub disk_raw_hex: bool,
     /// Currently open disk details subpage, if one is open.
     pub disk_details_open: Option<DiskDetailsOpen>,
+    /// Bounded ~60s per-unit process attribution history for clickable Performance charts.
+    pub unit_history: argus_view_logic::unit_history::UnitHistory,
+    /// Currently pinned historical attribution sample per hardware unit.
+    pub pinned_samples: HashMap<
+        argus_view_logic::unit_history::PerformanceUnit,
+        argus_view_logic::unit_history::UnitSample,
+    >,
+    /// Per-GPU toggle indicating whether Dedicated VRAM (`true`) or Compute (`false`) is inspected.
+    pub gpu_unit_memory: HashMap<String, bool>,
     pub sidebar_width: PanelSize,
     /// Viewport height less performance card content height, as last laid out.
     pub card_chrome: Rc<Cell<Option<Pixels>>>,

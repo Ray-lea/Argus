@@ -759,5 +759,21 @@
     "serial": "מספר סידורי",
     "manufactured": "תאריך ייצור",
     "wornNote": "הקיבולת בטעינה מלאה ירדה ל-{percent}% מהקיבולת המתוכננת."
+  },
+  "unitPanel": {
+    "liveTitle": "תהליכים המשתמשים ב-{unit}",
+    "pinnedTitle": "תהליכים שהשתמשו ב-{unit} בשעה {time}",
+    "clickHint": "לחץ על הגרף כדי לבדוק דגימות קודמות",
+    "backToLive": "חזרה לשידור חי",
+    "empty": "לא נרשם שימוש של תהליכים פעילים ב-{unit} בדגימה זו.",
+    "exited": "הסתיים",
+    "suspended": "מושהה",
+    "inspect": "בדיקה",
+    "suspend": "השהה",
+    "resume": "המשך",
+    "stop": "עצור",
+    "gpuCompute": "חישוב",
+    "gpuMemory": "זיכרון ייעודי",
+    "pid": "PID {pid}"
   }
 }

@@ -763,5 +763,21 @@
     "serial": "Número de série",
     "manufactured": "Data de fabricação",
     "wornNote": "A capacidade de carga completa caiu para {percent}% da capacidade nominal."
+  },
+  "unitPanel": {
+    "liveTitle": "Processos usando {unit}",
+    "pinnedTitle": "Processos usando {unit} às {time}",
+    "clickHint": "Clique no gráfico para inspecionar amostras anteriores",
+    "backToLive": "Voltar ao tempo real",
+    "empty": "Nenhum processo ativo registrou uso de {unit} nesta amostra.",
+    "exited": "Encerrado",
+    "suspended": "Suspenso",
+    "inspect": "Inspecionar",
+    "suspend": "Suspender",
+    "resume": "Retomar",
+    "stop": "Parar",
+    "gpuCompute": "Computação",
+    "gpuMemory": "Memória dedicada",
+    "pid": "PID {pid}"
   }
 }

@@ -183,6 +183,29 @@ impl Desktop {
                 plain(format!("{warning} °C")),
             ));
         }
+        let disk_unit =
+            argus_view_logic::unit_history::PerformanceUnit::Disk(device.stable.clone());
+        let active_look = self.unit_chart_look(
+            disk_unit.clone(),
+            Look::boxed(label("performance.disk.activeTime"))
+                .top("100%")
+                .format(MetricFormat::RoundPercent)
+                .min_height(px(HALF_MIN)),
+            false,
+            cx,
+        );
+        let rate_look = self.unit_chart_look(
+            disk_unit.clone(),
+            Look::boxed(label("performance.disk.transferRate"))
+                .format(MetricFormat::ByteRate)
+                .min_height(px(HALF_MIN))
+                .legend(vec![
+                    (label("performance.disk.read"), false),
+                    (label("performance.disk.write"), true),
+                ]),
+            false,
+            cx,
+        );
         vec![
             head,
             self.chart_view(
@@ -190,10 +213,7 @@ impl Desktop {
                 &[Line::new(format!("{prefix}.active"), p.io)],
                 Some(Scale::Fixed(100.)),
                 ChartHeight::Fill,
-                Look::boxed(label("performance.disk.activeTime"))
-                    .top("100%")
-                    .format(MetricFormat::RoundPercent)
-                    .min_height(px(HALF_MIN)),
+                active_look,
                 cx,
             ),
             div()
@@ -213,18 +233,13 @@ impl Desktop {
                         ],
                         Some(Scale::Rate(RateScale::Disk)),
                         ChartHeight::Fill,
-                        Look::boxed(label("performance.disk.transferRate"))
-                            .format(MetricFormat::ByteRate)
-                            .min_height(px(HALF_MIN))
-                            .legend(vec![
-                                (label("performance.disk.read"), false),
-                                (label("performance.disk.write"), true),
-                            ]),
+                        rate_look,
                         cx,
                     ),
                 )
                 .into_any_element(),
             self.perf_stats(stats, rows, false, window),
+            self.unit_process_panel(disk_unit, device.title.clone(), p.io, None, window, cx),
         ]
     }
 }

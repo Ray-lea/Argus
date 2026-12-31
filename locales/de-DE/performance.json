@@ -757,5 +757,21 @@
     "serial": "Seriennummer",
     "manufactured": "Herstellungsdatum",
     "wornNote": "Die volle Ladekapazität ist auf {percent}% der Auslegungskapazität gesunken."
+  },
+  "unitPanel": {
+    "liveTitle": "Prozesse mit {unit}-Nutzung",
+    "pinnedTitle": "Prozesse mit {unit}-Nutzung um {time}",
+    "clickHint": "In das Diagramm klicken, um frühere Werte zu prüfen",
+    "backToLive": "Zurück zu live",
+    "empty": "Keine aktiven Prozesse mit {unit}-Nutzung in diesem Messpunkt.",
+    "exited": "Beendet",
+    "suspended": "Angehalten",
+    "inspect": "Anzeigen",
+    "suspend": "Anhalten",
+    "resume": "Fortsetzen",
+    "stop": "Beenden",
+    "gpuCompute": "Compute",
+    "gpuMemory": "Dedizierter Speicher",
+    "pid": "PID {pid}"
   }
 }

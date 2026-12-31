@@ -43,6 +43,7 @@ pub(super) fn history_curve(
         prewarming: false,
         raster_span: drawn.1,
         corner: STEP_CORNER,
+        pinned_at: None,
     }
 }
 

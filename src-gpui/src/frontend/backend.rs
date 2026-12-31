@@ -854,6 +854,7 @@ impl Desktop {
             .synchronize(icon_ids, |id| self.icon_png(id), window, cx);
         let start = Instant::now();
         self.charts.timeline.push(&snapshot, self.interval as f64);
+        self.perf.unit_history.push(&snapshot);
         self.charts.sensor_layout.observe(&snapshot.hardware);
         self.work.timeline_us += start.elapsed().as_micros() as u64;
         self.reconcile_disks(&snapshot.hardware.disks);
@@ -1842,6 +1843,16 @@ impl Desktop {
         let section_searching = self.section_searching(window, cx);
         let history_searching = self.history_searching(window, cx);
         let typing = searching || section_searching || self.other_input_focused(window, cx);
+        if self.nav.page == Page::Performance
+            && !typing
+            && self.overlay.modal.is_none()
+            && self.overlay.popup.is_none()
+            && matches!(key, "left" | "right")
+            && self.step_performance_pin(if key == "left" { -1 } else { 1 }, cx)
+        {
+            cx.stop_propagation();
+            return;
+        }
         if key == "escape" {
             if self.process.picking_window {
                 self.cancel_window_pick(cx);
@@ -1850,6 +1861,12 @@ impl Desktop {
             }
             if self.overlay.popup.is_some() || self.overlay.modal.is_some() {
                 self.act(FrontendAction::CloseOverlay, window, cx);
+            } else if self.nav.page == Page::Performance
+                && !typing
+                && self.clear_active_performance_pin(cx)
+            {
+                cx.stop_propagation();
+                return;
             } else if self.nav.page == Page::Startup && self.table_chrome.held_order {
                 self.finish_startup_input(cx);
                 cx.stop_propagation();

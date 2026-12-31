@@ -236,6 +236,20 @@ impl Desktop {
             (label("performance.network.ipv6"), ipv6),
             (label("performance.network.mac"), mac),
         ]);
+        let net_unit =
+            argus_view_logic::unit_history::PerformanceUnit::Network(device.stable.clone());
+        let net_look = self.unit_chart_look(
+            net_unit.clone(),
+            Look::boxed(label("performance.network.throughput"))
+                .format(MetricFormat::NetworkAlt(bits))
+                .min_height(px(MAIN_MIN))
+                .legend(vec![
+                    (label("performance.network.receive"), false),
+                    (label("performance.network.send"), true),
+                ]),
+            false,
+            cx,
+        );
         vec![
             self.perf_head(device.title.clone(), Some(device.model.clone()), None),
             self.chart_view(
@@ -249,16 +263,11 @@ impl Desktop {
                 ],
                 Some(Scale::Rate(RateScale::Network(bits))),
                 ChartHeight::Fill,
-                Look::boxed(label("performance.network.throughput"))
-                    .format(MetricFormat::NetworkAlt(bits))
-                    .min_height(px(MAIN_MIN))
-                    .legend(vec![
-                        (label("performance.network.receive"), false),
-                        (label("performance.network.send"), true),
-                    ]),
+                net_look,
                 cx,
             ),
             self.perf_stats(stats, rows, false, window),
+            self.unit_process_panel(net_unit, device.title.clone(), p.network, None, window, cx),
         ]
     }
 }

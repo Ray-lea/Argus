@@ -739,5 +739,21 @@
     "serial": "일련 번호",
     "manufactured": "제조 날짜",
     "wornNote": "완전 충전 용량이 설계 용량의 {percent}%로 줄었습니다."
+  },
+  "unitPanel": {
+    "liveTitle": "{unit} 사용 중인 프로세스",
+    "pinnedTitle": "{time} 기준 {unit} 사용 프로세스",
+    "clickHint": "그래프를 클릭하여 이전 샘플 확인",
+    "backToLive": "실시간으로 돌아가기",
+    "empty": "이 샘플에서 {unit} 사용량이 기록된 활성 프로세스가 없습니다.",
+    "exited": "종료됨",
+    "suspended": "일시 중지됨",
+    "inspect": "검사",
+    "suspend": "일시 중지",
+    "resume": "다시 시작",
+    "stop": "중지",
+    "gpuCompute": "연산",
+    "gpuMemory": "전용 메모리",
+    "pid": "PID {pid}"
   }
 }

@@ -136,6 +136,8 @@ pub(in crate::frontend) enum Scale {
         unit: &'static str,
     },
 }
+pub(in crate::frontend) type ClickTimeHandler = Rc<dyn Fn(f64, &mut Window, &mut App)>;
+
 /// Captions, frame and readout around a chart.
 #[derive(Clone, Default)]
 pub(in crate::frontend) struct Look {
@@ -159,6 +161,12 @@ pub(in crate::frontend) struct Look {
     pub layer_opacity: Option<Rc<Cell<f32>>>,
     /// What the chart layer draws over the curve.
     pub overlay: Option<Rc<Overlay>>,
+    /// Pinned sample timestamp (Unix ms) highlighted with a vertical cursor.
+    pub pinned_at: Option<f64>,
+    /// Highlights the frame border when this chart is the active inspected unit.
+    pub selected: bool,
+    /// Callback invoked with the clicked timestamp (Unix ms) when left-clicking the chart.
+    pub on_click_time: Option<ClickTimeHandler>,
 }
 /// What the chart layer draws over a curve, in the box around the plot (a
 /// vital card): the chart layer draws curves over the page, so text that the
@@ -203,6 +211,21 @@ impl Look {
     /// Draws legend entry `index` at `opacity`, as the layer it names fades.
     pub(in crate::frontend) fn legend_fade(mut self, index: usize, opacity: f32) -> Self {
         self.legend_fade = Some((index, opacity));
+        self
+    }
+    pub(in crate::frontend) fn pinned_at(mut self, timestamp: Option<f64>) -> Self {
+        self.pinned_at = timestamp;
+        self
+    }
+    pub(in crate::frontend) fn selected(mut self, selected: bool) -> Self {
+        self.selected = selected;
+        self
+    }
+    pub(in crate::frontend) fn on_click_time(
+        mut self,
+        handler: impl Fn(f64, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.on_click_time = Some(Rc::new(handler));
         self
     }
 }
@@ -358,6 +381,20 @@ pub(in crate::frontend) fn round_ceiling(x: f64) -> f64 {
         (x / 10. - EPSILON).ceil() * 10.
     }
 }
+/// Maps a pointer `x` coordinate within a chart's `bounds` to a timestamp in `[start, end]`.
+pub(in crate::frontend) fn click_time_at(
+    x: Pixels,
+    bounds: Bounds<Pixels>,
+    start: f64,
+    end: f64,
+) -> f64 {
+    let width = f32::from(bounds.size.width);
+    if !width.is_finite() || width <= 0. {
+        return end;
+    }
+    let ratio = ((f32::from(x - bounds.left())) / width).clamp(0., 1.) as f64;
+    start + ratio * (end - start)
+}
 /// The time a live chart spans at the current refresh interval: "60 s", "2 min".
 pub(in crate::frontend) fn span_label(interval: u64) -> String {
     let seconds = motion::config()["chartSamples"]
@@ -439,6 +476,8 @@ pub struct TimePlot {
     /// How far each bend of a straight line is rounded, in pixels: the
     /// history page's steps; none elsewhere.
     pub(in crate::frontend) corner: f32,
+    /// Pinned sample timestamp (Unix ms) drawn as a vertical cursor over the plot.
+    pub(in crate::frontend) pinned_at: Option<f64>,
 }
 /// How often a hover readout's text follows a curve gliding under a resting
 /// pointer, as the interface's text timer: its dots ride the curve on every
@@ -875,7 +914,9 @@ impl ChartLayer {
                     return true;
                 }
                 let plot = placement.plot.borrow();
-                if plot.interactive && clip.contains(&window.mouse_position()) {
+                if plot.pinned_at.is_some()
+                    || (plot.interactive && clip.contains(&window.mouse_position()))
+                {
                     return false;
                 }
                 let end = plot_end(&plot, &clock, now);
@@ -1224,6 +1265,7 @@ struct ChartRevision {
     format: Option<MetricFormat>,
     network_bits: bool,
     byte_unit: ByteUnit,
+    pinned_at: Option<u64>,
 }
 /// Grid lines and frames in the chart's own color.
 const GRID_OPACITY: f32 = 0.13;
@@ -1335,6 +1377,50 @@ impl Plot for TimePlot {
             self.paint_base(bounds, 1., window, cx);
         }
         raster::paint(self, bounds, window, cx);
+        if let Some(at) = self.pinned_at {
+            let (start, end, span) = self.live_window();
+            if at >= start && at <= end && span > 0. {
+                let ratio = ((at - start) / span).clamp(0., 1.) as f32;
+                let x = bounds.left() + px(f32::from(bounds.size.width) * ratio);
+                let accent = self
+                    .series
+                    .first()
+                    .map(|s| s.color)
+                    .unwrap_or_else(|| Palette::current(cx).accent);
+                let band_w = px(10.);
+                let band_left = (x - band_w / 2.).max(bounds.left());
+                let band_right = (x + band_w / 2.).min(bounds.right());
+                if band_right > band_left {
+                    window.paint_quad(gpui_kit::gpui::fill(
+                        Bounds::from_corners(
+                            point(band_left, bounds.top()),
+                            point(band_right, bounds.bottom()),
+                        ),
+                        accent.opacity(0.14),
+                    ));
+                }
+                let line_x = x.clamp(bounds.left(), (bounds.right() - px(1.5)).max(bounds.left()));
+                window.paint_rule(
+                    Axis::Vertical,
+                    Bounds::new(
+                        point(line_x, bounds.top()),
+                        size(px(1.5), bounds.size.height),
+                    ),
+                    accent.opacity(0.95),
+                );
+                if let Some(series) = self.series.first()
+                    && let Some(value) = curve_at(&series.points, at)
+                {
+                    let surface = self.image_surface.borrow();
+                    let y = match &surface.image {
+                        Some(image) => image.curve_y(self, bounds, value),
+                        None => bounds.top() + self.y_of(value, bounds),
+                    };
+                    let ring = Palette::current(cx).tip;
+                    raster::paint_dot(window, point(x, y), accent, ring);
+                }
+            }
+        }
     }
     fn tooltip_state(
         &self,
@@ -1698,6 +1784,7 @@ impl Desktop {
             ),
             captions => (captions, None),
         };
+        let click_id = id.clone();
         let placeholder = canvas(
             move |bounds, window, _| {
                 placements.borrow_mut().insert(
@@ -1747,6 +1834,9 @@ impl Desktop {
             // Its value at the end of the scale, over the bottom row's.
             frame = frame.child(physical(caption_row(top)));
         }
+        let click_time = look.on_click_time.clone();
+        let click_placements = self.charts.placements.clone();
+        let border_opacity = if look.selected { 0.85 } else { FRAME_OPACITY };
         frame = frame.child(
             div()
                 .w_full()
@@ -1761,20 +1851,48 @@ impl Desktop {
                     ),
                 })
                 .map(|d| {
+                    let inner = if look.frame {
+                        div()
+                            .size_full()
+                            .overflow_hidden()
+                            .border_1()
+                            .border_color(color.opacity(border_opacity))
+                            .rounded(px(4.))
+                            .child(placeholder)
+                    } else {
+                        div().size_full().child(placeholder)
+                    };
+                    let inner = inner.when_some(click_time, |el, on_click| {
+                        el.cursor(gpui_kit::gpui::CursorStyle::Crosshair)
+                            .on_mouse_down(MouseButton::Left, move |event, window, cx| {
+                                let Some((bounds, plot_rc)) = click_placements
+                                    .borrow()
+                                    .get(&click_id)
+                                    .map(|p| (p.bounds, p.plot.clone()))
+                                else {
+                                    return;
+                                };
+                                let plot = plot_rc.borrow();
+                                let span = (plot.end - plot.start).max(1.);
+                                let end = match &plot.live_clock {
+                                    Some(clock) => {
+                                        let clock = clock.borrow();
+                                        plot_end(&plot, &clock, clock.end(Instant::now()))
+                                    }
+                                    None => plot.end,
+                                };
+                                let at = click_time_at(event.position.x, bounds, end - span, end);
+                                drop(plot);
+                                cx.stop_propagation();
+                                on_click(at, window, cx);
+                            })
+                    });
                     if look.frame {
                         // Put the opaque matte behind the antialiased border. The rectangular
                         // plot clip can include corner texels that a rounded fill leaves clear.
-                        d.bg(self.nav.palette.chart_surface).child(
-                            div()
-                                .size_full()
-                                .overflow_hidden()
-                                .border_1()
-                                .border_color(color.opacity(FRAME_OPACITY))
-                                .rounded(px(4.))
-                                .child(placeholder),
-                        )
+                        d.bg(self.nav.palette.chart_surface).child(inner)
                     } else {
-                        d.child(placeholder)
+                        d.child(inner)
                     }
                 }),
         );
@@ -1914,6 +2032,7 @@ impl Desktop {
             format: look.format,
             network_bits: bits,
             byte_unit: ByteUnit::current(),
+            pinned_at: look.pinned_at.map(f64::to_bits),
         };
         self.charts.active.borrow_mut().insert(id.into());
         let render = self.nav.render_count.get();
@@ -2079,6 +2198,7 @@ impl Desktop {
             prewarming: false,
             raster_span: None,
             corner: 0.,
+            pinned_at: look.pinned_at,
         };
         let plot_rc = if let Some(entry) = entries.get_mut(id) {
             *entry.plot.borrow_mut() = plot;
@@ -2520,7 +2640,22 @@ mod tests {
             prewarming: false,
             raster_span: None,
             corner: 0.,
+            pinned_at: None,
         }
+    }
+    #[test]
+    fn click_time_maps_pointer_x_and_clamps_bounds() {
+        use super::click_time_at;
+        use gpui_kit::gpui::{Bounds, point, size};
+        let bounds = Bounds::new(point(px(100.), px(20.)), size(px(200.), px(100.)));
+        assert_eq!(click_time_at(px(50.), bounds, 1_000., 61_000.), 1_000.);
+        assert_eq!(click_time_at(px(100.), bounds, 1_000., 61_000.), 1_000.);
+        assert_eq!(click_time_at(px(200.), bounds, 1_000., 61_000.), 31_000.);
+        assert_eq!(click_time_at(px(300.), bounds, 1_000., 61_000.), 61_000.);
+        assert_eq!(click_time_at(px(450.), bounds, 1_000., 61_000.), 61_000.);
+        // Zero-width chart safely returns window end.
+        let empty = Bounds::new(point(px(0.), px(0.)), size(px(0.), px(100.)));
+        assert_eq!(click_time_at(px(10.), empty, 1_000., 61_000.), 61_000.);
     }
     #[test]
     fn readout_text_reads_a_gliding_curve_ten_times_a_second() {

@@ -509,6 +509,16 @@ impl Desktop {
             map[&model_name] = next.to_json();
             FrontendAction::Preference("gpuEngines".into(), map)
         };
+        let gpu_mem_selected = self
+            .perf
+            .gpu_unit_memory
+            .get(&device.stable)
+            .copied()
+            .unwrap_or(false);
+        let gpu_compute_unit =
+            argus_view_logic::unit_history::PerformanceUnit::GpuCompute(device.stable.clone());
+        let gpu_memory_unit =
+            argus_view_logic::unit_history::PerformanceUnit::GpuMemory(device.stable.clone());
         let mut out = vec![head];
         if engines.len() > 1 {
             // The drop-down list opens under the button, not at the pointer.
@@ -708,11 +718,16 @@ impl Desktop {
                 &[Line::new(format!("{prefix}.engines.{index}"), p.gpu)],
                 Some(Scale::Fixed(100.)),
                 ChartHeight::Fill,
-                Look {
-                    frame: true,
-                    min_height: Some(px(1.)),
-                    ..Look::default()
-                },
+                self.unit_chart_look(
+                    gpu_compute_unit.clone(),
+                    Look {
+                        frame: true,
+                        min_height: Some(px(1.)),
+                        ..Look::default()
+                    },
+                    !gpu_mem_selected,
+                    cx,
+                ),
                 cx,
             );
             let actions = engines
@@ -819,16 +834,22 @@ impl Desktop {
                     cx.notify();
                 }
             }));
-        let mut memory_chart = |id: &str, key: &str, caption: &str, total: f64| {
+        let mut memory_chart = |id: &str, key: &str, caption: &str, total: f64, clickable: bool| {
+            let look = Look::boxed(label(caption))
+                .top(format!("{} {}", gb(total), gb_symbol()))
+                .format(MetricFormat::Gigabytes)
+                .min_height(px(SMALL_MIN));
+            let look = if clickable {
+                self.unit_chart_look(gpu_memory_unit.clone(), look, gpu_mem_selected, cx)
+            } else {
+                look
+            };
             self.chart_view(
                 id,
                 &[Line::new(format!("{prefix}.{key}"), p.gpu)],
                 Some(Scale::Fixed(if total > 0. { total } else { 1. })),
                 ChartHeight::Fill,
-                Look::boxed(label(caption))
-                    .top(format!("{} {}", gb(total), gb_symbol()))
-                    .format(MetricFormat::Gigabytes)
-                    .min_height(px(SMALL_MIN)),
+                look,
                 cx,
             )
         };
@@ -844,12 +865,14 @@ impl Desktop {
                 "dedicatedUsed",
                 "performance.gpu.dedicatedMemory",
                 info.dedicated_total as f64,
+                true,
             )))
             .child(div().flex().flex_col().child(memory_chart(
                 "gpu-memory-shared",
                 "sharedUsed",
                 "performance.gpu.sharedMemory",
                 info.shared_total as f64,
+                false,
             )));
         let move_state = share_state.clone();
         let drop_state = share_state;
@@ -1184,6 +1207,29 @@ impl Desktop {
                 "performance.gpu.kernelEnable"
             })));
         }
+        let active_gpu_unit = if gpu_mem_selected {
+            gpu_memory_unit
+        } else {
+            gpu_compute_unit
+        };
+        let gpu_panel_label = if gpu_mem_selected {
+            format!(
+                "{} {} · {}",
+                label("common.resource.gpu"),
+                device.index,
+                label("performance.unitPanel.gpuMemory")
+            )
+        } else {
+            format!("{} {}", label("common.resource.gpu"), device.index)
+        };
+        out.push(self.unit_process_panel(
+            active_gpu_unit,
+            gpu_panel_label,
+            p.gpu,
+            Some((device.stable.clone(), gpu_mem_selected)),
+            window,
+            cx,
+        ));
         out
     }
 }

@@ -54,6 +54,7 @@ pub mod task_identity;
 pub mod taskbar_layout;
 pub mod treemap;
 pub mod type_ahead;
+pub mod unit_history;
 pub mod units;
 pub mod update_notice;
 pub mod value_format;

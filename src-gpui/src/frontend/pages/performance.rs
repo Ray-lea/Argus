@@ -15,6 +15,7 @@ mod network;
 pub(in crate::frontend) mod rail;
 mod rail_view;
 mod telemetry;
+mod unit_panel;
 
 pub(in crate::frontend) use app_card::AppCard;
 use battery_npu::{battery_state, npu_percent};
@@ -227,6 +228,11 @@ impl Desktop {
             .as_deref()
             .map(|snap| CoreKind::present(&snap.hardware.cpu))
             .unwrap_or_default();
+        let pinned_unit = self.active_performance_unit();
+        let pinned_timestamp = pinned_unit
+            .as_ref()
+            .and_then(|unit| self.perf.pinned_samples.get(unit))
+            .map(|sample| sample.timestamp);
         json!({
             "devices": devices
                 .iter()
@@ -258,6 +264,8 @@ impl Desktop {
                 .map(CoreKind::key)
                 .collect::<Vec<_>>(),
             "diskDetails": self.disk_details_test_state(),
+            "pinnedUnit": pinned_unit.as_ref().map(|u| u.key_string()),
+            "pinnedTimestamp": pinned_timestamp,
         })
     }
 

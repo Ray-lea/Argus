@@ -739,5 +739,21 @@
     "serial": "序列号",
     "manufactured": "制造日期",
     "wornNote": "完全充电容量已降至设计容量的 {percent}%。"
+  },
+  "unitPanel": {
+    "liveTitle": "正在使用 {unit} 的进程",
+    "pinnedTitle": "{time} 时使用 {unit} 的进程",
+    "clickHint": "点击曲线可查看历史采样",
+    "backToLive": "返回实时",
+    "empty": "该采样点未记录到显著使用 {unit} 的活动进程。",
+    "exited": "已退出",
+    "suspended": "已挂起",
+    "inspect": "定位",
+    "suspend": "挂起",
+    "resume": "恢复",
+    "stop": "结束",
+    "gpuCompute": "计算",
+    "gpuMemory": "专用显存",
+    "pid": "PID {pid}"
   }
 }

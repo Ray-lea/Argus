@@ -106,6 +106,16 @@ impl Desktop {
             (label(key), div().child(text).into_any_element())
         })
         .collect();
+        let npu_unit = argus_view_logic::unit_history::PerformanceUnit::Npu(device.stable.clone());
+        let npu_look = self.unit_chart_look(
+            npu_unit.clone(),
+            Look::boxed(label("performance.npu.utilizationChart"))
+                .top("100%")
+                .format(MetricFormat::RoundPercent)
+                .min_height(px(MAIN_MIN)),
+            false,
+            cx,
+        );
         vec![
             self.perf_head(device.title.clone(), Some(device.model.clone()), None),
             self.chart_view(
@@ -116,13 +126,11 @@ impl Desktop {
                 )],
                 Some(Scale::Fixed(100.)),
                 ChartHeight::Fill,
-                Look::boxed(label("performance.npu.utilizationChart"))
-                    .top("100%")
-                    .format(MetricFormat::RoundPercent)
-                    .min_height(px(MAIN_MIN)),
+                npu_look,
                 cx,
             ),
             self.perf_stats(stats, specs, false, window),
+            self.unit_process_panel(npu_unit, device.title.clone(), p.npu, None, window, cx),
         ]
     }
 
