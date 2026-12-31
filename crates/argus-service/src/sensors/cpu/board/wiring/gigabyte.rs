@@ -72,12 +72,14 @@ pub(in super::super) fn lookup(chip: &str, vendor: &str, product: &str) -> Optio
         (1, 4) => (0x2a, 0x2d),
         _ => return None,
     };
-    // #1152: only the three primary-chip channels confirmed on this PCB.
+    // #1152: F6/F7 BIOS fan table, primary inputs 0..4 on this PCB.
     // Leave the other headers and all look-alike board revisions unnamed.
     let mut fan_headers = [None; 6];
     if chip == "IT8696E" && product.trim().eq_ignore_ascii_case("X870E AORUS PRO X3D") {
         fan_headers[0] = Some("CPU_FAN");
         fan_headers[1] = Some("SYS_FAN1");
+        fan_headers[2] = Some("SYS_FAN2");
+        fan_headers[3] = Some("SYS_FAN3");
         fan_headers[4] = Some("CPU_OPT");
     }
     Some(Wiring {
@@ -149,8 +151,8 @@ mod tests {
             [
                 Some("CPU_FAN"),
                 Some("SYS_FAN1"),
-                None,
-                None,
+                Some("SYS_FAN2"),
+                Some("SYS_FAN3"),
                 Some("CPU_OPT"),
                 None
             ]

@@ -168,18 +168,19 @@ pub(in crate::frontend) struct SupportPreview {
     pub readings: Rc<Vec<feedback::Reading>>,
 }
 
-/// Some N960Kx notebooks run without their battery. The IT5570 is still the
-/// notebook EC, not an unrecognized desktop fan controller (#1072).
+/// A notebook without a detected battery can still have a known EC.
+/// Match the board as well as the chip: mini PCs can use the same IDs.
 fn notebook_ec(board: &argus_core::hardware::BoardIdentity, chip: u16) -> bool {
-    chip == 0x5570
-        && board
-            .manufacturer
-            .as_deref()
-            .is_some_and(|v| v.trim().eq_ignore_ascii_case("Notebook"))
-        && board
-            .product
-            .as_deref()
-            .is_some_and(|v| v.trim().eq_ignore_ascii_case("N960Kx"))
+    let (vendor, model) = match chip {
+        0x5570 => ("Notebook", "N960Kx"),               // #1072
+        0x8987 => ("ASUSTeK COMPUTER INC.", "FA706IU"), // #1283
+        _ => return false,
+    };
+    let matches = |s: &Option<String>, expected: &str| {
+        s.as_deref()
+            .is_some_and(|v| v.trim().eq_ignore_ascii_case(expected))
+    };
+    matches(&board.manufacturer, vendor) && matches(&board.product, model)
 }
 
 fn same_disk(previous: &[DiskStats], current: &[DiskStats], index: u64) -> bool {
@@ -610,6 +611,14 @@ mod tests {
             0x5570
         ));
         assert!(!super::notebook_ec(&board("Other", "N960Kx"), 0x5570));
+        let tuf = board("ASUSTeK COMPUTER INC.", "FA706IU");
+        assert!(super::notebook_ec(&tuf, 0x8987));
+        assert!(!super::notebook_ec(&tuf, 0x5570));
+        assert!(!super::notebook_ec(&notebook, 0x8987));
+        assert!(!super::notebook_ec(
+            &board("ASUSTeK COMPUTER INC.", "FA706IV"),
+            0x8987
+        ));
         assert!(!super::notebook_ec(&Default::default(), 0x5570));
     }
 
