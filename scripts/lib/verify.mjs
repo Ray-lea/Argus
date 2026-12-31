@@ -50,7 +50,7 @@ export const STEP_RULES = [
   [/^src-gpui\/src\/(frontend\/pages\/settings\/(plugins|language)|language_plugins|catalog)\.rs$|^crates\/(argus-app\/src\/plugins(\.rs$|\/)|argus-plugin\/src\/|argus-view-logic\/src\/(plugins|catalog)\.rs$)|^resources\/plugin-policy\.json$/, ["language-plugin", "language-plugin-recovery", "language-plugin-missing"]],
   [/^src-gpui\/src\/frontend\/pages\/settings\/transfer\.rs$|^crates\/argus-app\/src\/settings\/transfer\.rs$|^src-gpui\/src\/restart\.rs$/, ["config-transfer"]],
   [/^src-gpui\/src\/frontend\/(pages\/settings\/fonts|theme|appearance)\.rs$|^src-gpui\/src\/platform\/fonts\.rs$|^crates\/argus-view-logic\/src\/fonts\.rs$/, ["font-family", "taskbar-font"]],
-  [/^src-gpui\/src\/frontend\/pages\/components(?:\.rs$|\/(?!thresholds\.rs$))/, ["monitor-editor", "tray-icon", "tray-hide", "setting-folds", "section-rail", "tray-flyouts", "thresholds"]],
+  [/^src-gpui\/src\/frontend\/pages\/components(?:\.rs$|\/(?!thresholds\.rs$))/, ["monitor-editor", "tray-icon", "tray-hide", "tray-card-hints", "setting-folds", "section-rail", "tray-flyouts", "thresholds"]],
   // The window that edits a monitor: its frame and preview, then its pages.
   [/^src-gpui\/src\/frontend\/monitor_editor(\.rs$|\/(parts|stage)\.rs$)/, ["monitor-editor", "monitor-stage", "monitor-groups", "monitor-looks", "monitor-spacing", "monitor-metrics", "monitor-order", "monitors", "monitor-display", "sensor-metrics", "desk-looks", "desk-tiles-settings", "taskbar-format", "taskbar-names", "taskbar-swap", "taskbar-font", "taskbar-offset"]],
   [/^src-gpui\/src\/frontend\/tool_window\.rs$/, ["rules-window", "monitor-editor"]],
@@ -102,6 +102,8 @@ export const STEP_RULES = [
   // with a card, or the mark.
   [/^crates\/argus-view-logic\/src\/reading_card\.rs$/, ["taskbar-hover"]],
   [/^src-gpui\/src\/frontend\/tray|^src-gpui\/src\/shell(\.rs$|\/(tray|flyout|foreground|gdi_icon|main_wndproc|pixels))/, ["tray-flyouts", "tray-reopen", "tray-page", "tray-icon"]],
+  // The hover card's hint setting is only controllable in a fixture plan.
+  [/^src-gpui\/src\/frontend\/tray\.rs$/, ["tray-card-hints"]],
   // The cards that resting on the taskbar monitor opens: a reading's, and
   // the readings it has no room for.
   [/^src-gpui\/src\/frontend\/tray(\.rs$|\/detail\.rs$)|^src-gpui\/src\/shell\/(main_wndproc\.rs$|taskbar(\.rs$|\/(geometry|input|parts|surface)\.rs$))|^crates\/argus-view-logic\/src\/reading_card\.rs$/, ["taskbar-overflow", "taskbar-detail"]],
@@ -112,7 +114,7 @@ export const STEP_RULES = [
   [/^src-gpui\/src\/(help\.rs|frontend\/pages\/settings\/(cards|privilege|results)\.rs|frontend\/welcome\/onboarding\.rs)$/, ["error-help"]],
   [/^src-gpui\/src\/frontend\/caption\.rs$/, ["caption-buttons"]],
   [/^src-gpui\/src\/frontend\/dialogs\/file_lock\.rs$/, ["file-lock-layout"]],
-  [/^src-gpui\/src\/frontend\/dialogs\/run_task\.rs$|^crates\/argus-app\/src\/tasks[/.]/, ["run-task"]],
+  [/^src-gpui\/src\/frontend\/dialogs\/run_task\.rs$|^crates\/argus-app\/src\/tasks[/.]|^crates\/argus-view-logic\/src\/task_identity\.rs$/, ["run-task"]],
   [/^src-gpui\/src\/frontend\/dialogs\/process_actions\.rs$/, ["process-suspend", "criticality-unknown", "process-dump"]],
   [/^src-gpui\/src\/frontend\/dialogs\/service_actions\.rs$/, ["delete-entries"]],
   // The cores a process may use: the page of its menu and the picker.
@@ -126,6 +128,7 @@ export const STEP_RULES = [
   [/^src-gpui\/src\/(portable_cleanup\.rs$|frontend\/dialogs\/portable_cleanup\.rs$)|^crates\/argus-service\/src\/portable_cleanup\.rs$/, ["portable-cleanup"]],
   [/^src-gpui\/src\/frontend\/dialogs(\.rs$|\/(frame|scrim|toasts|outcomes|presence)\.rs$)/, ["localization"]],
   [/^src-gpui\/src\/frontend\/dialogs\/(frame|toasts)\.rs$/, ["toast-over-dialog"]],
+  [/^src-gpui\/src\/frontend\/dialogs\/toasts\.rs$/, ["restore-notice"]],
   [/^src-gpui\/src\/frontend\/leaks\.rs$/, ["leak-alerts"]],
   [/^src-gpui\/src\/frontend\/star\.rs$/, ["star-reminder"]],
   [/^src-gpui\/src\/frontend\/(portable\.rs$|welcome(\.rs$|\/onboarding\.rs$))/, ["portable-notice", "onboarding-steps"]],

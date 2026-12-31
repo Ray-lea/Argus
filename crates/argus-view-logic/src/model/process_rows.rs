@@ -61,6 +61,7 @@ pub fn process_listing(snapshot: &Arc<Snapshot>, options: ProcessOptions<'_>) ->
     let options = if options.mode == ProcessView::Treemap {
         ProcessOptions {
             expanded: &unfolded,
+            search_folds: &unfolded,
             sections: &unfolded,
             user_folds: &unfolded,
             ..options
@@ -644,6 +645,25 @@ fn group_rows(
                 });
                 groups[slot].1.push(idx);
             }
+            let is_search_folded = |members: &[u32], group_key: &str| {
+                if options.search_folds.is_empty() {
+                    return false;
+                }
+                let matched_group = match user {
+                    Some(group) => options
+                        .search_folds
+                        .contains(&scoped_key(group_key, &group.id)),
+                    None => options.search_folds.contains(group_key),
+                };
+                matched_group
+                    || members.iter().any(|&idx| {
+                        let p = &processes[idx as usize];
+                        match p.instance_key.as_deref() {
+                            Some(id) => options.search_folds.contains(id),
+                            None => options.search_folds.contains(&super::identity(p)),
+                        }
+                    })
+            };
             top.reserve(groups.len());
             for (key, mut members) in groups {
                 // The first member stands for the app (`lead_order`); the
@@ -695,7 +715,8 @@ fn group_rows(
                     // An app of one process unfolds to its windows.
                     if windows.is_some_and(|windows| !windows.of_process(first_idx).is_empty()) {
                         row.expandable = true;
-                        row.expanded = options.expanded.contains(&row.key) || titled(first_idx);
+                        row.expanded = options.expanded.contains(&row.key)
+                            || (titled(first_idx) && !is_search_folded(&members, key));
                     }
                     top.push(row);
                     continue;
@@ -707,17 +728,19 @@ fn group_rows(
                         .iter()
                         .map(|&idx| GpuUsage::of_process(&processes[idx as usize])),
                 );
-                // A search unfolds an app to the processes or windows it found.
-                let expanded = options.open
-                    || options.expanded.contains(&scoped_key)
-                    || shown
-                        .as_ref()
-                        .is_some_and(|items| items.len() < members.len())
+                // A search unfolds an app to the processes or windows it found,
+                // unless the user folded that row during the current search.
+                let auto_expanded = shown
+                    .as_ref()
+                    .is_some_and(|items| items.len() < members.len())
                     || shown
                         .as_deref()
                         .unwrap_or(&members)
                         .iter()
                         .any(|&idx| titled(idx));
+                let expanded = options.open
+                    || options.expanded.contains(&scoped_key)
+                    || (auto_expanded && !is_search_folded(&members, key));
                 let sort_name = collation::key(&label);
                 top.push(Row {
                     key: scoped_key,
@@ -1091,6 +1114,7 @@ mod tests {
                 sort,
                 descending: sort != ProcessColumn::Name,
                 expanded: open,
+                search_folds: &none,
                 tree_expanded: open,
                 sections: &none,
                 hosted: &hosted,
@@ -1493,6 +1517,7 @@ mod tests {
                 sort: ProcessColumn::Name,
                 descending: false,
                 expanded: open,
+                search_folds: &none,
                 tree_expanded: open,
                 sections: &none,
                 hosted: &hosted,
@@ -1533,6 +1558,7 @@ mod tests {
             sort: ProcessColumn::Name,
             descending: false,
             expanded: &open,
+            search_folds: &none,
             tree_expanded: &none,
             sections: &none,
             hosted: &hosted,
@@ -1831,6 +1857,7 @@ mod tests {
                 sort: ProcessColumn::Cpu,
                 descending: true,
                 expanded: &none,
+                search_folds: &none,
                 tree_expanded: &none,
                 sections: &none,
                 hosted: &hosted,
@@ -1903,6 +1930,7 @@ mod tests {
                 sort: ProcessColumn::Name,
                 descending: false,
                 expanded: &none,
+                search_folds: &none,
                 tree_expanded: &none,
                 sections: &none,
                 hosted: &hosted,
@@ -2036,6 +2064,7 @@ mod tests {
                 sort: ProcessColumn::Pid,
                 descending: false,
                 expanded: &none,
+                search_folds: &none,
                 tree_expanded: &tree_expanded,
                 sections: &none,
                 hosted: &hosted,
@@ -2081,6 +2110,7 @@ mod tests {
                 sort: ProcessColumn::Pid,
                 descending: false,
                 expanded: &none,
+                search_folds: &none,
                 tree_expanded: &none,
                 sections: &none,
                 hosted: &hosted,
@@ -2183,5 +2213,158 @@ mod tests {
 
         // Incomplete field leaves list unfiltered.
         assert_eq!(pids(ProcessView::List, "pid:").len(), 3);
+    }
+
+    #[test]
+    fn search_auto_expanded_apps_can_be_folded_and_reexpanded() {
+        let mut browser = process(20, 1, 2, "browser", 2.);
+        browser["description"] = json!("Contoso Browser");
+        browser["appWindow"] = json!(true);
+        let mut console = process(30, 1, 4, "console", 1.);
+        console["description"] = json!("Management Console");
+        console["appWindow"] = json!(true);
+        let snapshot = windowed(
+            &[browser, process(21, 20, 3, "browser", 1.), console],
+            &[
+                (20, 0x20, "Contoso Browser - Start"),
+                (30, 0x30, "Task Scheduler"),
+            ],
+        );
+        let browser_key = app_key(&snapshot.processes, &snapshot.processes[0]);
+        let console_key = "30:4".to_owned();
+        let none = HashSet::new();
+        let hosted = HashMap::new();
+        let run = |query: &str,
+                   expanded: &HashSet<String>,
+                   search_folds: &HashSet<String>,
+                   open: bool| {
+            process_rows(
+                &snapshot,
+                ProcessOptions {
+                    mode: ProcessView::Apps,
+                    query,
+                    sort: ProcessColumn::Cpu,
+                    descending: true,
+                    expanded,
+                    search_folds,
+                    tree_expanded: &none,
+                    sections: &none,
+                    hosted: &hosted,
+                    visibility: None,
+                    featured: None,
+                    users: None,
+                    user_folds: &none,
+                    type_grouping: TypeGrouping::Auto,
+                    open,
+                },
+            )
+        };
+
+        // 1. Multi-process app auto-expanded by a matching window title.
+        let rows = run("contoso", &none, &none, false);
+        assert!(rows[0].expanded);
+        assert_eq!(rows.len(), 4);
+
+        let folded_browser = HashSet::from([browser_key.clone()]);
+        let rows = run("contoso", &none, &folded_browser, false);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].key, browser_key);
+        assert!(!rows[0].expanded);
+
+        // Re-expanding clears the search fold and adds to `expanded`.
+        let rows = run("contoso", &folded_browser, &none, false);
+        assert!(rows[0].expanded);
+        assert_eq!(rows.len(), 4);
+
+        // 2. Multi-process app auto-expanded by a partial member match.
+        let rows = run("pid:21", &none, &none, false);
+        assert!(rows[0].expanded);
+        assert_eq!(rows.len(), 2);
+
+        let rows = run("pid:21", &none, &folded_browser, false);
+        assert_eq!(rows.len(), 1);
+        assert!(!rows[0].expanded);
+
+        // 3. Single-process windowed app auto-expanded by a matching window title.
+        let rows = run("scheduler", &none, &none, false);
+        assert!(rows[0].expanded);
+        assert_eq!(keys(&rows), [console_key.as_str(), "w:48"]);
+
+        let folded_console = HashSet::from([console_key.clone()]);
+        let rows = run("scheduler", &none, &folded_console, false);
+        assert_eq!(keys(&rows), [console_key.as_str()]);
+        assert!(!rows[0].expanded);
+
+        let rows = run("scheduler", &folded_console, &none, false);
+        assert!(rows[0].expanded);
+        assert_eq!(keys(&rows), [console_key.as_str(), "w:48"]);
+
+        // 4. Column width measurement (`open: true`) still expands groups.
+        let rows = run("contoso", &none, &folded_browser, true);
+        assert!(rows[0].expanded);
+    }
+
+    #[test]
+    fn search_folds_persist_across_single_and_multi_process_transitions() {
+        let mut main_proc = process(20, 1, 2, "browser", 2.);
+        main_proc["description"] = json!("Contoso Browser");
+        main_proc["appWindow"] = json!(true);
+        let child_proc = process(21, 20, 3, "browser", 1.);
+        let single_snapshot = windowed(
+            std::slice::from_ref(&main_proc),
+            &[(20, 0x20, "Contoso Browser - Start")],
+        );
+        let multi_snapshot = windowed(
+            &[main_proc, child_proc],
+            &[(20, 0x20, "Contoso Browser - Start")],
+        );
+        let single_key = "20:2".to_owned();
+        let group_key = app_key(&multi_snapshot.processes, &multi_snapshot.processes[0]);
+        let none = HashSet::new();
+        let hosted = HashMap::new();
+        let run = |snap: &Arc<Snapshot>, query: &str, search_folds: &HashSet<String>| {
+            process_rows(
+                snap,
+                ProcessOptions {
+                    mode: ProcessView::Apps,
+                    query,
+                    sort: ProcessColumn::Cpu,
+                    descending: true,
+                    expanded: &none,
+                    search_folds,
+                    tree_expanded: &none,
+                    sections: &none,
+                    hosted: &hosted,
+                    visibility: None,
+                    featured: None,
+                    users: None,
+                    user_folds: &none,
+                    type_grouping: TypeGrouping::Auto,
+                    open: false,
+                },
+            )
+        };
+
+        // 1 -> N: a single-process row folded under its process key stays
+        // folded when a child process joins and promotes it to an app group.
+        let single_fold = HashSet::from([single_key.clone()]);
+        let rows = run(&single_snapshot, "contoso", &single_fold);
+        assert_eq!(rows.len(), 1);
+        assert!(!rows[0].expanded);
+        let rows = run(&multi_snapshot, "contoso", &single_fold);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].key, group_key);
+        assert!(!rows[0].expanded);
+
+        // N -> 1: a multi-process group folded under its group key stays
+        // folded when the child exits and the row shrinks to one process.
+        let group_fold = HashSet::from([group_key]);
+        let rows = run(&multi_snapshot, "contoso", &group_fold);
+        assert_eq!(rows.len(), 1);
+        assert!(!rows[0].expanded);
+        let rows = run(&single_snapshot, "contoso", &group_fold);
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].key, single_key);
+        assert!(!rows[0].expanded);
     }
 }

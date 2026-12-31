@@ -329,6 +329,10 @@ pub struct RequestMeta {
     /// Turns on running in the background after the window closes, asked
     /// as the window closed: the window goes once the change is made.
     pub keep_running: bool,
+    /// The current-user identity a "Run new task" request should remember
+    /// after it succeeds. `None` when the entry must leave the preference
+    /// unchanged (for example, the Explorer recovery entry).
+    pub run_task_identity: Option<String>,
     pub generation: Option<u64>,
     pub inspector_opening: Option<u64>,
     pub history_tip: Option<(i64, i64)>,
@@ -392,6 +396,7 @@ impl RequestMeta {
             startup_id: None,
             tray_hidden: false,
             keep_running: false,
+            run_task_identity: None,
             generation: args.get("generation").and_then(Value::as_u64),
             inspector_opening: args.get("inspectorOpening").and_then(Value::as_u64),
             history_tip: args

@@ -1010,7 +1010,7 @@ fn moment(sources: &dyn Sources, at: i64, limit: usize) -> Result<Value, Refused
             "npuPercent": p.npu.map(round1),
             "diskReadKiBps": p.disk_read.map(kibps),
             "diskWriteKiBps": p.disk_write.map(kibps),
-            "networkKiBps": kibps(p.net),
+            "networkKiBps": p.net.is_finite().then(|| kibps(p.net)),
         })).collect::<Vec<_>>(),
         "mostProcesses": frame.programs.iter().take(10).map(|p| json!({"name": p.name, "processes": p.count})).collect::<Vec<_>>(),
         "programCount": frame.program_count,

@@ -103,6 +103,7 @@ export const initialWidgets = {
   icon: "应用图标",
   trayMetric: "cpu",
   card: true,
+  cardHints: true,
   trayMenu: "快捷面板",
   closeToTray: true,
   restore: "保留当前页面",

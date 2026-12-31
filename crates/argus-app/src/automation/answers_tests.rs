@@ -1151,6 +1151,41 @@ fn an_unrecorded_process_is_refused_as_unavailable() {
 }
 
 #[test]
+fn history_moment_distinguishes_unrecorded_traffic_from_idle_processes() {
+    for (tag, enabled) in [("net-off", false), ("net-on", true)] {
+        let query = Query::HistoryMoment { at: NOW, limit: 2 };
+        let result = recorded_answer(tag, query, |rec| {
+            rec.configure(history::Recording {
+                groups: history::RecordGroups {
+                    process_network: enabled,
+                    ..Default::default()
+                },
+                ..Default::default()
+            });
+            let mut active = row(10, 0, "active.exe", 20., 10);
+            active.net_received = 8192;
+            rec.record(&Snapshot {
+                timestamp: NOW,
+                process_network: true,
+                processes: vec![active, row(11, 0, "idle.exe", 10., 10)],
+                ..Default::default()
+            });
+            rec.stop(false);
+        });
+        let rows = result["processes"].as_array().unwrap();
+        assert_eq!(rows.len(), 2);
+        let rates = rows.iter().map(|p| &p["networkKiBps"]).collect::<Vec<_>>();
+        if enabled {
+            assert!(rates[0].as_f64().unwrap() > 0.);
+            assert_eq!(rates[1], 0.);
+        } else {
+            assert!(rows.iter().all(|p| p.get("networkKiBps").is_some()));
+            assert_eq!(rates, [&Value::Null, &Value::Null]);
+        }
+    }
+}
+
+#[test]
 fn an_empty_history_folder_answers_with_nothing_recorded() {
     let dir = std::env::temp_dir().join(format!("argus-automation-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();

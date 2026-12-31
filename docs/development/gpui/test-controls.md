@@ -350,7 +350,7 @@
 | `pageDirection` | 最近一次切换页面的滑入方向：`1` 为导航中靠后的页面，`-1` 为靠前的页面，`0` 为直接就位 |
 | `keyboardFocus` | 键盘焦点：标题栏搜索框为 `titleSearch`，各页搜索框为 `<页面>Search`，页面本身为 `page`，其他为 `other`，无焦点为 `null` |
 | `selectedRow` | 当前页选中行的标题，未选中时为 `null` |
-| `inspector` | 仅模拟快照：`opening` 窗口序号、`rows` 行数、`selectedRow` 选中索引、`columnWidths` 列宽；覆盖时保留，关闭后为 `null` |
+| `inspector` | 仅模拟快照：`opening` 窗口序号、`rows` 筛选后行数、`selectedRow` 选中索引、`columnWidths` 列宽；覆盖时保留，关闭后为 `null` |
 | `pickedRows` | 进程页同时选中的各行标题，按列表顺序；只选中一行或未选中时为空数组 |
 | `details` | 进程页详细信息面板的显示状态（`mode`）、是否显示（`shown`）、不透明度（`opacity`）与所示行的键（`subject`） |
 | `processTree` | 进程页的视图，以及列表的可见行与子行数、已展开的父行数、是否在搜索、各行标题、排序是否暂停与选中行是否整行可见（`selectedInView`） |
@@ -379,7 +379,7 @@
 | `aboutScroll` | 关于页的滚动范围、当前偏移、能否滚动与是否已到底 |
 | `diagnosticCopy` | 仅模拟快照：**复制诊断信息**复制的文字 |
 | `diagnosticCopyReady` | 仅模拟快照：是否已复制诊断信息 |
-| `tray` | 托盘的悬停卡片、快捷面板、任务栏监控的面板与卡片的状态，以及采样器是否视主窗口为显示状态 |
+| `tray` | 托盘的悬停卡片、快捷面板、任务栏监控的面板与卡片的状态（`hints` 为悬停卡片是否显示提示），以及采样器是否视主窗口为显示状态 |
 | `monitors` | 桌面监控与任务栏监控的窗口状态、设置、所在显示器与面板内容，桌面监控各行读数的数值与颜色等级（`level`），以及组件页设置的阈值（`thresholds`） |
 | `nativeWindow` | 主窗口是否可见、最大化、置顶，客户区的物理尺寸及其是否与视口一致 |
 | `width`、`height` | 视口的宽度与高度 |
@@ -437,7 +437,7 @@ CPU 详情页的 `performance.sensorScroll` 以逻辑像素记录每核读数（
 | `monitors.desktop.density`、`monitors.desktop.gaps` | 桌面监控的间距档位与单独设定的间隙 |
 | `monitors.taskbarSpacing` | 任务栏监控的 `density`、`gaps`、`align` 与 `separator` |
 | `monitors` | 格式、读数、溢出、偏移、调整、悬停高亮、名称与 `desktop.spots` |
-| `tray` | 浮层状态（`adjust`/`cut`/`detail`）、滑移位置（`gliding`/`rect`）与工作区滚动 |
+| `tray` | 浮层状态（`adjust`/`cut`/`detail`、`hints`）、滑移位置（`gliding`/`rect`）与工作区滚动 |
 | `history.pickerState` | 自定义范围对话框状态：`range`、`column`、`picking` 与 `overview` |
 
 `history.tableGroups` 为历史页进程表各分组行的进程名，`history.tableInstances` 为展开的分组下各实例的 PID，均按显示的顺序。`history.heldOrder` 表示排序是否暂停，即所列各行与重新排序的结果不同。
