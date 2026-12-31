@@ -27,7 +27,9 @@ use windows::Win32::Graphics::Gdi::{
     ClientToScreen, GetMonitorInfoW, HMONITOR, MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTONULL,
     MONITOR_DEFAULTTOPRIMARY, MONITORINFO, MonitorFromPoint, MonitorFromRect, MonitorFromWindow,
 };
-use windows::Win32::UI::Input::KeyboardAndMouse::{GetDoubleClickTime, ReleaseCapture, SetCapture};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    GetCapture, GetDoubleClickTime, ReleaseCapture, SetCapture,
+};
 use windows::Win32::UI::Shell::{DefSubclassProc, RemoveWindowSubclass, SetWindowSubclass};
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::PCWSTR;
@@ -281,11 +283,15 @@ unsafe extern "system" fn procedure(
         }
         WM_DISPLAYCHANGE => {
             super::displays::forget();
-            if let Some((owner, wake)) = &*DISPLAY_CHANGES.lock().unwrap()
-                && *owner == hwnd.0 as isize
-            {
-                let _ = wake.try_send(());
-            }
+            displays_changed(hwnd);
+        }
+        // The new DPI can arrive after the display layout. Restore the
+        // margin once GPUI has applied the suggested rectangle, but never
+        // pull the window back while the user drags it across displays.
+        WM_DPICHANGED if unsafe { GetCapture() } != hwnd => {
+            let result = unsafe { DefSubclassProc(hwnd, message, w, l) };
+            displays_changed(hwnd);
+            return result;
         }
         WM_NCDESTROY => {
             DISPLAY_CHANGES
@@ -306,6 +312,14 @@ unsafe extern "system" fn procedure(
         _ => {}
     }
     unsafe { DefSubclassProc(hwnd, message, w, l) }
+}
+
+fn displays_changed(hwnd: HWND) {
+    if let Some((owner, wake)) = &*DISPLAY_CHANGES.lock().unwrap()
+        && *owner == hwnd.0 as isize
+    {
+        let _ = wake.try_send(());
+    }
 }
 
 /// The end of a drag: where the window is, or how wide it is to be.
