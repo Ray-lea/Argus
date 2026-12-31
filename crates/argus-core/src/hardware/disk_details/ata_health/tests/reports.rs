@@ -6,6 +6,33 @@ use serde_json::json;
 mod firmware;
 
 #[test]
+fn sp900_uses_normalized_life_and_ignores_the_sub_hour_word() {
+    let mut disk = details(
+        "ADATA SP900",
+        [9, 12, 171, 172, 174, 177, 187, 230, 231, 233, 234, 241, 242]
+            .map(|id| match id {
+                9 => attribute(id, 56, 0x7e7c_0000_97ff),
+                12 => attribute(id, 99, 2046),
+                174 => attribute(id, 0, 310),
+                231 => attribute(id, 97, 0),
+                241 => attribute(id, 0, 27087),
+                242 => attribute(id, 0, 59996),
+                _ => attribute(id, 100, 0),
+            })
+            .into(),
+    );
+    disk.identity.as_mut().unwrap().firmware_revision = Some("5.0.7b".into());
+    let h = decode(&disk).unwrap();
+    assert_eq!(h.power_on_hours.unwrap().0, 38911);
+    assert_eq!(h.remaining_life_percent, Some(97));
+    assert_eq!(h.unsafe_shutdowns.unwrap().0, 310);
+    assert_eq!(h.host_written_bytes.unwrap().0, 27087_u128 << 30);
+    assert_eq!(h.host_read_bytes.unwrap().0, 59996_u128 << 30);
+    disk.identity.as_mut().unwrap().firmware_revision = Some("5.0.7c".into());
+    assert!(decode(&disk).is_none());
+}
+
+#[test]
 fn cloudspeed_uses_decimal_gb_and_the_normalized_life_not_nand_writes() {
     // #1064: verify the low 24-bit hours even with the sub-hour field set.
     let mut disk = details(
