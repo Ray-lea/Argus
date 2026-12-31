@@ -6,6 +6,53 @@ use serde_json::json;
 mod firmware;
 
 #[test]
+fn sandisk_plus_1tb_uses_packed_wear_and_host_counters_on_uh4400rl() {
+    // #1257: replay the original report and the later CDI health reading.
+    let ids = [
+        165, 166, 167, 168, 169, 173, 174, 230, 232, 233, 234, 241, 242, 244,
+    ];
+    let mut disk = details(
+        "SanDisk SSD PLUS 1000GB",
+        ids.map(|id| {
+            let raw = match id {
+                230 => 0x1034_0350_1034,
+                233 => 20198,
+                241 => 31924,
+                242 => 61154,
+                _ => 0,
+            };
+            attribute(id, 100, raw)
+        })
+        .into(),
+    );
+    disk.identity.as_mut().unwrap().firmware_revision = Some("UH4400RL".into());
+    let health = decode(&disk).unwrap();
+    assert_eq!(health.remaining_life_percent, Some(84));
+    assert_eq!(health.host_written_bytes.unwrap().0, 31924_u128 << 30);
+    assert_eq!(health.host_read_bytes.unwrap().0, 61154_u128 << 30);
+    let attributes = &mut disk.smart_health.as_mut().unwrap().attributes;
+    for attr in attributes {
+        match attr.id {
+            230 => *attr = attribute(230, 100, 0x1039_0350_1039),
+            242 => *attr = attribute(242, 100, 0xeef3),
+            _ => {}
+        }
+    }
+    let later = decode(&disk).unwrap();
+    assert_eq!(later.remaining_life_percent, Some(84));
+    assert_eq!(later.host_read_bytes.unwrap().0, 61171_u128 << 30);
+    disk.identity.as_mut().unwrap().firmware_revision = Some("UF4304RL".into());
+    assert!(decode(&disk).is_none());
+    disk.identity.as_mut().unwrap().firmware_revision = Some("UH4400RL".into());
+    disk.smart_health
+        .as_mut()
+        .unwrap()
+        .attributes
+        .retain(|a| a.id != 230);
+    assert!(decode(&disk).is_none());
+}
+
+#[test]
 fn sp900_uses_normalized_life_and_ignores_the_sub_hour_word() {
     let mut disk = details(
         "ADATA SP900",

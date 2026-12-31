@@ -210,7 +210,8 @@ NVMe 硬盘使用标准接口，不需要按型号适配。SATA 硬盘与 USB �
 | Intel／Solidigm | X25-M、320、330、335、510、520、525、530、535、545s、730；DC S3500 至 S4620、SSDSC2BF180A4H |
 | 金士顿 | A400、KC310、KC400、KC600、UV400、UV500、DC500、HyperX Savage |
 | 西部数据 | WD Blue、Green、Red 的 SATA 型号 |
-| 闪迪 | Ultra Plus 128 GB、Ultra II、Ultra 3D、SSD PLUS 240 GB 的部分版本、SD7TN6S256G1001 |
+| 闪迪 | Ultra Plus 128 GB、Ultra II、Ultra 3D、SD7TN6S256G1001 |
+| 闪迪 SSD PLUS | 240 GB 的部分版本、1000 GB（固件 `UH4400RL`） |
 | 闪迪 CloudSpeed Gen II | SDLF1CRR-019T-1HA1，固件和 SMART 属性须相符 |
 | 希捷 | BarraCuda SSD、IronWolf 110、IronWolf 125 与 IronWolf Pro 125 |
 | 东芝／铠侠 | TR150、TR200、TL100、EXCERIA SATA；THNSNC、THNSNJ、THNSNK、KSG60、HK4R THNSN8960PCSE |
@@ -241,7 +242,7 @@ NVMe 硬盘使用标准接口，不需要按型号适配。SATA 硬盘与 USB �
 
 PM851a mSATA 还需提供寿命和累计读写属性。闪迪 Ultra Plus、SSD PLUS、SD7TN6S256G1001、HPE、金泰克、长城、群联、影驰、十铨、朗科、CF500、梵想 S100Pro 与 FF952、ROMSIA 与上述通用型号须同时匹配固件版本与 SMART 属性。经 USB 连接时，以硬盘报告的 ATA 型号为准。
 
-闪迪 SSD PLUS 240 GB 和 Ultra Plus 128 GB 的部分固件还可在 SMART 属性表中查看擦除次数、坏块数、编程与擦除失败次数、NAND 写入量等名称。属性表保留设备返回的原始值。
+闪迪 SSD PLUS 240 GB、1000 GB 和 Ultra Plus 128 GB 的部分固件还可在 SMART 属性表中查看擦除次数、坏块数、编程与擦除失败次数、NAND 写入量等名称。属性表保留设备返回的原始值。
 
 部分型号缺少个别读数：
 

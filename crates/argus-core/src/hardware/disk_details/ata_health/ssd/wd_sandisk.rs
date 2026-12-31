@@ -37,6 +37,13 @@ pub(super) fn profile(drive: &Drive<'_>) -> Option<Profile> {
         "SANDISK SSD PLUS 240GB",
         "UF4304RL",
         &[165, 173, 230, 232, 233, 234, 241, 242],
+    ) || drive.matches(
+        // #1257: the 1 TB SATA revision also has the packed E6 wear bytes.
+        "SANDISK SSD PLUS 1000GB",
+        "UH4400RL",
+        &[
+            165, 166, 167, 168, 169, 173, 174, 230, 232, 233, 234, 241, 242, 244,
+        ],
     );
     // #1093: Ultra Plus (Marvell 88SS9175) omits A5 and EA. E8 reports
     // reserved space, E9 counts NAND writes, F1/F2 count host GiB.
