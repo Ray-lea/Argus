@@ -1,7 +1,11 @@
 //! Super I/O configuration sessions. A chip left in configuration mode
 //! receives neither an entry key nor an exit command.
+mod companion;
+pub(super) use companion::detect_companion;
+
 use super::{
-    BLOB, Chip, Module, Monitor, Ports, SampleError, ite, nct67xx, nct668x, wiring, write_port,
+    BLOB, Chip, Module, Monitor, Ports, ProbeStatus, SampleError, fintek, ite, nct67xx, nct668x,
+    winbond, wiring, write_port,
 };
 
 fn read_config(module: &Module, register: u8) -> Option<u8> {
@@ -76,6 +80,7 @@ struct Config<'a> {
     /// Whether this session sent the key, and so leaves configuration mode
     /// at its end. A chip found in configuration mode is left in it.
     keyed: bool,
+    active: bool,
     ldn: Option<u8>,
     options: Option<u8>,
     finished: bool,
@@ -95,11 +100,15 @@ impl<'a> Config<'a> {
             port,
             vendor,
             keyed,
+            active: !keyed,
             ldn: None,
             options: None,
             finished: false,
         };
         if !value.enter_mode() {
+            // No configuration was opened. Dropping it must not retry
+            // the entry sequence on an unidentified device.
+            value.finished = true;
             return None;
         }
         value.ldn = io.read(0x07);
@@ -110,18 +119,20 @@ impl<'a> Config<'a> {
         if !self.io.write(0x07, 0x0b) {
             return None;
         }
-        let options = self.io.read(0x28)?;
-        self.options = Some(options);
-        if options & 0x10 != 0 && !self.io.write(0x28, options & !0x10) {
-            return None;
+        let options = self.io.read(0x28).filter(|v| *v != 0xff)?;
+        if options & 0x10 != 0 {
+            self.options = Some(options);
+            if !self.io.write(0x28, options & !0x10) {
+                return None;
+            }
         }
         Some(())
     }
     /// The key that opens configuration mode: Nuvoton's two 0x87 bytes, or
     /// ITE's four-byte sequence, whose last byte differs per port. Nothing
     /// for a chip found in configuration mode.
-    fn enter_mode(&self) -> bool {
-        if !self.keyed {
+    fn enter_mode(&mut self) -> bool {
+        if self.active {
             return true;
         }
         let key: &[u8] = match (self.vendor, self.port) {
@@ -129,12 +140,14 @@ impl<'a> Config<'a> {
             (Vendor::Ite, 0x2e) => &[0x87, 0x01, 0x55, 0x55],
             (Vendor::Ite, _) => &[0x87, 0x01, 0x55, 0xaa],
         };
-        key.iter().all(|byte| self.io.port(self.port, *byte))
+        self.active = key.iter().all(|byte| self.io.port(self.port, *byte));
+        self.active
     }
-    fn exit_mode(&self) -> bool {
+    fn exit_mode(&mut self) -> bool {
         if !self.keyed {
             return true;
         }
+        self.active = false;
         match self.vendor {
             Vendor::Nuvoton => self.io.port(self.port, 0xaa),
             // ITE leaves configuration mode through bit 1 of register 0x02.
@@ -142,11 +155,14 @@ impl<'a> Config<'a> {
         }
     }
     fn finish(&mut self) -> bool {
-        // Re-enter because hardware-monitor reads happen outside configuration mode.
-        let mut ok = self.enter_mode();
+        // Only monitor reads temporarily leave configuration mode. Do not
+        // issue the key twice while identifying a chip and its BAR.
+        if !self.enter_mode() {
+            return false;
+        }
+        let mut ok = true;
         if let Some(options) = self.options {
-            ok &= self.io.write(0x07, 0x0b);
-            ok &= self.io.write(0x28, options);
+            ok = self.io.write(0x07, 0x0b) && self.io.write(0x28, options);
         }
         if let Some(ldn) = self.ldn {
             ok &= self.io.write(0x07, ldn);
@@ -179,12 +195,9 @@ pub(super) fn with_monitor_access<T>(
     result.filter(|_| restored).ok_or(SampleError::Read)
 }
 
-/// The supported chip, else the ID of the first other one in `unknown`. The
+/// The supported chip, else the ID of the first other one in `status`. The
 /// ID is the one that detection reads anyway: nothing more is asked of it.
-pub(super) fn detect(
-    unknown: &mut Option<u16>,
-    failure: &mut Option<argus_core::hardware::BoardProbeFailure>,
-) -> Option<Chip> {
+pub(super) fn detect(status: &mut ProbeStatus) -> Option<Chip> {
     for (slot, port) in [(0, 0x2e), (1, 0x4e)] {
         let module = Module::open(BLOB).ok()?;
         if !module.call(b"ioctl_select_slot", &[slot], &mut []) {
@@ -192,14 +205,24 @@ pub(super) fn detect(
         }
         // An ITE chip already in configuration mode gets neither key.
         let probe = if left_in_configuration(&module) {
-            Nuvoton::TryIte
+            Detection::TryIte
         } else {
-            nuvoton_session(&module, port, unknown)
+            shared_session(&module, port, &mut status.id)
         };
         let (base, monitor) = match probe {
-            Nuvoton::Skip => continue,
-            Nuvoton::Banked(base, profile) => (base, Monitor::Nct67xx(profile)),
-            Nuvoton::Ec(base, id) => {
+            Detection::Skip => continue,
+            Detection::Fintek(base, mut profile) => {
+                profile.detect_wiring();
+                (base, Monitor::Fintek(profile))
+            }
+            Detection::Banked(base, profile) => (base, Monitor::Nct67xx(profile)),
+            Detection::Winbond(base, mut profile) => {
+                if !profile.allow_monitor() {
+                    continue;
+                }
+                (base, Monitor::Winbond(profile))
+            }
+            Detection::Ec(base, id) => {
                 // Only access EC ports after configuration mode has been left.
                 let profile = match nct668x::probe(
                     id,
@@ -210,19 +233,18 @@ pub(super) fn detect(
                     wiring::identity,
                 ) {
                     Ok(profile) => profile,
-                    Err(reason) => {
-                        *unknown = Some(id);
-                        *failure = Some(reason);
+                    Err(problem) => {
+                        *status = problem;
                         continue;
                     }
                 };
                 (base, Monitor::Nct668x(profile))
             }
-            Nuvoton::TryIte => {
-                let Some((base, mut profile)) = ite_session(&module, port, unknown) else {
+            Detection::TryIte => {
+                let Some((base, mut profile)) = ite_session(&module, port, &mut status.id) else {
                     continue;
                 };
-                profile.wiring = wiring::gigabyte::detect(profile.name);
+                profile.detect_wiring();
                 (base, Monitor::Ite(profile))
             }
         };
@@ -239,61 +261,93 @@ pub(super) fn detect(
 /// A monitoring base address read twice from configuration space: aligned to
 /// its 8-port window and clear of the fixed and PCI configuration ports.
 fn base_address(io: &dyn ConfigIo) -> Option<u16> {
-    let base = io.word(0x60)?;
-    let confirm = io.word(0x60)?;
-    (base == confirm
-        && (0x100..=0xfff0).contains(&base)
-        && base & 7 == 0
-        && !(0xcf8..=0xcff).contains(&base))
-    .then_some(base)
+    monitor_address(io, false)
 }
 
-enum Nuvoton {
+fn monitor_address(io: &dyn ConfigIo, fintek: bool) -> Option<u16> {
+    let base = io.word(0x60)?;
+    if base != io.word(0x60)? {
+        return None;
+    }
+    // Some Fintek parts return the index port rather than the start of
+    // the block. LpcIO's find_bars accepts this exact offset too.
+    let base = if fintek && base & 7 == 5 {
+        base - 5
+    } else {
+        base
+    };
+    ((0x100..=0xfff0).contains(&base) && base & 7 == 0 && !(0xcf8..=0xcff).contains(&base))
+        .then_some(base)
+}
+
+enum Detection {
     TryIte,
     Skip,
+    Fintek(u16, fintek::Profile),
+    Winbond(u16, winbond::Profile),
     Banked(u16, nct67xx::Profile),
     Ec(u16, u16),
 }
 
-fn nuvoton_session(io: &dyn ConfigIo, port: u16, unknown: &mut Option<u16>) -> Nuvoton {
+/// Winbond, Nuvoton and Fintek share the 87h/87h entry and AAh exit.
+fn shared_session(io: &dyn ConfigIo, port: u16, unknown: &mut Option<u16>) -> Detection {
     let Some(mut config) = Config::enter(io, port, Vendor::Nuvoton) else {
-        return Nuvoton::TryIte;
+        return Detection::TryIte;
     };
     let Some(id) = io.word(0x20) else {
-        return Nuvoton::TryIte;
+        return Detection::TryIte;
     };
+    if let Some(chip) = fintek::profile(id) {
+        if io.word(0x23) != Some(0x1934) {
+            unknown.get_or_insert(id);
+            return Detection::Skip;
+        }
+        if !io.find_bars()
+            || !io.write(0x07, chip.ldn())
+            || io.read(0x30).is_none_or(|v| v == 0xff || v & 1 == 0)
+        {
+            return Detection::Skip;
+        }
+        return match monitor_address(io, true) {
+            Some(base) if config.finish() => Detection::Fintek(base, chip),
+            _ => Detection::Skip,
+        };
+    }
     let mut banked = nct67xx::profile(id);
-    if banked.is_none() && nct668x::model(id).is_none() {
+    let mut winbond = winbond::profile(id);
+    if banked.is_none() && winbond.is_none() && nct668x::model(id).is_none() {
         if answered(id) {
             unknown.get_or_insert(id);
         }
-        return Nuvoton::TryIte;
+        return Detection::TryIte;
     }
     // A known chip with a disabled or invalid BAR must not get another
     // vendor's key. Never enable the EC or adjust the NCT67xx latch for it.
     if !io.find_bars() || !io.write(0x07, 0x0b) {
-        return Nuvoton::Skip;
+        return Detection::Skip;
     }
-    if let Some(profile) = &mut banked {
-        if profile.resolve_pins(|reg| io.read(reg)).is_none() {
-            return Nuvoton::Skip;
-        }
-    } else if io.read(0x30).is_none_or(|v| v == 0xff || v & 1 == 0) {
-        return Nuvoton::Skip;
+    let enabled = match (&mut banked, &mut winbond) {
+        (Some(chip), _) => chip.resolve_pins(|reg| io.read(reg)).is_some(),
+        (_, Some(chip)) => chip.resolve_pins(|reg| io.read(reg)).is_some(),
+        _ => io.read(0x30).is_some_and(|v| v != 0xff && v & 1 != 0),
+    };
+    if !enabled {
+        return Detection::Skip;
     }
     let Some(base) = base_address(io) else {
-        return Nuvoton::Skip;
+        return Detection::Skip;
     };
     if !config.finish() {
-        return Nuvoton::Skip;
+        return Detection::Skip;
     }
-    match banked {
-        Some(mut profile) => {
+    match (banked, winbond) {
+        (Some(mut profile), _) => {
             // Query the board identity only after leaving configuration mode.
-            wiring::detect(&mut profile);
-            Nuvoton::Banked(base, profile)
+            wiring::detect(&mut profile, port);
+            Detection::Banked(base, profile)
         }
-        None => Nuvoton::Ec(base, id),
+        (_, Some(profile)) => Detection::Winbond(base, profile),
+        _ => Detection::Ec(base, id),
     }
 }
 
@@ -320,9 +374,7 @@ fn ite_session(
         if !io.find_bars() || !io.write(0x07, 0x04) {
             return None;
         }
-        if io.read(0x30)? & 1 == 0 {
-            return None;
-        }
+        io.read(0x30).filter(|v| *v != 0xff && v & 1 != 0)?;
         let base = base_address(io)?;
         let profile = profile.with_pin_mux(io)?;
         Some((base, profile))

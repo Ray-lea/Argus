@@ -87,6 +87,7 @@ fn disk(index: u32) -> Disk {
             history_id: String::new(),
             index,
             model: format!("Disk {index}"),
+            reported_model: None,
             size: 1024,
             bus: "nvme",
             ssd: Some(true),

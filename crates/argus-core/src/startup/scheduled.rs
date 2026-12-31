@@ -653,9 +653,36 @@ fn resolve_account_sid(account: &str) -> Option<String> {
     // Task Scheduler gives a local account without its computer. Where both
     // have the same name, Windows takes it for the computer.
     if kind == SidTypeDomain && !trimmed.contains('\\') {
-        return lookup_account(&format!("{trimmed}\\{trimmed}")).map(|(sid, _)| sid);
+        let mut computer = [0u16; 256];
+        let mut len = computer.len() as u32;
+        unsafe {
+            windows::Win32::System::WindowsProgramming::GetComputerNameW(
+                Some(PWSTR(computer.as_mut_ptr())),
+                &mut len,
+            )
+        }
+        .ok()?;
+        let computer = String::from_utf16(computer.get(..len as usize)?).ok()?;
+        return local_user_sid(trimmed, &computer, &sid, lookup_account);
     }
     Some(sid)
+}
+
+fn local_user_sid(
+    account: &str,
+    computer: &str,
+    domain_sid: &str,
+    lookup: impl FnOnce(&str) -> Option<(String, SID_NAME_USE)>,
+) -> Option<String> {
+    if account.is_empty() || account.contains('\\') || !computer.eq_ignore_ascii_case(account) {
+        return None;
+    }
+    let (sid, kind) = lookup(&format!("{computer}\\{account}"))?;
+    let (domain, rid) = sid.rsplit_once('-')?;
+    (kind == windows::Win32::Security::SidTypeUser
+        && domain == domain_sid
+        && rid.parse::<u32>().is_ok())
+    .then_some(sid)
 }
 
 fn lookup_account(name: &str) -> Option<(String, SID_NAME_USE)> {
@@ -719,6 +746,31 @@ fn classify_account(account: &str, current_sid: Option<&str>) -> Option<Subject>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn same_name_lookup_only_accepts_the_local_domain_and_a_user() {
+        use windows::Win32::Security::{SidTypeGroup, SidTypeUser};
+        let lookup = |name: &str| {
+            assert_eq!(name, r"PC\pc");
+            Some(("S-1-5-21-123-1001".to_owned(), SidTypeUser))
+        };
+        let domain = "S-1-5-21-123";
+        assert_eq!(
+            local_user_sid("pc", "PC", domain, lookup).as_deref(),
+            Some("S-1-5-21-123-1001")
+        );
+        assert!(local_user_sid("pc", "PC", "S-1-5-21-456", lookup).is_none());
+        assert!(
+            local_user_sid("pc", "PC", domain, |_| Some((
+                "S-1-5-21-123-1001".into(),
+                SidTypeGroup
+            )))
+            .is_none()
+        );
+        for account in ["OTHER", r"PC\pc"] {
+            assert!(local_user_sid(account, "PC", domain, |_| unreachable!()).is_none());
+        }
+    }
 
     #[test]
     fn system_folders_and_invalid_task_paths_are_rejected() {

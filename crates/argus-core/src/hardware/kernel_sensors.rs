@@ -334,6 +334,23 @@ impl SmuState {
 pub struct CpuFanReading {
     pub channel: u8,
     pub rpm: f32,
+    /// Board connector identifier. The channel remains the stable device ID.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub header: Option<String>,
+}
+
+impl CpuFanReading {
+    /// Only use short hardware identifiers in captions and public reports.
+    pub fn header_name(&self) -> Option<&str> {
+        let name = self.header.as_deref()?;
+        (name.len() <= 16
+            && name.as_bytes().first().is_some_and(u8::is_ascii_uppercase)
+            && name.contains('_')
+            && name.bytes().all(|b| {
+                b.is_ascii_uppercase() || b.is_ascii_digit() || matches!(b, b'_' | b'+' | b'.')
+            }))
+        .then_some(name)
+    }
 }
 
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -349,6 +366,18 @@ pub enum BoardMetricKind {
     VrmCelsius,
     MotherboardCelsius,
     ChipsetCelsius,
+    AvsbVolts,
+    VcoreVolts,
+    SocVolts,
+    VddioVolts,
+    DramVolts,
+    CpuSocketCelsius,
+    Probe1Celsius,
+    Probe2Celsius,
+    Probe3Celsius,
+    ChipsetBCelsius,
+    #[serde(other)]
+    Unknown,
 }
 
 impl BoardMetricKind {
@@ -363,7 +392,34 @@ impl BoardMetricKind {
             Self::VrmCelsius => "vrmCelsius",
             Self::MotherboardCelsius => "motherboardCelsius",
             Self::ChipsetCelsius => "chipsetCelsius",
+            Self::AvsbVolts => "avsbVolts",
+            Self::VcoreVolts => "vcoreVolts",
+            Self::SocVolts => "socVolts",
+            Self::VddioVolts => "vddioVolts",
+            Self::DramVolts => "dramVolts",
+            Self::CpuSocketCelsius => "cpuSocketCelsius",
+            Self::Probe1Celsius => "probe1Celsius",
+            Self::Probe2Celsius => "probe2Celsius",
+            Self::Probe3Celsius => "probe3Celsius",
+            Self::ChipsetBCelsius => "chipsetBCelsius",
+            Self::Unknown => "unknown",
         }
+    }
+
+    /// The original sensor array is decoded as a closed enum by older clients.
+    fn in_original_array(self) -> bool {
+        matches!(
+            self,
+            Self::Plus5Volts
+                | Self::Plus12Volts
+                | Self::Plus3v3Volts
+                | Self::AvccVolts
+                | Self::Standby3v3Volts
+                | Self::BatteryVolts
+                | Self::VrmCelsius
+                | Self::MotherboardCelsius
+                | Self::ChipsetCelsius
+        )
     }
 }
 
@@ -475,12 +531,43 @@ pub struct CpuSensors {
     pub unknown_board_chip: Option<u16>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub board_probe_failure: Option<super::BoardProbeFailure>,
+    /// Firmware customer ID of the EC in the compatibility report, if read.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub board_ec_customer: Option<u16>,
     pub board_fans: Vec<CpuFanReading>,
     pub board_metrics: Vec<BoardMetric>,
+    /// Separate optional array so clients predating these inputs keep all
+    /// their original readings when using a newer service.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub additional_board_metrics: Vec<BoardMetric>,
     pub limits: Vec<CpuLimitStatus>,
 }
 
 impl CpuSensors {
+    pub fn add_board_reading(&mut self, metric: BoardMetric) {
+        let list = if metric.kind.in_original_array() {
+            &mut self.board_metrics
+        } else {
+            &mut self.additional_board_metrics
+        };
+        // Two controllers on the same board can see the same supply.
+        if metric.kind != BoardMetricKind::Unknown && !list.iter().any(|m| m.kind == metric.kind) {
+            list.push(metric);
+        }
+    }
+
+    pub fn board_readings(&self) -> impl Iterator<Item = &BoardMetric> {
+        let items = self
+            .board_metrics
+            .iter()
+            .chain(&self.additional_board_metrics)
+            .filter(|m| m.kind != BoardMetricKind::Unknown);
+        items
+            .clone()
+            .filter(|m| m.kind.as_str().ends_with("Volts"))
+            .chain(items.filter(|m| m.kind.as_str().ends_with("Celsius")))
+    }
+
     pub fn unavailable(state: SensorState) -> Self {
         Self {
             state,
@@ -534,5 +621,93 @@ impl CpuSensors {
                     .filter(|v| v.is_finite())
             })
             .or_else(|| self.core_vid.filter(|v| v.is_finite()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn newer_board_inputs_leave_the_previous_sensor_array_decodable() {
+        use BoardMetricKind as Kind;
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        enum PreviousKind {
+            Plus5Volts,
+            MotherboardCelsius,
+        }
+        #[derive(Deserialize)]
+        struct PreviousMetric {
+            kind: PreviousKind,
+        }
+        #[derive(Deserialize)]
+        #[serde(rename_all = "camelCase")]
+        struct PreviousFrame {
+            board_metrics: Vec<PreviousMetric>,
+        }
+        let mut frame: CpuSensors = serde_json::from_value(serde_json::json!({
+            "boardMetrics":[{"kind":"plus5Volts","value":5.04},{"kind":"motherboardCelsius","value":36.}]
+        })).unwrap();
+        assert!(frame.additional_board_metrics.is_empty());
+        assert!(
+            serde_json::to_value(&frame)
+                .unwrap()
+                .get("additionalBoardMetrics")
+                .is_none()
+        );
+        for kind in [
+            Kind::VcoreVolts,
+            Kind::CpuSocketCelsius,
+            Kind::VcoreVolts,
+            Kind::MotherboardCelsius,
+        ] {
+            frame.add_board_reading(BoardMetric { kind, value: 1.25 });
+        }
+        let mut wire = serde_json::to_value(&frame).unwrap();
+        let previous: PreviousFrame = serde_json::from_value(wire.clone()).unwrap();
+        assert_eq!(previous.board_metrics.len(), 2);
+        assert!(matches!(
+            previous.board_metrics[1].kind,
+            PreviousKind::MotherboardCelsius
+        ));
+        wire["additionalBoardMetrics"]
+            .as_array_mut()
+            .unwrap()
+            .push(serde_json::json!({"kind":"futureInput","value":15.}));
+        let next: CpuSensors = serde_json::from_value(wire).unwrap();
+        assert_eq!(
+            next.board_readings().map(|m| m.kind).collect::<Vec<_>>(),
+            [
+                Kind::Plus5Volts,
+                Kind::VcoreVolts,
+                Kind::MotherboardCelsius,
+                Kind::CpuSocketCelsius
+            ]
+        );
+    }
+
+    #[test]
+    fn board_fan_header_is_optional_in_both_service_directions() {
+        #[derive(Deserialize)]
+        struct Previous {
+            channel: u8,
+            rpm: f32,
+        }
+        let old = serde_json::json!({"channel": 15, "rpm": 814.0});
+        let mut fan: CpuFanReading = serde_json::from_value(old.clone()).unwrap();
+        assert!(fan.header_name().is_none());
+        assert_eq!(serde_json::to_value(&fan).unwrap(), old);
+        fan.header = Some("SYS_FAN1".into());
+        let current = serde_json::to_vec(&fan).unwrap();
+        let previous: Previous = serde_json::from_slice(&current).unwrap();
+        assert_eq!(previous.channel, 15);
+        assert_eq!(previous.rpm, 814.);
+        let roundtrip: CpuFanReading = serde_json::from_slice(&current).unwrap();
+        assert_eq!(roundtrip.header_name(), fan.header_name());
+        for invalid in ["", "_", "CPU_FAN\n", "CPU_FAN/2", "SYS_FAN1234567890"] {
+            fan.header = Some(invalid.into());
+            assert_eq!(fan.header_name(), None);
+        }
     }
 }

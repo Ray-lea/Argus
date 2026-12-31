@@ -1,10 +1,10 @@
 //! Nuvoton banked tachometer counters (Linux nct6775, LibreHardwareMonitor
 //! Nct677X). The NCT668x EC uses a different protocol and reports RPM directly.
-use super::{MonitorIo, Readings, wiring};
+mod fixed;
+use super::{MonitorIo, Readings, banked, wiring};
 
 const FAN_REGISTERS: [u16; 7] = [0x4b0, 0x4b2, 0x4b4, 0x4b6, 0x4b8, 0x4ba, 0x4cc];
 const NCT6775_FANS: [u16; 5] = [0x630, 0x632, 0x634, 0x636, 0x638];
-const BANK: u8 = 0x4e;
 
 enum Layout {
     Nct610x,
@@ -14,6 +14,7 @@ enum Layout {
 }
 
 pub(super) struct Profile {
+    pub(super) id: u16,
     pub name: &'static str,
     layout: Layout,
     pins: u8,
@@ -42,6 +43,7 @@ pub(super) fn profile(id: u16) -> Option<Profile> {
         _ => return None,
     };
     Some(Profile {
+        id,
         name,
         pins: if matches!(layout, Bank4(_)) { 0xff } else { 0 },
         layout,
@@ -50,8 +52,23 @@ pub(super) fn profile(id: u16) -> Option<Profile> {
 }
 
 impl Profile {
+    pub(super) fn set_wiring(&mut self, model: wiring::Model) {
+        self.name = model.chip;
+        if self.name == "NCT5585D" {
+            // Only the documented pins are used, including on boards
+            // where this is the sole Super I/O.
+            self.pins = 0;
+            for (i, header) in model.headers.iter().take(FAN_REGISTERS.len()).enumerate() {
+                if header.is_some() {
+                    self.pins |= 1 << i;
+                }
+            }
+        }
+        self.wiring = Some(model);
+    }
+
     pub(super) fn uses_latch(&self) -> bool {
-        matches!(self.layout, Layout::Bank4(_))
+        matches!(self.layout, Layout::Bank4(_)) && self.name != "NCT5585D"
     }
 
     fn registers(&self) -> &'static [u16] {
@@ -66,10 +83,10 @@ impl Profile {
     // Logical device 0x0b is already selected. Only observe the firmware's
     // pin assignments, including the alternative GPOK routing on NCT6776.
     pub(super) fn resolve_pins(&mut self, read: impl Fn(u8) -> Option<u8>) -> Option<()> {
-        if self.uses_latch() {
+        let enabled = read(0x30).filter(|&v| v != 0xff && v & 1 != 0)?;
+        if matches!(self.layout, Layout::Bank4(_)) {
             return Some(());
         }
-        let enabled = read(0x30).filter(|&v| v != 0xff && v & 1 != 0)?;
         self.pins = 3 | match self.layout {
             Layout::Nct610x => u8::from(read(0x24)? & 0x80 == 0) << 2,
             Layout::Nct6775 => {
@@ -101,29 +118,16 @@ impl Profile {
     }
 
     pub(super) fn read(&self, io: &impl MonitorIo) -> Option<Readings> {
-        let bank = io.read(BANK)?;
-        let result = self.read_banks(io);
-        if !io.select_bank(BANK, bank) {
-            return None;
-        }
-        result
-    }
-
-    fn read_banks(&self, io: &impl MonitorIo) -> Option<Readings> {
-        let byte = |register: u16| {
-            if !io.select_bank(BANK, (register >> 8) as u8) {
-                return None;
-            }
-            io.read(register as u8)
-        };
         let vendor = if matches!(self.layout, Layout::Nct610x) {
             0xfe
         } else {
             0x4f
         };
-        if u16::from_be_bytes([byte(0x8000 | vendor)?, byte(vendor)?]) != 0x5ca3 {
-            return None;
-        }
+        banked::read(io, vendor, || self.read_banks(io))
+    }
+
+    fn read_banks(&self, io: &impl MonitorIo) -> Option<Readings> {
+        let byte = |reg| banked::byte(io, reg);
         let divisors = if matches!(self.layout, Layout::Nct6775) {
             let first = byte(0x506)?;
             let second = if self.pins & 0x0c != 0 {
@@ -136,6 +140,10 @@ impl Profile {
             None
         };
         let mut result = Readings::default();
+        // A valid 13-bit stopped counter is FFh:1Fh. An entire bank
+        // returning FFh, including the unused upper bits, can instead be
+        // an unanswered read. Preserve per-channel stop values otherwise.
+        let mut all_ones = matches!(self.layout, Layout::Bank4(_)) && self.name != "NCT5585D";
         for (index, &register) in self.registers().iter().enumerate() {
             if self.pins & (1 << index) == 0 {
                 continue;
@@ -143,13 +151,25 @@ impl Profile {
             // Read the word in one bank, with no intervening selector write.
             let high = byte(register)?;
             let low = io.read((register + 1) as u8)?;
+            all_ones &= high == 0xff && low == 0xff;
             result.fans[index] = match divisors {
                 Some(shifts) => fan_rpm16(u16::from_be_bytes([high, low]), shifts[index]),
                 None => fan_rpm(high, low),
             };
         }
         if let Some(wiring) = &self.wiring {
+            for (header, &name) in result.headers[..self.registers().len()]
+                .iter_mut()
+                .zip(&wiring.headers)
+            {
+                *header = name;
+            }
             result.metrics = wiring.metrics(byte);
+        } else {
+            result.metrics = fixed::read(self, byte);
+        }
+        if all_ones && result.metrics.is_empty() {
+            return None;
         }
         Some(result)
     }
@@ -166,7 +186,7 @@ fn fan_rpm16(count: u16, shift: u8) -> Option<f32> {
     )
 }
 
-fn fan_rpm(high: u8, low: u8) -> Option<f32> {
+pub(super) fn fan_rpm(high: u8, low: u8) -> Option<f32> {
     let count = (u16::from(high) << 5) | u16::from(low & 31);
     if count == 0 || count == 0x1fff {
         return Some(0.0);
@@ -176,8 +196,36 @@ fn fan_rpm(high: u8, low: u8) -> Option<f32> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::banked::BANK;
     use super::super::tests::BankedIo;
     use super::*;
+
+    #[test]
+    fn a_filled_bank_is_not_a_simultaneous_stop_of_every_fan() {
+        let chip = profile(0xd806).unwrap();
+        for (count, supply, valid) in [
+            (0xffff, 0xff, false),
+            (0xff1f, 0xff, true),
+            (0, 0xff, true),
+            (0xffff, 207, true),
+        ] {
+            let io = BankedIo::new(BANK, 2, |reg| {
+                Some(match reg {
+                    0x804f => 0x5c,
+                    0x4f => 0xa3,
+                    0x483 => supply,
+                    0x4b0..=0x4bb | 0x4cc..=0x4cd => u16::to_be_bytes(count)[(reg & 1) as usize],
+                    _ => 0xff,
+                })
+            });
+            let data = chip.read(&io);
+            assert_eq!(data.is_some(), valid);
+            if let Some(data) = data {
+                assert_eq!(data.fans[..7], [Some(0.); 7]);
+            }
+            assert_eq!(io.bank.get(), 2);
+        }
+    }
 
     #[test]
     fn nuvoton_fan_counter_and_chip_ids_are_bounded() {
@@ -205,6 +253,7 @@ mod tests {
                 0x4cc => Some(35),
                 0x4cd => Some(5),
                 0x4b0..=0x4bb => Some(0),
+                0x483 | 0x487 | 0x5d | 0xc29 => Some(0xff),
                 _ => panic!("unexpected register {reg:#x}"),
             });
             let result = chip.read(&io);
@@ -274,6 +323,7 @@ mod tests {
                 0x4f => Some(0xa3),
                 0x506 => Some(0x98),
                 0x507 => Some(0xba),
+                0x22 | 0x23 | 0x550 | 0x5d => Some(0),
                 0x630 | 0x632 | 0x634 | 0x636 => Some(2),
                 0x631 | 0x633 | 0x635 | 0x637 => Some(0xa3),
                 _ => panic!("unexpected register {reg:#x}"),
@@ -314,6 +364,7 @@ mod tests {
             let io = BankedIo::new(BANK, 1, |reg| match reg {
                 0x804f => Some(0x5c),
                 0x4f => Some(0xa3),
+                0x22 | 0x23 | 0x550 | 0x5d => Some(0),
                 0x630..=0x639 => {
                     assert_ne!(expected & (1 << ((reg - 0x630) / 2)), 0);
                     Some(if reg & 1 == 0 { 35 } else { 0xe5 })
@@ -341,6 +392,7 @@ mod tests {
             let io = BankedIo::new(BANK, 6, |reg| match reg {
                 0x80fe => Some(0x5c),
                 0xfe => Some(vendor),
+                0x302 | 0x303 | 0x307 | 0x318 if vendor == 0xa3 => Some(0),
                 0x20..=0x23 if vendor == 0xa3 => Some(0xff),
                 0x24 if vendor == 0xa3 => Some(35),
                 0x25 if vendor == 0xa3 => Some(5),
