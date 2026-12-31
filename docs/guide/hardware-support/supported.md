@@ -273,7 +273,7 @@ PM851a mSATA 还需提供寿命和累计读写属性。闪迪 Ultra Plus、SSD P
 
 | 桥接芯片 | 采用该芯片的已适配产品 |
 | --- | --- |
-| Realtek RTL9210、RTL9211、RTL9220 | Lexar E300、创见 TS-CM10G，以及 Netac、Sabrent 的部分硬盘盒 |
+| Realtek RTL9210、RTL9211、RTL9220 | Lexar E300、创见 TS-CM10G、闪极 SHARGE Disk，以及 Netac、Sabrent 的部分硬盘盒 |
 | JMicron JMS581、JMS583 | 铠侠 EXCERIA PLUS、Lexar 的部分移动固态硬盘 |
 | ASMedia ASM2362、ASM2364、ASM2464PD | 三星 T7、T7 Shield、T9，Crucial X9 Pro、X10，闪迪的部分移动固态硬盘 |
 

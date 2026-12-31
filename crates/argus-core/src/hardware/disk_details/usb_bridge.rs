@@ -106,6 +106,7 @@ const TABLE: &[Row] = &[
     row(0x1de1, &[0xe101], None, Nvme(Realtek)),         // Actions AM8180, an RTL9210
     row(0x2174, &[0x7010], None, Nvme(Realtek)),         // Transcend TS-CM10G
     row(0x21c4, &[0xb083], None, Nvme(Realtek)),         // Lexar E300
+    row(0x2d01, &[0xd709], None, Nvme(Realtek)),         // #1293: SHARGE Disk, RTL9210
     row(0x0bda, &[0x9211, 0x9220], None, NvmeThenSat(Realtek)), // RTL9211, RTL9220
     row(0x2eb9, &[0x9211], None, NvmeThenSat(Realtek)),  // Sabrent RTL9211
     // The JMS583's default IDs also name USB-SATA adapters: only the
@@ -507,6 +508,9 @@ mod tests {
             Some(NvmeThenSat(Realtek))
         );
         assert_eq!(plan(device(0x174c, 0x2362, None)), Some(Nvme(Asmedia)));
+        assert_eq!(plan(device(0x2d01, 0xd709, None)), Some(Nvme(Realtek)));
+        assert_eq!(plan(device(0x2d01, 0xd708, None)), None);
+        assert_eq!(plan(device(0x0bda, 0xd709, None)), None);
         assert_eq!(
             plan(device(0x152d, 0x0581, None)),
             Some(SatThenNvme(Jmicron))
