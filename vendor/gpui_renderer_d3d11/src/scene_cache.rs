@@ -2502,11 +2502,18 @@ mod tests {
                     clip: mask.bounds,
                     offset: point(ScaledPixels(0.), ScaledPixels(1.)),
                 });
+                let chain = renderer.resources.as_ref().unwrap().swap_chain.clone();
+                let flips = || unsafe { chain.GetLastPresentCount() };
+                let before = flips()?;
+                let expected = before + u32::from(!renderer.composed_present());
                 renderer.render(&scene, WindowBackgroundAppearance::Transparent, false, None)?;
                 assert!(
                     renderer.present_chart_frame(&scene, false)?,
                     "first scroll frame"
                 );
+                assert_eq!(flips()?, expected, "prime under the chart bitmap");
+                let comp = renderer.direct_composition.as_ref().unwrap();
+                assert!(comp.charts.active());
                 scene.scroll_regions[0].offset.y = ScaledPixels(2.);
                 scene.paint_revision += 1;
                 renderer.render(&scene, WindowBackgroundAppearance::Transparent, true, None)?;
@@ -2515,6 +2522,7 @@ mod tests {
                     !renderer.present_chart_frame(&scene, false)?,
                     "second scroll frame"
                 );
+                assert_eq!(flips()?, expected, "prime only once");
             }
         }
         // Keep the existing chart image attached through both resizes. Small

@@ -76,6 +76,11 @@ stale before returning to normal presentation. The patch shares the prefix
 comparison with the renderer. When a scroll offset changes, both detail panes
 and wide lists give row copies priority over chart backdrop patches. The first
 complete frame replaces the chart visuals in the same compositor transaction.
+During scrolling, `src/chart_composition.rs` also presents that complete frame
+on the hidden flip chain. DWM can bind the root before it latches the next
+flip even after GPU completion. A busy queue keeps the bitmap visible and
+the next scroll frame retries. `src/chart_output.rs` tracks this per handoff
+so a flat bitmap from an earlier sample cannot skip the first flip.
 Subsequent scrolling frames present their dirty rectangles on the flip chain.
 A frame that shows the swap chain again (the root returns from chart visuals
 or a composition overlay, or a new device's chain is bound) waits, at most

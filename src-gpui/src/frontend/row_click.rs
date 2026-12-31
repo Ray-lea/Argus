@@ -85,7 +85,7 @@ impl Desktop {
                         let _ = this.update(cx, |this, cx| {
                             if let Some(hold) = &mut this.process.details_hold {
                                 hold.defer_snap = false;
-                                this.sync_extra_counters(false);
+                                this.sync_extra_counters();
                                 cx.notify();
                             }
                         });
@@ -96,7 +96,7 @@ impl Desktop {
                     let _ = this.update(cx, |this, cx| {
                         if let Some(hold) = this.process.details_hold.take() {
                             hold.timer.detach();
-                            this.sync_extra_counters(false);
+                            this.sync_extra_counters();
                             cx.notify();
                         }
                     });
@@ -111,7 +111,7 @@ impl Desktop {
                 self.details_pointer_moved(event.position(), cx);
             }
         }
-        self.sync_extra_counters(false);
+        self.sync_extra_counters();
         cx.notify();
     }
 
@@ -132,7 +132,7 @@ impl Desktop {
 
     pub(super) fn release_details(&mut self, cx: &mut Context<Self>) {
         if self.process.details_hold.take().is_some() {
-            self.sync_extra_counters(false);
+            self.sync_extra_counters();
             cx.notify();
         }
     }
@@ -156,7 +156,7 @@ impl Desktop {
             self.end_picks(Some(&hold.key));
             self.process.selected.insert(Page::Processes, hold.key);
         }
-        self.sync_extra_counters(false);
+        self.sync_extra_counters();
         cx.notify();
     }
 }
