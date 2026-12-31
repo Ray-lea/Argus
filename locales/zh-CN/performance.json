@@ -743,7 +743,7 @@
   "unitPanel": {
     "liveTitle": "正在使用 {unit} 的进程",
     "pinnedTitle": "{time} 时使用 {unit} 的进程",
-    "clickHint": "点击曲线可查看历史采样",
+    "clickHint": "单击曲线可查看历史采样",
     "backToLive": "返回实时",
     "empty": "该采样点未记录到显著使用 {unit} 的活动进程。",
     "exited": "已退出",

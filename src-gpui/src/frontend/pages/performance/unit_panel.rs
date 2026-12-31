@@ -996,12 +996,17 @@ impl Desktop {
                                         )
                                     })
                                     .child(
-                                        div()
-                                            .flex_shrink_0()
-                                            .text_size(theme::font(11.5))
-                                            .text_color(p.faint)
-                                            .font_features(theme::tabular())
-                                            .child(tr!("performance.unitPanel.pid", pid = app.pid)),
+                                        left_to_right(
+                                            div()
+                                                .text_size(theme::font(11.5))
+                                                .text_color(p.faint)
+                                                .font_features(theme::tabular())
+                                                .child(tr!(
+                                                    "performance.unitPanel.pid",
+                                                    pid = app.pid
+                                                )),
+                                        )
+                                        .flex_shrink_0(),
                                     )
                                     .when(is_exited, |d| {
                                         d.child(
@@ -1049,15 +1054,17 @@ impl Desktop {
                     .gap(px(if compact { 6. } else { 10. }))
                     .flex_shrink_0()
                     .child(
-                        div()
-                            .min_w(px(if compact { 64. } else { 80. }))
-                            .text_right()
-                            .text_size(theme::font(if compact { 12. } else { 12.5 }))
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .font_features(theme::tabular())
-                            .whitespace_nowrap()
-                            .text_color(if is_exited { p.faint } else { p.ink })
-                            .child(value_text),
+                        left_to_right(
+                            div()
+                                .text_size(theme::font(if compact { 12. } else { 12.5 }))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .font_features(theme::tabular())
+                                .whitespace_nowrap()
+                                .text_color(if is_exited { p.faint } else { p.ink })
+                                .child(value_text),
+                        )
+                        .min_w(px(if compact { 64. } else { 80. }))
+                        .justify_end(),
                     )
                     .child(
                         div()
