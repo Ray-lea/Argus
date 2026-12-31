@@ -575,6 +575,8 @@
     "linkSpeed": "Link speed",
     "receiveLinkSpeed": "Receive link speed",
     "sendLinkSpeed": "Send link speed",
+    "totalReceived": "Total received",
+    "totalSent": "Total sent",
     "ipv4": "IPv4 address",
     "ipv6": "IPv6 address",
     "mac": "Physical address",

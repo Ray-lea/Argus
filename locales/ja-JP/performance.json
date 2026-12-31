@@ -573,6 +573,8 @@
     "linkSpeed": "リンク速度",
     "receiveLinkSpeed": "受信リンク速度",
     "sendLinkSpeed": "送信リンク速度",
+    "totalReceived": "総受信量",
+    "totalSent": "総送信量",
     "ipv4": "IPv4アドレス",
     "ipv6": "IPv6アドレス",
     "mac": "物理アドレス",

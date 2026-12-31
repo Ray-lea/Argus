@@ -187,6 +187,9 @@ impl Desktop {
             } else {
                 vec![(label("performance.network.linkSpeed"), speed(receive))]
             };
+        let total = |bytes: Option<u64>| {
+            plain(bytes.map_or_else(missing, |bytes| theme::bytes(bytes as f64, false)))
+        };
         let nic_id = &info.id;
         let ipv4 = self.addresses(
             format!("nic-{nic_id}-ipv4"),
@@ -232,6 +235,11 @@ impl Desktop {
         )];
         rows.extend(link_rows);
         rows.extend([
+            (
+                label("performance.network.totalReceived"),
+                total(nic.received),
+            ),
+            (label("performance.network.totalSent"), total(nic.sent)),
             (label("performance.network.ipv4"), ipv4),
             (label("performance.network.ipv6"), ipv6),
             (label("performance.network.mac"), mac),

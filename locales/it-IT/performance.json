@@ -583,6 +583,8 @@
     "linkSpeed": "Velocità di collegamento",
     "receiveLinkSpeed": "Velocità collegamento in ricezione",
     "sendLinkSpeed": "Velocità collegamento in invio",
+    "totalReceived": "Totale ricevuto",
+    "totalSent": "Totale inviato",
     "ipv4": "Indirizzo IPv4",
     "ipv6": "Indirizzo IPv6",
     "mac": "Indirizzo fisico",

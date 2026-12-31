@@ -100,7 +100,7 @@ fn main() {
     }
     for n in &hw.nics {
         println!(
-            "NIC {:?} ({}) kind={} link={} Mbps mac={:?} v4={:?} v6={:?} | rx {} KB/s tx {} KB/s",
+            "NIC {:?} ({}) kind={} link={} Mbps mac={:?} v4={:?} v6={:?} | rx {} KB/s tx {} KB/s | total rx {:?} tx {:?}",
             n.info.name,
             n.info.description,
             n.info.kind,
@@ -109,7 +109,9 @@ fn main() {
             n.info.ipv4,
             n.info.ipv6,
             n.rx / 1024,
-            n.tx / 1024
+            n.tx / 1024,
+            n.received,
+            n.sent
         );
     }
     for g in &hw.gpus {

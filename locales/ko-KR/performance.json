@@ -563,6 +563,8 @@
     "linkSpeed": "링크 속도",
     "receiveLinkSpeed": "수신 링크 속도",
     "sendLinkSpeed": "송신 링크 속도",
+    "totalReceived": "총 수신량",
+    "totalSent": "총 송신량",
     "ipv4": "IPv4 주소",
     "ipv6": "IPv6 주소",
     "mac": "물리적 주소",

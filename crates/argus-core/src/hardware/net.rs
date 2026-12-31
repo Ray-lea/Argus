@@ -112,6 +112,10 @@ pub struct NicStats {
     pub rx: u64,
     #[serde(deserialize_with = "crate::serde_intern::flex_u64")]
     pub tx: u64,
+    /// Bytes received since Windows last reset the adapter's counters.
+    pub received: Option<u64>,
+    /// Bytes sent since Windows last reset the adapter's counters.
+    pub sent: Option<u64>,
 }
 
 #[cfg(windows)]
@@ -189,7 +193,13 @@ impl NicTracker {
                 _ => (0, 0),
             };
             next_prev.insert(luid, (row.InOctets, row.OutOctets));
-            out.push(NicStats { info, rx, tx });
+            out.push(NicStats {
+                info,
+                rx,
+                tx,
+                received: Some(row.InOctets),
+                sent: Some(row.OutOctets),
+            });
         }
         unsafe { FreeMibTable(table.cast()) };
         self.prev = next_prev;
@@ -360,7 +370,7 @@ use ops::{adapter_addresses_with_query, known_speed};
 
 #[cfg(test)]
 mod wire_tests {
-    use super::NicInfo;
+    use super::{NicInfo, NicStats};
 
     #[test]
     fn each_direction_keeps_its_own_link_speed() {
@@ -379,6 +389,13 @@ mod wire_tests {
             serde_json::from_value(serde_json::json!({ "linkSpeed": 1_000_000_000u64 })).unwrap();
         assert_eq!(info.receive_link_speed, 1_000_000_000);
         assert_eq!(info.transmit_link_speed, 1_000_000_000);
+    }
+
+    #[test]
+    fn missing_totals_stay_unknown() {
+        let nic: NicStats =
+            serde_json::from_value(serde_json::json!({ "rx": 1, "received": 0 })).unwrap();
+        assert_eq!((nic.received, nic.sent), (Some(0), None));
     }
 }
 
