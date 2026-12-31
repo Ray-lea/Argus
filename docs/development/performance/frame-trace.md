@@ -133,7 +133,7 @@
 
 ## 曲线合成的诊断开关
 
-同一 EXE 对照曲线背景合成与纹理采样，可使用 `ARGUS_GPUI_DISABLE_PREFIX_COMPOSITION`、`ARGUS_GPUI_DISABLE_LINEAR_AREA` 与 `ARGUS_GPUI_DIAGNOSTICS`。其中后者通过 `gpu-composition-reject` 记录回退原因，各开关定义见[环境变量](../environment.md#渲染与帧诊断)。
+同一 EXE 对照曲线背景合成，可使用 `ARGUS_GPUI_DISABLE_PREFIX_COMPOSITION` 与 `ARGUS_GPUI_DIAGNOSTICS`。其中后者通过 `gpu-composition-reject` 记录回退原因，各开关定义见[环境变量](../environment.md#渲染与帧诊断)。
 
 ## GPU 时间戳
 
@@ -165,9 +165,9 @@
 `gpu-timing.path` 区分两种绘制：
 
 - `whole`：用于没有动画后缀的页面，与上一帧比较全部图元，只清除并重绘变化的矩形。
-- `cached`：用于含曲线或动画柱条的页面，静态前缀缓存在纹理中，并局部修补。
+- `cached`：用于含曲线的页面，静态前缀缓存在纹理中，并局部修补。
 
-两者都补画该帧交换链缓冲区自上次绘制以来错过的变化；对照完整静态绘制或关闭缓存见[环境变量](../environment.md#渲染与帧诊断)中的 `ARGUS_GPUI_DISABLE_PREFIX_REPAIR` 与 `ARGUS_GPUI_DISABLE_SCENE_CACHE`。
+两者都补画该帧交换链缓冲区自上次绘制以来错过的变化；对照每帧完整绘制见[环境变量](../environment.md#渲染与帧诊断)中的 `ARGUS_GPUI_DISABLE_SCENE_CACHE`。
 
 进程选择切换、鼠标持续移过列表／顶部／详情栏、详情滚动和曲线量程过渡分别测量。固定快照通过 `sample.set` 更新读数时，保留一秒的采样节拍。量程测试包含过渡结束后的稳定段，核对合成图层恢复、实际呈现帧率与内存。
 
@@ -182,4 +182,4 @@
 - 帧宽已是新尺寸，关闭按钮到右缘的距离仍与稳定后不同：新尺寸配旧内容。
 - 帧宽仍是旧尺寸，按钮位置已变：新内容先于新尺寸显示。
 
-帧跟踪的阶段 16 记录在 `WM_NCCALCSIZE` 中预先绘制的客户区尺寸，阶段 17 记录 `WM_SIZE`。设置 `ARGUS_GPUI_DEFER_RESIZE_PAINT=1` 可在同一 EXE 上恢复为 `WM_SIZE` 之后才绘制新尺寸，用于对照。
+帧跟踪的阶段 16 记录在 `WM_NCCALCSIZE` 中预先绘制的客户区尺寸，阶段 17 记录 `WM_SIZE`。

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { missingImports, peExports, peImports, verifyComctl32Imports } from "../lib/pe-imports.mjs";
+import { missingImports, peExports, peImports, verifyComctl32Imports, verifyReleaseLinker } from "../lib/pe-imports.mjs";
 
 // A PE32+ image with one section at RVA 0x1000 (file offset 0x200) holding
 // the import descriptors and the export directory.
@@ -137,4 +137,14 @@ test("the system comctl32.dll exports GetWindowSubclass only as ordinal 411", { 
   assert.ok(!system.names.has("GetWindowSubclass"));
   assert.ok(!system.names.has("TaskDialogIndirect"));
   assert.ok(system.names.has("SetWindowSubclass"));
+});
+
+test("a program not linked by link.exe is refused", () => {
+  // Every program of Windows itself is made by link.exe.
+  const system = fs.readFileSync(path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "comctl32.dll"));
+  verifyReleaseLinker(system);
+  const without = Buffer.from(system);
+  without.write("....", without.indexOf("Rich"), "latin1");
+  assert.throws(() => verifyReleaseLinker(without), /link\.exe/);
+  assert.throws(() => verifyReleaseLinker(image({})), /link\.exe/);
 });

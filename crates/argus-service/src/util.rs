@@ -35,38 +35,25 @@ pub const ORPHANED: u32 = 0x2000_000B;
 /// as a start waits: security software blocking it, as a report with
 /// Kaspersky showed from the first installation on.
 pub const START_DENIED: u32 = 0x2000_000C;
+/// The broker understood the protocol but rejected this client image before dispatch.
+pub const CLIENT_MISMATCH: u32 = 0x2000_000D;
 const UNSAFE_PATH_BASE: u32 = 0x2000_0020;
-
-/// Where Argus 0.5 and earlier kept administrator startup, beside the
-/// service's folder in Program Files (`layout`). Here because the issue for
-/// an unsafe path names it, and the folders' module is built on this one.
-pub(crate) const LEGACY_RUNTIME: &str = "Argus Runtime";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum UnsafeTarget {
     ProgramFiles,
     ProtectedDir,
     ProtectedItem,
-    LegacyRuntimeDir,
-    LegacyRuntimeItem,
 }
 
 impl UnsafeTarget {
-    pub(crate) const ALL: [Self; 5] = [
-        Self::ProgramFiles,
-        Self::ProtectedDir,
-        Self::ProtectedItem,
-        Self::LegacyRuntimeDir,
-        Self::LegacyRuntimeItem,
-    ];
+    pub(crate) const ALL: [Self; 3] = [Self::ProgramFiles, Self::ProtectedDir, Self::ProtectedItem];
 
     fn index(self) -> u32 {
         match self {
             Self::ProgramFiles => 0,
             Self::ProtectedDir => 1,
             Self::ProtectedItem => 2,
-            Self::LegacyRuntimeDir => 3,
-            Self::LegacyRuntimeItem => 4,
         }
     }
 
@@ -78,15 +65,11 @@ impl UnsafeTarget {
         match self {
             Self::ProgramFiles => install_dir.parent().ok_or(87).map(Path::to_path_buf),
             Self::ProtectedDir | Self::ProtectedItem => Ok(install_dir.to_path_buf()),
-            Self::LegacyRuntimeDir | Self::LegacyRuntimeItem => install_dir
-                .parent()
-                .ok_or(87)
-                .map(|parent| parent.join(LEGACY_RUNTIME)),
         }
     }
 
     fn is_item(self) -> bool {
-        matches!(self, Self::ProtectedItem | Self::LegacyRuntimeItem)
+        matches!(self, Self::ProtectedItem)
     }
 }
 
@@ -137,6 +120,31 @@ pub fn is_unsafe_path(code: u32) -> bool {
     code == UNSAFE_PATH || decode_unsafe_path(code).is_some()
 }
 
+/// What a registered service lacks of its files.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Damage {
+    /// The service folder.
+    Directory,
+    /// The authorization record: absent, or not an account's SID.
+    Owner,
+    /// The executable the registration names.
+    Image,
+    OwnerAndImage,
+}
+
+impl Damage {
+    /// For the diagnostic log, in fixed words.
+    pub fn log(self) -> &'static str {
+        match self {
+            Self::Directory => "service folder missing",
+            Self::Owner => "authorization record missing or unreadable",
+            Self::Image => "registered image missing",
+            Self::OwnerAndImage => "registered image and authorization record missing",
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum ServiceIssue {
@@ -153,6 +161,7 @@ pub enum ServiceIssue {
     },
     OtherOwner,
     Incompatible,
+    ClientMismatch,
     ForeignService,
     TaskManagerActive,
     TaskManagerConflict,
@@ -166,7 +175,7 @@ pub enum ServiceIssue {
         path: String,
     },
     Damaged {
-        damage: crate::Damage,
+        damage: Damage,
         other_owner: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         code: Option<u32>,
@@ -189,6 +198,7 @@ impl ServiceIssue {
             Self::UnsafePath { .. } => argus_core::diagnostics::code(UNSAFE_PATH).into(),
             Self::OtherOwner => argus_core::diagnostics::code(OTHER_OWNER).into(),
             Self::Incompatible => "incompatible protocol".into(),
+            Self::ClientMismatch => "client image mismatch".into(),
             Self::ForeignService => argus_core::diagnostics::code(FOREIGN_SERVICE).into(),
             Self::TaskManagerActive => argus_core::diagnostics::code(TASK_MANAGER_ACTIVE).into(),
             Self::TaskManagerConflict => {
@@ -241,6 +251,7 @@ pub fn issue_for_path(code: u32, path: Option<String>) -> ServiceIssue {
         },
         OTHER_OWNER => ServiceIssue::OtherOwner,
         INCOMPATIBLE => ServiceIssue::Incompatible,
+        CLIENT_MISMATCH => ServiceIssue::ClientMismatch,
         FOREIGN_SERVICE => ServiceIssue::ForeignService,
         TASK_MANAGER_ACTIVE => ServiceIssue::TaskManagerActive,
         TASK_MANAGER_CONFLICT => ServiceIssue::TaskManagerConflict,

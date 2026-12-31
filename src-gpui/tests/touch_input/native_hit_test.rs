@@ -77,10 +77,16 @@ fn forwarded_primary_taps_reach_the_client_without_a_mouse_move() {
                         let contact =
                             POINTER_MESSAGE_FLAG_INCONTACT | POINTER_MESSAGE_FLAG_FIRSTBUTTON;
                         let down = contact | POINTER_MESSAGE_FLAG_PRIMARY;
+                        // Straight to the window procedure: in a Remote Desktop
+                        // session Windows refuses to send a pointer message
+                        // whose pointer it does not know.
+                        let procedure: WNDPROC =
+                            unsafe { std::mem::transmute(GetWindowLongPtrW(hwnd, GWLP_WNDPROC)) };
+                        assert!(procedure.is_some());
                         let send = |message, flags: u32| unsafe {
                             // A window message alone has no system POINTER_INFO.
                             let wparam = WPARAM(((flags as usize) << 16) | 0xffea);
-                            SendMessageW(hwnd, message, Some(wparam), Some(client))
+                            CallWindowProcW(procedure, hwnd, message, wparam, client)
                         };
                         let results = [
                             (contact, 0),

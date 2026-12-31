@@ -35,18 +35,20 @@ const BIT_RATES: [&str; 5] = ["b/s", "Kbps", "Mbps", "Gbps", "Tbps"];
 
 /// The formats the components page offers by name (`components.taskbar.
 /// format.<name>`): the default, rates written briefly, and values
-/// averaged over the latest samples. Any other is one's own.
-pub const PRESETS: [(&str, ValueFormat); 3] = [
-    ("standard", preset(false, 1)),
-    ("compact", preset(true, 1)),
-    ("steady", preset(false, MAX_AVERAGE)),
+/// averaged over the latest samples, or rates as wide whatever they are. Any
+/// other is one's own.
+pub const PRESETS: [(&str, ValueFormat); 4] = [
+    ("standard", preset(false, Decimals::Auto, 1)),
+    ("compact", preset(true, Decimals::Auto, 1)),
+    ("steady", preset(false, Decimals::Auto, MAX_AVERAGE)),
+    ("even", preset(false, Decimals::Even, 1)),
 ];
 
-const fn preset(brief: bool, average: u8) -> ValueFormat {
+const fn preset(brief: bool, decimals: Decimals, average: u8) -> ValueFormat {
     ValueFormat {
         brief,
         megabytes: false,
-        decimals: Decimals::Auto,
+        decimals,
         bare: false,
         average,
     }
@@ -68,7 +70,7 @@ pub fn write(figure: Figure, format: &ValueFormat, units: ByteUnit) -> String {
             let number = match format.decimals {
                 Decimals::One => number!("{:.1}", tenths(value)),
                 // Halves up, as everywhere.
-                Decimals::Auto | Decimals::None => format!("{}", value.round()),
+                _ => format!("{}", value.round()),
             };
             if format.bare {
                 number
@@ -78,26 +80,29 @@ pub fn write(figure: Figure, format: &ValueFormat, units: ByteUnit) -> String {
         }
         Unit::Celsius => match format.decimals {
             Decimals::One => number!("{:.1} °C", tenths(value)),
-            Decimals::Auto | Decimals::None => number!("{:.0} °C", value.round()),
+            _ => number!("{:.0} °C", value.round()),
         },
         Unit::Rate { bits } => rate(value.max(0.), bits, format, units),
     }
 }
 
-/// The widest text a figure in `unit` takes as `format` writes it, so that
-/// what holds it keeps its width: a hundred percent or degrees, a rate just
-/// under a thousand megabytes (megabits) a second.
+/// A width sample for both monitors. Combine the longest number before
+/// promotion with the wider M suffix, even when G takes more decimals.
 pub fn widest(unit: Unit, format: &ValueFormat, units: ByteUnit) -> String {
     match unit {
         Unit::Percent | Unit::Celsius => write(Figure { unit, value: 100. }, format, units),
         Unit::Rate { bits } => {
-            // Written briefly, a rate from ten on is a whole number.
-            let whole = format.decimals == Decimals::None
-                || (format.brief && format.decimals == Decimals::Auto);
-            let number = if whole {
-                "999".to_owned()
+            let base = if bits || format.brief {
+                1000.
             } else {
-                number!("{:.1}", 999.9)
+                units.multiple(KILO)
+            };
+            let number = match format.decimals {
+                Decimals::None => format!("{:.0}", base - 1.),
+                Decimals::Even => number!("{:.1}", 99.9),
+                Decimals::Auto if format.brief => "999".to_owned(),
+                Decimals::Auto if !bits => number!("{:.2}", base - 0.01),
+                Decimals::One | Decimals::Auto => number!("{:.1}", base - 0.1),
             };
             let symbol = if bits {
                 BIT_RATES[MEGA]
@@ -125,10 +130,11 @@ fn rate(bytes: f64, bits: bool, format: &ValueFormat, units: ByteUnit) -> String
             (false, false) => units.rate(bytes),
         };
     }
-    // Bytes never show below kilobytes; nor bits written briefly.
+    // Bytes never show below kilobytes; nor bits written briefly or evenly.
+    let even = format.decimals == Decimals::Even;
     let floor = if format.megabytes {
         MEGA
-    } else if format.brief || !bits {
+    } else if format.brief || even || !bits {
         KILO
     } else {
         0
@@ -139,11 +145,11 @@ fn rate(bytes: f64, bits: bool, format: &ValueFormat, units: ByteUnit) -> String
         (units.multiple(KILO), TERA)
     };
     let amount = if bits { bytes * 8. } else { bytes };
-    let mut scaled = scaled(amount, base, floor, top, format.brief);
-    if !format.brief {
-        // Written briefly, it moves on at 999.5 already.
+    let mut scaled = scaled(amount, base, floor, top, format.brief || even);
+    if !format.brief && !even {
+        // Written briefly or evenly, it moves on at 999.5 already.
         scaled = promoted(scaled, base, top, |power| match format.decimals {
-            Decimals::None => 0,
+            Decimals::None | Decimals::Even => 0,
             Decimals::One => 1,
             Decimals::Auto if bits => 1,
             Decimals::Auto => match power {
@@ -157,6 +163,10 @@ fn rate(bytes: f64, bits: bool, format: &ValueFormat, units: ByteUnit) -> String
     let number = match format.decimals {
         Decimals::None => number!("{amount:.0}"),
         Decimals::One => number!("{amount:.1}"),
+        // Three figures: 1.25, 12.5, 125.
+        Decimals::Even if amount < 9.995 => number!("{amount:.2}"),
+        Decimals::Even if amount < 99.95 => number!("{amount:.1}"),
+        Decimals::Even => number!("{amount:.0}"),
         // Written briefly, as short as it reads: nothing when idle, whole
         // kilobytes (one at least for any traffic), else a tenth below ten
         // and whole numbers from ten on.
@@ -218,6 +228,24 @@ fn promoted(
     } else {
         (amount, power)
     }
+}
+
+/// A value without its unit: its figure alone. One that has figures after
+/// its first unit (an uptime), or says why there is none, stays whole.
+pub fn figure_of(text: &str) -> &str {
+    let (figure, unit) = parted(text);
+    if figure.is_empty() || unit.chars().any(|c| c.is_ascii_digit()) {
+        text
+    } else {
+        figure
+    }
+}
+
+/// A value's figure and what comes after it.
+fn parted(value: &str) -> (&str, &str) {
+    let figure = |c: char| c.is_ascii_digit() || matches!(c, '.' | ',' | '+' | '-' | '−' | '—');
+    let at = value.find(|c| !figure(c)).unwrap_or(value.len());
+    value.split_at(at)
 }
 
 /// A number with its unit, or with the unit's first letter alone ("1.2M")
@@ -309,9 +337,54 @@ mod tests {
         let widest = |unit| widest(unit, &plain, ByteUnit::Traditional);
         assert_eq!(widest(Unit::Percent), "100%");
         assert_eq!(widest(Unit::Celsius), "100 °C");
-        assert_eq!(widest(bytes), "999.9 MB/s");
+        assert_eq!(widest(bytes), "1023.99 MB/s");
         assert_eq!(widest(bits), "999.9 Mbps");
-        assert_eq!(super::widest(bytes, &plain, ByteUnit::Iec), "999.9 MiB/s");
+        assert_eq!(super::widest(bytes, &plain, ByteUnit::Iec), "1023.99 MiB/s");
+        assert_eq!(super::widest(bytes, &plain, ByteUnit::Si), "999.99 MB/s");
+    }
+
+    #[test]
+    fn even_rates_take_three_figures_in_every_unit() {
+        let even = super::PRESETS[3].1;
+        let bytes = Unit::Rate { bits: false };
+        let bits = Unit::Rate { bits: true };
+        for (unit, value, text) in [
+            (bytes, 0., "0.00 KB/s"),
+            (bytes, 300., "0.29 KB/s"),
+            (bytes, 88_000., "85.9 KB/s"),
+            (bytes, 999.4 * 1024., "999 KB/s"),
+            (bytes, 999.6 * 1024., "0.98 MB/s"),
+            (bytes, 1.254 * MIB, "1.25 MB/s"),
+            (bytes, 9.996 * MIB, "10.0 MB/s"),
+            (bytes, 99.96 * MIB, "100 MB/s"),
+            (bits, 100., "0.80 Kbps"),
+            (bits, 1_321_000., "10.6 Mbps"),
+            (Unit::Percent, 74.5, "75%"),
+            (Unit::Celsius, 61.4, "61 °C"),
+        ] {
+            assert_eq!(written(unit, value, &even), text, "{unit:?} {value}");
+        }
+        let widest = super::widest(bytes, &even, ByteUnit::Traditional);
+        assert_eq!(widest, "99.9 MB/s");
+        let brief = ValueFormat {
+            brief: true,
+            ..even
+        };
+        assert_eq!(written(bytes, 1.254 * MIB, &brief), "1.25M");
+    }
+
+    #[test]
+    fn a_value_without_its_unit_is_its_figure() {
+        for (text, figure) in [
+            ("74%", "74"),
+            ("12.4 MB/s", "12.4"),
+            ("−8.5 W", "−8.5"),
+            ("—", "—"),
+            ("Off", "Off"),
+            ("5 d 14 h", "5 d 14 h"),
+        ] {
+            assert_eq!(super::figure_of(text), figure);
+        }
     }
 
     #[test]
@@ -400,7 +473,8 @@ mod tests {
             widest(Unit::Celsius, &one, ByteUnit::Traditional),
             "100.0 °C"
         );
-        assert_eq!(widest(bytes, &none, ByteUnit::Traditional), "999 MB/s");
+        assert_eq!(widest(bytes, &none, ByteUnit::Traditional), "1023 MB/s");
+        assert_eq!(widest(bytes, &one, ByteUnit::Traditional), "1023.9 MB/s");
     }
 
     #[test]

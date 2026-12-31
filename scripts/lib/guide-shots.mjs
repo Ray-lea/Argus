@@ -60,10 +60,16 @@ export function guideStepsFor(language = "zh-CN") {
         },
         wait: 1500,
       },
-      // Rows by name: Windows Explorer is row 6 in zh-CN (row 5 in en-US),
-      // and Microsoft Edge is its 6th child in zh-CN (5th in en-US).
-      { control: { foldRow: language === "en-US" ? 5 : 6 }, wait: 600 },
-      { control: { selectRow: language === "en-US" ? 10 : 12 }, wait: 1200, capture: "processes" },
+      // The sample desktop sorts Explorer and its children by localized name.
+      { control: { foldRow: language === "en-US" ? 5 : 2 }, wait: 600 },
+      {
+        control: { selectRow: language === "en-US" ? 10 : 6 },
+        wait: 1200,
+        inspect: "layout",
+        label: "guide-selection",
+        expect: { selectedRow: "Microsoft Edge", "details.shown": true },
+        capture: "processes",
+      },
       { control: { page: "performance" }, wait: 1200, capture: "performance" },
       { control: { page: "services" }, wait: 1000, capture: "services" },
       { control: { page: "startup" }, wait: 1000, capture: "startup" },
@@ -84,5 +90,3 @@ export function guideStepsFor(language = "zh-CN") {
     ],
   };
 }
-
-export const guideSteps = guideStepsFor("zh-CN");

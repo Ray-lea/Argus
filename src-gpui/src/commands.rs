@@ -34,7 +34,9 @@ pub use process::{
     run_task, set_cores, set_efficiency_mode, set_interval, set_io_priority, set_memory_priority,
     set_paused, set_priority, set_suspended, sign_out_user, task_manager_status,
 };
-pub(crate) use process::{check_signature, set_extra_counters, set_signature_checks};
+pub(crate) use process::{
+    check_signature, set_extra_counters, set_process_user_names, set_signature_checks,
+};
 pub use services::{
     close_connection, control_service, delete_service, delete_startup_item, find_lockers,
     list_connections, list_services, list_startup, open_services_console, set_service_start_type,

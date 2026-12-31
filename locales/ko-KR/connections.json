@@ -31,9 +31,7 @@
   },
   "menu": {
     "end": "{name} 작업 끝내기",
-    "close": "이 연결 끊기",
-    "copyLocal": "로컬 주소 복사",
-    "copyRemote": "원격 주소 복사"
+    "close": "이 연결 끊기"
   },
   "copied": {
     "local": "로컬 주소",

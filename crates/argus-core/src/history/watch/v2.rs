@@ -10,7 +10,7 @@
 //!   `net_sent`) preserve `0`, all integers `<= 262_144` (`256 KiB/s`), and all `4096`-byte
 //!   page multiples 100% bit-exact losslessly, and use unbiased round-to-nearest-even 13-bit
 //!   log-mantissa quantization (`max relative error <= 2^-14 = 6.10e-5 < 1e-4`) above `256 KiB/s`.
-//! - Each of the 14 metric columns is stored in its own addressable sub-slice inside
+//! - Each of the 15 metric columns is stored in its own addressable sub-slice inside
 //!   `WatchSegment`, allowing `query_series` to binary-search segments by timestamp, skip
 //!   non-matching single-run segments in `O(1)`, and decode only the requested metric columns.
 
@@ -107,6 +107,9 @@ pub(super) fn canonicalize_compact_point(mut p: CompactPoint) -> CompactPoint {
     if p.present & (1 << 4) != 0 {
         p.gpu = canonicalize_watch_pct(p.gpu);
     }
+    if p.present & (1 << 14) != 0 {
+        p.npu = canonicalize_watch_pct(p.npu);
+    }
     if p.present & (1 << 6) != 0 {
         p.disk_read = canonicalize_watch_rate_u64(p.disk_read);
     }
@@ -128,7 +131,7 @@ pub(super) fn canonicalize_compact_point(mut p: CompactPoint) -> CompactPoint {
     p
 }
 
-fn empty_entry() -> Entry {
+pub(super) fn empty_entry() -> Entry {
     Entry {
         seq: 0,
         created: 0,
@@ -147,6 +150,7 @@ fn empty_entry() -> Entry {
             net_sent: 0,
             cpu: 0.0,
             gpu: 0.0,
+            npu: 0.,
             threads: 0,
             handles: 0,
             present: 0,
@@ -207,6 +211,7 @@ mod tests {
                     working_set: (i % 4 != 0).then_some(200_000 * 4096),
                     cpu: Some(canonicalize_watch_pct((i as f32) * 0.333)),
                     gpu: (i % 3 == 0).then_some(canonicalize_watch_pct(12.75)),
+                    npu: (i % 7 == 0).then_some(canonicalize_watch_pct(47.12)),
                     gpu_memory: Some((i as u64) * 4096),
                     disk_read: Some((i as u64 % 9) * 4096),
                     disk_write: Some(0),
@@ -291,6 +296,7 @@ mod tests {
                     working_set: Some(1),
                     cpu: Some(99_999.5),
                     gpu: Some(0.0025),
+                    npu: Some(33.375),
                     gpu_memory: Some(u64::MAX),
                     disk_read: Some(v),
                     disk_write: Some(!4095u64),

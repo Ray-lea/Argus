@@ -102,6 +102,96 @@ fn mentions(nodes: &[Value], text: &str) -> bool {
     })
 }
 
+struct VirtualRows {
+    value: usize,
+}
+
+impl Render for VirtualRows {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        let value = self.value.to_string();
+        div()
+            .id("grid")
+            .role(Role::Grid)
+            .aria_row_count(1)
+            .aria_column_count(12)
+            .size_full()
+            .child(
+                div()
+                    .id("row")
+                    .role(Role::Row)
+                    .aria_row_index(4)
+                    .aria_selected(true)
+                    .size_full()
+                    .child(
+                        gpui_test::canvas(
+                            move |bounds, window, _| {
+                                window.report_a11y_table_row_count(42);
+                                for col in [0, 8] {
+                                    let label = (col == 0).then_some(value.as_str());
+                                    window.with_a11y_table_cell(col, bounds, label, |window| {
+                                        window.report_a11y_text(&value, bounds);
+                                    });
+                                }
+                            },
+                            |_, _, _, _| {},
+                        )
+                        .size_full(),
+                    ),
+            )
+    }
+}
+
+#[test]
+fn virtual_cells_keep_their_columns_and_ids_when_values_change() {
+    let mut cx = TestAppContext::single();
+    let window = cx.add_window(|_, _| VirtualRows { value: 1 });
+    cx.run_until_parked();
+    window
+        .update(&mut cx, |_, window, _| window.activate_a11y_for_test())
+        .unwrap();
+    let mut previous = None;
+    for value in [1, 2] {
+        window
+            .update(&mut cx, |root, window, _| {
+                root.value = value;
+                window.refresh();
+            })
+            .unwrap();
+        cx.run_until_parked();
+        let json = window
+            .update(&mut cx, |_, window, _| window.debug_a11y_tree_json())
+            .unwrap()
+            .unwrap();
+        let tree: Value = serde_json::from_str(&json).unwrap();
+        let nodes = tree["nodes"].as_object().unwrap();
+        let grid = nodes
+            .values()
+            .find(|n| n["aria"]["role"] == "Grid")
+            .unwrap();
+        assert_eq!(grid["aria"]["row_count"], 42);
+        let row = &nodes[grid["children"][0].as_str().unwrap()];
+        assert_eq!(row["aria"]["row_index"], 4);
+        assert_eq!(row["aria"]["selected"], true);
+        let ids = row["children"].as_array().unwrap();
+        assert_eq!(ids.len(), 2);
+        for (id, col) in ids.iter().zip([0, 8]) {
+            let cell = &nodes[id.as_str().unwrap()];
+            assert_eq!(cell["aria"]["role"], "Cell");
+            assert_eq!(cell["aria"]["column_index"], col);
+            assert_eq!(cell["aria"]["label"], value.to_string());
+            assert!(cell.get("children").is_none());
+        }
+        let stable: Vec<_> = ids
+            .iter()
+            .map(|id| nodes[id.as_str().unwrap()]["accesskit_id"].clone())
+            .collect();
+        assert_ne!(stable[0], stable[1]);
+        if let Some(old) = previous.replace(stable.clone()) {
+            assert_eq!(old, stable);
+        }
+    }
+}
+
 #[test]
 fn text_reaches_the_tree_and_stays_through_replays() {
     let mut cx = TestAppContext::single();

@@ -19,6 +19,7 @@ import {
   canonicalPath,
   editionOf,
   editionSummary,
+  githubUrl,
   markdownUrl,
   pageDescription,
   pageTitle,
@@ -95,7 +96,7 @@ export default async function Page({ params }: Props) {
           <MarkdownCopyButton markdownUrl={markdownUrl(page)} />
           <ViewOptionsPopover
             markdownUrl={markdownUrl(page)}
-            githubUrl={repo + "/blob/" + edition.ref + "/" + page.data.source}
+            githubUrl={githubUrl(edition, page.data.source)}
             pageUrl={origin + pathOf(page)}
           />
         </div>

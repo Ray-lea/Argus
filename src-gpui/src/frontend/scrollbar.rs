@@ -740,11 +740,11 @@ pub(in crate::frontend) fn wheel_glide<'a>(
                     return;
                 }
                 // A wheel set to scroll one screen at a time sends pages.
-                let (amount, pages) = match event.delta {
-                    ScrollDelta::Lines(lines) => (lines, false),
-                    ScrollDelta::Pages(pages) => (pages, true),
-                    ScrollDelta::Pixels(_) => return,
+                let ScrollDelta::Lines(lines) = event.delta else {
+                    return;
                 };
+                let pages = event.page_delta();
+                let amount = pages.unwrap_or(lines);
                 let (axis, amount) = wheel_axis(amount, event.modifiers.shift);
                 // The frame's hitbox includes the header, empty body and bottom
                 // rail. A list that was filtered away retains its old bounds.
@@ -760,7 +760,7 @@ pub(in crate::frontend) fn wheel_glide<'a>(
                 if amount.x == 0. && amount.y == 0. {
                     return;
                 }
-                let moved = if pages {
+                let moved = if pages.is_some() {
                     handle.scroll_by_pages(amount, window.scale_factor())
                 } else {
                     handle.scroll_by_lines(amount)

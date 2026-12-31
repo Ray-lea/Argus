@@ -1,4 +1,4 @@
-//! Remember a possible double click independently of the pane's visibility.
+//! Toggle a selected table row and keep the process pane ready for a double click.
 use super::*;
 
 // Without animation a close cannot reverse in flight. Coalesce a fast
@@ -51,9 +51,13 @@ impl Desktop {
         window: &Window,
         cx: &mut Context<Self>,
     ) {
-        // The table folds on the second click of each pair. Its click
-        // count already accounts for both timing and pointer position.
+        // The second click of a pair activates the row and keeps it selected.
         if event.click_count().is_multiple_of(2) {
+            return;
+        }
+        if self.nav.page != Page::Processes {
+            self.process.selected.remove(&self.nav.page);
+            cx.notify();
             return;
         }
         let keep_pane = row.expandable && self.details_shown() && !event.is_keyboard();
@@ -81,7 +85,7 @@ impl Desktop {
                         let _ = this.update(cx, |this, cx| {
                             if let Some(hold) = &mut this.process.details_hold {
                                 hold.defer_snap = false;
-                                this.sync_extra_counters(false);
+                                this.sync_extra_counters();
                                 cx.notify();
                             }
                         });
@@ -92,7 +96,7 @@ impl Desktop {
                     let _ = this.update(cx, |this, cx| {
                         if let Some(hold) = this.process.details_hold.take() {
                             hold.timer.detach();
-                            this.sync_extra_counters(false);
+                            this.sync_extra_counters();
                             cx.notify();
                         }
                     });
@@ -107,7 +111,7 @@ impl Desktop {
                 self.details_pointer_moved(event.position(), cx);
             }
         }
-        self.sync_extra_counters(false);
+        self.sync_extra_counters();
         cx.notify();
     }
 
@@ -128,7 +132,7 @@ impl Desktop {
 
     pub(super) fn release_details(&mut self, cx: &mut Context<Self>) {
         if self.process.details_hold.take().is_some() {
-            self.sync_extra_counters(false);
+            self.sync_extra_counters();
             cx.notify();
         }
     }
@@ -152,7 +156,7 @@ impl Desktop {
             self.end_picks(Some(&hold.key));
             self.process.selected.insert(Page::Processes, hold.key);
         }
-        self.sync_extra_counters(false);
+        self.sync_extra_counters();
         cx.notify();
     }
 }

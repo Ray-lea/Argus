@@ -8,6 +8,7 @@
 //! a one-shot `ShellExecuteExW("runas")` helper that receives its request over
 //! a single-instance local pipe bound to the spawned helper PID.
 
+use argus_core::command_line::quote;
 use serde::{Deserialize, Serialize};
 use windows::Win32::Foundation::{
     ERROR_ALREADY_EXISTS, ERROR_IO_PENDING, ERROR_PIPE_CONNECTED, GENERIC_READ, GENERIC_WRITE,
@@ -47,7 +48,7 @@ use super::credentials::{
 use super::options::{TaskIdentity, TaskOptions};
 use super::tokens::{
     Handle, current_session_id, launch_administrator_all_privileges, launch_as_system,
-    launch_as_trusted_installer, quote, token_user_sid_string, wide,
+    launch_as_trusted_installer, token_user_sid_string, wide,
 };
 use super::{ErrorKind, TaskError, activate, run_worker, standard};
 
@@ -537,16 +538,13 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(opts.effective_identity(), TaskIdentity::Standard);
-        assert!(!opts.requires_elevation());
 
         opts.elevated = Some(true);
         assert_eq!(opts.effective_identity(), TaskIdentity::Administrator);
-        assert!(opts.requires_elevation());
 
         opts.elevated = None;
         opts.all_privileges = true;
         assert_eq!(opts.effective_identity(), TaskIdentity::Administrator);
-        assert!(opts.requires_elevation());
 
         let other = TaskOptions {
             command: "cmd.exe".into(),
@@ -554,10 +552,10 @@ mod tests {
             user: "Contoso\\Operator".into(),
             ..Default::default()
         };
-        assert!(!other.requires_elevation());
+        assert_eq!(other.effective_identity(), TaskIdentity::OtherUser);
         let mut other_admin = other.clone();
         other_admin.other_elevated = true;
-        assert!(other_admin.requires_elevation());
+        assert_eq!(other_admin.effective_identity(), TaskIdentity::OtherUser);
     }
 
     #[test]

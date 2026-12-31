@@ -75,7 +75,7 @@ export default function Thresholds({ tick }: { tick: number }) {
     <div className="a-setting a-setting-card a-limits">
       <div className="a-setting-text">
         <div>偏高与严重</div>
-        <span>桌面监控与任务栏监控共用；托盘图标按 CPU 利用率一行变色（奔跑除外）。达到“偏高”变琥珀色，“严重”变红色；“持续”表示超限多久后变色。</span>
+        <span>桌面监控、任务栏监控和托盘图标共用这些阈值，奔跑样式除外。达到“偏高”时变为琥珀色，达到“严重”时变为红色。“持续”指定超限多久后变色。</span>
       </div>
       <div className="a-limit-row a-limit-legend">
         <div className="a-limit-name"><span>读数</span><b data-i18n="limit">当前</b></div>

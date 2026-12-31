@@ -664,8 +664,9 @@ mod tests {
         // More than one buffer of them.
         let count = 300;
         for at in 0..count {
-            let name = format!("{at:0>40}.x");
-            folder.write(&name, "partial.tmp", b"x").unwrap();
+            // Not by `Folder::write`, which waits for the disk each time.
+            let path = place.0.join("app").join("plugins");
+            fs::write(path.join(format!("{at:0>40}.x")), b"x").unwrap();
         }
         let entries = folder.entries().unwrap();
         assert_eq!(entries.len(), count);

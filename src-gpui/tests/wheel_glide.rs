@@ -356,10 +356,7 @@ impl Paging {
         let mut visual = VisualTestContext::from_window(self.window.into(), &self.cx);
         visual.simulate_event(ScrollEvent {
             position: point(px(50.), px(50.)),
-            delta: ScrollDelta::Pages(point(0., pages)),
-            modifiers: Modifiers::default(),
-            touch_phase: TouchPhase::Moved,
-            source: ScrollSource::Pointer,
+            ..ScrollEvent::page_wheel(point(0., pages))
         });
         self.settle();
         f32::from(self.scroll.offset().y)
@@ -541,15 +538,19 @@ fn paging_down_and_back_up_returns_to_the_top_at_a_fractional_scale() {
 
 #[test]
 fn a_page_counts_as_the_default_notch_where_the_extent_is_unknown() {
-    let pages = ScrollDelta::Pages(point(0., -1.));
-    assert!(!pages.precise());
-    assert_eq!(pages.pixel_delta(px(20.)), point(px(0.), px(-60.)));
+    let mut pages = ScrollEvent::page_wheel(point(0., -1.));
+    assert!(!pages.delta.precise());
+    assert_eq!(pages.delta.pixel_delta(px(20.)), point(px(0.), px(-60.)));
     assert_eq!(
         pages.pixel_delta_in(px(20.), gpui_test::size(px(300.), px(400.)), 1.),
         point(px(0.), px(-350.))
     );
-    let summed = ScrollDelta::Pages(point(0., -1.)).coalesce(pages);
-    assert!(matches!(summed, ScrollDelta::Pages(p) if p.y == -2.));
+    pages.delta = pages.delta.coalesce(pages.delta);
+    assert_eq!(pages.page_delta(), Some(point(0., -2.)));
+    pages.delta = pages
+        .delta
+        .coalesce(ScrollEvent::page_wheel(point(0., 0.25)).delta);
+    assert_eq!(pages.page_delta(), Some(point(0., 0.25)));
 }
 
 #[test]

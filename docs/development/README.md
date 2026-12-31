@@ -7,7 +7,7 @@
 在 Windows 上开发，需要以下工具：
 
 - Visual Studio C++ Build Tools。
-- Rust：stable 版的 MSVC 工具链，最低版本见 [Cargo.toml](../../Cargo.toml)。
+- Rust：stable 版的 MSVC 工具链，最低版本见 [Cargo.toml](../../Cargo.toml)，CI 使用的版本见 [.rust-version](../../.rust-version)。
 - Node.js：版本见 [.node-version](../../.node-version)。
 - pnpm：版本见 [package.json](../../package.json)。
 - NSIS 3.13：构建安装包时使用。安装到默认目录即可，也可用 `ARGUS_NSIS` 指定 `makensis.exe` 的位置。
@@ -31,6 +31,7 @@ rustup override set stable-x86_64-pc-windows-msvc
 | `start.bat check` | 完整检查：文案、格式、文档、脚本测试、依赖特性、Clippy 与 Rust 测试 |
 | `pnpm verify [文件…]` | 只运行改动涉及的检查，见[按改动运行检查](#按改动运行检查) |
 | `pnpm docs:lint [文件…]` | 检查文档，见[文档规范](docs-style.md#检查工具) |
+| `node scripts/fuzz.mjs [目标…]` | 限时运行模糊测试，见[模糊测试](#模糊测试) |
 | `start.bat build` | 构建原生程序 `target/release/argus.exe`，内含任务管理器辅助程序 |
 | `start.bat build installer` | 构建原生程序并生成 NSIS 安装包 |
 | `start.bat clean` | 清理应用产物，保留依赖缓存 |
@@ -57,8 +58,11 @@ rustup override set stable-x86_64-pc-windows-msvc
 | `--since <提交>` | 另加该提交以来的提交 |
 | `--no-ui` | 不运行步骤文件 |
 | `--plan` | 只列出要运行的检查，不运行 |
+| `--local` | 不使用构建机，全部在本机运行 |
 
 路径与检查的对应关系在 `scripts/lib/verify.mjs` 中定义。
+
+配置构建机后，Clippy 与 Rust 测试在构建机上运行，见[在构建机上编译与测试](remote-build.md)。
 
 ## 模块依赖环
 
@@ -70,13 +74,86 @@ rustup override set stable-x86_64-pc-windows-msvc
 - 下层模块需要通知上层时，由上层在安装时传入回调（如 `window_motion::install`）；跨多个模块的流程放在 crate 根，如宿主的 `exit_now`。
 - 持有全部状态的对象只引用不依赖它的状态类型：宿主的 `Host` 引用 `hotkey.rs` 与 `update_state.rs`，用到 `Host` 的系统接入放在 `shell/hotkey.rs` 与 `updater.rs`。
 
-脚本从源码文本中读取 `crate::` 与 `super::` 路径，不含仅在测试中编译的代码。经 `use super::*` 引入后直接使用的名称不计入，结果是实际依赖的下限。
+脚本从源码文本中读取 `crate::` 与 `super::` 路径，不含仅在测试中编译的代码。路径指向 crate 根文件用 `use` 引入或重导出的名称时，计为引用该名称所在的模块。
+
+以下引用不计入，因此结果是实际依赖的下限：
+
+- 经 `use super::*` 引入后直接使用的名称，以及根文件通配重导出（`pub use 模块::*`）的名称。
+- 定义在根文件中的函数与类型，以及导出到 crate 根的宏。
+
+## 模糊测试
+
+读取外部数据的代码配有模糊测试：把真实样例随机改坏后交给解析代码，核对程序不崩溃、不停滞，也不因损坏的长度字段申请过大的内存。发布构建在 panic 时直接退出，因此这类缺陷会让 Argus 无法使用。
+
+每个目标是一个名称以 `fuzz_` 开头的普通 Rust 测试，与被测代码放在一起。`cargo test` 以固定种子运行固定的次数，不计时，结果与机器负载无关。需要更多用例时，用脚本限时运行：
+
+```powershell
+node scripts/fuzz.mjs                                     # 全部目标，每个 60 秒
+node scripts/fuzz.mjs history watch --seconds 600         # 名称含 history 或 watch 的目标，每个 10 分钟
+node scripts/fuzz.mjs --list                              # 列出目标
+```
+
+| 参数 | 作用 |
+| --- | --- |
+| `--seconds <秒>` | 每个目标运行的时间，默认 60 |
+| `--seed <整数>` | 随机种子，默认取当前时间；种子相同，用例的顺序也相同 |
+| `--jobs <个数>` | 同时运行的目标数，默认为处理器数的一半，最多 8 |
+| `--output <目录>` | 日志与失败输入的目录，默认 `target/fuzz` |
+
+限时运行时还检查停滞：同一输入连续三次都超过 1.5 秒视为失败，45 秒仍未返回则结束该目标。
+
+### 重现失败
+
+目标失败时输出失败的位置、调用栈和缩减后的输入，并把输入保存为 `<输出目录>/<名称>/<类型>-<序号>.bin`，其中名称为 `Fuzz::new` 的第一个参数。设置 `ARGUS_FUZZ_INPUT` 后，目标只运行这一个输入：
+
+```powershell
+$env:ARGUS_FUZZ_INPUT = "D:\Argus\target\fuzz\host-import-time\panic-0.bin"
+cargo test -p argus --lib fuzz_import_dialog_time -- --nocapture
+```
+
+修复后，为该输入另写一个说明问题的普通测试，与修复一同提交。
+
+### 新增目标
+
+目标用 `argus-fuzz` 编写，不需要登记，`scripts/fuzz.mjs` 按名称找到它：
+
+```rust
+#[test]
+fn fuzz_saved_columns() {
+    argus_fuzz::Fuzz::new("view-saved-columns", [r#"{"name":180}"#])
+        .json()
+        .run(|input| {
+            std::hint::black_box(parse(input));
+        });
+}
+```
+
+- 样例须是有效的输入，并覆盖格式的各个分支。`words` 给出格式中的关键字，`json` 让一半的用例改动 JSON 的值。
+- 数据带校验和时，目标先改动内容，再重算校验和，否则用例都停在校验处。
+- 被测代码接受数值而非字节时，用 `Fuzz::values` 与 `Source` 从输入中取值。
+- 单个用例较慢时用 `cases` 减少次数，使目标在 `cargo test` 中不超过约 1 秒。
+- 目标不得改动系统，也不得访问输入中的路径，因为路径可能指向网络位置。
+
+`argus-plugin` 的依赖受限，其目标 `fuzz_language_plugins` 不使用 `argus-fuzz`，但读取相同的[环境变量](environment.md#模糊测试)。
 
 ## 开发版
 
 开发版由 `start.bat` 启动。开发脚本在编译成功后，把 EXE 复制到独立的目录，再请求上一个开发实例退出；编译失败时，正在运行的版本继续可用。不同的工作区使用各自的设置与单实例锁。
 
 终端显示进程 ID、编译结果与退出状态，并持续监听源文件。开发版默认显示主窗口，传入 `--hidden` 时隐藏启动。按 Ctrl+C 结束开发会话。
+
+### 开发版特权服务
+
+需要特权服务时，在 `start.bat` 启动的窗口中打开**设置 → 权限**，安装或更新一次开发版特权服务。保持这个终端运行。之后每次成功重建，脚本都会用本次会话的密钥签署运行副本，协议兼容时可继续使用原服务。
+
+> [!CAUTION]
+> 开发服务信任本次监听期间签署的构建。请只在受信任的工作区启用，保护好源文件、构建工具和输出目录。结束监听后，已签署的副本仍可使用原服务，直至更新或卸载服务。
+
+重新启动 `start.bat` 会生成新密钥。切换到新会话或其他工作区后，请在目标窗口中单击**更新服务**。已连接且版本一致时，**手动更新服务**用于同步服务端代码，日常重建无需单击。更新需要管理员授权。
+
+若每次重建都提示更新，先检查启动终端是否显示“后续自动重建沿用本次授权”。旧监听进程会继续使用启动时加载的脚本。请在原终端按 Ctrl+C 结束监听，重新运行 `start.bat`，再到新窗口更新一次服务。
+
+`start.bat dev --once` 和直接运行的 Cargo 产物采用整文件校验。开发版的 `ArgusPrivilegedDev` 与正式版的 `ArgusPrivileged` 互相独立，详见[调用程序的验证](../architecture/privileged-service.md#调用程序的验证)。
 
 ### 暂停自动重建
 
@@ -88,7 +165,7 @@ node scripts/dev-hold.mjs off                      # 恢复自动重建
 node scripts/dev-hold.mjs                          # 显示当前的暂停
 ```
 
-开发脚本把暂停期间的修改合并为一次重建，开发实例只重启一次。暂停默认 20 分钟后自动结束，最长 120 分钟。已经开始的编译不受影响。
+开发脚本把暂停期间的修改合并为一次重建，开发实例只重启一次。暂停默认 20 分钟后自动结束，最长 120 分钟。已经开始的编译不受影响；编译期间排队的修改同样等到暂停结束后再重建。
 
 ### 提示语言
 
@@ -149,12 +226,15 @@ README 预览图在启用透明效果的 Windows 11 上生成。探针让测试�
 
 ## 验证采集数据
 
-`argus-core` 与 `argus-service` 自带若干示例，直接打印采集结果，用于核对采集行为与耗时：
+`argus-core` 与 `argus-service` 自带若干示例，可直接打印采集结果。独立示例的程序文件与 Argus 不同，特权服务会拒绝其直接请求。需要服务读数时使用 Argus 本身，检查并发、授权和缓存时使用[隔离管道测试](../architecture/privileged-service.md#单元测试)。
+
+常用命令如下：
 
 ```powershell
 cargo run -p argus-core --example dump --release                 # 进程（按 CPU 排序）
 cargo run -p argus-core --example cpu_idle --release -- 30       # CPU 占用与旧空闲计数、% Processor Time、Utility、进程合计、空闲周期逐秒对照
 cargo run -p argus-core --example process_columns --release      # 新增进程计数与采样耗时
+cargo run -p argus-service --example process_users                # 比较本地和服务补全的用户名数量，不输出账户名
 cargo run -p argus-core --example sampling_cadence -- 120 --trace # 快照间隔、分项耗时与过期进程计数
 cargo build -p argus-core --example process_sources --release    # 构建普通权限进程来源对照工具
 node scripts/process-sources.mjs comparison --samples 60 --interval 1000 # 三路交替采集及数值校验
@@ -162,8 +242,8 @@ cargo run -p argus-core --example gpu_memory --release -- <PID>  # 进程显存�
 cargo run -p argus-core --example hardware --release             # CPU、传感器、内存、磁盘、网络、GPU、NPU、电池，及全部能量计量与温度区（sensor sources 一行）
 cargo run -p argus-core --example hardware --release -- --details # 逐插槽内存参数和连续六次 GPU 详情采样
 cargo run -p argus-core --example disk_details --release -- 0    # 磁盘 0 的单次详情与查询耗时
-cargo run -p argus-service --example network_cadence --release -- 500 # 既有服务的半秒网络速率对照
-cargo run -p argus-service --example sensor_cadence -- 60        # 既有开发服务的传感器状态、读数与采样延迟
+cargo run -p argus-service --example network_cadence --release -- 500 # 网络采样路径对照
+cargo run -p argus-service --example sensor_cadence -- 60        # 传感器客户端的轮询与服务不可用状态
 cargo run -p argus-core --example m3 --release                   # 服务、启动项、连接与一次文件占用查询
 cargo run -p argus-core --example lockers -- C:\Windows\System32\ntdll.dll # 占用指定文件的进程
 cargo run -p argus-core --example gpu_processes --release        # 每进程 GPU 占用与采集耗时
@@ -171,6 +251,7 @@ cargo run -p argus-core --example gpu_diagnostics --release -- <PID> 10 # 连续
 cargo run -p argus-core --example gpu_compute --release          # NVIDIA Turing 及以上：有界 CUDA 测试负载
 cargo run -p argus-core --example app_windows --release          # 归入“应用”的进程（拥有任务栏窗口）与查找耗时
 cargo run -p argus-core --example sessions --release             # 有用户登录的会话、各会话的进程数与枚举耗时
+cargo run -p argus-core --example signatures --release           # 检查正在运行的程序的签名：各状态的文件数与耗时，以及命中缓存文件时的耗时
 cargo run -p argus-core --example history --release -- 60        # 记录 60 秒历史：每次采样的开销、每帧大小、查询耗时
 cargo run -p argus-core --example history_switch --release -- <历史目录的副本> # 历史页各时间范围（5 分钟至 7 天）按图表宽度查询的耗时
 cargo run -p argus-core --example cpu_identity --release         # CPU 型号、基准频率及其来源、处理器数与 Windows 报告的空闲状态驻留
@@ -213,7 +294,7 @@ cargo run -p argus-service --example pawnio_package --release -- <安装包> # �
 
 ### 传感器
 
-`sensor_cadence` 默认每秒经非阻塞客户端读取一次，参数为采样次数（1–300）。它只请求已运行且已授权的服务：开发构建连接开发服务，发行构建连接正式服务；不安装、启动或更新服务与驱动。
+`sensor_cadence` 默认每秒经非阻塞客户端读取一次，参数为采样次数（1–300）。开发构建请求开发服务，发行构建请求正式服务。示例不安装、启动或更新服务与驱动。启用程序验证的服务会拒绝示例，输出中的不可用状态与驱动是否正常无关。
 
 输出包括传感器状态、封装温度、各核心字段的有效数量、核心编号、指标种类与请求耗时。`sensor_cadence` 的参数：
 

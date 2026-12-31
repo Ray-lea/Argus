@@ -175,6 +175,62 @@ fn collect_golden_08_queries(dir: &Path) -> GoldenFixture08 {
 }
 
 #[test]
+fn appending_to_a_v3_day_preserves_idle_and_missing_accelerator_readings() {
+    use crate::gpu_process::NpuUsage;
+    use crate::hardware::NpuStats;
+    let dir = temp_dir("upgrade-0-8-npu");
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/history-0.8");
+    // Day one already reaches midnight. Resume the second v3 day after its torn tail.
+    let hist = day_path(&dir, DAY_V3_TORN);
+    for ext in ["hist", "proc", "roll", "idx", "measure"] {
+        let dest = hist.with_extension(ext);
+        fs::copy(fixtures.join(dest.file_name().unwrap()), &dest).unwrap();
+    }
+    let base = DAY_V3_TORN * DAY_MS + 180_000;
+    let mut rec = HistoryRecorder::new(dir.clone());
+    for i in 0..24 {
+        let mut idle_gpu = proc(2101, "neural.exe", 10., 8192);
+        let mut idle_npu = proc(2102, "graphics.exe", 8., 8192);
+        idle_npu.gpu = 18.;
+        for (p, util) in [(&mut idle_gpu, 32.), (&mut idle_npu, 0.)] {
+            p.npu = Some(Arc::new(NpuUsage {
+                util,
+                ..Default::default()
+            }));
+        }
+        let mut s = snapshot(
+            base + i * 5000,
+            1.,
+            vec![idle_gpu, idle_npu, proc(2103, "other.exe", 5., 8192)],
+        );
+        s.hardware.npus.push(NpuStats {
+            id: "42".into(),
+            name: "Contoso Neural".into(),
+            util: Some(32.),
+            ..Default::default()
+        });
+        rec.record(&s);
+    }
+    drop(rec);
+    let check = || {
+        let f = frame(&dir, base + 10_000).unwrap();
+        for (pid, gpu, npu) in [
+            (2101, 0., Some(32.)),
+            (2102, 18., Some(0.)),
+            (2103, 0., None),
+        ] {
+            let p = f.processes.iter().find(|p| p.pid == pid).unwrap();
+            assert_eq!(p.gpu, gpu);
+            assert_eq!(p.npu, npu);
+        }
+    };
+    check();
+    minute::merge(&dir, DAY_V3_TORN, 20).unwrap();
+    check();
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn days_written_by_0_8_read_back_exactly_and_merge_within_bounds() {
     let fixture_src = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/history-0.8");
     assert!(fixture_src.is_dir(), "missing fixture dir {fixture_src:?}");

@@ -30,8 +30,7 @@
     "openConsoleTitle": "Відкрити консоль служб Windows"
   },
   "menu": {
-    "startType": "Тип запуску: {type}",
-    "copyName": "Копіювати назву служби"
+    "startType": "Тип запуску: {type}"
   },
   "delete": {
     "title": "Видалити службу {name}?",

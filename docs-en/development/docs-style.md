@@ -125,6 +125,8 @@ Use tables to compare or look up multiple items sharing the same attributes—at
 
 Introduce every table with a sentence stating what it shows. Put the item name in the first column and use short nouns for headers.
 
+Keep the first column within about 20 Chinese characters and place longer columns later. For rows listing several models, files, or arguments, put the shared name or value first and the list in a later column. When a list must appear first, separate items with commas so the website can wrap at punctuation.
+
 Keep cells to a phrase or a single sentence (in Chinese source docs, ideally within 40 characters, hard limit 80). Never put lists, multiple paragraphs, code blocks, or `<br>` line breaks inside table cells. If an item needs a longer explanation, put a summary in the cell, add a paragraph or subsection after the table, and link to it from the cell.
 
 Never leave table cells empty; write "None" (or "无" in Chinese) when no value applies. Do not insert tables between numbered procedural steps.

@@ -120,6 +120,9 @@ use batch_constants::BatchConstants;
 #[path = "composed_present.rs"]
 mod composed_present;
 use composed_present::{FlatBitmap, composed_present_requested};
+#[path = "flip_check.rs"]
+mod flip_check;
+use flip_check::FlipCheck;
 #[path = "argus_renderer.rs"]
 mod argus_renderer;
 #[path = "resize_timing.rs"]
@@ -240,6 +243,7 @@ struct DirectXResources {
     /// local: the next such frame does not keep its prefix either.
     streak: bool,
     frames: Frames,
+    flip_check: FlipCheck,
     present_dirty: Option<Vec<RECT>>,
     /// Latched false if the driver rejects `DXGI_PRESENT_DO_NOT_WAIT` with
     /// `DXGI_ERROR_INVALID_CALL` so subsequent frames skip the redundant retry.
@@ -309,8 +313,7 @@ struct DirectComposition {
     comp_device: IDCompositionDevice,
     comp_target: IDCompositionTarget,
     swap_visual: Option<IDCompositionVisual>,
-    /// With `ARGUS_GPUI_COMPOSED_PRESENT`: the bitmap `swap_visual` shows in
-    /// place of the flip chain.
+    /// The bitmap `swap_visual` shows in place of the flip chain.
     flat: Option<FlatBitmap>,
     overlay: Option<CompositionOverlay>,
     overlay_unavailable: bool,
@@ -829,6 +832,7 @@ impl DirectXResources {
             last: None,
             streak: false,
             frames: Frames::new(flip_buffer_count(width, height)),
+            flip_check: FlipCheck::New,
             present_dirty: None,
             do_not_wait_supported: true,
             render_target: Some(render_target),
@@ -853,6 +857,7 @@ impl DirectXResources {
         self.compose_prefix = false;
         self.forget();
         self.frames = Frames::new(flip_buffer_count(width, height));
+        self.flip_check.resized();
         self.present_dirty = None;
         let (render_target, render_target_view, viewport) =
             create_resources(devices, &self.swap_chain, width, height)?;
@@ -1141,7 +1146,8 @@ struct GlobalParams {
     is_bgr: u32,
     depth_scale: f32,
     compose_prefix: u32,
-    linear_area_filter: u32,
+    /// Keeps `target_origin` at the start of the next 16-byte register.
+    _register_padding: u32,
     /// Added to target rows where a coverage image's ink dithers by window
     /// row (the shaders read only `y`; the pair fits the last 16 bytes).
     target_origin: [i32; 2],

@@ -659,3 +659,8 @@ mod tests {
         assert_eq!(resolved.host_path, entries[0].path);
     }
 }
+
+#[cfg(all(test, windows))]
+pub(crate) fn fuzz_hint(line: &str) {
+    drop(native::Hint::parse(line));
+}

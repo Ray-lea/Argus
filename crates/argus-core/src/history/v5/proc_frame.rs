@@ -976,7 +976,9 @@ pub(super) fn step_proc_frame<'a>(
                         if explicit {
                             for item in sq.items.iter_mut().take(len) {
                                 let q = u32::try_from(src.share_code()?).ok()?;
-                                if q == 0 || q == NONE_U32 {
+                                // A reported idle NPU must survive alongside
+                                // nonzero GPU time. Absence has no share entry.
+                                if q == NONE_U32 {
                                     return None;
                                 }
                                 item.1 = q;

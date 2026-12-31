@@ -140,25 +140,22 @@ impl Window {
         self.platform_window.supports_composition_overlay()
     }
 
+    /// Ask the compositor to blend subsequent paint on a separate surface
+    /// starting at the top of these bounds. Rows above it stay on the page.
+    /// The boundary draws nothing on single-surface windows.
+    pub fn separate_composition_layers(&mut self, bounds: Bounds<Pixels>) {
+        self.invalidator.debug_assert_paint();
+        self.paint_reserved_layer(bounds, |window| {
+            window
+                .next_frame
+                .scene
+                .mark_composition_overlay(crate::CompositionOverlay::Separate);
+        });
+    }
+
     /// Whether the compositor still shows a dim from an earlier paint.
     pub fn composition_overlay_visible(&self) -> bool {
         self.platform_window.composition_overlay_visible()
-    }
-
-    /// Begin a full-window overlay. A compositing backend can keep the already
-    /// painted content in one surface and the overlay and later paint in another.
-    pub fn paint_composition_overlay<R>(
-        &mut self,
-        bounds: Bounds<Pixels>,
-        draw: impl FnOnce(&mut Self) -> R,
-    ) -> R {
-        if bounds.intersect(&self.content_mask().bounds).is_empty() {
-            return draw(self);
-        }
-        self.paint_reserved_layer(bounds, |window| {
-            window.next_frame.scene.mark_composition_overlay(None);
-            draw(window)
-        })
     }
 
     /// Paint a uniform window dim. A compositor can animate the fill between
@@ -189,7 +186,7 @@ impl Window {
             window
                 .next_frame
                 .scene
-                .mark_composition_overlay(Some((fade, color)));
+                .mark_composition_overlay(crate::CompositionOverlay::Dim(fade, color));
             window.next_frame.scene.insert_fading_quad(fade, quad);
         });
     }
@@ -221,24 +218,6 @@ impl Window {
     /// its baseline at its bottom edge.
     ///
     /// This method should only be called as part of the request_layout or prepaint phase of element drawing.
-    pub fn request_measured_layout_with_baseline<F>(&mut self, style: Style, measure: F) -> LayoutId
-    where
-        F: Fn(
-                Size<Option<Pixels>>,
-                Size<AvailableSpace>,
-                &mut Window,
-                &mut App,
-            ) -> (Size<Pixels>, Option<Pixels>)
-            + 'static,
-    {
-        self.request_keyed_baseline(
-            &style,
-            (),
-            |_, _| false,
-            move |_, known, available, _, window, cx| measure(known, available, window, cx),
-        )
-    }
-
     pub(crate) fn request_keyed_baseline<K: 'static, F>(
         &mut self,
         style: &Style,

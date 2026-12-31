@@ -12,7 +12,7 @@ pub struct CoreGrid {
     pub plot_width: f32,
     /// The lowest plot before the page scrolls.
     pub plot_height: f32,
-    /// The caption's row above the plot.
+    /// The caption's row above the plot, zero when captions are turned off.
     pub header_height: f32,
     pub gap: f32,
 }
@@ -62,7 +62,10 @@ impl CoreGrid {
         let width = self.card_width(columns);
         let share = (self.height - (rows - 1) as f32 * self.gap) / rows as f32;
         let plot = self.plot_min(width);
-        let caption = if width >= self.short_caption_width && share >= self.header_height + plot {
+        let caption = if self.header_height > 0.
+            && width >= self.short_caption_width
+            && share >= self.header_height + plot
+        {
             if width >= self.caption_width {
                 CoreCaption::Full
             } else {
@@ -84,6 +87,22 @@ impl CoreGrid {
         }
     }
 
+    /// The height available to the curve below the caption.
+    fn curve_height(&self, arrangement: &CoreArrangement) -> f32 {
+        let rows = arrangement.rows as f32;
+        let share = (self.height - (rows - 1.) * self.gap) / rows;
+        let header = if arrangement.caption == CoreCaption::Hidden {
+            0.
+        } else {
+            self.header_height
+        };
+        share.max(arrangement.row_min) - header
+    }
+
+    fn tall(&self, arrangement: &CoreArrangement) -> bool {
+        self.curve_height(arrangement) > self.card_width(arrangement.columns) * CORE_PLOT_BALANCED
+    }
+
     /// How readable `arrangement` is: its plots' size, less for text it
     /// hides, empty slots and scrolling.
     fn score(&self, arrangement: &CoreArrangement) -> f32 {
@@ -93,14 +112,13 @@ impl CoreGrid {
             caption,
             row_min,
         } = *arrangement;
-        let header = row_min - self.plot_min(self.card_width(columns));
-        let share = (self.height - (rows - 1) as f32 * self.gap) / rows as f32;
-        let plot = share.max(row_min) - header;
+        let plot = self.curve_height(arrangement);
         let mut score = (self.card_width(columns) / CORE_PLOT_BALANCED).min(plot);
         score *= match caption {
             CoreCaption::Full => 1.,
             CoreCaption::Short => CORE_CAPTION_SHORT,
-            CoreCaption::Hidden => CORE_CAPTION_HIDDEN,
+            CoreCaption::Hidden if self.header_height > 0. => CORE_CAPTION_HIDDEN,
+            CoreCaption::Hidden => 1.,
         };
         let empty = rows * columns - self.count;
         if empty > 0 {
@@ -161,13 +179,20 @@ pub fn core_grid_columns(size: &CoreGrid, previous: usize) -> CoreArrangement {
             best_score = score;
         }
     }
-    if previous > 0 && previous <= limit {
+    if previous > 0 && previous <= limit && previous != best.columns {
         let current = size.arrangement(previous);
         let score = size.score(&current);
         // A small dead band prevents one-pixel drags from repeatedly moving
-        // cores, but does not keep captions hidden that the best shows.
-        if score > 0. && best_score <= score * 1.08 && current.caption <= best.caption {
-            return current;
+        // cores. Leave tall, narrow plots as soon as wider ones win, but
+        // require the full margin to switch back to the narrow ones.
+        if score > 0. && best_score <= score * 1.08 {
+            let current_tall = size.tall(&current);
+            if current_tall != size.tall(&best) {
+                return if current_tall { best } else { current };
+            }
+            if current.caption <= best.caption {
+                return current;
+            }
         }
     }
     // With no room at all, the fewest rows.

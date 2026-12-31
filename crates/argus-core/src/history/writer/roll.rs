@@ -60,9 +60,7 @@ impl V5DayWorkerState {
     }
 
     fn compact_hour_roll_if_beneficial(&mut self, max_ids: usize) -> io::Result<()> {
-        worker_phase_set(WORKER_HOUR_COMPACTION);
         let res = self.compact_hour_roll(max_ids);
-        worker_phase_set(WORKER_ROLL_FLUSH);
         if let Some(rf) = self.roll.file.as_mut() {
             let _ = rf.seek(SeekFrom::End(0));
         }
@@ -160,7 +158,6 @@ impl V5DayWorkerState {
             rf.set_len(new_end)?;
             rf.seek(SeekFrom::End(0))?;
             self.roll.hour_start = new_end;
-            diag_add(Diag::HourCompactions, 1);
         } else {
             rf.seek(SeekFrom::End(0))?;
             self.roll.hour_start = cur_end;
@@ -182,8 +179,6 @@ impl V5DayWorkerState {
         if roll.is_empty() {
             return Ok(0);
         }
-        let tr0 = DiagClock::start();
-        worker_phase_set(WORKER_ROLL_FLUSH);
         let res = (|| -> io::Result<u64> {
             let _ = self.ensure_roll_open()?;
             let roll_hour = roll.first.div_euclid(HOUR_ROLL_MS);
@@ -194,9 +189,7 @@ impl V5DayWorkerState {
                 self.roll.start_hour(Some(roll_hour))?;
             }
 
-            worker_phase_set(WORKER_ROLL_PACKET);
             let written = roll.write_v5(1, self.roll.file.as_mut().unwrap())?;
-            worker_phase_set(WORKER_ROLL_DONE);
             if written == 0 {
                 // Frames without a packet (a row a packet cannot store): the table reads them.
                 // An hour packet merged across them would cover them without their totals, so
@@ -205,7 +198,6 @@ impl V5DayWorkerState {
                 self.roll.hour = None;
                 self.roll.hour_packets = 0;
             } else {
-                diag_add(Diag::RollsWritten, 1);
                 self.roll.hour_packets = self.roll.hour_packets.saturating_add(1);
                 let next_crosses_hour =
                     next_ts.is_none_or(|ts| ts.div_euclid(HOUR_ROLL_MS) != roll_hour);
@@ -222,7 +214,6 @@ impl V5DayWorkerState {
             self.shared.add_committed(epoch, delta);
             Ok(delta)
         })();
-        diag_add(Diag::RollCompactNs, tr0.ns());
         if let Err(e) = &res {
             self.shared.record_error(
                 "history process summary",

@@ -8,7 +8,6 @@ import { clientPixelsForDpi, validBenchmarkCommand } from "../measure-windows-in
 import { cpuBusyPercent, parseBenchArgs } from "../run-vm-bench.mjs";
 
 const exportScript = resolve(import.meta.dirname, "../export-vm-bench.mjs");
-const runnerScript = resolve(import.meta.dirname, "../run-vm-bench.mjs");
 
 function fixture({ benchmarkVm = true, dpi = 96, loads = benchmarkVm ? [0, 512, 1024] : [0], rounds = 2 } = {}) {
   const root = mkdtempSync(join(tmpdir(), "argus-vm-export-"));

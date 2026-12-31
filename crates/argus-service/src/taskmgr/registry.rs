@@ -487,20 +487,26 @@ impl Machine {
         }
         let _file = security::protect_directory(&path, &self.dir)
             .map_err(|code| TaskmgrError::service_code(code, Some(&self.dir)))?;
-        let journal: Journal =
-            serde_json::from_slice(&fs::read(path)?).map_err(|_| TaskmgrError::RecordCorrupt)?;
-        if journal.version != 1
-            || journal.before != Observation::default()
-            || journal.replacement != super::replacement(&self.dir)
-            || !super::valid_image(&journal.image)
-        {
-            return Err(TaskmgrError::RecordMismatch);
-        }
-        security::validate_sid(&journal.owner)
-            .map_err(|code| TaskmgrError::service_code(code, Some(&self.dir)))?;
-        Ok(Some(journal))
+        parse(&self.dir, &fs::read(path)?).map(Some)
     }
 }
+
+/// The record in `bytes`, if it is one Argus writes for the replacement in
+/// `dir`.
+fn parse(dir: &Path, bytes: &[u8]) -> Result<Journal> {
+    let journal: Journal =
+        serde_json::from_slice(bytes).map_err(|_| TaskmgrError::RecordCorrupt)?;
+    if journal.version != 1
+        || journal.before != Observation::default()
+        || journal.replacement != super::replacement(dir)
+        || !super::valid_image(&journal.image)
+        || security::validate_sid(&journal.owner).is_err()
+    {
+        return Err(TaskmgrError::RecordMismatch);
+    }
+    Ok(journal)
+}
+
 impl Store for Machine {
     fn observe(&mut self) -> Result<Observation> {
         Ok(observe(KEY)?)
@@ -528,6 +534,9 @@ impl Store for Machine {
     fn save(&mut self, journal: &Journal) -> Result<()> {
         let bytes = serde_json::to_vec_pretty(journal).map_err(|_| TaskmgrError::RecordCorrupt)?;
         atomic_file(&self.dir, JOURNAL, &bytes)
+    }
+    fn discard(&mut self) -> Result<()> {
+        Ok(fs::remove_file(self.dir.join(JOURNAL))?)
     }
 }
 
@@ -625,6 +634,48 @@ mod tests {
                 let _ = RegDeleteKeyW(HKEY_CURRENT_USER, PCWSTR(path.as_ptr()));
             }
         }
+    }
+
+    #[test]
+    fn a_record_that_names_a_copy_of_argus_0_5_is_read() {
+        let dir = Path::new(r"C:\Program Files\Argus Privileged");
+        let owner = "S-1-5-21-1-2-3-1001";
+        let record = |version: u32, owner: &str, image: &str, replacement: &Value| {
+            serde_json::to_vec_pretty(&serde_json::json!({
+                "version": version,
+                "owner": owner,
+                "image": image,
+                "before": { "debugger": null, "filtered": false },
+                "replacement": { "kind": replacement.kind, "bytes": replacement.bytes },
+                "phase": "restored",
+            }))
+            .unwrap()
+        };
+        let ours = super::super::replacement(dir);
+        for image in [
+            super::super::INTERFACE,
+            "argus-taskmgr-ui-01234567-89ab-cdef-0123-456789abcdef.exe",
+        ] {
+            let journal = parse(dir, &record(1, owner, image, &ours)).unwrap();
+            assert_eq!(journal.image, image);
+            assert_eq!(journal.phase, super::super::state::Phase::Restored);
+        }
+
+        // Not one this installation wrote.
+        let image = super::super::INTERFACE;
+        for bytes in [
+            record(2, owner, image, &ours),
+            record(1, "S-1-1-0", image, &ours),
+            record(1, owner, r"..\argus-taskmgr-ui.exe", &ours),
+            record(1, owner, "argus-taskmgr-ui-x.exe", &ours),
+            record(1, owner, image, &Value::string("other.exe")),
+        ] {
+            assert_eq!(
+                parse(dir, &bytes).unwrap_err(),
+                TaskmgrError::RecordMismatch
+            );
+        }
+        assert_eq!(parse(dir, b"{").unwrap_err(), TaskmgrError::RecordCorrupt);
     }
 
     #[test]

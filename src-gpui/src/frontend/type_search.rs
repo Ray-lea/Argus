@@ -89,10 +89,19 @@ pub(super) struct ComposedSearch {
     back: Option<FocusHandle>,
 }
 
-/// The process list's text input, painted while [`armed`].
+/// The list stands in for an unfocused input. The focused search box also
+/// routes IME replacements here while text is selected or marked.
 pub(super) struct SearchComposer {
     desktop: WeakEntity<Desktop>,
     search: Entity<InputState>,
+    in_box: bool,
+}
+
+/// During composition the filter still has the committed text. Removing the
+/// unchanged prefix and suffix gives the exact selection the preedit replaced.
+fn replaced_selection<'a>(query: &'a str, prefix: &str, suffix: &str) -> Option<&'a str> {
+    let selected = query.strip_prefix(prefix)?.strip_suffix(suffix)?;
+    (!selected.is_empty()).then_some(selected)
 }
 
 impl SearchComposer {
@@ -107,6 +116,24 @@ impl SearchComposer {
             .update(cx, |state, cx| state.marked_text_range(window, cx))
             .is_some()
     }
+
+    /// Windows cancels a preedit with an empty marked update. Restore the
+    /// selection inside the same IME transaction, so cancellation leaves both
+    /// the committed filter and the input's undo history intact.
+    fn restore_selection(&self, window: &mut Window, cx: &mut App) -> Option<()> {
+        let mut input = self.target(cx);
+        let marked = input.marked_text_range(window, cx)?;
+        let len = input.text_length_utf16(window, cx)?;
+        let prefix = input.text_for_range(0..marked.start, &mut None, window, cx)?;
+        let suffix = input.text_for_range(marked.end..len, &mut None, window, cx)?;
+        let desktop = self.desktop.upgrade()?;
+        let original =
+            replaced_selection(&desktop.read(cx).process.query, &prefix, &suffix)?.to_owned();
+        let selection = 0..original.encode_utf16().count();
+        input.replace_and_mark_text_in_range(None, &original, Some(selection), window, cx);
+        input.unmark_text(window, cx);
+        Some(())
+    }
 }
 
 impl InputHandler for SearchComposer {
@@ -116,7 +143,7 @@ impl InputHandler for SearchComposer {
         window: &mut Window,
         cx: &mut App,
     ) -> Option<UTF16Selection> {
-        if self.composing(window, cx) {
+        if self.in_box || self.composing(window, cx) {
             return self
                 .target(cx)
                 .selected_text_range(ignore_disabled_input, window, cx);
@@ -151,7 +178,14 @@ impl InputHandler for SearchComposer {
         window: &mut Window,
         cx: &mut App,
     ) {
-        if route_commit(self.composing(window, cx)) == Route::Forward {
+        if self.in_box
+            && text.is_empty()
+            && replacement_range.is_none()
+            && self.restore_selection(window, cx).is_some()
+        {
+            return;
+        }
+        if self.in_box || route_commit(self.composing(window, cx)) == Route::Forward {
             self.target(cx)
                 .replace_text_in_range(replacement_range, text, window, cx);
         }
@@ -165,6 +199,22 @@ impl InputHandler for SearchComposer {
         window: &mut Window,
         cx: &mut App,
     ) {
+        if self.in_box {
+            if new_text.is_empty()
+                && range_utf16.is_none()
+                && self.restore_selection(window, cx).is_some()
+            {
+                return;
+            }
+            self.target(cx).replace_and_mark_text_in_range(
+                range_utf16,
+                new_text,
+                new_selected_range,
+                window,
+                cx,
+            );
+            return;
+        }
         let route = route_marked(self.composing(window, cx), new_text);
         if route == Route::Ignore {
             return;
@@ -216,6 +266,34 @@ impl InputHandler for SearchComposer {
 }
 
 impl Desktop {
+    /// Registered after the input so the Windows IME cancellation path can
+    /// put selected text back. Leave ordinary typing to the input itself.
+    pub(super) fn search_selection_handler(
+        &self,
+        cx: &Context<Self>,
+    ) -> impl FnOnce(Bounds<Pixels>, (), &mut Window, &mut App) + use<> {
+        let desktop = cx.entity().downgrade();
+        let search = self.process.search.clone();
+        move |_, _, window, cx| {
+            let input = search.read(cx);
+            let focus = input.focus_handle(cx);
+            if cfg!(windows)
+                && focus.is_focused(window)
+                && (input.is_composing() || !input.selected_range().is_empty())
+            {
+                window.handle_input(
+                    &focus,
+                    SearchComposer {
+                        desktop,
+                        search,
+                        in_box: true,
+                    },
+                    cx,
+                );
+            }
+        }
+    }
+
     /// An element registering [`SearchComposer`] with the platform, first in
     /// the frame so that a focused text input painted after it takes over.
     pub(super) fn search_composer(
@@ -250,6 +328,7 @@ impl Desktop {
         let composer = SearchComposer {
             desktop: cx.entity().downgrade(),
             search: self.process.search.clone(),
+            in_box: false,
         };
         Some(
             canvas(
@@ -330,7 +409,22 @@ impl Desktop {
 #[cfg(test)]
 mod tests {
     // Not a glob: GPUI's `test` attribute would replace the standard one.
-    use super::{Page, Route, Settled, armed, end_of, route_commit, route_marked, settled};
+    use super::{
+        Page, Route, Settled, armed, end_of, replaced_selection, route_commit, route_marked,
+        settled,
+    };
+
+    #[test]
+    fn cancelling_a_replacement_recovers_only_the_selected_query_text() {
+        assert_eq!(replaced_selection("测试", "", ""), Some("测试"));
+        assert_eq!(
+            replaced_selection("name:拼音😀 pid:42", "name:", " pid:42"),
+            Some("拼音😀")
+        );
+        assert_eq!(replaced_selection("name:测试", "name:测试", ""), None);
+        assert_eq!(replaced_selection("name:测试", "pid:", ""), None);
+        assert_eq!(replaced_selection("abc", "ab", "bc"), None);
+    }
 
     #[test]
     fn a_composition_starts_the_search() {

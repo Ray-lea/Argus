@@ -18,7 +18,6 @@ mod featured;
 mod file_picker;
 mod fixture;
 mod flip;
-mod gpu_usage;
 mod hardware_support;
 mod held;
 mod hundred;
@@ -28,6 +27,7 @@ mod layout;
 mod leaks;
 mod list_copy;
 mod lists;
+mod menu_presence;
 mod menus;
 mod mirror;
 mod model;
@@ -48,15 +48,18 @@ mod reorder;
 mod row_click;
 mod rules;
 mod scrollbar;
+mod search_suggest;
 mod sensor_hint;
 use mirror::{PlacedAt, left_to_right, physical};
 mod shift;
+mod splitter;
 mod star;
 mod state;
 mod tables;
 mod test_control;
 mod theme;
 mod tips;
+mod tool_window;
 mod tray;
 mod treemap;
 mod type_search;
@@ -69,6 +72,7 @@ use crate::{Options, native_runtime::Host};
 use answers::Answer;
 use argus_core::tr;
 pub(in crate::frontend) use argus_view_logic::page::Page;
+use argus_view_logic::side_nav::{self, SideNav};
 pub(in crate::frontend) use argus_view_logic::views::{
     ConnectionView, CpuMode, DevicePage, ProcessView, TreemapMode,
 };
@@ -82,6 +86,7 @@ use gpui_kit::*;
 use model::{Row, boolean, number, text, values};
 use prefs::PrefsFileExt as _;
 use serde_json::{Value, json};
+use splitter::PanelSize;
 use state::CardError;
 use std::{
     cell::{Cell, RefCell},
@@ -160,9 +165,11 @@ pub(in crate::frontend) enum FrontendAction {
     CpuMode(CpuMode),
     CpuPage(DevicePage),
     Invoke(crate::app_command::UiCommand),
-    /// Writes the taskbar monitor's readings this way, or shows what a
-    /// format of one's own is made of.
-    TaskbarFormat(Option<crate::settings::ValueFormat>),
+    /// Writes a monitor's readings this way, or shows what a format of one's
+    /// own is made of.
+    MonitorFormat(monitors::Monitor, Option<crate::settings::ValueFormat>),
+    /// Turns the monitors' editor to this one.
+    EditMonitor(monitors::Monitor),
     Dialog(String, Value),
     Popup(Vec<MenuItem>),
     /// Persisted preference key and new value.
@@ -171,6 +178,8 @@ pub(in crate::frontend) enum FrontendAction {
     FitProcessColumn(String),
     /// Resets process columns to defaults.
     ProcessColumnsReset,
+    /// Changes the unit of one primary resource column.
+    ResourcePercentage(columns::ProcessColumn, bool),
     /// Orders the process list by a column, in the direction given.
     ProcessSort {
         column: columns::ProcessColumn,
@@ -214,6 +223,8 @@ pub(in crate::frontend) enum FrontendAction {
     Pin(Option<String>),
     /// Navigates to Settings and selects a section.
     SettingsSection(String),
+    /// Navigates to a card of a Settings section (both by key), pointing it out.
+    LocateSetting(&'static str, &'static str),
     /// Hides or unhides a performance device in the rail.
     SetDeviceHidden(Value),
     /// Shows or leaves out a performance device's name in the rail.
@@ -265,7 +276,8 @@ impl DetailsMode {
         match value {
             Value::String(mode) if mode == "auto" => Self::Auto,
             Value::String(mode) if mode == "closed" => Self::Closed,
-            // Versions 0.5 through 0.7 preserved an older boolean when saving other preferences.
+            // Profiles still in use may hold a closed pane as the boolean it once was:
+            // nothing rewrites the preference until the mode is changed.
             Value::Bool(false) => Self::Closed,
             _ => Self::Open,
         }
@@ -297,6 +309,8 @@ pub(in crate::frontend) struct MenuItem {
     hint: Option<&'static str>,
     /// A quiet figure at the end of the row, such as "4/13".
     detail: Option<String>,
+    /// A label and live value, with no action or selection state.
+    reading: bool,
     scrollable: bool,
     /// A check that toggles in place: the menu stays open for the next one.
     stay: bool,
@@ -317,6 +331,7 @@ impl MenuItem {
             danger: false,
             hint: None,
             detail: None,
+            reading: false,
             scrollable: false,
             stay: false,
             separator: false,
@@ -403,6 +418,7 @@ struct Desktop {
     /// The process rows last asked to carry the optional counters
     /// (`sync_extra_counters`).
     extra_counters: RefCell<argus_core::ExtraCounters>,
+    process_user_names: Cell<bool>,
     snapshot_pending: bool,
     last_poll: Instant,
     last_privilege: Instant,
@@ -529,8 +545,10 @@ impl Desktop {
             .get("detailsWidth", f32::from(theme::dimension("detailsWidth")))
             .clamp(Self::DETAILS_MIN_WIDTH, Self::DETAILS_MAX_WIDTH);
         let nav_top = prefs.get::<String>("navPosition", "top".into()) == "top";
-        let nav_expanded = prefs.get("navExpanded", false);
-        let nav_width = Desktop::clamp_nav_width(prefs.get("navWidth", layout::NAV_WIDTH));
+        let side_nav = SideNav::new(
+            prefs.get("navExpanded", false),
+            prefs.get("navWidth", side_nav::DEFAULT),
+        );
         let sections: HashSet<String> = prefs
             .get::<Vec<String>>("collapsedSections", vec![])
             .into_iter()
@@ -581,6 +599,7 @@ impl Desktop {
             paused: false,
             control_paused: false,
             extra_counters: RefCell::default(),
+            process_user_names: Cell::default(),
             snapshot_pending: false,
             last_poll: Instant::now() - Duration::from_secs(10),
             last_privilege: Instant::now() - Duration::from_secs(60),
@@ -606,24 +625,27 @@ impl Desktop {
                 query: String::new(),
                 queries: HashMap::new(),
                 search: search.clone(),
+                search_suggest: search_suggest::SearchSuggestState::default(),
                 composing: None,
                 expanded: HashSet::new(),
                 tree_expanded: HashSet::new(),
                 sections,
                 user_folds,
                 rows: Arc::new(vec![]),
+                app_counts: Default::default(),
                 rows_epoch: 0,
                 rows_deferred: false,
                 width_rows: None,
                 width_pending: false,
                 page_height: Rc::new(Cell::new(None)),
+                vitals: Default::default(),
                 regular_chrome: Rc::new(Cell::new(None)),
                 selected: HashMap::new(),
                 picks: Default::default(),
                 details_hold: None,
                 details_mode,
                 details_peek: None,
-                details_width,
+                details_width: PanelSize::new(details_width),
                 overview_seen: Cell::new(None),
                 first_seen: HashMap::new(),
                 leaks: Arc::default(),
@@ -653,14 +675,13 @@ impl Desktop {
                 disk_page,
                 disk_raw_hex,
                 disk_details_open: None,
-                sidebar_width,
+                sidebar_width: PanelSize::new(sidebar_width),
                 card_chrome: Rc::new(Cell::new(None)),
                 device_scroll: ScrollHandle::new(),
                 grid_bounds: RefCell::new(HashMap::new()),
                 core_grid_size: Rc::new(Cell::new((size(px(0.), px(0.)), px(0.)))),
                 core_columns: Cell::new(0),
                 core_caption: Cell::new(model::CoreCaption::Full),
-                readings_order: Default::default(),
                 history: Default::default(),
                 history_parked: pages::history::HistoryState::watch(),
                 history_glide_queued: false,
@@ -699,6 +720,7 @@ impl Desktop {
                 filters,
                 pointer_in_table: false,
                 held_order: false,
+                startup_order: Default::default(),
                 reveal: None,
                 horizontal: 0.,
                 header_bounds: Rc::new(RefCell::new(HashMap::new())),
@@ -720,8 +742,8 @@ impl Desktop {
                 render_count: Default::default(),
                 regions: regions::Regions::default(),
                 nav_top,
-                nav_expanded,
-                nav_width,
+                side_width: side_nav.width(),
+                side_nav,
                 mark: Default::default(),
                 navigation_regions: Rc::new(RefCell::new([Bounds::default(); PAGES.len() + 1])),
                 toolbar_regions: Rc::new(RefCell::new([Bounds::default(); 3])),
@@ -754,19 +776,57 @@ impl Desktop {
             cx.subscribe_in(&search, window, |this, _, event, window, cx| match event {
                 InputEvent::Change => {
                     this.process.query = this.process.search.read(cx).value().to_string();
+                    this.process.search_suggest.dismissed = false;
+                    let cursor = this.process.search.read(cx).cursor();
+                    let query = this.process.query.clone();
+                    this.process
+                        .search_suggest
+                        .sync_context(this.nav.page, &query, cursor);
                     this.rebuild_rows(false, cx);
+                    cx.notify();
+                }
+                InputEvent::Focus => {
+                    this.leave_startup_keyboard(cx);
+                    this.process.search_suggest.reset();
+                    let value = this.process.search.read(cx).value().to_string();
+                    let cursor = this.process.search.read(cx).cursor();
+                    this.process
+                        .search_suggest
+                        .sync_context(this.nav.page, &value, cursor);
+                    cx.notify();
+                }
+                InputEvent::Blur => {
+                    this.process.search_suggest.dismissed = false;
                     cx.notify();
                 }
                 InputEvent::PressEnter { .. } => {
                     this.nav.focus.focus(window, cx);
                 }
-                _ => {}
             }),
         );
-        // Marked text changes notify without an event.
+        // Marked text and cursor changes notify without an event.
         this.subscriptions
             .push(cx.observe_in(&search, window, |this, _, window, cx| {
-                this.composition_settled(window, cx)
+                this.composition_settled(window, cx);
+                this.note_search_input_observed(window, cx);
+            }));
+        // Intercept Tab, Enter, Up/Down, and Esc for the search suggestion
+        // popover before GPUI keybindings (`FocusNext`, `Input::Enter`) run.
+        let main_window = window.window_handle();
+        let desktop = cx.weak_entity();
+        this.subscriptions
+            .push(cx.intercept_keystrokes(move |event, window, cx| {
+                if window.window_handle() != main_window {
+                    return;
+                }
+                let consumed = desktop
+                    .update(cx, |this, cx| {
+                        this.intercept_search_suggest_key(&event.keystroke, window, cx)
+                    })
+                    .unwrap_or(false);
+                if consumed {
+                    cx.stop_propagation();
+                }
             }));
         this.publish_monitor_state();
         this.watch_menu_window(window, cx);
@@ -945,6 +1005,7 @@ pub(crate) fn run(
         .with_assets(assets::Assets)
         .run(move |cx| {
             gpui_kit::init(cx);
+            tables::bind_keys(cx);
             // GPUI Base takes the layout direction from the system's preferred
             // language: on an Arabic or Hebrew system the components laid out
             // with logical sides (table rows, menus) would mirror while the rest
@@ -1005,6 +1066,10 @@ pub(crate) fn run(
                             // So are the settings changed on the interface thread.
                             crate::flush_settings(&owner);
                         }
+                        // At the end of the Windows session the process may
+                        // end before the end of `run`. A network session left
+                        // then has a name no later logon looks for.
+                        crate::stop_network_session();
                     }
                     async {}
                 }
@@ -1049,7 +1114,7 @@ pub(crate) fn run(
                 // state; their tasks and commands stay with this one.
                 cx.keep_in_window(view.entity_id(), window.window_handle().window_id());
                 // The rows carry the counters of the saved columns from the start.
-                view.read(cx).sync_extra_counters(true);
+                view.read(cx).sync_extra_counters();
                 // Apply platform integration after the component root is constructed.
                 window.defer(cx, move |window, cx| {
                     crate::platform::attach_window(&host, &options, window, cx);

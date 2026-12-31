@@ -1,6 +1,6 @@
 # Manual unsigned package builds for real-machine testing without publishing a
-# release or accessing signing credentials. The nightly
-# workflow calls it for both architectures.
+# release or accessing signing credentials. The nightly workflow calls it once
+# for each architecture.
 name: Package
 
 on:
@@ -18,19 +18,19 @@ on:
   workflow_call:
     inputs:
       arch:
-        required: false
-        default: all
+        required: true
         type: string
       retention-days:
-        required: false
-        default: 14
+        required: true
         type: number
 
 permissions:
   contents: read
 
 concurrency:
-  group: package-${{ github.ref }}-${{ inputs.arch || 'arm64' }}
+  # The workflow's name is the caller's under workflow_call: a package built by
+  # hand on main does not cancel the nightly's of the same architecture.
+  group: package-${{ github.workflow }}-${{ github.ref }}-${{ inputs.arch }}
   cancel-in-progress: true
 
 env:
@@ -42,7 +42,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(inputs.arch == 'all' && '[{"arch":"arm64","runner":"windows-11-arm","toolchain":"stable-aarch64-pc-windows-msvc"},{"arch":"x64","runner":"windows-latest","toolchain":"stable-x86_64-pc-windows-msvc"}]' || inputs.arch == 'x64' && '[{"arch":"x64","runner":"windows-latest","toolchain":"stable-x86_64-pc-windows-msvc"}]' || '[{"arch":"arm64","runner":"windows-11-arm","toolchain":"stable-aarch64-pc-windows-msvc"}]') }}
+        include: ${{ fromJSON(inputs.arch == 'all' && '[{"arch":"arm64","runner":"windows-11-arm","host":"aarch64-pc-windows-msvc"},{"arch":"x64","runner":"windows-latest","host":"x86_64-pc-windows-msvc"}]' || inputs.arch == 'x64' && '[{"arch":"x64","runner":"windows-latest","host":"x86_64-pc-windows-msvc"}]' || '[{"arch":"arm64","runner":"windows-11-arm","host":"aarch64-pc-windows-msvc"}]') }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 90
     defaults:
@@ -56,25 +56,25 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          version: 12.30.1
-          cache: true
       - name: Install NSIS
         run: ./scripts/install-nsis.ps1
       - name: Install Rust
         run: |
-          rustup toolchain install ${{ matrix.toolchain }} --profile minimal --no-self-update
+          $toolchain = "$(Get-Content .rust-version)-${{ matrix.host }}"
+          rustup toolchain install $toolchain --profile minimal --no-self-update
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          rustup default ${{ matrix.toolchain }}
+          rustup default $toolchain
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: package-${{ matrix.arch }}
-          cache-on-failure: true
-      - run: pnpm install --frozen-lockfile
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Build application and NSIS installer
         run: node scripts/build.mjs --installer --arch ${{ matrix.arch }}
+      # The cache step above saves a complete build even when a check below fails.
+      - run: '"CACHE_ON_FAILURE=true" >> $env:GITHUB_ENV'
+      # Takes seconds; a window that waits for an answer would hold the job.
       - name: Install and uninstall silently
+        timeout-minutes: 10
         run: |
           $ErrorActionPreference = "Stop"
           $version = (Get-Content package.json -Raw | ConvertFrom-Json).version

@@ -1,6 +1,6 @@
 //! Battery and NPU performance detail views.
 use super::super::super::*;
-use super::{Device, HALF_MIN, MAIN_MIN, duration, missing, or_missing};
+use super::{Device, HALF_MIN, MAIN_MIN, duration, gb, gb_symbol, missing, or_missing};
 use charts::{ChartHeight, Line, Look, MetricFormat, Scale};
 
 /// Whole-percent utilization of an NPU, or `None` when no reading is available.
@@ -55,12 +55,57 @@ impl Desktop {
             return Vec::new();
         };
         let util = npu_percent(npu);
-        let stats = vec![self.stat(
-            label("performance.npu.utilization"),
-            util.map(|v| v.to_string()).unwrap_or_else(missing),
-            util.map(|_| "%".into()),
-            None,
-        )];
+        let info = npu.info.as_deref();
+        let memory = |key: &str, used: Option<u64>, total: Option<u64>| {
+            if used.is_none() && total.is_none() {
+                return self.stat(label(key), missing(), None, None);
+            }
+            let amount = |bytes: Option<u64>| bytes.map(|v| gb(v as f64)).unwrap_or_else(missing);
+            self.stat(
+                label(key),
+                format!("{} / {}", amount(used), amount(total)),
+                Some(gb_symbol()),
+                None,
+            )
+        };
+        let stats = vec![
+            self.stat(
+                label("performance.npu.utilization"),
+                util.map(|v| v.to_string()).unwrap_or_else(missing),
+                util.map(|_| "%".into()),
+                None,
+            ),
+            memory(
+                "performance.npu.sharedMemory",
+                npu.shared_used,
+                info.and_then(|i| i.shared_total),
+            ),
+            memory(
+                "performance.npu.totalMemory",
+                npu.memory_used,
+                info.and_then(|i| i.memory_total),
+            ),
+        ];
+        let specs = [
+            (
+                "performance.gpu.driverVersion",
+                info.and_then(|i| i.driver_version.as_deref()),
+            ),
+            (
+                "performance.gpu.driverDate",
+                info.and_then(|i| i.driver_date.as_deref()),
+            ),
+            (
+                "performance.npu.physicalLocation",
+                info.and_then(|i| i.physical_location.as_deref()),
+            ),
+        ]
+        .into_iter()
+        .map(|(key, value)| {
+            let text = or_missing(value.unwrap_or_default().trim());
+            (label(key), div().child(text).into_any_element())
+        })
+        .collect();
         vec![
             self.perf_head(device.title.clone(), Some(device.model.clone()), None),
             self.chart_view(
@@ -77,7 +122,7 @@ impl Desktop {
                     .min_height(px(MAIN_MIN)),
                 cx,
             ),
-            self.perf_stats(stats, Vec::new(), false, window),
+            self.perf_stats(stats, specs, false, window),
         ]
     }
 
@@ -129,7 +174,7 @@ impl Desktop {
         if let Some(rate) = battery.rate.map(f64::from) {
             stats.push(self.stat(
                 flow.clone(),
-                charts::watts(rate.abs() / 1000.),
+                units::watts(rate.abs() / 1000.),
                 Some("W".into()),
                 None,
             ));

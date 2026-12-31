@@ -31,7 +31,6 @@
     "restore": "Rétablir l’affichage par défaut"
   },
   "cpu": {
-    "coreType": "Type de cœur",
     "coreKind": {
       "p": "Cœurs P",
       "e": "Cœurs E",
@@ -48,19 +47,9 @@
       "lp": "Cœurs LP E uniquement"
     },
     "filterAll": "Tous",
-    "filterTitle": {
-      "all": "Afficher tous les processeurs logiques",
-      "p": "Afficher uniquement les cœurs de performances (cœurs P)",
-      "e": "Afficher uniquement les cœurs efficaces (cœurs E)",
-      "lp": "Afficher uniquement les cœurs efficaces basse consommation (cœurs LP E)"
-    },
     "graph": "Graphique CPU",
     "overall": "Global",
     "logical": "Multicœur",
-    "modeTitle": {
-      "overall": "Utilisation de tous les processeurs logiques ensemble",
-      "logical": "Un graphique par processeur logique"
-    },
     "pages": "Pages CPU",
     "page": {
       "overview": "Vue d’ensemble",
@@ -68,13 +57,13 @@
     },
     "filterShort": {
       "p": "Cœurs P",
-      "e": "Cœurs E",
-      "lp": "Cœurs LP E"
+      "e": "Cœurs E"
     },
     "utilizationChart": "% d’utilisation",
     "total": "Total",
     "kernel": "Noyau",
     "kernelTime": "Temps du noyau",
+    "showCoreMetrics": "Afficher les mesures par cœur",
     "showKernelTime": "Afficher le temps du noyau",
     "coreTip": "Processeur logique {index}, cœur physique {core}",
     "coreTipP": "Processeur logique {index}, cœur physique {core} (cœur P)",
@@ -290,7 +279,17 @@
       "batteryVolts": "batterie CMOS",
       "vrmCelsius": "Température VRM",
       "motherboardCelsius": "Température de la carte mère",
-      "chipsetCelsius": "Température du chipset"
+      "chipsetCelsius": "Température du chipset",
+      "avsbVolts": "AVSB",
+      "vcoreVolts": "Vcore",
+      "socVolts": "CPU SoC",
+      "vddioVolts": "CPU VDDIO",
+      "dramVolts": "DRAM",
+      "cpuSocketCelsius": "Température du socket CPU",
+      "probe1Celsius": "Sonde de température 1",
+      "probe2Celsius": "Sonde de température 2",
+      "probe3Celsius": "Sonde de température 3",
+      "chipsetBCelsius": "Température du chipset B"
     }
   },
   "memory": {
@@ -355,6 +354,7 @@
     "title": "Disque {index}",
     "titleVolumes": "Disque {index} ({volumes})",
     "removableMedia": "Amovible",
+    "ramDisk": "Disque RAM",
     "activeTime": "Temps d’activité",
     "transferRate": "Taux de transfert de disque",
     "read": "Lecture",
@@ -538,7 +538,19 @@
       "offlineUncorrectable": "Secteurs non corrigibles hors ligne",
       "crc": "Erreurs d’interface CRC",
       "vendor": "Attribut du fournisseur",
-      "lifeIndicator": "Indicateur de vie"
+      "lifeIndicator": "Indicateur de vie",
+      "totalErase": "Cycles écriture/effacement",
+      "minErase": "Cycles d’effacement min.",
+      "minBadPerDie": "Blocs défectueux min. par puce",
+      "maxErase": "Cycles d’effacement max.",
+      "badBlocks": "Total des blocs défectueux",
+      "programFails": "Échecs de programmation",
+      "eraseFails": "Échecs d’effacement",
+      "avgErase": "Cycles d’effacement moyens",
+      "phyErrors": "Erreurs PHY SATA",
+      "nandWrites": "Écritures NAND",
+      "wearBc": "Taux écriture/effacement (BC)",
+      "throttling": "Bridage thermique"
     },
     "scsi": {
       "sense": "Alerte d’état de l’appareil : ASC {asc}, ASCQ {ascq}",
@@ -709,7 +721,10 @@
   },
   "npu": {
     "utilizationChart": "% d’utilisation",
-    "utilization": "Utilisation"
+    "utilization": "Utilisation",
+    "sharedMemory": "Mémoire partagée",
+    "totalMemory": "Mémoire totale",
+    "physicalLocation": "Emplacement physique"
   },
   "battery": {
     "title": "Batterie",

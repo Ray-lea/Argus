@@ -256,38 +256,6 @@
     "rails": 3
   },
   {
-    "version": 5505288,
-    "bytes": 1724,
-    "fclk": 280,
-    "uclk": 296,
-    "mclk": 312,
-    "soc_voltage": 208,
-    "vddp": 1072,
-    "vddg_iod": -1,
-    "vddg_ccd": -1,
-    "cores_power": -1,
-    "misc_voltage": 228,
-    "svi3": 184,
-    "stride": 20,
-    "rails": 3
-  },
-  {
-    "version": 5505544,
-    "bytes": 2256,
-    "fclk": 284,
-    "uclk": 300,
-    "mclk": 316,
-    "soc_voltage": 212,
-    "vddp": 1076,
-    "vddg_iod": -1,
-    "vddg_ccd": -1,
-    "cores_power": -1,
-    "misc_voltage": 232,
-    "svi3": 188,
-    "stride": 20,
-    "rails": 3
-  },
-  {
     "version": 6426881,
     "bytes": 1828,
     "fclk": 284,

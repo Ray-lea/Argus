@@ -33,13 +33,11 @@ fn component_rows() -> bool {
 }
 
 impl NativeTable {
-    /// Whether Argus draws this frame's rows. The component draws them for
-    /// assistive technology, which reads its rows and cells, and while
-    /// columns trade places, where each cell is drawn apart from its column
-    /// (`gliding_cell`).
+    /// The process list reports its own accessible rows and cells. Keep the
+    /// component's rows for other accessible tables and moving columns.
     pub(super) fn draws_rows(&self, now: Instant, window: &Window) -> bool {
         !component_rows()
-            && !window.is_a11y_active()
+            && (self.page == Page::Processes || !window.is_a11y_active())
             && self.header_drag.is_none()
             && self.lifted.is_none()
             && !self.flips.active(now)
@@ -84,9 +82,6 @@ impl NativeTable {
             cx.processor(
                 move |state: &mut TableState<Self>, visible: Range<usize>, window, cx| {
                     let frame = Rc::new(Frame::new(state, cx.entity()));
-                    // The table's row that stays selected under another
-                    // selection (`TableFrame::step`).
-                    state.delegate_mut().note_selection(frame.selection);
                     visible
                         .filter(|index| *index < frame.rows)
                         .map(|index| row(state, index, &frame, window, cx))
@@ -472,9 +467,24 @@ fn row(
     use gpui_kit::component::table::TableSelection;
     // Rows picked together are drawn as the selected one (`picks`).
     let selected = frame.selection == TableSelection::Row(index) || frame.picked.contains(&index);
+    // The delegate paints the incoming tint below the mark and cells.
+    let fading = selected && state.delegate().selection_entering(cx);
     let right_clicked = frame.right_clicked == Some(index);
     let bordered = selected || index + 1 != frame.rows || !frame.filled;
     let mut tr = state.delegate_mut().render_tr(index, window, cx);
+    if window.is_a11y_active() {
+        let current = state.selected_row() == Some(index);
+        let label = state.delegate().row_label(index, cx);
+        tr = tr
+            .role(gpui_kit::gpui::Role::Row)
+            .aria_row_index(index + 1)
+            .when_some(label, |row, label| row.aria_label(label))
+            .aria_selected(current)
+            .when(
+                current && state.focus_handle(cx).is_focused(window),
+                |row| row.aria_active_descendant(),
+            );
+    }
     let style = tr.style().clone();
     let theme = cx.theme();
     let (border, hover, active, outline) = (
@@ -503,7 +513,7 @@ fn row(
             frame: frame.clone(),
             row: index,
         })
-        .when(selected, |row| row.bg(active))
+        .when(selected && !fading, |row| row.bg(active))
         // The row a menu was opened on, until the menu shows its own mark.
         .when(right_clicked, |row| {
             row.border_color(gpui_kit::gpui::transparent_white()).child(
@@ -532,7 +542,7 @@ fn row(
         })
         .on_click(cx.listener(move |state, event: &ClickEvent, _, cx| {
             cx.stop_propagation();
-            select_row(state, index, false, cx);
+            select_row(state, index, cx);
             if event.click_count() == 2 {
                 cx.emit(TableEvent::DoubleClickedRow(index));
             }
@@ -540,29 +550,19 @@ fn row(
         .into_any_element()
 }
 
-/// Selects the row at `index` and scrolls it into view; a step of a page or
-/// to an end glides there (`paging`).
+/// Selects the row at `index` and scrolls it into view.
 fn select_row(
     state: &mut TableState<NativeTable>,
     index: usize,
-    glide: bool,
     cx: &mut Context<TableState<NativeTable>>,
 ) {
-    let strategy = if state
-        .selected_row()
-        .or(state.delegate().selected_row)
-        .is_none_or(|previous| index > previous)
-    {
+    let strategy = if state.selected_row().is_none_or(|previous| index > previous) {
         ScrollStrategy::Bottom
     } else {
         ScrollStrategy::Top
     };
     state.set_selected_row(index, cx);
-    let (rows, laid) = (state.delegate().rows.len(), state.delegate().laid_rows);
-    if !(glide && paging::glide_to_row(&state.vertical_scroll_handle, index, rows, laid, strategy))
-    {
-        state.vertical_scroll_handle.scroll_to_item(index, strategy);
-    }
+    state.vertical_scroll_handle.scroll_to_item(index, strategy);
 }
 
 /// The cells of a row.
@@ -680,7 +680,7 @@ impl Element for Cells {
             // cut short with an ellipsis rather than at the list's edge.
             let width = frame.name.min(bounds.size.width);
             let name = (!delegate.fields.is_empty())
-                .then(|| delegate.name_root(row, size(width, bounds.size.height), cx));
+                .then(|| delegate.name_root(row, size(width, bounds.size.height), window, cx));
             let columns = delegate.fields.len();
             let mut cells = Vec::with_capacity(lane.last.saturating_sub(lane.first));
             for scrolled in lane.first..lane.last {
@@ -704,7 +704,19 @@ impl Element for Cells {
             } else {
                 bounds.origin
             };
-            name.prepaint_at(name_origin, window, cx);
+            if window.is_a11y_active() {
+                window.report_a11y_table_row_count(frame.rows + 1);
+                let label = table.read(cx).delegate().cell_label(row, 0, cx);
+                let cell = Bounds::new(
+                    name_origin,
+                    size(px(name_width / scale), bounds.size.height),
+                );
+                window.with_a11y_table_cell(0, cell, label.as_deref(), |window| {
+                    name.prepaint_at(name_origin, window, cx);
+                });
+            } else {
+                name.prepaint_at(name_origin, window, cx);
+            }
         }
 
         // Each cell is a layout root of its own in the component: its place
@@ -726,15 +738,15 @@ impl Element for Cells {
                 } else {
                     list.origin + point(along, px(0.))
                 };
-                match cell {
+                let bounds = Bounds::new(
+                    window.pixel_snap_point(origin),
+                    size(
+                        px(snapped(frame.widths[scrolled]) / scale),
+                        px(cell_height / scale),
+                    ),
+                );
+                let paint_cell = |window: &mut Window, cx: &mut App| match cell {
                     Content::Text(mut cell) => {
-                        let bounds = Bounds::new(
-                            window.pixel_snap_point(origin),
-                            size(
-                                px(snapped(frame.widths[scrolled]) / scale),
-                                px(cell_height / scale),
-                            ),
-                        );
                         // Of what the cell's box gives its content
                         // (`cell_box`), the text reads the alignment.
                         cell.align(if text_right(frame.ends[scrolled], cx) {
@@ -746,11 +758,11 @@ impl Element for Cells {
                             .with_content_mask(Some(ContentMask { bounds }), |window| {
                                 cell.settle(bounds, 0., window, cx)
                             });
-                        drawn.push(DrawnCell::Text {
+                        DrawnCell::Text {
                             paint: cell.paint,
                             bounds,
                             placed,
-                        });
+                        }
                     }
                     Content::Element(content_element) => {
                         // The component's two boxes around the content.
@@ -772,9 +784,18 @@ impl Element for Cells {
                             cx,
                         );
                         element.prepaint_at(origin, window, cx);
-                        drawn.push(DrawnCell::Element(element));
+                        DrawnCell::Element(element)
                     }
-                }
+                };
+                drawn.push(if window.is_a11y_active() {
+                    let column = scrolled + 1;
+                    let label = table.read(cx).delegate().cell_label(row, column, cx);
+                    window.with_a11y_table_cell(column, bounds, label.as_deref(), |window| {
+                        paint_cell(window, cx)
+                    })
+                } else {
+                    paint_cell(window, cx)
+                });
             }
             drawn
         });
@@ -816,111 +837,6 @@ impl Element for Cells {
                 }
             }
         });
-    }
-}
-
-/// Which way the keyboard moves the selected row.
-#[derive(Clone, Copy)]
-pub(super) enum Step {
-    Up,
-    Down,
-    First,
-    Last,
-    PageDown,
-}
-
-impl NativeTable {
-    /// Keeps the row the table had selected last: it stays the table's row
-    /// under a selected column, and the keys go on from it.
-    pub(super) fn note_selection(&mut self, selection: gpui_kit::component::table::TableSelection) {
-        use gpui_kit::component::table::TableSelection;
-        match selection {
-            TableSelection::Row(row) => self.selected_row = Some(row),
-            TableSelection::None => self.selected_row = None,
-            _ => {}
-        }
-    }
-
-    /// Moves the selection of a table that draws its own rows, as the
-    /// component's table moves it among the rows it has.
-    pub(super) fn step(
-        state: &mut TableState<Self>,
-        step: Step,
-        cx: &mut Context<TableState<Self>>,
-    ) {
-        use gpui_kit::component::table::TableSelection;
-        let selection = state.selection();
-        state.delegate_mut().note_selection(selection);
-        let delegate = state.delegate();
-        let (rows, columns) = (delegate.rows.len(), delegate.columns.len());
-        let selected = delegate.selected_row;
-        let row_mode = matches!(selection, TableSelection::Row(_) | TableSelection::None);
-        match step {
-            Step::Up | Step::Down if rows == 0 => {}
-            Step::Up => select_row(
-                state,
-                match selected {
-                    Some(row) if row > 0 => row - 1,
-                    _ => rows - 1,
-                },
-                false,
-                cx,
-            ),
-            Step::Down => select_row(
-                state,
-                match selected {
-                    Some(row) if row + 1 < rows => row + 1,
-                    _ => 0,
-                },
-                false,
-                cx,
-            ),
-            Step::First if row_mode => {
-                if rows > 0 {
-                    select_row(state, 0, true, cx);
-                }
-            }
-            Step::First => {
-                state.set_selected_col(0, cx);
-                state.scroll_to_col(0, cx);
-            }
-            Step::Last if row_mode => {
-                if rows > 0 {
-                    select_row(state, rows - 1, true, cx);
-                }
-            }
-            Step::Last => {
-                let last = columns.saturating_sub(1);
-                state.set_selected_col(last, cx);
-                state.scroll_to_col(last, cx);
-            }
-            Step::PageDown => {
-                if rows == 0 {
-                    return;
-                }
-                // The rows a page holds: the table's height below its header
-                // row, as the component counts them.
-                let delegate = state.delegate();
-                let header = if delegate.page == Page::Processes {
-                    process_header_band()
-                } else {
-                    px(34.) + theme::text_growth(12., 1.4)
-                };
-                let table = delegate.header_band.get().size.height
-                    + delegate
-                        .list
-                        .as_ref()
-                        .map_or(px(0.), |list| list.bounds().size.height);
-                let page =
-                    (((table - header).max(px(0.)) / px(ROW_HEIGHT)).floor() as usize).max(1);
-                select_row(
-                    state,
-                    (selected.unwrap_or(0) + page).min(rows - 1),
-                    true,
-                    cx,
-                );
-            }
-        }
     }
 }
 

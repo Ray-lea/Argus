@@ -18,7 +18,7 @@ pub struct ReleaseEntry {
     /// The entry's Markdown.
     pub notes: String,
     /// The entry in other languages, by locale (`de-DE`: changelog/de-DE.md).
-    /// Notes signed before 0.3 have none, those up to 0.4.0 English only.
+    /// Entries without any leave this out.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub translations: BTreeMap<String, String>,
 }
@@ -105,6 +105,8 @@ pub(crate) struct Inner {
     /// Bumped by `reset`: what a running check finds after that belongs to
     /// the channel before, so it drops it.
     pub(crate) generation: u64,
+    /// Route changes cancel outstanding HTTP work without losing a verified offer.
+    pub(crate) reroute: tokio::sync::watch::Sender<()>,
     /// Checks ended so far (`UpdateStatus::checks_ended`).
     ended: u64,
 }
@@ -118,6 +120,7 @@ impl Inner {
             checking: None,
             again: false,
             generation: 0,
+            reroute: tokio::sync::watch::Sender::new(()),
             ended: 0,
         }
     }
@@ -142,6 +145,7 @@ impl Inner {
             return false;
         }
         self.generation += 1;
+        self.reroute.send_replace(());
         self.again = false;
         self.ready = None;
         self.next_check = 0;

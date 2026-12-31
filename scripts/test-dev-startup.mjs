@@ -18,7 +18,7 @@ function run(executable, args, options = {}) {
   return result;
 }
 run("cargo", ["build", "--locked", "-p", "argus"]);
-run("cargo", ["build", "--locked", "--release", "-p", "argus-window-probe", "--features", "capture"]);
+run(process.execPath, ["scripts/build.mjs", "--probe"]);
 for (const hidden of [false, true]) {
   const id = `${app.identifier}.test.startup.${randomUUID()}`;
   assert.match(id, /^[a-zA-Z0-9._-]+$/);

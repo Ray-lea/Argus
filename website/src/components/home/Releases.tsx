@@ -2,6 +2,7 @@ import { Icon } from "@/components/site/Icon";
 import { SiteLink } from "@/components/site/SiteLink";
 import { changelogLanguage, localized, repo, type Language, type ReleaseNote } from "@/lib/site";
 import ReleasePoints from "./ReleasePoints";
+import { isHighlight } from "@/lib/release-kinds";
 import { copyFor, localize } from "@/lib/site-i18n";
 import { dateLocale, languageInfo } from "@/lib/languages";
 
@@ -34,10 +35,8 @@ export default function Releases({ notes, lang, count = 5 }: { notes: ReleaseNot
       {lang !== changelogLanguage(lang) && <p className="release-language">{localize(lang, changelogLanguage(lang) === "zh" ? "Release notes are shown in Simplified Chinese." : "Release notes are shown in English.")}</p>}
       <ol className="releases">
         {notes.slice(0, count).map((note, i) => {
-          const named = note.groups
-            .filter((g) => g.kind === "feature" || g.kind === "fix" || g.kind === "performance")
-            .flatMap((g) => g.items.filter((item) => item.label).map((item) => ({ kind: g.kind, label: item.label })));
-          const counted = note.groups.filter((g) => g.kind === "feature" || g.kind === "fix" || g.kind === "performance");
+          const counted = note.groups.filter(isHighlight);
+          const named = counted.flatMap((g) => g.items.filter((item) => item.label).map((item) => ({ kind: g.kind, label: item.label })));
           return (
             <li key={note.version} className={"release" + (i === 0 ? " is-latest" : "") + (note.withdrawn ? " is-withdrawn" : "")} data-rise="">
               <div className="release-meta">

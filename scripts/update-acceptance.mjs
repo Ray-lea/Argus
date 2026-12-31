@@ -11,12 +11,9 @@
 // and the published builds that read it (readsSplitNotes) must accept too.
 // Published builds come from <url>/latest/download
 // (latest.json, beta.json) and <url>/download/v<version>/; the default is
-// the repository's releases page on GitHub. A build from before the check
-// existed (LAST_WITHOUT_CHECK and earlier) is skipped: it checks only the
-// minisign signature, which the new build's own check covers with the same
-// key. Every later build must run the check and pass it, and runs only once
-// its portable executable is shown to be the program in the same release's
-// signed installer (fetchPublished).
+// the repository's releases page on GitHub. Every published build must run the
+// check and pass it, and runs only once its portable executable is shown to be
+// the program in the same release's signed installer (fetchPublished).
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -26,9 +23,7 @@ import { t } from "./lib/console-language.mjs";
 import {
   FLAG,
   INSTALLED_PROGRAM,
-  LAST_WITHOUT_CHECK,
   fetchPublished,
-  hasCheck,
   portableName,
   publishedVersions,
   readPublishedChannels,
@@ -116,15 +111,6 @@ try {
 const scratch = mkdtempSync(join(tmpdir(), "argus-acceptance-"));
 try {
   for (const published of versions) {
-    if (!hasCheck(published)) {
-      console.log(
-        t(
-          `[跳过] ${published} 早于更新检查命令（${LAST_WITHOUT_CHECK} 及之前），只校验 minisign 签名，新构建已用同一公钥检查过`,
-          `[skip] ${published} predates the update check (${LAST_WITHOUT_CHECK} and earlier); it checks the minisign signature only, which the new build checked with the same key`,
-        ),
-      );
-      continue;
-    }
     let exe;
     try {
       exe = await fetchPublished(published, arch, {

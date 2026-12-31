@@ -11,9 +11,6 @@
     "systemTask": "计划任务（SYSTEM）",
     "otherTask": "计划任务（其他用户）"
   },
-  "menu": {
-    "copyCommand": "复制命令"
-  },
   "delete": {
     "title": "删除启动项 {name}？",
     "registry": "将从{location}中删除“{entry}”，此操作无法撤销；程序本身保留。",

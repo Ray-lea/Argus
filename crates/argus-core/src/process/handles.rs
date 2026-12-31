@@ -13,7 +13,7 @@ use crate::identity::NtBirthTicks;
 use crate::util::{OwnedHandle, filetime_ticks};
 
 #[cfg(windows)]
-pub(super) fn query_handle(pid: u32, create_time: NtBirthTicks) -> Option<OwnedHandle> {
+pub(crate) fn query_handle(pid: u32, create_time: NtBirthTicks) -> Option<OwnedHandle> {
     open_instance(pid, create_time).ok()
 }
 

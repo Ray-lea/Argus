@@ -189,8 +189,10 @@ impl WalSyncController {
             worker: None,
             detach_on_drop: false,
             close_deadline: None,
+            // Tests go on to rewrite or remove the file, which a worker left
+            // behind on a busy disk would still hold.
             #[cfg(test)]
-            close_timeout_override: None,
+            close_timeout_override: Some(Duration::from_secs(60)),
         }
     }
 
@@ -693,6 +695,10 @@ fn effective_sync_delay_ms(shared: &SyncShared) -> u64 {
 struct WorkerExitGuard<'a>(&'a SyncShared);
 impl Drop for WorkerExitGuard<'_> {
     fn drop(&mut self) {
+        // Under the lock the closing side waits with: between its look at
+        // `worker_exited` and its wait, an unlocked store and notification
+        // would be missed, and it would sleep until its deadline.
+        let _state = self.0.state.lock().unwrap_or_else(|e| e.into_inner());
         self.0.worker_exited.store(true, Ordering::Release);
         self.0.wake_done.notify_all();
     }
@@ -843,5 +849,46 @@ fn worker_loop(sync_file: File, path: PathBuf, shared: Arc<SyncShared>) {
                 shared.wake_done.notify_all();
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{WalSyncController, WorkerExitGuard};
+    use std::{
+        sync::{Arc, atomic::Ordering, mpsc},
+        time::Duration,
+    };
+
+    /// The closing side reads `worker_exited` and begins its wait without
+    /// letting go of the lock: the worker cannot say in between that it ends.
+    #[test]
+    fn the_worker_says_that_it_ends_only_under_the_lock_the_closing_side_waits_with() {
+        let shared = Arc::clone(&WalSyncController::new().shared);
+        shared.worker_exited.store(false, Ordering::Release);
+        let (ended, end) = mpsc::channel();
+        let state = shared.state.lock().unwrap();
+        let worker = std::thread::spawn({
+            let shared = Arc::clone(&shared);
+            move || {
+                drop(WorkerExitGuard(&shared));
+                ended.send(()).unwrap();
+            }
+        });
+        // Without the lock the worker is done here at once.
+        assert_eq!(
+            end.recv_timeout(Duration::from_millis(200)),
+            Err(mpsc::RecvTimeoutError::Timeout)
+        );
+        assert!(!shared.worker_exited.load(Ordering::Acquire));
+        let (state, wait) = shared
+            .wake_done
+            .wait_timeout_while(state, Duration::from_secs(60), |_| {
+                !shared.worker_exited.load(Ordering::Acquire)
+            })
+            .unwrap();
+        assert!(!wait.timed_out(), "its notification ends the wait");
+        drop(state);
+        worker.join().unwrap();
     }
 }

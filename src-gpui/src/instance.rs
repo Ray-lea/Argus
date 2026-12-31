@@ -5,10 +5,10 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use crate::native_runtime::Host;
+use argus_service::instance::{self, MAX_MESSAGE, MESSAGE, REPLY_WAIT, RETIRING};
 use windows::Win32::Foundation::{
-    CloseHandle, ERROR_INVALID_DATA, ERROR_INVALID_PARAMETER, ERROR_INVALID_WINDOW_HANDLE,
-    ERROR_TIMEOUT, GetLastError, HANDLE, HWND, LPARAM, LRESULT, SetLastError, WAIT_ABANDONED,
-    WAIT_OBJECT_0, WAIT_TIMEOUT, WIN32_ERROR, WPARAM,
+    CloseHandle, ERROR_INVALID_DATA, ERROR_INVALID_PARAMETER, ERROR_TIMEOUT, HANDLE, HWND, LPARAM,
+    LRESULT, WAIT_ABANDONED, WAIT_OBJECT_0, WAIT_TIMEOUT, WPARAM,
 };
 use windows::Win32::Security::{
     GetSidSubAuthority, GetSidSubAuthorityCount, GetTokenInformation, TOKEN_MANDATORY_LABEL,
@@ -23,32 +23,16 @@ use windows::Win32::System::Threading::{
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     AllowSetForegroundWindow, ChangeWindowMessageFilterEx, CreateWindowExW, DefWindowProcW,
-    DestroyWindow, FindWindowW, GWLP_USERDATA, GetWindowLongPtrW, GetWindowThreadProcessId,
-    MSGFLT_ALLOW, RegisterClassW, SMTO_ABORTIFHUNG, SMTO_BLOCK, SMTO_ERRORONEXIT, SMTO_NORMAL,
-    SendMessageTimeoutW, SetWindowLongPtrW, WM_CLOSE, WM_COPYDATA, WM_NCDESTROY, WNDCLASSW,
-    WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP,
+    DestroyWindow, GWLP_USERDATA, GetWindowLongPtrW, GetWindowThreadProcessId, MSGFLT_ALLOW,
+    RegisterClassW, SMTO_ABORTIFHUNG, SMTO_NORMAL, SendMessageTimeoutW, SetWindowLongPtrW,
+    WM_CLOSE, WM_COPYDATA, WM_NCDESTROY, WNDCLASSW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP,
 };
 use windows::core::{Error, PCWSTR, Result};
-
-const MESSAGE: usize = 1542;
-const MAX_MESSAGE: usize = 64 * 1024;
-const RETIRING: LRESULT = LRESULT(2);
-/// How long the running instance has to answer a forwarded launch.
-const REPLY_WAIT: Duration = Duration::from_millis(250);
-
-// A retiring owner refused the packet before calling the handler, or its
-// HWND disappeared between discovery and send. Neither case delivered it.
-fn retry_delivery(sent: bool, reply: usize, error: WIN32_ERROR) -> bool {
-    if sent {
-        reply == RETIRING.0 as usize
-    } else {
-        error == ERROR_INVALID_WINDOW_HANDLE
-    }
-}
 
 #[cfg(test)]
 mod integrity_tests;
 
+#[cfg(test)]
 fn wide(value: &str) -> Vec<u16> {
     value.encode_utf16().chain(Some(0)).collect()
 }
@@ -122,9 +106,7 @@ fn integrity(process: HANDLE) -> Option<u32> {
 
 fn failure(id: &str, operation: &'static str, error: Error, started: Instant) -> Failure {
     let receiver_integrity = (|| {
-        let class = wide(&format!("{id}-sic"));
-        let title = wide(&format!("{id}-siw"));
-        let window = unsafe { FindWindowW(PCWSTR(class.as_ptr()), PCWSTR(title.as_ptr())) }.ok()?;
+        let window = instance::find(id)?;
         let mut pid = 0;
         unsafe {
             GetWindowThreadProcessId(window, Some(&mut pid));
@@ -154,7 +136,7 @@ fn acquire_with_timeout(
 ) -> std::result::Result<Option<Owner>, Failure> {
     let started = Instant::now();
     let failed = |operation, error| failure(id, operation, error, started);
-    let name = wide(&format!("{id}-sim"));
+    let name = instance::mutex_name(id);
     // Waiting and releasing ownership need only SYNCHRONIZE. ALL_ACCESS
     // would deny a standard process opening an elevated instance's mutex.
     let handle = Handle(
@@ -168,10 +150,8 @@ fn acquire_with_timeout(
         }
         .map_err(|error| failed("CreateMutexExW", error))?,
     );
-    let class = wide(&format!("{id}-sic"));
-    let title = wide(&format!("{id}-siw"));
     let cwd = std::env::current_dir().unwrap_or_default();
-    let original_payload = format!("{}|{}\0", cwd.to_string_lossy(), args.join("|"));
+    let original_payload = instance::payload(&cwd.to_string_lossy(), args);
     let payload = &original_payload;
     if payload.len() > MAX_MESSAGE {
         return Err(failed(
@@ -190,7 +170,7 @@ fn acquire_with_timeout(
             WAIT_TIMEOUT => {}
             _ => return Err(failed("WaitForSingleObject", Error::from_thread())),
         }
-        if let Ok(window) = unsafe { FindWindowW(PCWSTR(class.as_ptr()), PCWSTR(title.as_ptr())) } {
+        if let Some(window) = instance::find(id) {
             let mut pid = 0;
             unsafe {
                 GetWindowThreadProcessId(window, Some(&mut pid));
@@ -207,34 +187,16 @@ fn acquire_with_timeout(
                     .is_ok_and(|p| integrity(p.0).is_some_and(|level| level < 0x3000));
             let switch_payload;
             let payload = if switching {
-                switch_payload = format!(
-                    "{}|{}\0",
-                    cwd.to_string_lossy(),
-                    argus_service::admin::handoff_args().join("|")
+                switch_payload = instance::payload(
+                    &cwd.to_string_lossy(),
+                    &argus_service::admin::handoff_args(),
                 );
                 &switch_payload
             } else {
                 payload
             };
-            let packet = COPYDATASTRUCT {
-                dwData: MESSAGE,
-                cbData: payload.len() as u32,
-                lpData: payload.as_ptr().cast_mut().cast(),
-            };
-            let mut reply = 0usize;
-            let sent = unsafe {
-                SetLastError(WIN32_ERROR(0));
-                SendMessageTimeoutW(
-                    window,
-                    WM_COPYDATA,
-                    WPARAM(0),
-                    LPARAM((&packet as *const COPYDATASTRUCT) as isize),
-                    SMTO_ABORTIFHUNG | SMTO_BLOCK | SMTO_ERRORONEXIT,
-                    reply_wait.as_millis() as u32,
-                    Some(&mut reply),
-                )
-            };
-            if sent.0 != 0 && reply == 1 {
+            let delivery = instance::send(window, payload, reply_wait);
+            if delivery == Ok(1) {
                 if switching {
                     // The old host accepted a verified bootstrap. It must fully
                     // exit before this process takes over its history and settings.
@@ -257,13 +219,8 @@ fn acquire_with_timeout(
                 }
                 return Ok(None);
             }
-            let error = if sent.0 != 0 {
-                ERROR_INVALID_DATA
-            } else {
-                let code = unsafe { GetLastError() };
-                if code.0 == 0 { ERROR_TIMEOUT } else { code }
-            };
-            if retry_delivery(sent.0 != 0, reply, error) && started.elapsed() < timeout {
+            let error = delivery.err().unwrap_or(ERROR_INVALID_DATA);
+            if instance::retry_delivery(delivery) && started.elapsed() < timeout {
                 std::thread::sleep(Duration::from_millis(20));
                 continue;
             }
@@ -355,14 +312,11 @@ unsafe extern "system" fn receive(
 /// Whether an instance with this identifier runs in this session: its
 /// receiving window exists.
 pub fn running(id: &str) -> bool {
-    let class = wide(&format!("{id}-sic"));
-    let title = wide(&format!("{id}-siw"));
-    unsafe { FindWindowW(PCWSTR(class.as_ptr()), PCWSTR(title.as_ptr())) }.is_ok()
+    instance::find(id).is_some()
 }
 
 fn receiver(id: &str, callback: Callback) -> Result<isize> {
-    let class = wide(&format!("{id}-sic"));
-    let title = wide(&format!("{id}-siw"));
+    let (class, title) = instance::window_names(id);
     let module = unsafe { GetModuleHandleW(None) }?;
     let definition = WNDCLASSW {
         lpfnWndProc: Some(receive),
@@ -458,12 +412,12 @@ mod tests {
     #[test]
     fn abandoned_owner_is_recovered_even_while_an_old_handle_keeps_the_name_alive() {
         let id = name();
-        let named = wide(&format!("{id}-sim"));
+        let named = instance::mutex_name(&id);
         let retained =
             Handle(unsafe { CreateMutexW(None, false, PCWSTR(named.as_ptr())) }.unwrap());
         let worker_id = id.clone();
         std::thread::spawn(move || {
-            let named = wide(&format!("{worker_id}-sim"));
+            let named = instance::mutex_name(&worker_id);
             let handle =
                 Handle(unsafe { CreateMutexW(None, false, PCWSTR(named.as_ptr())) }.unwrap());
             assert_eq!(unsafe { WaitForSingleObject(handle.0, 0) }, WAIT_OBJECT_0);
@@ -496,16 +450,12 @@ mod tests {
     }
     #[test]
     fn retry_only_a_refused_or_undeliverable_activation() {
-        assert!(retry_delivery(
-            true,
-            RETIRING.0 as usize,
-            ERROR_INVALID_DATA
-        ));
-        assert!(retry_delivery(false, 0, ERROR_INVALID_WINDOW_HANDLE));
-        assert!(!retry_delivery(true, 1, ERROR_INVALID_DATA));
-        assert!(!retry_delivery(true, 0, ERROR_INVALID_DATA));
-        assert!(!retry_delivery(false, 0, ERROR_TIMEOUT));
-        assert!(!retry_delivery(false, RETIRING.0 as usize, ERROR_TIMEOUT));
+        use windows::Win32::Foundation::ERROR_INVALID_WINDOW_HANDLE;
+        assert!(instance::retry_delivery(Ok(RETIRING.0 as usize)));
+        assert!(instance::retry_delivery(Err(ERROR_INVALID_WINDOW_HANDLE)));
+        assert!(!instance::retry_delivery(Ok(1)));
+        assert!(!instance::retry_delivery(Ok(0)));
+        assert!(!instance::retry_delivery(Err(ERROR_TIMEOUT)));
     }
 
     #[test]
@@ -584,5 +534,39 @@ mod tests {
         received.sort();
         assert_eq!(received, ["argus-0", "argus-1", "argus-2", "argus-3"]);
         assert!(acquire(&id, &[]).unwrap().is_some());
+    }
+}
+
+#[cfg(test)]
+mod fuzz {
+    /// A message any program on the desktop can send, and arguments.
+    #[test]
+    fn fuzz_instance_messages() {
+        argus_fuzz::Fuzz::new(
+            "host-instance-messages",
+            [
+                &b"1|--hidden|--page|processes\0"[..],
+                b"4|\0",
+                b"Ctrl+Shift+Numpad1\0",
+                b"1|--after-exit|1234\0",
+            ],
+        )
+        .words(&[
+            "|",
+            "\0",
+            "+",
+            "--after-exit",
+            "Ctrl",
+            "F24",
+            "4294967295",
+            "é",
+        ])
+        .run(|input| {
+            if let Some(args) = super::decode(input) {
+                std::hint::black_box(crate::restart::parse_after_exit(&args));
+            }
+            let text = String::from_utf8_lossy(input);
+            let _ = std::hint::black_box(crate::hotkey::parse(&text));
+        });
     }
 }

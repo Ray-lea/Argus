@@ -310,7 +310,7 @@ impl D3D11Renderer {
     }
 
     /// A scene with a suffix from `animated_order` on that can change without
-    /// a paint (chart curves, load bars). Its prefix stays in a texture and is
+    /// a paint (chart curves). Its prefix stays in a texture and is
     /// repaired where it changed. The suffix is drawn over it when it changed
     /// or when its background has to be restored.
     #[allow(clippy::too_many_arguments)]
@@ -332,9 +332,6 @@ impl D3D11Renderer {
         let clear_color = if opaque { [1.0f32; 4] } else { [0.0f32; 4] };
         let (width, height) = (self.width, self.height);
         let prefix_key = (scene.paint_revision, animated_order, opaque);
-        static REPAIR: OnceLock<bool> = OnceLock::new();
-        let repair_enabled =
-            *REPAIR.get_or_init(|| std::env::var_os("ARGUS_GPUI_DISABLE_PREFIX_REPAIR").is_none());
         static COMPOSE: OnceLock<bool> = OnceLock::new();
         let compose_enabled = *COMPOSE
             .get_or_init(|| std::env::var_os("ARGUS_GPUI_DISABLE_PREFIX_COMPOSITION").is_none());
@@ -367,8 +364,7 @@ impl D3D11Renderer {
         // A separate foreground surface only needs the up-to-date prefix.
         // The swap chain is scratch for this pass. Its stale buffers and the
         // moving curves will be restored if a complete frame is shown later.
-        if repair_enabled
-            && only.is_some_and(|r| r.left >= r.right || r.top >= r.bottom)
+        if only.is_some_and(|r| r.left >= r.right || r.top >= r.bottom)
             && r.prefix_key.is_some_and(|key| key.2 == opaque)
             && let Some(scene_cache::Repair::Region(rect)) = locality
         {
@@ -412,7 +408,6 @@ impl D3D11Renderer {
                 > u64::from(width) * u64::from(height));
         let repair = locality.filter(|_| {
             !large
-                && repair_enabled
                 && r.prefix.is_some()
                 && (deferred.is_some() || r.prefix_key.is_some_and(|key| key.2 == opaque))
         });
@@ -427,7 +422,6 @@ impl D3D11Renderer {
         // Only refine it when both snapshots describe the same cached surface.
         let sparse = if continued
             && partial
-            && repair_enabled
             && !reuse_background
             && !scroll_moving
             && r.prefix.is_some()
@@ -487,6 +481,14 @@ impl D3D11Renderer {
         restore.extend(&change);
         if !partial || !reuse_background {
             restore = Damage::Full;
+        } else if (!suffix_needed || !suffix_changed)
+            && let Damage::Rects(rects) = &mut restore
+            && let Some(bounds) = frame_damage::merged_pass(rects)
+        {
+            // Test the actual scissor before skipping the suffix. Separate
+            // header and table repairs can merge across a stationary chart.
+            rects.clear();
+            rects.push(bounds);
         }
         let draw_suffix = suffix_needed
             && (suffix_changed
@@ -575,7 +577,7 @@ impl D3D11Renderer {
             repair_rect
         };
         let redraw = match &restore {
-            Damage::Rects(rects) if !complete => Some(passes(rects)),
+            Damage::Rects(rects) if !complete => Some(rects.as_slice()),
             _ => None,
         };
         report.reused = reuse_background;
@@ -631,7 +633,7 @@ impl D3D11Renderer {
             self.timing_mark(2);
             report.step("upload");
         }
-        if let Some(rects) = &redraw {
+        if let Some(rects) = redraw {
             if !rects.is_empty() {
                 report.local =
                     self.draw_region(scene, &batches[..prefix_end], rects, &clear_color, report)?;
@@ -814,7 +816,11 @@ impl D3D11Renderer {
 
     /// Confine draws to the repair. Omit the clear only when the first
     /// primitive overwrites the entire scissor with opaque pixels.
-    fn set_repair_scissor(&mut self, rect: RECT, clear_color: Option<&[f32; 4]>) -> Result<()> {
+    pub(super) fn set_repair_scissor(
+        &mut self,
+        rect: RECT,
+        clear_color: Option<&[f32; 4]>,
+    ) -> Result<()> {
         let r = self.resources.as_ref().context("resources missing")?;
         let ctx = &self
             .devices
