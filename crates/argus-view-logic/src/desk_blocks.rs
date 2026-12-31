@@ -595,7 +595,11 @@ mod tests {
     use argus_core::{Snapshot, SystemStats};
 
     fn fan(channel: u8, rpm: f32) -> CpuFanReading {
-        CpuFanReading { channel, rpm }
+        CpuFanReading {
+            channel,
+            rpm,
+            header: None,
+        }
     }
 
     fn snapshot() -> Snapshot {

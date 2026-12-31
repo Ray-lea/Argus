@@ -868,6 +868,7 @@ mod tests {
             id: id.into(),
             name: "Example NPU".into(),
             util: None,
+            ..Default::default()
         };
         let list = |npus: Vec<NpuStats>| {
             let snapshot = Snapshot {

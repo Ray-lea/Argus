@@ -14,6 +14,7 @@ pub(super) enum ListEntries<'a> {
 
 pub(super) struct TableLayout<'a> {
     pub(super) available: Pixels,
+    pub(super) auto_pane: Pixels,
     pub(super) columns: &'a columns::Preferences,
     pub(super) totals: HashMap<String, totals::Total>,
     pub(super) bits: bool,
@@ -139,6 +140,7 @@ impl NativeTable {
     ) -> bool {
         let TableLayout {
             available,
+            auto_pane,
             columns: preferences,
             totals,
             bits,
@@ -201,6 +203,7 @@ impl NativeTable {
         let font_epoch = theme::font_epoch();
         let same_layout = self.page == page
             && self.available == available
+            && self.auto_pane == auto_pane
             && self.font_size == font_size
             && self.font_epoch == font_epoch
             && self.language == language
@@ -262,6 +265,7 @@ impl NativeTable {
         self.byte_unit = byte_unit;
         self.scope = (scope.0.into(), scope.1.into());
         self.available = available;
+        self.auto_pane = auto_pane;
         self.font_size = font_size;
         self.font_epoch = font_epoch;
         self.process_columns = preferences.clone();
@@ -313,7 +317,11 @@ impl NativeTable {
                         })
                 })
                 .collect::<Vec<_>>();
-            let mut allocated = widths::allocate(&naturals, room);
+            let mut allocated = if preferences.full_width || auto_pane == px(0.) {
+                widths::allocate(&naturals, room)
+            } else {
+                widths::without_pane(&naturals, room, f32::from(auto_pane))
+            };
             // Full width: the name column takes the room the others leave,
             // unless it was dragged to a width of its own.
             if preferences.full_width && preferences.set_width("name").is_none() {

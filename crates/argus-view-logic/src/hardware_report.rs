@@ -288,7 +288,13 @@ impl Report<'_> {
             "items": self
                 .gaps
                 .iter()
-                .map(|gap| json!({ "code": gap.code(), "reason": gap.reason() }))
+                .map(|gap| {
+                    let mut item = json!({ "code": gap.code(), "reason": gap.reason() });
+                    if let SupportGap::BoardChip { ec_customer: Some(id), .. } = gap {
+                        item["ecCustomerId"] = json!(format!("0x{id:04X}"));
+                    }
+                    item
+                })
                 .collect::<Vec<_>>(),
             "disks": self.disks.iter().map(|details| disk(details)).collect::<Vec<_>>(),
             "sampleState": samples.and_then(Samples::last).map(SmuSampleState::as_str),
@@ -642,6 +648,38 @@ mod tests {
             .unwrap()
             .0;
         serde_json::from_str(json).unwrap()
+    }
+
+    #[test]
+    fn ec_customer_ids_are_optional_and_scoped_to_the_board_issue() {
+        let mut hardware = phoenix(4);
+        for customer in [None, Some(0), Some(0xffff), Some(0x0202)] {
+            let sensors = hardware.cpu_sensors.as_mut().unwrap();
+            sensors.unknown_board_chip = Some(0xd592);
+            sensors.board_probe_failure = Some(argus_core::hardware::BoardProbeFailure::Firmware);
+            sensors.board_ec_customer = customer;
+            let value = data(&report(
+                &hardware,
+                &BoardIdentity::default(),
+                &Samples::default(),
+            ));
+            let items = value["items"].as_array().unwrap();
+            let item = items
+                .iter()
+                .find(|item| item["code"] == "superio:D592")
+                .unwrap();
+            assert_eq!(item["reason"], "boardFirmware");
+            assert_eq!(
+                item["ecCustomerId"].as_str(),
+                (customer == Some(0x0202)).then_some("0x0202")
+            );
+            assert!(
+                items
+                    .iter()
+                    .filter(|v| v["code"] != "superio:D592")
+                    .all(|v| v.get("ecCustomerId").is_none())
+            );
+        }
     }
 
     #[test]

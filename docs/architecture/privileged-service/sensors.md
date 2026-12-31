@@ -52,11 +52,22 @@ GT／媒体活动率不覆盖 Windows 引擎利用率。核显 RAPL 功耗优先
 
 客户端独立线程收取结果。每次采样请求的结果在下一次采样时收取，缓存的有效期取 5 秒与三个采样间隔中的较长者；固定为 5 秒时，托盘默认的 5 秒间隔下约一半结果失效。服务端首次请求时创建独立读取线程，1.5 秒内复用快照，65 秒没有请求时才释放模块，与 CPU 传感器相同。因此 30 秒的后台间隔下，服务继续沿用已打开的模块、已找到的传感器和重试间隔，不必每次请求都重新打开模块、扫描总线。时序和测温分别返回状态，接口只接受固定请求，模块、控制器、寄存器和读写方向由服务限定。
 
+### 内存时序
+
 Intel 时序取自 IntelMCHBAR，AMD 时序取自 AMDFamily17 的 SMN 读取。访问 PCI 配置与 AMD 索引时持有 `Global\Access_PCI`。各代布局及来源见[内存控制器](../core/hardware.md#内存控制器)。
 
 在 X99 平台上，至强 E5 v3（Haswell-EP，Family 6 Model 3Fh）的主时序存放在各通道的 PCI 扩展配置空间。[Memtest86+](https://github.com/memtest86plus/memtest86plus/blob/627b565ace0023512776915846e2620b793132dc/system/imc/x86/intel_ep.c#L149-L162) 和 [CoreFreq](https://github.com/cyring/CoreFreq/blob/fb9fdb59616e16fdf1722594035b2d0708a59a03/x86_64/corefreqk.c#L6193-L6198) 选定通道后都读取偏移 `0x200`。[IntelMCHBAR](https://github.com/namazso/PawnIO.Modules/blob/40a95f0c812b09f78e05b2d5aa4614cbcef67b0a/IntelMCHBAR.p#L177-L237) 识别该型号后，尝试通过 `00:00.0` 的 `0x48` 和 `0x4C` 寄存器定位 32 KiB 的内存映射窗口。读命令仅接受窗口内的偏移，无法选择通道对应的 PCI 功能。因此 Argus 将该平台的实时内存时序标记为未适配。
 
 X299 平台的 [Core i9-7940X](https://github.com/Ray-lea/Argus/issues/1124)（Skylake-X，Family 6 Model 55h）也有此限制。[通道配置](https://github.com/torvalds/linux/blob/ec4bfec84a86f7dc056c3d44d7bf27e394e2c2d7/drivers/edac/skx_base.c#L78-L80)与[主时序](https://github.com/memtest86plus/memtest86plus/blob/627b565ace0023512776915846e2620b793132dc/system/imc/x86/intel_ep.c#L71-L74)分属不同的 PCI 功能。处理器封装温度和能量取自 MSR，独立于内存时序。
+
+以下两份 CPU-Z 数据记录了两个平台的 DDR4 实时时序。主时序依次为 tCL、tRCD、tRP、tRAS，单位为时钟周期。
+
+| 处理器 | 通道与容量 | DRAM 频率 | 主时序 | tRFC | 命令率 |
+| --- | --- | --- | --- | --- | --- |
+| [Xeon E5-2660 v3](https://github.com/Ray-lea/Argus/issues/1021#issuecomment-8220922959) | 双通道，64 GB | 1,064.2 MHz | 15-15-15-36 | 278 | 1T |
+| [Core i9-7940X](https://github.com/Ray-lea/Argus/issues/1124#issuecomment-8220916045) | 四通道，64 GB | 1,598.3 MHz | 14-14-14-34 | 561 | 2T |
+
+### 内存条测温
 
 SmbusI801 与 SmbusPIIX4 的传输限于 DDR4、DDR5 传感器的身份、配置和温度寄存器。访问前等待 `Global\Access_SMBUS.HTP.Method` 最多 10 毫秒。AMD 仅读取主端口，其他端口跳过。驱动模块自行管理总线控制器的临时访问状态。服务不切换 SPD 页、不启用传感器、不写入内存条。
 
@@ -112,6 +123,8 @@ Granite Ridge `0x00620205`（双 CCD 16 槽位）、`0x00620105`（单 CCD 8 槽
 
 三项上限均取自当前采样。与 HWiNFO 核对时，分别记录 CPU PPT FAST、CPU PPT SLOW 和 APU STAPM 的项目名与电源模式。这三项的功耗上限可能不同。
 
+[报告 1073 的对照截图](https://github.com/Ray-lea/Argus/issues/1073#issuecomment-8222324019)中，Argus 显示 PPT、TDC、EDC 上限分别为 125 W、70 A、150 A。高负载时 HWiNFO 的 CPU 封装功耗为 80.668 W，CPU PPT FAST 使用率为 64.6%，折算上限约 125 W。TDC 和 EDC 的电流与使用率也分别对应 70 A 和 150 A。
+
 [前一版表的实测记录](https://github.com/dwdcth/mechrevo-xingyao14-linux-tweaks/blob/dd40f0f70a3074da05c37849c033e246f2f64df1/docs/notes/ryzen-smu-5d000b-pm-table.md#L16-L21)中，`0x1C` 处的值始终为 0。服务对本版的 PPT 当前值另作核对。读数须为正数，来自本轮采样，距核对时刻最多 250 ms。同期 MSR 封装能量的计量间隔须为 1 至 1,250 ms，涵盖默认的 1 秒轮询间隔及请求耗时。两者的功耗差在 0.5 W 或封装功耗的 5% 以内（取较大值）时，才显示 PPT 当前值和占比。
 
 ### Dragon Range
@@ -135,15 +148,37 @@ Granite Ridge `0x00620205`（双 CCD 16 槽位）、`0x00620105`（单 CCD 8 槽
 
 ### 主板监测芯片
 
-Nuvoton 和 ITE 共用 `Global\Access_ISABUS.HTP.Method`，等待不超过 20 ms。`board/config.rs` 负责配置模式、芯片识别和监测基址校验。芯片 ID 匹配后，经 PawnIO 的 LpcIO 模块核对 BAR，两次读取的基址须一致。服务退出配置模式前恢复原逻辑设备。接口不提供 PWM、风扇曲线或任意端口写入。
+Nuvoton、ITE、Fintek 和 Winbond 共用 `Global\Access_ISABUS.HTP.Method`，等待不超过 20 ms。`board/config.rs` 负责配置模式、芯片识别和监测基址校验。芯片 ID 匹配后，经 PawnIO 的 LpcIO 模块核对 BAR，两次读取的基址须一致。服务退出配置模式前恢复原逻辑设备。接口不提供 PWM、风扇曲线或任意端口写入。
 
-各芯片的风扇读数来自三种寄存器布局。
+在匹配的华擎主板上，服务先确认 `2Eh` 端口的芯片与接线，再用独立的 LpcIO 会话核对 `4Eh` 端口。第二颗芯片须与[芯片组合表](../../../crates/argus-service/src/sensors/cpu/board/config/companion.rs)相符、监测逻辑设备已启用、基址与第一颗不同。已在配置模式中响应的端口原样保留。两颗芯片分别记录转动状态和读取失败后的 30 秒等待期。第一颗芯片占用通道 ID 0 至 15，第二颗占用 16 至 31。单独在 `4Eh` 检出的芯片仍从 0 编号。
+
+不同监测芯片的识别条件和风扇读法见下表。
 
 | 文件 | 识别条件 | 读取方法 |
 | --- | --- | --- |
 | `nct67xx.rs` | 厂商 ID 为 `0x5CA3` | 读 13 位或 16 位计数，恢复原寄存器组和临时调整的监测 I/O 门控 |
 | `nct668x.rs` | 逻辑设备 11 已启用，EC 客户 ID 已知 | 按启用位读取最多 16 个大端序转速值 |
-| `ite.rs` | 逻辑设备 4 已启用，寄存器 `58h` 为 `90h` | 按低字节、高字节的顺序读 16 位计数 |
+| `ite.rs` | 逻辑设备 4 已启用，寄存器 `58h` 为 `90h` | 读 8 位计数和分频或先读低字节再读高字节的 16 位计数 |
+| `fintek.rs` | 厂商 ID 为 `1934h`，相应监测功能已启用 | 按高字节、低字节的顺序读转速计数 |
+| `winbond.rs` | 逻辑设备 11 已启用、厂商 ID 为 `5CA3h`、监测已开启 | 读取 8 位计数和每路分频，恢复原寄存器组 |
+
+普通探测在一次配置会话内完成。需要临时调整监测 I/O 门控时，服务先退出配置模式读取传感器，再进入配置模式恢复原值。门控原本已开放时跳过门控写入。恢复前须成功选中监测逻辑设备，避免把配置写到其他设备。
+
+#### Winbond 的风扇分频与接线
+
+W83627EHF 等芯片的[风扇输入](https://docs.kernel.org/hwmon/w83627ehf.html)位于 `28h`、`29h`、`2Ah`、`3Fh` 和 `553h`。W83627UHG 只有前两路。第四、第五路须同时符合[引脚复用和输入方向](https://github.com/torvalds/linux/blob/v6.12/drivers/hwmon/w83627ehf.c#L1291-L1334)。按[分频寄存器](https://github.com/torvalds/linux/blob/v6.12/drivers/hwmon/w83627ehf.c#L516-L535)取每路三位指数，转速为 1 350 000 除以计数和分频值的乘积。分频值为 1 至 128 的二次幂，沿用固件设置。
+
+电压按[内部比例](https://github.com/torvalds/linux/blob/v6.12/drivers/hwmon/w83627ehf.c#L279-L289)或板型分压换算。W83627UHG 的 `23h` 是 5 V 输入，每步 34.24 mV。其余型号该位置是 3.3 V 输入，每步 16 mV。电池监测、外接温度和风扇各自检查启用条件。[处理器测温点](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/ba9a4df0d5c0395bc993509d8bfc8520e393c3e2/LibreHardwareMonitorLib/Hardware/Motherboard/Lpc/W836XX.cs#L54-L82)切换到 PECI 后省略插座温度。
+
+[华硕 P6T 和华擎 880GMH/USB3](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/ba9a4df0d5c0395bc993509d8bfc8520e393c3e2/LibreHardwareMonitorLib/Hardware/Motherboard/SuperIOHardware.cs#L11023-L11108) 的 +12 V 分别取输入 1 和 6。另按 [P5B-E](https://github.com/lm-sensors/lm-sensors/blob/cb9a02a34035bfac3029cc1f4d981d099586a2cf/configs/Asus/P5B-E.conf)、[P5E3](https://github.com/lm-sensors/lm-sensors/blob/cb9a02a34035bfac3029cc1f4d981d099586a2cf/configs/Asus/P5E3.conf)、[G41C-GS](https://github.com/lm-sensors/lm-sensors/blob/cb9a02a34035bfac3029cc1f4d981d099586a2cf/configs/ASRock/G41C-GS.conf)、[AM2NF3-VSTA](https://github.com/lm-sensors/lm-sensors/blob/cb9a02a34035bfac3029cc1f4d981d099586a2cf/configs/ASRock/M2NF3-VSTA.conf) 和[微星 945P Neo2-F](https://github.com/lm-sensors/lm-sensors/blob/cb9a02a34035bfac3029cc1f4d981d099586a2cf/configs/MSI/945P-Neo2-F.conf) 的接线匹配。[975X Platinum](https://github.com/lm-sensors/lm-sensors/blob/cb9a02a34035bfac3029cc1f4d981d099586a2cf/configs/MSI/975X-Platinum.conf) 的两路外部分压标有疑问，暂不换算。[P5PE-VM](https://github.com/lm-sensors/lm-sensors/blob/cb9a02a34035bfac3029cc1f4d981d099586a2cf/configs/Asus/P5PE-VM.conf) 存在固件并发访问风险，识别到板型后跳过监测端口。
+
+#### Fintek 的识别与读数
+
+[Fintek 监测模块](../../../crates/argus-service/src/sensors/cpu/board/fintek.rs)按 [Linux f71882fg](https://github.com/torvalds/linux/blob/ec4bfec84a86f7dc056c3d44d7bf27e394e2c2d7/drivers/hwmon/f71882fg.c#L2516-L2606)核对芯片 ID、厂商 ID 与逻辑设备启用位。F71858FG 和 F71858AD 用逻辑设备 2，其余适配型号用 4。配置地址两次读取一致后，按 [LibreHardwareMonitor 的基址处理](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/ba9a4df0d5c0395bc993509d8bfc8520e393c3e2/LibreHardwareMonitorLib/Hardware/Motherboard/Lpc/LpcIO.cs#L515-L518)将末三位为 5 的地址还原到监测块起点。这项处理仅用于匹配的 Fintek 芯片。
+
+监测寄存器 `01h` 的位 2 表示断电，位 0 和位 1 分别控制电压与温度监测、风扇监测。转速按[各芯片的计数器数量](https://github.com/torvalds/linux/blob/ec4bfec84a86f7dc056c3d44d7bf27e394e2c2d7/drivers/hwmon/f71882fg.c#L185-L201)从 `A0h` 起每隔 16 字节读取一次。转速为 1 500 000 除以计数，`0FFFh` 表示停转，零计数和超出范围的字按缺测处理，见 [F718XX](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/ba9a4df0d5c0395bc993509d8bfc8520e393c3e2/LibreHardwareMonitorLib/Hardware/Motherboard/Lpc/F718XX.cs#L156-L233)。
+
+微星 [F71889AD 的接线](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/ba9a4df0d5c0395bc993509d8bfc8520e393c3e2/LibreHardwareMonitorLib/Hardware/Motherboard/SuperIOHardware.cs#L8054-L8081)在完整型号匹配时生效。ADC 每步 8 mV，+5 V 与 +12 V 的分压电阻比分别为 20∶4.7 和 68∶6.8，内存电压按两倍换算。主板测温二极管断开时，保留电压和风扇读数。
 
 #### Nuvoton 的计数器与 EC 固件
 
@@ -153,7 +188,23 @@ NCT610xD 从 `0x20` 起、NCT6776F 从 `0x630` 起读取 13 位计数。NCT6771F
 
 NCT6701D 的 [芯片 ID](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/1a3b6ccd8f70229815ba9a81ad254374e813a977/LibreHardwareMonitorLib/Hardware/Motherboard/Lpc/LpcIO.cs#L450) 与[七路风扇计数器](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/e96bbe31942261c8b7dc0493e5963526cdbc9d78/LibreHardwareMonitorLib/Hardware/Motherboard/Lpc/Nct677X.cs#L222)采用 LibreHardwareMonitor 的定义。
 
+针对[多路转速同步归零的现象](https://github.com/visiuun/hush/issues/7)，在 NCT6779D、NCT679x 和 NCT6701D 上核对整组数据。所有转速字节均为 `FFh` 且电压、温度全部缺测时，本次读取失败，30 秒后重试。`FFh 1Fh` 仍为有效停转值，其他输入有效时也保留单路停转。单独读取部分风扇的 NCT5585D 沿用各通道的判断。
+
 NCT668x 系列按 [LibreHardwareMonitor 的芯片修订号](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/ba9a4df0d5c0395bc993509d8bfc8520e393c3e2/LibreHardwareMonitorLib/Hardware/Motherboard/Lpc/LpcIO.cs#L328-L434)和 NCT6687D 原始 ID 识别，沿用 [Linux nct6683 驱动](https://github.com/torvalds/linux/blob/ec4bfec84a86f7dc056c3d44d7bf27e394e2c2d7/drivers/hwmon/nct6683.c#L2056-L2076)的 EC 端口 1 与客户 ID 清单。服务核对 `0x602` 的客户 ID，按 `0x1C0` 起各通道的最高位筛选输入，从 `0x140` 起读取转速。每帧先复核客户 ID，采样只写页选择和索引端口。
+
+无接线表时，服务在探测阶段按 [Linux nct6683 的输入分配](https://github.com/torvalds/linux/blob/ec4bfec84a86f7dc056c3d44d7bf27e394e2c2d7/drivers/hwmon/nct6683.c#L1952-L1986)读取一次 32 个来源，取各项的低 7 位。只保留唯一出现的 `60h`、`61h`、`62h`、`64h` 和 `31h`，依次对应 +3.3 V、待机电压、模拟待机电压、电池电压与 PCH 温度。四路内部供电见[新唐 NCT6686D 手册第 65 至 66 页](https://www.nuvoton.com/resource-files/NCT6686D_HW_Datasheet_V0_5.pdf#page=65)。每帧复核对应来源。电压按[高字节每步 16 mV](https://github.com/torvalds/linux/blob/ec4bfec84a86f7dc056c3d44d7bf27e394e2c2d7/drivers/hwmon/nct6683.c#L549-L553)换算，温度按有符号半度换算。
+
+#### 风扇接口与通道号
+
+风扇通道的 `header` 是可选的接口标识，缺省时沿用编号。性能页、监控读数选择器、历史目录和单项读数反馈使用同一标识。历史键 `fan.<通道号>` 与监控设备键 `fan:<通道号>` 保持不变。
+
+NCT67xx 的 `headers` 数组按从 0 开始的转速输入排列，空位保留通道号。华硕 ROG STRIX B850-A GAMING WIFI 的[实测接线](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/issues/2699)与同组的 TUF GAMING B850-BTF WIFI W 不同。按[逐路接线测试](https://github.com/visiuun/hush/issues/3)标记已核对的五路，通道 3 和 5 暂留空。
+
+微星 [NCT6687D 与 NCT6687D-R 的转速表](https://github.com/Fred78290/nct6687d/blob/f18b0044537d6d2bfcf699fadfb8f3a7c1c4bf89/nct6687.c#L345-L375)使用相同的 EC 通道号。`SYS_FAN1` 在前者为 `144h`，在后者为 `15Eh`，后续机箱风扇分别按地址递增、递减排列。服务按客户 ID 选表，例如 [B650E GAMING WIFI 的实际报告](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/issues/2668)使用 `020Dh`。MEG Z890 GODLIKE 的 `144h` 另接第二个水泵。
+
+微星 [MEG Z790 GODLIKE MAX](https://www.msi.com/Motherboard/MEG-Z790-GODLIKE-MAX/Specification) 的 `SYS_FAN7` 单独使用 [`852h` 的 13 位计数](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/pull/2185)，在该单芯片主板上分配通道 16。`FFF8h` 按[停转或未连接](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/pull/2187)处理，`PUMP_FAN2` 和 `JAF_1` 从[常规转速输入 8 和 9](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/pull/2194)读取。
+
+微星接线表的 `headers.system` 按厂商资料限制机箱风扇的接口名数量，`pump` 指定第一路水泵的接口名。缺少水泵接口或接线未确认时，保留其余通道的转速和编号。例如 [PRO H610M-E DDR4](https://www.msi.com/Motherboard/PRO-H610M-E-DDR4/Specification) 没有水泵接口，[MPG X870E CARBON WIFI](https://www.msi.com/Motherboard/MPG-X870E-CARBON-WIFI/Specification) 有五个机箱风扇接口，[MEG X870E GODLIKE](https://download.msi.com/archive/mnu_exe/mb/MEGX870EGODLIKE_English.pdf#page=58) 通过扩展板提供七路。MPG Z790 EDGE TI MAX WIFI 的规格页和手册有差异，按[接线图](https://download.msi.com/archive/mnu_exe/mb/MPGZ790EDGETIMAXWIFI_EN.pdf#page=48)列到 `SYS_FAN6`。
 
 #### ITE 的配置模式与引脚选择
 
@@ -165,29 +216,135 @@ IT8603E、IT8607E、IT8620E、IT8622E、IT8628E、IT8686E、IT8732F、IT8771E、
 
 IT8613E 的转速输入从第 2 路开始。按 [Linux it87 的引脚选择规则](https://github.com/torvalds/linux/blob/ec4bfec84a86f7dc056c3d44d7bf27e394e2c2d7/drivers/hwmon/it87.c#L3167-L3198)读取逻辑设备 7 的 `27h`、`29h` 和 `2Ah`，排除另作他用的引脚。采样时按[输入启用位](https://github.com/torvalds/linux/blob/ec4bfec84a86f7dc056c3d44d7bf27e394e2c2d7/drivers/hwmon/it87.c#L3616-L3632)筛选第 2 至第 5 路，保留硬件通道编号。
 
+IT8631E 按 [LibreHardwareMonitor 的双通道布局](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/ba9a4df0d5c0395bc993509d8bfc8520e393c3e2/LibreHardwareMonitorLib/Hardware/Motherboard/Lpc/IT87XX.cs#L140-L158)读取。IT8655E、IT8665E 和 IT8625E 按 [it87 扩展驱动](https://github.com/frankcrawford/it87/blob/2668ce9cc3f63b970e2348628d037afc0e46e269/it87.c#L871-L918)在第 0 组读取。IT8665E 和 IT8625E 的[引脚选择](https://github.com/frankcrawford/it87/blob/2668ce9cc3f63b970e2348628d037afc0e46e269/it87.c#L6639-L6700)不同。两款的第 6 路均按 [`0Bh` 位 3](https://github.com/frankcrawford/it87/blob/2668ce9cc3f63b970e2348628d037afc0e46e269/it87.c#L7173-L7207)判断是否启用，计数来自 [`93h` 与 `94h`](https://github.com/frankcrawford/it87/blob/2668ce9cc3f63b970e2348628d037afc0e46e269/it87.c#L389-L394)。
+
+#### ITE 的计数位宽和分频
+
+[IT8705F 和 IT8712F 的修订号](https://github.com/frankcrawford/it87/blob/2668ce9cc3f63b970e2348628d037afc0e46e269/it87.c#L7386-L7408)取 `22h` 的低四位，分别从 3 和 8 开始支持 16 位计数。更早的修订版读取 8 位计数，前两路分频指数取 `0Bh` 的低三位和第 3 至 5 位，第三路按[位 6](https://github.com/frankcrawford/it87/blob/2668ce9cc3f63b970e2348628d037afc0e46e269/it87.c#L3893-L3899)选择 2 或 8 分频。零值按缺测处理，全一值按停转处理。
+
+支持选择位宽的型号上，服务核对 `0Ch` 的[计数模式](https://github.com/frankcrawford/it87/blob/2668ce9cc3f63b970e2348628d037afc0e46e269/it87.c#L7104-L7116)，只读取已配置的 16 位通道。IT8718F 和 IT8720F 的第四、第五路共用[相同位置的引脚选择位](https://github.com/frankcrawford/it87/blob/2668ce9cc3f63b970e2348628d037afc0e46e269/it87.c#L6706-L6731)，但极性相反。IT8783E/F 另按 [GPIO3 与 PINX2](https://github.com/frankcrawford/it87/blob/2668ce9cc3f63b970e2348628d037afc0e46e269/it87.c#L6343-L6365)判断第二、第三路。
+
+华硕 [M2N-SLI DELUXE](https://github.com/lm-sensors/lm-sensors/blob/cb9a02a34035bfac3029cc1f4d981d099586a2cf/configs/Asus/M2N-SLI_Deluxe.conf) 和 [M3A78-CM](https://github.com/lm-sensors/lm-sensors/blob/cb9a02a34035bfac3029cc1f4d981d099586a2cf/configs/Asus/M3A78-CM.conf) 的电压每步 16 mV，[M5A97](https://github.com/lm-sensors/lm-sensors/blob/cb9a02a34035bfac3029cc1f4d981d099586a2cf/configs/Asus/M5A97.conf) 和 [M5A97 PRO](https://github.com/lm-sensors/lm-sensors/blob/cb9a02a34035bfac3029cc1f4d981d099586a2cf/configs/Asus/M5A97-Pro.conf) 每步 12 mV，再按各自分压换算。[M4A79XTD EVO](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/ba9a4df0d5c0395bc993509d8bfc8520e393c3e2/LibreHardwareMonitorLib/Hardware/Motherboard/SuperIOHardware.cs#L910-L919) 的 +5 V 取输入 3。[华擎 P55 Deluxe 的第三路](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/ba9a4df0d5c0395bc993509d8bfc8520e393c3e2/LibreHardwareMonitorLib/Hardware/Motherboard/SuperIOHardware.cs#L1329-L1397)依赖 GPIO 选择，服务只使用前两路固定输入。
+
 ### 通道编号与主板接线
 
 风扇按硬件通道编号输出。服务按位记录曾经转动的通道，保留停转后的零值。读取失败时该帧缺测，空缺通道不影响后续编号。
 
-`board/wiring.rs` 按芯片 ID、主板厂商和完整型号选择接线，匹配后才读取主板电压和温度。华擎 X870E Nova WiFi 的两颗芯片与其他型号[共用 ID](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/issues/2005)，在该主板上将 `D802h` 和 `D42Ah` 分别识别为 NCT6796D-S 和 NCT5585D。B650M-HDV/M.2 的 `D802h` 也对应 NCT6796D-S。
+`board/wiring.rs` 按芯片 ID、配置端口、主板厂商和完整型号选择接线，匹配后读取对应的外接电压和温度。华擎 [X870E Nova WiFi](https://download.asrock.com/Manual/X870E%20Nova%20WiFi.pdf#page=15) 的两颗芯片与其他型号[共用 ID](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/issues/2005)。在该主板上，`D802h` 和 `D42Ah` 分别对应 NCT6796D-S 和 NCT5585D。B650M-HDV/M.2、[X870E Taichi](https://download.asrock.com/Manual/X870E%20Taichi.pdf#page=15) 和 [X870E Taichi Lite](https://download.asrock.com/Manual/X870E%20Taichi%20Lite.pdf#page=15) 的 `D802h` 也对应 NCT6796D-S。后两款主板通过 NCT6686D 读取[水泵和机箱风扇](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/issues/2639)。
+
+[Z790 Taichi](https://download.asrock.com/Manual/Z790%20Taichi.pdf#page=15)、[Z790 Taichi Lite](https://download.asrock.com/Manual/Z790%20Taichi%20Lite.pdf#page=15) 和 [Z790 Taichi Carrara](https://download.asrock.com/Manual/Z790%20Taichi%20Carrara.pdf#page=15) 将三路机箱风扇接到 [NCT5585D 的输入 0、1 和 6](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/ba9a4df0d5c0395bc993509d8bfc8520e393c3e2/LibreHardwareMonitorLib/Hardware/Motherboard/SuperIOHardware.cs#L8806-L8820)。X870E Nova WiFi 的 NCT5585D 读取[输入 1 的供电风扇](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/ba9a4df0d5c0395bc993509d8bfc8520e393c3e2/LibreHardwareMonitorLib/Hardware/Motherboard/SuperIOHardware.cs#L320-L346)、AVCC 和[固定输入的供电温度](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/ba9a4df0d5c0395bc993509d8bfc8520e393c3e2/LibreHardwareMonitorLib/Hardware/Motherboard/Lpc/Nct677X.cs#L440-L449)。NCT5585D 保留固件设定的监测 I/O 门控。
+
+[B650E Taichi](https://download.asrock.com/Manual/B650E%20Taichi.pdf#page=15)、[B650E Taichi Lite](https://download.asrock.com/Manual/B650E%20Taichi%20Lite.pdf#page=15) 和 [X670E Taichi](https://download.asrock.com/Manual/X670E%20Taichi.pdf#page=15) 的 NCT6796D-S 读取 CPU 风扇、机箱风扇 1 至 3 及内存电压，NCT6686D 读取机箱风扇 4 至 6 与供电温度。X870E Taichi 系列将内存电压接到第二颗芯片的 EC 输入 9。Z790 Taichi 和 Lite 的核心电压按输入 4 的高字节换算，两只等值电阻和除数 2000 对应每步 16 mV。
+
+[Z790 Nova WiFi](https://download.asrock.com/Manual/Z790%20Nova%20WiFi.pdf#page=15) 的[两颗芯片可返回相同 ID](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/pull/1278)。在这款主板上，`D42Ah` 位于 `2Eh` 时按 NCT6796D-E 读取，位于 `4Eh` 时按 NCT5585D 读取供电和 MOS 风扇。主芯片的三路外接探头对应 `492h` 至 `494h`。[LibreHardwareMonitor 的配置](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/ba9a4df0d5c0395bc993509d8bfc8520e393c3e2/LibreHardwareMonitorLib/Hardware/Motherboard/SuperIOHardware.cs#L8822-L8869)和华擎工具的 `Z790NOVAWIFI` 对 +12 V 的输入编号记录不同，暂不显示该路。
+
+#### 华擎早期双芯片主板
+
+[B550 Taichi 的拆板记录](https://www.tweaktown.com/reviews/9545/asrock-b550-taichi-amd-motherboard/index.html)和[手册](https://download.asrock.com/Manual/B550%20Taichi.pdf#page=17)对应华擎工具的 `B550TAICHI`。背面的 NCT6796D-R 测量供电，正面的 NCT6683D 位于 `4Eh`，读取主板温度和七路转速。只在芯片 ID 为 `C732h` 且固件客户编号属于华擎时使用这份 EC 接线。主板温度位于 EC 输入 0，机箱风扇 3 位于第 2 路。
+
+[Z690 Taichi 的两颗芯片](https://post.smzdm.com/p/a30kqx4r/)与 Z790 Taichi 相同。[主板手册](https://download.asrock.com/Manual/Z690%20Taichi.pdf#page=17)和 `Z690TAICHI` 表明，NCT6686D 另接第三路 CPU 风扇及 `VRM_FAN1`，输入 4、5、6 分别测量核心、+5 V、+12 V。NCT5585D 的 `483h` 测量 +3.3 V，第 1、2、7 路分别为机箱风扇 3、4、2。
 
 #### Nuvoton 的电压与温度
 
-[接线表](../../../crates/argus-service/vendor/cpu-layouts/nuvoton-boards.json)中的 `source` 指向 [LibreHardwareMonitor 的主板配置](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/ba9a4df0d5c0395bc993509d8bfc8520e393c3e2/LibreHardwareMonitorLib/Hardware/Motherboard/SuperIOHardware.cs#L8136-L10877)行号或 [lm-sensors 的板型文件](https://github.com/lm-sensors/lm-sensors/tree/cb9a02a34035bfac3029cc1f4d981d099586a2cf/configs)。NCT6776F 从 `20h` 起读取电压，待机与电池输入位于 `550h` 和 `551h`。其余已适配型号从 `480h` 起读取电压。每步 8 mV，按板型指定的输入编号和分压系数换算。电池监测沿用 `5Dh` 最低位的设置。
+[接线表](../../../crates/argus-service/vendor/cpu-layouts/nuvoton-boards.json)中的 `source` 指向 [LibreHardwareMonitor 的主板配置](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/ba9a4df0d5c0395bc993509d8bfc8520e393c3e2/LibreHardwareMonitorLib/Hardware/Motherboard/SuperIOHardware.cs#L8136-L10877)行号或 [lm-sensors 的板型文件](https://github.com/lm-sensors/lm-sensors/tree/cb9a02a34035bfac3029cc1f4d981d099586a2cf/configs)。`LHM#` 和 `Argus#` 后为提供芯片型号和板型的反馈编号。NCT6776F 从 `20h` 起读取电压，待机与电池输入位于 `550h` 和 `551h`。其余已适配型号从 `480h` 起读取电压。每步 8 mV，按板型指定的输入编号和分压系数换算。电池监测沿用 `5Dh` 最低位的设置。
+
+华硕 [PRIME X870-P WIFI](https://github.com/Ray-lea/Argus/issues/1109)、[PRIME Z890-P WIFI](https://github.com/Ray-lea/Argus/issues/1075)、[B850M AYW GAMING WIFI](https://github.com/Ray-lea/Argus/issues/1070) 和 [ROG CROSSHAIR X870E DARK HERO](https://github.com/Ray-lea/Argus/issues/1018) 的 `D806h` 按 [NCT6701D 的固定输入](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/ba9a4df0d5c0395bc993509d8bfc8520e393c3e2/LibreHardwareMonitorLib/Hardware/Motherboard/Lpc/Nct677X.cs#L247-L265)读取 `483h`、`487h`、`488h` 和 `490h`。外部分压与接口位置待逐板核对。[巴西版 TUF GAMING X570-PLUS](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/issues/2684) 单独标出通道 4 的芯片组风扇。[ROG STRIX X670E-F 的公开寄存器记录](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/issues/1720)用于回放七路转速、固定电压和温度。
 
 温度先核对多路复用源，优先使用带半度位的读数，缺失时再读取同一来源的备用寄存器。NCT6701D 的主板与供电温度按[固定温度输入](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/ba9a4df0d5c0395bc993509d8bfc8520e393c3e2/LibreHardwareMonitorLib/Hardware/Motherboard/Lpc/Nct677X.cs#L254-L285)读取，使用 AUXTIN4 的型号另核对 `621h` 的来源。NCT6776F 的选择器与温度寄存器见 [Linux nct6775-core](https://github.com/torvalds/linux/blob/ec4bfec84a86f7dc056c3d44d7bf27e394e2c2d7/drivers/hwmon/nct6775-core.c#L163-L179)。
 
 ROG MAXIMUS XI FORMULA 的 +12 V 和内存电压与[同一主板的对照读数](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/issues/2614)差异很大，接线表省略这两项。ROG STRIX X670E-A／E／F 的核心电压与终端电压分压仍待核对。
 
+微星 [MPG X570 GAMING PLUS](https://download.msi.com/archive/mnu_exe/mb/MPGX570GAMINGPLUS.pdf#page=19) 和 [MEG X570 ACE、UNIFY](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/pull/1573) 的 [NCT6797D 接线](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/ba9a4df0d5c0395bc993509d8bfc8520e393c3e2/LibreHardwareMonitorLib/Hardware/Motherboard/SuperIOHardware.cs#L10743-L10841)将水泵接到输入 0，CPU 风扇接到输入 1，输入 6 为芯片组风扇。后两款的 `SYS_FAN5` 在另一颗 NCT7802Y 上。现有 SMBus 入口仍限定为内存条温度传感器。
+
+华擎 [Z690 Steel Legend 的温度输入](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/pull/1451)和 [Z790 Pro RS 的电压输入](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/pull/1387)分别核对。两款主板的 ATX 分压相同，前者的 `486h` 为 DRAM，后者为 VDD_CPU。X570 Taichi 的 +12 V 倍率为 6.6，风扇 6 与 7 分别对应[芯片组风扇和机箱风扇 4](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/ba9a4df0d5c0395bc993509d8bfc8520e393c3e2/LibreHardwareMonitorLib/Hardware/Motherboard/SuperIOHardware.cs#L8552-L8590)。
+
+#### 华硕工作站与 X670E 主板
+
+华硕 Pro WS TRX50-SAGE WIFI 的供电按 [siomon 的 BIOS 对照结果](https://github.com/level1techs/siomon/blob/5647688bdfe011d761b972d8387fa285cd9a4be2/src/db/voltage_scaling.rs#L157-L180)换算。SoC 电压和 VDDIO 读取输入 15 和 10 的原值。[第六路转速](https://github.com/level1techs/siomon/blob/5647688bdfe011d761b972d8387fa285cd9a4be2/src/db/boards/asus/trx50/trx50_sage.rs)对应水泵。Pro WS W890E-SAGE SE 则按[与 BMC 核对的记录](https://github.com/level1techs/siomon/blob/5647688bdfe011d761b972d8387fa285cd9a4be2/src/db/voltage_scaling.rs#L207-L231)读取输入 1 和 10，倍率分别为 12 和 5.7。Pro WS WRX90E-SAGE SE 的[接线](https://github.com/level1techs/siomon/blob/5647688bdfe011d761b972d8387fa285cd9a4be2/src/db/boards/asus/wrx90/wrx90e_sage.rs)单独匹配 NCT6798D。
+
+[TUF GAMING X670E-PLUS WIFI](https://dlcdnets.asus.com/pub/ASUS/mb/Socket%20AM5/TUF_GAMING_X670E-PLUS_WIFI/E20195_TUF_GAMING_X670E_PLUS_WIFI_UM_WEB.pdf#page=7) 的[机箱风扇](https://github.com/lm-sensors/lm-sensors/issues/416#issuecomment-1732393088)与[水泵](https://github.com/lm-sensors/lm-sensors/issues/416#issuecomment-1763198218)分别核对。[ROG CROSSHAIR X670E HERO](https://github.com/lm-sensors/lm-sensors/issues/416#issuecomment-1732396931) 的水泵也在通道 6，通道 5 缺少接线验证。TUF GAMING B650-PLUS WIFI 的[实测芯片 ID](https://github.com/HenryHu/bsdsensors/blob/9b2a01ef9fc3dee6e3277cd58f89f53393105bfb/README.md)为 `D802h`。
+
+华擎 B450 Gaming-ITX/ac 的华擎工具配置 `B450GAMEITX` 与 [lm-sensors](https://github.com/lm-sensors/lm-sensors/blob/cb9a02a34035bfac3029cc1f4d981d099586a2cf/configs/ASRock/B450-Gaming-ITX-ac.conf) 对 +12 V 输入的记录不同，跳过该路。[Z390M-ITX/ac](https://github.com/lm-sensors/lm-sensors/blob/cb9a02a34035bfac3029cc1f4d981d099586a2cf/configs/ASRock/Z390M-ITX-ac.conf) 的 +12 V、+5 V 取输入 12 和 13。[微星 X370 SLI PLUS](https://github.com/lm-sensors/lm-sensors/blob/cb9a02a34035bfac3029cc1f4d981d099586a2cf/configs/MSI/X370-SLI-Plus.conf) 的输入 1 为 SoC，输入 3 与芯片内部供电的标注有出入，保留缺测。
+
+#### 华擎 AM5 主板的 NCT6796D-S
+
+在 [B650 Pro RS](https://download.asrock.com/Manual/B650%20Pro%20RS.pdf#page=14)、[X870 Pro RS](https://download.asrock.com/Manual/X870%20Pro%20RS.pdf#page=15) 等主板上，按完整型号和 `D802h` 识别 NCT6796D-S。`481h`、`484h` 和 `48Ah` 分别为 +12 V、+5 V 和 SoC 电压，每步 8 mV，倍率依次为 6.6、3 和 2。电压及转速可用 [B650M-HDV/M.2 的寄存器记录](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/pull/2525)复核。
+
+先查[华擎主板工具](https://download.asrock.com/Utility/MotherboardUtility/MotherboardUtility(v4.1.59).zip)的板型索引，再查监测配置。[A620M-HDV/M.2+](https://download.asrock.com/Manual/A620M-HDVM.2%2B.pdf#page=10) 与普通版共用 `A620MHDVM2`，机箱风扇 1 接在通道 3。[A620M-HDVP](https://download.asrock.com/Manual/A620M-HDVP.pdf) 使用 `A620MHDVP`，机箱风扇 1 在通道 5。B650M-HDV/M.2 的机箱风扇 1 采用华擎配置中 `4C6h` 对应的通道 3。
+
+[B850M Steel Legend WiFi](https://download.asrock.com/Manual/B850M%20Steel%20Legend%20WiFi.pdf#page=14) 的[外接探头](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/pull/1680)优先读取固件分配的虚拟温度，缺测时读取该板的 `4A2h`。核心电压按 `B850MSTLLGD` 的 `480h` 直接换算。[X670E Taichi Carrara](https://download.asrock.com/Manual/X670E%20Taichi%20Carrara.pdf#page=15) 与 X670E Taichi 的两颗芯片共用同一组接线。
+
+#### 华擎 Intel 主板的 NCT6796D 与 NCT5585D
+
+[B760M PG Lightning](https://download.asrock.com/Manual/B760M%20PG%20Lightning.pdf) 与 [B760M PG Riptide](https://download.asrock.com/Manual/B760M%20PG%20Riptide.pdf) 及两款的 WiFi 版分别按厂商配置 `B760MPGLIGHT`、`B760MPGRIP` 核对。手册框图仅标注 SIO，运行时须匹配 `D423h` 或 `D42Ah`。[Riptide 的实机记录](https://tweakers.net/productreview/301200/asrock-b760m-pg-riptide.html)列出 NCT6796D。两组都有机箱风扇 1 至 3，Lightning 另有机箱风扇 4，`486h` 的 VDD_CPU 与内存供电分开处理。
+
+主板手册只标注 NCT6796D 时，接线表中的 `also` 列出可复用该接线的另一款芯片。按[实际芯片的转速计数器](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/ba9a4df0d5c0395bc993509d8bfc8520e393c3e2/LibreHardwareMonitorLib/Hardware/Motherboard/Lpc/Nct677X.cs#L222-L241)限制通道数，`D423h` 最多六路，`D42Ah` 最多七路。读取前核对监测逻辑设备的[启用位](https://github.com/torvalds/linux/blob/ec4bfec84a86f7dc056c3d44d7bf27e394e2c2d7/drivers/hwmon/nct6775-platform.c#L1111-L1118)，保留固件设置。
+
+[B760 Pro RS/D4](https://download.asrock.com/Manual/B760%20Pro%20RSD4.pdf#page=16) 的 `486h` 为 DRAM，[B760 Pro RS](https://download.asrock.com/Manual/B760%20Pro%20RS.pdf#page=17) 的同一输入为 VDD_CPU。[B860 Pro RS](https://download.asrock.com/Manual/B860%20Pro%20RS.pdf#page=15) 的核心电压从 `48Dh` 读取，`480h` 为处理器输入电压。[Z790I Lightning WiFi](https://download.asrock.com/Manual/Z790I%20Lightning%20WiFi.pdf#page=15) 的供电温度与探头分别对应 `491h` 和 `493h`。
+
+[B860I WiFi](https://download.asrock.com/Manual/B860I%20WiFi.pdf#page=15)、[Z790M-ITX WiFi](https://download.asrock.com/Manual/Z790M-ITX%20WiFi.pdf#page=15) 等主板单独使用 NCT5585D。只读取接口表中标有名称的风扇，主板温度取 `491h`，+5 V 的倍率为 5。[B860M-H2](https://download.asrock.com/Manual/B860M-H2.pdf#page=13) 另有一路机箱风扇。NCT5585D 沿用固件的 I/O 映射。
+
+#### 新唐芯片的内部供电
+
+未匹配到接线表时，[内部电源读取](../../../crates/argus-service/src/sensors/cpu/board/nct67xx/fixed.rs)按芯片系列选寄存器。ADC 每步 8 mV，经过[片内等值分压](https://www.nuvoton.com.cn/export/resource-files/NCT6796D_Datasheet_V0_6.pdf#page=75)后每步对应 16 mV。电池监测控制位为 1 时才读取 VBAT。全零、全一或越界的读数按缺测处理。
+
+| 系列 | +3.3 V | 待机电压 | VBAT | 电池监测控制位 |
+| --- | --- | --- | --- | --- |
+| [NCT610x](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/ba9a4df0d5c0395bc993509d8bfc8520e393c3e2/LibreHardwareMonitorLib/Hardware/Motherboard/Lpc/Nct677X.cs#L475-L488) | `303h` | `307h` | `308h` | [`318h` 位 0](https://datasheet.octopart.com/NCT6104D-Nuvoton-datasheet-20884410.pdf#page=200) |
+| [NCT6771F、NCT6775F、NCT6776F](https://github.com/torvalds/linux/blob/ec4bfec84a86f7dc056c3d44d7bf27e394e2c2d7/drivers/hwmon/nct6775-core.c#L101-L105) | `23h` | `550h` | `551h` | [`5Dh` 位 0](https://media.digikey.com/pdf/Data%20Sheets/Nuvoton%20PDFs/NCT6776F%2CD.pdf#page=177) |
+| [NCT6779D、NCT679x](https://github.com/torvalds/linux/blob/ec4bfec84a86f7dc056c3d44d7bf27e394e2c2d7/drivers/hwmon/nct6775-core.c#L342-L351) 和 [NCT6701D](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/ba9a4df0d5c0395bc993509d8bfc8520e393c3e2/LibreHardwareMonitorLib/Hardware/Motherboard/Lpc/Nct677X.cs#L206-L249) | `483h` | `487h` | `488h` | [`5Dh` 位 0](https://www.nuvoton.com/resource-files/NCT6796D_Datasheet_V0_6.pdf#page=129) |
+
+若芯片支持 [PCH 数字温度](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/ba9a4df0d5c0395bc993509d8bfc8520e393c3e2/LibreHardwareMonitorLib/Hardware/Motherboard/Lpc/Nct677X.cs#L290-L403)，且 `C29h` 选中来源 19，先取 `676h`，缺测时再取 `401h`。NCT6701D 核对完整来源字节，其他适用型号按低 5 位匹配。未匹配到专用来源时，跳过主板上的芯片组温度。
+
+#### 扩展电压与外接探头
+
+接线表中 `vcore`、`soc`、`vddio` 和 `dram` 按顺序记录输入编号、上拉电阻和接地电阻的相对值。实测电压为输入电压乘以 `1 + 上拉电阻 / 接地电阻`。例如 [ROG CROSSHAIR X870E APEX](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/ba9a4df0d5c0395bc993509d8bfc8520e393c3e2/LibreHardwareMonitorLib/Hardware/Motherboard/SuperIOHardware.cs#L10254-L10276) 的核心与 SoC 电压分别按 15∶136 与 9∶82 换算。一个输入最多分配给一项，模拟电源 AVCC 与模拟待机电源 AVSB 分开标记。
+
+华擎 [X870E Taichi](https://download.asrock.com/Manual/X870E%20Taichi.pdf#page=55)、[X870E Taichi Lite](https://download.asrock.com/Manual/X870E%20Taichi%20Lite.pdf#page=54) 和 [X870E Nova WiFi](https://download.asrock.com/Manual/X870E%20Nova%20WiFi.pdf#page=55) 的三个外接探头按[板型配置](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/ba9a4df0d5c0395bc993509d8bfc8520e393c3e2/LibreHardwareMonitorLib/Hardware/Motherboard/SuperIOHardware.cs#L8930-L8988)和 [Linux 的温度来源与备用输入](https://github.com/torvalds/linux/blob/ec4bfec84a86f7dc056c3d44d7bf27e394e2c2d7/drivers/hwmon/nct6775-core.c#L627-L742)对应 AUXTIN2、AUXTIN3、AUXTIN5。部分华硕主板通过[固件分配的通道](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/pull/1234)读取探头，来源为 `FFh` 时跳过。NCT6701D 的 SPARE 温度另按完整的 8 位来源编号匹配。
+
+服务把新增电压、插座温度、探头温度和第二颗芯片组温度放在可选的 `additionalBoardMetrics` 中。旧客户端继续读取 `boardMetrics`，新客户端合并两组数值并略过未知项目。主板 Vcore 和 CPU 插座温度独立于处理器自身的读数。
+
 #### NCT668x 的 EC 输入
 
 微星 NCT6687D 系列和华擎 NCT6686D 按[板型清单](../../../crates/argus-service/vendor/cpu-layouts/nct668x-boards.json)、芯片 ID 和固件客户 ID 选择接线。清单中的 `LHM`、`nct6687d` 和 `Argus` 分别指对应的上游项目和本仓库，井号后为反馈编号。板型依据包括 [LibreHardwareMonitor 的配置](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/ba9a4df0d5c0395bc993509d8bfc8520e393c3e2/LibreHardwareMonitorLib/Hardware/Motherboard/SuperIOHardware.cs#L424-L829)和 [nct6687d 的主板清单](https://github.com/Fred78290/nct6687d/blob/f18b0044537d6d2bfcf699fadfb8f3a7c1c4bf89/nct6687.c#L483-L560)。
 
-每次采样先核对 [EC 监测来源](https://github.com/torvalds/linux/blob/ec4bfec84a86f7dc056c3d44d7bf27e394e2c2d7/drivers/hwmon/nct6683.c#L1947-L1985)。第 `i` 路的来源取 `0x1A0 + i` 的低 7 位，数值取 `0x100 + 2i` 的大端序字。电压用高 12 位表示毫伏，VIN0、VIN1 的分压系数分别为 12、5。VCC、VSB 与 VBAT 使用各自的直接输入。+12 V 和 +5 V 分别接受 8–16 V 和 3.5–6.5 V，排除[分压不匹配](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/issues/861)的异常值。
+每次采样先核对 [EC 监测来源](https://github.com/torvalds/linux/blob/ec4bfec84a86f7dc056c3d44d7bf27e394e2c2d7/drivers/hwmon/nct6683.c#L1947-L1985)。第 `i` 路的来源取 `0x1A0 + i` 的低 7 位，数值取 `0x100 + 2i` 的大端序字。微星电压用高 12 位表示毫伏，VIN0、VIN1 的分压系数分别为 12、5。VCC、VSB 与 VBAT 使用各自的直接输入。+12 V 和 +5 V 分别接受 8–16 V 和 3.5–6.5 V，排除[分压不匹配](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/issues/861)的异常值。
 
-温度的高字节为带符号的摄氏度，低字节的最高位为半度，换算见 [nct6687d 的采样代码](https://github.com/Fred78290/nct6687d/blob/f18b0044537d6d2bfcf699fadfb8f3a7c1c4bf89/nct6687.c#L877-L917)。微星的主板、供电和芯片组温度分别取第 1、2、3 路，从 0 起算。华擎 B850I Lightning WiFi 的第 2 路为外接测温接口，跳过这一项。单项来源或数值无效时，其余读数仍可用。
+温度的高字节为带符号的摄氏度，低字节的最高位为半度，换算见 [nct6687d 的采样代码](https://github.com/Fred78290/nct6687d/blob/f18b0044537d6d2bfcf699fadfb8f3a7c1c4bf89/nct6687.c#L877-L917)。微星的主板、供电和芯片组温度分别取第 1、2、3 路，从 0 起算。华擎 B850I Lightning WiFi 的第 2 路按外接温度探头显示。单项来源或数值无效时，其余读数仍可用。
+
+板型表中的 `inputs` 为[额外的 EC 通道接线](../../../crates/argus-service/src/sensors/cpu/board/nct668x/sensors/inputs.rs)。[部分微星 B850 主板](https://github.com/Fred78290/nct6687d/blob/f18b0044537d6d2bfcf699fadfb8f3a7c1c4bf89/nct6687.c#L292-L303)优先核对第 25 和 26 路的 VSB、AVSB。MEG Z690 UNIFY 的第 4、5、6 路依次为插座温度和两路外接探头。MEG X870E GODLIKE 的第 5 路为[第二颗芯片组温度](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/pull/2617)，来源须为 `39h`。
 
 风扇按 EC 硬件编号独立筛选。回放样本来自 [MEG Z690 UNIFY](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/issues/1306)、[MEG X870E GODLIKE X EDITION](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/issues/2418) 和 [B650E GAMING WIFI](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/issues/2668)。后两者的系统风扇使用靠后的硬件通道。
+
+控制器已匹配接线或内部输入，首次读取的风扇启用表为空时，按[启动复查逻辑](../../../crates/argus-service/src/sensors/cpu/board/nct668x/startup.rs)依次等待 30、30、60 秒，在下一次正常采样复核客户 ID 后重读 16 项启用位。只采用读完的整张表，表内已有启用项时停止复查。整个过程沿用已确认的基址和监测模块，主板的其他读数照常采样。
+
+#### 微星部分 NCT6687D 主板的输入差异
+
+[PRO X670-P WIFI](https://github.com/Fred78290/nct6687d/issues/213) 和 [MAG X670E TOMAHAWK WIFI](https://github.com/Fred78290/nct6687d/issues/73) 的 SoC 与 Vcore 分别取输入 18 和 20。CPU 插座温度另取第 4 路，须核对来源 `0Ah`。两款主板均有[六路机箱风扇](https://www.msi.com/Motherboard/MAG-X670E-TOMAHAWK-WIFI/Specification)，[MPG B650I EDGE WIFI](https://www.msi.com/Motherboard/MPG-B650I-EDGE-WIFI/Specification) 只有一路。
+
+[MAG B460M BAZOOKA](https://github.com/Fred78290/nct6687d/blob/f18b0044537d6d2bfcf699fadfb8f3a7c1c4bf89/sensors.d/B460M-7C83.conf) 和 [PRO Z690-A DDR4](https://github.com/Fred78290/nct6687d/blob/f18b0044537d6d2bfcf699fadfb8f3a7c1c4bf89/sensors.d/Z690_PRO_A.conf) 的 Vcore、DRAM 分别取输入 18 和 20，DRAM 读数乘以 2。[MAG Z590 TORPEDO](https://github.com/Fred78290/nct6687d/issues/17) 与 [B560M BOMBER](https://github.com/Fred78290/nct6687d/issues/54) 的 +5 V 按常用分压换算分别得到 6.93 V 和 0 V，跳过这两款主板的该项。
+
+[MPG Z790 CARBON WIFI](https://github.com/Rem0o/FanControl.Releases/issues/4310) 的芯片与[接口数量](https://www.msi.com/Motherboard/MPG-Z790-CARBON-WIFI/Specification)分别核对。[B550 GAMING GEN3 的官方规格](https://www.msi.com/Motherboard/B550-GAMING-GEN3/Specification)标注 NCT6797，避开[错用 NCT6687 布局时的异常读数](https://github.com/Fred78290/nct6687d/issues/97)。
+
+#### 华擎 NCT6683D 和 NCT6686D 的接线
+
+[Z590 Taichi 的两份实机记录](https://github.com/torvalds/linux/commit/c0fa7879c9850bd4597740a79d4fac5ebfcf69cc)确认 NCT6686D 的客户编号为 `1621h`。厂商配置 `Z590TAICHI` 的 EC 输入 10 测量内存电压，每步 16 mV。[主板手册](https://download.asrock.com/Manual/Z590%20Taichi.pdf#page=18)中的机箱风扇 1、2、3 分别位于 EC 第 4、5、2 路。机箱风扇 4 至 6 和 +3.3 V 接在另一颗芯片上，尚待确认芯片型号。
+
+接线表中 `ASRock:` 后为[华擎主板工具 4.1.59](https://download.asrock.com/Utility/MotherboardUtility/MotherboardUtility(v4.1.59).zip) 的配置文件名，按板型顺序排列，省略 `.xml`。只使用硬件监测部分公开的输入位置、分压和接口对应关系。校对时将 `Fan` 的接口名与 `FanReading` 的转速地址相连，再对照主板手册中的接口。风扇地址从 `140h` 开始，间隔两个字节。未确定的接口继续显示通道号。
+
+`asrock` 中的输入编号取 EC 第 1 页的偏移量除以 2。先确认 `vcc` 指向内部 +3.3 V，再读取来源为 VIN0 至 VIN16 的外接电压。每步 16 mV，+5 V 与 +12 V 的倍率按[分压电阻](https://github.com/lm-sensors/lm-sensors/issues/499#issuecomment-2566353850)分别取 5.02 与 12。[B850 Steel Legend WiFi](https://download.asrock.com/Manual/B850%20Steel%20Legend%20WiFi.pdf#page=15) 的这两路分别在输入 5、6，[Z890 Steel Legend WiFi](https://download.asrock.com/Manual/Z890%20Steel%20Legend%20WiFi.pdf#page=15) 则在 6、7。B850I Lightning WiFi 在 VCC 位于输入 24 时沿用原有的 12 位布局。
+
+Linux 的客户 ID 表以外，另有两个编号须同时匹配 NCT6686D 和完整板型。[X670E Steel Legend 的 `1632h`](https://github.com/Fred78290/nct6687d/issues/193#issuecomment-7827627324) 有六路转速。末两路与[社区接线表](https://github.com/lm-sensors/lm-sensors/issues/499#issuecomment-2343149922)顺序有出入，保留编号。[W790 WS R2.0 的 `162Ch`](https://github.com/Fred78290/nct6687d/blob/f18b0044537d6d2bfcf699fadfb8f3a7c1c4bf89/README.md#asrock-w790-ws-r20-nct6686d) 的前四路与[固件对照记录](https://github.com/Fred78290/nct6687d/blob/f18b0044537d6d2bfcf699fadfb8f3a7c1c4bf89/sensors.d/ASRock_W790_WS_R2.conf)相符。其他板型的示例见 [B650I Lightning WiFi](https://github.com/torvalds/linux/commit/ff708b549c4dbecb308fa97e360a8fe0b2f89309) 与 [B850 Steel Legend WiFi](https://github.com/torvalds/linux/commit/854f1f8b42ae8974ac88b066b4a2c00d79721e75)。
+
+#### 华硕主板的 ITE 接线
+
+[华硕接线表](../../../crates/argus-service/src/sensors/cpu/board/wiring/asus_ite.rs)以完整型号和芯片 ID 匹配。IT8655E 与 IT8665E 的 ADC 每步 10.9 mV，IT8625E 每步 11 mV。待机电源和模拟供电按[内部电源分压](https://github.com/frankcrawford/it87/blob/2668ce9cc3f63b970e2348628d037afc0e46e269/it87.c#L7433-L7445)乘以 2。固件关闭的电压输入跳过，服务不写入电池转换触发位。
+
+[TUF B450M-PRO GAMING 的两份寄存器记录](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/issues/614#issuecomment-1007119794)中，`06h` 为 `40h` 时处在第 2 组，厂商 ID 读成 `7Fh`。第 0 组的厂商 ID 为 `90h`，CPU 风扇计数为 `04B7h`，约 559 RPM。回放按两种初始状态分别检查转速、供电和寄存器组恢复。
+
+外接通道依据 [PRIME B350-PLUS 的实测表](https://github.com/frankcrawford/it87/blob/2668ce9cc3f63b970e2348628d037afc0e46e269/Sensors%20configs/ASUS-PRIME-B350-PLUS.conf)和 [LibreHardwareMonitor 的华硕配置](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/ba9a4df0d5c0395bc993509d8bfc8520e393c3e2/LibreHardwareMonitorLib/Hardware/Motherboard/SuperIOHardware.cs#L1407-L1668)。[ROG STRIX B450-F GAMING 的固件对照](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/pull/2567)确认其主板和芯片组温度分别位于 `2Ah` 与 `2Bh`。ROG STRIX X470-I GAMING 的 `2Bh` 接外部探头，ROG ZENITH EXTREME 的同一输入测量 CPU 插座温度。
+
+[PRIME B450-PLUS 的配置注释](https://github.com/frankcrawford/it87/blob/2668ce9cc3f63b970e2348628d037afc0e46e269/Sensors%20configs/ASUS_PRIME_B450-PLUS.conf)确认了风扇 1、2、3、6 的接口名，外接电压和温度顺序尚待核实，保留内部电压及转速。[TUF GAMING B450-PLUS II](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/pull/1677) 的水泵位于第 6 路。PRIME X370-PRO 的第 4 至 6 路分别为 `AIO_PUMP`、`CPU_OPT` 与 `W_PUMP+`。
 
 #### 技嘉主板的 ITE 接线
 
@@ -205,7 +362,9 @@ ROG MAXIMUS XI FORMULA 的 +12 V 和内存电压与[同一主板的对照读数]
 - 对照值保留核心和 CCD 编号。拓扑映射已核实且本帧每个核心的槽位都已知时，附加对应的 SMU 槽位。常规快照省略该数组。
 - 只调用已有的刷新与读取入口，不增加写入操作，不返回物理地址。反馈单项读数时复用客户端已有的数据。
 
-客户端对 `0x00540208` 复用常规采样的供电字段重复检查，命中时保留原表并标注异常，跳过候选布局试算。其他帧的试算结果只写入报告。未知的 Super I/O 芯片只返回芯片 ID。已识别的 NCT668x 另用现有探测结果区分固件不匹配、未启用风扇输入和读取失败。
+客户端对 `0x00540208` 复用常规采样的供电字段重复检查，命中时保留原表并标注异常，跳过候选布局试算。其他帧的试算结果只写入报告。
+
+未知的 Super I/O 芯片只返回芯片 ID。已识别的 NCT668x 另用现有探测结果区分固件不匹配、未启用风扇输入和读取失败。固件客户编号取自 `602h` 与 `603h`，全零和全一按读取失败处理，其余有效编号在有适配问题时随 `boardEcCustomer` 返回。采样期间每颗芯片独立记录连续读错次数，等待重试的帧不计入。连续两次失败时报告芯片 ID，读取恢复后清除该项。
 
 ## 硬件探测的记录
 

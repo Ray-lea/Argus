@@ -263,7 +263,17 @@
       "batteryVolts": "CMOS 電池",
       "vrmCelsius": "供電溫度",
       "motherboardCelsius": "主機板溫度",
-      "chipsetCelsius": "晶片組溫度"
+      "chipsetCelsius": "晶片組溫度",
+      "avsbVolts": "AVSB",
+      "vcoreVolts": "Vcore",
+      "socVolts": "CPU SoC",
+      "vddioVolts": "CPU VDDIO",
+      "dramVolts": "DRAM",
+      "cpuSocketCelsius": "CPU 插槽溫度",
+      "probe1Celsius": "溫度探針 1",
+      "probe2Celsius": "溫度探針 2",
+      "probe3Celsius": "溫度探針 3",
+      "chipsetBCelsius": "晶片組 B 溫度"
     }
   },
   "memory": {
@@ -505,7 +515,19 @@
       "offlineUncorrectable": "離線不可修正磁區",
       "crc": "介面 CRC 錯誤",
       "vendor": "廠商屬性",
-      "lifeIndicator": "壽命指標"
+      "lifeIndicator": "壽命指標",
+      "totalErase": "寫入/抹除總次數",
+      "minErase": "最少抹除次數",
+      "minBadPerDie": "單顆晶粒最少壞區塊數",
+      "maxErase": "最多抹除次數",
+      "badBlocks": "壞區塊總數",
+      "programFails": "程式寫入失敗次數",
+      "eraseFails": "抹除失敗次數",
+      "avgErase": "平均抹除次數",
+      "phyErrors": "SATA 實體層錯誤",
+      "nandWrites": "NAND 寫入量",
+      "wearBc": "寫入/抹除比例（BC）",
+      "throttling": "溫度限速"
     },
     "scsi": {
       "sense": "裝置健康警示：ASC {asc}，ASCQ {ascq}",
@@ -675,7 +697,10 @@
   },
   "npu": {
     "utilizationChart": "使用率 %",
-    "utilization": "使用率"
+    "utilization": "使用率",
+    "sharedMemory": "共用記憶體",
+    "totalMemory": "記憶體總計",
+    "physicalLocation": "實體位置"
   },
   "battery": {
     "title": "電池",

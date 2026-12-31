@@ -595,6 +595,7 @@ fn replay(
                 board_fans: vec![CpuFanReading {
                     channel: 1,
                     rpm: 1250.,
+                    header: Some("CPU_FAN".into()),
                 }],
                 ..Default::default()
             });
