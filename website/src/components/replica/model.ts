@@ -967,6 +967,9 @@ export function machineTotals(t: number) {
 export function diskAt(index: number, tick: number) {
   return kept(keptDisks, tick * 8 + index, () => drawDisk(index, tick));
 }
+/** The demo's neural workload runs in the video meeting process. */
+export const npuLoad = (tick: number) => 3 + sampleAt(tick).gpu * 0.17;
+
 /** An adapter's receive and send rates at a sample (bytes/s). */
 export function adapterAt(index: number, tick: number) {
   return kept(keptAdapters, tick * 8 + index, () => drawAdapter(index, tick));

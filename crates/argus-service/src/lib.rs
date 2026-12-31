@@ -12,6 +12,7 @@ mod handles;
 mod holders;
 pub mod inspector;
 mod install;
+pub mod instance;
 mod layout;
 mod network;
 mod operations;
@@ -22,6 +23,7 @@ mod pipe_server;
 pub mod platform;
 mod poller;
 pub mod portable_cleanup;
+mod process_users;
 mod protocol;
 mod registration;
 mod security;
@@ -39,13 +41,12 @@ pub use background::{NetworkClient, RuleRunner};
 pub use diagnostics::ServiceDiagnostics;
 pub use disk::DiskClient;
 pub use driver::{DriverError, ForeignDriverReason};
-pub use install::{
-    Damage, ManageServiceAction, RepairAction, ServiceState, ServiceStatus, manage, status,
-};
+pub use install::{ManageServiceAction, RepairAction, ServiceState, ServiceStatus, manage, status};
 pub use network::NetworkFrame;
+pub use process_users::process_user_names;
 pub use protocol::{Operation, Reply, RpcOperation};
 pub use sensors::{MAX_SENSOR_POLL, SensorClient};
-pub use util::{ServiceIssue, UnsafeReason, issue_for_path};
+pub use util::{Damage, ServiceIssue, UnsafeReason, issue_for_path};
 
 pub const SERVICE_NAME: &str = if cfg!(debug_assertions) {
     "ArgusPrivilegedDev"
@@ -149,7 +150,16 @@ fn remove_for_uninstall() -> i32 {
             {
                 0
             }
-            _ => 1,
+            // The uninstaller reads the exit code alone; a script that runs
+            // this command gets the reason too.
+            Ok(s) => {
+                eprintln!("the privileged service is still installed: {:?}", s.state);
+                1
+            }
+            Err(issue) => {
+                eprintln!("the privileged service was not removed: {issue:?}");
+                1
+            }
         },
     }
 }
@@ -266,7 +276,7 @@ fn read_disk_details(index: u32) -> argus_core::hardware::disk_details::DiskDeta
         Ok(Routed::Replied(reply)) => match *reply {
             Reply::DiskDetails(mut details) if details.index == index => {
                 details.via_service = true;
-                details.refresh_ata_health();
+                details.refresh_legacy_health();
                 return *details;
             }
             _ => DiskQueryState::Unavailable,
@@ -317,7 +327,7 @@ pub fn request(operation: Operation) -> Result<Option<Reply>, ServiceIssue> {
 pub enum Routed {
     /// No service runs for this account: the host acts with its own rights.
     Absent,
-    /// The service speaks another protocol and refused the operation without
+    /// The service rejected the protocol or client image without
     /// running it: the host may act with its own rights; where those fall
     /// short, the service needs an update.
     Outdated,
@@ -331,7 +341,7 @@ pub fn route(operation: Operation) -> Result<Routed, ServiceIssue> {
     match service().request(PIPE_NAME, operation, pipe::REQUEST_TIMEOUT) {
         Ok(None) => Ok(Routed::Absent),
         Ok(Some(reply)) => Ok(Routed::Replied(Box::new(reply))),
-        Err(util::INCOMPATIBLE) => Ok(Routed::Outdated),
+        Err(util::INCOMPATIBLE | util::CLIENT_MISMATCH) => Ok(Routed::Outdated),
         Err(code) => Err(util::issue(code, install_dir.as_deref())),
     }
 }

@@ -132,7 +132,7 @@ fn split(value: String) -> (String, Option<String>) {
         None => (value, None),
     }
 }
-fn duration(seconds: f64) -> String {
+pub(in crate::frontend) fn duration(seconds: f64) -> String {
     let seconds = if seconds.is_finite() {
         seconds.max(0.)
     } else {
@@ -234,6 +234,7 @@ impl Desktop {
             "kernelTime": self.prefs.get(KERNEL_TIME, true),
             "cpuMode": self.perf.cpu_mode,
             "coreFilter": self.core_filter(&kinds),
+            "sensorScroll": self.sensor_scroll_state(),
             "overallSeries": self.chart_series("cpu-overall-plot"),
             "coreSeries": self.chart_series("cpu-0"),
             "coreColumns": self.perf.core_columns.get(),
@@ -867,6 +868,7 @@ mod tests {
             id: id.into(),
             name: "Example NPU".into(),
             util: None,
+            ..Default::default()
         };
         let list = |npus: Vec<NpuStats>| {
             let snapshot = Snapshot {

@@ -23,12 +23,15 @@ The **Apps** view merges processes using the same rules as Windows Task Manager:
 
 - Core system hosts (`explorer.exe`, `svchost.exe`, `services.exe`, `conhost.exe`, `WerFault.exe`, and critical system processes) neither merge into their parent nor merge the child processes they start.
 - Packaged apps (MSIX) merge by app: helper processes running under that app identity (such as Terminal's console host or in-app WebView2 processes) join the same row, while distinct apps within the same package appear separately. A package's Runtime Broker and its own Windows services join the app when only one app from that package is running.
-- Other programs merge by launch hierarchy: while the parent is still running, same-named child processes and helper processes without their own taskbar window (including embedded WebView2, renderer processes, language servers, and multi-process background services) join the starter's row; apps started by another program that own their own taskbar window get their own row.
+- Argus groups other programs by launch relationships. While a parent runs, same-named children and helpers such as embedded WebView2, renderers, language servers, and multiprocess background services stay in the launching app's row.
+- Independent apps opened by launchers get separate rows. Once Argus recognizes a taskbar window, the app keeps its group even after minimizing to the tray. If it is already in the tray at startup and retains a recognizable main window, Argus checks the program directory and company to decide whether to list it separately.
 - WebView2 processes whose host has exited, or that were started directly by a core system host such as `explorer.exe`, are grouped into one row per runtime instance. Expand a host or WebView2 row to see page titles and renderer, GPU, network, and other roles.
 
-Service hosts (`svchost.exe`) display the services they host. For other processes whose host is not recognized, check parent-child relationships in **Tree** view.
+Service hosts (`svchost.exe`) use a gear icon and list hosted services. A gear on a blue background indicates multiple services or an aggregate of multiple hosts. Check **Tree** for parent-child relationships when a host is unknown.
 
-Apps that own taskbar windows can be expanded to show window rows—including single-process apps; multi-process app groups list window rows first, followed by child processes. Each window row shows only the app icon and window title (falling back to the app name when untitled), leaves numeric columns such as CPU, Memory, and PID blank, and always sorts alphabetically by title regardless of the active table sort column. A single-process app's expanded state persists while that process runs and clears when it exits.
+App icons come from packages, windows, or associated shortcuts, with the executable icon as a fallback. The details pane and lists at high scaling prefer a matching large window icon. Expand an Edge or WebView2 app to see document icons for pages and renderers, puzzle pieces for extensions, speedometers for prerender and spare renderers, toolboxes for utilities, and chips for GPU processes.
+
+Expand an app with taskbar windows to see its windows, even if it runs in a single process. Multiprocess groups list windows before child processes. Each window row shows its own icon and title, falling back to the program icon and app name. CPU, Memory, PID, and other numeric cells remain blank. Window rows always sort by title. For a single process, the expanded state persists until it exits.
 
 Search also matches window titles: matching apps appear expanded to reveal the matching window, and multi-process app groups list only the member process that owns that window alongside it. Window rows do not represent processes, so selecting one shows **This PC** in the Details pane; **Tree** view, **List** view, and the History page omit window rows. For window row actions, see [Window rows](#window-rows).
 
@@ -73,7 +76,7 @@ Select multiple items as follows:
 
 - Ctrl+click: Add or remove the clicked item from the selection.
 - Shift+click: Select all items between the last clicked item and the clicked item; hold Ctrl at the same time to add that range to the existing selection.
-- Shift+↑ or Shift+↓: Extend the selection continuously from the last clicked item; PageUp, PageDown, Home, and End also work with Shift.
+- Shift+↑ or Shift+↓ extends the selection from the last clicked item. Shift also works with PageUp, PageDown, Home, and End. Arrow and paging keys skip category headers and stop at selectable rows at either end.
 - Ctrl+A: Select all visible items in the list.
 
 Clicking an item without Ctrl or Shift, or pressing arrow keys alone, returns to single selection; press Esc to clear selection. While holding Ctrl to add items, updates pause automatically and resume when you release Ctrl; see [Pausing updates](README.md#pausing-updates).
@@ -85,7 +88,7 @@ Items hidden by searching, collapsing, or process exit are automatically removed
 Right-click any selected item to apply actions to the entire selection:
 
 - **End N selected processes**: Ends all selected processes after confirmation; Delete or Alt+E also works, and Shift+Delete skips confirmation. Turning off **Confirm before ending a task** in **Settings → Language and appearance** ends processes and process trees immediately without prompting.
-- **Priority and cores** (**Set priority** on homogeneous-core processors) and **Efficiency mode**: If all selected processes share the same value, that value is checked in the menu. Setting **Realtime** asks for confirmation first.
+- **Priority and cores** and **Efficiency mode** show a check mark when all selected processes share the same value. Setting **Realtime** requires confirmation.
 - **Suspend process** and **Resume process**: Apply to the running and suspended processes in the selection respectively; see [Suspending and resuming processes](#suspending-and-resuming-processes).
 - **Copy**: Name, image name, PID, image path, or details, one item per line; right-clicking on a specific column also offers copying that column's displayed value for each selected item.
 
@@ -103,7 +106,7 @@ Child processes of browsers and multi-process apps also display their tab titles
 
 ### Apps, Background Processes, and Windows Processes
 
-When sorted by Name, the Apps and List views divide processes into three categories following Windows Task Manager's rules:
+Apps and List can divide processes into the same three categories as Windows Task Manager. By default this happens only when sorting by Name.
 
 - **Apps**: Programs that own a taskbar window, plus Start-menu packaged apps suspended by Windows whose windows have left the taskbar (such as minimized Settings).
 - **Background processes**: Other programs that belong to neither Apps nor Windows processes, including most Windows components such as Runtime Broker and WMI Provider Host.
@@ -117,9 +120,15 @@ The optional **Type** column labels each row's category by the same rule with a 
 
 **Hide system processes** matches Windows components more broadly than the **Windows processes** category; see [Hiding system processes](#hiding-system-processes).
 
-Each category header shows its item count and resource totals; click the header to collapse or expand it. The count reflects top-level visible entries under the current filter (expanding child rows does not increase the count), and empty categories are hidden.
+### Categories and counts
 
-Sorting by numeric columns such as CPU or Memory uses a global sort across all processes so the heaviest consumers always appear at the top.
+Each category header shows counts and resource totals. Click to collapse or expand. Totals stand out when collapsed and fade when expanded for easier row comparison. Empty categories disappear.
+
+In **Apps**, the Name and category headers show process and entry counts. An app with five processes counts as one entry and five processes. Colored counts at the right of each category include children and exclude window rows. Expanding or collapsing apps, categories, or users preserves totals. Narrow Name columns prioritize process counts. Hover for both numbers.
+
+When filtered, the header separates the filtered and system-wide process counts with a slash. If only some app members match a search, expanding the app shows only matching processes. Counts and totals still cover the whole app. In **List**, each entry is one process, so category headers show one number.
+
+**Settings → Language and appearance → Group processes by type** controls grouping. **Automatic** groups only when sorted by name. Other columns such as CPU and Memory sort globally for easy comparisons. **Always group** keeps the three categories and sorts within each one. **Never group** shows one list even when sorted by name.
 
 ### Marks Beside Names
 
@@ -159,13 +168,21 @@ Whenever row order diverges from the active sort, the sort column's arrow change
 
 Disabling **Pause sorting while hovering** in **Settings → Language and appearance** lets rows re-sort live as readings change, though row order still stays frozen while a context menu or confirmation dialog is open.
 
+The live process table on History pauses sorting with the same indicators. Listed processes stay in place. New processes appear at the bottom, or at the end of their category when sorting by name. If the table already has 40 groups, new entries wait for an exit to free space.
+
 ## Search and Filtering
 
-When the process list, a button, or empty space on the Processes page has focus, typing letters or digits appends directly to the search box. Press ↓ to return to the list, or Esc to clear the search and return to your previous position.
+With the list, a button, or blank space on Processes focused, typing letters or digits appends them to the search box. Focusing the box shows available fields or values. Choose with ↑ or ↓ and complete with Tab or Enter. Ctrl+Z undoes completion and Ctrl+Y redoes it.
 
-With an IME (such as Chinese input), composition starts on the first keystroke and filters the list once text is committed; Enter, arrow keys, and Esc during composition are handled by the IME.
+With a query present, press Esc to dismiss suggestions and Esc again to clear the query and return to the list. With suggestions closed, press ↓ to return to the list while keeping the query. In an empty box, Esc returns directly to the list.
 
-Separate multiple keywords in the search box with `|` to match any of them—for example, `argus|claude` lists processes for both. Leading/trailing spaces and empty segments are ignored, and all-digit keywords also match PID prefixes. Search on the Processes page matches executable filenames, window titles, full command lines, and browser subprocess page titles and task roles; all-digit keywords do not match command lines. Search boxes on the Services, Startup, Connections, and History process tables support `|` multi-keyword queries as well.
+A Chinese IME starts composition on the first key and filters only after text is committed. During composition, suggestions disappear and the IME handles Enter, arrow keys, and Esc. Canceling composition with Esc restores any selected text it was replacing and leaves the filter unchanged.
+
+Plain text matches process names, window titles, full command lines, and browser subprocess information. A numeric query also matches PID prefixes and skips command lines. Colons in paths and URLs such as `C:\Windows` and `http://` work as ordinary text.
+
+Use `field:value` to narrow a search. Examples include `pid:10068`, `cmd:stdio`, `win:Argus`, `user:system`, and `elevated:true`. Numeric fields match prefixes and text fields match substrings. Quote values containing spaces, as in `path:"Program Files"`.
+
+Space-separated conditions must all match, as in `company:microsoft svchost`. Separate alternatives with `|`, as in `argus|claude` or `pid:10068 | name:code`. Services, Startup, and Connections also support combined searches and field suggestions. The History process table accepts combinations and `name:` without suggestions.
 
 While the list is filtered, the table border, header, and search box highlight in the accent color, and a funnel icon appears before the process count in the Name column header with a tooltip. Starting a filter triggers a single border glow pulse, respecting **Interface animations**.
 
@@ -183,7 +200,7 @@ A process matches whenever its executable filename contains an entry (case-insen
 
 The Processes page bar provides a **Hide system processes** button (off by default, highlighted in the accent color when active). The button shows an icon only, with a tooltip on hover. The Connections page has its own toggle saved separately; on Processes, it applies to Apps, Tree, and List views alike.
 
-Hiding affects only the displayed list—the overview band, data collection, history, and rules continue tracking all processes. When enabled on Processes, the count above the Name header displays as `607 (27 hidden)`, showing total processes first and hidden count in parentheses.
+Hiding affects only the list. The overview band, collection, history, and rules retain complete data. With 27 of 607 processes hidden, the Name header in **Apps** shows “580 / 607 processes” and the current entry count. Hover for the hidden count. **Tree** and **List** show “607 processes (27 hidden)”.
 
 Hiding a parent process still allows its remaining non-hidden child processes to appear. Navigating to a hidden process from Services, Connections, or another entry point automatically turns off **Hide system processes** on the Processes page so the target is visible.
 
@@ -210,7 +227,7 @@ Each user header displays the username, process count, and column resource total
 
 ### Display Inside User Groups
 
-Inside each user group, display works just as without user grouping: all three views, the three categories when sorted by Name, column sorting, search, and **Hide system processes** apply within each group.
+All three views, categories when enabled, column sorting, search, and **Hide system processes** work within each user group.
 
 **Tree** view connects parent and child processes only within the same user group; processes whose parent belongs to another group appear at the top level of their own group. When two users run the same program, **Apps** view shows one row per user inside their respective groups, and the Details pane counts only that user's processes, resources, and curves.
 
@@ -232,6 +249,22 @@ Signing out the current user behaves like signing out from the **Start** menu—
 
 Right-click the process table header to open the column menu, where you can sort or hide the clicked column, choose **Auto-fit this column**, open the **Select columns** dialog, toggle **Automatic widths** and **Full width**, or choose **Restore default columns**.
 
+### Resource values
+
+Right-click a column header, open **Resource values**, and select **Percentages** or **Values** for a resource. Right-clicking **Disk read** opens the **Disk** tab directly. Each resource has a saved choice shared by Apps, Tree, and List. Cell copies and CSV exports retain the displayed format.
+
+| Resource | Percentages | Values |
+| --- | --- | --- |
+| CPU | Share of all logical processors (default) | CPU time per second across logical processors. Two fully used processors give 2,000 ms/s |
+| Memory | Private working set divided by physical memory | Private working set size (default) |
+| Disk | Active time estimated from bytes transferred | Read and write rates (default) |
+| Network | Estimated link utilization | Send and receive rates (default) in the configured [network rate units](metrics.md#network-rate-units) |
+| GPU, NPU | Busiest engine usage (default) | Time spent on that engine per second, 1,000 ms/s at full load |
+
+**Disk** also controls the read and write rate columns. **Network** controls receive and send rates. Cumulative bytes, request counts, and loopback retain their units. CPU, Memory, and GPU headers always show system-wide percentages.
+
+The ≈ symbol marks estimates. Disk percentages allocate the busiest disk's active time by process traffic. Network percentages use the busiest adapter. Hover to see the raw rate. For calculations and limitations with multiple devices, see [Process resource percentages](metrics.md#process-resource-percentages).
+
 ### Select Columns Dialog
 
 The left side lists properties and descriptions grouped by category. You can filter by category or search by column name or description; **Select all** and **Clear** beside a category header apply to the currently listed properties in that category.
@@ -250,18 +283,25 @@ Column order is saved, and temporarily hidden columns return to their saved posi
 
 **Automatic widths** is enabled by default, sizing columns from headers and content (numeric columns reserve room for typical values, while text columns fit content and truncate long outliers with an ellipsis whose full text appears on hover); window titles are excluded from automatic width measurement.
 
-Drag any header column divider to resize manually: while **Automatic widths** is on, only the dragged column is pinned (double-click its divider or choose **Auto-fit this column** to return it to automatic sizing); when **Automatic widths** is off, all columns keep manual widths. **Full width** (off by default) stretches the **Name** column to fill any trailing space on the right, scrolling horizontally with **Name** pinned on the left when space runs out. **Restore default columns** resets column selection, order, Automatic widths, and Full width together.
+Drag any header column divider to resize manually: while **Automatic widths** is on, only the dragged column is pinned (double-click its divider or choose **Auto-fit this column** to return it to automatic sizing); when **Automatic widths** is off, all columns keep manual widths. **Full width** (off by default) stretches the **Name** column to fill any trailing space on the right, scrolling horizontally with **Name** pinned on the left when space runs out. **Restore default columns** resets column selection, order, resource values, Automatic widths, and Full width together.
 
 ## Optional Columns
 
 The **Select columns** dialog organizes optional columns by category:
 
-- **General**: Parent PID, Image name and path, Type, Description, Company, File version, Digital signature, Architecture, Elevated, Command line, Session ID, Start time, Running time, Child processes, Suspended, Efficiency mode, Power usage and Power usage trend, Peak threads.
-- **CPU**: CPU time, Kernel CPU and User CPU usage, Context switches, Base priority.
+- **General**: Parent PID, Image name and path, Type, Description, Company, File version, Digital signature, Architecture, User name, Elevated, Command line, Session ID, Start time, Running time, Child processes, Suspended, Efficiency mode, Power usage and Power usage trend, Peak threads.
+- **CPU**: CPU time, Kernel CPU and User CPU usage, Context switches, Base priority, CPU cores.
 - **Memory**: Working set and peak, Shared working set, Commit size and peak, Virtual address space and peak, Paged pool and Non-paged pool, Page faults and Hard faults, Memory priority.
-- **Disk and I/O**: Total disk read/write bytes and request counts, Total I/O read/write/other bytes and operation counts, I/O priority.
-- **Network**: Network send and receive.
+- **Disk and I/O** includes combined disk throughput, read and write rates, cumulative bytes and requests, I/O read, write, and other rates, bytes and operation counts, and I/O priority.
+- **Network** includes send, receive, and loopback.
 - **GPU**: GPU engine and GPU memory usage.
+- **NPU** covers usage and engine. Select these under **Select columns** when Argus detects an NPU.
+
+**User name** shows the Windows account running the process. It can differ from the session user. Duplicate account names across domains appear as `domain\user`.
+
+When this column is enabled, Argus first uses its current permissions. A connected [privileged service](settings/permissions.md#privileged-service) fills in missing names. Without the service, locally available accounts still appear and missing names show “—”.
+
+**Elevated** indicates administrator privileges. In the Simplified Chinese **Select columns** dialog, the equivalent Windows Task Manager label “特权” also finds this column.
 
 Counter columns also have per-second rate variants. Kernel CPU and User CPU split the **CPU** column proportionally by kernel and user CPU time within the refresh interval; context switches count only currently live threads of the process.
 
@@ -269,7 +309,7 @@ Counter columns also have per-second rate variants. Kernel CPU and User CPU spli
 
 App groups sum current resource counts as well as total CPU time, I/O bytes, and operation counts. Virtual address space, peak values, running time, and child process count apply to individual processes—expand the app group to view them.
 
-Per-instance properties such as PID, Start time, Base priority, and status appear only on single-process rows; text fields such as Image path and Company show the shared value when all members match. Peaks, address-space ranges, and cumulative totals use neutral cell backgrounds.
+PID, Start time, Base priority, and status appear on individual process rows. Image path, Company, and CPU cores show a shared value when all members match. Peaks, address-space ranges, and cumulative totals use neutral cell backgrounds.
 
 Virtual address space includes both reserved and committed address ranges, so browsers and similar programs may reserve several terabytes; check **Commit size** for actual private committed memory.
 
@@ -292,14 +332,14 @@ The Details pane button in the page bar cycles through three modes on click, or 
 | Mode | Button | Pane behavior |
 | --- | --- | --- |
 | **Always show** | Pane icon, accent color | Docked on the right; shows This PC when nothing is selected |
-| **Show when a process is selected** | Pane icon with right arrow, accent color | Slides open when a process is clicked; slides closed when deselected or closed via the top-right close button |
-| **Hide** | Pane icon | Hidden; pressing Enter or opening a process's details from another page shows the pane temporarily only while that process stays selected, sliding closed once another process is selected or selection clears without changing the button state |
+| **Show when a process is selected** | Pane icon with right arrow, accent color | Fades in on click and fades out when the same row is clicked again or the pane is closed at the top right |
+| **Hide** | Pane icon | Enter or a details link elsewhere temporarily shows the pane for that process. Selecting another process or clearing the selection fades it out without changing the button state |
 
-The chosen mode is preserved across restarts. Drag the pane's left edge to resize it, or double-click the left edge to restore the default width.
+The chosen mode persists across restarts. Drag the left edge to resize the pane. Double-click to restore the default width smoothly. Drag again during the transition to resume from the current width. With interface animations off, the reset is immediate.
 
 ### This PC
 
-When no process is selected, the pane shows **This PC**: processor, memory, storage, network, graphics, and battery. Click any hardware item to jump to that device on the **Performance** page.
+When no process is selected, the pane shows **This PC**: processor, memory, storage, network, graphics, NPU, and battery. Click any hardware item to jump to that device on the **Performance** page.
 
 The show/hide toggle beside the **This PC** heading hides only the hardware list while keeping the tips section and remembering its state; it does not affect viewing process details when a process is selected. After you click the close button at the top right of the tips, they no longer appear.
 
@@ -309,8 +349,8 @@ Click **Copy PC specifications as text** to copy the current hardware specificat
 
 Selecting a single process first lists **Running services** (when hosted) and browser subprocess **Tasks** (such as multiple tabs, subframes, or extensions hosted by the process) beneath the charts, followed by these sections in order:
 
-- **Process**: PID, parent process, child processes, start time, running time, user name, integrity, architecture, priority, I/O and memory priority, efficiency mode, suspended state, and session.
-- **Resources**: Kernel and user CPU portions, context switches/s, private working set, working set, shared working set, commit size, virtual address space, paged and non-paged pool, page faults/s and hard faults/s; followed by disk read/write rates and ops/s, I/O total/read/write/other rates and ops/s, GPU and GPU memory, network, power usage and trend, threads, and handles. Working set, commit size, virtual address space, and threads include their peaks.
+- **Process**: PID, parent process, child processes, start time, running time, user name, integrity, architecture, priority, I/O and memory priority, CPU Sets, CPU affinity, efficiency mode, suspended state, and session.
+- **Resources**: Kernel and user CPU portions, context switches/s, private working set, working set, shared working set, commit size, virtual address space, paged and non-paged pool, page faults/s and hard faults/s; followed by combined disk throughput, disk read/write rates and ops/s, I/O total/read/write/other rates and ops/s, GPU and GPU memory, NPU usage and engine, network, power usage and trend, threads, and handles. Working set, commit size, virtual address space, and threads include their peaks.
 - **Totals**: CPU time (user and kernel), context switches, page faults and hard faults, and cumulative bytes and counts for disk read/write and I/O read/write/other.
 
 The final three sections are **File location**, **Command line**, and **Version and signature**. The digital signature row shows the signer or why verification failed; if the selected program has not been verified yet, verification starts right away. All readings match the optional process columns described in **Select columns**; when disk readings are temporarily unavailable, hover to see the reason.
@@ -374,27 +414,35 @@ Lists on the Services, Startup, and Connections pages support the same copying s
 
 ## Query Delay and Faded Readings
 
+Primary information such as PID and priority uses the body text color. Filenames beside names, paths, and command lines use the secondary color. Zero readings such as CPU, GPU, NPU, and transfer rates appear dimmed. Missing readings show “—”.
+
 When a process query takes longer than usual, the table keeps the last valid readings and dims readings older than 10 seconds without double-counting held values in curves or history; updates resume automatically once fresh readings arrive.
 
 ## Disk Read and Write Columns
 
-**Disk read** and **Disk write** show each process's disk read and write rates separately, while **I/O** also includes network and device I/O. For how these counters are attributed, see [Disk read and write attribution](metrics.md#disk-read-and-write-attribution).
+By default, **Disk** combines bytes read and written per second. **Disk read** and **Disk write** show the individual rates. **I/O** also includes network and other device activity. See [Disk read and write attribution](metrics.md#disk-read-and-write-attribution).
 
-Windows 11 24H2 and later prefer standard process queries; earlier versions collect per-process disk data via the privileged service or administrator permissions. Cumulative disk bytes, request counts, and ops/s come from the same source. Privileged service versions 0.6.0 and earlier do not report request counts—click **Update service** in **Settings → Permissions → Privileged service** to enable them.
+On Windows 11 24H2 and later, Argus prefers standard process queries. On earlier Windows versions, Argus collects per-process disk data through the privileged service or with administrator permissions. Cumulative disk bytes, request counts, and ops/s come from the same source.
 
-Idle processes show "0" and unavailable readings show "—" (hover for the reason). Table headers and app groups sum available readings and show "—" only when all readings are unavailable.
+In rate mode, idle processes show “0”. Missing readings show “—” with the reason on hover. **Disk**, table headers, and app groups sum available readings and show “—” when all readings are unavailable.
 
 ## GPU Column
 
-The **GPU** column shows the percentage of time a process uses its busiest GPU engine; hover to see which engine, such as `GPU 0 - 3D`. App groups show their busiest aggregated engine; see [GPU metrics](metrics.md#gpu-metrics).
+By default, the **GPU** column shows the percentage of time a process uses its busiest GPU engine; hover to see which engine, such as `GPU 0 - 3D`. App groups show their busiest aggregated engine; see [GPU metrics](metrics.md#gpu-metrics).
 
 Dedicated and shared GPU memory reflect Windows-reported per-process resident usage, with unavailable readings shown as "—".
 
 The GPU column tracks only GPUs listed on the Performance page. When no GPU is detected (such as a VM with only the Microsoft Basic Render Driver), the GPU column is hidden while keeping its selection state so it returns if a GPU appears.
 
+## NPU Column
+
+**NPU** shows the process's busiest NPU engine. Hover over the value or select **NPU engine** to see the device number and engine name. Apps sums process usage on each physical engine before choosing the highest total. The header shows the busiest NPU across the computer.
+
+Device and process readings have separate sources. If the driver supplies device readings without matching process engine counters, the overview band can show usage while process readings show “—”.
+
 ## Network Column
 
-When Argus runs as administrator, or when the privileged service is enabled with ETW available, the process table includes a **Network** column showing combined bytes sent and received per second per process (hover for separate send and receive rates).
+When Argus runs as administrator or the privileged service is enabled and ETW is available, **Network** defaults to bytes sent and received per second for each process. Hover for separate send and receive rates. Local loopback is excluded and appears separately in the tooltip when present, the optional **Loopback** column, and the details pane. See [Per-process network traffic](metrics.md#per-process-network-traffic).
 
 When network collection is temporarily unavailable, the Network column is hidden while preserving its selection state. For rate units, see [Network rate units](metrics.md#network-rate-units).
 
@@ -403,18 +451,68 @@ When network collection is temporarily unavailable, the Network column is hidden
 > [!IMPORTANT]
 > Modifying system processes or processes owned by other users requires enabling the [Privileged service](settings/permissions.md#privileged-service) or running Argus as administrator.
 
-Right-click a process or app group and choose **Priority and cores** (shown as **Set priority** on processors where all cores share the same type). The **Process** tab opens by default; click tabs along the top to switch categories, or use ← and → with the keyboard, ↓ to enter options, Enter to apply, and Esc to return to the main menu:
+Right-click a process or app group and select **Priority and cores**. The **Process** tab opens by default. Click another tab to switch, or use ← and → to select a tab, ↓ to enter its options, Enter to apply, and Esc to return to the main menu.
 
 - **Process**: **Realtime**, **High**, **Above normal**, **Normal**, **Below normal**, and **Low**. Setting Realtime asks for confirmation; with standard permissions, Windows downgrades Realtime to High and Argus notifies you.
 - **I/O**: **Very low**, **Low**, and **Normal**. Lowering I/O priority schedules a process's disk reads and writes behind other programs, keeping foreground apps responsive during heavy background archiving, indexing, syncing, or downloads. High and Critical are reserved by Windows and cannot be set.
 - **Memory**: **Very low**, **Low**, **Medium**, **Below normal**, and **Normal**. Under memory pressure, Windows reclaims pages from lower-priority processes first, useful for seldom-used background programs.
-- **CPU cores**: Shown only on hybrid processors (with both performance and efficiency cores), offering **All cores**, **P-cores only**, and **E-cores only** (including LP E-cores). Argus sets default cores through Windows CPU Sets rather than hard thread affinity, making it friendlier to games and anti-cheat software that check affinity; thread-level CPU Sets chosen by the application itself take precedence. Custom sets configured by external tools appear as "Custom" and can be reset to the options above. Settings apply until the process exits.
+- **CPU cores** selects the cores available to a process. See [Choosing CPU cores](#choosing-cpu-cores).
 
 Current I/O and memory priorities can also be inspected and sorted in the **I/O priority** and **Memory priority** columns.
 
 **Efficiency mode** in the context menu matches Windows Task Manager, steering Windows to schedule the process on efficiency cores and lower clocks while lowering priority to Low; turning it off restores Normal priority. Processes in Efficiency mode display a leaf badge after their name.
 
-Choose **Advanced → Add rule** to create a [rule](settings/rules.md) applied automatically whenever the program starts.
+Choose **Advanced → Add rule** to apply the process's current priorities, Efficiency mode, and core settings automatically at every launch using a [rule](settings/rules.md).
+
+## Choosing CPU cores
+
+Right-click a process or app group and select **Priority and cores → CPU cores**. The settings last until the process exits. Add a [rule](settings/rules.md) to reuse them at every launch.
+
+### Presets
+
+The top of the tab groups all cores by type and cache, highlighting those available to the process. Hover over a preset to preview its cores. The processor determines which presets appear.
+
+- **All cores** removes the limits.
+- **P-cores only** and **E-cores only** appear on hybrid processors. E-cores include low-power E-cores.
+- **CCD** or **Cache group** appears for multiple L3 caches. Each group shares an L3 cache. **Larger cache** identifies the larger group, such as a CCD with 3D V-Cache. When neither Windows nor the processor identifies how caches map to CCDs, Argus shows cache groups.
+- **Processor group** appears when Windows groups more than 64 logical processors.
+
+### Choose individual cores
+
+Click **Choose cores** to open the dialog.
+
+1. Select **CPU Sets** or **CPU affinity**.
+2. Click cores to toggle them, or drag to select several. Hold Alt to change one thread at a time. Click a section heading to select the whole section, use the presets above, or enter logical processor numbers such as `0–7, 16` under **CPU numbers**.
+3. Click **Apply**. Click **Undo** in the notification to restore the previous settings.
+
+Each cell's fill level shows current logical processor utilization. **One thread per core** selects a single thread per core. Press Tab to focus the map, move with arrow keys, and toggle with Space.
+
+### View current core limits
+
+The process list and details pane both show the current selection.
+
+- In **Select columns**, enable **CPU cores**, hidden by default. Restricted processes show a core bar and the preset name, CPU numbers, or thread count. Half-filled cells indicate partial thread use on that core. A prefix identifies affinity. Hover for CPU numbers under both limits. Ascending order starts with the fewest available cores and ends with unrestricted processes.
+- For a single process, **Process** in the details pane lists CPU Sets and CPU affinity separately. Click **Choose cores** below them to make changes.
+
+Narrow columns show text only when the bar cannot fit.
+
+### CPU Sets and CPU affinity
+
+Choose a scheduling preference or a strict restriction to match the program's needs.
+
+| Behavior | CPU Sets | CPU affinity |
+| --- | --- | --- |
+| Effect | Windows prefers selected cores | Only selected cores are available |
+| What the application sees | Affinity stays unchanged | The restriction is visible |
+| Threads bound by the program | Keep their bindings | Move to selected cores and lose their previous bindings even after the limit is removed |
+| Future child processes | Do not inherit the selection | Inherit the selection |
+| Processor groups | Can span groups | One group only |
+
+CPU Sets usually suffice. They preserve the affinity seen by games and anti-cheat software that check it. For strict limits, CPU affinity uses the same mechanism as **Set affinity** in Windows Task Manager. Presets use CPU Sets. **All cores** removes both limits.
+
+When both limits apply, only shared cores are used. If there is no overlap, affinity takes precedence. The dialog shows the other limit and offers to remove it as well.
+
+On systems with multiple processor groups, setting affinity limits a process to one group. Even after the limit is removed, restarting the process is necessary to use other groups. Job objects and other constraints can narrow the result further. Argus reports the cores actually available.
 
 ## Suspending and Resuming Processes
 

@@ -178,29 +178,20 @@ impl ProcState {
     pub(in crate::history) fn from_metrics(m: &Metrics) -> Self {
         let cpu_q = quantize_pct(m.cpu);
         let gpu_q = quantize_pct(m.gpu);
-        let told = m.gpu_shares.told(m.gpu) && gpu_q > 0 && m.gpu_shares.untold == 0.0;
+        let told = m.gpu_shares.told(m.gpu) && m.gpu_shares.untold == 0.0;
         let gpu_shares = if told {
             let mut sq = GpuSharesQ {
                 told: true,
                 ..Default::default()
             };
-            let mut max_adapter: Option<(u16, f64)> = None;
             for (adapter, val) in m.gpu_shares.iter() {
-                if max_adapter.is_none_or(|(_, mv)| val > mv) {
-                    max_adapter = Some((adapter, val));
-                }
                 let q = quantize_pct(val);
-                if q > 0 && usize::from(sq.len) < SHARE_ADAPTERS {
+                if usize::from(sq.len) < SHARE_ADAPTERS {
                     sq.items[usize::from(sq.len)] = (adapter, q);
                     sq.len += 1;
                 }
             }
-            if sq.len == 0
-                && let Some((best_ad, _)) = max_adapter
-            {
-                sq.items[0] = (best_ad, NONE_U32);
-                sq.len = 1;
-            } else if sq.len == 1 && sq.items[0].1 == gpu_q {
+            if sq.len == 1 && sq.items[0].1 == gpu_q {
                 sq.items[0].1 = NONE_U32;
             }
             Some(Box::new(sq))

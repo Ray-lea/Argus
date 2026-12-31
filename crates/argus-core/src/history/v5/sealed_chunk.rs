@@ -6,25 +6,22 @@ use super::*;
 /// Appends a whole `V5_SEALED_CHUNK` packet to `out` for the frames with these `clocks`:
 /// the length of their `.proc` blob, and their system frames as `pack_v5_sealed_sys`
 /// packed them. The compressed frames go straight into `out`, and `packed_sys` is dropped
-/// as soon as Deflate is done with it. Returns the compression time.
+/// as soon as Deflate is done with it.
 pub(in crate::history) fn write_v5_sealed_chunk_packet(
     out: &mut Vec<u8>,
     clocks: &[(i64, i64, i64)],
     proc_blob_len: usize,
     packed_sys: Vec<u8>,
     level: i32,
-) -> u64 {
+) {
     debug_assert!(!clocks.is_empty());
     let start = begin_v5_packet_in_place(out);
     put_v5_sealed_hist_head(clocks, proc_blob_len, out);
-    let t1 = DiagClock::start();
     let mut z = DeflateFeed::new(level, out);
     z.feed(&packed_sys);
     drop(packed_sys);
     z.finish();
-    let compress_ns = t1.ns();
     end_v5_packet_in_place(out, start, V5_SEALED_CHUNK);
-    compress_ns
 }
 
 /// The head of a sealed chunk's payload: its clocks and the length of its process blob.

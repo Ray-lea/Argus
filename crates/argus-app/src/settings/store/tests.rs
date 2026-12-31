@@ -53,6 +53,42 @@ fn held_update(
     (release, saver)
 }
 
+/// The portable cleanup removes the data folder while the interface still
+/// runs: neither a save in progress nor a later one brings it back.
+#[test]
+fn a_retired_store_waits_for_the_save_in_progress_and_writes_no_more() {
+    let directory = scratch();
+    let path = directory.join("data").join("settings.json");
+    let store = Arc::new(SettingsStore::load(path.clone()));
+    let (release, saver) = held_update(&store, |s| s.theme = Theme::Dark);
+    let (retired, has_retired) = mpsc::channel();
+    let cleanup = std::thread::spawn({
+        let store = store.clone();
+        move || {
+            store.retire();
+            retired.send(()).unwrap();
+        }
+    });
+    assert!(
+        has_retired
+            .recv_timeout(Duration::from_millis(200))
+            .is_err(),
+        "the save in progress still writes"
+    );
+    release.send(()).unwrap();
+    saver.join().unwrap().unwrap();
+    cleanup.join().unwrap();
+    std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
+
+    let change = store.change(|s| s.theme = Theme::Light);
+    store.save(&change).unwrap();
+    store.update(|s| s.tray_card = !s.tray_card).unwrap();
+    store.flush().unwrap();
+    assert!(!path.parent().unwrap().exists());
+    assert_eq!(store.get().theme, Theme::Light, "it holds for this run");
+    std::fs::remove_dir_all(directory).unwrap();
+}
+
 #[test]
 fn a_change_shows_at_once_and_reaches_the_file_when_saved() {
     let directory = scratch();
@@ -250,6 +286,39 @@ fn a_file_unread_at_start_is_not_written_in_that_run() {
     // No temporary file is left behind.
     assert_eq!(std::fs::read_dir(&directory).unwrap().count(), 1);
     std::fs::remove_dir_all(directory).unwrap();
+}
+
+/// An in-place writer allows reads but not renames. What it finishes
+/// writing after startup must survive the next save.
+#[cfg(windows)]
+#[test]
+fn a_failed_backup_protects_settings_still_being_written() {
+    use std::io::Write;
+    use std::os::windows::fs::OpenOptionsExt;
+    use windows::Win32::Storage::FileSystem::FILE_SHARE_READ;
+
+    let directory = scratch();
+    let path = directory.join("settings.json");
+    let mut writer = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .share_mode(FILE_SHARE_READ.0)
+        .open(&path)
+        .unwrap();
+    writer.write_all(br#"{"history":false,"#).unwrap();
+    let store = SettingsStore::load(path.clone());
+    assert!(!path.with_extension("json.bad").exists());
+    writer.write_all(br#""closeToTray":false}"#).unwrap();
+    drop(writer);
+
+    let before = std::fs::read_to_string(&path).unwrap();
+    let result = store.update(|s| s.onboarding = 1);
+    let after = std::fs::read_to_string(&path).unwrap();
+    let restored = on_disk(&path);
+    std::fs::remove_dir_all(directory).unwrap();
+    assert_eq!(after, before);
+    assert!(store.unread() && result.is_err());
+    assert!(!restored.history && !restored.close_to_tray);
 }
 
 /// A file held for a moment at start is read once it is free: the settings

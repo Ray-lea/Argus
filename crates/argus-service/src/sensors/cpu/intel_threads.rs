@@ -11,6 +11,11 @@ use std::{
     time::{Duration, Instant},
 };
 
+/// How long `Readers::sample` waits in total for freshly triggered per-thread
+/// readers to complete in parallel (e.g. on slow background cadences exceeding
+/// `POLICY.max_age`). Workers already in flight are skipped without waiting.
+const THREAD_WAIT: Duration = Duration::from_millis(150);
+
 pub(super) struct Readers {
     workers: Vec<(CpuThread, crate::snapshot::Reader<Option<CpuCoreSensors>>)>,
 }
@@ -43,15 +48,41 @@ impl Readers {
     }
 
     pub fn sample(&self, frame: &mut CpuSensors) {
-        let readings = self.workers.iter().map(|(thread, worker)| {
-            (
-                *thread,
-                worker
-                    .snapshot_without_wait()
-                    .and_then(|value| (*value).clone()),
-            )
-        });
-        frame.cores = combine(readings);
+        self.sample_with_wait(frame, THREAD_WAIT);
+    }
+
+    fn sample_with_wait(&self, frame: &mut CpuSensors, wait: Duration) {
+        use crate::snapshot::Trigger;
+        // Pass 1: collect warm readings and wake all expired idle workers in parallel.
+        let mut slots: Vec<(CpuThread, Option<CpuCoreSensors>, bool)> =
+            Vec::with_capacity(self.workers.len());
+        let mut any_triggered = false;
+        for (thread, worker) in &self.workers {
+            match worker.trigger_or_cached() {
+                Trigger::Cached(value) => slots.push((*thread, (*value).clone(), false)),
+                Trigger::Triggered => {
+                    any_triggered = true;
+                    slots.push((*thread, None, true));
+                }
+                Trigger::Busy => slots.push((*thread, None, false)),
+            }
+        }
+        // Pass 2: await freshly triggered workers under one shared deadline.
+        if any_triggered {
+            let deadline = Instant::now() + wait;
+            for ((_, reading, triggered), (_, worker)) in slots.iter_mut().zip(&self.workers) {
+                if *triggered {
+                    *reading = worker
+                        .wait_for(deadline.saturating_duration_since(Instant::now()))
+                        .and_then(|value| (*value).clone());
+                }
+            }
+        }
+        frame.cores = combine(
+            slots
+                .into_iter()
+                .map(|(thread, reading, _)| (thread, reading)),
+        );
         frame.core_temperatures = frame
             .cores
             .iter()
@@ -172,8 +203,110 @@ fn combine(
 
 #[cfg(test)]
 mod tests {
-    use super::combine;
-    use argus_core::hardware::{CpuCoreSensors, CpuThread};
+    use super::{Readers, combine};
+    use crate::snapshot::{
+        Reader,
+        tests::{Callback, PATIENCE, POLICY},
+    };
+    use argus_core::hardware::{CpuCoreSensors, CpuSensors, CpuThread};
+    use std::{
+        sync::mpsc,
+        time::{Duration, Instant},
+    };
+
+    #[test]
+    fn slow_cadence_collects_all_threads_and_a_stalled_thread_does_not_starve_siblings() {
+        let (entered, started) = mpsc::channel();
+        let (release, gate) = mpsc::channel();
+        let mut slow_reads = 0u32;
+        let mut fast_reads = 0u32;
+        let mut readers = Readers {
+            workers: vec![
+                (
+                    CpuThread {
+                        core: 0,
+                        processor: 0,
+                        ..Default::default()
+                    },
+                    Reader::spawn("intel-thread-slow", POLICY, move || {
+                        Callback(move || {
+                            slow_reads += 1;
+                            if slow_reads == 3 {
+                                entered.send(()).unwrap();
+                                gate.recv_timeout(PATIENCE).unwrap();
+                            }
+                            Some(CpuCoreSensors {
+                                core: 0,
+                                processor: 0,
+                                clock_mhz: Some(4000. + slow_reads as f32),
+                                ..Default::default()
+                            })
+                        })
+                    }),
+                ),
+                (
+                    CpuThread {
+                        core: 1,
+                        processor: 1,
+                        ..Default::default()
+                    },
+                    Reader::spawn("intel-thread-fast", POLICY, move || {
+                        Callback(move || {
+                            fast_reads += 1;
+                            Some(CpuCoreSensors {
+                                core: 1,
+                                processor: 1,
+                                clock_mhz: Some(3000. + fast_reads as f32),
+                                ..Default::default()
+                            })
+                        })
+                    }),
+                ),
+            ],
+        };
+
+        // Cold first read and slow-cadence read (> max_age) both return all cores.
+        let mut frame = CpuSensors::default();
+        readers.sample_with_wait(&mut frame, PATIENCE);
+        assert_eq!(frame.cores.len(), 2);
+        assert_eq!(frame.cores[0].clock_mhz, Some(4001.));
+        assert_eq!(frame.cores[1].clock_mhz, Some(3001.));
+
+        for (_, worker) in &readers.workers {
+            worker.advance(POLICY.max_age + Duration::from_secs(1));
+        }
+        let mut frame = CpuSensors::default();
+        readers.sample_with_wait(&mut frame, PATIENCE);
+        assert_eq!(frame.cores[0].clock_mhz, Some(4002.));
+        assert_eq!(frame.cores[1].clock_mhz, Some(3002.));
+
+        // Core 0 stalls on read #3; core 1 still completes within the shared wait,
+        // and the next call skips core 0 without waiting.
+        for (_, worker) in &readers.workers {
+            worker.advance(POLICY.max_age + Duration::from_secs(1));
+        }
+        let mut frame = CpuSensors::default();
+        readers.sample_with_wait(&mut frame, Duration::from_millis(50));
+        started.recv_timeout(PATIENCE).unwrap();
+        assert_eq!(frame.cores[0].clock_mhz, None);
+        // Core 1 may have finished before or right as the 50 ms budget expired;
+        // once core 0 is Busy, a follow-up read gets core 1 with zero wait on core 0.
+        readers.workers[1]
+            .1
+            .advance(POLICY.max_age + Duration::from_secs(1));
+        let start = Instant::now();
+        let mut frame = CpuSensors::default();
+        readers.sample_with_wait(&mut frame, PATIENCE);
+        assert!(start.elapsed() < PATIENCE / 2);
+        assert_eq!(frame.cores[0].clock_mhz, None);
+        assert!(frame.cores[1].clock_mhz.is_some_and(|mhz| mhz >= 3003.));
+
+        release.send(()).unwrap();
+        for (_, worker) in &mut readers.workers {
+            worker.stop_and_join();
+        }
+    }
+
     #[test]
     fn slow_logical_processors_keep_identity_and_do_not_fabricate_smt_averages() {
         let thread = |core, processor| CpuThread {

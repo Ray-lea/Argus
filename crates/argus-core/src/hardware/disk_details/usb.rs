@@ -405,6 +405,13 @@ fn decode(connection: &[u8], v2: Option<&[u8]>) -> Option<UsbLink> {
 }
 
 #[cfg(test)]
+pub(super) fn fuzz(data: &[u8]) {
+    let (connection, v2) = data.split_at(data.len().min(CONNECTION_SIZE + 22));
+    std::hint::black_box((decode(connection, None), decode(connection, Some(v2))));
+    parse_hardware_id(&String::from_utf8_lossy(data));
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 

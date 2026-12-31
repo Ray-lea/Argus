@@ -57,14 +57,20 @@ impl Directory {
         }
         let mut pins: Vec<Handle> = Vec::new();
         for part in path.ancestors().collect::<Vec<_>>().into_iter().rev() {
-            // Pin every ancestor, including the volume root: none can be
-            // renamed or deleted meanwhile.
+            // Adding or renaming a sibling needs write sharing on its parent.
+            // Deny delete sharing throughout, including on the volume root,
+            // and keep the stricter exclusion on the directory being cleaned.
+            let share = if part == path {
+                FILE_SHARE_READ
+            } else {
+                FILE_SHARE_READ | FILE_SHARE_WRITE
+            };
             let opened = match pins.last() {
                 None => unsafe {
                     CreateFileW(
                         PCWSTR(wide(&part.to_string_lossy()).as_ptr()),
                         FILE_LIST_DIRECTORY.0 | FILE_READ_ATTRIBUTES.0,
-                        FILE_SHARE_READ,
+                        share,
                         None,
                         OPEN_EXISTING,
                         FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT,
@@ -77,7 +83,7 @@ impl Directory {
                     parent,
                     part.file_name().ok_or(87u32)?,
                     FILE_LIST_DIRECTORY | FILE_READ_ATTRIBUTES,
-                    FILE_SHARE_READ,
+                    share,
                     FILE_OPEN,
                     FILE_OPEN_FOR_BACKUP_INTENT,
                 ),
@@ -372,6 +378,39 @@ pub(crate) mod tests {
     use std::fs;
     use std::os::windows::fs::OpenOptionsExt;
     use std::path::Path;
+    use windows::Win32::Storage::FileSystem::{FILE_ADD_FILE, FILE_FLAG_BACKUP_SEMANTICS};
+
+    #[test]
+    fn a_writer_on_an_ancestor_permits_cleanup_but_cannot_move_the_parent() {
+        let root =
+            std::env::temp_dir().join(format!("argus-cleanup-{}", crate::taskmgr::id().unwrap()));
+        let dir = root.join("runtime");
+        fs::create_dir_all(&dir).unwrap();
+        // As a rename opens the folder of its target: to add an entry.
+        let writing = |folder: &Path| {
+            fs::OpenOptions::new()
+                .access_mode(FILE_ADD_FILE.0)
+                .custom_flags(FILE_FLAG_BACKUP_SEMANTICS.0)
+                .open(folder)
+                .unwrap()
+        };
+        let held = writing(&root);
+        fs::write(dir.join("grant.json"), b"retired").unwrap();
+        let pinned = Directory::open(&dir).unwrap().unwrap();
+        assert!(fs::rename(&root, root.with_extension("moved")).is_err());
+        fs::write(root.join("sibling.tmp"), b"keep").unwrap();
+        fs::rename(root.join("sibling.tmp"), root.join("sibling")).unwrap();
+        pinned.remove_file("grant.json").unwrap();
+        pinned.remove_empty().unwrap();
+        assert!(!dir.exists());
+        assert_eq!(fs::read(root.join("sibling")).unwrap(), b"keep");
+        drop(held);
+        fs::create_dir(&dir).unwrap();
+        let held = writing(&dir);
+        assert!(matches!(Directory::open(&dir), Err(32)));
+        drop(held);
+        fs::remove_dir_all(&root).unwrap();
+    }
 
     #[test]
     fn user_owned_directory_can_be_cleaned_without_trusting_or_rewriting_it() {

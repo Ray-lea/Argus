@@ -9,9 +9,11 @@ authors.workspace = true
 repository.workspace = true
 homepage.workspace = true
 
+# No doc examples: scripts/tests/rust-test-targets.test.mjs holds the crate to that.
+[lib]
+doctest = false
+
 [features]
-# Seal stage timings for the `history` example (`--features seal-breakdown --breakdown`).
-seal-breakdown = []
 # Builds the `watch_bench` test target (run command in its header).
 watch-bench = []
 
@@ -22,9 +24,16 @@ miniz_oxide = "0.9.1"
 serde = { version = "1.0.230", features = ["derive", "rc"] }
 serde_json = "1.0.154"
 
+[build-dependencies]
+miniz_oxide = "0.9.1"
+serde_json = "1.0.154"
+
 [target.'cfg(windows)'.dependencies]
 png = "0.18.1"
 windows = { workspace = true }
+
+[dev-dependencies]
+argus-fuzz = { path = "../argus-fuzz" }
 
 [[test]]
 name = "watch_bench"

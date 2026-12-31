@@ -6,6 +6,10 @@ import { dateLocale, type Language } from "./languages";
 export interface Figures {
   stars: number;
   forks: number;
+  downloads?: number;
+  downloadsChecked?: string;
+  releases?: number;
+  mirrorRequests?: number;
   checked: string;
 }
 

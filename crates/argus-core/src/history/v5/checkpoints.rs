@@ -85,7 +85,7 @@ impl V5Checkpoints {
         covered_hist: usize,
     ) -> io::Result<Self> {
         let out = if valid_idx_bytes < 5 {
-            let _ = maintenance::remove_if_exists(&path);
+            let _ = publication::remove_if_exists(&path);
             None
         } else {
             let mut file = open_writable(&path)?;

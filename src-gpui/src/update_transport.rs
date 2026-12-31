@@ -7,6 +7,17 @@ use serde_json::Value;
 use std::{fmt, time::Duration};
 use url::Url;
 
+mod partial;
+#[cfg(test)]
+mod resume_tests;
+pub(crate) use partial::Partial;
+
+#[derive(Clone, Copy)]
+pub(crate) struct Policy {
+    pub(crate) mirror_only: bool,
+    pub(crate) automatic: bool,
+}
+
 // Both x64 and ARM64 release installers fit comfortably below 512 MiB.
 const MAX_INSTALLER_BYTES: usize = 512 * 1024 * 1024;
 
@@ -19,11 +30,17 @@ pub enum Error {
     /// sent the beta channel's.
     Prerelease,
     Reqwest(reqwest::Error),
+    Interrupted,
+    MirrorRedirect,
 }
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Reqwest(error) => write!(f, "{error}"),
+            Self::Interrupted => f.write_str(&argus_core::tr!("updater.interrupted")),
+            Self::MirrorRedirect => {
+                f.write_str(&argus_core::tr!("settings.update.route.mirrorOnly"))
+            }
             Self::ReleaseNotFound | Self::Prerelease => {
                 f.write_str(&argus_core::tr!("updater.notFound"))
             }
@@ -76,15 +93,29 @@ impl PlatformEntry {
         })
     }
 }
-fn client(timeout: Duration) -> Result<reqwest::Client, Error> {
+fn client(timeout: Duration, policy: Policy) -> Result<reqwest::Client, Error> {
     // Feeds and installers are https; a redirect must not drop to plain http.
-    Ok(reqwest::Client::builder()
-        .https_only(true)
+    configured(reqwest::Client::builder().https_only(true), timeout, policy)
+}
+
+fn configured(
+    mut builder: reqwest::ClientBuilder,
+    timeout: Duration,
+    policy: Policy,
+) -> Result<reqwest::Client, Error> {
+    if policy.mirror_only {
+        // A mirror may redirect to GitHub when its daily allowance runs out.
+        // Stop before a request (including a conditional one) leaves the mirror.
+        builder = builder.redirect(reqwest::redirect::Policy::none());
+    }
+    Ok(builder
+        .connect_timeout(Duration::from_secs(if policy.automatic { 5 } else { 15 }))
+        .read_timeout(Duration::from_secs(if policy.automatic { 10 } else { 30 }))
         .timeout(timeout)
         .user_agent(concat!("Argus/", env!("CARGO_PKG_VERSION")))
         .build()?)
 }
-/// The most of a manifest that is read; installed copies since 0.1 stop there.
+/// The most of a manifest that is read; installed copies stop there too.
 const MAX_MANIFEST_BYTES: usize = 2 * 1024 * 1024;
 
 /// Whether the source answered that it has no such file (HTTP 404), as for
@@ -94,12 +125,23 @@ pub fn not_found(error: &Error) -> bool {
 }
 
 /// The body at `url`, up to `limit` bytes; `None` for an empty answer (204).
-pub async fn fetch(url: Url, timeout: Duration, limit: usize) -> Result<Option<Vec<u8>>, Error> {
-    let response = client(timeout)?.get(url).send().await?;
+pub async fn fetch(
+    url: Url,
+    timeout: Duration,
+    limit: usize,
+    policy: Policy,
+) -> Result<Option<Vec<u8>>, Error> {
+    let response = client(timeout, policy)?.get(url).send().await?;
+    if response.status().is_redirection() && policy.mirror_only {
+        return Err(Error::MirrorRedirect);
+    }
     if response.status() == reqwest::StatusCode::NO_CONTENT {
         return Ok(None);
     }
     let response = response.error_for_status()?;
+    if response.status() != reqwest::StatusCode::OK {
+        return Err(Error::ReleaseNotFound);
+    }
     let total = response.content_length();
     read_installer(total, response.bytes_stream(), limit, |_, _| {})
         .await
@@ -113,8 +155,9 @@ pub async fn check(
     keys: &TrustedKeys,
     timeout: Duration,
     prereleases: bool,
+    policy: Policy,
 ) -> Result<Option<Update>, Error> {
-    let Some(bytes) = fetch(endpoint, timeout, MAX_MANIFEST_BYTES).await? else {
+    let Some(bytes) = fetch(endpoint, timeout, MAX_MANIFEST_BYTES, policy).await? else {
         return Ok(None);
     };
     let raw: Value = serde_json::from_slice(&bytes).map_err(|_| Error::ReleaseNotFound)?;
@@ -190,33 +233,116 @@ async fn read_installer<B: AsRef<[u8]>>(
 }
 
 impl Update {
-    pub async fn download(
-        &self,
-        progress: impl FnMut(usize, Option<u64>),
-        finished: impl FnOnce(),
-    ) -> Result<Vec<u8>, Error> {
-        let response = client(self.timeout.unwrap_or(Duration::from_secs(300)))?
-            .get(self.download_url.clone())
-            .send()
-            .await?
-            .error_for_status()?;
-        let total = response.content_length();
-        let bytes = read_installer(
-            total,
-            response.bytes_stream(),
-            MAX_INSTALLER_BYTES,
-            progress,
-        )
-        .await?;
+    fn verified(&self, bytes: &[u8]) -> bool {
         let signatures = Signatures {
             minisign: &self.signature,
             pq: self.pq_signature.as_deref(),
         };
         let artifact = Artifact::Installer(Arch::current());
-        verify_update(&bytes, signatures, &self.keys, artifact, &self.version)
-            .map_err(|_| Error::Minisign)?;
-        finished();
-        Ok(bytes)
+        verify_update(bytes, signatures, &self.keys, artifact, &self.version).is_ok()
+    }
+
+    pub(crate) async fn download(
+        &self,
+        part: &mut Partial,
+        policy: Policy,
+        progress: impl FnMut(u64, Option<u64>),
+    ) -> Result<Vec<u8>, Error> {
+        let client = client(self.timeout.unwrap_or(Duration::from_secs(300)), policy)?;
+        self.download_with(&client, part, policy, progress).await
+    }
+
+    async fn download_with(
+        &self,
+        client: &reqwest::Client,
+        part: &mut Partial,
+        policy: Policy,
+        mut progress: impl FnMut(u64, Option<u64>),
+    ) -> Result<Vec<u8>, Error> {
+        if part.complete() {
+            if self.verified(&part.bytes) {
+                return Ok(std::mem::take(&mut part.bytes));
+            }
+            part.clear();
+        }
+        let mut restarted = false;
+        let mut retried = false;
+        loop {
+            let before = part.len();
+            let plan = part.request(&self.download_url);
+            let response = plan
+                .apply(
+                    client
+                        .get(self.download_url.clone())
+                        .header(reqwest::header::ACCEPT_ENCODING, "identity"),
+                )
+                .send()
+                .await?;
+            let status = response.status();
+            if status.is_redirection() && policy.mirror_only {
+                return Err(Error::MirrorRedirect);
+            }
+            if status == reqwest::StatusCode::RANGE_NOT_SATISFIABLE && before != 0 && !restarted {
+                part.clear();
+                restarted = true;
+                continue;
+            }
+            let response = response.error_for_status()?;
+            let resumed = status == reqwest::StatusCode::PARTIAL_CONTENT;
+            let total =
+                match plan.validate(part, status, response.headers(), response.content_length()) {
+                    Ok(total) => total,
+                    Err(Error::Interrupted) if resumed && before != 0 && !restarted => {
+                        part.clear();
+                        restarted = true;
+                        continue;
+                    }
+                    Err(e) => return Err(e),
+                };
+            let mut body = part.begin(plan, response.headers(), total, resumed);
+            progress(part.len() as u64, total);
+            let mut stream = response.bytes_stream();
+            let result = loop {
+                match stream.next().await {
+                    Some(Ok(chunk)) => {
+                        if let Err(e) = body.append(part, &chunk) {
+                            break Err(e);
+                        }
+                        progress(part.len() as u64, total);
+                    }
+                    Some(Err(error)) => break Err(Error::Reqwest(error)),
+                    None if body.finished(part) => break Ok(()),
+                    None => break Err(Error::Interrupted),
+                }
+            };
+            drop(body);
+            if let Err(e) = result {
+                // Give a broken transfer one immediate retry. Prefer another
+                // source on a stall rather than spending another timeout here.
+                if !retried
+                    && part.len() > before
+                    && !matches!(&e,Error::Reqwest(r) if r.is_timeout())
+                {
+                    retried = true;
+                    continue;
+                }
+                if resumed && matches!(e, Error::Interrupted) && !restarted {
+                    part.clear();
+                    restarted = true;
+                    continue;
+                }
+                return Err(e);
+            }
+            if self.verified(&part.bytes) {
+                return Ok(std::mem::take(&mut part.bytes));
+            }
+            part.clear();
+            // A damaged local prefix must not condemn a valid release.
+            if !resumed || restarted {
+                return Err(Error::Minisign);
+            }
+            restarted = true;
+        }
     }
 }
 
@@ -368,5 +494,48 @@ mod tests {
                 .is_err()
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod fuzz {
+    use super::parse_release;
+
+    /// A manifest from GitHub, a mirror or the proxy the user typed.
+    #[test]
+    fn fuzz_update_manifests() {
+        let keys = crate::update_signature::tests::keys(None, false);
+        let entry = serde_json::json!({"signature": "c2ln", "pqSignature": "cHE=", "url": "https://example.com/a.exe"});
+        let manifest = serde_json::json!({
+            "version": "v99.0.0-beta.1", "pub_date": "2026-12-04T14:32:05Z",
+            "platforms": {"windows-x86_64": entry, "windows-x86_64-nsis": entry, "windows-aarch64": entry},
+            "argus": {"releaseNotes": "{}", "signature": "c2ln", "pqSignature": null},
+            "notes": ["zh-CN", "en-US", "de-DE"],
+        });
+        let installed = semver::Version::parse("0.9.1").unwrap();
+        argus_fuzz::Fuzz::new("host-update-manifests", [manifest.to_string()])
+            .json()
+            .words(&[
+                "99999999999999999999",
+                "1.0.0+",
+                "https://",
+                "file:///",
+                "9999-12-31T23:59:59Z",
+                "null",
+            ])
+            .run(|input| {
+                if let Ok(raw) = serde_json::from_slice::<serde_json::Value>(input) {
+                    for prereleases in [false, true] {
+                        let _ = std::hint::black_box(parse_release(
+                            raw.clone(),
+                            &keys,
+                            &installed,
+                            prereleases,
+                        ));
+                    }
+                    crate::updater::fuzz_manifest(raw);
+                }
+                crate::updater::fuzz_text(&String::from_utf8_lossy(input));
+            });
     }
 }

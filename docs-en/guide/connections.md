@@ -11,7 +11,11 @@ Connections support notes and pinning; see [Notes and pinning](README.md#notes-a
 
 ## Refresh and Search
 
-While visible, the Connections page refreshes TCP and UDP endpoints and their owning processes every 2 seconds. The search box supports exact port or PID matching, and also searches process names, addresses, and notes; separate multiple keywords with `|`.
+While visible, Connections refreshes TCP and UDP endpoints and their owning processes every two seconds. Plain numbers match exact ports or PIDs, so `80` excludes port `8080`. Use `port:80` for ports starting with `80`. The numeric fields `pid:`, `lport:` (local port), and `rport:` (remote port) also match prefixes.
+
+Plain text searches process names, addresses, and notes. Colons in IPv6 addresses are preserved. Use `name:`, `addr:`, `local:`, `remote:`, or `note:` to narrow the search. Addresses and ports are separate fields. Combine them with `local:127.0.0.1 lport:8080`.
+
+The search box suggests fields and values for `proto:` and `state:`. Use `proto:tcp` for both IP versions or `proto:tcp4` and `proto:tcp6` for one version. UDP works the same way. All space-separated conditions must match. Use `|` to allow any matching group.
 
 ## Filtering Connections
 
@@ -19,7 +23,7 @@ Click ⌄ at the right edge of the **State** column header to choose **All**, **
 
 ## Going to Process and Disconnecting
 
-Double-click a connection to jump to its owning process. The Connections page supports closing IPv4 TCP connections.
+Click a connection or app group to select it and click again to deselect. Double-click a connection to jump to its owning process. The Connections page supports closing IPv4 TCP connections.
 
 ## Hiding Entries Without an Owning Process
 

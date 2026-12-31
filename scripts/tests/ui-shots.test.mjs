@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { aboutOf, parseSteps, pickFrames, refusals, resizes, runOptions, runSeconds, settles, stepAudits, summary, unlike, unmet, unwanted, verdict } from "../lib/ui-shots.mjs";
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { aboutOf, expectedSeconds, parseShard, parseSteps, pickFrames, refusals, resizes, runOptions, runSeconds, settles, shard, stepAudits, summary, unlike, unmet, unwanted, verdict } from "../lib/ui-shots.mjs";
 import { outdatedSize, windowProbe } from "../lib/window-probe.mjs";
 
 test("results name each inspection and every image a run wrote", () => {
@@ -34,7 +36,7 @@ test("a worktree without a probe uses the main checkout's", () => {
 
 test("a probe that sizes in physical pixels is asked to be rebuilt", () => {
   assert.equal(outdatedSize({ event: "started", logicalSize: true }, "probe.exe"), null);
-  assert.match(outdatedSize({ event: "started", jobCommitLimit: 1 }, "D:\\work\\probe.exe"), /D:\\work\\probe\.exe predates .*cargo build --release -p argus-window-probe/);
+  assert.match(outdatedSize({ event: "started", jobCommitLimit: 1 }, "D:\\work\\probe.exe"), /D:\\work\\probe\.exe predates .*node scripts\/build\.mjs --probe/);
   assert.match(outdatedSize(undefined, "probe.exe"), /predates/);
 });
 
@@ -229,4 +231,35 @@ test("text audit runs after settled captures or explicit audit:true steps", () =
     null,
     { label: "step-4", capture: null, mainCapture: false },
   ]);
+});
+
+test("the parts of a run hold every step file once, in order, and take about as long", () => {
+  const directory = join(import.meta.dirname, "../../tools/window-probe/steps");
+  const names = readdirSync(directory).filter((name) => name.endsWith(".json")).map((name) => name.slice(0, -5)).sort();
+  const seconds = Object.fromEntries(
+    names.map((name) => {
+      const plan = JSON.parse(readFileSync(join(directory, `${name}.json`), "utf8"));
+      return [name, expectedSeconds(parseSteps(Array.isArray(plan) ? plan : plan.steps))];
+    }),
+  );
+  for (const count of [1, 2, 3, 5]) {
+    const parts = Array.from({ length: count }, (_, i) => shard(seconds, i + 1, count));
+    assert.deepEqual(parts.flat().sort(), names, `${count} parts`);
+    for (const part of parts) assert.deepEqual(part, [...part].sort());
+    const totals = parts.map((part) => part.reduce((sum, name) => sum + seconds[name], 0));
+    assert(Math.max(...totals) - Math.min(...totals) <= Math.max(...Object.values(seconds)), `${count} parts: ${totals.map(Math.round)} s`);
+  }
+  // More parts than files: the last ones have nothing to do.
+  assert.deepEqual(shard({ a: 1 }, 2, 2), []);
+});
+
+test("equal files are shared out the same way on every runner", () => {
+  const seconds = { d: 1, b: 1, a: 1, c: 4 };
+  assert.deepEqual(shard(seconds, 1, 2), ["c"]);
+  assert.deepEqual(shard(seconds, 2, 2), ["a", "b", "d"]);
+});
+
+test("a part is written K/N", () => {
+  assert.deepEqual(parseShard("2/3"), [2, 3]);
+  for (const text of ["0/3", "4/3", "1", "1/0", "a/b", "", undefined]) assert.throws(() => parseShard(text), /not a part/, String(text));
 });

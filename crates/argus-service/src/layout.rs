@@ -4,11 +4,6 @@
 //! replacement live at its top, administrator startup in `runtime`, and the
 //! sensor driver's setup in `setup`.
 //!
-//! Argus 0.5 and earlier gave every copy a name of its own and kept the other
-//! two in folders of their own beside it (`LEGACY_RUNTIME`, `LEGACY_SETUP`).
-//! Those names and folders are still read, and cleaned up once nothing needs
-//! them.
-//!
 //! A running program cannot be overwritten or deleted, but another name can
 //! be linked to it, and the name it ran under then replaced: `swap_in` links
 //! the file in place aside, then renames the new one over it. The fixed name
@@ -34,9 +29,9 @@ use crate::util::{Handle, Result, io, wide, win};
 pub(crate) const RUNTIME: &str = "runtime";
 /// The sensor driver's setup: its staging, lock and helper reports.
 pub(crate) const SETUP: &str = "setup";
-pub(crate) use crate::util::LEGACY_RUNTIME;
-/// Where Argus 0.5 and earlier kept the sensor driver's setup.
-pub(crate) const LEGACY_SETUP: &str = "Argus Sensor Setup";
+/// The record of the hardware probes the machine may not outlive
+/// (`sensors::guard`), and the copy written before it replaces the record.
+pub(crate) const SENSOR_PROBE_FILES: [&str; 2] = ["sensor-probes.json", "sensor-probes.new"];
 /// How many replaced programs of one name may still be running.
 const ASIDE_LIMIT: u32 = 9;
 
@@ -91,18 +86,6 @@ pub(crate) fn runtime() -> Result<PathBuf> {
 
 pub(crate) fn setup() -> Result<PathBuf> {
     Ok(root()?.join(SETUP))
-}
-
-fn program_files() -> Result<PathBuf> {
-    Ok(root()?.parent().ok_or(87u32)?.to_path_buf())
-}
-
-pub(crate) fn legacy_runtime() -> Result<PathBuf> {
-    Ok(program_files()?.join(LEGACY_RUNTIME))
-}
-
-pub(crate) fn legacy_setup() -> Result<PathBuf> {
-    Ok(program_files()?.join(LEGACY_SETUP))
 }
 
 /// Makes `path` a folder only administrators and SYSTEM can change, unless
@@ -345,6 +328,12 @@ mod tests {
     use super::test_files::{Scratch, running};
     use super::*;
 
+    /// `swap_in` with a longer wait: a scanner reading the files just written
+    /// takes longer than `RENAME_WAIT` on a busy machine.
+    fn swap(staged: &Path, target: &Path) -> Swapped {
+        swap_in_within(staged, target, "app", crate::snapshot::tests::PATIENCE).unwrap()
+    }
+
     #[test]
     fn aside_names_are_numbered_and_recognized() {
         assert_eq!(aside("argus-taskmgr-ui", 1), "argus-taskmgr-ui.old.exe");
@@ -374,13 +363,13 @@ mod tests {
         let (target, staged) = (scratch.0.join("app.exe"), scratch.0.join("app.new"));
         // Nothing in place yet: nothing to keep aside.
         fs::write(&staged, b"one").unwrap();
-        let swapped = swap_in(&staged, &target, "app").unwrap();
+        let swapped = swap(&staged, &target);
         assert!(swapped.aside.is_none());
         swapped.release();
         assert_eq!(scratch.names(), ["app.exe"]);
 
         fs::write(&staged, b"two").unwrap();
-        let swapped = swap_in(&staged, &target, "app").unwrap();
+        let swapped = swap(&staged, &target);
         assert_eq!(fs::read(&target).unwrap(), b"two");
         let aside = swapped.aside.clone().unwrap();
         assert_eq!(fs::read(&aside).unwrap(), b"one");
@@ -389,7 +378,7 @@ mod tests {
 
         // Undone: the earlier file is back under its name.
         fs::write(&staged, b"three").unwrap();
-        let swapped = swap_in(&staged, &target, "app").unwrap();
+        let swapped = swap(&staged, &target);
         swapped.undo(&target).unwrap();
         assert_eq!(fs::read(&target).unwrap(), b"two");
         assert_eq!(scratch.names(), ["app.exe"]);
@@ -405,7 +394,7 @@ mod tests {
         fs::write(&staged, b"new").unwrap();
         assert_eq!(rename(&staged, &target), Err(5));
 
-        let swapped = swap_in(&staged, &target, "app").unwrap();
+        let swapped = swap(&staged, &target);
         assert_eq!(fs::read(&target).unwrap(), b"new");
         let aside = swapped.aside.clone().unwrap();
         assert_eq!(aside, scratch.0.join("app.old.exe"));
@@ -415,7 +404,7 @@ mod tests {
 
         // Another update meanwhile: the running aside is skipped.
         fs::write(&staged, b"newer").unwrap();
-        let swapped = swap_in(&staged, &target, "app").unwrap();
+        let swapped = swap(&staged, &target);
         assert_eq!(
             swapped.aside.as_deref(),
             Some(&*scratch.0.join("app.old-2.exe"))
@@ -425,7 +414,7 @@ mod tests {
 
         // Undoing while the replaced program runs brings it back in place.
         fs::write(&staged, b"newest").unwrap();
-        let swapped = swap_in(&staged, &target, "app").unwrap();
+        let swapped = swap(&staged, &target);
         swapped.undo(&target).unwrap();
         assert_eq!(fs::read(&target).unwrap(), b"newer");
 

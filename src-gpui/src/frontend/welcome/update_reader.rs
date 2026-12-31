@@ -554,8 +554,9 @@ impl Desktop {
     /// How many changes of each kind several releases bring, in the
     /// website's order of kinds, under the changelog's own headings.
     fn change_summary(&self, notes: &[Note]) -> AnyElement {
-        const ORDER: [Kind; 7] = [
+        const ORDER: [Kind; 8] = [
             Kind::Feature,
+            Kind::Device,
             Kind::Fix,
             Kind::Performance,
             Kind::Breaking,
@@ -595,7 +596,10 @@ impl Desktop {
             UpdatePhase::Available => {
                 let version = status.version.clone().unwrap_or_default();
                 self.request(
-                    crate::app_command::AppCommand::OpenReleasePage { version },
+                    crate::app_command::AppCommand::OpenReleasePage {
+                        version,
+                        portable_download: true,
+                    },
                     None,
                     crate::app_command::RequestMeta::default(),
                     window,
@@ -747,6 +751,7 @@ impl Desktop {
                 this.request(
                     crate::app_command::AppCommand::OpenReleasePage {
                         version: target_open.clone(),
+                        portable_download: false,
                     },
                     None,
                     crate::app_command::RequestMeta::default(),
@@ -964,6 +969,7 @@ impl Desktop {
         let p = self.nav.palette;
         match kind {
             Kind::Feature => p.network,
+            Kind::Device => p.accent,
             Kind::Fix => p.cpu,
             Kind::Performance => p.io,
             Kind::Breaking => p.gpu,

@@ -11,9 +11,6 @@
     "systemTask": "Scheduled task (SYSTEM)",
     "otherTask": "Scheduled task (other user)"
   },
-  "menu": {
-    "copyCommand": "Copy command"
-  },
   "delete": {
     "title": "Delete startup app {name}?",
     "registry": "“{entry}” will be removed from {location}. This cannot be undone; the program itself is kept.",

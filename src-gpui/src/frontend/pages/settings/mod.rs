@@ -6,7 +6,7 @@
 //! in a submodule named for its section. `cards` holds the card frames and
 //! controls the sections share (other pages build their cards with them
 //! too), and `results` what the host's answers to settings commands change.
-use super::section_rail::{RailEntry, RailSection, SectionCard};
+use super::section_rail::{Located, RailEntry, RailSection, SectionCard};
 use super::*;
 use crate::frontend::widgets::Tone;
 use crate::updater::UpdatePhase;
@@ -27,7 +27,7 @@ mod shortcuts;
 mod startup;
 mod transfer;
 mod update;
-pub(in crate::frontend) use fonts::FontTarget;
+pub(in crate::frontend) use fonts::{FontTarget, monitor_family};
 
 pub(in crate::frontend) use animation::AdapterListing;
 pub(in crate::frontend) use cards::BODY_INDENT;
@@ -63,11 +63,12 @@ fn section_icon(section: &str) -> &'static str {
 
 /// A short local time for "last checked" (month-day hour:minute).
 pub(super) fn short_time(ms: i64) -> String {
-    let Ok(value) = time::OffsetDateTime::from_unix_timestamp(ms.div_euclid(1000)) else {
+    let Some(value) = time::OffsetDateTime::from_unix_timestamp(ms.div_euclid(1000))
+        .ok()
+        .and_then(crate::regional::local_time)
+    else {
         return label("format.missing");
     };
-    let offset = time::UtcOffset::local_offset_at(value).unwrap_or(time::UtcOffset::UTC);
-    let value = value.to_offset(offset);
     format!(
         "{:02}-{:02} {:02}:{:02}",
         u8::from(value.month()),
@@ -134,7 +135,7 @@ impl Desktop {
         );
     }
 
-    /// Opens Settings at a card, pointing it out.
+    /// Opens Settings at a card, scrolled into view, pointing it out.
     pub(in crate::frontend) fn locate_setting(
         &mut self,
         section: &str,
@@ -157,7 +158,7 @@ impl Desktop {
         } else {
             self.set_settings_section(section, window, cx);
         }
-        self.nav.located = Some((item.to_owned(), Instant::now()));
+        self.nav.located = Some(Located::new(item));
     }
 
     pub(in crate::frontend) fn tick_settings(&mut self) -> bool {
@@ -166,7 +167,7 @@ impl Desktop {
             .nav
             .located
             .as_ref()
-            .is_some_and(|(_, at)| at.elapsed() > Duration::from_millis(2000))
+            .is_some_and(|located| located.at.elapsed() > Duration::from_millis(2000))
         {
             self.nav.located = None;
             changed = true;

@@ -129,6 +129,7 @@
     "busy": "È in corso un'altra operazione del servizio",
     "otherOwner": "Il servizio privilegiato è autorizzato per un altro account Windows; disinstallarlo prima di installare",
     "incompatible": "La versione del servizio privilegiato non è compatibile; aggiornare il servizio in Impostazioni",
+    "clientMismatch": "Il servizio con privilegi non ha potuto verificare questa copia di Argus. Aggiornare il servizio da questa copia.",
     "foreignService": "Un servizio con lo stesso nome non è configurato da Argus; l'operazione è stata interrotta",
     "taskManagerActive": "La sostituzione di Gestione attività non è stata annullata in modo affidabile, quindi l'aggiornamento o la disinstallazione del servizio è stato interrotto; ripristinare prima Gestione attività di Windows in Impostazioni",
     "taskManagerConflict": "Un'altra sostituzione o un filtro di percorso di un altro programma è presente nella chiave IFEO di taskmgr.exe. Argus non la sovrascriverà, quindi l'aggiornamento o la disinstallazione del servizio è stato interrotto; disattivarla nello strumento che l'ha scritta, quindi riprovare",

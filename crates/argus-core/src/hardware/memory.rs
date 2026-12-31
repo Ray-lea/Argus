@@ -45,6 +45,46 @@ pub struct MemoryTiming {
     pub rrd_l: Option<u16>,
 }
 
+impl MemoryTiming {
+    /// Timing names and clock counts shared by the details page and a report.
+    pub fn entries(&self, kind: Option<&str>) -> Vec<(&'static str, u32)> {
+        let lp = matches!(kind, Some("LPDDR3" | "LPDDR4" | "LPDDR5"));
+        let mut row = vec![("tCL", self.cl.into())];
+        if let Some(wr) = self.rcd_wr {
+            row.extend([("tRCDRD", self.rcd.into()), ("tRCDWR", wr.into())]);
+        } else {
+            row.push(("tRCD", self.rcd.into()));
+        }
+        row.extend([
+            (if lp { "tRPpb" } else { "tRP" }, self.rp.into()),
+            ("tRAS", self.ras.into()),
+        ]);
+        for (name, v) in [
+            ("tCWL", self.cwl),
+            ("tRC", self.rc),
+            ("tRFC", self.rfc),
+            ("tFAW", self.faw),
+            ("tRRD_S", self.rrd_s),
+            (
+                if kind == Some("LPDDR3") {
+                    "tRRD"
+                } else {
+                    "tRRD_L"
+                },
+                self.rrd_l,
+            ),
+        ] {
+            if let Some(v) = v {
+                row.push((name, v.into()))
+            }
+        }
+        if let Some(v) = self.refi {
+            row.push(("tREFI", v))
+        }
+        row
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MemoryTemperature {
@@ -136,7 +176,8 @@ fn parse_table(raw: &[u8], info: &mut MemoryInfo) {
         while end + 1 < table.len() && !(table[end] == 0 && table[end + 1] == 0) {
             end += 1;
         }
-        if kind == 17 && len >= 0x17 {
+        // SMBIOS 2.1 ends at Type Detail. Speed and later fields are optional.
+        if kind == 17 && len >= 0x15 {
             read_memory_device(formatted, &table[pos + len..end], info);
         }
         if kind == 127 {
@@ -214,28 +255,55 @@ fn read_memory_device(d: &[u8], strings: &[u8], info: &mut MemoryInfo) {
         info.speed = Some(info.speed.map_or(v, |cur| cur.min(v)));
     }
     info.slots.push(slot);
-    if info.form_factor.is_none() {
-        info.form_factor = match d[0x0E] {
-            0x09 => Some("DIMM".into()),
-            0x0D => Some("SODIMM".into()),
-            0x0F => Some("FB-DIMM".into()),
-            // Soldered to the board; the UI names it.
-            0x0B => Some("onboard".into()),
-            _ => None,
-        };
-    }
-    if info.kind.is_none() {
-        info.kind = match d[0x12] {
-            0x18 => Some("DDR3".into()),
-            0x1A => Some("DDR4".into()),
-            0x1B => Some("LPDDR".into()),
-            0x1C => Some("LPDDR2".into()),
-            0x1D => Some("LPDDR3".into()),
-            0x1E => Some("LPDDR4".into()),
-            0x22 => Some("DDR5".into()),
-            0x23 => Some("LPDDR5".into()),
-            _ => None,
-        };
+    // DMTF DSP0134 3.9, tables 76 and 77. These are separate enumerations.
+    let form = match d[0x0e] {
+        0x03 => Some("SIMM"),
+        0x04 => Some("SIP"),
+        0x06 => Some("DIP"),
+        0x07 => Some("ZIP"),
+        0x09 => Some("DIMM"),
+        0x0a => Some("TSOP"),
+        0x0b => Some("onboard"),
+        0x0c => Some("RIMM"),
+        0x0d => Some("SODIMM"),
+        0x0e => Some("SRIMM"),
+        0x0f => Some("FB-DIMM"),
+        0x11 => Some("CAMM"),
+        0x12 => Some("CUDIMM"),
+        0x13 => Some("CSODIMM"),
+        _ => None,
+    };
+    let kind = match d[0x12] {
+        0x0f => Some("SDRAM"),
+        0x11 => Some("RDRAM"),
+        0x12 => Some("DDR"),
+        0x13 => Some("DDR2"),
+        0x14 => Some("DDR2 FB-DIMM"),
+        0x18 => Some("DDR3"),
+        0x19 => Some("FBD2"),
+        0x1a => Some("DDR4"),
+        0x1b => Some("LPDDR"),
+        0x1c => Some("LPDDR2"),
+        0x1d => Some("LPDDR3"),
+        0x1e => Some("LPDDR4"),
+        0x20 => Some("HBM"),
+        0x21 => Some("HBM2"),
+        0x22 => Some("DDR5"),
+        0x23 => Some("LPDDR5"),
+        0x24 => Some("HBM3"),
+        0x25 => Some("MRDIMM"),
+        _ => None,
+    };
+    // An HBM stack can precede the system DIMMs in firmware order. Keep
+    // controller selection and module type together on such machines.
+    let hbm = |v: &str| matches!(v, "HBM" | "HBM2" | "HBM3");
+    if let Some(new) = kind
+        && info.kind.as_deref().is_none_or(|old| hbm(old) && !hbm(new))
+    {
+        info.kind = Some(new.to_owned());
+        info.form_factor = form.map(str::to_owned);
+    } else if info.kind.as_deref() == kind && info.form_factor.is_none() {
+        info.form_factor = form.map(str::to_owned);
     }
 }
 
@@ -285,6 +353,85 @@ mod tests {
     }
 
     #[test]
+    fn smbios_21_devices_end_before_the_speed_field() {
+        for len in [0x14, 0x15, 0x16] {
+            let mut raw = vec![0u8; 8 + len + 2];
+            raw[4] = (len + 2) as u8;
+            raw[8] = 17;
+            raw[9] = len as u8;
+            raw[8 + 12] = 64;
+            raw[8 + 14] = 9;
+            raw[8 + 18] = 0x0f;
+            let mut info = MemoryInfo::default();
+            parse_table(&raw, &mut info);
+            if len < 0x15 {
+                assert!(info.slots.is_empty());
+            } else {
+                assert_eq!(info.slots[0].capacity, Some(64 << 20));
+                assert!(info.speed.is_none());
+                assert_eq!(info.kind.as_deref(), Some("SDRAM"));
+            }
+        }
+    }
+
+    #[test]
+    fn memory_form_and_technology_are_independent_and_skip_empty_slots() {
+        for (form, technology, expected_form, expected_kind) in [
+            (0x11, 0x23, Some("CAMM"), Some("LPDDR5")),
+            (0x12, 0x22, Some("CUDIMM"), Some("DDR5")),
+            (0x13, 0x22, Some("CSODIMM"), Some("DDR5")),
+            (0x09, 0x25, Some("DIMM"), Some("MRDIMM")),
+            (0x0f, 0x14, Some("FB-DIMM"), Some("DDR2 FB-DIMM")),
+            (0x0d, 0x13, Some("SODIMM"), Some("DDR2")),
+            (0x10, 0x24, None, Some("HBM3")),
+            (0x0b, 0x21, Some("onboard"), Some("HBM2")),
+            (0xff, 0x17, None, None),
+        ] {
+            let mut d = [0u8; 23];
+            d[14] = form;
+            d[18] = technology;
+            let mut info = MemoryInfo::default();
+            read_memory_device(&d, b"", &mut info);
+            assert!(info.form_factor.is_none() && info.kind.is_none());
+            d[12] = 8;
+            read_memory_device(&d, b"", &mut info);
+            assert_eq!(info.form_factor.as_deref(), expected_form);
+            assert_eq!(info.kind.as_deref(), expected_kind);
+        }
+    }
+
+    #[test]
+    fn hbm_never_masks_the_dram_controller_or_supplies_its_form() {
+        for order in [[(0x0b, 0x20), (9, 0x22)], [(9, 0x22), (0x0b, 0x20)]] {
+            let mut info = MemoryInfo::default();
+            for (form, technology) in order {
+                let mut d = [0u8; 23];
+                d[12] = 16;
+                d[14] = form;
+                d[18] = technology;
+                read_memory_device(&d, b"", &mut info);
+            }
+            assert_eq!(info.slots_used, 2);
+            assert_eq!(info.form_factor.as_deref(), Some("DIMM"));
+            assert_eq!(info.kind.as_deref(), Some("DDR5"));
+        }
+    }
+
+    #[test]
+    fn unrelated_devices_do_not_supply_the_form_for_temperature_probing() {
+        let mut info = MemoryInfo::default();
+        for (form, technology) in [(0x12, 2), (2, 0x22), (0x13, 0x24)] {
+            let mut d = [0u8; 23];
+            d[12] = 16;
+            d[14] = form;
+            d[18] = technology;
+            read_memory_device(&d, b"", &mut info);
+        }
+        assert_eq!(info.kind.as_deref(), Some("DDR5"));
+        assert_eq!(info.form_factor, None);
+    }
+
+    #[test]
     fn extended_rates_and_truncated_table() {
         let mut raw = [0u8; 102];
         raw[4] = 94;
@@ -302,5 +449,36 @@ mod tests {
         parse_table(&raw, &mut info);
         assert_eq!(info.slots[0].speed, Some(84000));
         assert_eq!(info.speed, Some(70000));
+    }
+}
+
+#[cfg(test)]
+mod fuzz {
+    use super::*;
+    use argus_fuzz::Fuzz;
+
+    #[test]
+    fn fuzz_smbios() {
+        let mut table: Vec<u8> = Vec::new();
+        for kind in [1u8, 17, 17, 127] {
+            let mut d = [0u8; 92];
+            d[0] = kind;
+            d[1] = if kind == 127 { 4 } else { 92 };
+            d[16] = 2;
+            d[12] = 8;
+            d[14] = 9;
+            d[18] = 0x22;
+            d[21..23].fill(255);
+            d[84..88].copy_from_slice(&5600u32.to_le_bytes());
+            table.extend(&d[..usize::from(d[1])]);
+            table.extend(b"Bank 0\0DIMM 1\0\0");
+        }
+        let mut raw = vec![0, 3, 4, 0];
+        raw.extend((table.len() as u32).to_le_bytes());
+        raw.extend(table);
+        let mut info = MemoryInfo::default();
+        parse_table(&raw, &mut info);
+        assert_eq!(info.slots.len(), 2, "the seed reads as modules");
+        Fuzz::new("core-smbios", [raw]).run(|bytes| parse_table(bytes, &mut MemoryInfo::default()));
     }
 }

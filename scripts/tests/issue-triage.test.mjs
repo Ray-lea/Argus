@@ -11,7 +11,6 @@ import {
   DIGEST_TITLE,
   ISSUE_CLOSE_DAYS,
   ISSUE_REMIND_DAYS,
-  LABELS,
   LOCK_DAYS,
   LOCK_LIMIT,
   MAINTAINERS,
@@ -759,6 +758,47 @@ test("all message templates interpolate day constants and end with the expected 
   }
 });
 
+test("the weekly digest is a new comment in its discussion, once a day, and a failure to post it fails the run", async () => {
+  const MONDAY = "2026-12-28T18:23:00Z";
+  const bot = { login: "github-actions" };
+  const digestAt = (createdAt, author = bot) => ({ createdAt, body: `digest ${MARKERS.DIGEST}`, author });
+  const nightly = async ({ now = MONDAY, comments = [], errors } = {}) => {
+    const mutations = [];
+    const fetchImpl = async (url, options = {}) => {
+      if (url.endsWith("/graphql")) {
+        const { query, variables } = JSON.parse(options.body);
+        const category = { id: "DIC_general", name: "General", slug: "general" };
+        const discussion = { id: "D_557", number: 557, ...digestAt("2026-12-14T18:36:36Z"), comments: { nodes: comments } };
+        if (query.includes("discussionCategories")) return Response.json({ data: { repository: { id: "R_1", discussionCategories: { nodes: [category] } } } });
+        if (query.includes("discussions(first: 100")) return Response.json({ data: { repository: { discussions: { nodes: [discussion] } } } });
+        mutations.push([/\b(\w+)\(input:/.exec(query)[1], variables]);
+        return Response.json(errors ? { data: { addDiscussionComment: null }, errors } : { data: { addDiscussionComment: { comment: { id: "DC_1" } } } });
+      }
+      if (url.includes("/search/issues")) return Response.json({ total_count: 1, items: [{ number: 5 }] });
+      return Response.json([]);
+    };
+    const client = createTriageClient({ repo: REPO, token: "test-token", dryRun: false, fetchImpl, log: () => {} });
+    const { counts, summary } = await runNightly(client, { now: Date.parse(now), stepSummaryPath: null, log: () => {} });
+    return { outcome: counts.digest, summary, mutations };
+  };
+
+  const posted = await nightly({ comments: [digestAt("2026-12-21T18:23:00Z")] });
+  assert.equal(posted.outcome, "posted");
+  assert.match(posted.summary, /Weekly digest: posted/);
+  assert.deepEqual(posted.mutations.map(([name, { discussionId }]) => [name, discussionId]), [["addDiscussionComment", "D_557"]]);
+  assert(posted.mutations[0][1].body.endsWith(MARKERS.DIGEST));
+
+  // A second nightly of the day finds what the first one posted; what someone else wrote is none.
+  assert.deepEqual((await nightly({ comments: [digestAt("2026-12-28T03:00:00Z")] })).mutations, []);
+  assert.equal((await nightly({ comments: [digestAt("2026-12-28T03:00:00Z", { login: "someone" })] })).outcome, "posted");
+  assert.equal((await nightly({ comments: [{ ...digestAt("2026-12-28T03:00:00Z"), body: "a reply" }] })).outcome, "posted");
+  // Not on other days.
+  const tuesday = await nightly({ now: "2026-12-29T18:23:00Z" });
+  assert.deepEqual([tuesday.outcome, tuesday.mutations], ["not due", []]);
+
+  await assert.rejects(nightly({ errors: [{ type: "FORBIDDEN", message: "Resource not accessible by integration" }] }), /FORBIDDEN/);
+});
+
 test("workflows follow security rules, pin actions to 40-char SHAs, and wire nightly triage into summary", () => {
   const triageWf = readFileSync(join(ROOT, ".github/workflows/issue-triage.yml"), "utf8");
   const nightlyWf = readFileSync(join(ROOT, ".github/workflows/nightly.yml"), "utf8");
@@ -824,6 +864,12 @@ test("reports of the same hardware are linked by the code in the title or the fo
   assert.equal(hardwareCode({ title: "[硬件适配] 7940HS", body: form("amd-smu:004C0007").replaceAll("\n", "\r\n") }), "amd-smu:004c0007");
   assert.equal(hardwareCode({ title: "[硬件适配]", body: form("_No response_") }), null, "codes in the report itself do not count");
   assert.equal(hardwareCode({ title: "gpu: temperature is missing", body: null }), null);
+  assert.equal(hardwareCode({ title: "[读数异常] reading:cpu:06-3F:packageCelsius" }), "reading:cpu:06-3f:packagecelsius");
+  assert.equal(hardwareCode({ title: "[硬件适配] memory:GenuineIntel:06-3F:DDR4", body: form("superio:D592") }), "memory:genuineintel:06-3f:ddr4");
+  const summary = "**Argus hardware support report**\n\n- Primary: `memory:GenuineIntel:06-3F:DDR4`\n- Not supported: `superio:D592`\n";
+  assert.equal(hardwareCode({ body: summary + summary }), "memory:genuineintel:06-3f:ddr4");
+  assert.equal(hardwareCode({ body: summary + summary.replace("06-3F", "06-55") }), null);
+  assert.equal(hardwareCode({ body: form("superio:D592") + "\n" + summary }), "superio:d592");
 
   const issue = (number, code, state = "open") => ({ number, state, title: `[硬件适配] ${code}`, body: "" });
   const issues = [issue(9, "amd-smu:004C0007"), issue(4, "amd-smu:004C0007", "closed"), issue(7, "amd-smu:004C0007"), issue(3, "amd-smu:00540208", "closed"), issue(5, "amd-smu:00540208", "closed")];
@@ -856,7 +902,7 @@ test("reports of the same hardware are linked by the code in the title or the fo
 test("the hardware form keeps the field IDs that Argus fills in through the address", () => {
   const form = readFileSync(join(ROOT, ".github/ISSUE_TEMPLATE/hardware_support.yml"), "utf8");
   const ids = [...form.matchAll(/^    id: (\S+)$/gm)].map((m) => m[1]);
-  assert.deepEqual(ids, ["category", "code", "report", "reference", "testing"]);
+  assert.deepEqual(ids, ["category", "code", "report", "model", "reference", "testing"]);
 });
 
 test("orchestration handles dry-run interception, multi-command reactions, nightly digest, and local CLI event files", async () => {
@@ -1009,8 +1055,8 @@ test("orchestration handles dry-run interception, multi-command reactions, night
       "digest lists the open pull request",
     );
     assert.ok(!calls.some((c) => c.url.includes("/pulls/77")), "nightly no longer reads each pull request");
-    assert.equal(nightly.counts.digestPublished, true);
-    assert.ok(readFileSync(summaryFile, "utf8").includes("Weekly digest updated: yes"));
+    assert.equal(nightly.counts.digest, "started");
+    assert.ok(readFileSync(summaryFile, "utf8").includes("Weekly digest: started"));
     assert.ok(nightlyClient.actions.some((a) => a.en.includes(DIGEST_TITLE)));
 
     // 4. Backfill labels only non-maintainer items without status labels.

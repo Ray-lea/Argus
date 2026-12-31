@@ -128,7 +128,8 @@
       "batteryTemp": "Pil sıcaklığı",
       "processes": "İşlemler",
       "threads": "İş parçacıkları",
-      "handles": "Tanıtıcılar"
+      "handles": "Tanıtıcılar",
+      "npu": "NPU kullanımı"
     },
     "short": {
       "cpuKernel": "Çekirdek süresi",
@@ -274,7 +275,8 @@
       "gpuMem": "Ayrılmış GPU belleği",
       "power": "Güç kullanımı",
       "threads": "İş parçacıkları",
-      "handles": "Tanıtıcılar"
+      "handles": "Tanıtıcılar",
+      "npu": "NPU"
     },
     "range": {
       "cpu": "Ortalama CPU",
@@ -290,7 +292,8 @@
       "power": "Güç kullanımı",
       "seen": "Kaydedilen süre",
       "threads": "İş parçacıkları",
-      "handles": "Tanıtıcılar"
+      "handles": "Tanıtıcılar",
+      "npu": "Ortalama NPU"
     },
     "trend": "Eğilim · {name}",
     "trendTitle": "Seçilen aralıktaki değişim, en üst şeridin değeriyle"
@@ -300,7 +303,8 @@
     "mem": "Bellek",
     "disk": "Disk",
     "net": "Ağ",
-    "gpu": "GPU"
+    "gpu": "GPU",
+    "npu": "NPU"
   },
   "clearCursor": "İmleci temizle (Esc)",
   "selection": {
@@ -354,7 +358,8 @@
       "gpu": "GPU kullanımı",
       "mem": "Bellek kullanımı",
       "temp": "CPU sıcaklığı",
-      "net": "Ağ alımı"
+      "net": "Ağ alımı",
+      "npu": "NPU kullanımı"
     },
     "eventsTitle": "Olaylar",
     "eventsCount": {
@@ -371,7 +376,8 @@
       "gpu": "GPU",
       "net": "Ağ",
       "disk": "Disk",
-      "gap": "Kayıt yok"
+      "gap": "Kayıt yok",
+      "npu": "NPU"
     },
     "event": {
       "cpu": "Yüksek CPU yükü",
@@ -379,7 +385,8 @@
       "mem": "Bellek baskısı",
       "gpu": "Uzun süreli yüksek GPU yükü",
       "net": "Yoğun indirme",
-      "disk": "Yoğun disk"
+      "disk": "Yoğun disk",
+      "npu": "Uzun süreli yüksek NPU yükü"
     },
     "eventPeak": "{time} · en yüksek {peak}"
   },

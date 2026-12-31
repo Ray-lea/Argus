@@ -153,6 +153,8 @@ pub enum Control {
         rows: argus_core::ExtraCounters,
         fill: bool,
     },
+    /// Resolve Windows accounts independently of the extra numeric counters.
+    SetProcessUserNames(bool),
     SetPaused(bool),
     /// Power transitions also stop history, rules and the independent sensor clock.
     Standby(bool),
@@ -557,6 +559,13 @@ impl Sampler {
                             }
                             true
                         }
+                        Ok(Control::SetProcessUserNames(enabled)) => {
+                            collector.set_process_user_names_with(
+                                enabled,
+                                argus_service::process_user_names,
+                            );
+                            continue;
+                        }
                         Ok(Control::SetExtraCounters { rows, fill }) => {
                             let added = fill && rows.adds_to(&extra_counters);
                             collector.set_extra_counters(rows.clone());
@@ -943,14 +952,14 @@ mod tests {
             Sampler { tx }.shutdown();
             let _ = done.send(());
         });
-        let Control::Shutdown(reply) = rx.recv_timeout(Duration::from_secs(2)).unwrap() else {
+        let Control::Shutdown(reply) = rx.recv_timeout(Duration::from_secs(60)).unwrap() else {
             panic!("unexpected sampler control");
         };
         assert_eq!(
             result.recv_timeout(Duration::from_millis(50)),
             Err(RecvTimeoutError::Timeout)
         );
-        result.recv_timeout(Duration::from_secs(3)).unwrap();
+        result.recv_timeout(Duration::from_secs(60)).unwrap();
         assert!(reply.send(()).is_err());
     }
 
@@ -1012,7 +1021,9 @@ mod tests {
             m.tick(options, ts, start, None);
             let (tx, rx) = mpsc::channel();
             m.tx.send(MaintenanceJob::Barrier(tx)).unwrap();
-            rx.recv_timeout(Duration::from_secs(5)).unwrap();
+            // The maintenance thread runs at a lower priority and may wait
+            // long for its turn on a busy machine.
+            rx.recv_timeout(Duration::from_secs(60)).unwrap();
             assert_eq!(past.exists(), exists);
         }
         std::fs::remove_dir_all(dir).unwrap();

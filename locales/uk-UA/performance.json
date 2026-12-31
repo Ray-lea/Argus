@@ -33,7 +33,6 @@
     "restore": "Відновити стандартний вигляд"
   },
   "cpu": {
-    "coreType": "Тип ядра",
     "coreKind": {
       "p": "P-ядра",
       "e": "E-ядра",
@@ -50,19 +49,9 @@
       "lp": "Лише LP E-ядра"
     },
     "filterAll": "Усі",
-    "filterTitle": {
-      "all": "Показати всі логічні процесори",
-      "p": "Показувати лише продуктивні ядра (P-ядра)",
-      "e": "Показувати лише енергоефективні ядра (E-ядра)",
-      "lp": "Показувати лише енергоощадні ядра з низьким споживанням (LP E-ядра)"
-    },
     "graph": "Графік CPU",
     "overall": "Загальне",
     "logical": "Логічні",
-    "modeTitle": {
-      "overall": "Завантаження всіх логічних процесорів разом",
-      "logical": "Окремий графік для кожного логічного процесора"
-    },
     "pages": "Сторінки CPU",
     "page": {
       "overview": "Огляд",
@@ -70,13 +59,13 @@
     },
     "filterShort": {
       "p": "P-ядра",
-      "e": "E-ядра",
-      "lp": "LP E-ядра"
+      "e": "E-ядра"
     },
     "utilizationChart": "% використання",
     "total": "Усього",
     "kernel": "Ядро",
     "kernelTime": "Час роботи в ядрі",
+    "showCoreMetrics": "Показувати дані для кожного ядра",
     "showKernelTime": "Показувати час у режимі ядра",
     "coreTip": "Логічний процесор {index}, фізичне ядро {core}",
     "coreTipP": "Логічний процесор {index}, фізичне ядро {core} (P-ядро)",
@@ -208,8 +197,8 @@
       "tdcLimitAmps": "Обмеження TDC",
       "edcAmps": "EDC",
       "edcLimitAmps": "Обмеження EDC",
-      "pl1Watts": "Довготривале обмеження потужності (PL1)",
-      "pl2Watts": "Короткочасне обмеження потужності (PL2)",
+      "pl1Watts": "Тривалий ліміт (PL1)",
+      "pl2Watts": "Короткочасний ліміт (PL2)",
       "pl1Seconds": "Часове вікно PL1",
       "pl2Seconds": "Часове вікно PL2",
       "tdpWatts": "Розрахункова теплова потужність",
@@ -294,7 +283,17 @@
       "batteryVolts": "Батарейка CMOS",
       "vrmCelsius": "Температура VRM",
       "motherboardCelsius": "Температура материнської плати",
-      "chipsetCelsius": "Температура чипсета"
+      "chipsetCelsius": "Температура чипсета",
+      "avsbVolts": "AVSB",
+      "vcoreVolts": "Vcore",
+      "socVolts": "CPU SoC",
+      "vddioVolts": "CPU VDDIO",
+      "dramVolts": "DRAM",
+      "cpuSocketCelsius": "Температура сокета CPU",
+      "probe1Celsius": "Датчик температури 1",
+      "probe2Celsius": "Датчик температури 2",
+      "probe3Celsius": "Датчик температури 3",
+      "chipsetBCelsius": "Температура чипсета B"
     }
   },
   "memory": {
@@ -356,6 +355,7 @@
     "title": "Диск {index}",
     "titleVolumes": "Диск {index} ({volumes})",
     "removableMedia": "Знімний носій",
+    "ramDisk": "RAM-диск",
     "activeTime": "Час активності",
     "transferRate": "Швидкість передавання даних диска",
     "read": "Читання",
@@ -538,7 +538,19 @@
       "offlineUncorrectable": "Невиправні сектори під час офлайн-перевірки",
       "crc": "Помилки CRC інтерфейсу",
       "vendor": "Атрибут виробника",
-      "lifeIndicator": "Індикатор ресурсу"
+      "lifeIndicator": "Індикатор ресурсу",
+      "totalErase": "Усього циклів запису/стирання",
+      "minErase": "Мін. циклів стирання",
+      "minBadPerDie": "Мін. дефектних блоків на кристал",
+      "maxErase": "Макс. циклів стирання",
+      "badBlocks": "Усього дефектних блоків",
+      "programFails": "Помилки програмування",
+      "eraseFails": "Помилки стирання",
+      "avgErase": "Середня кількість стирань",
+      "phyErrors": "Помилки PHY SATA",
+      "nandWrites": "Записано в NAND",
+      "wearBc": "Частка запису/стирання (BC)",
+      "throttling": "Теплове обмеження"
     },
     "scsi": {
       "sense": "Попередження про стан пристрою: ASC {asc}, ASCQ {ascq}",
@@ -710,7 +722,10 @@
   },
   "npu": {
     "utilizationChart": "% використання",
-    "utilization": "Використання"
+    "utilization": "Використання",
+    "sharedMemory": "Спільна пам’ять",
+    "totalMemory": "Загальна пам’ять",
+    "physicalLocation": "Фізичне розташування"
   },
   "battery": {
     "title": "Акумулятор",

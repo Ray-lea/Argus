@@ -12,6 +12,7 @@ import {
   gpus,
   memory,
   noise,
+  npuLoad,
   processes,
   sampleAt,
   type Sample,
@@ -194,6 +195,7 @@ export const metrics = [
     process: "gpu",
   }),
   ...gpuReadings,
+  metric("npu", "NPU", "NPU", "npu", "%", (_, t) => npuLoad(t), { axis: "percent" }),
   metric("battery", "电池", "电池", "bat", "%", (_, t) => batteryLevel(t), { long: "电池电量", axis: "fixed", fixed: [0, 100] }),
   metric("charge", "电池功率", "电池", "group-user-1", "±W", (_, t) => -batteryDischarge(t), { long: "电池充放电功率", axis: "signed" }),
   metric("batteryV", "电池电压", "电池", "cpu-e", "V", () => 15.2),
@@ -206,9 +208,9 @@ export const metrics = [
   metric("uptime", "正常运行时间", "系统", "cpu", "", () => 134, { listed: false }),
 ];
 export const byMetric = Object.fromEntries(metrics.map((m) => [m.id, m]));
-export const groups = ["处理器", "内存", "存储", "网络", "显卡", "电池", "系统"];
+export const groups = ["处理器", "内存", "存储", "网络", "显卡", "NPU", "电池", "系统"];
 // The tabs: CPU, memory, disk, network, GPU (each adapter when there are several), battery (readings.rs `tab_ids`).
-export const tabMetrics = ["cpu", "mem", "disk", "net", ...(gpus.length > 1 ? gpus.map((g) => g.id + "Util") : ["gpu"]), "battery"].map(
+export const tabMetrics = ["cpu", "mem", "disk", "net", ...(gpus.length > 1 ? gpus.map((g) => g.id + "Util") : ["gpu"]), "npu", "battery"].map(
   (id) => byMetric[id],
 );
 

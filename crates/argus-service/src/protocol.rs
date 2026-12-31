@@ -5,6 +5,7 @@
 use argus_core::actions::{
     ActionError, CoreChange, CoreLimits, IoPriority, MemoryPriority, Priority,
 };
+use argus_core::process::users;
 use argus_core::rules::RuleActions;
 use argus_core::services::{ServiceAction, StartType};
 use argus_core::{BirthTime, ProcessBirthMs};
@@ -12,8 +13,11 @@ use serde::{Deserialize, Serialize};
 
 pub const MAX_FRAME: usize = 16 * 1024;
 pub const MAX_REPLY: usize = 1024 * 1024;
+/// Two 256-unit account fields per process, even at six JSON bytes per unit.
+pub(crate) const MAX_PROCESS_USERS: usize = 256;
 
 #[derive(Debug, Serialize, Deserialize)]
+#[cfg_attr(test, derive(Clone))]
 #[serde(tag = "op", rename_all = "camelCase", deny_unknown_fields)]
 pub enum Operation {
     Ping,
@@ -24,6 +28,9 @@ pub enum Operation {
     /// Frames of the AMD power table, only where its layout is not known.
     SmuTableSample {},
     DiskSnapshot {},
+    ProcessUsers {
+        keys: Vec<users::Key>,
+    },
     DiskDetails {
         index: u32,
     },
@@ -125,6 +132,7 @@ pub enum Reply {
     Done,
     Network(Option<crate::NetworkFrame>),
     Disk(Option<argus_core::disk_process::DiskSnapshot>),
+    ProcessUsers(Vec<users::Entry>),
     /// The service's disk query failed: why, in fixed words and codes.
     DiskFailed(argus_core::disk_process::DiskFailure),
     DiskDetails(Box<argus_core::hardware::disk_details::DiskDetails>),
@@ -208,6 +216,20 @@ impl RpcOperation for SensorSnapshotOp {
     }
 }
 
+pub(crate) struct ProcessUsersOp(pub Vec<users::Key>);
+impl RpcOperation for ProcessUsersOp {
+    type Output = Vec<users::Entry>;
+    fn into_operation(self) -> Operation {
+        Operation::ProcessUsers { keys: self.0 }
+    }
+    fn parse_reply(reply: Reply) -> crate::util::Result<Self::Output> {
+        match reply {
+            Reply::ProcessUsers(entries) if entries.len() <= MAX_PROCESS_USERS => Ok(entries),
+            _ => Err(crate::util::INCOMPATIBLE),
+        }
+    }
+}
+
 pub(crate) struct DiskSnapshotOp;
 impl RpcOperation for DiskSnapshotOp {
     type Output = Reply;
@@ -251,6 +273,15 @@ impl RpcOperation for ApplyRuleOp {
 impl Operation {
     pub fn validate(&self) -> Result<(), ActionError> {
         match self {
+            Self::ProcessUsers { keys } => {
+                if keys.is_empty()
+                    || keys.len() > MAX_PROCESS_USERS
+                    || keys[0].0 == 0
+                    || !keys.windows(2).all(|w| w[0] < w[1])
+                {
+                    return Err(ActionError::Refused);
+                }
+            }
             Self::DiskDetails { index } => {
                 if *index > 4095 {
                     return Err(ActionError::Refused);
@@ -427,6 +458,46 @@ mod tests {
     }
 
     #[test]
+    fn report_metadata_is_optional_and_slots_only_travel_with_the_sample() {
+        use argus_core::hardware::{
+            CpuCoreSensors, CpuSensors, SmuRead, SmuTableFrame, SmuTableSample,
+        };
+        let legacy:SmuTableSample = serde_json::from_str(r#"{"version":4980743,"state":"sampled","frames":[{"words":[1],"readings":{"cores":[{"core":2}]}}]}"#).unwrap();
+        assert!(legacy.attempts.is_empty());
+        assert!(legacy.frames[0].smu_slots.is_empty());
+        assert!(legacy.sensor_failure.is_none());
+        let snapshot = CpuSensors {
+            cores: vec![CpuCoreSensors {
+                core: 2,
+                smu_slot: Some(5),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        let sample = SmuTableSample {
+            attempts: vec![SmuRead::Read, SmuRead::BusBusy, SmuRead::Empty],
+            frames: vec![SmuTableFrame {
+                words: vec![1],
+                readings: snapshot,
+                smu_slots: vec![5],
+                ..Default::default()
+            }],
+            ..legacy
+        };
+        let bytes = serde_json::to_vec(&Reply::SmuTable(Box::new(sample))).unwrap();
+        let Reply::SmuTable(decoded) = serde_json::from_slice(&bytes).unwrap() else {
+            panic!("unexpected reply")
+        };
+        assert_eq!(decoded.frames[0].readings.cores[0].core, 2);
+        assert_eq!(decoded.frames[0].readings.cores[0].smu_slot, None);
+        assert_eq!(decoded.frames[0].smu_slots, [5]);
+        assert_eq!(
+            decoded.attempts,
+            [SmuRead::Read, SmuRead::BusBusy, SmuRead::Empty]
+        );
+    }
+
+    #[test]
     fn io_and_memory_priority_refuse_reserved_levels_and_protected_targets() {
         let io = |pid, create_time, priority| Operation::IoPriority {
             pid,
@@ -597,11 +668,13 @@ mod tests {
         };
         let value = CpuCoreSensors {
             core: 255,
+            smu_slot: Some(255),
             group: 3,
             processor: 63,
             celsius: Some(125.0),
             distance_to_limit: Some(127.0),
             clock_mhz: Some(12000.0),
+            clock_from_windows: false,
             effective_mhz: Some(12000.0),
             watts: Some(2000.0),
             vid: Some(2.0),
@@ -787,5 +860,97 @@ mod tests {
             )
             .is_err()
         );
+    }
+}
+
+#[cfg(test)]
+mod fuzz {
+    use super::*;
+    use serde_json::{Value, json};
+
+    /// Both ends of the pipe: a client of any user writes the requests, and
+    /// the replies are kept to the reader's limits all the same.
+    #[test]
+    fn fuzz_service_messages() {
+        let rule = json!({"op": "applyRule", "pid": 100, "create_time": 1_790_000_000_000u64,
+            "priority": "high", "efficiency": true, "io_priority": "low", "memory_priority": "low",
+            "cores": {"sets": [[0, 15]]}});
+        let operations = [
+            json!("ping"),
+            json!({"op": "ping"}),
+            json!({"op": "sensorSnapshot"}),
+            json!({"op": "processUsers", "keys": [[4,0],[100,1]]}),
+            json!({"op": "diskDetails", "index": 1}),
+            json!({"op": "findHandles", "paths": [r"C:\Data\a.txt", r"\\?\C:\Data"]}),
+            rule,
+            json!({"op": "terminate", "pid": 100, "create_time": 1_790_000_000_000u64}),
+            json!({"op": "suspend", "pid": 100, "create_time": 1_790_000_000_000u64, "suspend": true}),
+            json!({"op": "controlService", "name": "Spooler", "action": "restart"}),
+            json!({"op": "serviceStartType", "name": "Spooler", "start_type": "manual"}),
+            json!({"op": "closeConnection", "local_address": "192.0.2.1", "local_port": 1,
+                "remote_address": "198.51.100.2", "remote_port": 443}),
+        ];
+        let mut seeds: Vec<Value> = operations
+            .iter()
+            .map(|operation| json!({"protocol": crate::PROTOCOL, "operation": operation}))
+            .collect();
+        for reply in [
+            Reply::Done,
+            Reply::Network(None),
+            Reply::Disk(None),
+            Reply::ProcessUsers(Vec::new()),
+            Reply::DiskDetails(Default::default()),
+            Reply::Sensors(Default::default()),
+            Reply::Memory(Some(Default::default())),
+            Reply::Handles(Default::default()),
+            Reply::ProtocolMismatch { protocol: 3 },
+            Reply::Pong {
+                version: "0.9.2".into(),
+                protocol: crate::PROTOCOL,
+                diagnostics: None,
+                sensor_driver_version: Some(2),
+            },
+        ] {
+            seeds.push(serde_json::to_value(reply).unwrap());
+        }
+        argus_fuzz::Fuzz::new("service-messages", seeds.iter().map(Value::to_string))
+            .json()
+            .words(&[
+                "op",
+                "kind",
+                "value",
+                "pid",
+                "create_time",
+                "4294967295",
+                "-1",
+                "\\u0000",
+                "0.0.0.0",
+                r"\\\\?\\",
+            ])
+            .longest(MAX_FRAME)
+            .run(|input| {
+                if let Ok(request) = serde_json::from_slice::<Request>(input) {
+                    let _ = std::hint::black_box(request.operation.validate());
+                    let again = serde_json::to_vec(&request).unwrap();
+                    assert!(serde_json::from_slice::<Request>(&again).is_ok());
+                }
+                let read = || serde_json::from_slice::<Reply>(input);
+                if let Ok(reply) = read() {
+                    if let Reply::DiskDetails(details) = &reply {
+                        let mut details = details.clone();
+                        details.refresh_legacy_health();
+                        std::hint::black_box((
+                            details.unsupported(),
+                            details.unasked_driver().is_some(),
+                            details.needs_smart_supplement(),
+                        ));
+                    }
+                    let _ = PingOp::parse_reply(reply);
+                    let _ = NetworkSnapshotOp::parse_reply(read().unwrap());
+                    let _ = SensorSnapshotOp::parse_reply(read().unwrap());
+                    let _ = MemorySnapshotOp::parse_reply(read().unwrap());
+                    let _ = ApplyRuleOp::parse_reply(read().unwrap());
+                }
+            });
     }
 }

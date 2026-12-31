@@ -119,7 +119,6 @@ const result = {
     chartBackdropCacheDisabled: Object.hasOwn(process.env, "ARGUS_GPUI_DISABLE_CHART_BACKDROP_CACHE"),
     opaqueWindow: process.argv.includes("--opaque-window") || ["1", "true"].includes(process.env.ARGUS_GPUI_OPAQUE_WINDOW),
     prefixCompositionDisabled: Object.hasOwn(process.env, "ARGUS_GPUI_DISABLE_PREFIX_COMPOSITION"),
-    linearAreaDisabled: Object.hasOwn(process.env, "ARGUS_GPUI_DISABLE_LINEAR_AREA"),
     softwareRendering,
     sceneCacheDisabled: Object.hasOwn(process.env, "ARGUS_GPUI_DISABLE_SCENE_CACHE"),
     performanceCores: !!process.env.ARGUS_PROBE_PERFORMANCE_CORES,

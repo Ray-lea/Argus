@@ -209,7 +209,7 @@ impl Desktop {
                 // a page at a time by the strip's width.
                 let max = wheel_scroll.max_offset().x;
                 let width = wheel_scroll.bounds().size.width;
-                let delta = event.delta.pixel_delta_in(
+                let delta = event.pixel_delta_in(
                     window.line_height(),
                     size(width, width),
                     window.scale_factor(),

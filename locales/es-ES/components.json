@@ -9,7 +9,7 @@
   "tray": {
     "icon": {
       "title": "Icono de la bandeja",
-      "desc": "Todos los estilos salvo el icono de la aplicación muestran el uso de CPU en tiempo real. Tendencia, Proporción y Cifra cambian de color según el uso de CPU en «Umbrales»; el color de Corredor indica el uso de memoria: ámbar a partir del 70 % y rojo a partir del 90 %.",
+      "desc": "El icono de la aplicación es estático. Los demás estilos muestran en tiempo real la métrica elegida abajo.",
       "logo": "Icono de la aplicación",
       "load": "Tendencia",
       "share": "Proporción",
@@ -18,7 +18,7 @@
     },
     "card": {
       "title": "Tarjeta al pasar el puntero",
-      "desc": "Muestra las lecturas en tiempo real de CPU, memoria, GPU y red mientras el puntero está sobre el icono. Desactivada, aparece la información sobre herramientas del sistema."
+      "desc": "Muestra las lecturas en tiempo real de CPU, memoria, GPU, NPU y red mientras el puntero está sobre el icono. Desactivada, aparece la información sobre herramientas del sistema."
     },
     "menu": {
       "title": "Clic derecho en el icono",
@@ -28,7 +28,7 @@
     },
     "moved": {
       "title": "Bandeja y componentes",
-      "desc": "El icono de la bandeja, el panel rápido, lo que ocurre al cerrar la ventana y la actualización en la bandeja.",
+      "desc": "Icono de la bandeja, panel rápido, acción al cerrar, página al reabrir y frecuencia de actualización en la bandeja.",
       "open": "Abrir Componentes"
     },
     "show": {
@@ -53,6 +53,11 @@
       "keep": "Seguir ejecutando",
       "quit": "Salir de todos modos",
       "dontAsk": "No volver a preguntar"
+    },
+    "metric": {
+      "title": "Métrica mostrada",
+      "desc": "Tendencia, Proporción y Cifra cambian de color según los umbrales de esta métrica.",
+      "runner": "Cuanto mayor sea el valor, más rápido corre el corredor. Se vuelve ámbar al 70 % de uso de memoria y rojo al 90 %."
     }
   },
   "metrics": {
@@ -64,7 +69,8 @@
       "disk": "Disco",
       "network": "Red",
       "board": "Placa base",
-      "other": "Otros"
+      "other": "Otros",
+      "npu": "NPU"
     },
     "all": {
       "disk": "Discos (inteligente)",
@@ -210,6 +216,12 @@
       "numbered": "Vent. {index}",
       "short": "Vent.",
       "option": "Ventilador"
+    },
+    "npu": {
+      "short": "NPU",
+      "option": "Uso",
+      "tag": "Uso",
+      "name": "NPU"
     }
   },
   "desktop": {
@@ -237,10 +249,11 @@
       "classic": "Clásico"
     },
     "grouping": {
-      "title": "Agrupación",
+      "title": "Aspecto de los grupos",
       "cards": "Tarjetas",
       "stripes": "Franjas de color",
-      "rules": "Divisores"
+      "rules": "Divisores",
+      "plain": "Ninguno"
     },
     "topmost": {
       "title": "Siempre visible"
@@ -284,9 +297,11 @@
     },
     "graph": {
       "title": "Gráfico",
-      "desc": "Lo que los mosaicos muestran junto a sus valores. El cambio afecta a todos los dispositivos; elija otro para uno solo en Contenido.",
+      "desc": "Lo que los mosaicos muestran junto a sus valores. El cambio afecta a todos los grupos; haga clic en un mosaico de la vista previa para elegir otro solo para él.",
       "curve": "Curva",
+      "side": "Curva al lado",
       "bar": "Barra",
+      "ring": "Anillo",
       "none": "Ninguno"
     },
     "devices": {
@@ -295,6 +310,16 @@
     "card": {
       "title": "Tarjeta de lecturas al pasar el puntero",
       "desc": "Mientras el puntero está sobre un grupo de lecturas, muestra al lado un resumen del dispositivo y las aplicaciones más activas. No aparece con «Dejar pasar los clics» activado."
+    },
+    "arrange": {
+      "title": "Disposición",
+      "lead": "Una destacada",
+      "side": "En paralelo",
+      "lines": "Una por línea",
+      "auto": "Auto"
+    },
+    "corner": {
+      "title": "Esquinas redondeadas"
     }
   },
   "taskbar": {
@@ -360,7 +385,7 @@
       "title": "Formato de los valores",
       "standard": {
         "title": "Estándar",
-        "desc": "Como en el monitor de escritorio"
+        "desc": "Los decimales dependen de la unidad"
       },
       "compact": {
         "title": "Compacto",
@@ -382,10 +407,11 @@
       },
       "decimals": {
         "title": "Decimales",
-        "desc": "Decimales de porcentajes, temperaturas y velocidades; Automático coincide con el monitor de escritorio.",
+        "desc": "Decimales de porcentajes, temperaturas y velocidades; Auto depende de la unidad.",
         "auto": "Automático",
         "none": "0",
-        "one": "1"
+        "one": "1",
+        "even": "Parejo"
       },
       "percent": {
         "title": "Signo de porcentaje",
@@ -404,7 +430,12 @@
         "megabytes": "Al menos {unit}",
         "whole": "Números enteros",
         "tenths": "1 decimal",
+        "even": "tres cifras",
         "bare": "Sin signo %"
+      },
+      "even": {
+        "title": "Parejo",
+        "desc": "Velocidades con tres cifras para que ocupen casi lo mismo"
       }
     },
     "cut": {
@@ -448,6 +479,7 @@
       "allDiskRates": "Las tasas por aplicación son la suma de todos los discos.",
       "allNetworkRates": "Las tasas por aplicación son la suma de todos los adaptadores de red.",
       "networkUnavailable": "Los datos de tráfico de red por proceso no están disponibles.",
+      "npuUnavailable": "El uso de la NPU por proceso no está disponible.",
       "more": "Más acciones",
       "performance": "Abrir en Rendimiento",
       "history": "Ver historial"
@@ -492,6 +524,12 @@
     "card": {
       "title": "Tarjeta de lecturas al pasar el puntero",
       "desc": "Mientras el puntero está sobre una lectura, muestra un resumen del dispositivo y las aplicaciones más activas; sobre «+N», enumera las lecturas no mostradas."
+    },
+    "plate": {
+      "title": "Fondo",
+      "none": "Ninguno",
+      "card": "Tarjeta",
+      "capsule": "Cápsula"
     }
   },
   "planned": {
@@ -519,7 +557,7 @@
   },
   "thresholds": {
     "title": "Alto y crítico",
-    "desc": "Compartidos por el monitor de escritorio y el de la barra de tareas; el icono de la bandeja sigue la fila de uso de CPU, salvo Corredor. Los valores se vuelven ámbar en «Alto» y rojos en «Crítico»; «Duración» indica cuánto tiempo deben superar el umbral antes del cambio.",
+    "desc": "Los monitores de escritorio y de la barra de tareas y el icono de la bandeja, salvo Corredor, comparten estos umbrales. Los valores se vuelven ámbar en «Alto» y rojos en «Crítico». «Duración» indica cuánto tiempo deben superar el umbral antes de cambiar de color.",
     "reading": "Lectura",
     "now": "Actual",
     "high": "Alto",
@@ -542,22 +580,14 @@
     },
     "at": "{monitor} › {tab}",
     "openAt": "Abrir en el editor",
-    "tab": {
-      "content": "Contenido",
-      "look": "Apariencia",
-      "window": "Ventana",
-      "place": "Posición"
-    },
     "show": "Mostrar",
     "nothing": "Sin lecturas mostradas",
     "remove": "Quitar",
     "empty": "No se muestra ningún dispositivo. Agregue uno abajo.",
     "add": "Agregar un dispositivo",
-    "back": "Atrás",
     "device": {
-      "readings": "Lecturas",
       "names": "Nombres",
-      "graph": "Gráfico",
+      "hidden": "No se muestra",
       "device": "Dispositivo",
       "single": "Estándar",
       "double": "Doble"
@@ -579,11 +609,156 @@
       "night": "Fondo oscuro",
       "day": "Fondo claro",
       "white": "Fondo blanco",
-      "taskbar": "Barra de tareas · {display}"
+      "taskbar": "Barra de tareas · {display}",
+      "click": "Clic para cambiar, arrastre para mover",
+      "gap": "Entre grupos: {width} px"
     },
     "title": {
       "desktop": "Editar monitor de escritorio",
       "taskbar": "Editar monitor en la barra de tareas"
+    },
+    "sheet": {
+      "home": "Ajustes comunes",
+      "shape": "Forma",
+      "text": "Texto y color",
+      "order": "Orden y grupos",
+      "window": "Ventana",
+      "place": "Posición"
+    },
+    "set": {
+      "title": "Conjuntos",
+      "daily": "Diario",
+      "gaming": "Juegos",
+      "temperatures": "Temperaturas",
+      "network": "Red",
+      "everything": "Todo"
+    },
+    "said": {
+      "removed": "Se quitó «{name}»",
+      "set": "Ahora se muestra «{name}»",
+      "parted": "Separado",
+      "joined": "Unido al grupo anterior",
+      "grouped": "Reagrupado",
+      "plain": "Estilo restablecido",
+      "kept": "Guardado como «{name}»",
+      "look": "Se usa «{name}»",
+      "dropped": "Se eliminó «{name}»"
+    },
+    "card": {
+      "earlier": "Mover antes",
+      "later": "Mover después",
+      "name": "Nombre",
+      "more": "Más",
+      "less": "Menos",
+      "alone": "A un grupo propio",
+      "split": "Separar",
+      "join": "Unir al grupo anterior",
+      "color": "Color",
+      "own": "Propio",
+      "asRest": "Usar el ajuste de todo el monitor",
+      "unit": "Mostrar la unidad",
+      "raised": "Mostrar en la esquina superior",
+      "whole": "Todo el grupo"
+    },
+    "undo": "Deshacer",
+    "redo": "Rehacer",
+    "hints": {
+      "title": "Consejos",
+      "step": "{at} / {count}",
+      "skip": "Omitir",
+      "next": "Siguiente",
+      "done": "Entendido",
+      "reading": {
+        "title": "Haga clic en una lectura",
+        "text": "Al lado se abre una tarjeta para cambiar el nombre, moverla o quitarla."
+      },
+      "gap": {
+        "title": "Arrastre un hueco para cambiar el espacio",
+        "text": "Mantenga pulsado entre dos grupos y arrastre: cambia el espacio entre todos."
+      },
+      "more": {
+        "title": "Lo demás está aquí",
+        "text": "Haga clic en una pestaña para cambiar. Cada página queda como la dejó. Mantenga el puntero sobre una pestaña para ver los ajustes actuales."
+      },
+      "group": {
+        "title": "Arrastre para reorganizar y agrupar",
+        "text": "Arrastre el tirador o una parte vacía para mover todo el grupo. Arrastre una lectura a otro grupo o fuera, a uno propio."
+      }
+    },
+    "drag": {
+      "move": "Mover aquí",
+      "alone": "Grupo propio",
+      "into": "Añadir a «{name}»",
+      "off": "Suelte para quitar",
+      "where": "Arrastre junto a una lectura o entre grupos"
+    },
+    "group": {
+      "count": "Lecturas: {count}",
+      "add": "Agregar una lectura",
+      "note": "Las lecturas de un mismo cuadro van juntas. Arrastre para reorganizar.",
+      "unshown": "No se muestran: haga clic para agregar o arrastre hacia arriba",
+      "new": "Arrastre aquí para un grupo propio",
+      "summary": "Grupos: {groups}, lecturas: {count}",
+      "by": {
+        "device": "Por dispositivo",
+        "use": "Por uso"
+      }
+    },
+    "tone": {
+      "usual": "Color del dispositivo",
+      "cyan": "Cian",
+      "violet": "Violeta",
+      "pink": "Rosa",
+      "amber": "Ámbar",
+      "green": "Verde",
+      "blue": "Azul",
+      "any": "Otro color"
+    },
+    "own": {
+      "title": "Mis estilos",
+      "name": "Mi estilo {number}",
+      "made": "Modificado a partir del estilo",
+      "plain": "Restablecer",
+      "keep": "Guardar como mi estilo",
+      "full": "Como máximo {most}",
+      "drop": "Eliminar «{name}»"
     }
+  },
+  "spacing": {
+    "title": "Espaciado",
+    "overall": "General",
+    "desc": "Al elegir una opción también se restablecen los espacios ajustados por separado.",
+    "compact": "Compacto",
+    "standard": "Estándar",
+    "loose": "Amplio",
+    "each": "Espacios individuales",
+    "adjusted": "Ajustados: {count}",
+    "edge": "Bordes",
+    "ends": "Ambos extremos",
+    "groups": "Entre grupos",
+    "inside": "Dentro de tarjetas",
+    "within": "Entre lecturas",
+    "name": "Nombre y valor",
+    "unit": "Valor y unidad",
+    "rows": "Entre filas",
+    "align": {
+      "title": "Alineación",
+      "auto": "Auto",
+      "left": "Izquierda",
+      "center": "Centro",
+      "right": "Derecha"
+    },
+    "separator": {
+      "title": "Separador",
+      "none": "Ninguno",
+      "line": "Línea",
+      "dot": "Punto"
+    }
+  },
+  "group": {
+    "rates": "Velocidades",
+    "load": "Carga",
+    "two": "{one} y {two}",
+    "other": "Otros"
   }
 }

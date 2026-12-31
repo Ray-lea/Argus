@@ -41,7 +41,7 @@ GPU 频率、最忙引擎占用和实际 FPS 一并记录，调度模式的变�
 探针的默认路径为 `target/release/argus-window-probe.exe`，先用以下命令构建：
 
 ```powershell
-cargo build --release -p argus-window-probe --features capture
+node scripts/build.mjs --probe
 ```
 
 运行 `node scripts/perf-native.mjs <标签> <EXE路径>`。`<标签>` 只含小写字母、数字和连字符；省略 `<EXE路径>` 时测量 `target/release/argus.exe`。脚本预热 25 秒后，依次测量进程页（曲线动画为流畅与关闭各一段）、CPU 总览、多核、静态设置页和隐藏状态。

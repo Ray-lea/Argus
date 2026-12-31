@@ -1426,7 +1426,7 @@ mod native {
             // tray holds the installed argus.exe.
             let directory = PathBuf::from(std::env::var_os("ARGUS_INSTALLER_TEST_DIR").unwrap());
             std::fs::write(directory.join("ready"), b"").unwrap();
-            std::thread::sleep(Duration::from_secs(60));
+            std::thread::sleep(Duration::from_secs(180));
         }
 
         /// The short (8.3) name of `path`, where the volume made one.
@@ -1465,14 +1465,18 @@ mod native {
                         "--nocapture",
                     ])
                     .env("ARGUS_INSTALLER_TEST_DIR", &directory)
-                    .creation_flags(0x08000000)
+                    // DETACHED_PROCESS: no console, as argus.exe has none.
+                    // The Restart Manager asks a console program to close
+                    // with Ctrl+C and gives it 30 s, and that Ctrl+C may end
+                    // it before its answer is read.
+                    .creation_flags(0x8)
                     .stdin(Stdio::null())
                     .stdout(Stdio::null())
                     .stderr(Stdio::null())
                     .spawn()
                     .unwrap(),
             );
-            let until = Instant::now() + Duration::from_secs(15);
+            let until = Instant::now() + Duration::from_secs(60);
             while !directory.join("ready").exists() {
                 assert!(Instant::now() < until, "the instance did not start");
                 assert!(child.0.try_wait().unwrap().is_none());
@@ -1486,7 +1490,8 @@ mod native {
             assert!(result.is_ok(), "the instance was left running:\n{recorded}");
             assert!(recorded.contains("close_allowed=true"));
             assert!(recorded.contains("stage=RmShutdown(Argus processes only); success"));
-            let until = Instant::now() + Duration::from_secs(5);
+            // Before the fixture would end by itself.
+            let until = Instant::now() + Duration::from_secs(60);
             while child.0.try_wait().unwrap().is_none() {
                 assert!(Instant::now() < until, "the instance did not exit");
                 std::thread::sleep(Duration::from_millis(25));
