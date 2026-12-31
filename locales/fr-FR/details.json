@@ -134,7 +134,12 @@
     "state": "Code d’état",
     "wait": "Code d’attente",
     "cpu": "Temps CPU (ms)",
-    "switches": "Changements de contexte"
+    "switches": "Changements de contexte",
+    "allTypes": "Tous les types",
+    "hideUnnamed": "Masquer les handles sans nom",
+    "hideEtw": "Masquer les handles ETW",
+    "noMatches": "Aucun handle correspondant",
+    "copyAllHandles": "Copier tous les handles, y compris ceux masqués"
   },
   "signature": {
     "verified": "Vérifiée",
