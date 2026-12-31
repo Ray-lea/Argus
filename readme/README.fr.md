@@ -98,7 +98,7 @@ Les durées sont des médianes sur un PC au repos, du clic (pour un démarrage �
 <table>
 <tr>
 <td width="50%" valign="top"><b>Services et applications au démarrage</b><br>Démarrer, arrêter ou supprimer les services, modifier leur type de démarrage, activer, désactiver ou supprimer les applications au démarrage. La page Démarrage inclut les tâches planifiées hors système et permet de filtrer la liste par la colonne « Emplacement ».</td>
-<td width="50%" valign="top"><b>Zone de notification et moniteurs</b><br>L’icône de notification peut afficher le CPU, la mémoire, le GPU, la mémoire GPU, le temps d’activité du disque ou le NPU. Le bureau propose des vignettes et une matrice, la barre des tâches une disposition compacte. <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> affiche ou masque la fenêtre</td>
+<td width="50%" valign="top"><b>Zone de notification et moniteurs</b><br>L’icône de notification peut afficher le CPU, la mémoire, le GPU, la mémoire GPU, le temps d’activité du disque ou le NPU. Pour les moniteurs de bureau et de barre des tâches, faites glisser les mesures dans l’aperçu pour les grouper, puis changez le style, les graphiques, les couleurs et l’espacement. <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> affiche ou masque la fenêtre</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><b>Remplacement du Gestionnaire des tâches</b><br>Peut <a href="../docs-en/architecture/task-manager.md">remplacer le Gestionnaire des tâches Windows</a> —documentation en anglais— et s’ouvrir avec <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd> ; lance de nouvelles tâches et redémarre l’Explorateur Windows. « Exécuter une nouvelle tâche » propose cinq options sous « Exécuter en tant que ».</td>

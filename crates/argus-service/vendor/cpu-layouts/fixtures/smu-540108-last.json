@@ -1,0 +1,39 @@
+{
+  "version": "0x540108",
+  "bytes": 1724,
+  "cpu": {
+    "family": 25,
+    "model": 97,
+    "cores": 8
+  },
+  "memorySpeed": 5600,
+  "referenceOffsetMs": 21,
+  "packageIntervalMs": 515,
+  "readings": {
+    "packageWatts": 22.63,
+    "controlCelsius": 51.75,
+    "ccdCelsius": [
+      43.25
+    ],
+    "coreWatts": [
+      1.26,
+      0.08,
+      0.75,
+      0.02,
+      1.13,
+      0.47,
+      1.02,
+      0.54
+    ],
+    "coreMhz": [
+      5115.21,
+      2557.6,
+      5115.21,
+      5115.21,
+      5115.21,
+      5115.21,
+      5115.21,
+      5115.21
+    ]
+  }
+}

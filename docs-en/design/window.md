@@ -92,7 +92,7 @@ On cold launch through the Task Manager replacement entry point, the main window
 
 ## Secondary windows
 
-Features that need space and benefit from comparison with the main window have their own windows. These include process rules and the [monitor editors](../architecture/frontend.md#monitor-editors). They use the main window's material, theme, scaling and window controls. The 40 px title bar shows the icon and title. It omits the always-on-top control.
+Features that need space and benefit from comparison with the main window have their own windows. These include process rules and the [monitor editors](../architecture/frontend.md#monitor-editors). They use the main window's material, theme, scaling and window controls. The title bar is 40 px high and has no always-on-top button. In the rules window, it shows only the icon and title. In the monitor editor, it switches the monitor being edited and holds the tips, undo, redo and display switch.
 
 On first open, the secondary window centers over the main window and fits within the monitor's work area. Subsequent requests activate the existing window. Minimizing the main window leaves secondary windows alone. Hiding it to the tray closes them.
 
@@ -145,6 +145,8 @@ Menus, dropdowns, tooltips, and notifications differentiate elevation via backgr
 Certain NVIDIA display setups exhibit a bright halo when rendering overlay drop shadows over translucent pages, which disabling shadows avoids. The halo was observed on an RTX 4080 SUPER at 4K, 150% scaling, HDR off, and disappeared whenever a screenshot tool was active.
 
 Menus and submenus vanish immediately on close. Dropdowns open by clipping outward from their anchor edge (167 ms, decelerate) without fading in, and close by clipping back toward the anchor edge (83 ms, linear) without fading out. During a fade-out, the entire overlay is translucent and brightens as a whole in the same environments, appearing as a white flash on close.
+
+The window's root view draws dropdown lists. Lists in the first-run guide and **Run new task** record the ID of their dialog. A list appears above that dialog only while the dialog is on top, so its closing animation cannot cover a dialog opened afterward.
 
 ## Dialog backdrop
 

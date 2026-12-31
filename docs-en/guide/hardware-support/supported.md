@@ -16,7 +16,7 @@ Argus targets consumer products released since 2010. Detection and available rea
 | NVMe drive | Windows inbox NVMe driver | Standard interface across models |
 | GPU | Graphics driver | Fields exposed by the driver |
 
-Kernel sensors require a single-socket x64 PC. ARM64 and multi-socket systems are unsupported. For sources and calculations, see [Hardware data sources and limits](../hardware-data.md).
+Kernel sensors support single-socket x64 PCs and the dual-socket Xeon platforms listed below. ARM64 PCs use the data that Windows and drivers provide. For sources and calculations, see [Hardware data sources and limits](../hardware-data.md).
 
 ## Processors
 
@@ -24,7 +24,9 @@ Argus selects a method by processor generation. Unsupported readings show “—
 
 ### Intel processors
 
-Support covers Family 6 Core, Pentium, Celeron, Atom, and Xeon processors with the same architecture.
+Dual-socket Xeon E5-2600 v3 and v4 systems, and dual-socket Xeon Scalable processors of model 55h such as the Gold 6242R, show per-socket package temperatures, per-core readings, and the combined package power of both processors. Windows must report a complete mapping of cores to sockets. On dual-socket systems, Argus does not collect ring readings, per-package power limits, or motherboard and memory sensors.
+
+On single-socket systems, support covers Family 6 Core, Pentium, Celeron, Atom, and Xeon processors with the same architecture.
 
 | Reading | Coverage |
 | --- | --- |
@@ -47,7 +49,7 @@ Family 10h–16h includes Phenom II, Athlon, FX, A-series, and early APUs. These
 
 Family 17h–1Ah provides SMN temperatures, per-core and package energy, and APERF/MPERF. Extended readings such as power limits, supply rails, and memory clocks use SMU tables for these families.
 
-| Family | Code names |
+| Family | Code names or coverage |
 | --- | --- |
 | Ryzen 2000G and 3000G APUs and mobile counterparts | Raven Ridge, Picasso, Dali |
 | Ryzen 3000 desktop, Threadripper 3000 | Matisse, Castle Peak |
@@ -56,9 +58,11 @@ Family 17h–1Ah provides SMN temperatures, per-core and package energy, and APE
 | Ryzen 5000 APUs | Cezanne |
 | Ryzen 6000 and 7035 mobile | Rembrandt |
 | Ryzen 7000 desktop | Raphael, selected table versions |
+| Ryzen 7045HX and 8040HX mobile | Dragon Range. Some table versions provide package readings and per-core temperature, power, and C-state residency |
 | Ryzen 8000G | Phoenix desktop |
 | Ryzen 9000 desktop, including Ryzen 9 9950X | Granite Ridge |
 | Ryzen AI 300 | Strix Point |
+| Ryzen AI 9 HX 470 | PPT, TDC, and EDC limits and current values on some firmware versions |
 | Threadripper 7000 and 9000 | Storm Peak, Shimada Peak |
 
 A BIOS update may change the SMU table version on the same processor. Argus requires an exact match. Unknown versions retain basic MSR/SMN readings and skip extended fields.
@@ -82,8 +86,12 @@ Argus displays fan speeds by hardware channel number on these chips.
 | --- | --- | --- |
 | Nuvoton | 5 | NCT6779D |
 | Nuvoton | 6 | NCT6791D, NCT6792D, NCT6792DA, NCT6793D, NCT6795D, NCT6796D |
-| Nuvoton | 7 | NCT6796DR, NCT6797D, NCT6798D, NCT6799D |
+| Nuvoton | 7 | NCT6701D, NCT6796DR, NCT6797D, NCT6798D, NCT6799D |
+| Nuvoton | Up to 16 | NCT6687D and NCT6687D-R on MSI motherboards, limited to the channels that the firmware enables |
+| ITE | 2 | IT8638E |
+| ITE | Up to 4 | IT8613E, shown under hardware channel numbers 2 through 5 |
 | ITE | 5 | IT8728F |
+| ITE | 6 | IT8689E, IT8696E |
 
 Motherboard voltages and temperatures require model-specific support. Only the ASUS ROG STRIX X670E-A GAMING WIFI is currently supported. Intel platforms also show chipset temperature. See [Motherboard sensors](../hardware-data.md#motherboard-sensors).
 
@@ -97,13 +105,15 @@ Live timings come from the memory controller for the following processor and mem
 | --- | --- |
 | Intel 2nd- through 5th-generation Core | DDR3 |
 | Intel 6th- through 9th-generation Core and 10th-generation Core (Comet Lake) | DDR3, DDR4 |
+| Intel Core mobile processors based on Kaby Lake-U, such as the i7-8550U, and Comet Lake-U, such as the i7-10710U | LPDDR3 |
 | Intel 11th-generation Core | DDR4, plus LPDDR4 on Tiger Lake |
 | Intel 12th- through 14th-generation Core | DDR4, DDR5, LPDDR4, LPDDR5 |
 | Intel Core Ultra 100 and 200 | DDR5, LPDDR5 |
 | AMD Ryzen 1000 through 5000 | DDR4 |
 | AMD Ryzen 6000 through 9000 and Ryzen AI 300 | DDR5 |
+| Controllers of the same model as in the AMD Ryzen 7 6800HS and Ryzen AI 9 HX 370 | LPDDR5 |
 
-Exceptions include 10th-generation Ice Lake, Intel HEDT and server platforms, Threadripper 3000 and later, and LPDDR on AMD platforms. For register layouts and sources, see [Memory controller](../../architecture/core/hardware.md#memory-controller).
+Exceptions include 10th-generation Ice Lake, Intel HEDT platforms such as X99 and X299, Intel server platforms, Threadripper 3000 and later, and AMD LPDDR combinations not listed above. For register layouts and sources, see [Memory controller](../../architecture/core/hardware.md#memory-controller).
 
 Temperature readings require DDR4 or DDR5 modules with sensors and exclude soldered memory. These readings are unavailable on Intel server and HEDT platforms. See [Memory module parameters](../hardware-data.md#memory-module-parameters).
 
@@ -117,12 +127,14 @@ These families support decoding of remaining life, cumulative reads and writes, 
 
 | Brand | Supported families |
 | --- | --- |
-| Samsung | 750, 830 through 870, 883 DCT, PM863, PM883, PM893, SM863, SM883, selected OEM models |
+| Samsung | 750, 830 through 870, 883 DCT, PM863, PM883, PM893, SM863, SM883, PM851a mSATA 1 TB, selected OEM models |
 | Crucial | MX100, MX200, MX300, MX500, BX100, BX200, BX300, BX500, M500, M550 |
 | Micron | 1100, 1300, M600, 5100, 5200, 5210, 5300, 5400 |
 | Intel / Solidigm | X25-M, 320, 330, 335, 510, 520, 525, 530, 535, 545s, 730, DC S3500 through S4620 |
 | Kingston | A400, KC310, KC400, KC600, UV400, UV500, DC500, HyperX Savage |
-| Western Digital / SanDisk | WD Blue, Green, and Red SATA models, SanDisk Ultra II and Ultra 3D |
+| Western Digital | WD Blue, Green, and Red SATA models |
+| SanDisk | Ultra Plus 128 GB, Ultra II, Ultra 3D, some versions of SSD PLUS 240 GB |
+| SanDisk CloudSpeed Gen II | SDLF1CRR-019T-1HA1 with matching firmware and SMART attributes |
 | Seagate | BarraCuda SSD, IronWolf 110, IronWolf 125, IronWolf Pro 125 |
 | Toshiba / Kioxia | TR150, TR200, TL100, EXCERIA SATA, THNSNC, THNSNJ, THNSNK, KSG60 |
 | SK hynix | Gold S31, SC311, SC313, SC401 |
@@ -134,15 +146,26 @@ These families support decoding of remaining life, cumulative reads and writes, 
 | Patriot | Blast, Blaze, Burst, Burst Elite, Flare, Ignite |
 | Goodram | CX400, Iridium Pro, IRDM |
 | HP | S600, S700 |
+| HPE | MK0800GCTZB 800 GB |
+| tigo | SSD 120GB |
+| Great Wall | GW500 240GB with firmware `HP3C09B3` |
+| Phison | SSO512GTLC9-SBC-4 |
+| ROMSIA | A400128G |
+| Generic models | Some Silicon Motion-based drives labeled “SSD 1TB” or “SATA SSD” |
 | Other brands | Fanxiang S101, Hikvision E100, Acer SA100, MSI S270, Verbatim Vi550 and Vi560, Corsair Force LE, and others |
 
 The same model can ship with different controllers. ADATA, HP, ZHITAI, Lexar, PNY, Patriot, Goodram, the other brands listed above, and Crucial BX100 and BX200 require a matching SMART attribute set or firmware version. A mismatch leaves that model unsupported.
+
+The PM851a mSATA must also provide the attributes for life and total reads and writes. The SanDisk Ultra Plus and SSD PLUS, the HPE, tigo, Great Wall, Phison, and ROMSIA models, and the generic models above require both a matching firmware version and matching SMART attributes. For drives connected over USB, Argus uses the ATA model that the drive reports.
 
 Some drives lack individual readings.
 
 - SK hynix models omit total reads and writes.
 - Lexar NS100 omits remaining life.
 - Phison-based models with firmware starting with `S9` omit total reads and writes.
+- HPE MK0800GCTZB shows remaining life, temperature, and power-on hours. The SMART attributes of the supported firmware lack total reads and writes.
+- Phison SSO512GTLC9-SBC-4 provides total writes but not total reads.
+- Some versions of the ZHITAI SC001 XT 2 TB provide remaining life, temperature, and power-on statistics. The SMART table shows raw values for total reads and writes.
 
 For controllers, units, and sources, see [ATA health data](../../architecture/core/disk-details.md#ata-health-data).
 
