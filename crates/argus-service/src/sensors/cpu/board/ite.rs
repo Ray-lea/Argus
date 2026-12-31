@@ -189,6 +189,7 @@ impl Profile {
         in_bank(io, saved, zero, || {
             let mut result = self.read_fans(io)?;
             if let Some(BoardWiring::Gigabyte(wiring)) = &self.wiring {
+                result.headers[..wiring.fan_headers.len()].copy_from_slice(&wiring.fan_headers);
                 // Bank 2 holds the two low bits of VIN1..3 in a single byte.
                 // Failure of that byte leaves only the affected rails missing.
                 let low = if matches!(self.name, "IT8689E" | "IT8696E") {

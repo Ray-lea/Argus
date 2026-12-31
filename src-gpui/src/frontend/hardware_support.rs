@@ -168,6 +168,20 @@ pub(in crate::frontend) struct SupportPreview {
     pub readings: Rc<Vec<feedback::Reading>>,
 }
 
+/// Some N960Kx notebooks run without their battery. The IT5570 is still the
+/// notebook EC, not an unrecognized desktop fan controller (#1072).
+fn notebook_ec(board: &argus_core::hardware::BoardIdentity, chip: u16) -> bool {
+    chip == 0x5570
+        && board
+            .manufacturer
+            .as_deref()
+            .is_some_and(|v| v.trim().eq_ignore_ascii_case("Notebook"))
+        && board
+            .product
+            .as_deref()
+            .is_some_and(|v| v.trim().eq_ignore_ascii_case("N960Kx"))
+}
+
 fn same_disk(previous: &[DiskStats], current: &[DiskStats], index: u64) -> bool {
     let at = |disk: &&DiskStats| u64::from(disk.info.index) == index;
     previous
@@ -212,7 +226,10 @@ impl Desktop {
             .as_deref()
             .map(|snapshot| support_gaps(&snapshot.hardware))
             .unwrap_or_default();
-        gaps.retain(|gap| scope.holds(gap));
+        gaps.retain(|gap| {
+            scope.holds(gap)
+                && !matches!(gap, SupportGap::BoardChip { id, .. } if notebook_ec(&self.held.info.board, *id))
+        });
         for gap in self
             .unsupported_disks(scope)
             .into_iter()
@@ -577,6 +594,24 @@ mod tests {
     use super::{SupportScope, UpdateFirst, same_disk, update_first};
     use argus_core::hardware::SmuSampleState;
     use serde_json::json;
+
+    #[test]
+    fn a_notebook_ec_is_identified_by_board_and_chip_not_the_id_alone() {
+        let board = |vendor: &str, model: &str| argus_core::hardware::BoardIdentity {
+            manufacturer: Some(vendor.into()),
+            product: Some(model.into()),
+            ..Default::default()
+        };
+        let notebook = board("Notebook", " N960Kx ");
+        assert!(super::notebook_ec(&notebook, 0x5570));
+        assert!(!super::notebook_ec(&notebook, 0x8689));
+        assert!(!super::notebook_ec(
+            &board("MECHREVO", "IMINI Series-AKB32-STX"),
+            0x5570
+        ));
+        assert!(!super::notebook_ec(&board("Other", "N960Kx"), 0x5570));
+        assert!(!super::notebook_ec(&Default::default(), 0x5570));
+    }
 
     #[test]
     fn removed_or_replaced_drives_lose_their_details() {

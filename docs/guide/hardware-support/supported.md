@@ -163,13 +163,14 @@ NCT668x 系列按固件启用的通道读取。已识别的固件来自微星、
 | 华擎（AMD） | B650I 与 B850I Lightning WiFi、X670E Steel Legend、X870 Riptide WiFi、X870E Taichi | [NCT6686D](../../../crates/argus-service/vendor/cpu-layouts/nct668x-boards.json) |
 | 华擎（Intel） | W790 WS R2.0、Z790 PG-ITX/TB4、Z790 Taichi、B860 Steel Legend WiFi、Z890 Nova WiFi | [NCT6686D](../../../crates/argus-service/vendor/cpu-layouts/nct668x-boards.json) |
 | 技嘉（AMD） | B450M S2H、B550M AORUS ELITE、B650 EAGLE AX、X870 AORUS ELITE WIFI7 | [ITE](../../../crates/argus-service/vendor/cpu-layouts/gigabyte-ite.json) |
+| 技嘉（AMD） | X870E AORUS PRO X3D | IT8696E 的通道 1、2、5 分别显示 CPU_FAN、SYS_FAN1、CPU_OPT |
 | 技嘉（Intel） | B760M D DDR4、Z790 GAMING X AX | [ITE](../../../crates/argus-service/vendor/cpu-layouts/gigabyte-ite.json) |
 
 微星 NCT6687D 系列和华擎 NCT6686D 还须匹配固件客户 ID 及输入来源。微星 NCT6687D 系列按含 `MS-` 编号的完整型号匹配。Intel 平台另支持直接读取芯片组温度。读数的含义见[主板传感器](../hardware-data.md#主板传感器)。
 
 部分型号还可显示 Vcore、CPU SoC、CPU VDDIO、DRAM、AVSB 和 CPU 插座温度。华擎 X870E Taichi、X870E Taichi Lite、X870E Nova WiFi、Z890 Taichi、Z890 Taichi Lite、Z890 Taichi AQUA 与 Z890 Nova WiFi 支持三路外接温度探头。微星 MEG Z690 UNIFY 支持两路外接温度探头，MEG X870E GODLIKE 系列还可显示第二颗芯片组的温度。
 
-笔记本的风扇由嵌入式控制器管理，不在适配范围内。
+笔记本的风扇由嵌入式控制器管理，不在适配范围内。对于主板信息为 Notebook N960Kx 的电脑，即使未检测到电池，IT5570 也不再触发台式机主板风扇的适配提示。
 
 ## 内存控制器
 
