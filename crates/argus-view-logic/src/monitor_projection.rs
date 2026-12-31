@@ -2909,6 +2909,7 @@ mod tests {
             critical,
             hold: 0,
             falling: false,
+            percentage: !rate,
             rate,
         };
         let tenths = bounds(80.5, None, false);
