@@ -37,7 +37,8 @@
     "health": "Integrità {percent}%"
   },
   "exited": {
-    "title": "Il processo è terminato"
+    "title": "Il processo è terminato",
+    "lastSample": "Ultimo rilevamento del {time}"
   },
   "group": {
     "count": {

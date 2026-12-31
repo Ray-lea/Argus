@@ -29,7 +29,8 @@
     "health": "健康度 {percent}%"
   },
   "exited": {
-    "title": "處理程序已結束"
+    "title": "處理程序已結束",
+    "lastSample": "最後取樣時間 {time}"
   },
   "group": {
     "count": "{count} 個處理程序",

@@ -37,7 +37,8 @@
     "health": "Estado: {percent} %"
   },
   "exited": {
-    "title": "El proceso ha finalizado"
+    "title": "El proceso ha finalizado",
+    "lastSample": "Última muestra del {time}"
   },
   "group": {
     "count": {

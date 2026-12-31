@@ -9,8 +9,14 @@ use gpui_kit::base::SelectableText;
 use sheet::{Fact, Look};
 use std::hash::{Hash, Hasher};
 
+mod exited;
+pub(in crate::frontend) use exited::ExitedDetails;
 mod picked;
 mod sheet;
+
+fn disk_hint(reason: &str) -> String {
+    label(&format!("processes.diskUnavailable.{reason}"))
+}
 
 impl Desktop {
     /// Whether the process page shows its details pane now.
@@ -27,6 +33,9 @@ impl Desktop {
     pub(in crate::frontend) fn set_details_mode(&mut self, mode: DetailsMode) {
         self.process.details_mode = mode;
         self.process.details_peek = None;
+        if mode == DetailsMode::Closed {
+            self.process.exited_details = None;
+        }
         self.prefs.set("detailsPanel", mode.key());
     }
     /// The details button's menu: each mode, the current one checked.
@@ -185,9 +194,11 @@ impl Desktop {
         {
             return last;
         }
+        let key = self.details_target().unwrap_or_default();
         fade::Subject {
-            key: self.details_target().unwrap_or_default().to_owned(),
+            key: key.to_owned(),
             picks: self.picked_keys().to_vec(),
+            exited: self.exited_details(key).cloned(),
         }
     }
 
@@ -358,7 +369,12 @@ impl Desktop {
         let p = self.nav.palette;
         let mut subject = self.details_subject();
         let key = subject.key.clone();
-        let picked = self.details_pick(&key);
+        let exited = subject.exited.as_deref();
+        let picked = if exited.is_none() {
+            self.details_pick(&key)
+        } else {
+            None
+        };
         let scroll = window
             .use_keyed_state("details-scroll", cx, |_, _| {
                 let handle = ScrollHandle::new();
@@ -371,12 +387,13 @@ impl Desktop {
         // rather than with each row picked.
         let picks = std::mem::take(&mut subject.picks);
         let rows = self.rows_of(&picks);
-        let (body, actions) = match picked {
+        let (body, actions) = match (exited, picked) {
             _ if !rows.is_empty() => {
                 let (body, actions) = self.details_picks(&rows, window, cx);
                 (body, Some(actions))
             }
-            Some(picked) if picked.process.is_some() => {
+            (Some(last), _) => (self.exited_body(last, window, cx), None),
+            (_, Some(picked)) if picked.process.is_some() => {
                 let args = json!({
                     "members": &picked.members,
                     "name": picked.process.map(model::title),
@@ -392,8 +409,8 @@ impl Desktop {
                 );
                 (self.details_body(&key, &picked, window, cx), Some(actions))
             }
-            Some(_) => (self.details_exited(cx), None),
-            None => (self.overview_view(cx), None),
+            (_, Some(_)) => (self.details_exited(cx), None),
+            (_, None) => (self.overview_view(cx), None),
         };
         // Rows a filter has hidden since leave the selected one alone.
         if !rows.is_empty() {
@@ -427,6 +444,7 @@ impl Desktop {
                         .on_next_frame(move |window, _| window.request_isolated_view_redraw(layer));
                 }
             })
+            .children(exited.map(|last| self.exited_header(last, cx)))
             .child(
                 div()
                     .id("details-scroll")
@@ -579,7 +597,6 @@ impl Desktop {
             return div().into_any_element();
         };
         let info = self.held.details.get(key);
-        let mono = theme::mono_font();
         let name = if picked.group {
             format!(
                 "{} · {}",
@@ -751,6 +768,27 @@ impl Desktop {
         }
 
         let sheet = self.details_sheet(key, picked, info);
+        self.details_sections(
+            body,
+            sheet,
+            picked.group.then_some(&picked.members[..]),
+            !picked.group && info.is_some_and(|info| !info.accessible),
+            window,
+            cx,
+        )
+    }
+
+    fn details_sections(
+        &self,
+        mut body: Div,
+        sheet: sheet::Sheet,
+        group: Option<&[&argus_core::ProcessRow]>,
+        inaccessible: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let p = self.nav.palette;
+        let mono = theme::mono_font();
         // One name width for every section, so the readings line up.
         let names = self.fact_name_width(
             [
@@ -765,7 +803,7 @@ impl Desktop {
             window,
             cx,
         );
-        if !picked.group {
+        if group.is_none() {
             body = body
                 .child(self.details_section_title(label("details.section.process")))
                 .child(self.details_fact_rows(sheet.process, names, cx));
@@ -775,18 +813,17 @@ impl Desktop {
             .child(self.details_fact_rows(sheet.resources, names, cx))
             .child(self.details_section_title(label("details.section.totals")))
             .child(self.details_fact_rows(sheet.totals, names, cx));
-        if picked.group {
+        if let Some(members) = group {
             body = body
-                .child(self.details_section_title(tr!(
-                    "details.group.members",
-                    count = picked.members.len()
-                )))
-                .child(self.details_members(&picked.members, cx));
+                .child(
+                    self.details_section_title(tr!("details.group.members", count = members.len())),
+                )
+                .child(self.details_members(members, cx));
         }
         if !sheet.paths.is_empty() {
             body = body.child(self.details_section_title(label("details.section.location")));
             for (index, path) in sheet.paths.iter().enumerate() {
-                let id = if picked.group {
+                let id = if group.is_some() {
                     format!("group-path-{index}")
                 } else {
                     "process-path".into()
@@ -802,7 +839,7 @@ impl Desktop {
                 .child(self.details_section_title(label("details.section.commandLine")))
                 .child(self.details_code("process-command", command, &mono));
         }
-        if !picked.group && info.is_some_and(|info| !info.accessible) {
+        if inaccessible {
             body = body.child(
                 div()
                     .mt(px(14.))
@@ -978,6 +1015,10 @@ impl Desktop {
 
     /// Why a process shows no disk reading, of `requests` or of bytes.
     pub(in crate::frontend) fn missing_disk_hint(&self, requests: bool) -> String {
+        disk_hint(self.missing_disk_reason(requests))
+    }
+
+    fn missing_disk_reason(&self, requests: bool) -> &'static str {
         use argus_service::ServiceState;
         let processes = self.snapshot.as_ref().map_or(&[][..], |s| &s.processes);
         let bytes = processes.iter().any(|p| {
@@ -993,7 +1034,7 @@ impl Desktop {
                 .is_some_and(|e| e.disk_read_ops_total.is_some())
         });
         let info = &self.held.info;
-        let reason = match self.held.privilege.get() {
+        match self.held.privilege.get() {
             // A privileged service from before requests were reported.
             _ if requests && bytes && !ops_total => "requests",
             _ if bytes => "pending",
@@ -1014,15 +1055,14 @@ impl Desktop {
                     "service"
                 }
             }
-        };
-        label(&format!("processes.diskUnavailable.{reason}"))
+        }
     }
 
-    fn network_rate(&self, bytes_per_second: f64) -> String {
+    fn network_rate_formatter(&self) -> fn(f64) -> String {
         if self.prefs.get::<String>("netUnit", "bytes".into()) == "bits" {
-            bit_rate(bytes_per_second)
+            bit_rate
         } else {
-            byte_rate(bytes_per_second)
+            byte_rate
         }
     }
 
@@ -1771,6 +1811,13 @@ impl Desktop {
     pub(in crate::frontend) fn details_follow_sample(&self) -> bool {
         if !self.details_shown() {
             return false;
+        }
+        if let Some(last) = self
+            .process_focus()
+            .and_then(|key| self.exited_details(key))
+        {
+            // Redraw on the transition, not on every unrelated sample.
+            return last.exited_at_sequence == self.sequence;
         }
         use std::hash::{Hash, Hasher};
         if self

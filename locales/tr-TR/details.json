@@ -35,7 +35,8 @@
     "health": "Sağlık %{percent}"
   },
   "exited": {
-    "title": "İşlemden çıkıldı"
+    "title": "İşlemden çıkıldı",
+    "lastSample": "Son örnekleme zamanı {time}"
   },
   "group": {
     "count": {

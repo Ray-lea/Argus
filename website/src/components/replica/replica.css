@@ -1882,6 +1882,18 @@ button.a-th:active {
 .a-details-head.is-center {
   align-items: center;
 }
+.a-details-head.is-exited {
+  padding: 12px 16px;
+  gap: 8px;
+  border-bottom: 1px solid var(--a-stroke);
+}
+.a-details-head.is-exited > svg {
+  margin-top: 3px;
+  color: var(--a-ink-2);
+}
+.a-details-head.is-exited p {
+  font-size: calc(12px * var(--a-text));
+}
 .a-details-head > .a-head-glyph {
   display: grid;
   flex: none;

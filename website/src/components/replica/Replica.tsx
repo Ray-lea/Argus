@@ -71,6 +71,7 @@ import {
   columnUnder,
   Details,
   detailsText,
+  exitedDetails,
   LEAK_PID,
   ProcessTable,
   startWatch,
@@ -289,7 +290,9 @@ export default function Replica({
   const [connectionView, setConnectionView] = useState<"apps" | "list">("list");
   const [historyRange, setHistoryRange] = useState<HistoryRange>("5m");
   const [historyAt, setHistoryAt] = useState<number | null>(null);
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selection, setSelected] = useState<string | ReturnType<typeof exitedDetails> | null>(null);
+  const selected = typeof selection === "string" ? selection : null;
+  const exited = typeof selection === "string" ? null : selection;
   const [service, setService] = useState<string | null>(null);
   // When the details pane shows, as the app's toolbar button cycles it:
   // always, while a process is selected, or never.
@@ -744,10 +747,20 @@ export default function Replica({
     [visitedProcesses, view, listed, userGroups, typeGroups, efficiency, priority, resourcePriority, leaks, shared.marks],
   );
   const selectedRow = rows.find((r) => r.key === selected) ?? null;
-  const detailsOpen = detailsMode === "open" || (detailsMode === "auto" && selectedRow !== null);
+  const detailsOpen = detailsMode === "open" || (detailsMode === "auto" && (selectedRow !== null || exited !== null));
+  // Hidden tabs stop building rows and readings. Keep the selected row and
+  // its matching sample together until the selection or pane is cleared.
+  const lastSelection = useRef<{ row: Row; context: SheetContext } | null>(null);
+  useIsoLayoutEffect(() => {
+    if (detailsMode === "closed" || !selected || lastSelection.current?.row.key !== selected) {
+      lastSelection.current = null;
+    }
+    if (selectedRow && detailsOpen) lastSelection.current = { row: selectedRow, context: sheetContext };
+  }, [selected, selectedRow, detailsMode, detailsOpen, sheetContext]);
   // A row asked for its details: a hidden pane opens and stays open.
   const revealDetails = () => setDetailsMode((mode) => (mode === "closed" ? "open" : mode));
   const chooseDetails = (mode: DetailsMode) => {
+    if (mode === "closed" && exited) setSelected(null);
     setPaneEnters(true);
     setDetailsMode(mode);
   };
@@ -929,7 +942,11 @@ export default function Replica({
       return;
     }
     setEnded((e) => new Set([...e, ...pids]));
-    if (selectedRow?.pids.some((pid) => pids.includes(pid))) setSelected(null);
+    const last = lastSelection.current;
+    const affected = selectedRow ?? last?.row;
+    if (affected?.pids.some((pid) => pids.includes(pid))) {
+      setSelected(last && last.row.count === 1 ? exitedDetails(last.row, last.context) : null);
+    }
     say(tree ? `已结束 ${pids.length} 个进程。` : pids.length > 1 ? `已结束 ${name} 的 ${pids.length} 个进程。` : `已结束 ${name}。`);
   };
   const end = (row: Row, confirm: boolean, tree = false) => {
@@ -1341,7 +1358,10 @@ export default function Replica({
       !typing &&
       !getSelection()?.toString()
     ) {
-      if (selectedRow) {
+      if (exited && event.shiftKey) {
+        event.preventDefault();
+        copy(exited.text, "详细信息");
+      } else if (selectedRow) {
         event.preventDefault();
         if (event.shiftKey) copy(detailsText(selectedRow, sheetContext), "详细信息");
         else copy(translate(selectedRow.label), "名称");
@@ -1393,7 +1413,7 @@ export default function Replica({
       if (menu) setMenu(null);
       else if (dialog) setDialog(null);
       else if (target === search.current && (queries[page] ?? "")) setQueries((q) => ({ ...q, [page]: "" }));
-      else if (page === "processes" && selected) setSelected(null);
+      else if (page === "processes" && selection) setSelected(null);
     }
   };
   const s = sampleAt(tick);
@@ -1897,6 +1917,7 @@ export default function Replica({
                           <Details
                             entering={paneEnters}
                             row={selectedRow}
+                            exited={exited}
                             list={alive}
                             tick={tick}
                             interval={interval}

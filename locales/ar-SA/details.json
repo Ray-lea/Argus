@@ -43,7 +43,8 @@
     "health": "الصحة {percent}%"
   },
   "exited": {
-    "title": "انتهت العملية"
+    "title": "انتهت العملية",
+    "lastSample": "آخر عينة في {time}"
   },
   "group": {
     "count": {

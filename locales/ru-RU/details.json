@@ -39,7 +39,8 @@
     "health": "Состояние {percent} %"
   },
   "exited": {
-    "title": "Процесс завершился"
+    "title": "Процесс завершился",
+    "lastSample": "Последний замер {time}"
   },
   "group": {
     "count": {

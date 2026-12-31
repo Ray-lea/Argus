@@ -26,7 +26,7 @@ import {
   serializeFindingsReport,
   writeFindingCrops,
 } from "./lib/ui-audit.mjs";
-import { INSPECTIONS, aboutOf, parseSteps, pickFrames, refusals, resizes, runOptions, runSeconds, settles, stepAudits, summary, unlike, unmet, unwanted } from "./lib/ui-shots.mjs";
+import { INSPECTIONS, aboutOf, missingText, parseSteps, pickFrames, refusals, resizes, runOptions, runSeconds, settles, stepAudits, summary, unlike, unmet, unwanted } from "./lib/ui-shots.mjs";
 import { outdatedSize, windowProbe } from "./lib/window-probe.mjs";
 
 const root = resolve(import.meta.dirname, "..");
@@ -222,6 +222,7 @@ try {
       const missed = [
         ...(step.expect ? unmet(event, step.expect) : []),
         ...(step.expectNot ? unwanted(event, step.expectNot) : []),
+        ...(step.expectContains ? missingText(event, step.expectContains) : []),
         ...(step.expectSame ? unlike(event, step.expectSame, inspected) : []),
       ];
       for (const message of missed) failures.push(`step ${index + 1} (${step.label}): ${message}`);

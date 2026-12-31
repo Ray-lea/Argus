@@ -2,8 +2,21 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { aboutOf, expectedSeconds, parseShard, parseSteps, pickFrames, refusals, resizes, runOptions, runSeconds, settles, shard, stepAudits, summary, unlike, unmet, unwanted, verdict } from "../lib/ui-shots.mjs";
+import { aboutOf, expectedSeconds, missingText, parseShard, parseSteps, pickFrames, refusals, resizes, runOptions, runSeconds, settles, shard, stepAudits, summary, unlike, unmet, unwanted, verdict } from "../lib/ui-shots.mjs";
 import { outdatedSize, windowProbe } from "../lib/window-probe.mjs";
+
+test("inspections can require several parts of a changing text", () => {
+  const expectContains = { "state.copy": ["CPU: 23%", "--export metrics.csv"] };
+  const step = { inspect: "layout", expectContains };
+  assert.doesNotThrow(() => parseSteps([step]));
+  assert.deepEqual(missingText({ state: { copy: "CPU: 23%\nReport.exe --export metrics.csv" } }, expectContains), []);
+  assert.deepEqual(missingText({ state: { copy: "CPU: 7.5%\nReport.exe --export metrics.csv" } }, expectContains),
+    ['state.copy: missing "CPU: 23%"']);
+  assert.deepEqual(missingText({}, expectContains), ["state.copy: expected text"]);
+  assert.throws(() => parseSteps([{ expectContains }]), /expectContains needs inspect/);
+  for (const invalid of [{}, [], { copy: [] }, { copy: [""] }, { copy: [123] }])
+    assert.throws(() => parseSteps([{ ...step, expectContains: invalid }]), /expectContains maps paths/);
+});
 
 test("results name each inspection and every image a run wrote", () => {
   const steps = parseSteps([

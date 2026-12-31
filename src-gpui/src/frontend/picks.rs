@@ -128,6 +128,9 @@ impl Desktop {
     /// A plain selection of the process row `key`, or of none: what is
     /// picked with it drops, and the next range starts there.
     pub(super) fn end_picks(&mut self, key: Option<&str>) {
+        if key.is_none() || key != self.process_focus() {
+            self.process.exited_details = None;
+        }
         self.process.picks.select(key);
     }
 
@@ -158,6 +161,7 @@ impl Desktop {
             Pick::All => self.process.picks.all(focus.as_deref(), &order),
         };
         self.process.details_hold = None;
+        self.process.exited_details = None;
         match &next {
             Some(key) => {
                 self.process.selected.insert(Page::Processes, key.clone());
@@ -238,10 +242,13 @@ impl Desktop {
             // The menu or the pane that offered this stays open while the
             // picks follow the list: a picked process that exits leaves one
             // row selected, whose details copy as Ctrl+Shift+C copies them,
-            // or none (`follow_picks`). As there, only a row the list shows
-            // counts: the selected row may have been folded into an app.
+            // or none (`follow_picks`). The last single selection can itself
+            // have exited. A live row folded into an app still doesn't count.
             self.process_focus()
-                .filter(|key| self.process.rows.iter().any(|row| row.key == *key))
+                .filter(|key| {
+                    self.exited_details(key).is_some()
+                        || self.process.rows.iter().any(|row| row.key == *key)
+                })
                 .and_then(|key| self.details_text(key))
                 .unwrap_or_default()
         } else {

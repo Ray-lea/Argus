@@ -88,6 +88,8 @@ fn operations(count: f64, rate: bool) -> String {
     }
 }
 
+pub(super) type ExtraSections = Vec<(String, Vec<String>)>;
+
 /// What the pane lists about the selected row.
 pub(super) struct Sheet {
     /// A single process's identity and state; none for an app group.
@@ -133,13 +135,69 @@ pub(super) fn sheet_text(head: &[String], sections: &[(String, Vec<String>)]) ->
     text
 }
 
+/// Data a row needs from the rest of the sample. An exited process can
+/// keep these inputs without retaining the full process list or device inventory.
+#[derive(Default)]
+pub(super) struct Sample {
+    parent: Option<(Arc<str>, String)>,
+    layout: Option<Rc<Layout>>,
+    gpu: bool,
+    npu: bool,
+    network: bool,
+}
+
+pub(super) struct Formatter<'a> {
+    pub(super) sample: &'a Sample,
+    // Scanning the live roster to explain a missing reading is lazy.
+    pub(super) disk_hint: &'a dyn Fn(bool) -> String,
+    pub(super) network_rate: fn(f64) -> String,
+}
+
 impl Desktop {
+    pub(super) fn sheet_sample(&self, picked: &Picked<'_>) -> Sample {
+        let snapshot = self.snapshot.as_deref();
+        let single = picked.process.filter(|_| !picked.group);
+        let parent = single.and_then(|process| {
+            snapshot?.processes.iter().find(|candidate| {
+                candidate.pid != process.pid
+                    && candidate.pid == process.ppid
+                    && model::parent_predates(candidate, process)
+            })
+        });
+        Sample {
+            parent: parent.map(|p| (p.name.clone(), model::identity(p))),
+            layout: single.and_then(|_| self.processor_layout()),
+            gpu: snapshot.is_some_and(|s| !s.hardware.gpus.is_empty()),
+            npu: snapshot.is_some_and(|s| !s.hardware.npus.is_empty()),
+            network: snapshot.is_some_and(|s| s.process_network),
+        }
+    }
+
     /// The row's facts, with the details asked for it when they have come.
     pub(super) fn details_sheet(
         &self,
         key: &str,
         picked: &Picked<'_>,
         info: Option<&ProcessDetails>,
+    ) -> Sheet {
+        Formatter {
+            sample: &self.sheet_sample(picked),
+            disk_hint: &|requests| self.missing_disk_hint(requests),
+            network_rate: self.network_rate_formatter(),
+        }
+        .sheet(picked, info, self.held.signatures.get(key), || {
+            self.awaits(&Answer::Signature(key.to_owned()))
+        })
+    }
+}
+
+impl Formatter<'_> {
+    pub(super) fn sheet(
+        &self,
+        picked: &Picked<'_>,
+        info: Option<&ProcessDetails>,
+        signature: Option<&argus_core::signatures::Signature>,
+        checking: impl FnOnce() -> bool,
     ) -> Sheet {
         let Some(process) = picked.process else {
             return Sheet {
@@ -214,7 +272,7 @@ impl Desktop {
             ));
         }
         if !picked.group {
-            version.extend(self.signature_fact(key, process));
+            version.extend(Self::signature_fact(process, signature, checking));
         }
         Sheet {
             process: process_facts,
@@ -228,15 +286,15 @@ impl Desktop {
 
     /// The signature of the process's program: as the samples tell it, else
     /// as it was checked for the pane. None for a process without a file.
-    fn signature_fact(&self, key: &str, process: &argus_core::ProcessRow) -> Option<Fact> {
+    fn signature_fact(
+        process: &argus_core::ProcessRow,
+        fallback: Option<&argus_core::signatures::Signature>,
+        checking: impl FnOnce() -> bool,
+    ) -> Option<Fact> {
         process.path.as_ref()?;
         let name = column("signature");
-        let known = process
-            .signature
-            .as_deref()
-            .or_else(|| self.held.signatures.get(key));
-        let Some(signature) = known else {
-            let text = if self.awaits(&Answer::Signature(key.to_owned())) {
+        let Some(signature) = process.signature.as_deref().or(fallback) else {
+            let text = if checking() {
                 "details.signature.checking"
             } else {
                 "format.missing"
@@ -256,7 +314,7 @@ impl Desktop {
 
     /// What each means keeps the process to, and the way to change it.
     fn core_facts(&self, process: &argus_core::ProcessRow) -> [Fact; 2] {
-        let layout = self.processor_layout();
+        let layout = &self.sample.layout;
         [Means::Sets, Means::Affinity].map(|means| {
             let known = layout.as_ref().zip(process.core_limits.as_ref());
             let (text, count) = known.map_or_else(
@@ -296,22 +354,15 @@ impl Desktop {
         info: Option<&ProcessDetails>,
     ) -> Vec<Fact> {
         let missing = || label("format.missing");
-        let parent = self.snapshot.as_ref().and_then(|s| {
-            s.processes.iter().find(|candidate| {
-                candidate.pid != process.pid
-                    && candidate.pid == process.ppid
-                    && model::parent_predates(candidate, process)
-            })
-        });
-        let parent = match parent {
-            Some(parent) => Fact::new(
+        let parent = match &self.sample.parent {
+            Some((name, key)) => Fact::new(
                 label("details.parent"),
                 tr!(
                     "details.parentLink",
-                    name = parent.name.as_ref(),
-                    pid = parent.pid
+                    name = name.as_ref(),
+                    pid = process.ppid
                 ),
-                Look::Link(model::identity(parent)),
+                Look::Link(key.clone()),
             ),
             None => Fact::new(
                 label("details.parent"),
@@ -511,7 +562,7 @@ impl Desktop {
         let tip = if disk.is_some() {
             title("disk")
         } else {
-            self.missing_disk_hint(false)
+            (self.disk_hint)(false)
         };
         facts.push(Fact::new(
             column("disk"),
@@ -542,11 +593,7 @@ impl Desktop {
                 .quiet(measured(count_col).map(|count| operations(count, true))),
             );
         }
-        if self
-            .snapshot
-            .as_ref()
-            .is_some_and(|s| !s.hardware.npus.is_empty())
-        {
+        if self.sample.npu {
             use argus_view_logic::gpu_usage::{GpuUsage, aggregate};
             let mut readings = members
                 .iter()
@@ -564,11 +611,7 @@ impl Desktop {
                 .quiet(usage.and_then(|n| n.engine)),
             );
         }
-        if self
-            .snapshot
-            .as_ref()
-            .is_some_and(|s| !s.hardware.gpus.is_empty())
-        {
+        if self.sample.gpu {
             let busiest = members
                 .iter()
                 .copied()
@@ -608,7 +651,7 @@ impl Desktop {
                     .unwrap_or_else(missing),
             ));
         }
-        let network = self.snapshot.as_ref().is_some_and(|s| s.process_network);
+        let network = self.sample.network;
         facts.push(if network && measured(Col::NetSent).is_none() {
             Fact::plain(label("common.resource.network"), missing())
         } else if network {
@@ -618,8 +661,8 @@ impl Desktop {
                 label("common.resource.network"),
                 tr!(
                     "processes.netRates",
-                    sent = self.network_rate(sent),
-                    received = self.network_rate(recv)
+                    sent = (self.network_rate)(sent),
+                    received = (self.network_rate)(recv)
                 ),
             )
         } else {
@@ -634,7 +677,7 @@ impl Desktop {
         if network && measured(Col::NetLoopback).is_some() {
             let rate = |of: fn(&argus_core::ProcessRow) -> Option<u64>| {
                 let sum = members.iter().filter_map(|m| of(m)).map(|v| v as f64).sum();
-                self.network_rate(sum)
+                (self.network_rate)(sum)
             };
             facts.push(Fact::new(
                 column("netLoopback"),
@@ -822,7 +865,7 @@ impl Desktop {
                             byte_rate(value)
                         };
                         let tip = if count.is_none() && requested {
-                            self.missing_disk_hint(true)
+                            (self.disk_hint)(true)
                         } else {
                             title(bytes_key)
                         };
@@ -832,7 +875,7 @@ impl Desktop {
                     (None, _) if totals && !requested => {
                         (label("format.missing"), title(bytes_key), None)
                     }
-                    (None, _) => (label("format.missing"), self.missing_disk_hint(false), None),
+                    (None, _) => (label("format.missing"), (self.disk_hint)(false), None),
                 };
                 Fact::new(
                     column(field),
@@ -844,9 +887,14 @@ impl Desktop {
         )
         .collect()
     }
+}
 
+impl Desktop {
     /// The row's details as text, as the pane lists them ("Copy details").
     pub(in crate::frontend) fn details_text(&self, key: &str) -> Option<String> {
+        if let Some(last) = self.exited_details(key) {
+            return Some(last.text());
+        }
         let picked = self.details_pick(key)?;
         self.picked_text(key, picked)
     }
@@ -864,21 +912,22 @@ impl Desktop {
         let process = picked.process?;
         let info = self.held.details.get(key);
         let sheet = self.details_sheet(key, &picked, info);
-        let missing = label("format.missing");
-        let lines = |facts: &[Fact]| {
-            facts
-                .iter()
-                .filter(|fact| fact.text != missing)
-                .map(|fact| {
-                    tr!(
-                        "details.copy.field",
-                        name = &fact.label,
-                        value = fact.copied()
-                    )
-                })
-                .collect::<Vec<_>>()
-        };
-        let heading = |name: String| tr!("details.copy.heading", name = name);
+        let (head, extra) = Self::details_labels(process, &picked, self.hosted_labels(&picked));
+        Some(sheet.text(&head, extra))
+    }
+
+    pub(super) fn hosted_labels(&self, picked: &Picked<'_>) -> Vec<String> {
+        self.hosted_service_list(&picked.members)
+            .into_iter()
+            .map(|service| joined([service.display_name.clone(), service.name.clone()]))
+            .collect()
+    }
+
+    pub(super) fn details_labels(
+        process: &argus_core::ProcessRow,
+        picked: &Picked<'_>,
+        hosted: Vec<String>,
+    ) -> ([String; 2], ExtraSections) {
         let name = process.name.to_string();
         let subtitle = if picked.group {
             joined([
@@ -899,26 +948,9 @@ impl Desktop {
         let company = process.company.as_deref().unwrap_or_default().to_owned();
         let head = [model::title(process), joined([subtitle, company])];
         let mut sections = Vec::new();
-        sections.push((
-            heading(label("details.section.process")),
-            lines(&sheet.process),
-        ));
-        sections.push((
-            heading(label("details.section.resources")),
-            lines(&sheet.resources),
-        ));
-        sections.push((
-            heading(label("details.section.totals")),
-            lines(&sheet.totals),
-        ));
-        let hosted = self.hosted_service_list(&picked.members);
-        sections.push((
-            heading(tr!("details.services", count = hosted.len())),
-            hosted
-                .iter()
-                .map(|service| joined([service.display_name.clone(), service.name.clone()]))
-                .collect(),
-        ));
+        if !hosted.is_empty() {
+            sections.push((tr!("details.services", count = hosted.len()), hosted));
+        }
         if !picked.group
             && let Some(units) = process
                 .subprocess
@@ -927,7 +959,7 @@ impl Desktop {
                 .filter(|u| !u.is_empty())
         {
             sections.push((
-                heading(tr!("details.tasks", count = units.len())),
+                tr!("details.tasks", count = units.len()),
                 units.iter().map(|u| u.title.as_ref().to_owned()).collect(),
             ));
         }
@@ -935,7 +967,7 @@ impl Desktop {
             let mut members = picked.members.clone();
             members.sort_by_key(|m| m.pid);
             sections.push((
-                heading(tr!("details.group.members", count = members.len())),
+                tr!("details.group.members", count = members.len()),
                 members
                     .iter()
                     .map(|member| {
@@ -955,16 +987,7 @@ impl Desktop {
                     .collect(),
             ));
         }
-        sections.push((heading(label("details.section.location")), sheet.paths));
-        sections.push((
-            heading(label("details.section.commandLine")),
-            sheet.command_line.into_iter().collect(),
-        ));
-        sections.push((
-            heading(label("details.section.version")),
-            lines(&sheet.version),
-        ));
-        Some(sheet_text(&head, &sections))
+        (head, sections)
     }
 
     /// The services hosted by these processes.
@@ -984,9 +1007,125 @@ impl Desktop {
     }
 }
 
+impl Sheet {
+    pub(super) fn freeze(&mut self, process: &argus_core::ProcessRow) {
+        for fact in &mut self.process {
+            match &mut fact.look {
+                Look::Link(_) => fact.look = Look::Selectable("details-parent"),
+                Look::Cores(cores) => cores.choose = None,
+                _ => {}
+            }
+        }
+        // Live CPU is above the sheet in a chart. A snapshot has no charts.
+        let cpu = columns::ProcessColumn::Cpu
+            .process_metric(process)
+            .map(|v| format!("{}%", theme::cpu(v)))
+            .unwrap_or_else(|| label("format.missing"));
+        self.resources
+            .insert(0, Fact::plain(label("common.resource.cpu"), cpu));
+    }
+
+    pub(super) fn text(self, head: &[String], extra: ExtraSections) -> String {
+        let missing = label("format.missing");
+        let lines = |facts: Vec<Fact>| {
+            facts
+                .into_iter()
+                .filter(|fact| fact.text != missing)
+                .map(|fact| {
+                    tr!(
+                        "details.copy.field",
+                        name = &fact.label,
+                        value = fact.copied()
+                    )
+                })
+                .collect::<Vec<_>>()
+        };
+        let heading = |name: String| tr!("details.copy.heading", name = name);
+        let mut sections = vec![
+            (
+                heading(label("details.section.process")),
+                lines(self.process),
+            ),
+            (
+                heading(label("details.section.resources")),
+                lines(self.resources),
+            ),
+            (heading(label("details.section.totals")), lines(self.totals)),
+        ];
+        sections.extend(
+            extra
+                .into_iter()
+                .map(|(name, values)| (heading(name), values)),
+        );
+        sections.push((heading(label("details.section.location")), self.paths));
+        sections.push((
+            heading(label("details.section.commandLine")),
+            self.command_line.into_iter().collect(),
+        ));
+        sections.push((
+            heading(label("details.section.version")),
+            lines(self.version),
+        ));
+        sheet_text(head, &sections)
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::sheet_text;
+    use super::{Cores, Fact, Look, Sheet, sheet_text};
+
+    #[test]
+    fn exit_retains_copyable_facts_but_no_live_targets_or_pending_checks() {
+        let mut sheet = Sheet {
+            process: vec![
+                Fact::new(
+                    "Parent".into(),
+                    "Contoso (42)".into(),
+                    Look::Link("42:1".into()),
+                ),
+                Fact::new(
+                    "CPU set".into(),
+                    "All".into(),
+                    Look::Cores(Cores {
+                        id: "sets",
+                        strip: None,
+                        choose: Some(serde_json::json!({"pid": 42})),
+                    }),
+                ),
+            ],
+            resources: vec![],
+            totals: vec![],
+            paths: vec!["C:/Contoso/Report.exe".into()],
+            command_line: Some("Report.exe --output sample.csv".into()),
+            version: vec![
+                super::Formatter::signature_fact(
+                    &argus_core::ProcessRow {
+                        path: Some("C:/Contoso/Report.exe".into()),
+                        ..Default::default()
+                    },
+                    None,
+                    || false,
+                )
+                .unwrap(),
+            ],
+        };
+        sheet.freeze(&argus_core::ProcessRow {
+            cpu: 23.,
+            ..Default::default()
+        });
+        assert!(matches!(sheet.process[0].look, Look::Selectable(_)));
+        assert!(matches!(&sheet.process[1].look, Look::Cores(c) if c.choose.is_none()));
+        assert!(sheet.resources[0].text.contains("23"));
+        let copy = sheet.text(&["Report".into()], vec![]);
+        for expected in [
+            "Contoso (42)",
+            "C:/Contoso/Report.exe",
+            "Report.exe --output sample.csv",
+        ] {
+            assert!(copy.contains(expected));
+        }
+        assert!(!copy.contains(&super::label("details.signature.checking")));
+    }
 
     fn lines(items: &[&str]) -> Vec<String> {
         items.iter().map(|item| (*item).to_owned()).collect()

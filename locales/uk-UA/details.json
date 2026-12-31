@@ -39,7 +39,8 @@
     "health": "Стан {percent}%"
   },
   "exited": {
-    "title": "Процес завершився"
+    "title": "Процес завершився",
+    "lastSample": "Останнє вимірювання {time}"
   },
   "group": {
     "count": {

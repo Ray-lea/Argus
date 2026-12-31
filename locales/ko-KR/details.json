@@ -29,7 +29,8 @@
     "health": "배터리 상태 {percent}%"
   },
   "exited": {
-    "title": "프로세스가 종료되었습니다"
+    "title": "프로세스가 종료되었습니다",
+    "lastSample": "마지막 수집 시각 {time}"
   },
   "group": {
     "count": "프로세스 {count}개",

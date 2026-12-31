@@ -11,7 +11,7 @@ export const INSPECTIONS = {
   vitals: ["inspectVitals", "ui-vitals"],
 };
 
-const KINDS = ["note", "control", "probe", "record", "wait", "settle", "inspect", "expect", "expectNot", "expectSame", "capture", "captureFlyout", "captureWindow", "audit", "crop", "sheet"];
+const KINDS = ["note", "control", "probe", "record", "wait", "settle", "inspect", "expect", "expectNot", "expectSame", "expectContains", "capture", "captureFlyout", "captureWindow", "audit", "crop", "sheet"];
 const CHANGES_WINDOW = ["control", "probe", "record", "wait"];
 const NAME = /^[\w.-]+$/;
 
@@ -128,6 +128,15 @@ export function parseSteps(value) {
     if ("expectNot" in step) {
       assert("inspect" in step, `${where}: expectNot needs inspect`);
       assert(step.expectNot && typeof step.expectNot === "object", `${where}: expectNot maps paths to values`);
+    }
+    if ("expectContains" in step) {
+      assert("inspect" in step, `${where}: expectContains needs inspect`);
+      const checks = step.expectContains;
+      const message = `${where}: expectContains maps paths to non-empty lists of text`;
+      assert(checks && typeof checks === "object" && !Array.isArray(checks) && Object.keys(checks).length, message);
+      for (const parts of Object.values(checks)) {
+        assert(Array.isArray(parts) && parts.length && parts.every((part) => typeof part === "string" && part.length), message);
+      }
     }
     // Values that must not have changed since an earlier inspection, whatever
     // they are on this machine (widths follow the fonts Windows has).
@@ -251,6 +260,15 @@ export function unmet(event, expect) {
   return Object.entries(expect)
     .filter(([path, want]) => !isDeepStrictEqual(valueAt(event, path), want))
     .map(([path, want]) => `${path}: expected ${JSON.stringify(want)}, got ${JSON.stringify(valueAt(event, path))}`);
+}
+
+/** Check stable parts of text that also holds varying readings or a timestamp. */
+export function missingText(event, expectContains) {
+  return Object.entries(expectContains).flatMap(([path, parts]) => {
+    const text = valueAt(event, path);
+    if (typeof text !== "string") return [`${path}: expected text`];
+    return parts.filter((part) => !text.includes(part)).map((part) => `${path}: missing ${JSON.stringify(part)}`);
+  });
 }
 
 /**

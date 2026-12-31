@@ -37,7 +37,8 @@
     "health": "Saúde {percent}%"
   },
   "exited": {
-    "title": "O processo foi encerrado"
+    "title": "O processo foi encerrado",
+    "lastSample": "Última coleta em {time}"
   },
   "group": {
     "count": {
