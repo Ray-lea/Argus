@@ -5,6 +5,7 @@ use crate::settings::TaskbarPlace;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{HWND, RECT};
+use windows::Win32::Graphics::Gdi::{GetWindowRgnBox, RGN_ERROR};
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{PCWSTR, w};
 
@@ -17,6 +18,37 @@ pub(super) fn rect_of(window: HWND) -> Option<[i32; 4]> {
     let mut rect = RECT::default();
     unsafe { GetWindowRect(window, &mut rect) }.ok()?;
     Some([rect.left, rect.top, rect.right, rect.bottom])
+}
+
+/// The part of a window's rect its window region leaves visible, screen
+/// pixels: the region's own pixels count from the window's top left, so
+/// they move with `rect`. Windows 11's taskbar window is taller than the
+/// shell shows it, at 150% or 200% scaling: a buffer above (before, on a
+/// vertical one) the strip its readings share, cut away by `SetWindowRgn`
+/// (GitHub issue 1169). A monitor that takes the window's rect for its
+/// place would reach into the buffer, and be clipped away with it.
+pub(super) fn visible_rect(window: HWND, rect: [i32; 4]) -> [i32; 4] {
+    let mut region = RECT::default();
+    let kind = unsafe { GetWindowRgnBox(window, &mut region) };
+    if kind == RGN_ERROR {
+        return rect;
+    }
+    clipped_rect(rect, [region.left, region.top, region.right, region.bottom])
+}
+
+/// The part of a window's rect its region box leaves visible: the box's
+/// own pixels count from the window's top left, and they clip it on every
+/// side. An empty box leaves the window as its rect has it.
+fn clipped_rect(rect: [i32; 4], region: [i32; 4]) -> [i32; 4] {
+    if region[2] <= region[0] || region[3] <= region[1] {
+        return rect;
+    }
+    [
+        rect[0].max(rect[0] + region[0]),
+        rect[1].max(rect[1] + region[1]),
+        rect[2].min(rect[0] + region[2]),
+        rect[3].min(rect[1] + region[3]),
+    ]
 }
 
 /// The first band of a classic taskbar's strip after its task buttons, in the
@@ -573,7 +605,7 @@ pub(crate) fn rooms(geometry: &Geometry, place: TaskbarPlace) -> Vec<Room> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Geometry, Room, rooms};
+    use super::{Geometry, Room, clipped_rect, rooms};
     use crate::settings::TaskbarPlace;
     use crate::shell::taskbar::parts::Parts;
     use windows::Win32::Foundation::HWND;
@@ -1453,5 +1485,26 @@ mod tests {
             ..g
         };
         assert_eq!(rooms(&unread, TaskbarPlace::Tray)[0].end, 2560 - 160);
+    }
+
+    /// Windows 11 at 200% scaling keeps a buffer of 48 pixels above the
+    /// taskbar's readings, clipped away by the window's region (issue 1169).
+    #[test]
+    fn a_region_cut_above_the_readings_leaves_them_the_shown_strip() {
+        let window = [0, 1456, 2560, 1600];
+        let region = [0, 48, 2560, 144];
+        assert_eq!(clipped_rect(window, region), [0, 1504, 2560, 1600]);
+        // A vertical taskbar's buffer comes before its readings.
+        let vertical = [0, 0, 144, 2560];
+        assert_eq!(
+            clipped_rect(vertical, [48, 0, 144, 2560]),
+            [48, 0, 144, 2560]
+        );
+        // The region shown whole (or none at all) leaves the window as it
+        // lies.
+        assert_eq!(clipped_rect(window, [0, 0, 2560, 144]), window);
+        // An empty region's box is not shown, and clips nothing.
+        assert_eq!(clipped_rect(window, [0, 0, 0, 0]), window);
+        assert_eq!(clipped_rect(window, [10, 10, 10, 10]), window);
     }
 }
