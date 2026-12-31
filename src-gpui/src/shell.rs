@@ -32,7 +32,7 @@ use windows::{
 use crate::{
     native_runtime::{Host, HostEvent},
     sampler::{Control, WindowState},
-    settings::{Metric, Settings, TaskbarMonitor, TaskbarPlace, Theme, Thresholds, ValueFormat},
+    settings::{Settings, TaskbarMonitor, TaskbarPlace, Theme, Thresholds, ValueFormat},
 };
 
 use crate::tray_anchor;
@@ -43,7 +43,7 @@ pub use foreground::{
 };
 pub(crate) use foreground::{ignored_pointer, ignores_pointer, show_task_manager};
 pub(crate) use gdi_icon::{TaskbarGroup, TaskbarLook, clear_preview_painter};
-pub use gdi_icon::{taskbar_color, taskbar_preview};
+pub use gdi_icon::{taskbar_color, taskbar_gaps, taskbar_preview};
 pub use main_wndproc::{mark_right_press, right_press, sample_anchor, tray_hover};
 pub(crate) use taskbar::{Adjust as TaskbarAdjust, Adjusted as TaskbarAdjusted};
 pub(crate) use taskbar_draw::default_family as taskbar_default_family;
@@ -413,12 +413,6 @@ pub fn apply_language(app: &Host) {
     app.emit(HostEvent::LanguageChanged);
 }
 
-fn tray_usage(load: u8, memory: f64) -> (String, u8) {
-    let memory = memory.round().clamp(0., 100.) as u8;
-    let usage = argus_core::tr!("tray.tooltip", cpu = load, memory = memory);
-    (format!("{}\n{usage}", app_title()), memory)
-}
-
 pub fn build_tray(app: &Host) -> anyhow::Result<()> {
     if app.exit_code().is_some() {
         return Ok(());
@@ -436,7 +430,6 @@ pub fn build_tray(app: &Host) -> anyhow::Result<()> {
     let _ = RUNTIME.tray_id.set(guid);
     let mut native = NativeTray::new(hwnd, guid);
     let settings = app.settings().get();
-    apply_thresholds(&settings.thresholds);
     let initial = tray::Update {
         title: app_title(),
         hidden: !settings.tray_visible,
@@ -452,6 +445,13 @@ pub fn build_tray(app: &Host) -> anyhow::Result<()> {
                 argus_core::diagnostics::io(error),
             )
         })?;
+    worker.thresholds(&settings.thresholds);
+    worker.style(
+        settings.tray_visible,
+        settings.tray_icon,
+        settings.tray_metric,
+        !settings.tray_card,
+    );
     worker.badge(RUNTIME.update.lock().unwrap().is_some());
     *slot = Some(Arc::new(worker));
     Ok(())
@@ -780,53 +780,19 @@ pub fn sampling_state(hwnd: HWND) -> WindowState {
     }
 }
 
-/// The limits the tray icon colours the CPU load by, as the settings last
-/// said (`apply_thresholds`).
-static TRAY_LIMITS: Mutex<Thresholds> = Mutex::new(Thresholds(std::collections::BTreeMap::new()));
-/// How long the tray's CPU load has been past its limits, for a hold.
-static TRAY_HEAT: std::sync::LazyLock<Mutex<argus_view_logic::heat::Heat>> =
-    std::sync::LazyLock::new(Default::default);
-
 /// The limits that colour the readings, as saved: the tray icon follows
 /// them with its next sample (the monitors follow the interface's copy).
 pub fn apply_thresholds(thresholds: &Thresholds) {
-    *TRAY_LIMITS.lock().unwrap() = thresholds.clone();
-}
-
-/// What the tray shows of a sample's CPU load at `now`: its whole percent,
-/// and how it stands against the CPU's `limits`, held in `heat` as they say
-/// (0 normal, 1 high, 2 critical). The load is measured as the monitors
-/// measure the CPU's, to the precision of its limits.
-fn tray_cpu(
-    cpu: f64,
-    limits: &Thresholds,
-    heat: &mut argus_view_logic::heat::Heat,
-    now: Instant,
-) -> (u8, u8) {
-    use argus_view_logic::heat::{Bounds, HIGH, Level};
-    use argus_view_logic::monitor_projection::measured;
-    let load = cpu.clamp(0., 100.);
-    let level = Bounds::of(Metric::Cpu, limits, Some(HIGH)).map_or(0, |bounds| {
-        match heat.settle("cpu", Some(measured(load, &bounds)), &bounds, now) {
-            Level::Normal => 0,
-            Level::High => 1,
-            Level::Critical => 2,
-        }
-    });
-    (load.round() as u8, level)
-}
-
-/// A new sample for the tray: its tooltip, CPU load and memory use.
-pub fn set_tray_reading(cpu: f64, memory: f64) {
     if let Some(worker) = RUNTIME.tray.lock().unwrap().clone() {
-        let (load, level) = tray_cpu(
-            cpu,
-            &TRAY_LIMITS.lock().unwrap(),
-            &mut TRAY_HEAT.lock().unwrap(),
-            Instant::now(),
-        );
-        let (text, memory) = tray_usage(load, memory);
-        worker.reading(&text, load, level, memory);
+        worker.thresholds(thresholds);
+    }
+}
+
+/// A new sample for the tray icon and the CPU/memory tooltip.
+pub fn set_tray_reading(snapshot: &argus_core::Snapshot) {
+    if let Some(worker) = RUNTIME.tray.lock().unwrap().clone() {
+        let sample = tray::Sample::from(snapshot);
+        worker.reading(&sample.title(), sample);
     }
 }
 
@@ -837,6 +803,7 @@ pub fn apply_tray(settings: &Settings) {
         worker.style(
             settings.tray_visible,
             settings.tray_icon,
+            settings.tray_metric,
             !settings.tray_card,
         );
     }
@@ -883,60 +850,6 @@ pub fn set_tray_update(_app: &Host, version: Option<&str>) {
     *RUNTIME.update.lock().unwrap() = version.map(str::to_owned);
     if let Some(worker) = RUNTIME.tray.lock().unwrap().clone() {
         worker.badge(version.is_some());
-    }
-}
-
-#[cfg(test)]
-mod tray_level_tests {
-    use super::tray_cpu;
-    use crate::settings::Thresholds;
-    use argus_core::monitors::Limit;
-    use argus_view_logic::heat::Heat;
-    use std::time::Instant;
-
-    #[test]
-    fn tooltip_percentages_match_the_icon_at_half_values() {
-        let (load, _) = tray_cpu(
-            80.5,
-            &Thresholds::default(),
-            &mut Heat::default(),
-            Instant::now(),
-        );
-        let expected = argus_core::tr!("tray.tooltip", cpu = "81", memory = "63");
-        let (text, memory) = super::tray_usage(load, 62.5);
-        assert_eq!((load, memory), (81, 63));
-        assert!(text.ends_with(&expected));
-    }
-
-    /// CPU samples are widened from f32 before threshold comparison.
-    #[test]
-    fn the_tray_measures_the_load_as_the_monitors_do() {
-        let shown = |high: f64, load: f32| {
-            let limit = Limit {
-                high: Some(high),
-                ..Default::default()
-            };
-            let thresholds = Thresholds([("cpu".to_owned(), limit)].into());
-            tray_cpu(
-                f64::from(load),
-                &thresholds,
-                &mut Heat::default(),
-                Instant::now(),
-            )
-        };
-        for (high, load, expected) in [
-            (80.2, 80.3, (80, 1)),
-            (79.9, 79.8, (80, 0)),
-            (80.5, 80.4, (80, 0)),
-            // 80.449997: 80.4.
-            (80.5, 80.45, (80, 0)),
-            (80.5, 80.46, (80, 1)),
-            (80.5, 80.6, (81, 1)),
-            (80., 79.6, (80, 1)),
-            (80., 79.4, (79, 0)),
-        ] {
-            assert_eq!(shown(high, load), expected, "{load} against {high}");
-        }
     }
 }
 

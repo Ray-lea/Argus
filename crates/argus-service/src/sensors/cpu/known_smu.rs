@@ -1,7 +1,9 @@
 //! Exact-version fields with published hardware measurements. The pinned
 //! provenance and license live in vendor/cpu-layouts/manifest.json.
 use super::{telemetry::CoreSampler, valid};
-use argus_core::hardware::{CpuMetricKind as Kind, CpuSensorSource as Source, CpuSensors};
+use argus_core::hardware::{
+    CpuCoreSensors, CpuMetricKind as Kind, CpuSensorSource as Source, CpuSensors,
+};
 
 /// Per-core blocks need a verified lane for every core: CoreIds of full
 /// CCDs, or the fuse map of partial ones (see `telemetry::core_slots`).
@@ -91,18 +93,10 @@ pub(super) fn decode(version: u32, data: &[f32], frame: &mut CpuSensors, cores: 
         };
         reading.celsius = field(profile.0 + slot, 1., 125.);
         reading.voltage = field(profile.1 + slot, 0.1, 2.);
-        let c0 = field(profile.2 + slot, 0., 100.);
-        let c1 = field(profile.3 + slot, 0., 100.);
-        let c6 = field(profile.4 + slot, 0., 100.);
-        // An intact residency triplet sums to approximately 100%. Reject
-        // partial/zero tables instead of displaying convincing false idle data.
-        if let (Some(c0), Some(c1), Some(c6)) = (c0, c1, c6)
-            && (98.0..=102.0).contains(&(c0 + c1 + c6))
-        {
-            reading.smu_c0_percent = Some(c0);
-            reading.c1_percent = Some(c1);
-            reading.c6_percent = Some(c6);
-        }
+        residency(
+            reading,
+            [profile.2, profile.3, profile.4].map(|base| data.get(base + slot).copied()),
+        );
         if let Some(base) = profile.5 {
             reading.clock_mhz = reading
                 .clock_mhz
@@ -119,6 +113,19 @@ pub(super) fn decode(version: u32, data: &[f32], frame: &mut CpuSensors, cores: 
             .map(|v| v.iter().sum::<f32>() / v.len() as f32),
         Source::Smu,
     );
+}
+
+/// An intact residency triplet sums to approximately 100%. Reject partial
+/// or zero-filled blocks instead of displaying convincing false idle data.
+pub(super) fn residency(reading: &mut CpuCoreSensors, samples: [Option<f32>; 3]) {
+    let values = samples.map(|v| v.and_then(|v| valid(v as f64, 0., 100.)));
+    if let [Some(c0), Some(c1), Some(c6)] = values
+        && (98.0..=102.0).contains(&(c0 + c1 + c6))
+    {
+        reading.smu_c0_percent = Some(c0);
+        reading.c1_percent = Some(c1);
+        reading.c6_percent = Some(c6);
+    }
 }
 
 pub(super) fn percentages(frame: &mut CpuSensors) {

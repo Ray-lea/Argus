@@ -99,6 +99,10 @@
     "cached": "캐시됨",
     "pagedPool": "페이지 풀",
     "uptime": "작동 시간",
+    "boot": "시스템 시작 시각",
+    "availableMemory": "사용 가능한 메모리",
+    "dedicated": "전용 GPU 메모리",
+    "runtime": "남은 배터리 시간",
     "orderHeld": "정렬 일시 중지",
     "orderHeldHint": "마우스 포인터가 프로세스 목록 위에 있는 동안 수치는 계속 갱신되며 행의 위치만 고정됩니다. 포인터를 목록 밖으로 옮기면 현재 정렬 기준에 따라 다시 정렬됩니다.",
     "paused": "새로 고침 일시 중지됨",
@@ -112,7 +116,6 @@
     "body": "Argus는 무료 오픈 소스 앱입니다. GitHub에서 별을 눌러 주시면 더 많은 사람에게 Argus를 알리고 개발을 이어 가는 데 도움이 됩니다.",
     "open": "GitHub로 이동",
     "quiet": "다시 알리지 않기",
-    "off": "GitHub 별 알림을 껐습니다. 설정에서 다시 켤 수 있습니다.",
     "settings": "설정 열기"
   },
   "portable": {

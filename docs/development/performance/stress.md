@@ -71,7 +71,7 @@ cargo test -p argus-service resource_soak_requests_disconnects_and_shutdown -- -
 ```
 
 > [!IMPORTANT]
-> `resource_soak_running_service_reads` 需要本构建对应的已授权服务正在运行。
+> `resource_soak_running_service_reads` 直接请求已安装的服务。启用调用程序验证后，服务会拒绝独立的测试程序。测试管道资源回收时使用上面的 `resource_soak_requests_disconnects_and_shutdown`。
 
 ```powershell
 cargo test -p argus-service resource_soak_running_service_reads -- --ignored --nocapture --test-threads=1

@@ -13,7 +13,7 @@ pub(super) use about::UpdateCheck;
 use argus_view_logic::fonts::FontRole;
 pub(super) use details::{cpu_time, date_time};
 use gpui_kit::component::ActiveTheme;
-pub(super) use settings::{AdapterListing, FontTarget, PluginPanel};
+pub(super) use settings::{AdapterListing, FontTarget, PluginPanel, monitor_family};
 impl Desktop {
     pub(in crate::frontend) fn page_content(
         &mut self,
@@ -30,6 +30,7 @@ impl Desktop {
         }
         match self.nav.page {
             Page::Processes => {
+                self.process.details_width.advance(window, cx);
                 if self.snapshot.is_none() {
                     return div()
                         .flex_1()
@@ -194,9 +195,25 @@ impl Desktop {
                                             }),
                                     )
                                     .children(edges)
+                                    // On Mica, blending the fading pane into the card
+                                    // in one surface can flash on screen. Keep the
+                                    // original fades and let DWM combine the two.
+                                    .when(under && crate::platform::supports_backdrop(), |card| {
+                                        card.child(
+                                            canvas(
+                                                |_, _, _| {},
+                                                |bounds, _, window, _| {
+                                                    window.separate_composition_layers(bounds);
+                                                },
+                                            )
+                                            .absolute()
+                                            .inset_0(),
+                                        )
+                                    })
                                     .children(pane),
                             ),
                     )
+                    .child(self.vitals_splitter(window, cx))
                     .into_any_element()
             }
             Page::Performance => self.performance_view(window, cx),
@@ -448,7 +465,7 @@ impl Desktop {
         if let Some(process) = found {
             self.act(FrontendAction::CloseOverlay, window, cx);
             self.act(FrontendAction::Page(Page::Processes), window, cx);
-            self.reveal(&process, window, cx);
+            self.locate_process(&process, value["selectOnly"] != true, window, cx);
         } else {
             self.notify_toast(
                 widgets::ToastKind::Info,
@@ -522,6 +539,7 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) {
         self.clear_section_search("settings", window, cx);
+        self.nav.located = None;
         if let Some(index) = settings::SECTIONS.iter().position(|s| *s == section) {
             self.nav.settings_rail.open_at(index);
         }
@@ -557,7 +575,7 @@ impl Desktop {
             | argus_view_logic::name_marks::ELEVATED => {
                 self.prefs.set(key, value.as_bool().unwrap_or(true));
                 // Programs are checked while their mark is shown.
-                self.sync_extra_counters(false);
+                self.sync_extra_counters();
                 self.rebuild_rows(false, cx);
                 cx.notify();
                 return;
@@ -573,6 +591,8 @@ impl Desktop {
                 // Turned off under the pointer: the rows re-sort at once.
                 if self.nav.page == Page::Processes {
                     self.rebuild_rows(self.holds_order(), cx);
+                } else if self.nav.page == Page::Startup {
+                    self.schedule_startup_order(Duration::ZERO, cx);
                 } else if self.nav.page == Page::History {
                     self.history_table_redraw(window, cx);
                 }
@@ -712,14 +732,11 @@ impl Desktop {
                 return;
             }
             DISK_RAW_HEX => self.perf.disk_raw_hex = value.as_bool().unwrap_or(false),
-            star::REMIND => {
-                // Turned off while its card shows: the card leaves.
-                if value.as_bool() == Some(false) {
-                    self.dismiss_star();
-                }
-            }
             "navPosition" => self.nav.nav_top = value.as_str() != Some("side"),
-            "navExpanded" => self.nav.nav_expanded = value.as_bool().unwrap_or(false),
+            "navExpanded" => self
+                .nav
+                .side_nav
+                .set_expanded(value.as_bool().unwrap_or(false)),
             "historyRange" => {
                 if let Some(id) = value.as_str() {
                     self.history_range_preference(id, window, cx);
@@ -754,7 +771,7 @@ impl Desktop {
         // Columns set as a whole (by a test control) still tell the sampler
         // which counters the rows need.
         if key == columns::PREFERENCE {
-            self.sync_extra_counters(true);
+            self.sync_extra_counters();
         }
         cx.notify();
     }
@@ -763,6 +780,17 @@ impl Desktop {
     pub(in crate::frontend) fn reveal(
         &mut self,
         process: &argus_core::ProcessRow,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.locate_process(process, true, window, cx);
+    }
+
+    /// A status alert selects the row without forcing a closed pane open.
+    fn locate_process(
+        &mut self,
+        process: &argus_core::ProcessRow,
+        show_details: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -853,11 +881,15 @@ impl Desktop {
             })
         {
             let key = row.key.clone();
-            self.reveal_details(&key);
+            if show_details {
+                self.reveal_details(&key);
+            }
             self.act(FrontendAction::Select(key), window, cx);
             return;
         }
-        self.reveal_details(&identity);
+        if show_details {
+            self.reveal_details(&identity);
+        }
         self.act(FrontendAction::Select(identity.clone()), window, cx);
         // In the middle of the list, clear of the headings held at its top;
         // a row that shows already stays where it is.

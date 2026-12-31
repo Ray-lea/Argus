@@ -2,6 +2,8 @@
 //! connects, and the handling of each request. The client's end and the
 //! framing both ends share are in `pipe`.
 
+mod client;
+
 use std::sync::{
     Arc, Condvar, Mutex,
     atomic::{AtomicUsize, Ordering},
@@ -90,20 +92,24 @@ fn serve_with_descriptor(
     context: Arc<Context>,
     ready: impl FnOnce(),
 ) -> Result<()> {
+    let clients = client::Clients::new()?;
     let mut listener = create(name, descriptor, true)?;
     let active = Arc::new(AtomicUsize::new(0));
     let (tx, rx) = mpsc::sync_channel::<ActiveClient>(CLIENTS);
     let worker_stop = stop.clone();
     let remaining = Arc::new((Mutex::new(CLIENTS), Condvar::new()));
     let shutdown_context = context.clone();
+    let worker_owner = owner.clone();
     let workers = spawn_workers(
         CLIENTS,
         rx,
         remaining.clone(),
         move |client: ActiveClient| {
             let _ = handle_client(
-                client.pipe.as_ref().unwrap().0,
-                &owner,
+                client.pipe.0,
+                &worker_owner,
+                client.peer,
+                &clients,
                 worker_stop.0,
                 &context,
             );
@@ -144,21 +150,24 @@ fn serve_with_descriptor(
                 Ok(_) => {}
             }
         }
-        // Past the limit none is taken, and the client is not asked about;
-        // nor is one from a sandboxed or low-integrity process
-        // (`security::may_connect`).
-        if active.load(Ordering::Acquire) >= CLIENTS || !security::may_connect(listener.0) {
+        // Keep unverifiable or confined clients out of the worker pool.
+        if active.load(Ordering::Acquire) >= CLIENTS {
             disconnect(listener.0)?;
             continue;
         }
+        let Ok(peer) = security::client_process(listener.0, &owner) else {
+            disconnect(listener.0)?;
+            continue;
+        };
         // Create the next listener before handing off the connected instance;
         // there is never a gap in which another process can claim the pipe name.
         let next = create(name, descriptor, false)?;
         let client = std::mem::replace(&mut listener, next);
         active.fetch_add(1, Ordering::AcqRel);
         tx.try_send(ActiveClient {
-            pipe: Some(client),
-            active: active.clone(),
+            pipe: client,
+            peer,
+            _slot: Slot(active.clone()),
         })
         .map_err(|_| 31u32)?;
     })();
@@ -205,15 +214,17 @@ fn serve_with_descriptor(
 }
 
 struct ActiveClient {
-    pipe: Option<Handle>,
-    active: Arc<AtomicUsize>,
+    // Drop in declaration order: close the instance before returning its slot.
+    pipe: Handle,
+    peer: (u32, Handle),
+    _slot: Slot,
 }
 
-impl Drop for ActiveClient {
+struct Slot(Arc<AtomicUsize>);
+
+impl Drop for Slot {
     fn drop(&mut self) {
-        // Close the server endpoint before making its instance slot available.
-        drop(self.pipe.take());
-        self.active.fetch_sub(1, Ordering::Release);
+        self.0.fetch_sub(1, Ordering::Release);
     }
 }
 
@@ -258,12 +269,25 @@ fn spawn_workers<T: Send + 'static>(
         .collect()
 }
 
-fn handle_client(pipe: HANDLE, owner: &str, stop: HANDLE, context: &Context) -> Result<()> {
+fn handle_client(
+    pipe: HANDLE,
+    owner: &str,
+    peer: (u32, Handle),
+    clients: &client::Clients,
+    stop: HANDLE,
+    context: &Context,
+) -> Result<()> {
     let request: Request = receive(pipe, Some(stop), Instant::now() + READ_TIMEOUT)?;
     let pid = security::authenticate(pipe, owner)?;
-    // Never run a request of another protocol: the reply says so, and which
-    // protocol this service speaks.
-    if request.protocol != crate::PROTOCOL && !matches!(request.operation, Operation::Ping) {
+    if pid != peer.0 {
+        return Err(5);
+    }
+    // The existing incompatibility reply promises nothing ran and keeps
+    // Update Service available after a portable or partial upgrade. Even
+    // Ping must pass the image check before it can read diagnostics.
+    if (request.protocol != crate::PROTOCOL && !matches!(request.operation, Operation::Ping))
+        || !clients.accepts(pid, peer.1)?
+    {
         let _ = send(
             pipe,
             &Reply::ProtocolMismatch {
@@ -424,6 +448,28 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn process_users_returns_only_the_requested_pid_and_session() {
+        use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
+        let pid = std::process::id();
+        let mut session = 0;
+        unsafe { ProcessIdToSessionId(pid, &mut session) }.unwrap();
+        let server = TestServer::new(security::current_sid().unwrap());
+        let op = Operation::ProcessUsers {
+            keys: vec![(pid, session), (pid, session + 1)],
+        };
+        let Reply::ProcessUsers(entries) = server.call(op).unwrap() else {
+            panic!("expected the process accounts");
+        };
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].0, (pid, session));
+        assert!(!entries[0].1.name.is_empty());
+        assert!(matches!(
+            server.call(Operation::ProcessUsers { keys: vec![] }),
+            Ok(Reply::Error(argus_core::actions::ActionError::Refused))
+        ));
+    }
+
+    #[test]
     fn client_closed_before_accept_keeps_the_service_available() {
         let name = name();
         let stop = Arc::new(event().unwrap());
@@ -492,9 +538,93 @@ pub(crate) mod tests {
             .unwrap();
         }
         let stop = event().unwrap();
-        handle_client(server.0, &owner, stop.0, &Context::testing()).unwrap();
+        let peer = security::client_process(server.0, &owner).unwrap();
+        handle_client(
+            server.0,
+            &owner,
+            peer,
+            &client::Clients::new().unwrap(),
+            stop.0,
+            &Context::testing(),
+        )
+        .unwrap();
         assert!(matches!(
             client.join().unwrap().unwrap(),
+            Reply::Pong { .. }
+        ));
+    }
+
+    #[test]
+    #[ignore = "child fixture for an independent client image"]
+    fn image_client() {
+        let pipe = std::env::var("ARGUS_TEST_IMAGE_PIPE").unwrap();
+        let pid = std::env::var("ARGUS_TEST_IMAGE_SERVER")
+            .unwrap()
+            .parse()
+            .unwrap();
+        for op in [
+            Operation::Ping,
+            Operation::DiskSnapshot {},
+            Operation::Terminate {
+                pid: 0,
+                create_time: ProcessBirthMs::KERNEL_BOOT,
+            },
+        ] {
+            let reply = request(&pipe, pid, op);
+            if std::env::var_os("ARGUS_TEST_IMAGE_DENIED").is_some() {
+                assert_eq!(reply.unwrap_err(), crate::util::CLIENT_MISMATCH);
+            } else {
+                assert!(
+                    matches!(
+                        reply,
+                        Ok(Reply::Pong { .. } | Reply::Disk(_) | Reply::Error(_))
+                    ),
+                    "{reply:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn only_identical_copies_may_request_diagnostics_and_snapshots() {
+        use std::fs;
+        use std::io::Write;
+        let server = TestServer::new(security::current_sid().unwrap());
+        let folder =
+            std::env::temp_dir().join(format!("argus-image-{}", crate::taskmgr::id().unwrap()));
+        fs::create_dir(&folder).unwrap();
+        let copy = folder.join("argus-taskmgr-ui.exe");
+        fs::copy(std::env::current_exe().unwrap(), &copy).unwrap();
+        let run = |deny: bool| {
+            let mut command = std::process::Command::new(&copy);
+            command
+                .creation_flags(0x08000000)
+                .args(["--ignored", "--exact", "pipe_server::tests::image_client"])
+                .env("ARGUS_TEST_IMAGE_PIPE", &server.name)
+                .env("ARGUS_TEST_IMAGE_SERVER", std::process::id().to_string())
+                .env_remove("ARGUS_TEST_IMAGE_DENIED");
+            if deny {
+                command.env("ARGUS_TEST_IMAGE_DENIED", "1");
+            }
+            command.output().unwrap()
+        };
+        let identical = run(false);
+        // Change only the copy's length. The original test executable stays intact.
+        fs::OpenOptions::new()
+            .append(true)
+            .open(&copy)
+            .unwrap()
+            .write_all(&[0])
+            .unwrap();
+        let changed = run(true);
+        fs::remove_file(copy).unwrap();
+        fs::remove_dir(folder).unwrap();
+        for output in [identical, changed] {
+            assert!(output.status.success(), "{output:?}");
+            assert!(String::from_utf8_lossy(&output.stdout).contains("image_client"));
+        }
+        assert!(matches!(
+            server.call(Operation::Ping).unwrap(),
             Reply::Pong { .. }
         ));
     }
@@ -958,7 +1088,7 @@ pub(crate) mod tests {
     }
 
     /// A waiting process of this test's own, killed when dropped.
-    struct Child(std::process::Child);
+    pub(super) struct Child(pub(super) std::process::Child);
 
     impl Drop for Child {
         fn drop(&mut self) {
@@ -968,7 +1098,7 @@ pub(crate) mod tests {
     }
 
     impl Child {
-        fn spawn() -> Self {
+        pub(super) fn spawn() -> Self {
             Self(
                 std::process::Command::new("cmd.exe")
                     .args(["/d", "/c", "pause"])
@@ -981,7 +1111,7 @@ pub(crate) mod tests {
             )
         }
 
-        fn handle(&self) -> HANDLE {
+        pub(super) fn handle(&self) -> HANDLE {
             HANDLE(self.0.as_raw_handle())
         }
 

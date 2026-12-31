@@ -85,8 +85,9 @@ impl TipAnswer {
             ),
             TipAnswer::Nothing => (Vec::new(), None),
         };
-        let by_adapter =
-            adapter.filter(|id| processes.iter().all(|process| process.gpu_on(id).is_some()));
+        let by_adapter = adapter.filter(|id| {
+            id.starts_with("npu.") || processes.iter().all(|process| process.gpu_on(id).is_some())
+        });
         let mut by_name: Vec<(String, f64)> = Vec::new();
         for process in processes {
             let value = match by_adapter {

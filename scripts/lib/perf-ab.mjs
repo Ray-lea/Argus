@@ -139,7 +139,10 @@ export function compare(pairs) {
     assert(base.length === pairs.length && fresh.length === pairs.length, `${phase}: missing from a run`);
     const matched = base.map((entry, index) => {
       const [a, b] = [entry.figures.presentedFps, fresh[index].figures.presentedFps];
-      return a > 0 && b > 0 ? Math.abs(b / a - 1) <= FPS_TOLERANCE : a === null && b === null;
+      if (!(a > 0 && b > 0)) return a === null && b === null;
+      // Subtracting 1 from 66 / 60 rounds just above 0.1.
+      const ratio = b / a;
+      return ratio >= 1 - FPS_TOLERANCE && ratio <= 1 + FPS_TOLERANCE;
     });
     const busy = [...base, ...fresh].map((entry) => entry.busy).filter((value) => value !== null);
     const rows = FIGURES.map(({ key, frames }) => {

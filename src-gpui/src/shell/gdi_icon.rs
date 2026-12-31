@@ -10,7 +10,10 @@ use windows::{
     core::{GUID, PCWSTR},
 };
 
-use super::{RUNTIME, TRAY_MESSAGE, fill_wide, notify_icon, taskbar_draw, tray, tray_icon, wide};
+use super::{
+    RUNTIME, TRAY_MESSAGE, TaskbarTarget, fill_wide, notify_icon, taskbar_draw, tray, tray_icon,
+    wide,
+};
 use crate::settings::TrayIcon;
 pub(crate) use taskbar_draw::{Group as TaskbarGroup, Look as TaskbarLook};
 
@@ -370,17 +373,51 @@ pub fn taskbar_color(light: bool) -> u32 {
     if light { 0x00f3_f3f3 } else { 0x0020_2020 }
 }
 
-/// The taskbar monitor's look in `look` with `groups`, its text in `family`
-/// (`TaskbarMonitor::font`), as it would show on the taskbar at `scale`
-/// (light or dark, `light`): an opaque image on the taskbar's colour,
-/// straight BGRA, its width and height in pixels.
-pub fn taskbar_preview(
-    groups: &[TaskbarGroup],
+/// The taskbar monitor drawn for a preview.
+pub struct TaskbarPreview {
+    /// Its width and height in pixels.
+    pub width: u32,
+    pub height: u32,
+    /// An opaque image on the taskbar's colour, straight BGRA.
+    pub pixels: Vec<u8>,
+    /// Where each value lies in it, by its reading's key: left, top, right
+    /// and bottom. The two rates of a pair come one by one where each has a
+    /// line or a column of its own.
+    pub values: Vec<(String, [i32; 4])>,
+    /// The gaps between two groups.
+    pub seams: Vec<[i32; 4]>,
+}
+
+/// How high a picture of the taskbar's monitor is laid out at `scale`, and
+/// how much of that is left out over and under it: laid out as on Windows
+/// 11's 48 px taskbar, then cut to the middle band where every style's
+/// readings lie (44 px at Large so its 44 px curve tiles and two rows stay
+/// whole, 40 px otherwise).
+fn preview_band(look: TaskbarLook, scale: f32) -> (i32, i32) {
+    let height = (48. * scale).round() as i32;
+    let trim = if look.size == crate::settings::TaskbarSize::Large {
+        2.
+    } else {
+        4.
+    };
+    let cut = ((trim * scale).round() as i32).clamp(0, height / 2 - 1);
+    (height, cut)
+}
+
+/// `rect` of the layout in the picture, which leaves `cut` of it out over it
+/// and under it and is `shown` high.
+fn within_band([left, top, right, bottom]: [i32; 4], cut: i32, shown: i32) -> [i32; 4] {
+    let down = |y: i32| (y - cut).clamp(0, shown);
+    [left, down(top), right, down(bottom)]
+}
+
+/// Calls `f` with a painter kept for pictures of `look` in `family`.
+fn with_preview_painter<R>(
     look: TaskbarLook,
     family: &str,
-    light: bool,
     scale: f32,
-) -> Option<(u32, u32, Vec<u8>)> {
+    f: impl FnOnce(&taskbar_draw::Painter) -> Option<R>,
+) -> Option<R> {
     let font = taskbar_draw::font_size(scale * look.size.factor());
     let locale = argus_core::i18n::shown_tag();
     let chosen = argus_core::monitors::font_family(family).unwrap_or_default();
@@ -399,19 +436,44 @@ pub fn taskbar_preview(
         if painters.len() > PREVIEW_PAINTERS_KEPT {
             painters.remove(0);
         }
-        let painter = painters.last()?;
-        // Laid out as on Windows 11's 48 px taskbar, then cut to the middle
-        // band where every style's readings lie (44 px at Large so its 44 px
-        // curve tiles and two rows stay whole, 40 px otherwise).
-        let height = (48. * scale).round() as i32;
+        f(painters.last()?)
+    })
+}
+
+/// Where `gap` is in the picture `taskbar_preview` makes of the same: left,
+/// top, right and bottom, pixels.
+pub fn taskbar_gaps(
+    groups: &[TaskbarGroup],
+    look: TaskbarLook,
+    family: &str,
+    scale: f32,
+    gap: crate::settings::Gap,
+) -> Vec<[i32; 4]> {
+    let (height, cut) = preview_band(look, scale);
+    let places = with_preview_painter(look, family, scale, |painter| {
+        use argus_view_logic::taskbar_layout::gap_places;
+        Some(gap_places(groups, height, scale, look, gap, painter))
+    });
+    let places = places.unwrap_or_default().into_iter();
+    places
+        .map(|rect| within_band(rect, cut, height - 2 * cut))
+        .collect()
+}
+
+/// The taskbar monitor's look in `look` with `groups`, its text in `family`
+/// (`TaskbarMonitor::font`), as it would show on the taskbar at `scale`
+/// (light or dark, `light`).
+pub fn taskbar_preview(
+    groups: &[TaskbarGroup],
+    look: TaskbarLook,
+    family: &str,
+    light: bool,
+    scale: f32,
+) -> Option<TaskbarPreview> {
+    with_preview_painter(look, family, scale, |painter| {
+        let (height, cut) = preview_band(look, scale);
         let layout = taskbar_draw::lay_out(groups, height, scale, look, painter, None);
         let pixels = painter.paint(&layout, light, None, scale)?;
-        let trim = if look.size == crate::settings::TaskbarSize::Large {
-            2.
-        } else {
-            4.
-        };
-        let cut = ((trim * scale).round() as i32).clamp(0, height / 2 - 1);
         let row = layout.width as usize * 4;
         let mut pixels = pixels[cut as usize * row..(height - cut) as usize * row].to_vec();
         let [red, green, blue, _] = taskbar_color(light).to_le_bytes();
@@ -422,7 +484,19 @@ pub fn taskbar_preview(
             }
             pixel[3] = 255;
         }
-        Some((layout.width as u32, (height - 2 * cut) as u32, pixels))
+        let shown = height - 2 * cut;
+        let within = |rect| within_band(rect, cut, shown);
+        let values = layout.lit.iter().filter_map(|lit| match &lit.reading {
+            TaskbarTarget::Reading(key) => Some((key.clone(), within(lit.rect))),
+            TaskbarTarget::More => None,
+        });
+        Some(TaskbarPreview {
+            width: layout.width as u32,
+            height: shown as u32,
+            pixels,
+            values: values.collect(),
+            seams: layout.seams.iter().copied().map(within).collect(),
+        })
     })
 }
 

@@ -128,7 +128,8 @@
       "batteryTemp": "电池温度",
       "processes": "进程数",
       "threads": "线程数",
-      "handles": "句柄数"
+      "handles": "句柄数",
+      "npu": "NPU 使用率"
     },
     "short": {
       "cpuKernel": "内核时间",
@@ -262,7 +263,8 @@
       "gpuMem": "专用 GPU 内存",
       "power": "电源使用情况",
       "threads": "线程",
-      "handles": "句柄"
+      "handles": "句柄",
+      "npu": "NPU"
     },
     "range": {
       "cpu": "CPU 平均",
@@ -278,7 +280,8 @@
       "power": "电源使用情况",
       "seen": "记录时长",
       "threads": "线程",
-      "handles": "句柄"
+      "handles": "句柄",
+      "npu": "NPU 平均"
     },
     "trend": "趋势 · {name}",
     "trendTitle": "所选范围内的变化，读数与最上方的轨道一致"
@@ -288,7 +291,8 @@
     "mem": "内存",
     "disk": "磁盘",
     "net": "网络",
-    "gpu": "GPU"
+    "gpu": "GPU",
+    "npu": "NPU"
   },
   "clearCursor": "清除游标（Esc）",
   "selection": {
@@ -339,7 +343,8 @@
       "gpu": "GPU 使用率",
       "mem": "内存使用率",
       "temp": "CPU 温度",
-      "net": "网络接收"
+      "net": "网络接收",
+      "npu": "NPU 使用率"
     },
     "eventsTitle": "事件",
     "eventsCount": "{range} · {count} 项",
@@ -353,7 +358,8 @@
       "gpu": "GPU",
       "net": "网络",
       "disk": "磁盘",
-      "gap": "无记录"
+      "gap": "无记录",
+      "npu": "NPU"
     },
     "event": {
       "cpu": "CPU 高负载",
@@ -361,7 +367,8 @@
       "mem": "内存紧张",
       "gpu": "GPU 长时间高负载",
       "net": "大量下载",
-      "disk": "磁盘繁忙"
+      "disk": "磁盘繁忙",
+      "npu": "NPU 长时间高负载"
     },
     "eventPeak": "{time} · 最高 {peak}"
   },

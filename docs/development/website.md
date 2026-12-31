@@ -4,7 +4,7 @@
 
 ## 站点组成
 
-`argustask.com` 由四个 Workers Static Assets 服务组成。站点使用 Free 套餐，只发布静态文件和重定向规则；区域上另有一条按 `Accept` 改写路径的规则，见[搜索引擎与语言模型](#搜索引擎与语言模型)。
+`argustask.com` 使用 Workers Static Assets 托管官网、文档和更新清单。开启 `ARGUS_EDGE_ENABLED` 后，下载服务从 R2 读取当前通道的程序文件，另一个 Worker 提供统计接口并定时巡检。区域上还有一条按 `Accept` 改写路径的规则，见[搜索引擎与语言模型](#搜索引擎与语言模型)。
 
 服务配置在 [`website/`](../../website/)，构建产物位于 `target/official-web/dist/`。各域名提供的内容：
 
@@ -14,6 +14,7 @@
 | `www.argustask.com` | 永久跳转到主域名的相同路径 |
 | `dl.argustask.com` | 按版本提供安装包、免安装版、`SHA256SUMS.txt` 和各语言的更新内容文件 `release-notes.<语言>.json` |
 | `update.argustask.com` | `latest.json`、`beta.json` 及 0.9.0 起的 `latest-v2.json`、`beta-v2.json`，缓存时间为两分钟 |
+| `api.argustask.com` | 开启后，`/v1/project` 提供项目统计、当前稳定版与测试版版本号和最近一次巡检状态 |
 
 主域名的首页含常见问题与交互演示，`/llms.txt` 供语言模型读取。早先的 `/questions/` 地址永久跳转到首页的常见问题。
 
@@ -28,7 +29,7 @@
 | 首页数据 | 见[采样说明](../../website/src/data/README.md) |
 | 首页、下载页和更新日志页的版本说明 | 稳定版标签中各语言的 `changelog/<语言标签>.md` |
 | 提交统计 | 开发版提交 |
-| GitHub 星标、复刻与下载次数 | 构建时读取 GitHub API；星标与复刻数在页面加载后由浏览器更新 |
+| GitHub 星标、复刻与下载次数 | 构建时读取 GitHub API，启用统计接口后由官网获取最新快照 |
 
 首页顶部的**查看更新内容**链接到当前语言的**更新日志**页，定位到首页显示的版本。首页下方保留近期版本的摘要。
 
@@ -36,7 +37,9 @@
 
 本地预览每小时最多读取一次 GitHub API，读取失败时沿用上次结果；没有结果时，首页不显示星标、复刻与下载次数。
 
-页面加载后，浏览器直接向 GitHub API 读取当前的星标与复刻数（不附带 Cookie 与来源页面地址），更新页头与首页的数字并存入本地存储；距上次读取不到一分钟的页面不再重复读取。无法访问 GitHub 或超出匿名请求限额时，页面保留构建时或上次读到的数字中较新的一份。页面的 CSP 为此允许连接 `https://api.github.com`，[隐私政策](../../PRIVACY.md)中有相应说明。
+启用统计接口后，浏览器从 `api.argustask.com` 读取项目快照，更新页头与首页并写入本地存储。请求省略 Cookie 和来源页面地址，五分钟内复用结果。接口离线时保留构建和本地快照中较新的数字。数据处理方式见[隐私政策](../../PRIVACY.md)。
+
+下载页采用与页头相同的架构判断。浏览器报告 Windows ARM64 时，安装版和免安装版优先显示 ARM64 文件，其他情况优先显示 x64。每个文件均保留官方地址、相同文件的 GitHub 链接和 SHA-256。
 
 ### 文档
 
@@ -64,7 +67,9 @@
 
 官网支持 11 种语言：简体中文、繁体中文、英文、西班牙文、德文、日文、韩文、法文、俄文、土耳其文和乌克兰文。详细文档提供简体中文（`/docs/`）与英文（`/en/docs/`）：简体中文与繁体中文页面的文档入口指向中文文档，其余语言指向英文文档。各语言 README 顶部互相链接。
 
-每种语言有独立网址，简体中文不带前缀。官网不按浏览器语言自动跳转：根地址仅对选择过其他语言的访客转到该语言首页；页面语言与访客的语言不同时，在页头下方提示对应版本。
+每种语言有独立网址，简体中文不带前缀。首次从站外打开无语言前缀的首页、下载页、更新日志、隐私政策或安全政策时，官网按浏览器语言顺序选择第一个支持的版本，均不支持时使用英文。自动匹配只执行一次，保留查询参数和锚点。无法保存匹配记录时留在当前页面。
+
+手动选择语言后，官网优先使用该选择。从站外打开根地址时仍会进入手动选定语言的首页。带语言前缀的链接、文档、站内跳转、刷新和后退均保留请求的页面。若页面与偏好语言不同，页头会提示对应版本。已关闭的语言提示不会触发自动切换。
 
 更新日志正文使用各语言自己的译文。缺少译文时，繁体中文页面回退为简体中文，其余语言回退为英文，并在正文前说明。日期与页面控件按所选语言显示。
 
@@ -88,15 +93,21 @@ Next.js 以经校验的发行数据静态导出下载页和版本信息，构建
 
 ### 发行镜像
 
-构建按公开 SHA-256 核对两种 EXE，并用客户端的公钥校验安装包及签名发布说明；清单带有 [ML-DSA 签名](release.md#后量子签名)时一并校验。当前通道的文件优先由镜像提供；超过 25 MiB 的单个文件及历史版本，链接回相同版本的 GitHub 发行文件。Free 额度变化时，同步核对 [Cloudflare 限制](https://developers.cloudflare.com/workers/platform/limits/)。
+镜像构建按公开的 SHA-256 核对安装包和免安装程序。稳定版与测试版通道的安装包和更新说明都要通过 Minisign 和 [ML-DSA-65 签名](release.md#后量子签名)校验。构建读取客户端的 `updater.pqRequired` 配置，缺少任一签名时中止构建。
 
-构建产物 `release.json` 保留稳定版与测试版通道的下载元数据。本地静态校验与部署后的 `downloads` 公网校验，均检查两个通道引用的安装包和免安装版，包括大小、SHA-256 与大文件的上游重定向；两个通道指向同一版本时只检查一次。
+默认静态部署遵循 [Cloudflare 单文件限制](https://developers.cloudflare.com/workers/platform/limits/)，超过 25 MiB 的文件跳转到相同版本的 GitHub 发行文件。启用 R2 后，两个通道的 EXE 均由下载 Worker 提供，更新说明与校验值继续使用静态资源。GitHub 保留历史发行文件。
+
+构建产物 `release.json` 保留两个通道的下载元数据，同一版本只上传一份。发布前按文件大小和 SHA-256 重新核对缓存中的 EXE。对象键包含哈希、版本和文件名。下载 Worker 按发布清单读取对象，支持 HEAD、ETag、If-Range 和单段 Range 请求。公网校验覆盖两个通道的文件大小、SHA-256 和分段响应。
 
 测试版文件缺失或损坏会使下载镜像阶段失败，后续更新清单与官网部署随之停止。
 
+固定地址形如 `dl.argustask.com/latest/Argus_x64-setup.exe`。架构可换为 `arm64`，去掉 `-setup` 即为免安装版。这些地址临时跳转到稳定版的版本化地址。跳转和错误响应均禁用缓存，安装包按哈希在边缘缓存，浏览器重用前须复核。
+
+文件离开两个通道后保留 24 小时供续传。重复部署沿用原截止时间。到期后旧地址跳转到 GitHub，巡检通过后清理专用桶中已过期的程序文件。撤回版本立即返回 410，省略过渡期。
+
 ### 部署
 
-生产配置为 `website/cloudflare/<服务>.jsonc`。依次部署 `downloads`、`updates`、`site`、`www`，每一步使用 `node website/scripts/verify.mjs <服务>` 从公网验证结果，再继续下一步；官网页面须与本次构建逐字节一致。
+静态服务配置为 `website/cloudflare/<服务>.jsonc`。依次部署 `downloads`、`updates`、可选的 `api`、`site` 和 `www`，每一步使用 `node website/scripts/verify.mjs <服务>` 从公网验证结果，再继续下一步。新版本在 Cloudflare 上生效需要一些时间，每项验证最多等待约 3 分钟。官网页面须与本次构建逐字节一致。
 
 部署前可先试运行：
 
@@ -106,13 +117,74 @@ pnpm dlx wrangler@4.156.2 deploy --dry-run --config website/cloudflare/site.json
 
 正式部署使用相同命令，去掉 `--dry-run`。
 
-撤回发布后，从最新正式发布重新运行构建与部署，并视需要在 Cloudflare 清除被撤回的缓存文件。
+撤回发布后，将撤回的版本号加入 `ARGUS_WITHDRAWN_VERSIONS`，用逗号分隔且省略前缀 `v`。从最新正式发布重新运行构建与部署，并清除撤回文件的缓存。
+
+### 启用镜像和统计服务
+
+预先创建私有 R2 Standard 桶 `argustask-releases`、D1 数据库 `argustask-counts`、一个 KV 命名空间和 `argustask-api` Worker。将数据库和命名空间 ID 分别写入仓库变量 `ARGUS_COUNTS_ID`、`ARGUS_STATS_ID`。保持 R2 的公开访问关闭。
+
+为 `argustask-api` 配置 Secret `ALERT_TO`，填入已验证的收件地址，为 `monitor@argustask.com` 配置发信权限。可选的 Worker Secret `GITHUB_READ_TOKEN` 仅用于读取公开仓库，适合匿名接口额度紧张时使用。
+
+部署令牌还需具备新 Worker 的编辑权限、专用桶的写入权限、D1 建表权限以及绑定所需权限。配置完成后将仓库变量 `ARGUS_EDGE_ENABLED` 设为 `true`。关闭此变量并重新部署可恢复静态下载和构建时统计，独立的 API Worker 须另行停用定时触发器。
+
+启用边缘服务前，在 GitHub 仓库的 **Settings → Secrets and variables → Actions → Secrets** 中设置 `ARGUS_EDGE_POLICY`。配置字段见[访问限制和 R2 预算](#访问限制和-r2-预算)。试打包使用本地占位 ID 和测试参数，将配置保存在 `target/official-web/edge/`。完成官网构建后，在仓库根目录运行以下命令。
+
+```powershell
+$env:WRANGLER = 'wrangler@4.156.2'
+$env:ARGUS_EDGE_ENABLED = 'true'
+node website/scripts/deploy.mjs downloads --dry-run
+node website/scripts/deploy.mjs api --dry-run
+```
+
+试打包后运行 `node website/scripts/check-edge.mjs --seed`，将校验过的文件写入本地 R2 并初始化本地 D1。在两个终端分别执行以下两条命令。
+
+```powershell
+pnpm dlx wrangler@4.156.2 dev --local --config target/official-web/edge/downloads.json --persist-to target/official-web/edge/test-state --port 18787 --inspector-port 19218
+pnpm dlx wrangler@4.156.2 dev --local --config target/official-web/edge/api.json --persist-to target/official-web/edge/test-state --port 18788 --inspector-port 19219
+```
+
+运行 `node website/scripts/check-edge.mjs` 核对整包和分段下载。构建前设置 `ARGUS_EDGE_ENABLED=true`，启动官网预览后运行 `node website/scripts/check-downloads.mjs <预览地址>`。脚本检查各语言首页和下载页的官方来源声明、从首页到下载页的跳转、安装包选择及统计接口的离线回退。
+
+### 巡检和计数
+
+统计 Worker 每五分钟检查官网、文档、四份更新清单、GitHub 通道、各语言说明、当前程序文件和缓存策略。连续失败次数达到配置值时发送一次邮件，恢复后再通知一次。夜间工作流另从 GitHub 运行 `node website/scripts/monitor.mjs --nightly`，从外部核对生产服务，巡检结果过期时报告失败。
+
+星标和复刻数每五分钟刷新，GitHub 发行下载数每十五分钟刷新。D1 按文件累计镜像开始返回整包的 GET 请求，每小时汇总。HEAD、分段请求和发布校验不计入整包请求。此数值与 GitHub 下载数分开显示，下载中途取消仍计一次。统计接口从 KV 读取快照，上游故障时沿用上次成功的数字。
+
+在 Cloudflare 的 **Workers & Pages → argustask-api → Settings → Variables and Secrets** 中添加类型为 **Secret** 的 `GITHUB_READ_TOKEN`，用于读取 GitHub 统计。使用仅限本仓库的细粒度令牌，授予 Contents 和 Metadata 只读权限。令牌只发送给 GitHub 的两个统计接口。部署工作流使用的临时令牌留在 GitHub Actions 中。
+
+未配置令牌时，GitHub 按出口 IP 计算匿名额度。查看 Worker 的 `github-refresh` 日志可以核对请求类型、认证状态、HTTP 状态码、剩余额度和重置时间。若返回 403 且 `remaining` 为 0，两个统计接口都等到额度重置后再请求。等待期间继续检查下载服务、汇总镜像计数，GitHub 统计保留原值和成功时间。切换至认证访问后，下一轮巡检可直接使用新额度。
+
+私有桶的 `monitor/state.json` 记录下一次可请求的时间和仓库的 ETag。GitHub 返回 304 时，保留星标和复刻数并更新核对时间。对照公开接口的 `checked`、`downloadsChecked` 和 `health.checked`，分别确认仓库信息、发行下载数和巡检本身的时间。
+
+部署时，GitHub Actions 会取一次统计快照。接口和巡检按仓库信息、发行下载数分别比较快照和缓存的时间，采用较新的结果。发布快照不会改变巡检的健康状态。
+
+### 访问限制和 R2 预算
+
+生产参数统一保存在 GitHub Actions 仓库 Secret `ARGUS_EDGE_POLICY`，值为一个 JSON 对象。所有字段都使用正整数，名称和范围由 [policy.mjs](../../website/workers/policy.mjs) 校验。缺项、未知字段、越界或大文件限速高于下载总限速时停止发布。
+
+| 字段 | 用途 |
+| --- | --- |
+| `downloadPerMinute`、`largePerMinute`、`apiPerMinute` | 分别限制下载总请求、整包与大分段请求、统计接口请求 |
+| `largeBytes` | 超过该字节数的单段请求计入大文件限速 |
+| `dailyReads`、`storageBytes` | 下载服务每日回源预留次数、上传前的桶容量上限（字节） |
+| `warningPercent`、`alertFailures`、`staleMinutes` | 回源预警百分比、邮件告警的连续失败次数、夜间检查允许的巡检结果时长（分钟） |
+
+修改后从 `main` 重新运行官网发布工作流。部署时生成限速绑定，容量上限用于上传前的检查，两个 Worker 分别以加密 Secret `EDGE_LIMITS` 接收所需字段。临时部署文件在操作结束后清理。夜间检查直接读取仓库 Secret，本地未设置时使用测试参数。不要把生产值写入公开文件或执行日志。
+
+下载服务和统计接口按来源 IP 在各 Cloudflare 节点限速，IPv6 按 /64 合并。超限返回 429，60 秒后重试。地址仅用于限速，不写入下载计数表。
+
+下载服务先查边缘缓存。需要访问 R2 时，D1 按 UTC 日期原子预留读取次数，HEAD 和单段请求各预留一次，整包回源和填充缓存合计预留两次。达到预警比例后纳入巡检告警。额度用尽、配置无效或预算查询失败时，未命中缓存的请求临时跳转到同版本的 GitHub 文件。
+
+专用桶使用 Standard 存储，关闭公开域名。发布前按桶内现有对象和待上传文件合计大小，超过容量预算或清单不完整时停止上传。预算覆盖本项目的下载回源与发布存储，账户其他资源和运维操作单独核对。
 
 ### 部署工作流
 
 工作流通过 `website/scripts/deploy.mjs` 调用固定版本的 Wrangler。对 429、部分 5xx 网关错误及明确的连接超时，最多尝试三次，间隔 5 秒、15 秒。认证、权限与配置错误立即终止；部署成功后，仍逐阶段进行公网校验。
 
-GitHub Actions 使用 Secret `CLOUDFLARE_API_TOKEN` 和变量 `CLOUDFLARE_ACCOUNT_ID`。部署令牌对四个 `argustask-*` Worker 使用 `Individual Workers Editor`，对 `argustask.com` 使用 `Workers Routes Write`。
+GitHub Actions 使用 Secret `CLOUDFLARE_API_TOKEN` 和变量 `CLOUDFLARE_ACCOUNT_ID`。部署令牌对四个静态服务和启用后的 `argustask-api` 使用 `Individual Workers Editor`，对 `argustask.com` 使用 `Workers Routes Write`。
+
+镜像部署使用 `argustask-releases` 的对象读写权限。REST 列表接口返回 403 时，脚本按 [R2 的令牌规则](https://developers.cloudflare.com/r2/api/tokens/#get-s3-api-credentials-from-an-api-token)在内存中生成同一令牌的 S3 凭据，调用运行器上的 AWS CLI 查询和上传。任一接口返回的清单不完整或预计用量超限时，部署停止。
 
 `ARGUS_WEBSITE_DEPLOY=true` 时，GitHub Release 发布完成后调用 [`website.yml`](../../.github/workflows/website.yml)；也可从 Actions 对 `main` 手动部署。工作流只从 `main` 或版本标签发布，来源不符或缺少令牌、账户 ID 时，在构建前终止。
 

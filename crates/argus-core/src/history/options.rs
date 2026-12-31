@@ -30,6 +30,7 @@ pub struct RecordGroups {
     pub disks: bool,
     pub nics: bool,
     pub gpus: bool,
+    pub npus: bool,
     pub battery_detail: bool,
     pub process_disk: bool,
     pub process_network: bool,
@@ -46,6 +47,7 @@ impl Default for RecordGroups {
             disks: true,
             nics: true,
             gpus: true,
+            npus: true,
             battery_detail: true,
             process_disk: true,
             process_network: true,
@@ -68,6 +70,7 @@ impl RecordGroups {
                 self.disks && (self.sensors || !key.ends_with(".temp"))
             }
             _ if key.starts_with("nic.") => self.nics,
+            _ if key == "npu" || key.starts_with("npu.") => self.npus,
             _ if key.starts_with("gpu.") => {
                 let sensor = [".temp", ".hotspot", ".memoryTemp", ".fan"]
                     .iter()

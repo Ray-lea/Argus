@@ -34,6 +34,7 @@ struct Cached {
     generation: u64,
     seen: bool,
     pending: bool,
+    deferred: bool,
     due: Instant,
     icon: Option<Arc<Family>>,
 }
@@ -41,7 +42,25 @@ struct Cached {
 struct Reply {
     key: Key,
     generation: u64,
-    icon: Option<Arc<Family>>,
+    icon: Result<Option<Arc<Family>>, Unavailable>,
+}
+
+#[derive(Debug)]
+struct Unavailable;
+
+impl Cached {
+    fn finish(&mut self, icon: Result<Option<Arc<Family>>, Unavailable>, now: Instant) {
+        self.pending = false;
+        self.due = now + REFRESH;
+        // Keep a known icon for one missed refresh on this exact window.
+        // An explicit removal or a changed identity takes effect immediately.
+        if icon.is_err() && self.icon.is_some() && !self.deferred {
+            self.deferred = true;
+            return;
+        }
+        self.deferred = false;
+        self.icon = icon.unwrap_or_default();
+    }
 }
 
 pub(super) struct Resolver {
@@ -100,9 +119,7 @@ impl Resolver {
             if let Some(entry) = self.live.get_mut(&reply.key)
                 && entry.generation == reply.generation
             {
-                entry.pending = false;
-                entry.due = now + REFRESH;
-                entry.icon = reply.icon;
+                entry.finish(reply.icon, now);
             }
         }
         for entry in self.live.values_mut() {
@@ -124,6 +141,7 @@ impl Resolver {
                     generation: self.generation,
                     seen: true,
                     pending: false,
+                    deferred: false,
                     due: now,
                     icon: None,
                 }
@@ -192,7 +210,7 @@ fn unanimous(windows: &[(isize, Arc<Family>)]) -> Option<Arc<Family>> {
     let first = &windows.first()?.1;
     windows
         .iter()
-        .all(|(_, i)| i.normal.id == first.normal.id)
+        .all(|(_, i)| i == first)
         .then(|| first.clone())
 }
 
@@ -200,17 +218,26 @@ fn resolve(
     store: &MetaStore,
     key: Key,
     defaults: &mut HashMap<u32, Vec<u8>>,
-) -> Option<Arc<Family>> {
-    let _instance = crate::process::query_handle(key.pid, key.birth)?;
+) -> Result<Option<Arc<Family>>, Unavailable> {
+    let Some(_instance) = crate::process::query_handle(key.pid, key.birth) else {
+        return Ok(None);
+    };
     let frame = HWND(key.handle as _);
-    let (pid, target) = app_window(frame)?;
-    if pid != key.pid || unsafe { IsHungAppWindow(target) }.as_bool() {
-        return None;
+    let Some((pid, target)) = app_window(frame).filter(|(pid, _)| *pid == key.pid) else {
+        return Ok(None);
+    };
+    if unsafe { IsHungAppWindow(target) }.as_bool() {
+        return Err(Unavailable);
     }
-    let icon = window_icon(store, target, defaults).or_else(|| registered_icon(store, frame));
-    (app_window(frame) == Some((pid, target)))
-        .then_some(icon)
-        .flatten()
+    let icon = match window_icon(store, target, defaults) {
+        Ok(Some(icon)) => Ok(Some(icon)),
+        other => registered_icon(store, frame).map_or(other, |icon| Ok(Some(icon))),
+    };
+    if app_window(frame) == Some((pid, target)) {
+        icon
+    } else {
+        Ok(None)
+    }
 }
 
 fn registered_icon(store: &MetaStore, hwnd: HWND) -> Option<Arc<Family>> {
@@ -238,14 +265,40 @@ fn window_icon(
     store: &MetaStore,
     hwnd: HWND,
     defaults: &mut HashMap<u32, Vec<u8>>,
-) -> Option<Arc<Family>> {
+) -> Result<Option<Arc<Family>>, Unavailable> {
+    let small = request_icon(hwnd, &[ICON_SMALL2, ICON_SMALL], GCLP_HICONSM)?;
+    let small = pixels(small, defaults);
+    // A window can supply a different big icon from its class. Only ask
+    // for it if the primary image could need enlargement in the inspector.
+    let big = if small.as_ref().is_none_or(|(w, _)| *w <= 32) {
+        match request_icon(hwnd, &[ICON_BIG], GCLP_HICON) {
+            Ok(value) => pixels(value, defaults),
+            Err(_) if small.is_some() => None,
+            Err(e) => return Err(e),
+        }
+    } else {
+        None
+    };
+    let (w, rgba, detail) = match (small, big) {
+        (Some((w, rgba)), detail) => (w, rgba, detail),
+        (None, Some((w, rgba))) => (w, rgba, None),
+        (None, None) => return Ok(None),
+    };
+    Ok(icons::window_with_detail(store, w, w, &rgba, detail))
+}
+
+fn request_icon(
+    hwnd: HWND,
+    sizes: &[u32],
+    class: GET_CLASS_LONG_INDEX,
+) -> Result<usize, Unavailable> {
     let mut value = 0;
-    for size in [2, 0] {
+    for &size in sizes {
         if unsafe {
             SendMessageTimeoutW(
                 hwnd,
                 WM_GETICON,
-                WPARAM(size),
+                WPARAM(size as usize),
                 LPARAM(0),
                 SMTO_BLOCK | SMTO_ABORTIFHUNG | SMTO_ERRORONEXIT,
                 50,
@@ -254,23 +307,22 @@ fn window_icon(
         }
         .0 == 0
         {
-            return None;
+            return Err(Unavailable);
         }
         if value != 0 {
-            break;
+            return Ok(value);
         }
     }
-    for index in [GCLP_HICONSM, GCLP_HICON] {
-        if value == 0 {
-            value = unsafe { GetClassLongPtrW(hwnd, index) };
-        }
-    }
+    Ok(unsafe { GetClassLongPtrW(hwnd, class) })
+}
+
+fn pixels(value: usize, defaults: &mut HashMap<u32, Vec<u8>>) -> Option<(u32, Vec<u8>)> {
     if value == 0 {
         return None;
     }
     let copy = unsafe { CopyIcon(HICON(value as _)) }.ok()?;
     let (w, h, pixels) = icons::take_icon(copy)?;
-    if w != h {
+    if w != h || !icons::usable(w, h, &pixels) {
         return None;
     }
     if defaults.len() >= 12 && !defaults.contains_key(&w) {
@@ -297,12 +349,35 @@ fn window_icon(
     if *default == pixels {
         return None;
     }
-    icons::window(store, w, h, &pixels)
+    Some((w, pixels))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn one_failed_refresh_keeps_the_icon_but_removal_or_repeated_failure_clears_it() {
+        let now = Instant::now();
+        let icon = icons::window(&MetaStore::inactive(), 1, 1, &[20, 30, 40, 255]);
+        let mut cached = Cached {
+            generation: 1,
+            seen: true,
+            pending: true,
+            deferred: false,
+            due: now,
+            icon: icon.clone(),
+        };
+        cached.finish(Err(Unavailable), now);
+        assert!(cached.icon.is_some() && !cached.pending);
+        assert_eq!(cached.due, now + REFRESH);
+        cached.finish(Err(Unavailable), now + REFRESH);
+        assert!(cached.icon.is_none());
+        cached.finish(Ok(icon), now);
+        cached.finish(Ok(None), now);
+        assert!(cached.icon.is_none());
+    }
+
     #[test]
     fn different_window_icons_never_choose_a_group_by_z_order() {
         let store = MetaStore::inactive();
@@ -311,6 +386,18 @@ mod tests {
         assert!(unanimous(&[]).is_none());
         assert!(unanimous(&[(1, a.clone()), (2, a.clone())]).is_some());
         assert!(unanimous(&[(1, a), (2, b)]).is_none());
+    }
+
+    #[test]
+    fn different_details_cannot_choose_a_group_by_z_order() {
+        let store = MetaStore::inactive();
+        let small = [40, 80, 160, 255].repeat(16 * 16);
+        let pair = |red| {
+            let detail = [red, 80, 160, 255].repeat(32 * 32);
+            icons::window_with_detail(&store, 16, 16, &small, Some((32, detail))).unwrap()
+        };
+        assert!(unanimous(&[(1, pair(40)), (2, pair(40))]).is_some());
+        assert!(unanimous(&[(1, pair(40)), (2, pair(50))]).is_none());
     }
 
     #[test]
@@ -353,7 +440,7 @@ mod tests {
         tx.send(Reply {
             key,
             generation,
-            icon: icon.clone(),
+            icon: Ok(icon.clone()),
         })
         .unwrap();
         let mut rows = [row(original)];
@@ -362,7 +449,7 @@ mod tests {
         tx.send(Reply {
             key,
             generation: reopened,
-            icon,
+            icon: Ok(icon),
         })
         .unwrap();
         cache.update(&mut rows, windows, |_| Some(original));

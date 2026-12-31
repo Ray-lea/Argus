@@ -4,6 +4,139 @@
 
 Argus 各版本的使用者可見變更。版本編號遵循[語意化版本](https://semver.org/lang/zh-TW/)。本檔案譯自[簡體中文更新記錄](zh-CN.md)，與原文逐項對應。
 
+## [0.10.1](https://github.com/Ray-lea/Argus/compare/v0.10.0...v0.10.1) - 2026-12-29
+
+v0.10.1 可以直接在預覽上編排桌面監控和工作列監控：拖曳讀數自由分組，單獨變更圖形、色彩與間距，並儲存自己的樣式。更多處理器、主機板、記憶體和固態硬碟可檢視風扇轉速、溫度、時序與健康讀數。
+
+本版修正了首次啟動引導的下拉式清單無法選擇、通知被對話方塊擋住，以及部分電腦無法安裝或解除安裝特殊權限服務的問題。檢視新增的硬體讀數前，請先閱讀「升級提示」。
+
+### 新功能
+
+- **在預覽上編輯監控**：在監控編輯視窗中按一下預覽裡的讀數，即可改名、調整順序或移除。設定分為六頁，可用上方的索引標籤直接切換。「復原」和「取消復原」（Ctrl+Z、Ctrl+Y）可收回或還原最近 60 步變更，「常用組合」可一次換成一組讀數。
+- **讀數分組**：拖曳讀數可將其放入其他組或單獨成組，不同裝置的讀數也可同組。磁碟的讀寫與網路的收發可拆成兩項，分別排序。在「順序與分組」頁按一下「依裝置」或「依用途」，可重新排列全部讀數。
+- **圖形、色彩與我的樣式**：圖形、背景、對齊與色彩可以單獨變更，也可以只為一組或一項讀數設定。桌面監控的磚格新增「側邊曲線」和「圓環」。調整後的外觀可存為「我的樣式」，兩個監控各最多 12 個。（[#1056](https://github.com/Ray-lea/Argus/issues/1056)）
+- **字型與數值格式**：桌面監控也可更換字型與數值格式。兩個監控的數值格式均新增「等寬」，以三位有效數字顯示速率，減少寬度變化。
+- **間距與分隔**：兩個監控的間距均可選擇「緊湊」、「標準」或「寬鬆」，也可逐項調整。工作列監控的組之間可顯示細線或圓點。（[#986](https://github.com/Ray-lea/Argus/issues/986)、[#993](https://github.com/Ray-lea/Argus/issues/993)、[#1074](https://github.com/Ray-lea/Argus/issues/1074)）
+- **監控名稱**：清空名稱後，監控上不再顯示該名稱，按一下「還原預設」可改回。工作列監控中，網路的接收與傳送、磁碟的讀取與寫入可分別命名。（[#1054](https://github.com/Ray-lea/Argus/issues/1054)）
+- **回報讀數異常**：某項硬體讀數有誤或缺少時，在「關於 → 硬體支援」中按一下「回報讀數異常」，可為該項讀數產生報告。硬體支援報告可選擇「主要問題」，按一下「複製並開啟表單」即可前往 GitHub 貼上提交。
+
+### 裝置支援
+
+- **雙路 Xeon**：Xeon E5-2600 v3、v4 和 Gold 6242R 等雙路平台可依插槽檢視封裝溫度和每核讀數，還可檢視兩顆處理器的合計封裝功耗。（[#953](https://github.com/Ray-lea/Argus/issues/953)、[#1003](https://github.com/Ray-lea/Argus/issues/1003)、[#1120](https://github.com/Ray-lea/Argus/issues/1120)）
+- **Ryzen 行動處理器**：部分 Ryzen 7045HX、8040HX 系列處理器可檢視功耗限制、供電、記憶體頻率，以及每核溫度、功耗和 C 狀態駐留率。（[#1023](https://github.com/Ray-lea/Argus/issues/1023)、[#1033](https://github.com/Ray-lea/Argus/issues/1033)、[#1077](https://github.com/Ray-lea/Argus/issues/1077)、[#1086](https://github.com/Ray-lea/Argus/issues/1086)）
+- **Ryzen AI 9 HX 470**：部分韌體支援檢視 PPT、TDC、EDC 的上限和使用率。PPT 目前值與同期封裝功耗相符時，才顯示該值及使用率。（[#1073](https://github.com/Ray-lea/Argus/issues/1073)）
+- **記憶體時序**：Ryzen 7 6800HS 和 Ryzen AI 9 HX 370 可檢視 LPDDR5 即時時序，Core i7-8550U、i7-10710U 等行動處理器可檢視 LPDDR3 即時時序。（[#1037](https://github.com/Ray-lea/Argus/issues/1037)、[#1045](https://github.com/Ray-lea/Argus/issues/1045)、[#1052](https://github.com/Ray-lea/Argus/issues/1052)、[#1062](https://github.com/Ray-lea/Argus/issues/1062)、[#1113](https://github.com/Ray-lea/Argus/issues/1113)）
+- **微星主機板風扇**：使用 NCT6687D、NCT6687D-R 晶片的部分微星主機板可檢視風扇轉速，依韌體啟用的通道讀取，最多 16 路。（[#866](https://github.com/Ray-lea/Argus/issues/866)、[#976](https://github.com/Ray-lea/Argus/issues/976)）
+- **其他主機板風扇**：使用 NCT6701D、IT8613E、IT8638E、IT8689E 或 IT8696E 晶片的主機板可檢視風扇轉速，風扇依硬體通道編號顯示。（[#1015](https://github.com/Ray-lea/Argus/issues/1015)、[#1017](https://github.com/Ray-lea/Argus/issues/1017)、[#1018](https://github.com/Ray-lea/Argus/issues/1018)、[#1022](https://github.com/Ray-lea/Argus/issues/1022)、[#1052](https://github.com/Ray-lea/Argus/issues/1052)）
+- **三星和 SanDisk 固態硬碟**：三星 PM851a mSATA 1 TB，以及部分 SanDisk SSD PLUS 240 GB、Ultra Plus 128 GB 和 CloudSpeed Gen II 可檢視剩餘壽命和累計讀寫量。（[#979](https://github.com/Ray-lea/Argus/issues/979)、[#1010](https://github.com/Ray-lea/Argus/issues/1010)、[#1064](https://github.com/Ray-lea/Argus/issues/1064)、[#1093](https://github.com/Ray-lea/Argus/issues/1093)）
+- **慧榮主控固態硬碟**：金泰克 tigo SSD 120GB、ROMSIA A400128G 及部分標為「SSD 1TB」或「SATA SSD」的硬碟可檢視剩餘壽命和累計讀寫量，具體讀數取決於韌體版本。（[#974](https://github.com/Ray-lea/Argus/issues/974)、[#1007](https://github.com/Ray-lea/Argus/issues/1007)、[#1020](https://github.com/Ray-lea/Argus/issues/1020)、[#1094](https://github.com/Ray-lea/Argus/issues/1094)）
+- **其他 SATA 固態硬碟**：致態 SC001 XT 2 TB、HPE MK0800GCTZB、群聯 SSO512GTLC9-SBC-4 和長城 GW500 240GB 的部分韌體可檢視剩餘壽命、溫度和通電時間。群聯這款硬碟還可檢視累計寫入量，長城這款硬碟還可檢視累計讀寫量。（[#1063](https://github.com/Ray-lea/Argus/issues/1063)、[#1099](https://github.com/Ray-lea/Argus/issues/1099)、[#1100](https://github.com/Ray-lea/Argus/issues/1100)、[#1121](https://github.com/Ray-lea/Argus/issues/1121)）
+
+### 修正
+
+- **下拉式清單**：首次啟動引導和「執行新工作」中的下拉式清單可正常展開和選擇。（[@purusfons](https://github.com/purusfons) [#1006](https://github.com/Ray-lea/Argus/pull/1006)、[#1025](https://github.com/Ray-lea/Argus/issues/1025)）
+- **通知**：對話方塊開啟時，通知顯示在對話方塊上方，通知中的按鈕可正常按下。（[@BassemZouari](https://github.com/BassemZouari) [#1026](https://github.com/Ray-lea/Argus/pull/1026)、[#1024](https://github.com/Ray-lea/Argus/issues/1024)）
+- **清單按鍵**：按一下處理程序、服務、啟動或連線頁的一列後，方向鍵、Home、End 和翻頁鍵不再失靈，也不再誤摺疊分類。（[@qetqet910](https://github.com/qetqet910) [#1083](https://github.com/Ray-lea/Argus/pull/1083)、[#995](https://github.com/Ray-lea/Argus/issues/995)）
+- **特殊權限服務與解除安裝**：曾在 0.5 或更早版本中開啟工作管理員取代的電腦，可正常安裝、更新特殊權限服務和開啟系統管理員啟動。其他程式占用上層資料夾時，解除安裝不再因此失敗。（[#1030](https://github.com/Ray-lea/Argus/issues/1030)）
+- **設定檔**：啟動時設定檔無法剖析且備份失敗的情況下，保留原檔案，不再用預設設定覆寫。（[@kiko-love](https://github.com/kiko-love) [#997](https://github.com/Ray-lea/Argus/pull/997)）
+- **歷程記錄的磁碟讀寫量**：修正處理程序中途結束時，歷程記錄中的磁碟讀寫量偏高的問題。（[@kiko-love](https://github.com/kiko-love) [#1001](https://github.com/Ray-lea/Argus/pull/1001)）
+- **歷程記錄的 NPU 使用率**：較早的歷程記錄合併為每分鐘一筆時，保留 NPU 使用率高的處理程序。同時使用多張顯示卡的處理程序也不再缺少 NPU 使用率。（[@thejesh23](https://github.com/thejesh23) [#1091](https://github.com/Ray-lea/Argus/pull/1091)）
+- **啟動頁欄寬**：啟動頁出現水平捲軸後，仍可拖曳分隔線拉寬欄。（[@LDH1103](https://github.com/LDH1103) [#1065](https://github.com/Ray-lea/Argus/pull/1065)、[#1058](https://github.com/Ray-lea/Argus/issues/1058)）
+- **連線頁**：同一處理程序在同一端點上有多個連線時，可逐列選取。（[@Plastic-time](https://github.com/Plastic-time) [#888](https://github.com/Ray-lea/Argus/pull/888)）
+- **殘留處理程序提醒**：Git 的背景檔案監視器不再被誤報為殘留處理程序。（[@MTamas831](https://github.com/MTamas831) [#1105](https://github.com/Ray-lea/Argus/pull/1105)、[#1080](https://github.com/Ray-lea/Argus/issues/1080)）
+- **記憶體磁碟**：效能頁將 Romex 記憶體磁碟的類型顯示為「記憶體磁碟」。（[@Renakoni](https://github.com/Renakoni) [#961](https://github.com/Ray-lea/Argus/pull/961)、[#955](https://github.com/Ray-lea/Argus/issues/955)）
+- **俄文介面**：搜尋設定和元件時，輸入 е 也能找到含 ё 的項目。桌面監控中「Выкл.」等縮寫詞的句點不再與單字分開。（[@hayxe1](https://github.com/hayxe1) [#932](https://github.com/Ray-lea/Argus/pull/932)）
+- **工作列監控**：同一裝置的相鄰讀數從新的一欄開始，GPU 使用率與溫度等讀數上下對齊，監控的寬度可能隨之變化。「大數字」樣式的名稱在數值上方置中顯示，速率的箭頭緊靠數值，曲線不再超出卡片的圓角。（[@DearVa](https://github.com/DearVa) [#1048](https://github.com/Ray-lea/Argus/pull/1048)）
+- **桌面監控**：「矩陣」樣式中，每組首項之後的讀數逐欄靠右對齊。「磚格」中的讀數依編輯視窗中的順序排列，不再把溫度提到最前。對調讀寫或收發的先後後，所有樣式均依新的順序顯示。
+
+### 其他
+
+- **從系統匣開啟**：設定說明補充，按一下工作列監控開啟已隱藏的視窗時，同樣依「從系統匣開啟」選擇頁面。（[@Renakoni](https://github.com/Renakoni) [#963](https://github.com/Ray-lea/Argus/pull/963)、[#690](https://github.com/Ray-lea/Argus/issues/690)）
+
+### 升級提示
+
+- **特殊權限服務**：處理器、主機板與記憶體的新增讀數由特殊權限服務提供，請將其一併更新到本版，並開啟「設定 → 權限 → 核心感測器」。安裝版升級時會更新已安裝的服務。使用免安裝版，或服務未隨安裝版更新時，在「設定 → 權限 → 特殊權限服務」中按一下「更新服務」。
+- **監控設定**：升級後沿用原有的樣式、讀數與順序，已開啟的「緊湊版面配置」改為「間距」中的「緊湊」。降級到 0.10.0 或更早版本後，分組、單獨設定與「我的樣式」等新增設定不再生效，在舊版中變更任何設定後都會遺失。
+
+## [0.10.0](https://github.com/Ray-lea/Argus/compare/v0.9.2...v0.10.0) - 2026-12-27
+
+v0.10.0 可在核心圖上為處理程序選擇 CPU 核心，也可透過規則在程式啟動時自動套用。處理程序、服務、啟動與連線頁新增依欄位搜尋。桌面監控新增「磚格」與「矩陣」樣式，工作列監控新增緊湊版面配置，兩種監控都可在獨立視窗中一邊編輯一邊預覽。
+
+本版也支援查看處理程序的 NPU 使用率、試用社群語言外掛程式和續傳更新安裝程式。使用特殊權限服務或從舊版升級時，請先閱讀「破壞性變更」和「升級提示」。
+
+### 破壞性變更
+
+- **舊版升級**：v0.8.0 及之後的版本可直接升級。使用 v0.7.0 或更早版本時，即使收到新版提示，也請先手動下載並執行 [v0.9.2](https://github.com/Ray-lea/Argus/releases/tag/v0.9.2)。使用安裝版時，先安裝並啟動一次 v0.9.2，再升級至本版。
+- **特殊權限服務通訊協定**：通訊協定從第 14 版升至第 15 版。服務會同時核對授權帳戶和程式檔案。更新服務前，依賴服務的讀數暫時無法顯示，手動操作與規則依 Argus 本身的權限執行。
+
+### 新功能
+
+- **處理程序分組**：「設定 → 語言與外觀 → 依類型將處理程序分組」新增「一律分組」與「不分組」。在「依應用程式」和「清單」檢視中選擇「一律分組」後，即使依 CPU、記憶體等欄位排序，仍保留「應用程式」「背景處理程序」與「Windows 處理程序」三組，在各組內分別排序。「依應用程式」檢視的表頭和分類標題同時顯示處理程序數與項目數。（[@huxc573](https://github.com/huxc573) [#828](https://github.com/Ray-lea/Argus/pull/828)、[#437](https://github.com/Ray-lea/Argus/issues/437)）
+- **依欄位搜尋**：處理程序、服務、啟動與連線頁的搜尋方塊會自動完成欄位名稱與可選值。用空格組合條件，用 `|` 匹配任一組條件。例如，在處理程序頁輸入 `user:system name:svchost`，可查看以 SYSTEM 帳戶執行的 svchost 處理程序。（[@kkkklooooo](https://github.com/kkkklooooo) [#862](https://github.com/Ray-lea/Argus/pull/862)）
+- **處理程序資料欄與資源值**：在「選取資料欄」中可顯示「使用者名稱」「CPU 核心」及合計讀寫速率的「磁碟」欄。以滑鼠右鍵按一下欄標題，開啟「資源值」，可為各項資源分別選擇「百分比」或「數值」。（[#282](https://github.com/Ray-lea/Argus/issues/282)、[#286](https://github.com/Ray-lea/Argus/issues/286)）
+- **複製處理程序資訊**：在處理程序詳細資料面板頂端，可選取並複製視窗標題、處理程序名稱與公司名稱。（[@Xiasts](https://github.com/Xiasts) [#923](https://github.com/Ray-lea/Argus/pull/923)、[#892](https://github.com/Ray-lea/Argus/issues/892)）
+- **取消選取**：在服務、啟動、連線和歷程記錄頁，再按一下已選取的列即可取消選取。
+- **CPU 核心與處理程序規則**：在處理程序快顯功能表的「優先順序與核心」中，可在核心圖上逐一選取邏輯處理器，以 CPU 集合指定優先使用的核心，或以 CPU 同質性限制可用核心。「更多動作 → 處理程序規則」會開啟獨立視窗，可在程式啟動時自動設定核心、I/O 優先順序與記憶體優先順序。
+- **本機回送流量**：處理程序的網路速率不再計入本機程式之間的通訊。在「選取資料欄」中勾選「本機回送」即可單獨查看這部分流量。
+- **NPU 使用率**：處理程序頁可查看各處理程序的 NPU 使用率與最忙碌的 NPU 引擎。歷程記錄頁可回顧 NPU 使用率，桌面監控和工作列監控也可新增這項讀數。
+- **導覽列與概覽列**：側邊導覽列可以拖得更窄，繼續拖曳邊緣可收合為圖示，再向外拖曳可重新展開。拖曳處理程序概覽列下緣可調整高度或隱藏。按一下狀態列中的讀數可查看對應的資源詳細資料。
+- **監控編輯視窗**：在「元件」頁編輯桌面監控或工作列監控時，預覽固定在獨立視窗上方。可逐一拖曳磁碟調整順序，也可關閉游標停留時彈出的讀數卡片。
+- **桌面監控與工作列監控**：桌面監控新增「磚格」和「矩陣」樣式，可調整寬度、縮放與背景不透明度，並為裝置和讀數命名。工作列監控的「外觀 → 配置」新增「緊湊版面配置」，可縮小間距和內距，保留原有字型大小。
+- **系統匣圖示**：在首次啟動引導或「元件 → 系統匣 → 顯示指標」中，除了 CPU 還可選擇記憶體、GPU、顯示記憶體、磁碟活動時間或 NPU。選擇「走勢」「佔比」「數字」或「奔跑」後，圖示會隨所選指標變化。
+- **分頁檔用量**：效能頁的記憶體檢視在「已認可」下方顯示分頁檔用量。游標停在「已認可」上時，可查看認可上限的組成與尖峰值。（[@kamilmirza](https://github.com/kamilmirza) [#613](https://github.com/Ray-lea/Argus/pull/613)、[#594](https://github.com/Ray-lea/Argus/issues/594)）
+- **多核心檢視**：以滑鼠右鍵按一下 CPU 圖表，取消勾選「顯示各核心指標」，可隱藏各邏輯處理器的編號、頻率與使用率。修正首次開啟多核心檢視時圖表過窄的問題。（[#890](https://github.com/Ray-lea/Argus/issues/890)）
+- **硬體支援**：部分處理器、主機板、記憶體、固態硬碟與 USB 硬碟外接盒缺少讀數時，可在對應位置查看原因並產生支援報告。更多 SATA 固態硬碟可顯示剩餘壽命與累計讀寫量。（[#622](https://github.com/Ray-lea/Argus/issues/622)、[#739](https://github.com/Ray-lea/Argus/issues/739)）
+- **義大利文與語言外掛程式**：介面、安裝程式和更新記錄新增義大利文。在「設定 → 語言與外觀 → 語言外掛程式」中可新增社群提供的 `.argusplugin` 檔案，試用新語言或取代內建譯文。15 秒內未按一下「保留」時自動恢復原來的語言。（[@Andreito08](https://github.com/Andreito08) [#650](https://github.com/Ray-lea/Argus/pull/650)、[#519](https://github.com/Ray-lea/Argus/issues/519)）
+- **AI 存取**：唯讀 MCP 新增 `get_process_history` 工具，可查詢單一處理程序在一段時間內的 CPU、記憶體、磁碟、網路、GPU 與 NPU 讀數。（[@santoshtanugula](https://github.com/santoshtanugula) [#845](https://github.com/Ray-lea/Argus/pull/845)、[#773](https://github.com/Ray-lea/Argus/issues/773)）
+- **更新下載**：「設定 → 更新 → 下載線路」預設自動選擇線路，也可選擇「僅使用官方鏡像」。安裝程式下載中斷後，重新檢查更新即可續傳。每次安裝前同時驗證 Minisign 與 ML-DSA-65 兩份簽章。
+- **官方來源**：首次啟動引導的第一步說明 Argus 開源免費，並列出 argustask.com 與 GitHub 儲存庫兩處官方下載來源。「關於」頁的 QQ 群入口改用新群。
+
+### 效能
+
+- **歷程記錄頁與記憶體用量**：連續縮放歷程曲線時更流暢，切換頁面後會釋放閒置記憶體。開發組建的 90 分鐘混合使用比較中，私人工作集的中位數從 96.5 MiB 降至 88.8 MiB。
+- **程式體積**：x64 免安裝版的程式檔案從 63.7 MB 減至約 42.7 MB，安裝檔從 16.0 MB 減至約 13.8 MB，主要來自修正 0.9.0 起程式體積的異常增長。
+
+### 修正
+
+- **依應用程式分組**：修正保留隱藏主視窗的獨立程式被併入啟動器的問題，並修正封裝應用程式與終端機處理程序的分組。WebView2 等輔助處理程序仍隨所屬應用程式顯示。（[@YrFnS](https://github.com/YrFnS) [#904](https://github.com/Ray-lea/Argus/pull/904)、[#875](https://github.com/Ray-lea/Argus/issues/875)、[#840](https://github.com/Ray-lea/Argus/issues/840)、[#909](https://github.com/Ray-lea/Argus/issues/909)）
+- **延伸選取處理程序**：最後一組收合時，按 Shift+↓ 延伸選取會停在最後一個可見項目，避免誤選整份清單。（[@hayxe1](https://github.com/hayxe1) [#934](https://github.com/Ray-lea/Argus/pull/934)）
+- **文字與圖示**：修正局部重新整理後靜止的文字與圖示逐漸模糊的問題，補齊應用程式和服務主機圖示。（[#842](https://github.com/Ray-lea/Argus/issues/842)）
+- **詳細資料窗格與動畫**：選取、切換或取消選取處理程序時，詳細資料窗格在原位淡入淡出，清單不再左右移動或留下空白。按兩下分隔列時平滑恢復窗格寬度和 GPU 圖表比例，切換到歷程記錄頁後曲線不再跳動。
+- **效能頁與表格**：效能頁中過長的裝置名稱自動換行，窄視窗中的 CPU 詳細資料表格可橫向捲動。提高表格主要文字的對比度。在阿拉伯文和希伯來文介面中，儲存格內容與表頭對齊到同一側。
+- **鎖定螢幕與遠端桌面**：桌面視窗管理員結束期間不再持續流失控制代碼。鎖定或關閉螢幕時暫停繪製，遠端桌面工作階段在本機螢幕關閉後仍可繼續取樣。（[@SuzumiyaHaruhi719](https://github.com/SuzumiyaHaruhi719) [#825](https://github.com/Ray-lea/Argus/pull/825)、[#674](https://github.com/Ray-lea/Argus/issues/674)、[#786](https://github.com/Ray-lea/Argus/issues/786)）
+- **工作管理員與檔案總管**：從工作管理員入口可直接喚醒常駐的 Argus。重新啟動檔案總管時，等工作列就緒後再提示成功。（[#929](https://github.com/Ray-lea/Argus/issues/929)）
+- **桌面監控**：修正變更解析度或縮放比例後桌面監控顯示不全的問題。磁碟讀寫與網路收發讀數的位置保持固定，不再隨速率變化移動。（[#846](https://github.com/Ray-lea/Argus/issues/846)）
+- **工作列監控**：檔案總管沒有回應時重新開啟監控，監控不再缺失或狀態錯亂。讀數卡片不再隨應用程式數量變化而移動。「膠囊」和「大數字」樣式的數值改為靠右對齊。
+- **系統匣與快速面板**：「從系統匣開啟」設為「開啟預設頁面」時，從快速面板、讀數卡片或監控選單開啟的頁面不再被預設頁面覆蓋。快速面板完整顯示已用記憶體和記憶體總量。
+- **處理程序網路流量**：持續遺失網路事件且沒有流量讀數時自動重試，多個系統管理員工作階段不再互相中斷取樣。以系統管理員身分執行時，歷程記錄頁會說明事件追蹤名額不足的情況。（[@Renakoni](https://github.com/Renakoni) [#907](https://github.com/Ray-lea/Argus/pull/907)、[#867](https://github.com/Ray-lea/Argus/issues/867)）
+- **歷程記錄**：關閉螢幕期間暫停取樣的時段標示為「無記錄」。修正日光節約時間切換當天輸入的時間相差一小時的問題。（[@Renakoni](https://github.com/Renakoni) [#910](https://github.com/Ray-lea/Argus/pull/910)、[#870](https://github.com/Ray-lea/Argus/issues/870)）
+- **歷程記錄頁處理程序清單**：游標停在即時處理程序清單上時暫停排序，方便選取目標處理程序。（[@santoshtanugula](https://github.com/santoshtanugula) [#830](https://github.com/Ray-lea/Argus/pull/830)、[#816](https://github.com/Ray-lea/Argus/issues/816)）
+- **CPU 頻率**：修正啟用 Hyper-V 或 VBS 的 x64 電腦上頻率的換算偏差，以及背景重新整理間隔較長時各核心讀數缺失的問題。
+- **顯示卡與 NPU**：修正部分 AMD NPU 缺少讀數和部分 Radeon PRO W 顯示卡型號顯示不全的問題。顯示卡風扇停轉時顯示 0 RPM。（[@luoshuijs](https://github.com/luoshuijs) [#811](https://github.com/Ray-lea/Argus/pull/811)、[#752](https://github.com/Ray-lea/Argus/issues/752)、[#524](https://github.com/Ray-lea/Argus/issues/524)、[@Kiwi0-0iwiK](https://github.com/Kiwi0-0iwiK) [#798](https://github.com/Ray-lea/Argus/pull/798)、[#797](https://github.com/Ray-lea/Argus/issues/797)）
+- **NVIDIA 驅動程式**：使用 32.0.15.6624 版驅動程式時，略過可能在喚醒時造成當機的 NVML 查詢。更新驅動程式並重新啟動 Argus 後，可恢復板卡功耗等讀數。（[#765](https://github.com/Ray-lea/Argus/issues/765)）
+- **硬碟壽命與感測器**：修正部分韌體版本的 ADATA SU650 剩餘壽命讀數，以及 12 種 AMD SMU 感測器表格的讀取範圍。（[@YrFnS](https://github.com/YrFnS) [#694](https://github.com/Ray-lea/Argus/pull/694)、[#666](https://github.com/Ray-lea/Argus/issues/666)）
+- **啟動項目**：過長的啟動命令不再妨礙後續項目顯示。目標程式已不存在時，仍保留包含檔名的完整路徑。（[@clemensjl](https://github.com/clemensjl) [#770](https://github.com/Ray-lea/Argus/pull/770)、[#760](https://github.com/Ray-lea/Argus/issues/760)）
+- **啟動頁與服務頁**：啟動頁依狀態排序時，切換開關後該項目留在原位，指標移開清單後再重新排序。變更服務的啟動類型後，清單不再偶爾顯示舊值。
+- **檔案對話方塊與檔案佔用**：修正檔案對話方塊偶爾未顯示、主視窗卻無法操作的問題。結束佔用檔案的處理程序後立即重新檢查檔案。（[#868](https://github.com/Ray-lea/Argus/issues/868)、[#903](https://github.com/Ray-lea/Argus/issues/903)）
+- **設定定位**：從處理程序頁或歷程記錄頁開啟指定設定時，自動捲動至目標卡片並醒目提示。（[@Plastic-time](https://github.com/Plastic-time) [#886](https://github.com/Ray-lea/Argus/pull/886)、[#747](https://github.com/Ray-lea/Argus/issues/747)）
+- **文字輸入與設定儲存**：取消輸入法組字時恢復原來選取的文字。修正設定檔中的匯出時間無效時匯入會使程式結束，以及設定檔短暫遭佔用時儲存失敗的問題。
+- **清理免安裝版**：選擇刪除資料後，結束 Argus 時不再重新建立設定資料夾。
+- **應用程式內更新**：切換介面語言後，已下載的安裝檔不再偶爾需要重新下載，更新狀態與實際進度保持一致。移除已失效的加速代理 ghfast.top，原先使用它的設定改用 gh-proxy.com。
+- **重新啟動與結束**：重新啟動 Argus 時不再偶爾多等約 20 秒。結束期間開始的磁碟讀取不再被誤認為異常，下次啟動後仍會自動讀取該磁碟。
+- **AI 存取的處理程序讀數**：尚未取得的讀數傳回空值。依程式合併處理程序時，僅大小寫不同的非英文名稱不再分成多組。（[@La2o](https://github.com/La2o) [#775](https://github.com/Ray-lea/Argus/pull/775) [#776](https://github.com/Ray-lea/Argus/pull/776)）
+
+### 其他
+
+- **介面框架與編譯工具**：GPUI Kit 元件升級至 1.1.0，Rust 升級至 1.101.0。無需額外操作。
+- **Star 提醒**：移除設定中的「Star 提醒」開關。在提醒卡片上選擇「不再提醒」，即可停止提醒。
+
+### 升級提示
+
+- **特殊權限服務**：升級安裝版時會一併更新已安裝的服務。更換免安裝版或服務未隨安裝版更新時，請從本機磁碟執行新版，在「設定 → 權限 → 特殊權限服務」中按一下「更新服務」並完成系統管理員授權。結束仍在執行的舊副本，改用與服務相符的新版。
+- **工作列監控位置**：Windows 11 工作列按鈕置中時，監控預設顯示在工作列左側。舊版設定無法區分手動選擇的「系統匣旁」與預設值，升級後也會移到左側。要移回系統匣旁，請在工作列監控編輯視窗的「位置」頁中選擇「系統匣旁」。
+- **歷史資料**：升級前記錄的網路流量仍包含本機回送。降級前請備份設定檔與歷程記錄資料夾，舊版可能無法讀取新版寫入的歷程記錄與處理程序觀察記錄。
+- **AI 存取**：Argus 與 AI 用戶端所啟動的 `argus.exe --mcp` 之間的通訊協定已更新。升級後如提示版本不一致，請重新啟動 Argus，並確認 AI 用戶端設定中的程式路徑指向正在使用的版本。尚未採集的處理程序讀數現在傳回 `null`，按數值處理結果的指令碼需要相容空值。
+
 ## [0.9.2](https://github.com/Ray-lea/Argus/compare/v0.9.1...v0.9.2) - 2026-12-21
 
 v0.9.2 新增處理程序名稱旁的標記、數位簽章驗證、處理程序頁的「分佈」檢視與工作列監控的「雙排曲線」樣式，並改善了滑鼠滾輪與觸控板的捲動手感。本版還降低了部分主機板開啟核心感測器後系統凍結的風險，並修正了多種工作列配置下工作列監控的位置。使用特殊權限服務或 AI 存取時，請先閱讀「升級提示」。

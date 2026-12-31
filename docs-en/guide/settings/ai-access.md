@@ -47,19 +47,21 @@ AI clients can call the following tools:
 
 | Tool | Contents |
 | --- | --- |
-| `get_overview` | Current readings for CPU, memory, disks, network adapters, GPUs, and battery, plus process counts, possible resource leaks, and the available history time range |
-| `list_processes` | Processes sorted by CPU, memory, disk, network, or GPU usage, with optional name filtering or grouping by program |
+| `get_overview` | Current readings for CPU, memory, disks, network adapters, GPUs, NPUs, and battery, plus process counts, possible resource leaks, and the available history time range |
+| `list_processes` | Processes sorted by CPU, memory, disk, network, GPU, or NPU usage, with optional name filtering or grouping by program |
 | `get_process` | A single process's path, publisher, version, and digital signature, parent and child processes, taskbar window titles, resource usage, and whether it is elevated, suspended, or in Efficiency mode |
 | `list_history_metrics` | Which readings were recorded during a time range |
 | `get_history_series` | Averages and peaks for up to 8 readings or one named adapter's receive and send rates, up to 200 points |
-| `find_history_events` | Time spans in history with elevated CPU, memory, GPU, disk, or network usage or CPU temperature, along with the busiest programs |
-| `get_history_processes` | Per-process average or peak CPU, peak memory, total disk and network traffic, and average GPU over a time range |
-| `get_process_history` | How one process's CPU, memory, disk, network, or GPU usage changed over a time range, up to 200 points, including processes that have ended |
+| `find_history_events` | Time spans in history with elevated CPU, memory, GPU, NPU, disk, or network usage or CPU temperature, along with the busiest programs |
+| `get_history_processes` | Per-process average or peak CPU, peak memory, total disk and network traffic, and average GPU and NPU usage over a time range |
+| `get_process_history` | How one process's CPU, memory, disk, network, GPU, or NPU usage changed over a time range, up to 200 points, including processes that have ended |
 | `get_history_moment` | System readings and the highest-CPU processes recorded at a specific moment |
 | `list_services` | Status, startup type, and PID of Windows services, with optional status or name filtering |
 | `list_startup_items` | Startup items' name, publisher, location, enabled state, whether administrator permission is required to change them, and program path |
 
 History tools read the records stored under [Data and history](data.md). Even after turning off **Record history**, previously saved records remain queryable.
+
+`get_process_history` covers only processes saved in history. Each frame keeps about 20 busy processes by default, so less active processes may have gaps or no data. In **Settings → Data and history**, set **Processes per frame** to about 40 or all active processes to retain more. The change applies to future frames.
 
 To see one network adapter's receive and send rates, call `get_history_series` with `{"adapter":"Wi-Fi"}`. Use the exact `label` from `list_history_metrics` for the same time range. The result includes the adapter name and both series in bytes per second.
 

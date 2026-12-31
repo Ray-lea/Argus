@@ -76,7 +76,9 @@ git fetch origin vendor-upstream:vendor-upstream   # 在其他克隆中取得分
 
 ## 升级上游
 
-`gpui-kit` 以 `=x.y.z` 固定 `gpui`、`gpui_platform_windows` 与 `gpui_renderer_d3d11` 的版本，因此组件库与快照一起升级。`src-gpui/Cargo.toml` 中的 `gpui-kit`、`gpui_test`、`gpui_windows` 同步修改，后两者是 `gpui` 与 `gpui_platform_windows` 的别名。
+[`argus-gpui`](../../../crates/argus-gpui/Cargo.toml) 直接依赖 GPUI Kit 的 `gpui-base`、`gpui-component` 和 `gpui-kit-assets`，由 `gpui_platform_windows` 创建应用。`src-gpui` 以 `gpui_kit` 引用这个工作区成员。这样 Cargo 只需解析宿主实际使用的平台入口，避免通过跨平台启动器引入 Linux 桌面后端。
+
+升级组件时同步更新这三个包，核对它们要求的 `gpui` 版本。官方 GPUI 版本变化时，同步修改 `argus-gpui` 的 `gpui` 与 `gpui_platform_windows`，以及 `src-gpui/Cargo.toml` 中对应的 `gpui_test` 和 `gpui_windows` 别名。以下步骤用于升级三份 vendored 快照。
 
 升级在 `target/worktrees/` 下的工作树中进行，以免主工作区的开发脚本因升级中途的源码反复重建。`upgrade` 要求 `vendor/` 没有未提交的改动。
 

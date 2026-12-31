@@ -472,6 +472,7 @@ fn recording_profile_changes_split_the_pending_frame_and_preserve_old_readings()
         disks: false,
         nics: false,
         gpus: false,
+        npus: false,
         battery_detail: false,
         process_disk: false,
         process_network: false,

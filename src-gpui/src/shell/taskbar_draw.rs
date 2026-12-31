@@ -13,6 +13,7 @@
 //! the coverage uncorrected: light text on a dark taskbar looked ragged and
 //! soft.
 use super::pixels::{Rgb, blend, hex, rounded};
+use argus_core::monitors::BarPlate;
 pub(crate) use argus_view_logic::taskbar_layout::*;
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -105,6 +106,7 @@ impl Colors {
             Tone::Cpu => [0x46cff4, 0x0a8bbd],
             Tone::Memory => [0x9b8cff, 0x6a52ec],
             Tone::Gpu => [0xff7aa8, 0xd6336c],
+            Tone::Npu => [0x8eb2ff, 0x3a6fd6],
             Tone::Disk => [0xf4b446, 0xc27a00],
             Tone::Network => [0x4fd18b, 0x1f9d55],
             Tone::Battery => [0xa3d65c, 0x4f8a10],
@@ -124,6 +126,21 @@ impl Colors {
             Paint::High => self.high,
             Paint::Critical => self.critical,
             Paint::Tone(tone) => self.tone(tone),
+        }
+    }
+
+    /// How round and how strong what lies behind a reading or a group in
+    /// `rect` is, if anything is there.
+    fn plate(
+        &self,
+        plate: BarPlate,
+        [_, top, _, bottom]: [f32; 4],
+        scale: f32,
+    ) -> Option<(f32, f32)> {
+        match plate {
+            BarPlate::None => None,
+            BarPlate::Card => Some((6. * scale, self.tile)),
+            BarPlate::Capsule => Some(((bottom - top) / 2., self.pill)),
         }
     }
 
@@ -343,7 +360,8 @@ fn fill_joined(
 }
 
 /// Draws `values` (0–1, oldest first) as a curve across `rect` of
-/// premultiplied `pixels`, `width` wide, the area under it filled.
+/// premultiplied `pixels`, `width` wide, the area under it filled and
+/// optionally clipped to a rounded rectangle `(bounds, radius)`.
 fn sparkline(
     pixels: &mut [[f32; 4]],
     width: i32,
@@ -351,6 +369,7 @@ fn sparkline(
     values: &[f32],
     color: Rgb,
     (fill, line): (f32, f32),
+    clip: Option<([f32; 4], f32)>,
 ) {
     let height = pixels.len() as i32 / width.max(1);
     let [left, top, right, bottom] = rect.map(|v| v as f32);
@@ -358,6 +377,10 @@ fn sparkline(
     if count < 2 || right - left < 2. || bottom - top < 2. {
         return;
     }
+    let mask = |cx: f32, cy: f32| match clip {
+        Some((bounds, radius)) => rounded(cx, cy, bounds, radius),
+        None => 1.,
+    };
     let at = |x: f32| {
         let f = ((x - left) / (right - left)).clamp(0., 1.) * (count - 1) as f32;
         let i = (f.floor() as usize).min(count - 1);
@@ -378,13 +401,21 @@ fn sparkline(
         let solid = (curve + margin).ceil() as i32;
         for y in first..end.min(solid) {
             let cy = y as f32 + 0.5;
-            let pixel = &mut pixels[(y * width + x) as usize];
-            blend(pixel, color, fill * (cy - curve + 0.5).clamp(0., 1.));
+            let cover = mask(cx, cy);
+            if cover <= 0. {
+                continue;
+            }
+            let fill_a = fill * (cy - curve + 0.5).clamp(0., 1.);
             let distance = (cy - curve).abs() / norm;
-            blend(pixel, color, line * (1.15 - distance).clamp(0., 1.));
+            let line_a = line * (1.15 - distance).clamp(0., 1.);
+            let alpha = line_a + fill_a * (1. - line_a);
+            blend(&mut pixels[(y * width + x) as usize], color, alpha * cover);
         }
         for y in solid.max(start)..end {
-            blend(&mut pixels[(y * width + x) as usize], color, fill);
+            let cover = mask(cx, y as f32 + 0.5);
+            if cover > 0. {
+                blend(&mut pixels[(y * width + x) as usize], color, fill * cover);
+            }
         }
     }
 }
@@ -392,6 +423,12 @@ fn sparkline(
 /// How much of a curve's own strength a curve behind labels keeps: the
 /// text drawn over it stays the loudest thing in its row.
 const BEHIND: f32 = 0.62;
+
+/// How strong the marks between groups are, of the ink.
+const DIVIDER: f32 = 0.24;
+
+/// How strong a bar's track is, of the ink.
+const TRACK: f32 = 0.16;
 
 /// The weight of names and of values: values as the interface's emphasis
 /// (Medium, which Segoe UI Variable draws at exactly 500 on its weight axis);
@@ -722,14 +759,32 @@ impl Painter {
         scratch.pixels.clear();
         scratch.pixels.resize(len, [0f32; 4]);
         for tile in &layout.tiles {
-            fill(
-                &mut scratch.pixels,
-                width,
-                tile.rect.map(|v| v as f32),
-                6. * scale,
-                colors.ink,
-                colors.tile,
-            );
+            let rect = tile.rect.map(|v| v as f32);
+            let clip = colors
+                .plate(tile.plate, rect, scale)
+                .map(|(radius, strength)| {
+                    fill(
+                        &mut scratch.pixels,
+                        width,
+                        rect,
+                        radius,
+                        colors.ink,
+                        strength,
+                    );
+                    let inset = (tile.curve[0] - tile.rect[0])
+                        .min(tile.rect[2] - tile.curve[2])
+                        .min(tile.rect[3] - tile.curve[3])
+                        .max(0) as f32;
+                    (
+                        [
+                            rect[0] + inset,
+                            rect[1] + inset,
+                            rect[2] - inset,
+                            rect[3] - inset,
+                        ],
+                        (radius - inset).max(0.),
+                    )
+                });
             sparkline(
                 &mut scratch.pixels,
                 width,
@@ -737,7 +792,31 @@ impl Painter {
                 &tile.history,
                 colors.paint(tile.paint),
                 colors.curve,
+                clip,
             );
+        }
+        for pill in &layout.pills {
+            let rect = pill.rect.map(|v| v as f32);
+            if let Some((radius, strength)) = colors.plate(pill.plate, rect, scale) {
+                fill(
+                    &mut scratch.pixels,
+                    width,
+                    rect,
+                    radius,
+                    colors.ink,
+                    strength,
+                );
+            }
+            if let Some(([x, y], radius)) = pill.dot {
+                fill(
+                    &mut scratch.pixels,
+                    width,
+                    [x - radius, y - radius, x + radius, y + radius],
+                    radius,
+                    colors.paint(pill.paint),
+                    1.,
+                );
+            }
         }
         for band in &layout.bands {
             // Behind the labels' text, so faint that every glyph stays
@@ -749,28 +828,44 @@ impl Painter {
                 &band.history,
                 colors.paint(band.paint),
                 (colors.curve.0 * BEHIND, colors.curve.1 * BEHIND),
+                None,
             );
         }
-        for pill in &layout.pills {
-            let [left, top, right, bottom] = pill.rect.map(|v| v as f32);
+        for meter in &layout.meters {
+            let [left, top, right, bottom] = meter.rect.map(|v| v as f32);
+            let radius = (bottom - top) / 2.;
             fill(
                 &mut scratch.pixels,
                 width,
                 [left, top, right, bottom],
-                (bottom - top) / 2.,
+                radius,
                 colors.ink,
-                colors.pill,
+                TRACK,
             );
-            if let Some(([x, y], radius)) = pill.dot {
+            // Any value at all shows as a dot at least.
+            if meter.share > 0. {
+                let long = ((right - left) * meter.share).max(bottom - top);
                 fill(
                     &mut scratch.pixels,
                     width,
-                    [x - radius, y - radius, x + radius, y + radius],
+                    [left, top, left + long, bottom],
                     radius,
-                    colors.paint(pill.paint),
+                    colors.paint(meter.paint),
                     1.,
                 );
             }
+        }
+        for divider in &layout.dividers {
+            let [left, top, right, bottom] = divider.rect.map(|v| v as f32);
+            let radius = if divider.dot { (right - left) / 2. } else { 0. };
+            fill(
+                &mut scratch.pixels,
+                width,
+                [left, top, right, bottom],
+                radius,
+                colors.ink,
+                DIVIDER,
+            );
         }
         // The mark counting the readings with no room: a capsule's fill on
         // a button's corners, its text a name's.
@@ -1051,7 +1146,9 @@ impl IDWriteTextRenderer_Impl for Renderer_Impl {
 
 #[cfg(test)]
 mod tests {
-    use super::{Cell, Fonts, Group, Look, Painter, Run, Tone, fill, fill_joined, lay_out};
+    use super::{
+        Cell, Fonts, Group, Look, Painter, Run, Tone, fill, fill_joined, lay_out, lay_out_column,
+    };
     use crate::settings::TaskbarStyle as Style;
     use argus_view_logic::heat::Level;
 
@@ -1130,7 +1227,7 @@ mod tests {
             cells: vec![rate("↓", down), rate("↑", up)],
             tone: Tone::Network,
             history: vec![0.1, 0.3],
-            pair: Vec::new(),
+            ..Group::default()
         }
     }
 
@@ -1272,15 +1369,132 @@ mod tests {
         assert_eq!(lit, lit_dim);
         let hover_opaque = painter.paint(&layout, false, Some(&lit), 1.25).unwrap();
         let hover_dim = painter.paint(&dim, false, Some(&lit_dim), 1.25).unwrap();
-        // Before the text, halfway down the line.
-        let [left, top, _, bottom] = lit.bounds();
-        let sample = (((top + bottom) / 2 * layout.width + left + 1) * 4) as usize;
+        // Sample the hover background away from ink. A glyph's left
+        // bearing can put text on the first pixel even inside the padding.
+        let [left, top, right, bottom] = lit.bounds();
+        let y = (top + bottom) / 2;
+        let x = (left + 1..right - 1)
+            .find(|&x| at(x, y)[3] == 1 && faded_at(x, y)[3] == 1)
+            .expect("unpainted background between text runs");
+        let sample = ((y * layout.width + x) * 4) as usize;
         assert_eq!(
             &hover_opaque[sample..sample + 4],
             &hover_dim[sample..sample + 4]
         );
         assert!(hover_opaque[sample + 3] > 1);
         assert_eq!(hover_opaque[..4], [0, 0, 0, 1]);
+    }
+
+    #[test]
+    fn curve_tile_sparkline_is_clipped_to_rounded_corners() {
+        let Some(painter) = Painter::new(16, "", 0) else {
+            return;
+        };
+        let groups = vec![Group {
+            cells: vec![Cell {
+                label: "CPU".into(),
+                value: "80%".into(),
+                widest: "100%".into(),
+                ..Cell::default()
+            }],
+            tone: Tone::Cpu,
+            history: vec![0.8; 10],
+            ..Group::default()
+        }];
+        let pixel_at = |pixels: &[u8], width: i32, x: i32, y: i32| {
+            let index = ((y * width + x) * 4) as usize;
+            [
+                pixels[index],
+                pixels[index + 1],
+                pixels[index + 2],
+                pixels[index + 3],
+            ]
+        };
+        let cases = [
+            (
+                "horizontal 1x",
+                lay_out(&groups, 48, 1., look(Style::Curves), &painter, None),
+                1.,
+            ),
+            (
+                "horizontal 1.5x",
+                lay_out(&groups, 72, 1.5, look(Style::Curves), &painter, None),
+                1.5,
+            ),
+            (
+                "vertical 1x",
+                lay_out_column(
+                    &groups,
+                    48,
+                    1.,
+                    look(Style::Curves),
+                    &painter,
+                    None,
+                    i32::MAX,
+                ),
+                1.,
+            ),
+        ];
+        for (name, layout, scale) in cases {
+            let pixels = painter.paint(&layout, false, None, scale).unwrap();
+            let tile = &layout.tiles[0];
+            let [left, _, right, bottom] = tile.rect;
+            let [cl, _, cr, cb] = tile.curve;
+            // Outside the rounded tile corners, nothing leaks past the tile.
+            assert_eq!(
+                pixel_at(&pixels, layout.width, left, bottom - 1),
+                [0, 0, 0, 1],
+                "{name}"
+            );
+            assert_eq!(
+                pixel_at(&pixels, layout.width, right - 1, bottom - 1),
+                [0, 0, 0, 1],
+                "{name}"
+            );
+            // Bottom corners of the curve rectangle carry no cyan tint.
+            let curve_bl = pixel_at(&pixels, layout.width, cl, cb - 1);
+            let curve_br = pixel_at(&pixels, layout.width, cr - 1, cb - 1);
+            assert_eq!(curve_bl[0], curve_bl[2], "{name} curve_bl={curve_bl:?}");
+            assert_eq!(curve_br[0], curve_br[2], "{name} curve_br={curve_br:?}");
+            if scale == 1. {
+                // One pixel inward sits inside the outer tile fill yet outside the
+                // concentric inner clip: neutral tile ink with no cyan tint.
+                let inner_bl = pixel_at(&pixels, layout.width, cl + 1, cb - 1);
+                let inner_br = pixel_at(&pixels, layout.width, cr - 2, cb - 1);
+                assert!(
+                    inner_bl[3] > 1 && inner_bl[0] == inner_bl[2],
+                    "{name} inner_bl={inner_bl:?}"
+                );
+                assert!(
+                    inner_br[3] > 1 && inner_br[0] == inner_br[2],
+                    "{name} inner_br={inner_br:?}"
+                );
+            }
+            // Bottom center of the curve remains filled with CPU cyan (B > R).
+            let center = pixel_at(&pixels, layout.width, (cl + cr) / 2, cb - 1);
+            assert!(center[0] > center[2], "{name} center={center:?}");
+        }
+        // A plain curve has no plate to clip to. A capsule follows its own
+        // radius, which keeps the bottom edge clear near both round ends.
+        for plate in [super::BarPlate::None, super::BarPlate::Capsule] {
+            let mut style = look(Style::Curves);
+            style.plate = Some(plate);
+            let layout = lay_out(&groups, 48, 1., style, &painter, None);
+            let tile = &layout.tiles[0];
+            assert_eq!(tile.plate, plate);
+            let pixels = painter.paint(&layout, false, None, 1.).unwrap();
+            let [left, _, right, bottom] = tile.curve;
+            let corner = pixel_at(&pixels, layout.width, left, bottom - 1);
+            assert_eq!(corner[0] > corner[2], plate == super::BarPlate::None);
+            let middle = pixel_at(&pixels, layout.width, (left + right) / 2, bottom - 1);
+            assert!(middle[0] > middle[2]);
+        }
+        // Horizontal graphs bands have no rounded tile and remain unclipped.
+        let graphs = lay_out(&groups, 48, 1., look(Style::Graphs), &painter, None);
+        let pixels = painter.paint(&graphs, false, None, 1.).unwrap();
+        let band = &graphs.bands[0];
+        let band_bl = pixel_at(&pixels, graphs.width, band.curve[0], band.curve[3] - 1);
+        assert!(band_bl[0] > band_bl[2], "band_bl={band_bl:?}");
     }
 
     /// Readings as the taskbar shows them, for looking at the text and the
@@ -1313,7 +1527,7 @@ mod tests {
             }],
             tone,
             history,
-            pair: Vec::new(),
+            ..Group::default()
         };
         let mut network = rates("12.4 MB/s", "860 KB/s");
         network.history = wave(0.35, 0.3, 4.4);

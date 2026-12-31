@@ -1,4 +1,5 @@
 pub(crate) mod foreground;
+mod resident;
 
 use super::{errors::TaskmgrError, launch, state::Result};
 use crate::{
@@ -326,7 +327,16 @@ fn slow_activation(ready: Duration, done: Duration, probe: bool) -> Option<Strin
     })
 }
 
-pub fn activate(image: &std::path::Path, owner: &str, probe: bool) -> Result<()> {
+pub(super) enum Activation<'a> {
+    Probe,
+    Show {
+        identifier: &'a str,
+        admin_enabled: fn(&str) -> bool,
+    },
+}
+
+pub(super) fn activate(image: &std::path::Path, owner: &str, mode: Activation<'_>) -> Result<()> {
+    let probe = matches!(mode, Activation::Probe);
     let started = Instant::now();
     let mut phase = "verify account";
     let mut child = None;
@@ -356,28 +366,33 @@ pub fn activate(image: &std::path::Path, owner: &str, probe: bool) -> Result<()>
         let done = event("done")?;
         let foreground = (!probe).then(|| foreground::listen(&id, &sd)).flatten();
         let parent = unsafe { GetCurrentProcess() };
-        phase = "create interface process";
-        child = Some(launch::standard_spawn(
-            image,
-            &[
-                ARG.into(),
-                id,
-                std::process::id().to_string(),
-                launch::identity(parent)?.to_string(),
-                if probe { "probe" } else { "show" }.into(),
-            ],
-        )?);
-        phase = "wait for interface ready";
-        // A direct launch that cannot provide its first snapshot should give
-        // way promptly. Keep the full budget for setup probes and for an
-        // administrator broker or another instance taking over the request.
+        let args = [
+            ARG.into(),
+            id,
+            std::process::id().to_string(),
+            launch::identity(parent)?.to_string(),
+            if probe { "probe" } else { "show" }.into(),
+        ];
+        phase = "contact resident interface";
         let full = Duration::from_secs(10);
-        let direct = if probe { full } else { Duration::from_secs(7) };
-        match wait_for_ready(ready.0, child.as_ref().unwrap().0, direct, full)? {
-            ReadyWait::Ready => {}
-            ReadyWait::TimedOut => return Err(TaskmgrError::UiTimeout),
-            ReadyWait::ChildExited(code) => {
-                return Err(TaskmgrError::UiExited { code });
+        if let Some(process) = resident::forward(mode, owner, &args)? {
+            // A WM_COPYDATA reply only acknowledges delivery. The resident
+            // must authenticate us and finish the same handshake as a child.
+            phase = "wait for resident ready";
+            if !launch::wait(ready.0, process.0, full) {
+                return Err(TaskmgrError::UiTimeout);
+            }
+        } else {
+            phase = "create interface process";
+            let process = child.insert(launch::standard_spawn(image, &args)?);
+            phase = "wait for interface ready";
+            let direct = if probe { full } else { Duration::from_secs(7) };
+            match wait_for_ready(ready.0, process.0, direct, full)? {
+                ReadyWait::Ready => {}
+                ReadyWait::TimedOut => return Err(TaskmgrError::UiTimeout),
+                ReadyWait::ChildExited(code) => {
+                    return Err(TaskmgrError::UiExited { code });
+                }
             }
         }
         let ready_at = started.elapsed();

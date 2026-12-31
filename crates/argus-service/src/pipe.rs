@@ -19,7 +19,7 @@ use windows::Win32::System::Threading::{
 use windows::core::PCWSTR;
 
 use crate::protocol::{MAX_FRAME, MAX_REPLY, Operation, Reply, Request, RpcOperation};
-use crate::util::{Handle, INCOMPATIBLE, Result, wide, win};
+use crate::util::{CLIENT_MISMATCH, Handle, INCOMPATIBLE, Result, wide, win};
 
 pub(crate) const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 pub(crate) const READ_TIMEOUT: Duration = Duration::from_secs(5);
@@ -162,9 +162,7 @@ pub fn request(name: &str, expected_pid: u32, operation: Operation) -> Result<Re
     request_with_timeout(name, expected_pid, operation, REQUEST_TIMEOUT)
 }
 
-/// `Err(INCOMPATIBLE)` for anything but Ping means the service speaks another
-/// protocol and did not run `operation`: services never run a request of
-/// another protocol (handle_client), so the caller may run it itself.
+/// A compatibility or client-image refusal occurs before dispatch.
 pub(crate) fn request_with_timeout(
     name: &str,
     expected_pid: u32,
@@ -226,6 +224,16 @@ pub(crate) fn request_with_timeout_pinned(
                 format!("expected={}; actual={protocol}", crate::PROTOCOL),
             );
             return Err(INCOMPATIBLE);
+        }
+        // The existing discovery envelope works with earlier builds of
+        // protocol 15 too. An equal protocol means a client image refusal,
+        // even for Ping (whose request envelope is version 1).
+        Reply::ProtocolMismatch { protocol } if *protocol == crate::PROTOCOL => {
+            argus_core::diagnostics::warn(
+                "service client image mismatch",
+                format!("protocol={protocol}"),
+            );
+            return Err(CLIENT_MISMATCH);
         }
         Reply::ProtocolMismatch { protocol } => {
             argus_core::diagnostics::warn(

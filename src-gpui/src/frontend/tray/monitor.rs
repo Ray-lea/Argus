@@ -267,7 +267,7 @@ impl Flyout {
             // Shown at once in its new order, before the settings come back.
             arrange_panel(&mut self.monitor.kinds, &lift);
             let choice = if lift.list == KIND_LIST {
-                TaskbarChoice::Kinds(keys)
+                TaskbarChoice::Kinds(keys, Some(lift.key))
             } else {
                 TaskbarChoice::Metrics(keys)
             };
@@ -409,8 +409,10 @@ impl Flyout {
 
     /// The device tab of `kind` shown.
     fn tab(&self, kind: &PanelKind) -> usize {
-        let last = kind.devices.len().saturating_sub(1);
-        self.tabs.get(kind.key).copied().unwrap_or(0).min(last)
+        self.tabs
+            .get(kind.key)
+            .and_then(|key| kind.devices.iter().position(|device| &device.device == key))
+            .unwrap_or(0)
     }
 
     /// A kind of reading: its name in its device's colour, to drag it by,
@@ -454,6 +456,7 @@ impl Flyout {
                 .children(kind.devices.iter().enumerate().map(|(tab, device)| {
                     let key = kind.key;
                     let current = tab == at;
+                    let device_key = device.device.clone();
                     let tip = device.tip.clone();
                     div()
                         .id(("monitor-tab", id * 64 + tab))
@@ -487,7 +490,7 @@ impl Flyout {
                             )
                         })
                         .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                            this.tabs.insert(key, tab);
+                            this.tabs.insert(key, device_key.clone());
                             cx.notify();
                         }))
                         .when(!tip.is_empty(), |tab| {

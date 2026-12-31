@@ -65,6 +65,7 @@ impl Bounds {
                 limited,
                 Metric::Cpu
                     | Metric::Gpu
+                    | Metric::Npu
                     | Metric::Memory
                     | Metric::GpuMemory
                     | Metric::DiskActive
@@ -340,6 +341,7 @@ mod tests {
             (Metric::Cpu, 3., 1., 0.),
             (Metric::Cpu, 0.5, 0.1, 0.),
             (Metric::Gpu, 1., 0.5, 0.),
+            (Metric::Npu, 3., 1., 0.),
             (Metric::MemoryUsed, 2., 1., 0.),
             (Metric::GpuMemory, 2., 1., 0.),
             (Metric::DiskActive, 3., 1., 0.),

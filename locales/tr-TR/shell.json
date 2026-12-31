@@ -102,6 +102,10 @@
     "cached": "Önbellekte",
     "pagedPool": "Disk belleğine alınan havuz",
     "uptime": "Çalışma süresi",
+    "boot": "Sistem başlangıcı",
+    "availableMemory": "Kullanılabilir bellek",
+    "dedicated": "Ayrılmış GPU belleği",
+    "runtime": "Kalan pil süresi",
     "orderHeld": "Sıralama duraklatıldı",
     "orderHeldHint": "İşaretçi işlem listesinin üzerinde: değerler güncellenirken satırlar yerinde kalır ve işaretçi listeden ayrılınca yeniden sıralanır.",
     "paused": "Güncellemeler duraklatıldı",
@@ -115,7 +119,6 @@
     "body": "Argus ücretsiz ve açık kaynaklıdır. GitHub'da verilen bir yıldız, daha fazla kişinin onu bulmasına ve geliştirmenin sürmesine yardımcı olur.",
     "open": "GitHub'da yıldız ver",
     "quiet": "Bana hatırlatma",
-    "off": "Yıldız hatırlatıcısı kapatıldı. Ayarlar'dan yeniden açılabilir.",
     "settings": "Ayarlar'ı aç"
   },
   "portable": {

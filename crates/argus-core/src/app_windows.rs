@@ -37,6 +37,9 @@ pub struct TaskbarWindow {
 pub struct WindowScan {
     pub taskbar: Vec<TaskbarWindow>,
     pub visible_pids: std::collections::HashSet<u32>,
+    /// Possible tray apps. The collector checks the process and its parent
+    /// before letting a hidden window affect grouping.
+    pub hidden_app_pids: std::collections::HashSet<u32>,
     pub console_hosts: std::collections::HashMap<u32, u32>,
 }
 
@@ -138,13 +141,14 @@ mod native {
         GetProcessTimes, OpenProcess, PROCESS_ACCESS_RIGHTS, PROCESS_QUERY_LIMITED_INFORMATION,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
-        EnumWindows, FindWindowExW, GA_ROOT, GW_OWNER, GWL_EXSTYLE, GetAncestor, GetClassNameW,
-        GetPropW, GetWindow, GetWindowLongPtrW, GetWindowPlacement, GetWindowRect,
-        GetWindowThreadProcessId, InternalGetWindowText, IsHungAppWindow, IsIconic, IsWindow,
-        IsWindowVisible, PostMessageW, SHOW_WINDOW_CMD, SW_MAXIMIZE, SW_MINIMIZE, SW_RESTORE,
-        SW_SHOWMAXIMIZED, SW_SHOWMINIMIZED, SW_SHOWMINNOACTIVE, SetForegroundWindow,
-        ShowWindowAsync, WINDOWPLACEMENT, WM_CLOSE, WS_EX_APPWINDOW, WS_EX_LAYERED,
-        WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
+        EnumWindows, FindWindowExW, GA_ROOT, GW_OWNER, GWL_EXSTYLE, GWL_STYLE, GetAncestor,
+        GetClassNameW, GetClientRect, GetPropW, GetWindow, GetWindowLongPtrW, GetWindowPlacement,
+        GetWindowRect, GetWindowThreadProcessId, InternalGetWindowText, IsHungAppWindow, IsIconic,
+        IsWindow, IsWindowVisible, PostMessageW, SHOW_WINDOW_CMD, SW_MAXIMIZE, SW_MINIMIZE,
+        SW_RESTORE, SW_SHOWMAXIMIZED, SW_SHOWMINIMIZED, SW_SHOWMINNOACTIVE, SetForegroundWindow,
+        ShowWindowAsync, WINDOWPLACEMENT, WM_CLOSE, WS_CAPTION, WS_EX_APPWINDOW, WS_EX_LAYERED,
+        WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT, WS_MAXIMIZEBOX, WS_MINIMIZEBOX,
+        WS_SYSMENU, WS_THICKFRAME,
     };
     use windows::core::{BOOL, PCWSTR, s, w};
 
@@ -180,10 +184,7 @@ mod native {
         eq_ascii(class, b"PseudoConsoleWindow")
     }
 
-    /// Single-pass enumeration returning taskbar windows (Z-order, front to
-    /// back) together with PIDs owning any visible, uncloaked, non-zero-area
-    /// top-level window (for detaching standalone tray/auxiliary GUI apps from
-    /// their launchers without promoting them into "Apps").
+    /// Collect taskbar windows and grouping evidence in one enumeration.
     pub fn scan() -> WindowScan {
         let now = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -192,6 +193,7 @@ mod native {
             hung_since: now - HUNG_AFTER_MS,
             found: Vec::new(),
             visible_pids: HashSet::new(),
+            hidden_app_pids: HashSet::new(),
             console_hosts: HashMap::new(),
         };
         unsafe {
@@ -203,6 +205,7 @@ mod native {
         WindowScan {
             taskbar: listing.found,
             visible_pids: listing.visible_pids,
+            hidden_app_pids: listing.hidden_app_pids,
             console_hosts: listing.console_hosts,
         }
     }
@@ -230,6 +233,7 @@ mod native {
         hung_since: i64,
         found: Vec<TaskbarWindow>,
         visible_pids: HashSet<u32>,
+        hidden_app_pids: HashSet<u32>,
         console_hosts: HashMap<u32, u32>,
     }
 
@@ -399,6 +403,9 @@ mod native {
         // SAFETY: `windows` passes its listing and outlives the enumeration.
         let listing = unsafe { &mut *(lparam.0 as *mut Listing) };
         if !unsafe { IsWindowVisible(hwnd) }.as_bool() {
+            if let Some(pid) = hidden_app_window_owner(hwnd) {
+                listing.hidden_app_pids.insert(pid);
+            }
             return true.into();
         }
         let mut class_buf = [0u16; 64];
@@ -667,6 +674,49 @@ mod native {
             process_id(owner)
         };
         (host_pid != 0 && host_pid != pid).then_some((pid, host_pid))
+    }
+
+    /// A hidden main window can outlive the tray app's taskbar button. Most
+    /// hidden windows are message sinks; reject those before querying DWM.
+    fn hidden_app_window_owner(hwnd: HWND) -> Option<u32> {
+        let style = unsafe { GetWindowLongPtrW(hwnd, GWL_STYLE) } as u32;
+        if style & WS_CAPTION.0 != WS_CAPTION.0 {
+            return None;
+        }
+        let ex = unsafe { GetWindowLongPtrW(hwnd, GWL_EXSTYLE) } as u32;
+        let controls = WS_SYSMENU | WS_MINIMIZEBOX | WS_MAXIMIZEBOX | WS_THICKFRAME;
+        if (style & controls.0 == 0 && ex & WS_EX_APPWINDOW.0 == 0)
+            || ex & (WS_EX_TOOLWINDOW.0 | WS_EX_NOACTIVATE.0) != 0
+            || unsafe { GetWindow(hwnd, GW_OWNER) }.is_ok_and(|owner| !owner.is_invalid())
+        {
+            return None;
+        }
+        let mut rect = RECT::default();
+        // Only check for a caption. Do not send WM_GETTEXT or keep its text.
+        if unsafe { GetClientRect(hwnd, &mut rect) }.is_err()
+            || rect.right <= rect.left
+            || rect.bottom <= rect.top
+            || unsafe { InternalGetWindowText(hwnd, &mut [0; 2]) } <= 0
+        {
+            return None;
+        }
+        let mut buf = [0; 64];
+        let class = class_name_wide(hwnd, &mut buf);
+        if class.is_empty()
+            || is_shell_class(class)
+            || is_application_frame(class)
+            || is_pseudo_console(class)
+            || is_ghost(class)
+            || is_core_window(class)
+            || eq_ascii(class, b"IME")
+            || eq_ascii(class, b"Default IME")
+            || eq_ascii(class, b"MSCTFIME UI")
+            || cloaked(hwnd) != 0
+        {
+            return None;
+        }
+        let pid = process_id(hwnd);
+        (pid != 0).then_some(pid)
     }
 
     /// A visible, uncloaked, non-zero-area top-level window that is not a
@@ -1952,6 +2002,53 @@ mod tests {
             let _ = release_tx.send(());
             stuck_join.join().unwrap();
             stop_window_thread(answering_tid, answering_join);
+        });
+    }
+
+    #[test]
+    fn hidden_main_window_is_only_a_grouping_hint() {
+        on_isolated_desktop(|_| unsafe {
+            register_test_class();
+            let me = std::process::id();
+            let instance = GetModuleHandleW(None).unwrap();
+            let create = |ex, style, title, owner| {
+                CreateWindowExW(
+                    ex,
+                    w!("ArgusTestAppWindow"),
+                    title,
+                    style,
+                    0,
+                    0,
+                    400,
+                    300,
+                    owner,
+                    None,
+                    Some(instance.into()),
+                    None,
+                )
+                .unwrap()
+            };
+            let plain = WINDOW_EX_STYLE(0);
+            let owner = create(plain, WS_POPUP, w!(""), None);
+            for (ex, style, title, parent) in [
+                (plain, WS_OVERLAPPEDWINDOW, w!(""), None),
+                (plain, WS_OVERLAPPEDWINDOW, w!("Panel"), Some(owner)),
+                (WS_EX_TOOLWINDOW, WS_OVERLAPPEDWINDOW, w!("Tool"), None),
+                (WS_EX_NOACTIVATE, WS_OVERLAPPEDWINDOW, w!("Overlay"), None),
+                (plain, WS_POPUP, w!("Messages"), None),
+            ] {
+                let helper = create(ex, style, title, parent);
+                assert!(!super::scan().hidden_app_pids.contains(&me));
+                DestroyWindow(helper).unwrap();
+            }
+            DestroyWindow(owner).unwrap();
+            let main = create(plain, WS_OVERLAPPEDWINDOW, w!("Main"), None);
+            let scan = super::scan();
+            assert!(scan.hidden_app_pids.contains(&me));
+            assert!(!scan.visible_pids.contains(&me));
+            assert!(!scan.taskbar.iter().any(|w| w.pid == me));
+            DestroyWindow(main).unwrap();
+            assert!(!super::scan().hidden_app_pids.contains(&me));
         });
     }
 

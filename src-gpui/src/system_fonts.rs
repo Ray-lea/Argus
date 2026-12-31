@@ -22,10 +22,7 @@ pub(crate) fn installed_families(language: &str, sample: &str) -> Vec<Family> {
         let Ok(family) = (unsafe { collection.GetFontFamily(index) }) else {
             continue;
         };
-        let Ok(names) = (unsafe { family.GetFamilyNames() }) else {
-            continue;
-        };
-        let Some(name) = name_in(&names, &english).or_else(|| name_at(&names, 0)) else {
+        let Some((name, shown)) = family_names(&family, &english, &locale) else {
             continue;
         };
         let Some(font) = regular(&family) else {
@@ -35,13 +32,33 @@ pub(crate) fn installed_families(language: &str, sample: &str) -> Vec<Family> {
             continue;
         }
         families.push(Family {
-            shown: name_in(&names, &locale).unwrap_or_else(|| name.clone()),
+            shown,
             name,
             monospaced: monospaced(&font),
             covers: has_all(&font, sample),
         });
     }
     families
+}
+
+/// Resolve just the saved choice before the user opens the full list.
+pub(crate) fn shown_family(name: &str, language: &str) -> Option<String> {
+    let (_, family) = lookup(&system_collection(false)?, name)?;
+    let (_, shown) = family_names(&family, &HSTRING::from("en-us"), &HSTRING::from(language))?;
+    Some(shown)
+}
+
+/// The saved and displayed names follow the same fallback order in the
+/// picker and on the button that opens it.
+fn family_names(
+    family: &IDWriteFontFamily1,
+    english: &HSTRING,
+    locale: &HSTRING,
+) -> Option<(String, String)> {
+    let names = unsafe { family.GetFamilyNames() }.ok()?;
+    let name = name_in(&names, english).or_else(|| name_at(&names, 0))?;
+    let shown = name_in(&names, locale).unwrap_or_else(|| name.clone());
+    Some((name, shown))
 }
 
 /// Whether the installed family `name` (in any of its names) can show
@@ -53,13 +70,18 @@ pub(crate) fn family_usable(name: &str) -> Option<bool> {
 /// Where the family `name` (in any of its names) is in `collection`, and
 /// whether it can show interface text; `None` when it is not there.
 pub(crate) fn find_family(collection: &IDWriteFontCollection1, name: &str) -> Option<(u32, bool)> {
+    let (index, family) = lookup(collection, name)?;
+    Some((index, regular(&family).is_some_and(|font| usable(&font))))
+}
+
+fn lookup(collection: &IDWriteFontCollection1, name: &str) -> Option<(u32, IDWriteFontFamily1)> {
     let (mut index, mut exists) = (0, BOOL(0));
     unsafe { collection.FindFamilyName(&HSTRING::from(name), &mut index, &mut exists) }.ok()?;
     if !exists.as_bool() {
         return None;
     }
     let family = unsafe { collection.GetFontFamily(index) }.ok()?;
-    Some((index, regular(&family).is_some_and(|font| usable(&font))))
+    Some((index, family))
 }
 
 /// The system font collection; `fresh` looks again for fonts installed
@@ -156,7 +178,26 @@ fn name_at(names: &IDWriteLocalizedStrings, index: u32) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{family_usable, installed_families};
+    use super::{family_usable, installed_families, shown_family};
+
+    #[test]
+    fn saved_family_uses_the_same_display_name_as_the_picker() {
+        for language in ["zh-CN", "en-US"] {
+            let families = installed_families(language, "");
+            assert!(!families.is_empty());
+            // The available localized families depend on the Windows image.
+            for family in families
+                .iter()
+                .filter(|f| f.name != f.shown || f.name == "Segoe UI")
+            {
+                assert_eq!(
+                    shown_family(&family.name, language).as_ref(),
+                    Some(&family.shown)
+                );
+            }
+            assert_eq!(shown_family("Contoso Sans", language), None);
+        }
+    }
 
     /// Families every supported Windows has: Segoe UI and Consolas are listed
     /// in English, Consolas as monospaced; symbol fonts are left out.

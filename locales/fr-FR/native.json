@@ -129,6 +129,7 @@
     "busy": "Une autre opération sur le service est en cours.",
     "otherOwner": "Le service privilégié est autorisé pour un autre compte Windows ; désinstallez-le avant de le réinstaller",
     "incompatible": "La version du service privilégié est incompatible ; mettez le service à jour dans Paramètres",
+    "clientMismatch": "Le service privilégié n’a pas pu vérifier cette copie d’Argus. Mettez le service à jour à partir de celle-ci.",
     "foreignService": "Un service portant le même nom n’est pas configuré par Argus ; l’opération a été arrêtée",
     "taskManagerActive": "La restauration du Gestionnaire des tâches n’est pas confirmée. La mise à jour ou la désinstallation du service a été arrêtée. Restaurez d’abord le Gestionnaire des tâches Windows dans Paramètres",
     "taskManagerConflict": "Le remplacement ou le filtre de chemin d’un autre programme se trouve dans la clé IFEO de taskmgr.exe. Argus ne l’écrasera pas, la mise à jour ou la désinstallation du service a donc été arrêtée ; désactivez-le dans l’outil qui l’a écrit, puis réessayez",

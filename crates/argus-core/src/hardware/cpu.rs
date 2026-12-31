@@ -29,6 +29,8 @@ use crate::nt::NtPowerInformation;
 use crate::util::AlignedBuf;
 
 mod caches;
+#[cfg(any(windows, test))]
+mod packages;
 pub use caches::L3Cache;
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -47,6 +49,10 @@ pub struct CpuInfo {
     #[serde(skip)]
     pub(crate) hybrid: bool,
     pub sockets: u32,
+    /// Zero-based package of each physical core, in first-processor order.
+    /// Empty on single-socket systems or when Windows supplied a partial map.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub core_sockets: Vec<u16>,
     pub cores: u32,
     /// Physical performance cores when more than one core type is present.
     pub performance_cores: u32,
@@ -83,6 +89,7 @@ struct CpuInfoWire {
     base_mhz: u32,
     base_source: Option<String>,
     sockets: u32,
+    core_sockets: Vec<u16>,
     cores: u32,
     performance_cores: u32,
     efficiency_cores: u32,
@@ -117,6 +124,7 @@ impl<'de> serde::Deserialize<'de> for CpuInfo {
                 .map(|s| crate::serde_intern::intern(&s, crate::serde_intern::CPU_BASE_SOURCES)),
             hybrid: false,
             sockets: w.sockets,
+            core_sockets: w.core_sockets,
             cores: w.cores,
             performance_cores: w.performance_cores,
             efficiency_cores: w.efficiency_cores,
@@ -328,10 +336,7 @@ impl CpuInfo {
 const CPU_KEY: PCWSTR = w!(r"HARDWARE\DESCRIPTION\System\CentralProcessor\0");
 
 #[cfg(any(windows, test))]
-fn virtualization_enabled(firmware: bool, present: bool, leaf: impl Fn(u32) -> [u32; 4]) -> bool {
-    if firmware {
-        return true;
-    }
+fn is_hyperv_root_partition(present: bool, leaf: impl Fn(u32) -> [u32; 4]) -> bool {
     // Hyper-V consumes the extensions in its root partition, where Windows
     // can report PF_VIRT_FIRMWARE_ENABLED as false. The Hv#1 interface's
     // CreatePartitions privilege distinguishes that host from ordinary guests.
@@ -341,17 +346,18 @@ fn virtualization_enabled(firmware: bool, present: bool, leaf: impl Fn(u32) -> [
         && leaf(0x4000_0003)[1] & 1 != 0
 }
 
+#[cfg(test)]
+fn virtualization_enabled(firmware: bool, present: bool, leaf: impl Fn(u32) -> [u32; 4]) -> bool {
+    firmware || is_hyperv_root_partition(present, leaf)
+}
+
 #[cfg(windows)]
-fn detect_virtualization() -> bool {
-    let firmware = unsafe { IsProcessorFeaturePresent(PF_VIRT_FIRMWARE_ENABLED) }.as_bool();
-    if firmware {
-        return true;
-    }
+pub(super) fn is_hyperv_root() -> bool {
     #[cfg(target_arch = "x86_64")]
     {
         use std::arch::x86_64::__cpuid;
         let present = __cpuid(1).ecx & (1 << 31) != 0;
-        virtualization_enabled(false, present, |id| {
+        is_hyperv_root_partition(present, |id| {
             let r = __cpuid(id);
             [r.eax, r.ebx, r.ecx, r.edx]
         })
@@ -374,12 +380,58 @@ fn detect_virtualization() -> bool {
             )
         };
         let present = status.0 >= 0 && returned == size_of_val(&details) as u32;
-        virtualization_enabled(false, present, |id| {
+        is_hyperv_root_partition(present, |id| {
             details
                 .get(id.wrapping_sub(0x4000_0000) as usize)
                 .copied()
                 .unwrap_or_default()
         })
+    }
+}
+
+#[cfg(windows)]
+fn detect_virtualization() -> bool {
+    unsafe { IsProcessorFeaturePresent(PF_VIRT_FIRMWARE_ENABLED) }.as_bool() || is_hyperv_root()
+}
+
+/// Whether the processor advertises an invariant (constant-rate) TSC.
+#[cfg(windows)]
+pub(super) fn invariant_tsc() -> bool {
+    #[cfg(target_arch = "x86_64")]
+    {
+        use std::arch::x86_64::__cpuid;
+        __cpuid(0x8000_0000).eax >= 0x8000_0007 && (__cpuid(0x8000_0007).edx & (1 << 8)) != 0
+    }
+    #[cfg(not(target_arch = "x86_64"))]
+    {
+        false
+    }
+}
+
+#[cfg(any(all(windows, target_arch = "x86_64"), test))]
+fn tsc_mhz_from_cpuid15(den: u32, num: u32, crystal_hz: u32) -> Option<f64> {
+    if den == 0 || num == 0 || crystal_hz == 0 {
+        return None;
+    }
+    let mhz = f64::from(crystal_hz) * f64::from(num) / f64::from(den) / 1_000_000.0;
+    (mhz.is_finite() && (100.0..=12_000.0).contains(&mhz)).then_some(mhz)
+}
+
+/// Exact invariant TSC frequency in MHz from CPUID leaf 0x15 when available.
+#[cfg(windows)]
+pub(super) fn cpuid_tsc_mhz() -> Option<f64> {
+    #[cfg(target_arch = "x86_64")]
+    {
+        use std::arch::x86_64::__cpuid;
+        if __cpuid(0).eax < 0x15 {
+            return None;
+        }
+        let r = __cpuid(0x15);
+        tsc_mhz_from_cpuid15(r.eax, r.ebx, r.ecx)
+    }
+    #[cfg(not(target_arch = "x86_64"))]
+    {
+        None
     }
 }
 
@@ -428,6 +480,7 @@ pub fn cpu_info() -> CpuInfo {
     }
 
     let mut core_classes = Vec::new();
+    let mut packages = Vec::new();
     let mut l3_caches = Vec::new();
     let mut numa_masks = BTreeMap::<(u32, u16), usize>::new();
     let mut offset = 0usize;
@@ -486,7 +539,18 @@ pub fn cpu_info() -> CpuInfo {
                     }
                 }
             }
-            r if r == RelationProcessorPackage => info.sockets += 1,
+            r if r == RelationProcessorPackage => {
+                info.sockets += 1;
+                let p_ptr = unsafe { std::ptr::addr_of!((*rec_ptr).Anonymous.Processor) };
+                if (p_ptr as usize) + size_of::<PROCESSOR_RELATIONSHIP>() <= rec_end {
+                    let count = unsafe { (*p_ptr).GroupCount };
+                    let start = unsafe { std::ptr::addr_of!((*p_ptr).GroupMask) }.cast();
+                    let masks = masks_in_record(start, count, 0);
+                    if !masks.is_empty() && masks.len() == usize::from(count) {
+                        packages.push(masks.iter().map(|m| (m.Group, m.Mask)).collect());
+                    }
+                }
+            }
             r if r == RelationNumaNode || r == RelationNumaNodeEx => {
                 let node_ptr = unsafe { std::ptr::addr_of!((*rec_ptr).Anonymous.NumaNode) };
                 if (node_ptr as usize) + size_of::<NUMA_NODE_RELATIONSHIP>() > rec_end {
@@ -531,6 +595,9 @@ pub fn cpu_info() -> CpuInfo {
 
     info.threads
         .sort_unstable_by_key(|t| (t.group, t.processor));
+    if info.sockets > 1 && packages.len() == info.sockets as usize && offset == total_len {
+        info.core_sockets = packages::assign(&info, &packages).unwrap_or_default();
+    }
     info.l3_caches = caches::assign(&mut info.threads, &l3_caches);
     caches::mark_ccds(
         &mut info.l3_caches,
@@ -1165,5 +1232,18 @@ mod tests {
             );
         }
         assert_eq!(select_base_frequency(None, || Some(0)), (0, None));
+    }
+
+    #[test]
+    fn cpuid15_tsc_mhz_computes_and_validates_crystal_ratio() {
+        // 38.4 MHz crystal * 140 / 2 = 2688.0 MHz.
+        assert_eq!(tsc_mhz_from_cpuid15(2, 140, 38_400_000), Some(2688.0));
+        // 24.0 MHz crystal * 250 / 2 = 3000.0 MHz.
+        assert_eq!(tsc_mhz_from_cpuid15(2, 250, 24_000_000), Some(3000.0));
+        assert_eq!(tsc_mhz_from_cpuid15(0, 140, 38_400_000), None);
+        assert_eq!(tsc_mhz_from_cpuid15(2, 0, 38_400_000), None);
+        assert_eq!(tsc_mhz_from_cpuid15(2, 140, 0), None);
+        assert_eq!(tsc_mhz_from_cpuid15(1, 1, 50_000_000), None);
+        assert_eq!(tsc_mhz_from_cpuid15(1, 1000, 38_400_000), None);
     }
 }

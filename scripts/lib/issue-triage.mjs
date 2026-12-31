@@ -276,14 +276,20 @@ export function screenshotMessage() {
 
 /**
  * The hardware code of an issue, such as `amd-smu:004C0007`: what Argus puts
- * in the title and in the form's field. The report below lists other parts of
- * the same computer, so its codes do not count.
+ * in the title and in the form's field. Only an explicit, unambiguous primary
+ * in a report can replace those fields. Other items are for the search index.
  */
 export function hardwareCode({ title, body } = {}) {
-  const code = /(?<![\w-])(?:amd-smu|cpu|superio|memory|disk|usb-bridge|gpu):[0-9a-z][0-9a-z.:-]{1,63}/i;
-  const field = /^###[^\n]*\bHardware code\s*\n+([^\n]*)/im.exec(stripHtmlComments(body).replace(/\r/g, ""));
+  const code = /(?<![\w-])(?:amd-smu|cpu|superio|memory|disk|usb-bridge|gpu|reading):[0-9a-z][0-9a-z.:-]{1,95}/i;
+  const text = stripHtmlComments(body).replace(/\r/g, "");
+  const field = /^###[^\n]*\bHardware code\s*\n+([^\n]*)/im.exec(text);
   const found = code.exec(title ?? "") ?? code.exec(field?.[1] ?? "");
-  return found ? found[0].replace(/[.:-]+$/, "").toLowerCase() : null;
+  if (found) return found[0].replace(/[.:-]+$/, "").toLowerCase();
+  const primary = new Set();
+  for (const [, value] of text.matchAll(/^\*\*Argus hardware support report\*\*\n+- Primary: `([^`\n]+)` *$/gm)) {
+    if (code.exec(value)?.[0] === value) primary.add(value.toLowerCase());
+  }
+  return primary.size === 1 ? [...primary][0] : null;
 }
 
 /** The issue that already collects data for `code`: the oldest open one, else the newest closed one. */
