@@ -101,7 +101,7 @@ impl From<Theme> for String {
     }
 }
 
-/// What the tray icon shows: the app's icon, or a live percentage as the
+/// What the tray icon shows: the app's icon, or a live reading as the
 /// recent samples (`Load`), as the share of a hundred dots, as a figure, or
 /// as a runner whose pace follows the load. Stored as its name; one this
 /// version does not know reads as the default.
@@ -152,25 +152,28 @@ pub enum TrayMetric {
     GpuMemory,
     DiskActive,
     Npu,
+    CpuTemperature,
     #[default]
     #[serde(other)]
     Cpu,
 }
 
 impl TrayMetric {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Cpu,
         Self::Memory,
         Self::Gpu,
         Self::GpuMemory,
         Self::DiskActive,
         Self::Npu,
+        Self::CpuTemperature,
     ];
 
     /// Shares the corresponding monitor's label and thresholds.
     pub fn metric(self) -> Metric {
         match self {
             Self::Cpu => Metric::Cpu,
+            Self::CpuTemperature => Metric::CpuTemperature,
             Self::Memory => Metric::Memory,
             Self::Gpu => Metric::Gpu,
             Self::Npu => Metric::Npu,

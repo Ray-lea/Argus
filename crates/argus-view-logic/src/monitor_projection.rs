@@ -1308,17 +1308,23 @@ pub fn gauges_with_disk_details(
                         None,
                     )
                 }
-                Metric::Uptime => single(
-                    system
-                        .map(|s| s.uptime_ms as f64)
-                        .filter(|ms| *ms > 0.)
-                        .map(|ms| status_uptime(ms / 1000.)),
-                    status_uptime(88. * 86400. + 88. * 3600.),
-                    None,
-                    false,
-                    None,
-                    None,
-                ),
+                Metric::Uptime => {
+                    let seconds = system
+                        .map(|s| s.uptime_ms as f64 / 1000.)
+                        .filter(|s| *s > 0.);
+                    let mut shown = single(
+                        seconds.map(status_uptime),
+                        status_uptime(88. * 86400. + 88. * 3600.),
+                        None,
+                        false,
+                        None,
+                        None,
+                    );
+                    // The taskbar has its own short form; keep the full
+                    // localized duration for the desktop monitor.
+                    shown.parts[0].value = seconds;
+                    shown
+                }
             };
             let bounds = Bounds::of(metric, thresholds, shown.built_in);
             let value = shown
@@ -2062,6 +2068,21 @@ fn memory_temperature_gap(
     }
 }
 
+fn short_uptime(s: u64) -> String {
+    let (days, hours, minutes) = (s / 86400, s % 86400 / 3600, s % 3600 / 60);
+    if days > 0 {
+        argus_core::tr!("format.uptime.shortDays", days = days, hours = hours)
+    } else if hours > 0 {
+        argus_core::tr!("format.uptime.shortHours", hours = hours, minutes = minutes)
+    } else {
+        argus_core::tr!(
+            "format.uptime.shortMinutes",
+            minutes = minutes,
+            seconds = s % 60
+        )
+    }
+}
+
 /// The taskbar's cells for `gauges`.
 pub fn taskbar_groups(gauges: &[Gauge], timeline: Option<&model::Timeline>) -> Vec<TaskbarGroup> {
     let mut run = 0;
@@ -2106,8 +2127,18 @@ pub fn taskbar_groups(gauges: &[Gauge], timeline: Option<&model::Timeline>) -> V
                         },
                         run,
                         key: gauge.reading.text(),
-                        value: part.text.clone(),
-                        widest: part.widest.clone(),
+                        value: if gauge.reading.metric == Metric::Uptime {
+                            part.value
+                                .map_or_else(|| part.text.clone(), |s| short_uptime(s as u64))
+                        } else {
+                            part.text.clone()
+                        },
+                        widest: if gauge.reading.metric == Metric::Uptime {
+                            let days = part.value.unwrap_or_default() as u64 / 86400;
+                            short_uptime(days.max(88) * 86400 + 18 * 3600)
+                        } else {
+                            part.widest.clone()
+                        },
                         level: gauge.level,
                         quiet: part.quiet,
                     }],
@@ -3122,6 +3153,18 @@ mod tests {
             start + std::time::Duration::from_secs(3),
         );
         assert_eq!(later[0].level, Level::High);
+    }
+
+    #[test]
+    fn taskbar_uptime_uses_two_short_units_without_changing_the_desktop() {
+        let mut snap = snapshot();
+        for secs in [58, 60, 3599, 3600, 48840, 86400, 100 * 86400] {
+            snap.system.uptime_ms = secs * 1000;
+            let shown = gauges(Some(&snap), &plain(&[Metric::Uptime]), false);
+            let groups = taskbar_groups(&shown, None);
+            assert_eq!(groups[0].cells[0].value, super::short_uptime(secs));
+            assert_eq!(shown[0].parts[0].text, super::status_uptime(secs as f64));
+        }
     }
 
     #[test]

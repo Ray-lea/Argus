@@ -3,7 +3,10 @@
   "uptime": {
     "days": "{days}g {hours}sa",
     "hours": "{hours}sa {minutes}dk",
-    "minutes": "{minutes}dk {seconds}sn"
+    "minutes": "{minutes}dk {seconds}sn",
+    "shortDays": "{days}d {hours}h",
+    "shortHours": "{hours}h {minutes}m",
+    "shortMinutes": "{minutes}m {seconds}s"
   },
   "uptimeExact": "{days}<u>g</u> {clock}",
   "sinceBoot": "Sistem başlangıcında",
