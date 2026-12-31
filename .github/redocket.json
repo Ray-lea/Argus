@@ -1,0 +1,4 @@
+{
+  "verify": { "proposals": ["close", "merge"], "priorities": ["P0", "P1"] },
+  "expireDays": 60
+}

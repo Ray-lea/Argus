@@ -64,6 +64,10 @@ Argus 是 Windows 任务管理器：Rust 采集层 `argus-core`（NT 原生接�
 - 复用已有检查结果，后续只改文档、注释或提交信息时不重跑代码检查；失败或新增改动只补跑受影响项。编译检查、Clippy、开发构建按目的选择，不依次全跑。
 - 完整检查仅用于用户明确要求，或公共接口/数据格式/依赖/构建链广泛变更。发布前不在本地或 CI 上另行完整检查：推送标签后 `release.yml` 会运行 `check.yml`，通过后才发布（见 `docs/development/release.md#发布工作流中的检查`）。验证通过即可收尾，回复简述完成的验证及与本次改动直接相关的遗漏。
 
+## Issue 与 PR 审核
+
+- 审核、复核或跟进 Issue 与 PR 前先运行 `redocket next`，指定条目用 `redocket show <编号>`；沿用其中仍有效的结论与维护者决定，完成后用 `redocket submit` 写回，执行后用 `redocket done` 记录，不另建清单、审阅页或导出文件（全部命令见 `redocket help`，规则在 `.github/redocket.json`）。审核结论不等于许可：发布回复、合并与关闭须有维护者的决定。没有该命令的环境（如贡献者的电脑）跳过本条。
+
 ## 提交
 
 规范与流程见 `docs/development/release.md#提交信息`；发布、更新日志与工作流另见 `changelog/AGENTS.md` 与 `.github/AGENTS.md`。
