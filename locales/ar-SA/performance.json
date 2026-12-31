@@ -546,7 +546,19 @@
       "offlineUncorrectable": "القطاعات غير القابلة للتصحيح دون اتصال",
       "crc": "أخطاء CRC للواجهة",
       "vendor": "سمة المصنّع",
-      "lifeIndicator": "مؤشر العمر"
+      "lifeIndicator": "مؤشر العمر",
+      "totalErase": "إجمالي دورات الكتابة والمسح",
+      "minErase": "أدنى عدد لدورات المسح",
+      "minBadPerDie": "أقل عدد من الكتل التالفة لكل شريحة",
+      "maxErase": "أقصى عدد لدورات المسح",
+      "badBlocks": "إجمالي الكتل التالفة",
+      "programFails": "حالات فشل البرمجة",
+      "eraseFails": "حالات فشل المسح",
+      "avgErase": "متوسط دورات المسح",
+      "phyErrors": "أخطاء SATA PHY",
+      "nandWrites": "الكتابة على NAND",
+      "wearBc": "نسبة الكتابة والمسح (BC)",
+      "throttling": "تقييد الأداء بسبب الحرارة"
     },
     "scsi": {
       "sense": "تنبيه صحة الجهاز: ASC {asc}، ASCQ {ascq}",
@@ -720,7 +732,10 @@
   },
   "npu": {
     "utilizationChart": "% الاستخدام",
-    "utilization": "الاستخدام"
+    "utilization": "الاستخدام",
+    "sharedMemory": "الذاكرة المشتركة",
+    "totalMemory": "إجمالي الذاكرة",
+    "physicalLocation": "الموقع الفعلي"
   },
   "battery": {
     "title": "البطارية",

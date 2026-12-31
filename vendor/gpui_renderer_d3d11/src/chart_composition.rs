@@ -17,7 +17,8 @@ mod chart_surface_pool;
 mod foreground;
 #[path = "chart_readout.rs"]
 mod readout;
-use chart_surface_pool::{ChartSurfacePool, ChartSurfaces};
+use chart_surface_pool::ChartSurfacePool;
+pub(super) use chart_surface_pool::ChartSurfaces;
 #[path = "chart_output.rs"]
 mod chart_output;
 use chart_output::WindowBitmap;
@@ -1556,16 +1557,19 @@ impl D3D11Renderer {
     /// compositor transaction stream. Reattaching the flip chain here can
     /// expose its last presented chart position for one refresh.
     pub(super) fn present_chart_frame(&mut self, scene: &Scene, uploaded: bool) -> Result<bool> {
+        let prime_scroll = self.scroll_blocks_charts && !self.composed_present();
         let Some(comp) = &mut self.direct_composition else {
             return Ok(false);
         };
         let Some(output) = &comp.charts.output else {
             return Ok(false);
         };
-        // Hand the tree's last position to a complete frame atomically. Once
-        // flat, present scrolling rows on the flip chain instead of copying
-        // every dirty region into a second compositor bitmap on every frame.
-        if self.scroll_blocks_charts && !comp.charts.moving_tree() {
+        // A flat bitmap may predate this scroll (e.g. a sample just arrived).
+        // Leave it on screen until the chain has a matching predecessor.
+        if self.scroll_blocks_charts
+            && !comp.charts.moving_tree()
+            && (!prime_scroll || comp.charts.flat.as_ref().is_some_and(|flat| flat.primed))
+        {
             return Ok(false);
         }
         if comp.charts.unavailable
@@ -1671,6 +1675,21 @@ impl D3D11Renderer {
                 "{{\"event\":\"gpu-chart-handoff\",\"revision\":{}}}",
                 key.revision
             );
+        }
+        // DWM can pick up a root change before it latches the new flip,
+        // even after the GPU fence. Also flip the first complete scrolling
+        // frame under the bitmap. If the queue is busy, the bitmap still
+        // shows this frame and we try again on the next scroll tick.
+        if prime_scroll {
+            r.present_dirty = None;
+            let primed = self.present(false)? == PresentOutcome::Presented;
+            if let Some(flat) = self
+                .direct_composition
+                .as_mut()
+                .and_then(|comp| comp.charts.flat.as_mut())
+            {
+                flat.primed = primed;
+            }
         }
         Ok(true)
     }
