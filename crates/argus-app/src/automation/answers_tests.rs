@@ -310,6 +310,21 @@ fn shared_program_paths_omit_the_file_servers_address() {
 }
 
 #[test]
+fn startup_exposes_only_the_task_leaf_for_schedules() {
+    let mut fake = machine();
+    let mut task = fake.startup[0].clone();
+    task.location = "userTask";
+    task.entry = r"\PrivateFolder\Daily".into();
+    task.id = format!("userTask|{}", task.entry);
+    fake.startup.push(task);
+    let reply = ask(&fake, Query::Startup).unwrap();
+    assert!(reply["items"][0].get("taskName").is_none());
+    assert_eq!(reply["items"][1]["taskName"], "Daily");
+    assert!(!reply.to_string().contains("PrivateFolder"));
+    assert!(!reply.to_string().contains("secret"));
+}
+
+#[test]
 fn startup_reports_administrative_access_for_a_current_user_task() {
     let mut fake = machine();
     fake.startup[0].location = "userTask";

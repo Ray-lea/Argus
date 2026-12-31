@@ -198,7 +198,61 @@ pub(super) fn list(meta: &MetaStore) -> Vec<StartupItem> {
         }
     }
 
+    distinguish_tasks(&mut out);
     out
+}
+
+// A file description identifies the program, not the schedule that launches it.
+fn distinguish_tasks(items: &mut [StartupItem]) {
+    let repeated = {
+        let mut seen = HashSet::new();
+        items
+            .iter()
+            .filter(|item| !seen.insert(item.name.as_str()))
+            .map(|item| item.name.clone())
+            .collect::<HashSet<_>>()
+    };
+    for item in items.iter_mut() {
+        if repeated.contains(&item.name)
+            && let Ok((_, task)) = split_task_path(&item.entry)
+        {
+            item.name = task.to_owned();
+        }
+    }
+
+    // Different folders may contain identical leaves. Keep full task paths
+    // private and use them only to assign stable, collision-free ordinals.
+    let mut names = HashSet::new();
+    let mut duplicates = HashSet::new();
+    for item in items.iter() {
+        if !names.insert(item.name.clone()) {
+            duplicates.insert(item.name.clone());
+        }
+    }
+    if duplicates.is_empty() {
+        return;
+    }
+    let mut ordered: Vec<_> = items
+        .iter_mut()
+        .filter(|t| duplicates.contains(&t.name))
+        .collect();
+    ordered.sort_unstable_by(|a, b| (&a.name, &a.entry).cmp(&(&b.name, &b.entry)));
+    let mut last = String::new();
+    let mut suffix = 0;
+    for task in ordered {
+        if last != task.name {
+            last.clone_from(&task.name);
+            suffix = 0;
+        }
+        loop {
+            suffix += 1;
+            let candidate = format!("{} ({suffix})", task.name);
+            if names.insert(candidate.clone()) {
+                task.name = candidate;
+                break;
+            }
+        }
+    }
 }
 
 pub(super) fn set_enabled(entry: &str, enabled: bool) -> Result<(), ActionError> {
@@ -1042,6 +1096,37 @@ mod tests {
             assert_eq!(command, r"C:\Contoso Missing\tool.exe --minimized");
             assert_eq!(exe.as_deref(), Some(r"C:\Contoso Missing\tool.exe"));
         }
+    }
+
+    #[test]
+    fn repeated_program_descriptions_show_the_task_names() {
+        let task = |entry: &str, name: &str| StartupItem {
+            entry: entry.into(),
+            name: name.into(),
+            description: Some(name.into()),
+            ..Default::default()
+        };
+        let mut items = [
+            task(r"\Git\Hourly", "Git"),
+            task(r"\Other", "Updater"),
+            task(r"\Git\Daily", "Git"),
+        ];
+        distinguish_tasks(&mut items);
+        assert_eq!(items[0].name, "Hourly");
+        assert_eq!(items[1].name, "Updater");
+        assert_eq!(items[2].name, "Daily");
+        assert_eq!(items[2].description.as_deref(), Some("Git"));
+        assert_eq!(items[2].entry, r"\Git\Daily");
+        let mut aliases = [
+            task(r"\B\Sync", "Agent"),
+            task(r"\A\Sync", "Agent"),
+            task(r"\Single", "Sync (1)"),
+        ];
+        distinguish_tasks(&mut aliases);
+        assert_eq!(aliases[0].name, "Sync (3)");
+        assert_eq!(aliases[1].name, "Sync (2)");
+        assert_eq!(aliases[2].name, "Sync (1)");
+        assert_eq!(aliases[0].entry, r"\B\Sync");
     }
 
     #[test]

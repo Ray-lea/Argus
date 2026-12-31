@@ -1058,16 +1058,26 @@ fn startup(sources: &dyn Sources) -> Value {
     let folders = sources.folders();
     let items = sources.startup();
     json!({
-        "items": items.iter().map(|i| json!({
-            "name": i.name,
-            "publisher": i.publisher,
-            "enabled": i.enabled,
-            "location": i.location,
-            "triggers": i.triggers,
-            "needsAdmin": i.machine,
-            "programExists": i.exists,
-            "program": i.path.as_deref().map(|p| path(p, folders)),
-        })).collect::<Vec<_>>(),
+        "items": items.iter().map(|i| {
+            let mut item = json!({
+                "name": i.name,
+                "publisher": i.publisher,
+                "enabled": i.enabled,
+                "location": i.location,
+                "triggers": i.triggers,
+                "needsAdmin": i.machine,
+                "programExists": i.exists,
+                "program": i.path.as_deref().map(|p| path(p, folders)),
+            });
+            // Keep the scheduler folder and command private.
+            if argus_core::startup::is_task_id(&i.id)
+                && let Some((_, name)) = i.entry.rsplit_once('\\')
+                && !name.is_empty()
+            {
+                item["taskName"] = json!(name);
+            }
+            item
+        }).collect::<Vec<_>>(),
     })
 }
 
