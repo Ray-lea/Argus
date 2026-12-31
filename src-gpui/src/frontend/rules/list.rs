@@ -59,7 +59,35 @@ impl Desktop {
             }));
         }
         if let Some(cores) = &rule.cores {
-            parts.push(self.rule_cores_text(cores));
+            let text = self.rule_cores_text(cores);
+            parts.push(if cores.affinity {
+                tr!("processes.cores.currentAffinity", cores = text)
+            } else {
+                text
+            });
+        }
+        for (set, key) in [
+            (
+                rule.schedule.plugged_in.is_some(),
+                "performance.battery.state.idle",
+            ),
+            (
+                rule.schedule.battery.is_some(),
+                "performance.battery.onBattery",
+            ),
+            (rule.schedule.seconds > 0, "settings.rules.cores.launch"),
+            (
+                rule.schedule.game == argus_core::rules::GameMode::Trigger,
+                "settings.rules.cores.trigger",
+            ),
+            (
+                rule.schedule.game == argus_core::rules::GameMode::Exempt,
+                "settings.rules.cores.exempt",
+            ),
+        ] {
+            if set {
+                parts.push(label(key))
+            }
         }
         if let Some(priority) = &rule.io_priority {
             let level = level(&IO_PRIORITIES, priority);
@@ -197,7 +225,7 @@ impl Desktop {
         let (_, process) = logic::running(processes.unwrap_or_default(), &rule.name);
         let stats = self.held.rule_stats.get();
         let stats = stats.and_then(|stats| stats.get(&rule.id));
-        let refused = rule.enabled && stats.is_some_and(|s| s.denied + s.failed > 0);
+        let refused = rule.enabled && stats.is_some_and(|s| s.denied + s.failed + s.limited > 0);
         let brief = if rule.enabled {
             self.rule_brief(rule)
         } else {
@@ -243,7 +271,14 @@ impl Desktop {
                         div()
                             .truncate()
                             .when(!rule.enabled, |name| name.text_color(p.muted))
-                            .child(rule.name.clone()),
+                            .child(
+                                rule.name
+                                    .trim_end_matches('\\')
+                                    .rsplit('\\')
+                                    .next()
+                                    .unwrap_or(&rule.name)
+                                    .to_owned(),
+                            ),
                     )
                     .child(
                         div()

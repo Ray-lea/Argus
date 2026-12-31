@@ -517,7 +517,15 @@
     "cores": {
       "custom": "Benutzerdefiniert",
       "missing": "Dieser Prozessor hat die Kerne dieser Regel nicht; sie werden nicht angewendet.",
-      "elsewhere": "Diese Kerne wurden auf einem anderen Prozessor ausgewählt und gelten hier nicht. Bitte neu auswählen."
+      "elsewhere": "Diese Kerne wurden auf einem anderen Prozessor ausgewählt und gelten hier nicht. Bitte neu auswählen.",
+      "base": "Standard",
+      "launch": "Beim Start",
+      "profile": "CPU-Profil",
+      "duration": "Startdauer",
+      "game": "Spielmodus",
+      "trigger": "Spielmodus starten",
+      "exempt": "Ausschließen",
+      "gameHint": "Andere geeignete Apps laufen auf Effizienzkernen, bis das letzte Spiel beendet wird. Danach gelten wieder die vorherigen Grenzen."
     },
     "brief": {
       "priority": "Priorität: {level}",
@@ -533,7 +541,10 @@
       "hint": "Laufendes Programm auswählen oder Namen eingeben. Eine Regel gilt für alle Prozesse mit dem Namen der Programmdatei.",
       "placeholder": "Programmname oder Pfad, z. B. chrome.exe",
       "none": "Keine passenden Programme.",
-      "ruled": "Hat eine Regel"
+      "ruled": "Hat eine Regel",
+      "browse": "App suchen",
+      "folder": "Ordner auswählen",
+      "recursive": "Unterordner einbeziehen"
     }
   },
   "update": {

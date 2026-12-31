@@ -517,7 +517,15 @@
     "cores": {
       "custom": "Özel",
       "missing": "Bu işlemcide kuralın istediği çekirdekler yok, bu yüzden uygulanmıyor.",
-      "elsewhere": "Bu çekirdekler başka bir işlemcide seçildi ve burada geçerli değil. Yeniden seçin."
+      "elsewhere": "Bu çekirdekler başka bir işlemcide seçildi ve burada geçerli değil. Yeniden seçin.",
+      "base": "Varsayılan",
+      "launch": "Başlatırken",
+      "profile": "CPU profili",
+      "duration": "Başlatma süresi",
+      "game": "Oyun modu",
+      "trigger": "Oyun modunu başlat",
+      "exempt": "Hariç tut",
+      "gameHint": "Bu uygulama çalışırken uygun diğer uygulamalar verimlilik çekirdeklerine taşınır. Son oyun kapandığında önceki sınırlar geri yüklenir."
     },
     "brief": {
       "priority": "Öncelik: {level}",
@@ -533,7 +541,10 @@
       "hint": "Çalışan bir program seçin veya ad yazın. Kural, yürütülebilir dosyanın adına göre çalışır ve o adı taşıyan tüm işlemlere uygulanır.",
       "placeholder": "Program adı veya yolu, ör. chrome.exe",
       "none": "Eşleşen program yok.",
-      "ruled": "Kuralı var"
+      "ruled": "Kuralı var",
+      "browse": "Uygulamaya göz at",
+      "folder": "Klasör seç",
+      "recursive": "Alt klasörleri dahil et"
     }
   },
   "update": {

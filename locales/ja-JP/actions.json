@@ -216,6 +216,7 @@
     "lifted": "{name} は再びすべてのコアを使用できます。",
     "undone": "{name} のコアの変更を元に戻しました。",
     "held": "{name} には別の制限もあります。実際に使用できるコア：{cores}。",
-    "confined": "{name} の関係の制限を解除しましたが、プロセスを再起動するまでは現在のプロセッサ グループのコアだけを使用できます。"
+    "confined": "{name} の関係の制限を解除しましたが、プロセスを再起動するまでは現在のプロセッサ グループのコアだけを使用できます。",
+    "affinityMismatch": "PID {pid} の要求したアフィニティは {requested} です。Windows が報告したアフィニティは {affinity}、CPU セットは {sets} です。有効な CPU は {effective} です。"
   }
 }

@@ -265,6 +265,7 @@
     "lifted": "{name} can use all cores again.",
     "undone": "The change of cores for {name} was undone.",
     "held": "Another limit also applies to {name}. Cores it can actually use: {cores}.",
-    "confined": "The affinity limit of {name} was removed, but it can only use cores of its current processor group until it is restarted."
+    "confined": "The affinity limit of {name} was removed, but it can only use cores of its current processor group until it is restarted.",
+    "affinityMismatch": "PID {pid} requested affinity {requested}. Windows reports affinity {affinity}, CPU Sets {sets}. Effective CPUs {effective}."
   }
 }

@@ -526,7 +526,15 @@
     "cores": {
       "custom": "Personalizado",
       "missing": "Este procesador no tiene los núcleos que pide la regla, por lo que no se aplican.",
-      "elsewhere": "Estos núcleos se eligieron en otro procesador y no se aplican aquí. Elíjalos de nuevo."
+      "elsewhere": "Estos núcleos se eligieron en otro procesador y no se aplican aquí. Elíjalos de nuevo.",
+      "base": "Predeterminado",
+      "launch": "Al iniciar",
+      "profile": "Perfil de CPU",
+      "duration": "Período de inicio",
+      "game": "Modo de juego",
+      "trigger": "Activar modo de juego",
+      "exempt": "Excluir",
+      "gameHint": "Mientras se ejecuta esta aplicación, las demás aplicaciones compatibles usan núcleos de eficiencia. Al cerrar el último juego se restauran los límites anteriores."
     },
     "brief": {
       "priority": "Prioridad: {level}",
@@ -542,7 +550,10 @@
       "hint": "Elija un programa en ejecución o escriba un nombre. La regla se guía por el nombre del ejecutable y afecta a todos los procesos que lo tienen.",
       "placeholder": "Nombre o ruta del programa, p. ej., chrome.exe",
       "none": "No hay programas coincidentes.",
-      "ruled": "Con regla"
+      "ruled": "Con regla",
+      "browse": "Buscar aplicación",
+      "folder": "Elegir carpeta",
+      "recursive": "Incluir subcarpetas"
     }
   },
   "update": {

@@ -124,11 +124,17 @@ fn apply_here(
     rules::apply_rule(rule, pid, created).map(|limits| outcome(rule, limits.as_ref()))
 }
 
-#[derive(Clone)]
-struct Target {
-    pid: u32,
-    created: ProcessBirthMs,
-    name: Arc<str>,
+use argus_core::rules::RuleTarget as Target;
+
+fn plugged_in() -> Option<bool> {
+    use windows::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
+    let mut status = SYSTEM_POWER_STATUS::default();
+    unsafe { GetSystemPowerStatus(&mut status) }.ok()?;
+    match status.ACLineStatus {
+        0 => Some(false),
+        1 => Some(true),
+        _ => None,
+    }
 }
 
 #[derive(Default)]
@@ -177,6 +183,8 @@ impl RuleRunner {
                 let mut targets = Vec::new();
                 let mut version = u64::MAX;
                 let mut previous_executor = None;
+                let mut power = None;
+                let mut watch_power = false;
                 loop {
                     let (rules, processor, current) = {
                         let mut control = state.0.lock().unwrap();
@@ -184,9 +192,22 @@ impl RuleRunner {
                             && control.pending.is_none()
                             && control.version == version
                         {
-                            control = state.1.wait(control).unwrap();
+                            if watch_power || engine.launch_pending() {
+                                let (guard, timeout) = state
+                                    .1
+                                    .wait_timeout(control, Duration::from_secs(1))
+                                    .unwrap();
+                                control = guard;
+                                if timeout.timed_out() {
+                                    break;
+                                }
+                            } else {
+                                control = state.1.wait(control).unwrap();
+                            }
                         }
                         if control.stop {
+                            drop(control);
+                            engine.restore(argus_core::actions::temporary_cores);
                             return;
                         }
                         if let Some(pending) = control.pending.take() {
@@ -199,6 +220,10 @@ impl RuleRunner {
                         )
                     };
                     if current != version {
+                        watch_power = rules.iter().any(|r| {
+                            r.enabled
+                                && (r.schedule.plugged_in.is_some() || r.schedule.battery.is_some())
+                        });
                         engine.set_rules((*rules).clone(), processor.as_deref());
                         engine.reset_executor();
                         version = current;
@@ -210,8 +235,17 @@ impl RuleRunner {
                             previous_executor = Some(identity);
                         }
                     }
-                    engine.apply_with(
-                        targets.iter().map(|p| (p.pid, p.created, p.name.as_ref())),
+                    if watch_power {
+                        power = plugged_in().or(power)
+                    }
+                    let now = std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .unwrap_or_default()
+                        .as_millis() as i64;
+                    engine.apply_snapshot(
+                        &targets,
+                        now,
+                        power,
                         |rule, pid, created| {
                             let stale = {
                                 let control = state.0.lock().unwrap();
@@ -221,6 +255,14 @@ impl RuleRunner {
                                 return Err(ActionError::NotFound);
                             }
                             executor.apply(rule, pid, created)
+                        },
+                        |pid, created, change| {
+                            let control = state.0.lock().unwrap();
+                            if control.stop || control.version != current {
+                                return Err(ActionError::NotFound);
+                            }
+                            drop(control);
+                            argus_core::actions::temporary_cores(pid, created, change)
                         },
                     );
                     let mut control = state.0.lock().unwrap();
@@ -258,6 +300,11 @@ impl RuleRunner {
             return;
         }
         self.know(processor);
+        let own = std::process::id();
+        let session = processes
+            .iter()
+            .find(|p| p.pid == own)
+            .map(|p| p.session_id);
         self.submit(
             processes
                 .iter()
@@ -266,6 +313,14 @@ impl RuleRunner {
                     pid: p.pid,
                     created: p.create_time,
                     name: p.name.clone(),
+                    path: p.path.clone(),
+                    eligible: p.pid > 4
+                        && p.pid != own
+                        && !p.windows_process
+                        && !p.windows_core
+                        && p.path.is_some()
+                        && p.session_id != 0
+                        && Some(p.session_id) == session,
                 })
                 .collect(),
         );
@@ -549,6 +604,7 @@ mod tests {
             pid,
             created: ProcessBirthMs::from_raw(10),
             name: "EXAMPLE.EXE".into(),
+            ..Default::default()
         }
     }
 

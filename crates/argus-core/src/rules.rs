@@ -2,7 +2,7 @@
 //! as they start: the engine checks every new process instance against the
 //! rules once, and every running one again whenever the rules change.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 
@@ -13,13 +13,15 @@ use crate::hardware::CpuInfo;
 use crate::identity::ProcessBirthMs;
 
 mod cores;
+mod schedule;
 pub use cores::{CoreChoice, RuleCores, Unfit};
+pub use schedule::{GameMode, RuleSchedule, RuleTarget};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProcessRule {
     pub id: String,
-    /// Executable file name, matched case-insensitively (`chrome.exe`).
+    /// File name, full executable path, or directory with a trailing separator.
     pub name: String,
     pub enabled: bool,
     pub priority: Option<Priority>,
@@ -43,6 +45,8 @@ pub struct ProcessRule {
         skip_serializing_if = "Option::is_none"
     )]
     pub cores: Option<RuleCores>,
+    #[serde(default, skip_serializing_if = "RuleSchedule::is_empty")]
+    pub schedule: RuleSchedule,
 }
 
 /// A value of another version that does not read here asks for nothing,
@@ -64,6 +68,7 @@ impl ProcessRule {
             || self.io_priority.is_some()
             || self.memory_priority.is_some()
             || self.cores.is_some()
+            || self.schedule.acts()
     }
 
     /// Whether it is on and asks for something.
@@ -104,10 +109,23 @@ impl RuleActions {
 
     /// Whether a process left with `limits` runs where it was asked to.
     pub fn kept(&self, limits: Option<&CoreLimits>) -> bool {
-        self.cores
+        let Some(change) = &self.cores else {
+            return true;
+        };
+        let Some(now) = limits else { return false };
+        if !change.fulfilled_by(now) {
+            return false;
+        }
+        let overlap = now.sets.iter().any(|(g, p)| now.affinity.contains(g, p));
+        if change
+            .affinity
             .as_ref()
-            .zip(limits)
-            .is_none_or(|(change, limits)| change.fulfilled_by(limits))
+            .is_some_and(|mask| !mask.is_empty())
+        {
+            !overlap || now.affinity.is_subset(&now.sets)
+        } else {
+            now.affinity.is_empty() || now.sets.is_subset(&now.affinity)
+        }
     }
 }
 
@@ -137,9 +155,7 @@ pub struct RuleEngine {
     rules: Vec<(ProcessRule, RuleActions)>,
     /// Active rule (index into `rules`) by lowercase executable name.
     by_name: HashMap<String, usize>,
-    /// Process instances already checked.
-    seen: HashSet<(u32, ProcessBirthMs)>,
-    scratch_seen: HashSet<(u32, ProcessBirthMs)>,
+    schedule: schedule::Scheduler,
     stats: HashMap<String, RuleStats>,
     /// Check every process on the next call, not just new ones.
     recheck: bool,
@@ -157,10 +173,10 @@ impl RuleEngine {
             .collect();
         self.by_name.clear();
         for (i, (rule, actions)) in rules.iter().enumerate() {
-            if rule.enabled && !actions.is_empty() {
+            if rule.enabled && (!actions.is_empty() || rule.schedule.acts()) {
                 // The first rule for a name wins.
                 self.by_name
-                    .entry(rule.name.trim().to_lowercase())
+                    .entry(schedule::normalize(rule.name.trim()))
                     .or_insert(i);
             }
         }
@@ -175,6 +191,7 @@ impl RuleEngine {
                 .iter()
                 .any(|rule| rule.0.id == *id && old.get(id.as_str()) == Some(&rule))
         });
+        self.schedule.configure(&rules, cpu);
         self.rules = rules;
         self.recheck = true;
     }
@@ -186,64 +203,20 @@ impl RuleEngine {
     pub fn apply_with<'a>(
         &mut self,
         processes: impl IntoIterator<Item = (u32, ProcessBirthMs, &'a str)>,
-        mut execute: impl FnMut(&RuleActions, u32, ProcessBirthMs) -> Result<RuleOutcome, ActionError>,
+        execute: impl FnMut(&RuleActions, u32, ProcessBirthMs) -> Result<RuleOutcome, ActionError>,
     ) {
-        if self.by_name.is_empty() {
-            // Nothing to do; adding a rule rechecks everything anyway.
-            self.seen.clear();
-            if self.seen.capacity() > 64 {
-                self.seen.shrink_to_fit();
-            }
-            self.scratch_seen.clear();
-            if self.scratch_seen.capacity() > 64 {
-                self.scratch_seen.shrink_to_fit();
-            }
-            self.recheck = false;
-            return;
-        }
-        let processes = processes.into_iter();
-        self.scratch_seen.clear();
-        self.scratch_seen.reserve(processes.size_hint().0);
-        let mut name = String::new();
-        for (pid, created, process_name) in processes {
-            let key = (pid, created);
-            self.scratch_seen.insert(key);
-            if !self.recheck && self.seen.contains(&key) {
-                continue;
-            }
-            name.clear();
-            if process_name.is_ascii() {
-                name.push_str(process_name);
-                name.make_ascii_lowercase();
-            } else {
-                // Match the full-string mapping used for stored rules, including
-                // context-sensitive letters such as Greek final sigma.
-                name = process_name.to_lowercase();
-            }
-            let Some(&i) = self.by_name.get(&name) else {
-                continue;
-            };
-            let (rule, actions) = &self.rules[i];
-            let result = execute(actions, pid, created);
-            let stats = self.stats.entry(rule.id.clone()).or_default();
-            match result {
-                Ok(RuleOutcome::Applied) => stats.applied += 1,
-                Ok(RuleOutcome::Limited) => stats.limited += 1,
-                Err(ActionError::AccessDenied) => stats.denied += 1,
-                Err(ActionError::NotFound) => {}
-                Err(_) => stats.failed += 1,
-            }
-        }
-        std::mem::swap(&mut self.seen, &mut self.scratch_seen);
-        self.scratch_seen.clear();
-        let reserve = self.seen.len() + 32;
-        if self.seen.capacity() > reserve * 2 {
-            self.seen.shrink_to(reserve);
-        }
-        if self.scratch_seen.capacity() > reserve * 2 {
-            self.scratch_seen.shrink_to(reserve);
-        }
-        self.recheck = false;
+        let targets: Vec<_> = processes
+            .into_iter()
+            .map(|(pid, created, name)| RuleTarget {
+                pid,
+                created,
+                name: name.into(),
+                ..Default::default()
+            })
+            .collect();
+        self.apply_snapshot(&targets, 0, None, execute, |_, _, _| {
+            Err(ActionError::Refused)
+        });
     }
 
     pub fn stats(&self) -> HashMap<String, RuleStats> {

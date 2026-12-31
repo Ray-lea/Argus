@@ -19,6 +19,34 @@ mod editor;
 mod list;
 mod programs;
 
+#[derive(Default, Clone, Copy, PartialEq, Eq)]
+enum CoreSlot {
+    #[default]
+    Base,
+    Plugged,
+    Battery,
+    Launch,
+}
+
+impl CoreSlot {
+    fn get(self, rule: &ProcessRule) -> &Option<RuleCores> {
+        match self {
+            Self::Base => &rule.cores,
+            Self::Plugged => &rule.schedule.plugged_in,
+            Self::Battery => &rule.schedule.battery,
+            Self::Launch => &rule.schedule.launch,
+        }
+    }
+    fn save(self, rule: &mut ProcessRule, value: Option<RuleCores>) {
+        match self {
+            Self::Base => rule.cores = value,
+            Self::Plugged => rule.schedule.plugged_in = value,
+            Self::Battery => rule.schedule.battery = value,
+            Self::Launch => rule.schedule.launch = value,
+        }
+    }
+}
+
 /// The window's size at first, and the least it can be made.
 const SIZE: Size<f32> = Size {
     width: 980.,
@@ -77,6 +105,7 @@ pub(in crate::frontend) struct Rules {
     chosen: Option<RuleCores>,
     /// The rule `chosen` was taken from, and the cores that had.
     chosen_from: Option<(String, Option<RuleCores>)>,
+    slot: CoreSlot,
     /// Why the cores it asks for can't be had on this processor.
     unfit: Option<Unfit>,
     /// The map of the cores is open though the rule keeps to none.
@@ -349,6 +378,8 @@ impl Desktop {
         self.save_rule_cores(cx);
         self.rules.adding = false;
         if self.rules.shown.as_ref() != Some(&id) {
+            self.rules.slot = CoreSlot::Base;
+            self.rules.chosen_from = None;
             self.rules.shown = Some(id);
             self.rules.map = false;
             self.rules.editor_scroll.set_offset(Point::default());
@@ -419,7 +450,7 @@ impl Desktop {
         let mut rule = rules[at].clone();
         let from = self.rules.chosen_from.as_ref();
         if from.is_some_and(|(chosen, _)| chosen == id) {
-            rule.cores = self.rules.chosen.clone();
+            self.rules.slot.save(&mut rule, self.rules.chosen.clone());
         }
         self.rules.removed = Some(Removed {
             rule,
@@ -463,7 +494,7 @@ impl Desktop {
             self.rules.chosen_from = None;
             return;
         };
-        let from = (rule.id.clone(), rule.cores.clone());
+        let from = (rule.id.clone(), self.rules.slot.get(rule).clone());
         if self.rules.chosen_from.as_ref() == Some(&from) {
             return;
         }
@@ -537,7 +568,8 @@ impl Desktop {
             return;
         };
         let cores = self.rules.chosen.clone();
-        self.change_rule(&id, move |rule| rule.cores = cores.clone(), cx);
+        let slot = self.rules.slot;
+        self.change_rule(&id, move |rule| slot.save(rule, cores.clone()), cx);
     }
 
     // ---- View -------------------------------------------------------------

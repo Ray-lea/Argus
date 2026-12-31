@@ -526,7 +526,15 @@
     "cores": {
       "custom": "Personnalisé",
       "missing": "Ce processeur n’a pas les cœurs demandés par cette règle ; ils ne sont pas appliqués.",
-      "elsewhere": "Ces cœurs ont été choisis sur un autre processeur et ne s’appliquent pas ici. Choisissez-les à nouveau."
+      "elsewhere": "Ces cœurs ont été choisis sur un autre processeur et ne s’appliquent pas ici. Choisissez-les à nouveau.",
+      "base": "Par défaut",
+      "launch": "Au lancement",
+      "profile": "Profil CPU",
+      "duration": "Durée du lancement",
+      "game": "Mode jeu",
+      "trigger": "Activer le mode jeu",
+      "exempt": "Exclure",
+      "gameHint": "Pendant l’exécution de cette application, les autres applications éligibles utilisent les cœurs efficaces. Les limites précédentes sont restaurées à la fermeture du dernier jeu."
     },
     "brief": {
       "priority": "Priorité : {level}",
@@ -542,7 +550,10 @@
       "hint": "Choisissez un programme en cours ou saisissez un nom. Une règle se fie au nom de l’exécutable et touche tous les processus qui le portent.",
       "placeholder": "Nom ou chemin du programme, par ex. chrome.exe",
       "none": "Aucun programme correspondant.",
-      "ruled": "A déjà une règle"
+      "ruled": "A déjà une règle",
+      "browse": "Parcourir les applications",
+      "folder": "Choisir un dossier",
+      "recursive": "Inclure les sous-dossiers"
     }
   },
   "update": {

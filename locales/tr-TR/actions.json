@@ -265,6 +265,7 @@
     "lifted": "{name} yeniden tüm çekirdekleri kullanabilir.",
     "undone": "{name} için çekirdek değişikliği geri alındı.",
     "held": "{name} için başka bir sınır da geçerli. Gerçekte kullanabildiği çekirdekler: {cores}.",
-    "confined": "{name} için benzeşim sınırı kaldırıldı, ancak yeniden başlatılana kadar yalnızca geçerli işlemci grubunun çekirdeklerini kullanabilir."
+    "confined": "{name} için benzeşim sınırı kaldırıldı, ancak yeniden başlatılana kadar yalnızca geçerli işlemci grubunun çekirdeklerini kullanabilir.",
+    "affinityMismatch": "PID {pid} için istenen benzeşim {requested}. Windows benzeşimi {affinity}, CPU kümelerini {sets} olarak bildiriyor. Etkin CPU’lar {effective}."
   }
 }

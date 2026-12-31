@@ -134,7 +134,7 @@ impl Desktop {
                 None,
                 cx,
             ),
-            self.rule_cores_card(window, cx),
+            self.schedule_cards(&rule, window, cx),
             self.rule_card(
                 "io",
                 "DiskIcon",
@@ -229,6 +229,10 @@ impl Desktop {
             .tooltip(|window, cx| widgets::tooltip(label("settings.rules.delete"), window, cx))
             .children(self.rules_anchor("delete"))
             .on_click(cx.listener(move |this, _, _, cx| this.remove_rule(&id, cx)));
+        let path = rule
+            .name
+            .contains('\\')
+            .then(|| self.rule_remark("FolderIcon", rule.name.clone()));
         let shared = SHARED_HOSTS
             .contains(&rule.name.to_ascii_lowercase().as_str())
             .then(|| {
@@ -256,7 +260,14 @@ impl Desktop {
                                     .text_size(theme::font(20.))
                                     .line_height(rems(1.75))
                                     .font_weight(theme::LABEL_WEIGHT)
-                                    .child(rule.name.clone()),
+                                    .child(
+                                        rule.name
+                                            .trim_end_matches('\\')
+                                            .rsplit('\\')
+                                            .next()
+                                            .unwrap_or(&rule.name)
+                                            .to_owned(),
+                                    ),
                             )
                             .child(
                                 div()
@@ -267,6 +278,7 @@ impl Desktop {
                     .child(toggle)
                     .child(delete),
             )
+            .children(path)
             .children(shared)
     }
 
@@ -385,6 +397,134 @@ impl Desktop {
 
     /// The cores: by the parts of the processor, or one by one on its map,
     /// and what keeps the program to them.
+    fn schedule_cards(
+        &self,
+        rule: &ProcessRule,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        use argus_core::rules::GameMode;
+        let scope = rule.name.ends_with('\\').then(|| {
+            let choices = [true, false].map(|on| {
+                let id = rule.id.clone();
+                Choice::new(
+                    on.to_string(),
+                    label(if on { "common.on" } else { "common.off" }),
+                    rule.schedule.recursive == on,
+                    move |this, _, cx| {
+                        this.change_rule(&id, move |r| r.schedule.recursive = on, cx)
+                    },
+                )
+            });
+            self.rule_card(
+                "recursive",
+                "FolderIcon",
+                label("settings.rules.programs.recursive"),
+                None,
+                choices.into(),
+                None,
+                cx,
+            )
+        });
+        let slots = [
+            (CoreSlot::Base, "base", "settings.rules.cores.base"),
+            (CoreSlot::Plugged, "ac", "performance.battery.state.idle"),
+            (
+                CoreSlot::Battery,
+                "battery",
+                "performance.battery.onBattery",
+            ),
+            (CoreSlot::Launch, "launch", "settings.rules.cores.launch"),
+        ]
+        .map(|(slot, key, title)| {
+            Choice::new(
+                key,
+                label(title),
+                self.rules.slot == slot,
+                move |this, _, cx| {
+                    if this.rules.slot == slot {
+                        return;
+                    }
+                    this.save_rule_cores(cx);
+                    this.rules.slot = slot;
+                    this.rules.map = false;
+                    this.rules.chosen_from = None;
+                    this.notify_rules(cx)
+                },
+            )
+        });
+        let slots = self.rule_card(
+            "slot",
+            "PowerIcon",
+            label("settings.rules.cores.profile"),
+            None,
+            slots.into(),
+            None,
+            cx,
+        );
+        let duration = (self.rules.slot == CoreSlot::Launch).then(|| {
+            let choices = [0, 5, 10, 20, 30, 60, 120].map(|seconds| {
+                let id = rule.id.clone();
+                let name = if seconds == 0 {
+                    label("common.off")
+                } else {
+                    tr!("components.thresholds.seconds", seconds = seconds)
+                };
+                Choice::new(
+                    seconds.to_string(),
+                    name,
+                    rule.schedule.seconds == seconds,
+                    move |this, _, cx| {
+                        this.change_rule(&id, move |r| r.schedule.seconds = seconds, cx)
+                    },
+                )
+            });
+            self.rule_card(
+                "seconds",
+                "TimerIcon",
+                label("settings.rules.cores.duration"),
+                None,
+                choices.into(),
+                None,
+                cx,
+            )
+        });
+        let games = [
+            (GameMode::Normal, "normal", "processes.priority.normal"),
+            (GameMode::Trigger, "trigger", "settings.rules.cores.trigger"),
+            (GameMode::Exempt, "exempt", "settings.rules.cores.exempt"),
+        ]
+        .map(|(mode, key, title)| {
+            let id = rule.id.clone();
+            Choice::new(
+                key,
+                label(title),
+                rule.schedule.game == mode,
+                move |this, _, cx| this.change_rule(&id, move |r| r.schedule.game = mode, cx),
+            )
+        });
+        let game = self.rule_card(
+            "game",
+            "CpuIcon",
+            label("settings.rules.cores.game"),
+            None,
+            games.into(),
+            None,
+            cx,
+        );
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(10.))
+            .children(scope)
+            .child(slots)
+            .children(duration)
+            .child(self.rule_cores_card(window, cx))
+            .child(game)
+            .child(self.rule_remark("InfoIcon", label("settings.rules.cores.gameHint")))
+            .into_any_element()
+    }
+
     fn rule_cores_card(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let Some(open) = &self.rules.cores else {
             return div().into_any_element();
@@ -404,28 +544,44 @@ impl Desktop {
                 this.notify_rules(cx);
             },
         )];
-        choices.extend(open.presets().iter().enumerate().map(|(index, preset)| {
-            let on = kept && picker.is_preset(preset);
-            let mut choice = Choice::new(
-                index.to_string(),
-                chip_name(preset),
-                on,
-                move |this: &mut Desktop, window: &mut Window, cx: &mut Context<Desktop>| {
-                    this.rules.map = false;
-                    let choose = |open: &mut CorePicker| {
-                        if let Some(preset) = open.presets().get(index).cloned() {
-                            open.picker.apply_preset(&preset);
-                        }
-                    };
-                    this.choose_cores(CoreHost::Rules, choose, window, cx);
-                    // The same cores again, after the map was open on them.
-                    this.rule_cores_changed(cx);
-                    this.notify_rules(cx);
-                },
-            );
-            choice.count = Some(preset.threads.len());
-            choice
-        }));
+        match self.rules.slot {
+            CoreSlot::Base => {}
+            CoreSlot::Launch => choices[0].name = label("processes.cores.all"),
+            _ => choices[0].name = label("settings.rules.cores.base"),
+        }
+        choices.extend(
+            open.presets()
+                .iter()
+                .enumerate()
+                .filter(|(_, preset)| {
+                    self.rules.slot != CoreSlot::Launch
+                        || preset.threads.len() != picker.layout.len()
+                })
+                .map(|(index, preset)| {
+                    let on = kept && picker.is_preset(preset);
+                    let mut choice = Choice::new(
+                        index.to_string(),
+                        chip_name(preset),
+                        on,
+                        move |this: &mut Desktop,
+                              window: &mut Window,
+                              cx: &mut Context<Desktop>| {
+                            this.rules.map = false;
+                            let choose = |open: &mut CorePicker| {
+                                if let Some(preset) = open.presets().get(index).cloned() {
+                                    open.picker.apply_preset(&preset);
+                                }
+                            };
+                            this.choose_cores(CoreHost::Rules, choose, window, cx);
+                            // The same cores again, after the map was open on them.
+                            this.rule_cores_changed(cx);
+                            this.notify_rules(cx);
+                        },
+                    );
+                    choice.count = Some(preset.threads.len());
+                    choice
+                }),
+        );
         choices.push(Choice::new(
             "custom",
             label("settings.rules.cores.custom"),

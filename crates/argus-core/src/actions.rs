@@ -360,6 +360,25 @@ pub fn set_cores(
     read_limits(handle.0, &map).ok_or(ActionError::Failed)
 }
 
+/// Temporary rules only touch verified, non-critical process instances.
+#[cfg(windows)]
+pub fn temporary_cores(
+    pid: u32,
+    created: ProcessBirthMs,
+    change: Option<&CoreChange>,
+) -> Result<CoreLimits, ActionError> {
+    let birth = UnixBirthMs::try_from(created).map_err(|_| ActionError::NotFound)?;
+    let handle = open_verified(pid, birth, PROCESS_QUERY_LIMITED_INFORMATION)?;
+    if criticality(&handle)? {
+        return Err(ActionError::Refused);
+    }
+    if let Some(change) = change {
+        return set_cores(pid, created, change);
+    }
+    let map = core_map().ok_or(ActionError::Failed)?;
+    read_limits(handle.0, &map).ok_or(ActionError::Failed)
+}
+
 /// Turns efficiency mode on or off the way Task Manager does: EcoQoS (the
 /// scheduler prefers efficient cores and low clocks) plus the idle priority
 /// class; turning it off hands QoS back to Windows and restores normal

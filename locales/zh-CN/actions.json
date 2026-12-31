@@ -190,6 +190,7 @@
     "lifted": "{name} 已恢复使用全部核心。",
     "undone": "已撤销对 {name} 所用核心的更改。",
     "held": "{name} 还受到其他限制，实际可用的核心：{cores}。",
-    "confined": "已取消 {name} 的相关性限制，但进程重新启动前只能使用当前处理器组的核心。"
+    "confined": "已取消 {name} 的相关性限制，但进程重新启动前只能使用当前处理器组的核心。",
+    "affinityMismatch": "为 PID {pid} 请求的 CPU 相关性为 {requested}。Windows 返回的 CPU 相关性为 {affinity}，CPU 集为 {sets}。实际可用的 CPU 为 {effective}。"
   }
 }

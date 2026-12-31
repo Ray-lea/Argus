@@ -460,7 +460,7 @@ impl Layout {
             .flatten()
             .collect();
         let lifted = wanted.iter().all(|processors| processors.is_empty());
-        if left.len() == self.len() {
+        if lifted && left.len() == self.len() && change.fulfilled_by(now) {
             return Settled::Free;
         }
         if change.fulfilled_by(now)
@@ -609,9 +609,7 @@ impl Picker {
     /// Opens on what the processes share, by the means that limits them.
     pub fn new(layout: Layout, current: Option<CoreLimits>) -> Self {
         let means = match &current {
-            Some(limits) if limits.sets.is_empty() && !limits.affinity.is_empty() => {
-                Means::Affinity
-            }
+            Some(limits) if !limits.affinity.is_empty() => Means::Affinity,
             _ => Means::Sets,
         };
         let mut picker = Self {

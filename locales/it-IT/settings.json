@@ -526,7 +526,15 @@
     "cores": {
       "custom": "Personalizzati",
       "missing": "Questo processore non ha i core richiesti dalla regola, quindi non vengono applicati.",
-      "elsewhere": "Questi core sono stati scelti su un altro processore e qui non hanno effetto. Sceglierli di nuovo."
+      "elsewhere": "Questi core sono stati scelti su un altro processore e qui non hanno effetto. Sceglierli di nuovo.",
+      "base": "Predefinito",
+      "launch": "All’avvio",
+      "profile": "Profilo CPU",
+      "duration": "Durata avvio",
+      "game": "Modalità gioco",
+      "trigger": "Attiva modalità gioco",
+      "exempt": "Escludi",
+      "gameHint": "Durante l’esecuzione di questa app le altre app idonee usano i core efficienti. I limiti precedenti vengono ripristinati alla chiusura dell’ultimo gioco."
     },
     "brief": {
       "priority": "Priorità: {level}",
@@ -542,7 +550,10 @@
       "hint": "Scegliere un programma in esecuzione o digitare un nome. La regola si basa sul nome dell'eseguibile e si applica a tutti i processi con quel nome.",
       "placeholder": "Nome o percorso del programma, es. chrome.exe",
       "none": "Nessun programma corrispondente.",
-      "ruled": "Ha già una regola"
+      "ruled": "Ha già una regola",
+      "browse": "Cerca un’app",
+      "folder": "Scegli cartella",
+      "recursive": "Includi sottocartelle"
     }
   },
   "update": {

@@ -1,0 +1,307 @@
+//! Rule transitions against a simulated hybrid CPU and process table.
+use argus_core::ProcessBirthMs;
+use argus_core::actions::{CoreChange, CoreLimits, Processors};
+use argus_core::hardware::{CpuInfo, CpuThread};
+use argus_core::rules::{
+    CoreChoice, GameMode, ProcessRule, RuleActions, RuleCores, RuleEngine, RuleOutcome, RuleTarget,
+};
+use argus_view_logic::cores::{Layout, Means, Picker, Settled};
+use std::cell::RefCell;
+use std::collections::HashMap;
+
+fn cpu() -> CpuInfo {
+    let mut cpu = CpuInfo::default();
+    cpu.threads = (0..6)
+        .map(|processor| CpuThread {
+            processor,
+            core: u32::from(if processor < 4 {
+                processor / 2
+            } else {
+                processor
+            }),
+            efficient: processor >= 4,
+            ..Default::default()
+        })
+        .collect();
+    cpu
+}
+
+fn rule(name: &str) -> ProcessRule {
+    ProcessRule {
+        id: name.into(),
+        name: name.into(),
+        enabled: true,
+        ..Default::default()
+    }
+}
+
+fn target(pid: u32, path: &str) -> RuleTarget {
+    RuleTarget {
+        pid,
+        name: path.rsplit('\\').next().unwrap().into(),
+        created: ProcessBirthMs::from_raw(1000),
+        path: Some(path.into()),
+        eligible: true,
+    }
+}
+
+fn affinity(choice: CoreChoice) -> RuleCores {
+    RuleCores {
+        affinity: true,
+        choice,
+    }
+}
+fn mask(value: u64) -> Processors {
+    Processors::of_group(0, value)
+}
+
+#[derive(Default)]
+struct Machine {
+    engine: RuleEngine,
+    limits: HashMap<u32, CoreLimits>,
+    writes: usize,
+}
+
+impl Machine {
+    fn tick(&mut self, targets: &[RuleTarget], now: i64, plugged: Option<bool>) {
+        let table = RefCell::new((&mut self.limits, &mut self.writes));
+        let access = |pid, change: Option<&CoreChange>| {
+            let mut table = table.borrow_mut();
+            if change.is_some() {
+                *table.1 += 1
+            }
+            let limits = table.0.entry(pid).or_default();
+            if let Some(change) = change {
+                if let Some(mask) = &change.sets {
+                    limits.sets = mask.clone()
+                }
+                if let Some(mask) = &change.affinity {
+                    limits.affinity = mask.clone()
+                }
+            }
+            limits.clone()
+        };
+        self.engine.apply_snapshot(
+            targets,
+            now,
+            plugged,
+            |actions, pid, _| {
+                access(pid, actions.cores.as_ref());
+                Ok(RuleOutcome::Applied)
+            },
+            |pid, _, change| Ok(access(pid, change)),
+        );
+    }
+}
+
+#[test]
+fn unchanged_unlimited_and_partly_overlapping_sets_warn() {
+    let cpu = cpu();
+    let layout = Layout::of(&cpu).unwrap();
+    let change = affinity(CoreChoice::Performance).change(&cpu).unwrap();
+    let rule = RuleActions {
+        cores: Some(change.clone()),
+        ..Default::default()
+    };
+    assert!(!rule.kept(None));
+    assert!(matches!(
+        layout.settled(&change, &CoreLimits::default()),
+        Settled::Held(_)
+    ));
+    let limits = CoreLimits {
+        sets: mask(3),
+        affinity: mask(15),
+    };
+    assert!(!rule.kept(Some(&limits)));
+    assert_eq!(layout.effective(&limits), vec![0, 1]);
+    let picker = Picker::new(layout, Some(limits));
+    assert_eq!(picker.means(), Means::Affinity);
+    assert_eq!(picker.numbers(), vec![0, 1, 2, 3]);
+}
+
+#[test]
+fn executable_then_name_then_nearest_folder_with_component_boundaries() {
+    let mut rules = [
+        r"C:\Apps\",
+        r"C:\Apps\Sub\",
+        "test.exe",
+        r"C:\Apps\Sub\test.exe",
+    ]
+    .map(rule);
+    for r in &mut rules {
+        r.efficiency = Some(true)
+    }
+    rules[0].schedule.recursive = true;
+    let mut m = Machine::default();
+    m.engine.set_rules(rules.to_vec(), None);
+    let targets = [
+        r"c:\APPS\sub\Test.exe",
+        r"C:\Apps\test.exe",
+        r"C:\Apps\Sub\a.exe",
+        r"C:\Apps\Sub\Deep\a.exe",
+        r"C:\Apps-old\a.exe",
+    ];
+    let targets: Vec<_> = targets
+        .iter()
+        .enumerate()
+        .map(|(i, path)| target(i as u32, path))
+        .collect();
+    m.tick(&targets, 1000, None);
+    m.tick(&targets, 2000, None);
+    for rule in rules {
+        assert_eq!(m.engine.stats()[&rule.id].applied, 1)
+    }
+    assert!(!m.limits.contains_key(&4));
+}
+
+#[test]
+fn launch_expires_from_birth_and_power_switches_only_on_edges() {
+    let mut r = rule("app.exe");
+    r.schedule.seconds = 5;
+    r.schedule.plugged_in = Some(affinity(CoreChoice::Performance));
+    r.schedule.battery = Some(affinity(CoreChoice::Efficient));
+    let mut m = Machine::default();
+    m.engine.set_rules(vec![r], Some(&cpu()));
+    let apps = [target(1, "app.exe")];
+    m.limits.entry(1).or_default().sets = mask(1);
+    m.tick(&apps, 5999, Some(true));
+    assert!(m.engine.launch_pending());
+    assert!(m.limits[&1].is_free());
+    m.tick(&apps, 6000, Some(true));
+    assert!(!m.engine.launch_pending());
+    assert_eq!(m.limits[&1].affinity, mask(15));
+    m.tick(&apps, 7000, Some(false));
+    m.tick(&apps, 8000, Some(false));
+    assert_eq!(m.limits[&1].affinity, mask(48));
+    assert_eq!(m.writes, 3);
+    m.engine.set_rules(vec![], Some(&cpu()));
+    m.tick(&apps, 9000, None);
+    assert_eq!(m.limits[&1].sets, mask(1));
+    assert!(m.limits[&1].affinity.is_empty());
+}
+
+#[test]
+fn custom_launch_then_default_and_pid_reuse() {
+    let mut r = rule("app.exe");
+    r.schedule.seconds = 5;
+    r.schedule.launch = Some(affinity(CoreChoice::Performance));
+    r.cores = Some(affinity(CoreChoice::Efficient));
+    let mut m = Machine::default();
+    m.engine.set_rules(vec![r], Some(&cpu()));
+    let mut apps = [target(1, "app.exe")];
+    m.tick(&apps, 3000, None);
+    assert_eq!(m.limits[&1].affinity, mask(15));
+    m.tick(&apps, 6000, None);
+    assert_eq!(m.limits[&1].affinity, mask(48));
+    apps[0].created = ProcessBirthMs::from_raw(6500);
+    m.tick(&apps, 7000, None);
+    assert_eq!(m.limits[&1].affinity, mask(15));
+}
+
+fn gaming() -> Machine {
+    let mut r = rule("game.exe");
+    r.schedule.game = GameMode::Trigger;
+    let mut e = rule("chat.exe");
+    e.schedule.game = GameMode::Exempt;
+    let mut m = Machine::default();
+    m.engine.set_rules(vec![r, e], Some(&cpu()));
+    m
+}
+
+#[test]
+fn game_restores_both_masks_after_last_exit_and_respects_exclusions() {
+    let mut m = gaming();
+    let mut apps = [
+        target(1, "app.exe"),
+        target(2, "chat.exe"),
+        target(3, "system.exe"),
+        target(4, "game.exe"),
+        target(5, "game.exe"),
+    ];
+    apps[2].eligible = false;
+    let original = CoreLimits {
+        sets: mask(3),
+        affinity: mask(15),
+    };
+    m.limits.insert(1, original.clone());
+    m.tick(&apps, 2000, None);
+    assert_eq!(m.limits.len(), 1);
+    assert_eq!(m.limits[&1].affinity, mask(48));
+    m.tick(&apps[..4], 3000, None);
+    assert_eq!(m.writes, 1);
+    m.tick(&apps[..3], 4000, None);
+    assert_eq!(m.limits[&1], original);
+}
+
+#[test]
+fn later_manual_edits_survive_restoration() {
+    let mut m = gaming();
+    let apps = [target(1, "app.exe"), target(4, "game.exe")];
+    m.tick(&apps, 2000, None);
+    m.limits.get_mut(&1).unwrap().affinity = mask(8);
+    m.tick(&apps[..1], 3000, None);
+    assert_eq!(m.limits[&1].affinity, mask(8));
+}
+
+#[test]
+fn no_efficiency_cores_or_multiple_groups_leave_other_apps_alone() {
+    for groups in [false, true] {
+        let mut cpu = cpu();
+        for thread in &mut cpu.threads {
+            if groups {
+                thread.group = u16::from(thread.efficient)
+            } else {
+                thread.efficient = false
+            }
+        }
+        let mut r = rule("game.exe");
+        r.schedule.game = GameMode::Trigger;
+        let mut m = Machine::default();
+        m.engine.set_rules(vec![r], Some(&cpu));
+        m.tick(&[target(1, "app.exe"), target(4, "game.exe")], 2000, None);
+        assert_eq!(m.writes, 0);
+    }
+}
+
+#[test]
+fn background_apps_started_during_a_game_keep_narrower_limits() {
+    let mut m = gaming();
+    let apps = [
+        target(4, "game.exe"),
+        target(1, "app.exe"),
+        target(2, "browser.exe"),
+    ];
+    m.tick(&apps[..1], 1000, None);
+    m.limits.entry(1).or_default().affinity = mask(16);
+    m.tick(&apps, 2000, None);
+    assert_eq!(m.limits[&1].affinity, mask(16));
+    assert_eq!(m.limits[&2].affinity, mask(48));
+    m.tick(&apps[1..], 3000, None);
+    assert!(m.limits[&2].is_free());
+    assert_eq!(m.writes, 2);
+}
+
+#[test]
+fn a_battery_only_override_returns_to_default() {
+    let mut r = rule("app.exe");
+    r.schedule.battery = Some(affinity(CoreChoice::Efficient));
+    r.cores = Some(affinity(CoreChoice::Performance));
+    let mut m = Machine::default();
+    m.engine.set_rules(vec![r], Some(&cpu()));
+    let apps = [target(1, "app.exe")];
+    m.tick(&apps, 1000, Some(false));
+    assert_eq!(m.limits[&1].affinity, mask(48));
+    m.tick(&apps, 2000, Some(true));
+    assert_eq!(m.limits[&1].affinity, mask(15));
+}
+
+#[test]
+fn old_settings_need_no_schedule_and_new_choices_round_trip() {
+    let mut r = rule("editor.exe");
+    let old = serde_json::to_value(&r).unwrap();
+    assert!(old.get("schedule").is_none());
+    assert_eq!(serde_json::from_value::<ProcessRule>(old).unwrap(), r);
+    r.schedule.battery = Some(affinity(CoreChoice::Efficient));
+    let new = serde_json::to_value(&r).unwrap();
+    assert_eq!(serde_json::from_value::<ProcessRule>(new).unwrap(), r);
+}

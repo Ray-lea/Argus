@@ -14,6 +14,37 @@ struct Row {
 }
 
 impl Desktop {
+    fn browse_rule(&mut self, folder: bool, window: &mut Window, cx: &mut Context<Self>) {
+        use crate::platform::file_picker::Pick;
+        if self.options.fixture.is_some() {
+            return;
+        }
+        let dialog = rfd::FileDialog::new();
+        let (dialog, pick) = if folder {
+            (dialog, Pick::Folder)
+        } else {
+            (dialog.add_filter("*.exe", &["exe"]), Pick::File)
+        };
+        let Some(picker) = self.start_picker(window, cx, "rule-path", dialog, pick) else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let Some(path) = picker.choose().await else {
+                return;
+            };
+            drop(picker);
+            let Some(path) = path.to_str() else { return };
+            let mut rule = new_rule(path);
+            if folder {
+                if !rule.name.ends_with('\\') {
+                    rule.name.push('\\')
+                }
+                rule.schedule.recursive = true;
+            }
+            let _ = this.update(cx, |this, cx| this.add_rule(rule, cx));
+        })
+        .detach();
+    }
     /// Shows the programs to choose from, with the text box ready to type in.
     pub(super) fn add_program(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.save_rule_cores(cx);
@@ -180,6 +211,20 @@ impl Desktop {
                     ),
             )
             .child(field)
+            .child(
+                div().flex().flex_wrap().gap(px(8.)).children(
+                    [
+                        ("rule-exe", "settings.rules.programs.browse", false),
+                        ("rule-folder", "settings.rules.programs.folder", true),
+                    ]
+                    .map(|(id, key, folder)| {
+                        self.btn(id, label(key), None, widgets::Tone::Plain)
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                this.browse_rule(folder, window, cx)
+                            }))
+                    }),
+                ),
+            )
             .child(
                 div()
                     .relative()

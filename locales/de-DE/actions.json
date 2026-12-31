@@ -265,6 +265,7 @@
     "lifted": "{name} kann wieder alle Kerne nutzen.",
     "undone": "Die Änderung der Kerne von {name} wurde rückgängig gemacht.",
     "held": "Für {name} gilt noch eine andere Beschränkung. Tatsächlich nutzbare Kerne: {cores}.",
-    "confined": "Die Zugehörigkeit von {name} wurde aufgehoben, bis zu einem Neustart sind aber nur Kerne der aktuellen Prozessorgruppe nutzbar."
+    "confined": "Die Zugehörigkeit von {name} wurde aufgehoben, bis zu einem Neustart sind aber nur Kerne der aktuellen Prozessorgruppe nutzbar.",
+    "affinityMismatch": "PID {pid} hat die Affinität {requested} angefordert. Windows meldet die Affinität {affinity} und CPU-Sets {sets}. Effektive CPUs {effective}."
   }
 }
