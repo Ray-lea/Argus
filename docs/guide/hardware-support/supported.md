@@ -100,6 +100,7 @@ Zen 4／Zen 5 的供电电压取自 SVI3 遥测字段。存在禁用核心的型
 | ITE | 2 | IT8631E、IT8638E |
 | ITE | 最多 3 | IT8603E、IT8606E、IT8607E、IT8655E、IT8705F、IT8771E、IT8772E |
 | ITE | 最多 3 | IT8781F、IT8782F、IT8783E/F、IT8785E、IT8786E |
+| ITE | 最多 3 | IT87952E，限技嘉主板的第二颗芯片 |
 | ITE | 早期修订版最多 3 路，后期最多 5 路 | IT8712F |
 | ITE | 最多 4 | IT8613E，按硬件编号显示第 2 至第 5 路 |
 | ITE | 最多 4 | IT8732F |
@@ -129,6 +130,8 @@ NCT668x 系列按固件启用的通道读取。已识别的固件来自微星、
 | Z690 Taichi | NCT6686D、NCT5585D | CPU 风扇、机箱风扇 2、3、4 |
 | Z790 Taichi、Z790 Taichi Carrara、Z790 Taichi Lite | NCT6686D、NCT5585D | CPU 风扇、机箱风扇 3、5、6 |
 | Z790 Nova WiFi | NCT6796D-E、NCT5585D | CPU 风扇、供电风扇和 MOS 风扇 |
+
+部分技嘉主板除 ITE 主芯片外还有一颗 IT87952E，可读取最多 3 路风扇，从风扇 17 开始编号。例如 X870E AORUS PRO X3D 的 `FAN6_PUMP` 显示为风扇 18。
 
 ### 主板电压与温度
 
