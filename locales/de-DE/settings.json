@@ -26,7 +26,11 @@
   },
   "visibility": {
     "title": "Systemprozesse ausblenden",
-    "desc": "Legen Sie fest, welche Programme immer sichtbar bleiben und welche zusätzlich ausgeblendet werden. Prozesse und Verbindungen teilen diese Regeln; das Ausblenden wird über das Symbol in der Symbolleiste aktiviert."
+    "desc": "Legen Sie fest, welche Programme immer sichtbar bleiben und welche zusätzlich ausgeblendet werden. Prozesse und Verbindungen teilen diese Regeln; das Ausblenden wird über das Symbol in der Symbolleiste aktiviert.",
+    "hideExe": "Zusätzlichen Dateinamen ausblenden",
+    "hideExeDesc": "Ist nur der Dateiname verfügbar, bleibt er sichtbar.",
+    "expandTree": "Prozessbaum beim Start aufklappen",
+    "expandTreeDesc": "Gilt ab dem nächsten Start. Manuell geschlossene Gruppen bleiben zu."
   },
   "userGroups": {
     "title": "Prozesse nach Benutzer gruppieren",

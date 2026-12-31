@@ -26,7 +26,11 @@
   },
   "visibility": {
     "title": "Sistem işlemi gizleme kuralları",
-    "desc": "Her zaman gösterilecek veya ayrıca gizlenecek programları özelleştirin. İşlemler ve Bağlantılar bu kuralları paylaşır; gizlemeyi etkinleştirmek için araç çubuğu simgesini kullanın."
+    "desc": "Her zaman gösterilecek veya ayrıca gizlenecek programları özelleştirin. İşlemler ve Bağlantılar bu kuralları paylaşır; gizlemeyi etkinleştirmek için araç çubuğu simgesini kullanın.",
+    "hideExe": "İşlem adının yanındaki dosya adını gizle",
+    "hideExeDesc": "Yalnızca dosya adı varsa gösterilmeye devam eder.",
+    "expandTree": "Başlangıçta işlem ağacını genişlet",
+    "expandTreeDesc": "Sonraki açılışta uygulanır. Elle daralttığınız gruplar kapalı kalır."
   },
   "userGroups": {
     "title": "İşlemleri kullanıcıya göre grupla",

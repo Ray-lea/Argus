@@ -26,7 +26,11 @@
   },
   "visibility": {
     "title": "Regole per nascondere processi di sistema",
-    "desc": "Personalizzare i programmi da mostrare sempre o da nascondere in aggiunta. Processi e Connessioni condividono queste regole; usare l'icona sulla barra degli strumenti per attivare l'occultamento."
+    "desc": "Personalizzare i programmi da mostrare sempre o da nascondere in aggiunta. Processi e Connessioni condividono queste regole; usare l'icona sulla barra degli strumenti per attivare l'occultamento.",
+    "hideExe": "Nascondi l’eseguibile accanto al nome del processo",
+    "hideExeDesc": "Il nome del file resta visibile se è l’unico disponibile.",
+    "expandTree": "Espandi l’albero dei processi all’avvio",
+    "expandTreeDesc": "Dal prossimo avvio. I gruppi chiusi manualmente restano chiusi."
   },
   "userGroups": {
     "title": "Raggruppa processi per utente",

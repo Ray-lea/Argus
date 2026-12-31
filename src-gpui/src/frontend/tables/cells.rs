@@ -1767,7 +1767,14 @@ impl NativeTable {
         // The image name gives way first in a narrow column, cut short with
         // an ellipsis before the name is; it does not fill the column, so the
         // marks after it stay beside the text however wide the column is.
-        if processes && !facts.detail.is_empty() {
+        if processes
+            && !facts.detail.is_empty()
+            && !(app.is_some_and(|a| a.prefs.get("hideProcessExe", false))
+                && row
+                    .members()
+                    .next()
+                    .is_some_and(|p| p.name.as_ref() == row.detail.as_str()))
+        {
             element = element.child(
                 cell_text::cached_inline_text(
                     facts.detail.clone(),

@@ -26,7 +26,11 @@
   },
   "visibility": {
     "title": "Masquage des processus système",
-    "desc": "Choisissez les programmes à toujours afficher et ceux à masquer en plus des processus système. Processus et Connexions partagent ces règles ; activez le masquage avec l’icône de la barre d’outils."
+    "desc": "Choisissez les programmes à toujours afficher et ceux à masquer en plus des processus système. Processus et Connexions partagent ces règles ; activez le masquage avec l’icône de la barre d’outils.",
+    "hideExe": "Masquer le nom de l’exécutable à côté du processus",
+    "hideExeDesc": "Le nom du fichier reste visible s’il est le seul disponible.",
+    "expandTree": "Développer l’arborescence des processus au démarrage",
+    "expandTreeDesc": "Au prochain démarrage. Les groupes repliés manuellement le restent."
   },
   "userGroups": {
     "title": "Grouper les processus par utilisateur",

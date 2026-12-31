@@ -26,7 +26,11 @@
   },
   "visibility": {
     "title": "Reglas para ocultar procesos del sistema",
-    "desc": "Personalice qué programas se muestran siempre y cuáles se ocultan además de los del sistema. Procesos y Conexiones comparten estas reglas; active la ocultación con el icono de la barra de herramientas."
+    "desc": "Personalice qué programas se muestran siempre y cuáles se ocultan además de los del sistema. Procesos y Conexiones comparten estas reglas; active la ocultación con el icono de la barra de herramientas.",
+    "hideExe": "Ocultar el ejecutable junto al nombre del proceso",
+    "hideExeDesc": "Se conserva si es el único nombre disponible.",
+    "expandTree": "Expandir el árbol de procesos al iniciar",
+    "expandTreeDesc": "Se aplica en el próximo inicio. Se respeta el plegado manual."
   },
   "userGroups": {
     "title": "Agrupar procesos por usuario",

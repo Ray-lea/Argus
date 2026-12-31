@@ -27,6 +27,14 @@ impl Total {
     }
 }
 
+/// Aggregate adapter readings, not process allocations (which may be shared).
+fn adapter_memory(values: impl Iterator<Item = (u64, u64)>) -> Option<u64> {
+    values
+        .filter(|&(capacity, used)| capacity > 0 || used > 0)
+        .map(|(_, used)| used)
+        .reduce(u64::saturating_add)
+}
+
 impl Desktop {
     pub(super) fn process_column_totals(
         &self,
@@ -147,6 +155,16 @@ impl Desktop {
                     )
                 }
             }
+            "gpuDedicated" | "gpuShared" => {
+                let used = adapter_memory(snapshot.hardware.gpus.iter().map(|gpu| {
+                    if key == "gpuDedicated" {
+                        (gpu.info.dedicated_total, gpu.dedicated_used)
+                    } else {
+                        (gpu.info.shared_total, gpu.shared_used)
+                    }
+                }))?;
+                theme::bytes(used as f64, false)
+            }
             "io" => theme::bytes((sys.io_read + sys.io_write + sys.io_other) as f64, true),
             "disk" | "diskRead" | "diskWrite" => {
                 let col = columns::ProcessColumn::from_key(key)?;
@@ -185,5 +203,20 @@ impl Desktop {
         } else {
             theme::network(total, bits)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::adapter_memory;
+
+    #[test]
+    fn gpu_headers_distinguish_missing_idle_and_multiple_adapters() {
+        let sum = |v: &[(u64, u64)]| adapter_memory(v.iter().copied());
+        assert_eq!(sum(&[]), None);
+        assert_eq!(sum(&[(0, 0)]), None);
+        assert_eq!(sum(&[(4096, 0)]), Some(0));
+        assert_eq!(sum(&[(0, 0), (2048, 400), (4096, 220)]), Some(620));
+        assert_eq!(sum(&[(0, 80)]), Some(80));
     }
 }

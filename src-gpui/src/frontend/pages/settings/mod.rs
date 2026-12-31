@@ -329,6 +329,31 @@ impl Desktop {
                     "settings.visibility.desc",
                     vec![self.visibility_editor_button(cx)],
                 ));
+                for (key, title, desc) in [
+                    (
+                        "hideProcessExe",
+                        "settings.visibility.hideExe",
+                        "settings.visibility.hideExeDesc",
+                    ),
+                    (
+                        "expandTreeOnStart",
+                        "settings.visibility.expandTree",
+                        "settings.visibility.expandTreeDesc",
+                    ),
+                ] {
+                    let toggle = self.toggle(
+                        key,
+                        label(title),
+                        self.prefs.get(key, false),
+                        false,
+                        move |this, on, window, cx| {
+                            this.preference(key, json!(on), window, cx);
+                        },
+                        window,
+                        cx,
+                    );
+                    cards.push(self.setting_text(key, "ListIcon", title, desc, vec![toggle]));
+                }
                 cards.push(self.setting_text(
                     "groupByUser",
                     "UsersIcon",

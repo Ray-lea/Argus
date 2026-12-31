@@ -26,7 +26,11 @@
   },
   "visibility": {
     "title": "System process hiding rules",
-    "desc": "Customize programs to always show or also hide. Processes and Connections share these rules; use the toolbar icon to enable hiding."
+    "desc": "Customize programs to always show or also hide. Processes and Connections share these rules; use the toolbar icon to enable hiding.",
+    "hideExe": "Hide executable names beside process names",
+    "hideExeDesc": "Keep the file name when it is the only name available.",
+    "expandTree": "Expand the process tree on startup",
+    "expandTreeDesc": "Applies at the next launch. Groups you collapse stay collapsed."
   },
   "userGroups": {
     "title": "Group processes by user",
