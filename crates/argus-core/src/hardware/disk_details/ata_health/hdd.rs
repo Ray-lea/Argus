@@ -18,7 +18,7 @@ fn profile(model: &str) -> Option<Profile> {
     if bare.strip_prefix("ST").is_some_and(|part| {
         let family = part.trim_start_matches(|c: char| c.is_ascii_digit());
         family.len() < part.len()
-            && ["DM", "VN", "NM", "LM", "DX", "DL", "AS", "NS", "A"]
+            && ["DM", "VN", "NM", "LM", "LT", "DX", "DL", "AS", "NS", "A"]
                 .iter()
                 .any(|prefix| family.starts_with(prefix))
     }) {
@@ -136,8 +136,13 @@ fn profile(model: &str) -> Option<Profile> {
     None
 }
 
+/// Readings of a known family, or only the sector counters of a disk of any
+/// other family that reports itself as rotating.
 pub(super) fn decode(details: &DiskDetails, model: &str) -> Option<AtaHealth> {
-    let profile = profile(model)?;
+    let profile = profile(model);
+    if profile.is_none() && details.is_solid_state() != Some(false) {
+        return None;
+    }
     let attributes = &details.smart_health.as_ref()?.attributes;
     let mut result = AtaHealth {
         rotational: true,
@@ -152,6 +157,19 @@ pub(super) fn decode(details: &DiskDetails, model: &str) -> Option<AtaHealth> {
             metric,
         });
         raw(attribute, bytes)
+    };
+    // Attribute 5 commonly packs other counters above the low 16-bit count.
+    result.reallocated_sectors = read(&[5], AtaMetric::ReallocatedSectors, 2).map(DiskCounter);
+    result.pending_sectors = read(&[197], AtaMetric::PendingSectors, 6).map(DiskCounter);
+    result.offline_uncorrectable =
+        read(&[198], AtaMetric::OfflineUncorrectable, 6).map(DiskCounter);
+    let Some(profile) = profile else {
+        return result
+            .reallocated_sectors
+            .or(result.pending_sectors)
+            .or(result.offline_uncorrectable)
+            .is_some()
+            .then_some(result);
     };
     result.temperature_celsius = profile.temperature_divisor.and_then(|divisor| {
         read(
@@ -173,11 +191,6 @@ pub(super) fn decode(details: &DiskDetails, model: &str) -> Option<AtaHealth> {
     result.power_cycles = read(&[12], AtaMetric::PowerCycles, 4).map(DiskCounter);
     result.start_stop_count = read(&[4], AtaMetric::StartStopCount, 4).map(DiskCounter);
     result.load_cycle_count = read(&[193], AtaMetric::LoadCycleCount, 4).map(DiskCounter);
-    // Attribute 5 commonly packs other counters above the low 16-bit count.
-    result.reallocated_sectors = read(&[5], AtaMetric::ReallocatedSectors, 2).map(DiskCounter);
-    result.pending_sectors = read(&[197], AtaMetric::PendingSectors, 6).map(DiskCounter);
-    result.offline_uncorrectable =
-        read(&[198], AtaMetric::OfflineUncorrectable, 6).map(DiskCounter);
     result.interface_crc_errors = read(&[199], AtaMetric::InterfaceCrcErrors, 6).map(DiskCounter);
     if profile.host_sectors
         && let Some(sector_bytes) = details.logical_sector_bytes.filter(|size| *size == 512)
@@ -200,6 +213,7 @@ mod tests {
         for model in [
             "WDC WD40EZAZ-00SF3B0",
             "ST8000VN004-2M2101",
+            "ST500LT012-1DG142",
             "TOSHIBA MG08ACA16TE",
             "HGST HUS726060ALE610",
             "HGST HUH721212ALE600",
@@ -212,6 +226,7 @@ mod tests {
                     attribute(12, 100, 88),
                     attribute(4, 100, 97),
                     attribute(193, 99, 850),
+                    attribute(194, 30, (14 << 32) | 30),
                     attribute(5, 100, 0x120000_000003),
                     attribute(197, 100, 2),
                     attribute(198, 100, 1),
@@ -224,6 +239,7 @@ mod tests {
             let health = decode(&disk).unwrap();
             assert!(health.rotational);
             assert!(health.remaining_life_percent.is_none());
+            assert_eq!(health.temperature_celsius, Some(30.));
             assert_eq!(health.power_on_hours.unwrap().0, 12345);
             assert_eq!(health.reallocated_sectors.unwrap().0, 3);
             assert_eq!(health.pending_sectors.unwrap().0, 2);
@@ -232,6 +248,35 @@ mod tests {
             assert!(health.host_written_bytes.is_none());
             assert!(health.uncorrectable_errors.is_none());
         }
+    }
+
+    #[test]
+    fn unknown_rotating_disks_expose_only_sector_counters() {
+        let mut disk = details(
+            "Contoso HD500",
+            vec![
+                attribute(5, 100, 0),
+                attribute(9, 99, 12345),
+                attribute(194, 30, 30),
+                attribute(197, 100, 8),
+                attribute(198, 100, 8),
+            ],
+        );
+        disk.solid_state = Some(false);
+        let health = decode(&disk).unwrap();
+        assert!(health.rotational);
+        assert_eq!(health.reallocated_sectors.unwrap().0, 0);
+        assert_eq!(health.pending_sectors.unwrap().0, 8);
+        assert_eq!(health.offline_uncorrectable.unwrap().0, 8);
+        assert!(health.temperature_celsius.is_none());
+        assert!(health.power_on_hours.is_none());
+        for solid_state in [None, Some(true)] {
+            disk.solid_state = solid_state;
+            assert!(decode(&disk).is_none());
+        }
+        let mut disk = details("Contoso HD500", vec![attribute(9, 99, 12345)]);
+        disk.solid_state = Some(false);
+        assert!(decode(&disk).is_none());
     }
 
     #[test]
