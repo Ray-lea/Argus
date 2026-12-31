@@ -187,6 +187,33 @@ impl TableDelegate for InspectionTable {
 }
 
 impl Desktop {
+    pub(super) fn copy_inspection(&mut self, all: bool, cx: &mut Context<Self>) {
+        let Some(report) = self.held.inspector.as_ref() else {
+            return;
+        };
+        let Some(table) = self.overlay.inspector_table.as_ref() else {
+            return;
+        };
+        let data = table.read(cx).delegate();
+        if !data
+            .report
+            .as_ref()
+            .is_some_and(|shown| Arc::ptr_eq(shown, report))
+        {
+            return;
+        }
+        let headers = headings(report.request.kind)
+            .iter()
+            .map(|key| label(key))
+            .collect::<Vec<_>>();
+        let text = if all {
+            export_text(report, &headers)
+        } else {
+            argus_view_logic::inspector::export_rows(report, &headers, data.visible.as_deref())
+        };
+        self.copy_text(text, label("details.inspector.title"), cx);
+    }
+
     /// Fixture diagnostics for asynchronous ownership and row-selection tests.
     pub(in crate::frontend) fn inspector_test_state(&self, cx: &App) -> Value {
         if self.options.fixture.is_none() {

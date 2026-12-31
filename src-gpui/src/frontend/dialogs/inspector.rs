@@ -116,11 +116,9 @@ impl Desktop {
                 ),
         );
         let (table, visible) = self.inspection_table(kind, report.clone(), window, cx);
-        let copy_key = if report.as_ref().is_some_and(|r| visible < r.entries.len()) {
-            "details.inspector.copyAllHandles"
-        } else {
-            "common.edit.copy"
-        };
+        let filtered =
+            kind == Kind::Handles && report.as_ref().is_some_and(|r| visible < r.entries.len());
+        let copy_key = "common.edit.copy";
         // Actions belong beside the view switch, as on Argus's page bars.
         let toolbar = div()
             .flex()
@@ -144,17 +142,25 @@ impl Desktop {
                                 "inspector-copy",
                                 self.nav.anchors.clone(),
                             ))
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                if let Some(report) = &this.held.inspector {
-                                    let headers = headings(report.request.kind)
-                                        .iter()
-                                        .map(|key| label(key))
-                                        .collect::<Vec<_>>();
-                                    let text = export_text(report, &headers);
-                                    this.copy_text(text, label("details.inspector.title"), cx);
-                                }
-                            })),
+                            .on_click(
+                                cx.listener(|this, _, _, cx| this.copy_inspection(false, cx)),
+                            ),
                     )
+                    .when(filtered, |bar| {
+                        let key = "details.inspector.copyAllHandles";
+                        bar.child(
+                            self.tool_face("inspector-copy-all", "", Some("LayersIcon"), false)
+                                .accessibility_label(label(key))
+                                .tooltip(move |window, cx| widgets::tooltip(label(key), window, cx))
+                                .child(layout::anchor_probe(
+                                    "inspector-copy-all",
+                                    self.nav.anchors.clone(),
+                                ))
+                                .on_click(
+                                    cx.listener(|this, _, _, cx| this.copy_inspection(true, cx)),
+                                ),
+                        )
+                    })
                     .child(
                         self.tool_button(
                             "inspector-refresh",

@@ -150,6 +150,16 @@ pub fn cells(entry: &Entry) -> Vec<String> {
 /// distinguishable. Control-bearing cells use JSON string escaping, so object
 /// names cannot introduce extra rows or columns into the TSV body.
 pub fn export_text(report: &argus_core::inspector::Report, headers: &[String]) -> String {
+    export_rows(report, headers, None)
+}
+
+/// Use the table's current row mapping. An empty selection must not fall back
+/// to exporting hidden objects. Completeness still describes the OS query.
+pub fn export_rows(
+    report: &argus_core::inspector::Report,
+    headers: &[String],
+    visible: Option<&[usize]>,
+) -> String {
     #[derive(serde::Serialize)]
     #[serde(rename_all = "camelCase")]
     struct Metadata<'a> {
@@ -180,13 +190,18 @@ pub fn export_text(report: &argus_core::inspector::Report, headers: &[String]) -
                 .collect::<Vec<_>>()
                 .join("\t"),
         ))
-        .chain(report.entries.iter().map(|entry| {
-            cells(entry)
-                .into_iter()
-                .map(field)
-                .collect::<Vec<_>>()
-                .join("\t")
-        }))
+        .chain(
+            (0..visible.map_or(report.entries.len(), <[usize]>::len)).filter_map(|row| {
+                let entry = report.entries.get(visible.map_or(row, |rows| rows[row]))?;
+                Some(
+                    cells(entry)
+                        .into_iter()
+                        .map(field)
+                        .collect::<Vec<_>>()
+                        .join("\t"),
+                )
+            }),
+        )
         .collect::<Vec<_>>()
         .join("\n")
 }
@@ -247,6 +262,21 @@ mod tests {
         assert!(filter.indices(&entries).unwrap().is_empty());
         assert_eq!(filter.types(&[]), ["Key"]);
         assert_eq!(filter.indices(&[handle(Some("Key"), None)]).unwrap(), [0]);
+    }
+
+    #[test]
+    fn filtered_export_excludes_hidden_handles_even_when_none_match() {
+        let report = Report {
+            entries: vec![
+                handle(Some("Event"), Some("AliceEvent")),
+                handle(Some("File"), Some("HiddenFile")),
+            ],
+            ..Default::default()
+        };
+        let filtered = super::export_rows(&report, &[], Some(&[0]));
+        assert!(filtered.contains("AliceEvent") && !filtered.contains("HiddenFile"));
+        assert!(!super::export_rows(&report, &[], Some(&[])).contains("AliceEvent"));
+        assert!(export_text(&report, &[]).contains("HiddenFile"));
     }
 
     #[test]
