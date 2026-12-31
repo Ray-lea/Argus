@@ -563,6 +563,8 @@
     "linkSpeed": "链路速度",
     "receiveLinkSpeed": "接收链路速度",
     "sendLinkSpeed": "发送链路速度",
+    "totalReceived": "接收总量",
+    "totalSent": "发送总量",
     "ipv4": "IPv4 地址",
     "ipv6": "IPv6 地址",
     "mac": "物理地址",

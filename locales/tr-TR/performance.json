@@ -575,6 +575,8 @@
     "linkSpeed": "Bağlantı hızı",
     "receiveLinkSpeed": "Bağlantı hızı (alma)",
     "sendLinkSpeed": "Bağlantı hızı (gönderme)",
+    "totalReceived": "Toplam alınan",
+    "totalSent": "Toplam gönderilen",
     "ipv4": "IPv4 adresi",
     "ipv6": "IPv6 adresi",
     "mac": "Fiziksel adres",

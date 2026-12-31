@@ -579,6 +579,8 @@
     "linkSpeed": "מהירות קישור",
     "receiveLinkSpeed": "מהירות קישור (קבלה)",
     "sendLinkSpeed": "מהירות קישור (שליחה)",
+    "totalReceived": "סה״כ התקבל",
+    "totalSent": "סה״כ נשלח",
     "ipv4": "כתובת IPv4",
     "ipv6": "כתובת IPv6",
     "mac": "כתובת פיזית",

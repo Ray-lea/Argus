@@ -99,6 +99,7 @@ fn machine() -> Fake {
         info: Arc::new(nic),
         rx: 2048,
         tx: 1024,
+        ..Default::default()
     }];
     snapshot.sessions = vec![LogonSession {
         id: 1,
@@ -817,6 +818,7 @@ fn named_adapter_reads_both_directions_from_history() {
             info: Arc::new(info),
             rx: 2048,
             tx: 512,
+            ..Default::default()
         });
         for at in [NOW - 15_000, NOW - 10_000, NOW - 5000] {
             sample.timestamp = at;

@@ -583,6 +583,8 @@
     "linkSpeed": "Vitesse de liaison",
     "receiveLinkSpeed": "Vitesse de liaison (réception)",
     "sendLinkSpeed": "Vitesse de liaison (envoi)",
+    "totalReceived": "Total reçu",
+    "totalSent": "Total envoyé",
     "ipv4": "Adresse IPv4",
     "ipv6": "Adresse IPv6",
     "mac": "Adresse physique",
