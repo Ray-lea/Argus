@@ -65,6 +65,7 @@ fn four_busy_gpus_do_not_displace_the_process_npu_total() {
             id: "12".into(),
             name: "Contoso NPU".into(),
             util: Some(if i >= 6 { 60. } else { 0. }),
+            ..Default::default()
         });
         rec.record(&s);
     }
