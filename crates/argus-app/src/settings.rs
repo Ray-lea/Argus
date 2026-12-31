@@ -227,14 +227,14 @@ pub struct TrayPatch {
 
 pub use argus_core::monitors::{
     Align, BarGraph, BarPlate, ColorMode, DEFAULT_CORNER, DEFAULT_LABEL_COLOR, DEFAULT_TILES_WIDTH,
-    DEFAULT_VALUE_COLOR, DESK_ZOOM, Decimals, Density, DeskArrange, DeskColumns, DeskGraph,
-    DeskGrouping, DeskLayout, DeskStyle, DesktopLook, DesktopMonitor, Gap, Gaps, LIMIT_HOLDS,
-    Limit, MAX_AVERAGE, MAX_CORNER, MAX_LOOK_NAME, MAX_LOOKS, MAX_TASKBAR_NAME, MAX_TASKBAR_OFFSET,
-    MONITOR_OPACITIES, Metric, MonitorGroup, Rate, Reading, SavedLook, Separator,
-    TASKBAR_FONT_WEIGHTS, TILES_WIDTH, TaskbarLook, TaskbarMonitor, TaskbarOffsets, TaskbarPlace,
-    TaskbarSize, TaskbarStyle, Thresholds, ValueFormat, desk_name_of, font_family, lenient_metrics,
-    lenient_monitor, lenient_order, look_name, normalize_hex_color, own_of, parse_hex_color,
-    taskbar_name, taskbar_names, taskbar_swapped,
+    DEFAULT_VALUE_COLOR, DESK_ZOOM, Decimals, Density, DeskArrange, DeskColorMode, DeskColumns,
+    DeskGraph, DeskGrouping, DeskLayout, DeskStyle, DesktopLook, DesktopMonitor, Gap, Gaps,
+    LIMIT_HOLDS, Limit, MAX_AVERAGE, MAX_CORNER, MAX_LOOK_NAME, MAX_LOOKS, MAX_TASKBAR_NAME,
+    MAX_TASKBAR_OFFSET, MONITOR_OPACITIES, Metric, MonitorGroup, Rate, Reading, SavedLook,
+    Separator, TASKBAR_FONT_WEIGHTS, TILES_WIDTH, TaskbarLook, TaskbarMonitor, TaskbarOffsets,
+    TaskbarPlace, TaskbarSize, TaskbarStyle, Thresholds, ValueFormat, desk_name_of, font_family,
+    lenient_metrics, lenient_monitor, lenient_order, look_name, normalize_hex_color, own_of,
+    parse_hex_color, taskbar_name, taskbar_names, taskbar_swapped,
 };
 
 /// Which releases count as updates.
@@ -1180,7 +1180,7 @@ mod tests {
                 locked: true,
                 click_through: true,
                 card: false,
-                value_color_mode: ColorMode::Custom,
+                value_color_mode: DeskColorMode::Custom,
                 value_color: "#46CFF4".into(),
                 opacity: 70,
                 background: 45,

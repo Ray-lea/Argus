@@ -27,6 +27,9 @@ pub(in crate::frontend) struct Inks {
     faint: Hsla,
     /// A value while no limit is past: the text's, or one's own.
     value: Hsla,
+    /// How a normal value is colored, and the palette its modes ask of.
+    mode: DeskColorMode,
+    palette: Palette,
     high: Hsla,
     critical: Hsla,
     /// Behind the text once little lies under it: dark under light text.
@@ -79,7 +82,7 @@ pub(in crate::frontend) fn strip(
 impl Inks {
     pub fn new(look: &DesktopMonitor, p: &Palette) -> Self {
         let background = background(look);
-        let own = (look.value_color_mode == crate::settings::ColorMode::Custom)
+        let own = (look.value_color_mode == crate::settings::DeskColorMode::Custom)
             .then(|| crate::settings::parse_hex_color(&look.value_color))
             .flatten()
             .map(custom_hsla);
@@ -91,11 +94,24 @@ impl Inks {
             muted: if bare { p.ink.opacity(0.86) } else { p.muted },
             faint: if bare { p.ink.opacity(0.74) } else { p.faint },
             value: own.unwrap_or(p.ink),
+            mode: look.value_color_mode,
+            palette: *p,
             high: p.heat,
             critical: p.danger,
             halo: halo(background, p),
             plate: look.plate,
             corner: f32::from(look.corner),
+        }
+    }
+
+    /// A normal value of `metric`: its device's under **by device**, a
+    /// calm green under **by level**, the chosen colour under **custom**,
+    /// the text's otherwise.
+    pub fn normal(&self, metric: Metric) -> Hsla {
+        match self.mode {
+            DeskColorMode::Device => metric_color(metric, self.palette),
+            DeskColorMode::Level => self.palette.ok,
+            DeskColorMode::Monochrome | DeskColorMode::Custom => self.value,
         }
     }
 
@@ -218,10 +234,15 @@ pub(super) fn shared_unit(values: &[Value]) -> Option<String> {
 /// right in any interface; past a limit both in its colour.
 pub(super) fn written(text: &str, value: &Value, size: Face, weight: FontWeight, i: &Inks) -> Div {
     let level = i.level(value.level);
+    // A reading with no sample shows the dash whatever the mode: it is not a
+    // normal value, so it keeps the muted tone instead of the mode's.
+    let missing = text == argus_core::i18n::text("format.missing");
     let figure = if value.quiet {
         i.faint
+    } else if missing {
+        i.muted
     } else {
-        level.unwrap_or(i.value)
+        level.unwrap_or_else(|| i.normal(value.metric))
     };
     let unit = level.unwrap_or(i.muted);
     let display = (size.display && !value.quiet).then(display_family);
