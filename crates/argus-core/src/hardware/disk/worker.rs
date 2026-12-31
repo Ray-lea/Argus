@@ -78,7 +78,7 @@ pub(super) struct InitSuccess {
 }
 
 pub(super) enum InitOutcome {
-    Ready(InitSuccess),
+    Ready(Box<InitSuccess>),
     Failed {
         index: Option<u32>,
         stage: &'static str,
@@ -270,14 +270,14 @@ impl DiskWorkerOps for NativeDiskOps {
                 let disk = Disk::new(Some(handle), info.clone(), controller.clone());
                 let temperature_supported = disk.temperature_supported;
                 self.disk = Some(disk);
-                InitOutcome::Ready(InitSuccess {
+                InitOutcome::Ready(Box::new(InitSuccess {
                     index,
                     info,
                     geometry_error,
                     phase,
                     controller: controller.clone(),
                     temperature_supported,
-                })
+                }))
             }
             DiskTarget::Legacy { index, .. } => {
                 let index = *index;
@@ -301,14 +301,14 @@ impl DiskWorkerOps for NativeDiskOps {
                 let disk = Disk::new(Some(handle), info.clone(), None);
                 let temperature_supported = disk.temperature_supported;
                 self.disk = Some(disk);
-                InitOutcome::Ready(InitSuccess {
+                InitOutcome::Ready(Box::new(InitSuccess {
                     index,
                     info,
                     geometry_error,
                     phase,
                     controller: None,
                     temperature_supported,
-                })
+                }))
             }
         }
     }

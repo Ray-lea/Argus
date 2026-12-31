@@ -706,6 +706,20 @@ pub(crate) struct DiskTracker {
     sample_budget: Duration,
 }
 
+/// Pool refresh for one `sample` (`force` flag): PnP changes and slot changes
+/// force once (with `pool_map_dirty` already consumed by the caller), a due
+/// periodic reconciliation refreshes via cache TTL, and nothing else does.
+#[cfg(windows)]
+fn pool_refresh_mode(pnp_changed: bool, dirty: bool, reconcile_due: bool) -> Option<bool> {
+    if pnp_changed || dirty {
+        Some(true)
+    } else if reconcile_due {
+        Some(false)
+    } else {
+        None
+    }
+}
+
 #[cfg(windows)]
 impl DiskTracker {
     pub fn new() -> Self {
@@ -870,8 +884,6 @@ impl DiskTracker {
             self.reconcile_legacy(pnp_changed);
         }
         self.reconciled_at = now;
-        let force = pnp_changed || std::mem::take(&mut self.pool_map_dirty);
-        self.pool_map = (self.pool_source)(force);
     }
 
     /// Spawns legacy `PhysicalDriveN` workers only when `\GLOBAL??` exposes
@@ -1014,6 +1026,7 @@ impl DiskTracker {
                 .watcher
                 .as_ref()
                 .is_some_and(discovery::InterfaceWatcher::take_changed);
+        let mut reconcile_due = false;
         if !paused {
             self.volumes.sync(
                 poll_started,
@@ -1022,7 +1035,7 @@ impl DiskTracker {
                 &self.event_tx,
                 DiskEvent::Volume,
             );
-            let reconcile_due = pnp_changed
+            reconcile_due = pnp_changed
                 || std::mem::take(&mut self.recheck_topology)
                 || poll_started.saturating_duration_since(self.reconciled_at)
                     >= TOPOLOGY_RECONCILE_EVERY;
@@ -1097,10 +1110,13 @@ impl DiskTracker {
 
         self.retire_removed(Instant::now());
         let paused = self.slots.iter().any(worker::DiskSlot::suspended);
-        // Priming legacy probes or removals may have replaced slots since
-        // `reconcile_interfaces`: refresh before publishing pool membership.
-        if pnp_changed || std::mem::take(&mut self.pool_map_dirty) {
-            self.pool_map = (self.pool_source)(true);
+        // Refresh pool membership at most once per sample, before publishing
+        // it to slots: `reconcile_interfaces`, priming legacy probes, and
+        // removals all record slot changes in `pool_map_dirty`. Consume the
+        // flag unconditionally so a PnP refresh also clears slot dirtiness.
+        let dirty = std::mem::take(&mut self.pool_map_dirty);
+        if let Some(force) = pool_refresh_mode(pnp_changed, dirty, reconcile_due) {
+            self.pool_map = (self.pool_source)(force);
         }
         self.sync_volumes_and_log();
 

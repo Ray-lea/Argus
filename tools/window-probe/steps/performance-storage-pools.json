@@ -2054,6 +2054,567 @@
           "perfExpandedPools": []
         }
       }
+    },
+    {
+      "control": {
+        "device": "disk:0"
+      },
+      "inspect": "layout",
+      "label": "late-owner-baseline",
+      "expect": {
+        "device": "disk:0",
+        "performance.selected": "disk:0",
+        "performance.diskDisplay": "physical",
+        "performance.poolDisplay": "folded",
+        "performance.diskOrder": "number",
+        "performance.hidden": [],
+        "page": "performance"
+      }
+    },
+    {
+      "control": {
+        "sample": {
+          "at": 0,
+          "set": {
+            "/hardware/disks": [
+              {
+                "info": {
+                  "index": 0,
+                  "model": "Fixture NVMe 1TB",
+                  "size": 1000000000000,
+                  "bus": "nvme",
+                  "ssd": true,
+                  "removable": false,
+                  "volumes": [
+                    "C:"
+                  ],
+                  "storagePool": false,
+                  "poolId": "",
+                  "driver": ""
+                },
+                "active": 0,
+                "read": 1048576,
+                "write": 0,
+                "responseMs": 1.2,
+                "temperature": 45,
+                "temperatureWarning": 70
+              },
+              {
+                "info": {
+                  "index": 7,
+                  "model": "Fixture SATA Span B",
+                  "size": 2000000000000,
+                  "bus": "sata",
+                  "ssd": false,
+                  "removable": false,
+                  "volumes": [
+                    "G:"
+                  ],
+                  "storagePool": false,
+                  "poolId": "",
+                  "driver": ""
+                },
+                "active": 7,
+                "read": 2097152,
+                "write": 524288,
+                "responseMs": 1.2,
+                "temperature": null,
+                "temperatureWarning": 70
+              },
+              {
+                "info": {
+                  "index": 2,
+                  "model": "Pool Alpha Member 2",
+                  "size": 4000000000000,
+                  "bus": "sata",
+                  "ssd": false,
+                  "removable": false,
+                  "volumes": [],
+                  "storagePool": true,
+                  "poolId": "11111111-1111-4111-8111-111111111111",
+                  "driver": ""
+                },
+                "active": 14,
+                "read": 3145728,
+                "write": 1048576,
+                "responseMs": 1.2,
+                "temperature": null,
+                "temperatureWarning": 70
+              },
+              {
+                "info": {
+                  "index": 3,
+                  "model": "Pool Alpha Member 3",
+                  "size": 4000000000000,
+                  "bus": "sata",
+                  "ssd": false,
+                  "removable": false,
+                  "volumes": [],
+                  "storagePool": true,
+                  "poolId": "11111111-1111-4111-8111-111111111111",
+                  "driver": ""
+                },
+                "active": 21,
+                "read": 4194304,
+                "write": 1572864,
+                "responseMs": 1.2,
+                "temperature": null,
+                "temperatureWarning": 70
+              },
+              {
+                "info": {
+                  "index": 4,
+                  "model": "Pool Beta Member 4",
+                  "size": 6000000000000,
+                  "bus": "sata",
+                  "ssd": false,
+                  "removable": false,
+                  "volumes": [],
+                  "storagePool": true,
+                  "poolId": "22222222-2222-4222-8222-222222222222",
+                  "driver": ""
+                },
+                "active": 28,
+                "read": 5242880,
+                "write": 2097152,
+                "responseMs": 1.2,
+                "temperature": null,
+                "temperatureWarning": 70
+              },
+              {
+                "info": {
+                  "index": 5,
+                  "model": "Pool Beta Member 5",
+                  "size": 6000000000000,
+                  "bus": "sata",
+                  "ssd": false,
+                  "removable": false,
+                  "volumes": [],
+                  "storagePool": true,
+                  "poolId": "22222222-2222-4222-8222-222222222222",
+                  "driver": ""
+                },
+                "active": 35,
+                "read": 6291456,
+                "write": 2621440,
+                "responseMs": 1.2,
+                "temperature": null,
+                "temperatureWarning": 70
+              },
+              {
+                "info": {
+                  "index": 6,
+                  "model": "Pool Beta Member 6",
+                  "size": 6000000000000,
+                  "bus": "sata",
+                  "ssd": false,
+                  "removable": false,
+                  "volumes": [],
+                  "storagePool": true,
+                  "poolId": "22222222-2222-4222-8222-222222222222",
+                  "driver": ""
+                },
+                "active": 42,
+                "read": 7340032,
+                "write": 3145728,
+                "responseMs": 1.2,
+                "temperature": null,
+                "temperatureWarning": 70
+              },
+              {
+                "info": {
+                  "index": 1,
+                  "model": "Fixture SATA Span A",
+                  "size": 2000000000000,
+                  "bus": "sata",
+                  "ssd": false,
+                  "removable": false,
+                  "volumes": [
+                    "G:"
+                  ],
+                  "storagePool": false,
+                  "poolId": "",
+                  "driver": ""
+                },
+                "active": 56,
+                "read": 9437184,
+                "write": 4194304,
+                "responseMs": 1.2,
+                "temperature": null,
+                "temperatureWarning": 70
+              },
+              {
+                "info": {
+                  "index": 20,
+                  "model": "Storage Space Beta",
+                  "size": 18000000000000,
+                  "bus": "spaces",
+                  "ssd": true,
+                  "removable": false,
+                  "volumes": [
+                    "E:",
+                    "F:"
+                  ],
+                  "storagePool": false,
+                  "poolId": "22222222-2222-4222-8222-222222222222",
+                  "driver": ""
+                },
+                "active": 3,
+                "read": 10485760,
+                "write": 4718592,
+                "responseMs": 1.2,
+                "temperature": null,
+                "temperatureWarning": 70
+              },
+              {
+                "info": {
+                  "index": 30,
+                  "model": "Fixture Unlettered Disk",
+                  "size": 500000000000,
+                  "bus": "sata",
+                  "ssd": false,
+                  "removable": false,
+                  "volumes": [],
+                  "storagePool": false,
+                  "poolId": "",
+                  "driver": ""
+                },
+                "active": 10,
+                "read": 11534336,
+                "write": 5242880,
+                "responseMs": 1.2,
+                "temperature": null,
+                "temperatureWarning": 70
+              }
+            ]
+          }
+        }
+      },
+      "wait": 500
+    },
+    {
+      "control": {
+        "device": "disk:2"
+      },
+      "inspect": "layout",
+      "label": "late-owner-orphan-selected",
+      "expect": {
+        "device": "disk:2",
+        "performance.selected": "disk:2",
+        "performance.devices": [
+          "cpu",
+          "memory",
+          "disk:0",
+          "disk:1",
+          "disk:2",
+          "disk:3",
+          "disk:7",
+          "disk:20",
+          "disk:30",
+          "nic:1",
+          "nic:2",
+          "gpu:7001",
+          "bat:0"
+        ]
+      }
+    },
+    {
+      "control": {
+        "preference": {
+          "perfExpandedPools": []
+        }
+      },
+      "inspect": "layout",
+      "label": "late-owner-folded-orphan-visible",
+      "expect": {
+        "device": "disk:2",
+        "performance.selected": "disk:2",
+        "performance.devices": [
+          "cpu",
+          "memory",
+          "disk:0",
+          "disk:1",
+          "disk:2",
+          "disk:3",
+          "disk:7",
+          "disk:20",
+          "disk:30",
+          "nic:1",
+          "nic:2",
+          "gpu:7001",
+          "bat:0"
+        ]
+      }
+    },
+    {
+      "control": {
+        "sample": {
+          "at": 0,
+          "set": {
+            "/hardware/disks": [
+              {
+                "info": {
+                  "index": 0,
+                  "model": "Fixture NVMe 1TB",
+                  "size": 1000000000000,
+                  "bus": "nvme",
+                  "ssd": true,
+                  "removable": false,
+                  "volumes": [
+                    "C:"
+                  ],
+                  "storagePool": false,
+                  "poolId": "",
+                  "driver": ""
+                },
+                "active": 0,
+                "read": 1048576,
+                "write": 0,
+                "responseMs": 1.2,
+                "temperature": 45,
+                "temperatureWarning": 70
+              },
+              {
+                "info": {
+                  "index": 7,
+                  "model": "Fixture SATA Span B",
+                  "size": 2000000000000,
+                  "bus": "sata",
+                  "ssd": false,
+                  "removable": false,
+                  "volumes": [
+                    "G:"
+                  ],
+                  "storagePool": false,
+                  "poolId": "",
+                  "driver": ""
+                },
+                "active": 7,
+                "read": 2097152,
+                "write": 524288,
+                "responseMs": 1.2,
+                "temperature": null,
+                "temperatureWarning": 70
+              },
+              {
+                "info": {
+                  "index": 2,
+                  "model": "Pool Alpha Member 2",
+                  "size": 4000000000000,
+                  "bus": "sata",
+                  "ssd": false,
+                  "removable": false,
+                  "volumes": [],
+                  "storagePool": true,
+                  "poolId": "11111111-1111-4111-8111-111111111111",
+                  "driver": ""
+                },
+                "active": 14,
+                "read": 3145728,
+                "write": 1048576,
+                "responseMs": 1.2,
+                "temperature": null,
+                "temperatureWarning": 70
+              },
+              {
+                "info": {
+                  "index": 3,
+                  "model": "Pool Alpha Member 3",
+                  "size": 4000000000000,
+                  "bus": "sata",
+                  "ssd": false,
+                  "removable": false,
+                  "volumes": [],
+                  "storagePool": true,
+                  "poolId": "11111111-1111-4111-8111-111111111111",
+                  "driver": ""
+                },
+                "active": 21,
+                "read": 4194304,
+                "write": 1572864,
+                "responseMs": 1.2,
+                "temperature": null,
+                "temperatureWarning": 70
+              },
+              {
+                "info": {
+                  "index": 4,
+                  "model": "Pool Beta Member 4",
+                  "size": 6000000000000,
+                  "bus": "sata",
+                  "ssd": false,
+                  "removable": false,
+                  "volumes": [],
+                  "storagePool": true,
+                  "poolId": "22222222-2222-4222-8222-222222222222",
+                  "driver": ""
+                },
+                "active": 28,
+                "read": 5242880,
+                "write": 2097152,
+                "responseMs": 1.2,
+                "temperature": null,
+                "temperatureWarning": 70
+              },
+              {
+                "info": {
+                  "index": 5,
+                  "model": "Pool Beta Member 5",
+                  "size": 6000000000000,
+                  "bus": "sata",
+                  "ssd": false,
+                  "removable": false,
+                  "volumes": [],
+                  "storagePool": true,
+                  "poolId": "22222222-2222-4222-8222-222222222222",
+                  "driver": ""
+                },
+                "active": 35,
+                "read": 6291456,
+                "write": 2621440,
+                "responseMs": 1.2,
+                "temperature": null,
+                "temperatureWarning": 70
+              },
+              {
+                "info": {
+                  "index": 6,
+                  "model": "Pool Beta Member 6",
+                  "size": 6000000000000,
+                  "bus": "sata",
+                  "ssd": false,
+                  "removable": false,
+                  "volumes": [],
+                  "storagePool": true,
+                  "poolId": "22222222-2222-4222-8222-222222222222",
+                  "driver": ""
+                },
+                "active": 42,
+                "read": 7340032,
+                "write": 3145728,
+                "responseMs": 1.2,
+                "temperature": null,
+                "temperatureWarning": 70
+              },
+              {
+                "info": {
+                  "index": 10,
+                  "model": "Storage Space Alpha",
+                  "size": 8000000000000,
+                  "bus": "spaces",
+                  "ssd": true,
+                  "removable": false,
+                  "volumes": [
+                    "D:"
+                  ],
+                  "storagePool": false,
+                  "poolId": "11111111-1111-4111-8111-111111111111",
+                  "driver": ""
+                },
+                "active": 49,
+                "read": 8388608,
+                "write": 3670016,
+                "responseMs": 1.2,
+                "temperature": null,
+                "temperatureWarning": 70
+              },
+              {
+                "info": {
+                  "index": 1,
+                  "model": "Fixture SATA Span A",
+                  "size": 2000000000000,
+                  "bus": "sata",
+                  "ssd": false,
+                  "removable": false,
+                  "volumes": [
+                    "G:"
+                  ],
+                  "storagePool": false,
+                  "poolId": "",
+                  "driver": ""
+                },
+                "active": 56,
+                "read": 9437184,
+                "write": 4194304,
+                "responseMs": 1.2,
+                "temperature": null,
+                "temperatureWarning": 70
+              },
+              {
+                "info": {
+                  "index": 20,
+                  "model": "Storage Space Beta",
+                  "size": 18000000000000,
+                  "bus": "spaces",
+                  "ssd": true,
+                  "removable": false,
+                  "volumes": [
+                    "E:",
+                    "F:"
+                  ],
+                  "storagePool": false,
+                  "poolId": "22222222-2222-4222-8222-222222222222",
+                  "driver": ""
+                },
+                "active": 3,
+                "read": 10485760,
+                "write": 4718592,
+                "responseMs": 1.2,
+                "temperature": null,
+                "temperatureWarning": 70
+              },
+              {
+                "info": {
+                  "index": 30,
+                  "model": "Fixture Unlettered Disk",
+                  "size": 500000000000,
+                  "bus": "sata",
+                  "ssd": false,
+                  "removable": false,
+                  "volumes": [],
+                  "storagePool": false,
+                  "poolId": "",
+                  "driver": ""
+                },
+                "active": 10,
+                "read": 11534336,
+                "write": 5242880,
+                "responseMs": 1.2,
+                "temperature": null,
+                "temperatureWarning": 70
+              }
+            ]
+          }
+        }
+      },
+      "wait": 500
+    },
+    {
+      "control": {
+        "pointerOutside": true
+      },
+      "inspect": "layout",
+      "label": "late-owner-member-stays-visible",
+      "expect": {
+        "device": "disk:2",
+        "performance.selected": "disk:2",
+        "performance.devices": [
+          "cpu",
+          "memory",
+          "disk:0",
+          "disk:1",
+          "disk:7",
+          "disk:10",
+          "disk:2",
+          "disk:3",
+          "disk:20",
+          "disk:30",
+          "nic:1",
+          "nic:2",
+          "gpu:7001",
+          "bat:0"
+        ]
+      }
     }
   ]
 }

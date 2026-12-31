@@ -1266,14 +1266,14 @@ impl worker::DiskWorkerOps for MockOps {
         if let Some(outcome) = self.init_outcome.take() {
             return outcome;
         }
-        worker::InitOutcome::Ready(worker::InitSuccess {
+        worker::InitOutcome::Ready(Box::new(worker::InitSuccess {
             index: self.info.index,
             info: self.info.clone(),
             geometry_error,
             phase: self.phase.clone(),
             controller: Some("stornvme".into()),
             temperature_supported: false,
-        })
+        }))
     }
 
     fn refresh_describe(&mut self) -> worker::DescribeOutcome {
@@ -1923,14 +1923,14 @@ fn transient_describe_failure_keeps_retry_and_recovers_metadata_and_temperature(
                     info: initial_info.clone(),
                     phase: None,
                     init_gate: None,
-                    init_outcome: Some(worker::InitOutcome::Ready(worker::InitSuccess {
+                    init_outcome: Some(worker::InitOutcome::Ready(Box::new(worker::InitSuccess {
                         index: 4,
                         info: initial_info.clone(),
                         geometry_error: Some(1167),
                         phase: None,
                         controller: Some("stornvme".into()),
                         temperature_supported: false,
-                    })),
+                    }))),
                     describe_outcomes: desc_rx.lock().unwrap().take(),
                     sample_gate: None,
                     sample_count: sample_count_factory.clone(),
@@ -2335,6 +2335,83 @@ fn legacy_disk_number_reuse_without_pnp_forces_pool_map_refresh() {
     );
     assert_eq!(replaced.pool_id, POOL_B);
     assert!(replaced.storage_pool);
+}
+
+#[test]
+fn pool_refresh_consumes_dirty_once_and_never_triple_refreshes() {
+    use super::pool_refresh_mode;
+
+    // PnP flag already set while slots also changed: still one forced refresh,
+    // and because `sample` consumed `pool_map_dirty` unconditionally, the next
+    // unchanged sample refreshes nothing (no third forced pass either).
+    assert_eq!(pool_refresh_mode(true, true, true), Some(true));
+    assert_eq!(pool_refresh_mode(false, false, false), None);
+    // Non-PnP slot replacement forces once; periodic reconcile uses TTL cache.
+    assert_eq!(pool_refresh_mode(false, true, false), Some(true));
+    assert_eq!(pool_refresh_mode(false, false, true), Some(false));
+
+    use std::sync::{Arc, Mutex};
+    const POOL_A: &str = "11111111-2222-4333-8444-555555555555";
+    let dos = Arc::new(Mutex::new(vec![(7, r"\Device\RamDiskA".to_owned())]));
+    let mut tracker = DiskTracker::with_sources(
+        Box::new(FakeTopology {
+            interfaces: Arc::new(Mutex::new(vec![])),
+            dos: dos.clone(),
+            scans: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
+            factory: Box::new(|target| {
+                let worker::DiskTarget::Legacy { dos_target, .. } = target else {
+                    unreachable!("legacy target expected")
+                };
+                let mut info = unknown_disk(7, vec![]);
+                info.size = 64 << 30;
+                info.model = dos_target.clone();
+                Box::new(MockOps::simple(info))
+            }),
+        }),
+        volume_probe::VolumeMapper::with_backends(
+            Box::new(|| std::array::from_fn(|_| None)),
+            Arc::new(|_| volume_probe::LetterOutcome::NotLocal),
+        ),
+        None,
+        PATIENCE,
+        PATIENCE,
+    );
+    let calls = Arc::new(Mutex::new(Vec::<bool>::new()));
+    tracker.pool_source = {
+        let calls = calls.clone();
+        Box::new(move |force| {
+            calls.lock().unwrap().push(force);
+            let mut map = HashMap::new();
+            map.insert(7, POOL_A.to_owned());
+            Arc::new(map)
+        })
+    };
+
+    // Construction's `reconcile_interfaces` must not refresh `pool_map` on
+    // its own; the first `sample` performs the single forced refresh.
+    assert!(calls.lock().unwrap().is_empty());
+    let _ = tracker.sample();
+    let after_first = calls.lock().unwrap().clone();
+    assert_eq!(after_first.iter().filter(|&&f| f).count(), 1);
+
+    // Replace the legacy disk without PnP, then run reconciliation explicitly
+    // (records dirty) followed by samples: exactly one more forced refresh
+    // overall and no lingering dirty refresh on unchanged samples.
+    dos.lock().unwrap()[0].1 = r"\Device\RamDiskB".into();
+    calls.lock().unwrap().clear();
+    tracker.reconcile_interfaces(Instant::now(), true);
+    assert!(
+        calls.lock().unwrap().is_empty(),
+        "reconcile_interfaces itself must not refresh pool map"
+    );
+    let _ = tracker.sample();
+    let _ = tracker.sample();
+    let calls_after = calls.lock().unwrap().clone();
+    assert_eq!(
+        calls_after,
+        vec![true],
+        "expected exactly one forced refresh, got {calls_after:?}"
+    );
 }
 
 #[test]
