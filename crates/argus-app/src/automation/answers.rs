@@ -10,7 +10,7 @@
 //! which files every process holds.
 //!
 //! Quantities carry their unit in their name (`memoryMiB`, `readKiBps`);
-//! what is not known is null, never 0.
+//! missing readings are null when the sampler distinguishes them from zero.
 
 use std::ops::Range;
 use std::path::Path;
@@ -26,10 +26,15 @@ use serde_json::{Map, Value, json};
 use super::format::{iso, kibps, mib, path, round1};
 use super::protocol::{HistorySort, ProcessMetric, ProcessSort, Query, Refusal, SeriesMetrics};
 
+#[path = "hardware.rs"]
+mod hardware;
+
 /// What answers are made of. The host gives the instance's own state.
 pub trait Sources {
     /// The latest sample.
     fn snapshot(&self) -> Option<Arc<Snapshot>>;
+    /// Windows version already cached for startup diagnostics.
+    fn windows_version(&self) -> Option<&str>;
     /// Runs `read` with the history folder, under the lock that keeps it
     /// from moving meanwhile.
     fn history(&self, read: &mut dyn FnMut(&Path));
@@ -102,6 +107,7 @@ const MAX_RANGE_MS: i64 = 400 * 24 * 3600 * 1000;
 pub fn answer(query: &Query, sources: &dyn Sources) -> Result<Value, Refused> {
     match query {
         Query::Overview => overview(sources),
+        Query::Hardware { section } => hardware::details(sources, *section),
         Query::Processes {
             sort,
             limit,
@@ -197,7 +203,13 @@ impl Times<'_> {
 }
 
 fn round_opt(value: Option<f32>) -> Option<f64> {
-    value.map(|v| round1(f64::from(v)))
+    value
+        .filter(|v| v.is_finite())
+        .map(|v| round1(f64::from(v)))
+}
+
+fn package_watts(hw: &argus_core::hardware::Hardware) -> Option<f64> {
+    round_opt(hw.power.package).or_else(|| round_opt(hw.cpu_sensors.as_ref()?.package_watts))
 }
 
 fn overview(sources: &dyn Sources) -> Result<Value, Refused> {
@@ -214,7 +226,6 @@ fn overview(sources: &dyn Sources) -> Result<Value, Refused> {
         .copied()
         .reduce(f32::max)
         .map(|v| round1(f64::from(v)));
-    let used_percent = round1(system.mem_used as f64 / system.mem_total.max(1) as f64 * 100.);
     let disks: Vec<_> = hardware
         .disks
         .iter()
@@ -260,7 +271,8 @@ fn overview(sources: &dyn Sources) -> Result<Value, Refused> {
                 "celsius": round_opt(g.temperature),
                 "hotspotCelsius": round_opt(g.details.as_deref().and_then(|d| d.hotspot_c)),
                 "memoryCelsius": round_opt(g.details.as_deref().and_then(|d| d.memory_c)),
-                "watts": round_opt(g.board_power.or(g.power)),
+                "watts": round_opt(g.board_power),
+                "powerBudgetPercent": round_opt(g.power),
             })
         })
         .collect();
@@ -298,28 +310,17 @@ fn overview(sources: &dyn Sources) -> Result<Value, Refused> {
         "uptimeHours": round1(system.uptime_ms as f64 / 3_600_000.),
         "cpu": {
             "name": hardware.cpu.name,
-            "cores": hardware.cpu.cores,
-            "logicalProcessors": system.logical_cpus,
-            "usagePercent": round1(f64::from(system.cpu)),
-            "kernelPercent": round1(f64::from(system.cpu_kernel)),
+            "cores": (hardware.cpu.cores != 0).then_some(hardware.cpu.cores),
+            "logicalProcessors": (system.logical_cpus != 0).then_some(system.logical_cpus),
+            "usagePercent": hardware::aggregate(system.cpu, &system.cores),
+            "kernelPercent": hardware::aggregate(system.cpu_kernel, &system.core_kernel),
             "busiestLogicalProcessorPercent": busiest,
             "clockMHz": hardware.cpu_mhz,
             "packageCelsius": round_opt(sensors.and_then(|s| s.package_celsius)),
-            "packageWatts": round_opt(hardware.power.package.or(sensors.and_then(|s| s.package_watts))),
+            "packageWatts": package_watts(hardware),
             "thermalThrottling": sensors.and_then(|s| s.thermal_throttling),
         },
-        "memory": {
-            "totalMiB": mib(system.mem_total),
-            "usedMiB": mib(system.mem_used),
-            "availableMiB": mib(system.mem_available),
-            "usedPercent": used_percent,
-            "committedMiB": mib(system.commit_used),
-            "commitLimitMiB": mib(system.commit_limit),
-            "cachedMiB": mib(system.cached),
-            "hottestModuleCelsius": round_opt(
-                hardware.memory_sensors.as_deref().and_then(|m| m.hottest_celsius()),
-            ),
-        },
+        "memory": hardware::memory_summary(&snapshot),
         "disks": disks,
         "networkAdapters": adapters,
         "gpus": gpus,

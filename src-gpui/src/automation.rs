@@ -269,6 +269,10 @@ fn cached_client(
 }
 
 impl Sources for HostSources {
+    fn windows_version(&self) -> Option<&str> {
+        crate::diagnostics::windows_version()
+    }
+
     fn snapshot(&self) -> Option<Arc<Snapshot>> {
         self.host
             .latest()
