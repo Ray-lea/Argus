@@ -16,7 +16,7 @@ export const exact: Record<string, string> = {
   "用户名": "User name",
   "运行此进程的 Windows 账户。": "The Windows account the process runs under.",
   "CPU 核心": "CPU cores",
-  "进程可使用的核心，受 CPU 集或 CPU 相关性限制；没有限制时为全部核心。": "The cores the process may use, as limited by CPU Sets or CPU affinity; all cores when nothing limits it.",
+  "进程可使用的核心，受 CPU 集或 CPU 亲和性限制；没有限制时为全部核心。": "The cores the process may use, as limited by CPU Sets or CPU affinity; all cores when nothing limits it.",
   "每秒磁盘读取和写入的字节数合计，不包含网络及其他设备 I/O": "Total bytes read from and written to disk per second, excluding network and other device I/O",
   "NPU 引擎": "NPU engine",
   "进程当前最忙的 NPU 引擎。": "The busiest NPU engine of the process.",

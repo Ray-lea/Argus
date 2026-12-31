@@ -112,7 +112,7 @@ export const COLUMNS: ColumnDef[] = [
   col("cpu", "cpu", "percent", 70, true, "CPU", "占全部处理器能力的百分比", "percent"),
   col("cpuKernel", "cpu", "percent", 90, true, "内核 CPU", "CPU 占用中的内核态部分。", "percent"),
   col("cpuUser", "cpu", "percent", 90, true, "用户 CPU", "CPU 占用中的用户态部分。", "percent"),
-  col("cores", "cpu", "text", 140, false, "CPU 核心", "进程可使用的核心，受 CPU 集或 CPU 相关性限制；没有限制时为全部核心。"),
+  col("cores", "cpu", "text", 140, false, "CPU 核心", "进程可使用的核心，受 CPU 集或 CPU 亲和性限制；没有限制时为全部核心。"),
   col("cpuTime", "cpu", "duration", 100, true, "CPU 时间", "累计用户态与内核态 CPU 时间。"),
   col("cpuUserTime", "cpu", "duration", 115, true, "用户 CPU 时间", "进程累计使用的用户态 CPU 时间。"),
   col("cpuKernelTime", "cpu", "duration", 115, true, "内核 CPU 时间", "进程累计使用的内核态 CPU 时间。"),

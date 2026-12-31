@@ -13,7 +13,7 @@
   "用户名": "processes.json:column.userName.label",
   "运行此进程的 Windows 账户。": "processes.json:column.userName.title",
   "CPU 核心": "processes.json:column.cores.label",
-  "进程可使用的核心，受 CPU 集或 CPU 相关性限制；没有限制时为全部核心。": "processes.json:column.cores.title",
+  "进程可使用的核心，受 CPU 集或 CPU 亲和性限制；没有限制时为全部核心。": "processes.json:column.cores.title",
   "每秒磁盘读取和写入的字节数合计，不包含网络及其他设备 I/O": "processes.json:column.disk.title",
   "NPU 引擎": "processes.json:column.npuEngine.label",
   "进程当前最忙的 NPU 引擎。": "processes.json:column.npuEngine.title",

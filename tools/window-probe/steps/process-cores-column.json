@@ -1,5 +1,5 @@
 {
-  "about": "进程列表的可选列“CPU 核心”与详细信息面板中的 CPU 集、CPU 相关性。模拟快照为各进程写定 `coreLimits`，核对核心条、名称与编号、排序、悬停提示、应用组的共同值、手动收窄的列，以及从详细信息面板打开核心选择对话框；再把 `/hardware/cpu` 换成双 CCD 与两个处理器组的处理器，检查核心条在线程较多时的画法。",
+  "about": "进程列表的可选列“CPU 核心”与详细信息面板中的 CPU 集、CPU 亲和性。模拟快照为各进程写定 `coreLimits`，核对核心条、名称与编号、排序、悬停提示、应用组的共同值、手动收窄的列，以及从详细信息面板打开核心选择对话框；再把 `/hardware/cpu` 换成双 CCD 与两个处理器组的处理器，检查核心条在线程较多时的画法。",
   "window": [1360,820],
   "steps": [
     {"note":"The most limited first, those with every core after them, one that can't be read last."},
