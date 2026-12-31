@@ -248,7 +248,7 @@ PM851a mSATA 还需提供寿命和累计读写属性。闪迪 Ultra Plus、SSD P
 
 - **SK hynix**：不提供累计读写。
 - **HPE MK0800GCTZB、VK0480GDJXV** 的 SMART 属性提供剩余寿命、温度和通电时间。**Phison SSO512GTLC9-SBC-4、Phison SATA SSD** 的 SMART 属性提供累计写入。使用 Windows 自带的 `storahci` 驱动直连、逻辑扇区为 512 字节时，打开磁盘详情还会从设备统计补读缺少的主机累计读写量。设备未提供有效计数时相应项目留空。
-- **致态 SC001 XT 2 TB**：部分版本提供剩余寿命、温度和通电统计，累计读写可在 SMART 表中查看原始值。
+- **致态 SC001 Active 1 TB 和 SC001 XT 2 TB**：部分固件提供剩余寿命、温度和通电统计，累计读写可在 SMART 属性表中查看原始值。
 - **Lexar NS100**：不提供剩余寿命。
 - **固件以 `S9` 开头的群联主控型号**：不提供累计读写。
 

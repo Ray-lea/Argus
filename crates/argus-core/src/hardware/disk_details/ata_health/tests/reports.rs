@@ -123,6 +123,40 @@ fn cloudspeed_uses_decimal_gb_and_the_normalized_life_not_nand_writes() {
 }
 
 #[test]
+fn sc001_active_without_a7_uses_normalized_e7_and_keeps_unverified_totals_raw() {
+    let mut attributes = [168, 169, 170, 173, 206, 207, 208, 233, 234]
+        .map(|id| attribute(id, 100, 0))
+        .to_vec();
+    attributes.extend([
+        attribute(9, 100, 13657),
+        attribute(12, 100, 820),
+        attribute(190, 37, 0x0029_0020_0025),
+        attribute(192, 100, 107),
+        attribute(231, 98, 2),
+        attribute(241, 100, 16_185_837_888),
+        attribute(242, 100, 9_938_295_433),
+    ]);
+    let mut disk = details("ZHITAI SC001 Active 1TB SSD", attributes);
+    disk.identity.as_mut().unwrap().firmware_revision = Some("ZT014200".into());
+    let h = decode(&disk).unwrap();
+    assert_eq!(h.remaining_life_percent, Some(98));
+    assert_eq!(h.temperature_celsius, Some(37.));
+    assert_eq!(h.power_on_hours.unwrap().0, 13657);
+    assert_eq!(h.power_cycles.unwrap().0, 820);
+    assert_eq!(h.unsafe_shutdowns.unwrap().0, 107);
+    assert!(h.host_read_bytes.is_none() && h.host_written_bytes.is_none());
+    disk.identity.as_mut().unwrap().firmware_revision = Some("ZTA02001".into());
+    assert!(decode(&disk).is_none());
+    disk.identity.as_mut().unwrap().firmware_revision = Some("ZT014200".into());
+    disk.smart_health
+        .as_mut()
+        .unwrap()
+        .attributes
+        .retain(|a| a.id != 231);
+    assert!(decode(&disk).is_none());
+}
+
+#[test]
 fn sc001_xt_2tb_preserves_unverified_host_counters_as_raw_attributes() {
     let mut attributes = [168, 169, 170, 173, 206, 207, 208, 233, 234]
         .map(|id| attribute(id, 100, 0))
