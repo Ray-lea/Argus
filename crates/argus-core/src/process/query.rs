@@ -13,6 +13,29 @@ use windows::Win32::System::SystemInformation::GetSystemTimePreciseAsFileTime;
 const WAIT_BUDGET: Duration = Duration::from_millis(50);
 const INITIAL_BYTES: usize = 512 * 1024;
 const KEEP_SPARE: Duration = Duration::from_secs(60);
+/// Consecutive queries slower than `WAIT_BUDGET` before cooling down so a
+/// single scheduling hitch never skips the next refresh.
+const SLOW_STREAK_THRESHOLD: u32 = 2;
+/// Target maximum share of one core spent inside `SystemProcessInformation`
+/// during sustained slowness (1 / 20 = 5%).
+const SLOW_QUERY_DUTY_FACTOR: u32 = 20;
+/// Keep the cooldown below `cache_expired`'s 10 s window so slow queries
+/// still refresh before rows dim as stale.
+const MAX_SLOW_COOLDOWN: Duration = Duration::from_secs(8);
+
+fn slow_cooldown(elapsed: Duration, slow_streak: &mut u32) -> Option<Duration> {
+    if elapsed > WAIT_BUDGET {
+        *slow_streak = slow_streak.saturating_add(1);
+        (*slow_streak >= SLOW_STREAK_THRESHOLD).then(|| {
+            elapsed
+                .saturating_mul(SLOW_QUERY_DUTY_FACTOR)
+                .min(MAX_SLOW_COOLDOWN)
+        })
+    } else {
+        *slow_streak = 0;
+        None
+    }
+}
 
 pub(super) struct Observation {
     pub started: Instant,
@@ -25,6 +48,8 @@ struct Reply {
     buffer: AlignedBuf,
     result: Result<usize, NTSTATUS>,
     observation: Observation,
+    elapsed: Duration,
+    finished_at: Instant,
 }
 enum QueryState {
     Idle,
@@ -54,6 +79,8 @@ pub(super) struct ProcessQuery {
     current: AlignedBuf,
     spare: Option<AlignedBuf>,
     last_overlap: Option<Instant>,
+    slow_streak: u32,
+    cooldown_until: Option<Instant>,
     state: QueryState,
 }
 impl ProcessQuery {
@@ -85,6 +112,8 @@ impl ProcessQuery {
                 while let Ok((mut buffer, logical_cpus)) = requests.recv() {
                     let started = Instant::now();
                     let result = query(&mut buffer);
+                    let finished_at = Instant::now();
+                    let elapsed = finished_at.saturating_duration_since(started);
                     let observation = Observation {
                         started,
                         cycles: SystemCycles::read(logical_cpus),
@@ -106,6 +135,8 @@ impl ProcessQuery {
                             buffer,
                             result,
                             observation,
+                            elapsed,
+                            finished_at,
                         })
                         .is_err()
                     {
@@ -119,10 +150,14 @@ impl ProcessQuery {
             current: AlignedBuf::with_capacity(0),
             spare: Some(AlignedBuf::with_capacity(INITIAL_BYTES)),
             last_overlap: None,
+            slow_streak: 0,
+            cooldown_until: None,
             state: QueryState::Idle,
         })
     }
     fn accept(&mut self, reply: Reply) -> Option<(usize, Observation)> {
+        self.cooldown_until = slow_cooldown(reply.elapsed, &mut self.slow_streak)
+            .map(|wait| reply.finished_at + wait);
         match reply.result {
             Ok(returned) => {
                 self.spare = Some(std::mem::replace(&mut self.current, reply.buffer));
@@ -141,6 +176,12 @@ impl ProcessQuery {
         started: Instant,
         fallback: Option<(usize, Observation)>,
     ) -> QueryState {
+        if self.cooldown_until.is_some_and(|until| started < until) {
+            return QueryState::Ready {
+                started,
+                reply: fallback,
+            };
+        }
         let Some(mut buffer) = self.spare.take() else {
             return QueryState::Ready {
                 started,
@@ -255,7 +296,10 @@ impl ProcessQuery {
 
 #[cfg(test)]
 mod tests {
-    use super::{INITIAL_BYTES, KEEP_SPARE, ProcessQuery, QueryState, Reply, WAIT_BUDGET};
+    use super::{
+        INITIAL_BYTES, KEEP_SPARE, MAX_SLOW_COOLDOWN, ProcessQuery, QueryState, Reply,
+        SLOW_QUERY_DUTY_FACTOR, WAIT_BUDGET, slow_cooldown,
+    };
     use std::sync::{
         Arc,
         atomic::{AtomicUsize, Ordering},
@@ -419,5 +463,73 @@ mod tests {
         // The refresh fails at once, or late when the worker has to wait.
         replies.release();
         assert_eq!(query.read(1).map(|(_, returned, _)| returned), Some(42));
+    }
+
+    #[test]
+    fn slow_cooldown_waits_for_sustained_slowness_caps_and_recovers() {
+        let mut streak = 0;
+        assert_eq!(slow_cooldown(WAIT_BUDGET, &mut streak), None);
+        assert_eq!(streak, 0);
+
+        // One slow query does not pause the next poll.
+        assert_eq!(slow_cooldown(Duration::from_millis(180), &mut streak), None);
+        assert_eq!(streak, 1);
+
+        // Sustained slowness targets ~5% duty cycle and stays below staleness.
+        assert_eq!(
+            slow_cooldown(Duration::from_millis(180), &mut streak),
+            Some(Duration::from_millis(180) * SLOW_QUERY_DUTY_FACTOR)
+        );
+        assert_eq!(
+            slow_cooldown(Duration::from_secs(2), &mut streak),
+            Some(MAX_SLOW_COOLDOWN)
+        );
+
+        // Returning within budget clears both streak and cooldown immediately.
+        assert_eq!(slow_cooldown(Duration::from_millis(5), &mut streak), None);
+        assert_eq!(streak, 0);
+    }
+
+    #[test]
+    fn sustained_slow_queries_cool_down_without_dropping_completed_replies() {
+        let calls = Arc::new(AtomicUsize::new(0));
+        let count = calls.clone();
+        let mut query =
+            ProcessQuery::spawn(move |_| Ok(count.fetch_add(1, Ordering::SeqCst) + 1)).unwrap();
+        let replies = Replies::hold(&mut query);
+
+        let deliver_with_elapsed = |elapsed: Duration| {
+            let mut reply = replies.worker.recv_timeout(PATIENCE).unwrap();
+            reply.elapsed = elapsed;
+            reply.finished_at = Instant::now();
+            assert!(replies.queue.send(reply).is_ok());
+        };
+
+        // First slow query: delivered, no cooldown yet.
+        assert!(query.read(1).is_none());
+        deliver_with_elapsed(Duration::from_millis(180));
+        assert_eq!(query.read(1).map(|(_, returned, _)| returned), Some(1));
+        assert_eq!(query.slow_streak, 1);
+        assert_eq!(query.cooldown_until, None);
+
+        // Second consecutive slow query: delivered, arms cooldown without
+        // dispatching a third query immediately.
+        deliver_with_elapsed(Duration::from_millis(180));
+        assert_eq!(query.read(1).map(|(_, returned, _)| returned), Some(2));
+        assert_eq!(query.slow_streak, 2);
+        assert!(query.cooldown_until.is_some());
+
+        for _ in 0..5 {
+            assert!(query.read(1).is_none());
+        }
+        assert_eq!(calls.load(Ordering::SeqCst), 2);
+
+        // Once the cooldown expires, a fast query clears both streak and cooldown.
+        query.cooldown_until = Some(Instant::now() - Duration::from_millis(1));
+        assert!(query.read(1).is_none());
+        deliver_with_elapsed(Duration::from_millis(5));
+        assert_eq!(query.read(1).map(|(_, returned, _)| returned), Some(3));
+        assert_eq!(query.slow_streak, 0);
+        assert_eq!(query.cooldown_until, None);
     }
 }
