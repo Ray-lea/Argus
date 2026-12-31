@@ -378,4 +378,6 @@ Super I/O 芯片检测、内存条传感器扫描与芯片组温度读取都访�
 
 服务启动后读到未清除的记录，说明上一个服务进程在探测后不久异常结束。同一版本此后跳过该探测，日志依次记录 `sensor probe preceded an unclean stop` 与 `sensor probe skipped`。`SensorSnapshot` 的回复以 `skippedProbes` 列出被跳过的探测，CPU 与内存详情据此说明原因。等待总线锁期间或探测开始后 3 分钟内断电或系统崩溃，同样会使该探测被跳过。
 
+跳过记录中的 `reason=unclean-stop-protection` 表示上次退出触发了保护，`release` 标明受影响的版本，`retry=next-release` 提示换版本后会重新探测。
+
 更新到其他版本，或卸载后重新安装特权服务，都会重新尝试被跳过的探测。记录无法写入时日志记录 `sensor probe record` 与 `sensor probe not recorded`。

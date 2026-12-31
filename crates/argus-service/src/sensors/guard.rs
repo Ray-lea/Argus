@@ -270,7 +270,11 @@ impl Guard {
         if self.skipped.contains(&probe) {
             argus_core::diagnostics::warn(
                 "sensor probe skipped",
-                format!("probe={}", probe.name()),
+                format!(
+                    "probe={}; reason=unclean-stop-protection; release={}; retry=next-release",
+                    probe.name(),
+                    self.release
+                ),
             );
             return Admission::Skip;
         }
