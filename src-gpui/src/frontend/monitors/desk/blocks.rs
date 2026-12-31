@@ -28,7 +28,7 @@ pub(in crate::frontend) struct Inks {
     /// A value while no limit is past: the text's, or one's own.
     value: Hsla,
     /// How a normal value is colored, and the palette its modes ask of.
-    mode: ColorMode,
+    mode: DeskColorMode,
     palette: Palette,
     high: Hsla,
     critical: Hsla,
@@ -82,7 +82,7 @@ pub(in crate::frontend) fn strip(
 impl Inks {
     pub fn new(look: &DesktopMonitor, p: &Palette) -> Self {
         let background = background(look);
-        let own = (look.value_color_mode == crate::settings::ColorMode::Custom)
+        let own = (look.value_color_mode == crate::settings::DeskColorMode::Custom)
             .then(|| crate::settings::parse_hex_color(&look.value_color))
             .flatten()
             .map(custom_hsla);
@@ -109,9 +109,9 @@ impl Inks {
     /// the text's otherwise.
     pub fn normal(&self, metric: Metric) -> Hsla {
         match self.mode {
-            ColorMode::Colored => metric_color(metric, self.palette),
-            ColorMode::Level => self.palette.ok,
-            ColorMode::Monochrome | ColorMode::Custom => self.value,
+            DeskColorMode::Device => metric_color(metric, self.palette),
+            DeskColorMode::Level => self.palette.ok,
+            DeskColorMode::Monochrome | DeskColorMode::Custom => self.value,
         }
     }
 

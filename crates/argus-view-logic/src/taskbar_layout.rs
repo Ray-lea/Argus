@@ -987,8 +987,6 @@ pub(super) fn label_paint(look: Look, group: &Group) -> (Paint, Shade) {
         ColorMode::Custom => Paint::Custom(look.label_color),
         ColorMode::Colored if group.tone == Tone::Plain => Paint::Monochrome,
         ColorMode::Colored => group.paint(),
-        // The taskbar has no state axis: its labels keep the ink.
-        ColorMode::Level => Paint::Monochrome,
     };
     (paint, Shade::Full)
 }
@@ -1007,11 +1005,6 @@ pub(super) fn value_paint(cell: &Cell, group: &Group, look: Look) -> Paint {
             Paint::Monochrome
         }
         ColorMode::Colored => group.paint(),
-        // The taskbar has no state axis: it shows its device's tone.
-        ColorMode::Level if group.tone == Tone::Plain && group.own.tone.is_none() => {
-            Paint::Monochrome
-        }
-        ColorMode::Level => group.paint(),
         ColorMode::Custom => Paint::Custom(look.value_color),
     }
 }

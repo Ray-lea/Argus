@@ -6,7 +6,7 @@
 //! the readings themselves, here.
 use super::*;
 use crate::frontend::theme::Chosen;
-use crate::settings::{ColorMode, DeskGrouping, DeskLayout, DeskStyle, Gap};
+use crate::settings::{DeskColorMode, DeskGrouping, DeskLayout, DeskStyle, Gap};
 use gpui_kit::component::{ActiveTheme, ThemeMode};
 use gpui_kit::gpui::{Text, ceil_to_device_pixel};
 use std::cell::{Cell, RefCell};
@@ -40,7 +40,7 @@ pub(in crate::frontend) struct Drawn<'a> {
     pub style: DeskStyle,
     pub grouping: DeskGrouping,
     /// How a normal value is colored; `value_color` is its custom color.
-    pub value_mode: ColorMode,
+    pub value_mode: DeskColorMode,
     /// How far the corners of its cards are rounded, pixels.
     pub corner: f32,
     pub spaces: Spaces,
@@ -54,14 +54,14 @@ pub(in crate::frontend) struct Drawn<'a> {
 /// when the mode is custom.
 #[derive(Clone, Copy)]
 struct ValuePaint {
-    mode: ColorMode,
+    mode: DeskColorMode,
     custom: Option<[u8; 3]>,
 }
 
 thread_local! {
     static VALUE_PAINT: Cell<ValuePaint> = const {
         Cell::new(ValuePaint {
-            mode: ColorMode::Monochrome,
+            mode: DeskColorMode::Monochrome,
             custom: None,
         })
     };
@@ -350,13 +350,13 @@ fn level_color(level: Level, p: &Palette) -> Option<Hsla> {
 fn normal_colors(gauge: &Gauge, p: &Palette) -> (Hsla, Hsla) {
     let paint = VALUE_PAINT.get();
     match paint.mode {
-        ColorMode::Monochrome => (p.ink, p.muted),
-        ColorMode::Colored => {
+        DeskColorMode::Monochrome => (p.ink, p.muted),
+        DeskColorMode::Device => {
             let device = metric_color(gauge.reading.metric, *p);
             (device, device)
         }
-        ColorMode::Level => (p.ok, p.ok),
-        ColorMode::Custom => paint.custom.map_or((p.ink, p.muted), |rgb| {
+        DeskColorMode::Level => (p.ok, p.ok),
+        DeskColorMode::Custom => paint.custom.map_or((p.ink, p.muted), |rgb| {
             let custom = custom_hsla(rgb);
             (custom, custom)
         }),
@@ -427,7 +427,7 @@ fn name(text: impl Into<SharedString>, size: f32, p: &Palette) -> Div {
 fn group_name(text: impl Into<SharedString>, size: f32, gauge: &Gauge, p: &Palette) -> Div {
     let name = name(text, size, p);
     match VALUE_PAINT.get().mode {
-        ColorMode::Colored | ColorMode::Level => {
+        DeskColorMode::Device | DeskColorMode::Level => {
             name.text_color(metric_color(gauge.reading.metric, *p))
         }
         _ => name,
