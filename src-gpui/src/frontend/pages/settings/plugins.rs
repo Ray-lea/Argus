@@ -27,6 +27,9 @@ const FOLLOW: Duration = Duration::from_secs(1);
 pub(in crate::frontend) struct PluginPanel {
     /// The plugins kept, as last read.
     listed: Option<Rc<Vec<Installed>>>,
+    /// Keep the failure visible on the card without repeating a toast on
+    /// every visit to settings. A successful scan starts a new episode.
+    list_failure: Option<PluginFailure>,
     /// A read of them has begun that no later one has overtaken.
     reads: u64,
     trial: Option<Trial>,
@@ -127,12 +130,27 @@ impl Desktop {
                 if this.overlay.plugins.reads != read {
                     return;
                 }
-                let listed = listed.unwrap_or_else(|failure| {
-                    log::warn!("language plugins: not listed; {}", failure.code());
-                    this.notify_toast(ToastKind::Error, failed(&failure));
-                    Vec::new()
-                });
-                this.overlay.plugins.listed = Some(Rc::new(listed));
+                match listed {
+                    Ok(list) => {
+                        this.overlay.plugins.list_failure = None;
+                        this.overlay.plugins.listed = Some(Rc::new(list));
+                    }
+                    Err(failure) => {
+                        let code = failure.code();
+                        if this
+                            .overlay
+                            .plugins
+                            .list_failure
+                            .as_ref()
+                            .is_none_or(|old| old.code() != code)
+                        {
+                            log::warn!("language plugins: not listed; {code}");
+                            this.notify_toast(ToastKind::Error, failed(&failure));
+                        }
+                        this.overlay.plugins.list_failure = Some(failure);
+                        this.overlay.plugins.listed = None;
+                    }
+                }
                 cx.notify();
             });
         })
@@ -231,6 +249,10 @@ impl Desktop {
 
         let mut body = div().flex().flex_col().gap(px(10.));
         let mut any = false;
+        if let Some(failure) = &panel.list_failure {
+            any = true;
+            body = body.child(self.setting_note("WarningIcon", p.heat, failed(failure)));
+        }
         for (index, installed) in panel.listed.iter().flat_map(|l| l.iter()).enumerate() {
             any = true;
             let (row, name) = self.plugin_row(index, installed, current, cx);

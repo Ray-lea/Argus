@@ -4,6 +4,8 @@
 
 语言插件是第三方提供的界面翻译，一个插件是一个 `.argusplugin` 文件，用于显示 Argus 未内置的语言，或替换内置的译文。插件只包含文字，Argus 不运行其中的任何内容，也不通过网络获取插件。
 
+读取插件目录出错时，设置页会显示具体原因。连续遇到同一错误时只弹出一次提示，目录恢复正常后再次出错会重新提醒。
+
 ## 添加并使用插件
 
 在**设置 → 语言与外观 → 语言插件**中，单击**浏览社区插件**前往 GitHub 的 [Language Plugins 分区](https://github.com/Ray-lea/Argus/discussions/categories/language-plugins)。查找、试用、更新和分享插件的方法见[**社区语言插件指南**](../community-language-plugins.md)。
