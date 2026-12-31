@@ -150,12 +150,12 @@ As versões do Windows verificadas, diferenças entre recursos e permissões nec
 | Próxima página / página anterior | <kbd>Ctrl</kbd>+<kbd>Tab</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Tab</kbd> |
 | Pesquisar | <kbd>Ctrl</kbd>+<kbd>F</kbd> ou <kbd>/</kbd> |
 | Executar nova tarefa | <kbd>Ctrl</kbd>+<kbd>N</kbd> (fora da entrada de texto) |
-| Pausar atualizações temporariamente | Manter <kbd>Ctrl</kbd> pressionado; soltar para retomar (em Processos e Desempenho) |
+| Pausar atualizações temporariamente | Mantenha <kbd>Ctrl</kbd> pressionado em Processos ou Desempenho. Ao soltar a tecla, as atualizações são retomadas, exceto se você as pausou manualmente. |
 | Abrir detalhes | <kbd>Enter</kbd> |
-| Finalizar tarefa | <kbd>Alt</kbd>+<kbd>E</kbd> ou <kbd>Delete</kbd>; <kbd>Shift</kbd>+<kbd>Delete</kbd> ignora a confirmação |
-| Mostrar ou ocultar a janela (global) | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> |
+| Finalizar tarefa | Em Processos, pressione <kbd>Alt</kbd>+<kbd>E</kbd> ou, se a lista estiver em foco, <kbd>Delete</kbd>. <kbd>Shift</kbd>+<kbd>Delete</kbd> dispensa a confirmação. |
+| Mostrar ou ocultar a janela (global) | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> por padrão. Você pode [alterar ou desativar o atalho](../docs-en/guide/settings/shortcuts.md#global-shortcut) em Configurações. |
 
-A lista completa está em **Configurações → Atalhos de teclado → Ver atalhos**. O [guia do usuário](../docs-en/guide/README.md) (em inglês) traz mais detalhes.
+A lista completa está em **Configurações → Atalhos de teclado → Ver atalhos**. O [guia do usuário](../docs-en/guide/README.md#keyboard-controls) (em inglês) traz mais detalhes.
 
 <a id="documentation"></a>
 
