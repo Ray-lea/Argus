@@ -148,12 +148,12 @@ Argus 在本機處理處理程序、硬體、網路連線與資源使用資料�
 | 下一個 / 上一個頁面 | <kbd>Ctrl</kbd>+<kbd>Tab</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Tab</kbd> |
 | 搜尋 | <kbd>Ctrl</kbd>+<kbd>F</kbd> 或 <kbd>/</kbd> |
 | 執行新工作 | <kbd>Ctrl</kbd>+<kbd>N</kbd>（輸入文字時無效） |
-| 暫時停止重新整理 | 按住 <kbd>Ctrl</kbd>，放開後恢復（處理程序頁、效能頁） |
+| 暫時停止重新整理 | 在處理程序頁或效能頁按住 <kbd>Ctrl</kbd>。放開後恢復重新整理，若已手動暫停則維持暫停。 |
 | 開啟詳細資料 | <kbd>Enter</kbd> |
-| 結束處理程序 | <kbd>Alt</kbd>+<kbd>E</kbd> 或 <kbd>Delete</kbd>（<kbd>Shift</kbd>+<kbd>Delete</kbd> 略過確認） |
-| 顯示或隱藏視窗（全域） | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> |
+| 結束處理程序 | 在處理程序頁按 <kbd>Alt</kbd>+<kbd>E</kbd>，清單取得焦點時也可按 <kbd>Delete</kbd>。<kbd>Shift</kbd>+<kbd>Delete</kbd> 略過確認。 |
+| 顯示或隱藏視窗（全域） | 預設為 <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd>，可在設定中[變更或停用](../docs/guide/settings/shortcuts.md#全局快捷键)。 |
 
-完整按鍵清單可在「設定 → 快速鍵 → 檢視快速鍵」中查看；更多操作說明見[使用指南](../docs/guide/README.md)（簡體中文）。
+完整按鍵清單可在「設定 → 快速鍵 → 檢視快速鍵」中查看；更多操作說明見[使用指南](../docs/guide/README.md#键盘操作)（簡體中文）。
 
 <a id="documentation"></a>
 
