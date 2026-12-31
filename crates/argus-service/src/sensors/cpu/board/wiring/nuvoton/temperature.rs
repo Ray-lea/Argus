@@ -13,9 +13,14 @@ enum Source {
     Auxtin0 = 3,
     Auxtin1 = 4,
     Auxtin2 = 5,
+    Auxtin3 = 6,
     Auxtin4 = 7,
     Smbus1 = 9,
+    Tsensor = 10,
+    Auxtin5 = 13,
     Pch = 19,
+    Virtual = 31,
+    Spare = 32,
 }
 
 #[derive(Default, Deserialize)]
@@ -24,6 +29,10 @@ pub(super) struct Temperatures {
     board: Option<Source>,
     vrm: Option<Source>,
     chipset: Option<Source>,
+    socket: Option<Source>,
+    probe1: Option<Source>,
+    probe2: Option<Source>,
+    probe3: Option<Source>,
 }
 
 // Integer register, half-degree register, bit, source selector.
@@ -43,11 +52,29 @@ fn celsius(raw: u8, half: u8) -> Option<f32> {
 }
 
 impl Temperatures {
+    fn routes(&self) -> [(Kind, Option<Source>); 7] {
+        [
+            (Kind::MotherboardCelsius, self.board),
+            (Kind::VrmCelsius, self.vrm),
+            (Kind::ChipsetCelsius, self.chipset),
+            (Kind::CpuSocketCelsius, self.socket),
+            (Kind::Probe1Celsius, self.probe1),
+            (Kind::Probe2Celsius, self.probe2),
+            (Kind::Probe3Celsius, self.probe3),
+        ]
+    }
+
     pub(super) fn valid(&self) -> bool {
-        let unique = |a: Option<Source>, b| a.is_none() || a != b;
-        unique(self.board, self.vrm)
-            && unique(self.board, self.chipset)
-            && unique(self.vrm, self.chipset)
+        let mut seen = 0u64;
+        for (_, source) in self.routes() {
+            let Some(source) = source else { continue };
+            let bit = 1u64 << (source as u8);
+            if seen & bit != 0 {
+                return false;
+            }
+            seen |= bit;
+        }
+        true
     }
 
     pub(super) fn append(
@@ -56,15 +83,11 @@ impl Temperatures {
         read: &impl Fn(u16) -> Option<u8>,
         values: &mut Vec<BoardMetric>,
     ) {
-        let routes = [
-            (Kind::MotherboardCelsius, self.board),
-            (Kind::VrmCelsius, self.vrm),
-            (Kind::ChipsetCelsius, self.chipset),
-        ];
-        let mut samples = [None; 3];
-        // NCT6701D uses fixed integer readings for SYSTIN and CPUTIN.
+        let routes = self.routes();
+        let mut samples = [None; 7];
+        // NCT5585D and NCT6701D have fixed inputs on these boards.
         let slots = match chip {
-            "NCT6701D" => 0,
+            "NCT5585D" | "NCT6701D" => 0,
             "NCT6776F" => 3,
             "NCT6779D" | "NCT6791D" => 5,
             "NCT6798D" | "NCT6799D" => 8,
@@ -75,7 +98,7 @@ impl Temperatures {
             if remaining == 0 {
                 break;
             }
-            let Some(id) = read(selector).map(|v| v & 31) else {
+            let Some(id) = read(selector).filter(|&v| v != 0xff).map(|v| v & 31) else {
                 continue;
             };
             let Some(index) = routes
@@ -107,6 +130,19 @@ impl Temperatures {
 impl Source {
     fn alternate(self, chip: &str, read: &impl Fn(u16) -> Option<u8>) -> Option<f32> {
         let id = self as u8;
+        if chip == "NCT5585D" {
+            // ASRock B860IWIFI and Z790MITX route SYSTIN to 491h.
+            if self == Self::Systin {
+                return celsius(read(0x491)?, 0);
+            }
+            if self != Self::Cputin {
+                return None;
+            }
+            return read(0x75)
+                .zip(read(0x76))
+                .and_then(|(raw, bits)| celsius(raw, bits >> 7))
+                .or_else(|| celsius(read(0x73)?, 0));
+        }
         if chip == "NCT6776F" {
             // No bank-4 fixed inputs on this family. Check the other
             // temperature selectors instead (Linux nct6775-core).
@@ -119,7 +155,46 @@ impl Source {
             }
             return None;
         }
+        // ASRock B450GAMEITX and Z390MITX use the first monitored
+        // temperature at 27h. Verify its assignment before using it.
+        if self == Self::Systin
+            && matches!(chip, "NCT6792D" | "NCT6793D")
+            && read(0x621).is_some_and(|source| source & 31 == id)
+            && let Some(value) = read(0x27).and_then(|raw| celsius(raw, 0))
+        {
+            return Some(value);
+        }
         let reg = match self {
+            // A virtual temperature can be reassigned to a different monitor
+            // slot. 0xff must not alias source 31.
+            Self::Virtual => {
+                for (reg, select) in [
+                    (0x27, 0x621),
+                    (0x150, 0x622),
+                    (0x670, 0xc26),
+                    (0x672, 0xc27),
+                    (0x674, 0xc28),
+                    (0x676, 0xc29),
+                    (0x678, 0xc2a),
+                    (0x67a, 0xc2b),
+                ] {
+                    if read(select).is_some_and(|v| v != 0xff && v & 31 == id)
+                        && let Some(value) = read(reg).and_then(|v| celsius(v, 0))
+                    {
+                        return Some(value);
+                    }
+                }
+                // ASRock B850M Steel Legend WiFi also exposes this physical
+                // probe as SENSOR_1_TEMP at 4A2h (B850MSTLLGD).
+                if chip == "NCT6796DS" {
+                    return celsius(read(0x4a2)?, 0);
+                }
+                return None;
+            }
+            // These selectors do not follow the SYSTIN..AUXTIN3 offsets.
+            Self::Spare if chip == "NCT6701D" && read(0x900)? == id => 0x7b,
+            Self::Auxtin5 if chip == "NCT6796DS" => 0x4a2,
+            Self::Spare | Self::Auxtin5 | Self::Tsensor => return None,
             Self::Auxtin4 if chip == "NCT6701D" && read(0x621)? == id => 0x27,
             Self::Auxtin4 => return None,
             Self::Smbus1 if read(0xc26)? & 31 == id => 0x670,

@@ -107,6 +107,86 @@ fn a_cached_composition_overlay_replays_at_its_current_draw_order() {
 }
 
 #[test]
+fn a_replayed_pane_splits_the_card_until_a_dialog_takes_over() {
+    use gpui_test::{OverlayFade, canvas, fill};
+    use std::time::{Duration, Instant};
+
+    struct Pane(Rc<Cell<usize>>);
+    impl Render for Pane {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            self.0.set(self.0.get() + 1);
+            canvas(
+                |_, _, _| {},
+                |bounds, _, window, _| {
+                    window.paint_quad(fill(bounds, rgb(0x112233)));
+                    let mut card = bounds;
+                    card.origin.y += px(32.);
+                    card.size.height -= px(32.);
+                    window.separate_composition_layers(card);
+                    window.paint_quad(fill(bounds, rgb(0x334455)));
+                },
+            )
+            .size_full()
+        }
+    }
+
+    struct Page(Entity<Pane>, Option<OverlayFade>);
+    impl Render for Page {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div()
+                .relative()
+                .size_full()
+                .child(
+                    self.0
+                        .clone()
+                        .cached(StyleRefinement::default().size_full()),
+                )
+                .children(self.1.map(|fade| {
+                    canvas(
+                        |_, _, _| {},
+                        move |bounds, _, window, _| {
+                            window.paint_fading_overlay(bounds, rgb(0x000000).into(), fade);
+                        },
+                    )
+                    .absolute()
+                    .inset_0()
+                }))
+        }
+    }
+
+    let mut cx = TestAppContext::single();
+    let renders = Rc::new(Cell::new(0));
+    let window = cx.add_window(|_, cx| Page(cx.new(|_| Pane(renders.clone())), None));
+    let fade = OverlayFade::from_level(Instant::now(), Duration::from_secs(1), true, 0.);
+    for next in [Some(fade), None, None] {
+        cx.run_until_parked();
+        window
+            .update(&mut cx, |page, window, cx| {
+                let scene = window.rendered_scene();
+                let split = scene.composition_overlay.unwrap();
+                let order = |color| {
+                    scene
+                        .quads
+                        .iter()
+                        .find(|q| q.background.as_solid() == Some(rgb(color).into()))
+                        .unwrap()
+                        .order
+                };
+                assert!(order(0x112233) < split);
+                assert_eq!(scene.overlay_fade.map(|(fade, _)| fade), page.1);
+                let top = if page.1.is_some() { 0. } else { 32. };
+                assert_eq!(scene.composition_overlay_top.0, top * window.scale_factor());
+                assert_eq!(order(0x334455) < split, page.1.is_some());
+                assert_ne!(order(0x334455), split);
+                page.1 = next;
+                cx.notify();
+            })
+            .unwrap();
+    }
+    assert_eq!(renders.get(), 1);
+}
+
+#[test]
 fn a_moved_image_keeps_its_bounds_across_replay() {
     use gpui_test::{Bounds, RenderImage, size};
 

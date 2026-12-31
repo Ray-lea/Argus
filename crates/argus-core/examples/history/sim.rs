@@ -57,10 +57,12 @@ pub fn enrich_desktop_sim(s: &mut Snapshot, step: u64) {
         board_fans: vec![
             CpuFanReading {
                 channel: 1,
+                header: Some("CPU_FAN".into()),
                 rpm: 1220.0 + (r0 % 90) as f32,
             },
             CpuFanReading {
                 channel: 2,
+                header: None,
                 rpm: 1080.0 + ((r0 >> 8) % 70) as f32,
             },
         ],

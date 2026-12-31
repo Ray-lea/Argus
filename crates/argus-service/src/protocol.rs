@@ -938,7 +938,7 @@ mod fuzz {
                 if let Ok(reply) = read() {
                     if let Reply::DiskDetails(details) = &reply {
                         let mut details = details.clone();
-                        details.refresh_ata_health();
+                        details.refresh_legacy_health();
                         std::hint::black_box((
                             details.unsupported(),
                             details.unasked_driver().is_some(),

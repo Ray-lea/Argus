@@ -153,7 +153,9 @@ node scripts/drivedb-upstream.mjs --model "<型号>" --firmware "<固件版本>"
 
 ## 增加主板传感器芯片
 
-特征码 `superio:` 后为芯片 ID。未知芯片的原因为 `chipId`。NCT668x 探测还区分固件不匹配（`boardFirmware`）、没有启用的风扇输入（`noFanInputs`）和读取失败（`boardReadFailed`）。报告省略寄存器内容。品牌机可请报告者补充整机型号、机箱规格和原厂工具的风扇分区与转速。
+特征码 `superio:` 后为芯片 ID。未知芯片的原因为 `chipId`。NCT668x 探测还区分固件不匹配（`boardFirmware`）、没有启用的风扇输入（`noFanInputs`）和读取失败（`boardReadFailed`）。已识别的芯片在间隔至少 30 秒的两次采样中连续读取失败也会报 `boardReadFailed`，读取恢复后清除。
+
+NCT668x 适配项的 `ecCustomerId` 是可选的固件客户编号，对应 [Linux nct6683 的编号表](https://github.com/torvalds/linux/blob/ec4bfec84a86f7dc056c3d44d7bf27e394e2c2d7/drivers/hwmon/nct6683.c#L209-L226)。排查时连同芯片 ID 和完整板型一起核对。报告省略寄存器转储。品牌机可请报告者补充整机型号、机箱规格和原厂工具的风扇分区与转速。
 
 增加芯片时，以数据手册或 Linux 内核的 hwmon 驱动为依据，确认进入配置模式的方法、监测基址与寄存器。访问规则见[SMU 与主板传感器](../architecture/privileged-service/sensors.md#smu-与主板传感器)。主板电压的分压与接线因型号而异，未确认的不显示。
 
