@@ -34,6 +34,11 @@ pub(in super::super) struct Wiring {
     chipset: u8,
 }
 
+pub(in super::super) fn is_vendor(name: &str) -> bool {
+    name.trim()
+        .eq_ignore_ascii_case("Gigabyte Technology Co., Ltd.")
+}
+
 pub(in super::super) fn detect(chip: &str) -> Option<Wiring> {
     if !matches!(chip, "IT8686E" | "IT8688E" | "IT8689E" | "IT8696E") {
         return None;
@@ -43,10 +48,7 @@ pub(in super::super) fn detect(chip: &str) -> Option<Wiring> {
 }
 
 pub(in super::super) fn lookup(chip: &str, vendor: &str, product: &str) -> Option<Wiring> {
-    if !vendor
-        .trim()
-        .eq_ignore_ascii_case("Gigabyte Technology Co., Ltd.")
-    {
+    if !is_vendor(vendor) {
         return None;
     }
     // Parse once during chip detection. Only the selected wiring survives.

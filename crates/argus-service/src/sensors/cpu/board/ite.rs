@@ -95,6 +95,19 @@ pub(super) fn profile(id: u16) -> Option<Profile> {
     })
 }
 
+/// The IT87952E next to the main ITE chip of some Gigabyte boards.
+pub(super) fn companion(id: u16) -> Option<Profile> {
+    (id == 0x8695).then_some(Profile {
+        id,
+        name: "IT87952E",
+        wiring: None,
+        registers: &FANS[..3],
+        inputs: Inputs::Three,
+        banked: false,
+        pins: 0,
+    })
+}
+
 impl Profile {
     pub(super) fn detect_wiring(&mut self) {
         self.wiring = match self.id {
@@ -315,6 +328,30 @@ mod tests {
         let readings = profile(0x8638).unwrap().read(&io).unwrap();
         assert_eq!(readings.fans[..3], [Some(1000.), Some(0.), None]);
         assert!(io.writes.borrow().is_empty());
+    }
+
+    #[test]
+    fn it87952e_reads_its_three_fans_without_selecting_a_bank() {
+        // From an X870E AORUS MASTER, LibreHardwareMonitor #2659.
+        let io = BankedIo::new(BANK, 0, |reg| match reg {
+            0x58 => Some(0x90),
+            0x13 => Some(0x77),
+            0x0d => Some(0x40),
+            0x18 => Some(0x06),
+            0x0e | 0x19 => Some(0xff),
+            0x0f => Some(0x5a),
+            0x1a => Some(0x06),
+            _ => panic!("unexpected register {reg:#x}"),
+        });
+        let mut chip = companion(0x8695).unwrap();
+        chip.pins = chip.routed_pins(|_| Some(0)).unwrap();
+        let fans = chip.read(&io).unwrap().fans;
+        assert_eq!(
+            fans[..4],
+            [Some(421.875), Some(0.), Some(675_000. / 1626.), None]
+        );
+        assert!(io.writes.borrow().is_empty());
+        assert!(companion(0x8733).is_none() && profile(0x8695).is_none());
     }
 
     #[test]
