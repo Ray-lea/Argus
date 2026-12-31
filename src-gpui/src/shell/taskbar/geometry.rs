@@ -25,10 +25,16 @@ pub(super) fn rect_of(window: HWND) -> Option<[i32; 4]> {
 /// before it, which may be about where the monitor narrowed them: taken for
 /// its own narrowing, the buttons' end by the tray would still lie under the
 /// band. Each band's window is a child of the strip, shown by its own style
-/// as `leading` reads the taskbar's own windows. Only the strip's own bands
-/// count: another program's window beside the buttons (as TrafficMonitor's)
-/// moves whenever their length changes, and the room ending before it would
-/// narrow them again and again.
+/// as `leading` reads the taskbar's own windows, and counts where it starts
+/// at the buttons' end or beyond (`counts_as_band`). A band read within the
+/// buttons' span is a moment of Explorer's laying them out anew, as a window
+/// switch or a scale change leaves the row for an instant (issue 784):
+/// taken for a bound, it would squeeze the room by the tray into the
+/// buttons' own ground, where no reading fits, and the monitor would blink
+/// onto the icons at the taskbar's start until the row was read again. Only
+/// the strip's own bands count: another program's window beside the buttons
+/// (as TrafficMonitor's) moves whenever their length changes, and the room
+/// ending before it would narrow them again and again.
 pub(super) fn next_band(strip: HWND, buttons: HWND, axis: usize) -> Option<[i32; 4]> {
     let tasks = rect_of(buttons)?;
     let across = 1 - axis;
@@ -43,8 +49,7 @@ pub(super) fn next_band(strip: HWND, buttons: HWND, axis: usize) -> Option<[i32;
         let Some(rect) = rect_of(window) else {
             continue;
         };
-        if rect[axis] > tasks[axis]
-            && rect[axis + 2] > rect[axis]
+        if counts_as_band(tasks, rect, axis)
             && rect[across] < tasks[across + 2]
             && rect[across + 2] > tasks[across]
             && first.is_none_or(|first| rect[axis] < first[axis])
@@ -53,6 +58,15 @@ pub(super) fn next_band(strip: HWND, buttons: HWND, axis: usize) -> Option<[i32;
         }
     }
     first
+}
+
+/// Whether a band of the strip, read as `rect`, stands after its task
+/// buttons, read as `tasks`, along `axis`: it starts at the buttons' end or
+/// beyond, and is not empty. Explorer keeps a band just past the buttons it
+/// bounds; a band within their span is a moment of its laying them out
+/// anew, which says where they were going, not where the band lies.
+fn counts_as_band(tasks: [i32; 4], rect: [i32; 4], axis: usize) -> bool {
+    rect[axis] >= tasks[axis + 2] && rect[axis + 2] > rect[axis]
 }
 
 /// The taskbar's layout, as far as the monitor's place depends on it.
@@ -1453,5 +1467,25 @@ mod tests {
             ..g
         };
         assert_eq!(rooms(&unread, TaskbarPlace::Tray)[0].end, 2560 - 160);
+    }
+
+    #[test]
+    fn band_counts_only_where_it_starts_at_the_buttons_end_or_beyond() {
+        use super::counts_as_band;
+        // Task buttons 96..1037, a band after them.
+        let tasks = [96, 724, 1037, 748];
+        let settled = [1038, 724, 1174, 748];
+        assert!(counts_as_band(tasks, settled, 0));
+        // Flush with the buttons' end: Explorer keeps it just past them.
+        let flush = [1037, 724, 1174, 748];
+        assert!(counts_as_band(tasks, flush, 0));
+        // A moment of Explorer's laying the buttons out anew (issue 784):
+        // the band read within their span, bound by mistake, would squeeze
+        // the room by the tray into the buttons' own ground.
+        let mid_layout = [289, 724, 1174, 748];
+        assert!(!counts_as_band(tasks, mid_layout, 0));
+        // Empty along the axis.
+        let empty = [1038, 724, 1038, 748];
+        assert!(!counts_as_band(tasks, empty, 0));
     }
 }
