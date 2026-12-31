@@ -466,6 +466,11 @@
       "desktop": "Masaüstü izleyicisi açık: bu aralık uygulanmaz ve örnekleme her {seconds} sn'de bir yapılır.",
       "taskbar": "Görev çubuğu izleyicisi açık: bu aralık uygulanmaz ve örnekleme her {seconds} sn'de bir yapılır.",
       "both": "Masaüstü ve görev çubuğu izleyicileri açık: bu aralık uygulanmaz ve örnekleme her {seconds} sn'de bir yapılır."
+    },
+    "powerCalibration": {
+      "title": "Güç kalibrasyon çarpanı",
+      "desc": "BIOS gerçek CPU güç tüketiminin yalnızca bir kısmını bildiriyorsa (güç kandırması), ölçülen CPU gücü gerçekte olduğundan düşük görünür. Bu çarpan paket, çekirdek, tümleşik grafik, bellek ve besleme hatlarının değerlerini çarpar; güç sınırları, harici ekran kartı ve pil değerleri değişmez. 0,1–10; 1 kalibrasyonu kapatır.",
+      "unit": "×"
     }
   },
   "rules": {

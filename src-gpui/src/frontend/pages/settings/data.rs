@@ -4,6 +4,7 @@
 //! history's own cards are in `history::settings`.
 use super::super::section_rail::{SectionCard, folding};
 use super::*;
+use crate::frontend::backend::settings_edit::typed_power_calibration;
 use crate::frontend::units::{self, ByteUnit, ByteUnitExt, MEGA};
 use crate::settings::Settings;
 
@@ -146,7 +147,76 @@ impl Desktop {
             "settings.data.netUnit.desc",
             vec![units],
         ));
+        let input = self.power_calibration_box(window, cx);
+        let saved = factor_text(self.held.settings.power_calibration);
+        // A box that is not being typed in shows the factor saved, which a
+        // save answered or an import may change.
+        if !input.read(cx).focus_handle(cx).is_focused(window) && input.read(cx).value() != saved {
+            input.update(cx, |state, cx| state.set_value(saved, window, cx));
+        }
+        let field = self.labelled_text_field(
+            &input,
+            widgets::input(&input).suffix(
+                div()
+                    .flex_none()
+                    .text_size(theme::font(13.))
+                    .text_color(self.nav.palette.muted)
+                    .child(label("settings.data.powerCalibration.unit")),
+            ),
+            SharedString::from("1"),
+            label("settings.data.powerCalibration.title").into(),
+            true,
+            window,
+            cx,
+        );
+        cards.push(self.setting_text(
+            "powerCalibration",
+            "PulseIcon",
+            "settings.data.powerCalibration.title",
+            "settings.data.powerCalibration.desc",
+            vec![div().w(px(110.)).child(field).into_any_element()],
+        ));
         self.history_cards(cards, window, cx);
+    }
+
+    /// The box of the power calibration factor, made once while the settings
+    /// page is open: Enter or leaving it saves the factor typed, and text that
+    /// is no factor of the allowed range gives way to the factor saved again.
+    fn power_calibration_box(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Entity<InputState> {
+        const BOX: &str = "powerCalibration";
+        if let Some(input) = self.overlay.inputs.get(BOX).cloned() {
+            return input;
+        }
+        let saved = factor_text(self.held.settings.power_calibration);
+        let input = cx.new(|cx| {
+            let mut state = InputState::new(window, cx);
+            state.set_value(saved, window, cx);
+            state
+        });
+        self.subscriptions.push(cx.subscribe_in(
+            &input,
+            window,
+            move |this, input, event, window, cx| {
+                if !matches!(event, InputEvent::PressEnter { .. } | InputEvent::Blur) {
+                    return;
+                }
+                let text = input.read(cx).value().to_string();
+                match typed_power_calibration(&text) {
+                    Some(edit) => this.edit_settings(edit, window, cx),
+                    None => {
+                        let saved = factor_text(this.held.settings.power_calibration);
+                        input.update(cx, |state, cx| state.set_value(saved, window, cx));
+                        cx.notify();
+                    }
+                }
+            },
+        ));
+        self.overlay.inputs.insert(BOX.into(), input.clone());
+        input
     }
 
     pub(in crate::frontend) fn clear_history(
@@ -349,5 +419,26 @@ impl Desktop {
                     .child(label("settings.data.background.fastHint")),
             )
             .into_any_element()
+    }
+}
+
+/// The calibration factor as its box shows it: in the regional decimal
+/// format, without trailing zeros ("1", "1.5"; "1,5" where the decimal
+/// separator is a comma).
+fn factor_text(factor: f32) -> String {
+    crate::regional::decimal(f64::from(factor), 2)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::factor_text;
+
+    #[test]
+    fn a_factor_shows_without_trailing_zeros() {
+        assert_eq!(factor_text(1.0), "1");
+        assert_eq!(factor_text(1.5), "1.5");
+        assert_eq!(factor_text(2.25), "2.25");
+        assert_eq!(factor_text(10.0), "10");
+        assert_eq!(factor_text(0.1), "0.1");
     }
 }

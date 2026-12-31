@@ -4,6 +4,7 @@
 
 mod battery;
 mod board;
+mod calibration;
 #[cfg(windows)]
 mod clock;
 mod cpu;
@@ -41,6 +42,7 @@ pub use battery::{BatteryInfo, BatteryStats};
 pub use board::BoardIdentity;
 #[cfg(windows)]
 pub use board::board_identity;
+pub use calibration::calibrate_cpu_power;
 #[cfg(windows)]
 pub use cpu::cpu_info;
 pub use cpu::{CpuInfo, CpuThread, L3Cache};

@@ -159,6 +159,14 @@ pub fn set_update_notify(app: &Host, enabled: bool) -> Result<SettingsView, Stri
     Ok(settings_view(app))
 }
 
+/// Saves the factor Argus multiplies its measured CPU power readings by; the
+/// readings follow from the next sample. See
+/// [`app_commands::set_power_calibration`].
+pub fn set_power_calibration(app: &Host, factor: f32) -> Result<SettingsView, String> {
+    app_commands::set_power_calibration(app.settings(), &app.app().sampler, factor)?;
+    Ok(settings_view(app))
+}
+
 /// Draws the interface with the graphics card or, turned off, with the
 /// system's software rasterizer. The open windows change renderer in place.
 pub fn set_hardware_acceleration(app: &Host, enabled: bool) -> Result<SettingsView, String> {

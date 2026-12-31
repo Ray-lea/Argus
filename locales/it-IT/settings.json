@@ -470,6 +470,11 @@
       "desktop": "Il monitor del desktop è attivo: questo intervallo non si applica e il campionamento avviene ogni {seconds} s.",
       "taskbar": "Il monitor sulla barra delle applicazioni è attivo: questo intervallo non si applica e il campionamento avviene ogni {seconds} s.",
       "both": "I monitor del desktop e della barra delle applicazioni sono attivi: questo intervallo non si applica e il campionamento avviene ogni {seconds} s."
+    },
+    "powerCalibration": {
+      "title": "Fattore di calibrazione della potenza",
+      "desc": "Se il BIOS riporta solo una frazione del consumo reale della CPU (falsificazione della potenza), i valori misurati risultano più bassi del vero. Questo fattore moltiplica le letture di package, core, GPU integrata, memoria e rail di alimentazione; limiti di potenza, GPU dedicata e batteria restano invariati. 0,1–10; 1 disattiva la calibrazione.",
+      "unit": "×"
     }
   },
   "rules": {

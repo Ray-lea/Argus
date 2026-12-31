@@ -466,6 +466,11 @@
       "desktop": "Die Desktopanzeige ist eingeschaltet: Dieses Intervall gilt derzeit nicht, Daten werden alle {seconds} s erfasst.",
       "taskbar": "Die Taskleistenanzeige ist eingeschaltet: Dieses Intervall gilt derzeit nicht, Daten werden alle {seconds} s erfasst.",
       "both": "Desktop- und Taskleistenanzeige sind eingeschaltet: Dieses Intervall gilt derzeit nicht, Daten werden alle {seconds} s erfasst."
+    },
+    "powerCalibration": {
+      "title": "Leistungskalibrierungsfaktor",
+      "desc": "Meldet das BIOS nur einen Bruchteil der tatsächlichen CPU-Leistungsaufnahme (Power Spoofing), liegen die gemessenen CPU-Leistungswerte zu niedrig. Dieser Faktor multipliziert die Werte für Paket, Kerne, integrierte Grafik, Speicher und Versorgungsschienen; Leistungsgrenzen, diskrete Grafikkarte und Akku bleiben unverändert. 0,1–10; 1 schaltet die Kalibrierung aus.",
+      "unit": "×"
     }
   },
   "rules": {

@@ -1800,6 +1800,22 @@ export function Settings({
             />
           </Setting>
           <Setting
+            icon="pulse"
+            title="功耗校准因数"
+            desc="BIOS 开启功耗欺骗等情况下，实测的 CPU 功耗会低于实际值。设置后，封装、核心、核显、内存域与供电轨的功耗读数乘以该因数，功耗上限、独立显卡与电池读数不变。可填 0.1–10，1 为不校准。"
+          >
+            <input
+              className="a-number"
+              style={{ width: 110 }}
+              value="1"
+              readOnly
+              aria-label="功耗校准因数"
+              spellCheck={false}
+              autoComplete="off"
+            />
+            <span className="a-unit">×</span>
+          </Setting>
+          <Setting
             icon="history"
             title="记录历史"
             desc={

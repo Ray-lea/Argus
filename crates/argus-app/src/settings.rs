@@ -35,6 +35,22 @@ pub const DEFAULT_HOTKEY: &str = "Ctrl+Alt+Escape";
 pub const BACKGROUND_INTERVALS: [u64; 6] = [500, 1000, 2000, 5000, 10_000, 30_000];
 pub const DEFAULT_BACKGROUND_INTERVAL: u64 = 5000;
 
+/// The bounds of the CPU power calibration factor: the smallest and largest
+/// multiplier `Settings::power_calibration` accepts.
+pub const POWER_CALIBRATION_MIN: f32 = 0.1;
+pub const POWER_CALIBRATION_MAX: f32 = 10.0;
+/// Uncalibrated: measured CPU power readings show as the hardware reports them.
+pub const DEFAULT_POWER_CALIBRATION: f32 = 1.0;
+
+/// The calibration factor `value` asks for, rounded to two decimals; `None`
+/// for a value that cannot be used (not a number within the bounds).
+pub fn power_calibration(value: f32) -> Option<f32> {
+    if !value.is_finite() || !(POWER_CALIBRATION_MIN..=POWER_CALIBRATION_MAX).contains(&value) {
+        return None;
+    }
+    Some((value * 100.).round() / 100.)
+}
+
 /// The UI language: a locale, or the Windows display language. Stored as the
 /// tag; one this version does not know (from a newer Argus) reads as `System`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -355,6 +371,10 @@ pub struct Settings {
     pub kernel_sensors: bool,
     /// A reminder only. Never authorizes setup, replacement or sampling.
     pub sensor_setup_pending: bool,
+    /// Multiplies the measured CPU power readings Argus shows, for firmware
+    /// that reports a fraction of the real power draw (BIOS power spoofing);
+    /// 1 shows the readings as sampled. See `hardware::calibrate_cpu_power`.
+    pub power_calibration: f32,
     /// Answer AI clients' read-only questions (`argus --mcp`) over the
     /// user's local pipe; off, the pipe does not exist.
     pub ai_access: bool,
@@ -409,6 +429,7 @@ impl Default for Settings {
             history_processes: Recording::default().processes,
             kernel_sensors: false,
             sensor_setup_pending: false,
+            power_calibration: DEFAULT_POWER_CALIBRATION,
             ai_access: false,
             update_check: true,
             update_notify: true,
@@ -562,6 +583,9 @@ impl Settings {
         if self.hotkey.trim().is_empty() {
             self.hotkey = DEFAULT_HOTKEY.into();
         }
+        // A hand edit to the power calibration factor.
+        self.power_calibration =
+            power_calibration(self.power_calibration).unwrap_or(DEFAULT_POWER_CALIBRATION);
         // Chosen from the list of 0.9.2 or earlier, which no longer has it.
         if self.update_proxy == crate::config::RETIRED_PROXY {
             self.update_proxy = crate::config::PROXY_PRESETS[0].into();
@@ -718,6 +742,30 @@ mod tests {
         settings.migrate();
         assert_eq!(settings.hotkey, "Ctrl+Alt+KeyK");
         assert!(settings.hotkey_enabled);
+    }
+
+    #[test]
+    fn a_power_calibration_factor_round_trips_and_unusable_values_read_as_the_default() {
+        let saved = Settings {
+            power_calibration: 2.25,
+            ..Settings::default()
+        };
+        let written = super::store::saved_value(&saved).unwrap();
+        assert_eq!(written["powerCalibration"], 2.25);
+        let read: Settings = serde_json::from_value(written).unwrap();
+        assert_eq!(read.power_calibration, 2.25);
+        let defaults = super::store::saved_value(&Settings::default()).unwrap();
+        assert!(defaults.get("powerCalibration").is_none());
+
+        for value in [0.0, 0.05, 10.5, -1.0] {
+            let mut settings: Settings =
+                serde_json::from_value(serde_json::json!({ "powerCalibration": value })).unwrap();
+            settings.migrate();
+            assert_eq!(settings.power_calibration, DEFAULT_POWER_CALIBRATION);
+        }
+        let mut rounded: Settings = serde_json::from_str(r#"{"powerCalibration": 2.004}"#).unwrap();
+        rounded.migrate();
+        assert_eq!(rounded.power_calibration, 2.0);
     }
 
     #[test]
