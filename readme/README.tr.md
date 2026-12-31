@@ -150,12 +150,12 @@ Test edilmiş Windows sürümleri, özellik farkları ve izin gereksinimleri iç
 | Sonraki / önceki sayfa | <kbd>Ctrl</kbd>+<kbd>Tab</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Tab</kbd> |
 | Ara | <kbd>Ctrl</kbd>+<kbd>F</kbd> veya <kbd>/</kbd> |
 | Yeni görev çalıştır | <kbd>Ctrl</kbd>+<kbd>N</kbd> (metin girerken kullanılamaz) |
-| Güncellemeleri geçici olarak duraklat | <kbd>Ctrl</kbd> tuşunu basılı tutun; sürdürmek için bırakın (İşlemler ve Performans) |
+| Güncellemeleri geçici olarak duraklat | İşlemler veya Performans sayfasında <kbd>Ctrl</kbd> tuşunu basılı tutun. Güncellemeleri elle duraklatmadıysanız tuşu bıraktığınızda güncellemeler devam eder. |
 | Ayrıntıları aç | <kbd>Enter</kbd> |
-| Görevi sonlandır | <kbd>Alt</kbd>+<kbd>E</kbd> veya <kbd>Delete</kbd> (<kbd>Shift</kbd>+<kbd>Delete</kbd> onayı atlar) |
-| Pencereyi göster veya gizle (genel) | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> |
+| Görevi sonlandır | İşlemler sayfasında <kbd>Alt</kbd>+<kbd>E</kbd> tuşlarına basın. Odak işlem listesindeyken <kbd>Delete</kbd> tuşunu da kullanabilirsiniz. <kbd>Shift</kbd>+<kbd>Delete</kbd> onayı atlar. |
+| Pencereyi göster veya gizle (genel) | Varsayılan kısayol <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd>. Ayarlar bölümünde [kısayolu değiştirebilir veya devre dışı bırakabilirsiniz](../docs-en/guide/settings/shortcuts.md#global-shortcut). |
 
-Tam kısayol listesi **Ayarlar → Klavye kısayolları → Kısayolları görüntüle** altında bulunur; ayrıntılı kullanım bilgileri [kullanıcı kılavuzunda](../docs-en/guide/README.md) (İngilizce) yer alır.
+Tam kısayol listesi **Ayarlar → Klavye kısayolları → Kısayolları görüntüle** altında bulunur; ayrıntılı kullanım bilgileri [kullanıcı kılavuzunda](../docs-en/guide/README.md#keyboard-controls) (İngilizce) yer alır.
 
 <a id="documentation"></a>
 
