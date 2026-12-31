@@ -195,11 +195,13 @@ On the CPU, Memory, Disk, Network, GPU, and NPU views, a panel beneath the chart
 Use the following controls to inspect past samples and manage processes:
 
 - **Pin a sample**: Click or drag horizontally along the curve to pin any sample within the last 60 seconds.
-- **Step between samples**: Press the Left or Right arrow key while not typing to move sample by sample. Press Esc or click **Back to live** to resume live updates.
+- **Step between samples**: Press the Left or Right arrow key while not typing to move sample by sample. Escape first clears a nonempty filter, or is consumed by an empty focused filter, while keeping the sample pinned; pressing Escape again returns to live updates, and **Back to live** unpins directly.
 - **Filter and density**: Filter rows by process name or PID. Toggle **Compact** or **Detailed** layout; the choice persists across restarts.
 - **Process actions**: Click **Inspect** to jump to the row on the **Processes** page. Click **Suspend** (**Resume**) or **Stop** to open the standard confirmation dialog; actions are disabled for exited or protected processes.
 
 Processes that exit after a sample remain listed as "Exited" with action buttons disabled. When no process matches the filter or recorded usage at that sample, the panel displays an explanation.
+
+Per-application disk rates, network rates, and dedicated GPU memory are totaled across all adapters of that type, while GPU engine and NPU attribution apply to the selected adapter.
 
 ## Curves and Scales
 
