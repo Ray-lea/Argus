@@ -8,6 +8,8 @@
 
 `run` 的默认超时为 10 分钟。指定 `--stop-after` 时，探针在实例退出期限后再等 30 秒，两者合计最长 3 小时，可用于同一进程的两小时内存对照。
 
+### 测试实例与命令列表
+
 步骤的 `probe` 向探针发送一行命令，写法见[步骤的键](verification.md#步骤的键)。除 `app`、`mark`、`observe`、`commit-limit` 和 `clock` 外，命令在主窗口出现后才生效。
 
 | 命令 | 作用 |
@@ -38,6 +40,10 @@
 截图与图像类的 `capture`、`capture-flyout`、`capture-window`、`capture-preview`、`compare`、`crop`、`sheet`、`frame-contrast`、`track-chart` 可作为子命令单独运行。进程检查类的 `inspect`、`startup` 与 `latency` 同样可作为子命令单独运行。
 
 录制默认从捕获会话开始计时。使用 `--from-first-frame` 时，探针收到并保存首帧后输出 `recording-ready`，携带目录与首帧的 `qpc100ns`，从该帧开始计算录制时长。启动捕获会话后等待首帧的上限为 5 秒。
+
+### 主窗口帧需求
+
+用 `inspectLayout.frameDemand` 查看主窗口此刻是否仍有帧需求。检查实时曲线时可在步骤中指定 `"settle": false`，间隔取样；要判断整个应用是否已静置，请看 `ui-settled` 的 `settled`，它同时核对未完成请求及其他可见窗口。
 
 ## 相关测试与工具
 
