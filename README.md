@@ -140,12 +140,12 @@ Argus 在本机处理进程、硬件、网络连接与资源占用数据。设�
 | 下一个 / 上一个页面 | <kbd>Ctrl</kbd>+<kbd>Tab</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Tab</kbd> |
 | 搜索 | <kbd>Ctrl</kbd>+<kbd>F</kbd> 或 <kbd>/</kbd> |
 | 运行新任务 | <kbd>Ctrl</kbd>+<kbd>N</kbd>（输入文字时不生效） |
-| 临时暂停刷新 | 按住 <kbd>Ctrl</kbd>，松开后恢复（进程页、性能页） |
+| 临时暂停刷新 | 在进程页或性能页按住 <kbd>Ctrl</kbd>。松开后恢复刷新，手动暂停时仍保持暂停。 |
 | 打开详细信息 | <kbd>Enter</kbd> |
-| 结束进程 | <kbd>Alt</kbd>+<kbd>E</kbd> 或 <kbd>Delete</kbd>（<kbd>Shift</kbd>+<kbd>Delete</kbd> 跳过确认） |
-| 显示或隐藏窗口（全局） | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> |
+| 结束进程 | 在进程页按 <kbd>Alt</kbd>+<kbd>E</kbd>，列表获得焦点时也可按 <kbd>Delete</kbd>。<kbd>Shift</kbd>+<kbd>Delete</kbd> 跳过确认。 |
+| 显示或隐藏窗口（全局） | 默认为 <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd>，可在设置中[更改或禁用](docs/guide/settings/shortcuts.md#全局快捷键)。 |
 
-完整按键列表可在“设置 → 快捷键 → 查看快捷键”中查看，更多操作说明请参阅[使用指南](docs/guide/README.md)。
+完整按键列表可在“设置 → 快捷键 → 查看快捷键”中查看，更多操作说明请参阅[使用指南](docs/guide/README.md#键盘操作)。
 
 ## 📚 文档
 
