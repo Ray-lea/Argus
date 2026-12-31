@@ -140,12 +140,12 @@ See [compatibility](../docs-en/guide/hardware-data.md#system-compatibility) for 
 | Next / previous page | <kbd>Ctrl</kbd>+<kbd>Tab</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Tab</kbd> |
 | Search | <kbd>Ctrl</kbd>+<kbd>F</kbd> or <kbd>/</kbd> |
 | Run new task | <kbd>Ctrl</kbd>+<kbd>N</kbd> (when not typing) |
-| Temporarily pause updates | Hold <kbd>Ctrl</kbd>; release to resume (Processes and Performance) |
+| Temporarily pause updates | Hold <kbd>Ctrl</kbd> on Processes or Performance. Releasing it resumes updates unless you paused them manually. |
 | Open details | <kbd>Enter</kbd> |
-| End task | <kbd>Alt</kbd>+<kbd>E</kbd> or <kbd>Delete</kbd> (<kbd>Shift</kbd>+<kbd>Delete</kbd> skips the confirmation) |
-| Show or hide the window (global) | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> |
+| End task | Press <kbd>Alt</kbd>+<kbd>E</kbd> on Processes or <kbd>Delete</kbd> when the process list has focus. <kbd>Shift</kbd>+<kbd>Delete</kbd> skips confirmation. |
+| Show or hide the window (global) | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> by default. You can [change or disable it](../docs-en/guide/settings/shortcuts.md#global-shortcut) in Settings. |
 
-The full shortcut list is available in Settings → Keyboard shortcuts → View shortcuts, and further usage details are covered in the [user guide](../docs-en/guide/README.md).
+The full shortcut list is available in Settings → Keyboard shortcuts → View shortcuts, and further usage details are covered in the [user guide](../docs-en/guide/README.md#keyboard-controls).
 
 ## 📚 Documentation
 
