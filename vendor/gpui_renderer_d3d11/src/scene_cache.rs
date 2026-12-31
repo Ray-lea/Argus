@@ -2502,11 +2502,18 @@ mod tests {
                     clip: mask.bounds,
                     offset: point(ScaledPixels(0.), ScaledPixels(1.)),
                 });
+                let chain = renderer.resources.as_ref().unwrap().swap_chain.clone();
+                let flips = || unsafe { chain.GetLastPresentCount() };
+                let before = flips()?;
+                let expected = before + u32::from(!renderer.composed_present());
                 renderer.render(&scene, WindowBackgroundAppearance::Transparent, false, None)?;
                 assert!(
                     renderer.present_chart_frame(&scene, false)?,
                     "first scroll frame"
                 );
+                assert_eq!(flips()?, expected, "prime under the chart bitmap");
+                let comp = renderer.direct_composition.as_ref().unwrap();
+                assert!(comp.charts.active());
                 scene.scroll_regions[0].offset.y = ScaledPixels(2.);
                 scene.paint_revision += 1;
                 renderer.render(&scene, WindowBackgroundAppearance::Transparent, true, None)?;
@@ -2515,6 +2522,7 @@ mod tests {
                     !renderer.present_chart_frame(&scene, false)?,
                     "second scroll frame"
                 );
+                assert_eq!(flips()?, expected, "prime only once");
             }
         }
         // Keep the existing chart image attached through both resizes. Small
@@ -3253,6 +3261,68 @@ mod tests {
                         flips.flip(&mut tested.renderer);
                     }
                 }
+            }
+        }
+        Ok(())
+    }
+
+    #[::core::prelude::v1::test]
+    fn sparse_repairs_above_and_below_a_stationary_chart_preserve_its_pixels() -> Result<()> {
+        let devices = DirectXDevices::create(true)?;
+        let mut tested = hidden_renderer(&devices, 200, 100)?;
+        let tile = test_image(&tested.renderer, 938_132)?;
+        let appearance = WindowBackgroundAppearance::Opaque;
+        let chart = Bounds::new(
+            point(ScaledPixels(10.), ScaledPixels(30.)),
+            size(ScaledPixels(180.), ScaledPixels(40.)),
+        );
+        // The enclosing repair crosses part of the chart, then all of it.
+        for (count, left) in [(3, 70.), (2, 1.)] {
+            let mut flips = Flips::with_count(&mut tested.renderer, 200, 100, count)?;
+            let mut original = None;
+            for step in 0..10 {
+                let mut scene = Scene::default();
+                scene.paint_revision = step + 1;
+                // Four distant changes in the header and table, then one
+                // more as a buffer that missed those changes comes back.
+                for (x, y, since) in [
+                    (left, 1., 4),
+                    (left + 32., 14., 4),
+                    (110., 75., 4),
+                    (179., 89., 4),
+                    (145., 6., 5),
+                ] {
+                    let color = if step < since { 0x102030 } else { 0xd0e0f0 };
+                    scene.quads.push(Quad {
+                        background: gpui::rgb(color).into(),
+                        ..quad(x, y)
+                    });
+                }
+                scene.polychrome_sprites.push(PolychromeSprite {
+                    order: 1,
+                    pad: PolychromeSprite::IN_SCENE_AREA_FILTER,
+                    tile,
+                    grayscale: false.into(),
+                    coverage_tint: 0,
+                    opacity: 1.,
+                    bounds: chart,
+                    content_mask: ContentMask { bounds: chart },
+                    corner_radii: Default::default(),
+                });
+                tested.renderer.render(&scene, appearance, true, None)?;
+                let frame = tested.renderer.read_render_target()?;
+                let chart_pixels = image::imageops::crop_imm(&frame, 10, 30, 180, 40).to_image();
+                let expected = original.get_or_insert_with(|| {
+                    assert_ne!(chart_pixels.get_pixel(0, 0), chart_pixels.get_pixel(179, 0));
+                    chart_pixels.clone()
+                });
+                let changed = chart_pixels
+                    .pixels()
+                    .zip(expected.pixels())
+                    .filter(|(a, b)| a != b)
+                    .count();
+                assert_eq!(changed, 0, "buffers={count}, step={step}");
+                flips.flip(&mut tested.renderer);
             }
         }
         Ok(())
@@ -4247,6 +4317,133 @@ mod tests {
             resources.frames.flipped();
         }
         assert!(resources.frames.reports_dirty_rects());
+        Ok(())
+    }
+
+    #[::core::prelude::v1::test]
+    fn a_pane_split_keeps_the_band_gradient_on_its_opaque_card() -> Result<()> {
+        use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize};
+        struct Com;
+        impl Drop for Com {
+            fn drop(&mut self) {
+                unsafe { CoUninitialize() };
+            }
+        }
+        unsafe { CoInitializeEx(None, COINIT_MULTITHREADED).ok()? };
+        let _com = Com;
+        let devices = DirectXDevices::create(false)?;
+        let mut tested = hidden_renderer(&devices, 96, 64)?;
+        let renderer = &mut tested.renderer;
+        let bounds = Bounds::new(Point::default(), size(ScaledPixels(96.), ScaledPixels(64.)));
+        let mut scene = Scene::default();
+        scene.composition_overlay = Some(1);
+        let quad = |order, color: Hsla| Quad {
+            order,
+            bounds,
+            content_mask: ContentMask { bounds },
+            background: color.into(),
+            ..Default::default()
+        };
+        scene.quads.push(quad(0, rgb(0x282828).into()));
+        // One translucent batch crosses the boundary, just like the moving
+        // curves in the band and in the pane.
+        scene.quads.push(quad(2, rgba(0x4080ff40).into()));
+        let background = WindowBackgroundAppearance::Transparent;
+        for top in [24, 40] {
+            scene.paint_revision += 1;
+            scene.composition_overlay_top = ScaledPixels(top as f32);
+            renderer.draw(&scene, background)?;
+            // Both surfaces were updated. The scratch target holds the foreground.
+            let front = renderer.read_render_target()?;
+            assert_eq!(front.get_pixel(48, top - 1).0, [0; 4]);
+            assert_eq!(front.get_pixel(48, top).0[3], 64);
+        }
+        // Change just the prefix. The scratch target now holds the base.
+        scene.paint_revision += 1;
+        scene.quads[0].background = rgb(0x303030).into();
+        renderer.draw(&scene, background)?;
+        let base = renderer.read_render_target()?;
+        assert_eq!(base.get_pixel(48, 40).0, [48, 48, 48, 255]);
+        assert_eq!(base.get_pixel(48, 39).0[3], 255);
+        assert!(base.get_pixel(48, 39).0[2] > 90);
+        Ok(())
+    }
+
+    #[::core::prelude::v1::test]
+    fn a_pane_handoff_primes_the_hidden_chain_even_after_a_reversal() -> Result<()> {
+        use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize};
+        struct Com;
+        impl Drop for Com {
+            fn drop(&mut self) {
+                unsafe { CoUninitialize() };
+            }
+        }
+        unsafe { CoInitializeEx(None, COINIT_MULTITHREADED).ok()? };
+        let _com = Com;
+        let devices = DirectXDevices::create(false)?;
+        let mut tested = hidden_renderer(&devices, 96, 64)?;
+        let renderer = &mut tested.renderer;
+        let count = |renderer: &D3D11Renderer| unsafe {
+            renderer
+                .resources
+                .as_ref()
+                .unwrap()
+                .swap_chain
+                .GetLastPresentCount()
+        };
+        let attached = |renderer: &D3D11Renderer| {
+            renderer
+                .direct_composition
+                .as_ref()
+                .unwrap()
+                .overlay
+                .is_some()
+        };
+        let bounds = Bounds::new(Point::default(), size(ScaledPixels(96.), ScaledPixels(64.)));
+        let mut scene = Scene::default();
+        scene.quads.push(Quad {
+            bounds,
+            content_mask: ContentMask { bounds },
+            background: gpui::rgb(0x282828).into(),
+            ..Default::default()
+        });
+        let background = WindowBackgroundAppearance::Transparent;
+        for turn in 0..2 {
+            scene.paint_revision += 1;
+            scene.composition_overlay = Some(1);
+            scene.quads.push(Quad {
+                order: 2,
+                bounds,
+                content_mask: ContentMask { bounds },
+                background: gpui::rgb(0xff8866).into(),
+                ..Default::default()
+            });
+            assert_eq!(
+                renderer.draw(&scene, background)?,
+                PresentOutcome::Presented
+            );
+            assert!(attached(renderer));
+            scene.quads.pop();
+            scene.composition_overlay = None;
+            scene.paint_revision += 1;
+            let before = count(renderer)?;
+            assert_eq!(renderer.draw(&scene, background)?, PresentOutcome::Busy);
+            assert!(attached(renderer));
+            assert_eq!(count(renderer)?, before + 1, "hidden flip {turn}");
+        }
+        assert_eq!(
+            renderer.draw(&scene, background)?,
+            PresentOutcome::Presented
+        );
+        assert!(!attached(renderer));
+        assert!(
+            !renderer
+                .resources
+                .as_ref()
+                .unwrap()
+                .frames
+                .reports_dirty_rects()
+        );
         Ok(())
     }
 

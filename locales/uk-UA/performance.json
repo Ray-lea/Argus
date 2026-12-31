@@ -538,7 +538,19 @@
       "offlineUncorrectable": "Невиправні сектори під час офлайн-перевірки",
       "crc": "Помилки CRC інтерфейсу",
       "vendor": "Атрибут виробника",
-      "lifeIndicator": "Індикатор ресурсу"
+      "lifeIndicator": "Індикатор ресурсу",
+      "totalErase": "Усього циклів запису/стирання",
+      "minErase": "Мін. циклів стирання",
+      "minBadPerDie": "Мін. дефектних блоків на кристал",
+      "maxErase": "Макс. циклів стирання",
+      "badBlocks": "Усього дефектних блоків",
+      "programFails": "Помилки програмування",
+      "eraseFails": "Помилки стирання",
+      "avgErase": "Середня кількість стирань",
+      "phyErrors": "Помилки PHY SATA",
+      "nandWrites": "Записано в NAND",
+      "wearBc": "Частка запису/стирання (BC)",
+      "throttling": "Теплове обмеження"
     },
     "scsi": {
       "sense": "Попередження про стан пристрою: ASC {asc}, ASCQ {ascq}",
@@ -710,7 +722,10 @@
   },
   "npu": {
     "utilizationChart": "% використання",
-    "utilization": "Використання"
+    "utilization": "Використання",
+    "sharedMemory": "Спільна пам’ять",
+    "totalMemory": "Загальна пам’ять",
+    "physicalLocation": "Фізичне розташування"
   },
   "battery": {
     "title": "Акумулятор",

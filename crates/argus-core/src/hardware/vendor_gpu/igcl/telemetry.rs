@@ -11,6 +11,7 @@ const JOULES: i32 = 6;
 const SECONDS: i32 = 7;
 const MILLIVOLTS: i32 = 13;
 const BYTES: i32 = 8;
+const RPM: i32 = 9; // CTL_UNITS_ANGULAR_SPEED_RPM
 const GBPS: i32 = 12;
 
 #[derive(Default)]
@@ -256,6 +257,15 @@ impl Telemetry {
         Reading {
             watts,
             source: watts.map(|_| GpuPowerSource::IgclChip),
+            // #1180: a board can expose multiple tachometers, including
+            // stopped fans. Keep the fastest valid one in the single RPM slot.
+            fan_rpm: self
+                .fan
+                .iter()
+                .filter_map(|item| item.scalar(RPM))
+                .filter(|v| (0.0..=20_000.0).contains(v))
+                .map(|v| v.round() as u32)
+                .max(),
             temperature: self
                 .gpu_temperature
                 .scalar(CELSIUS)
@@ -385,6 +395,27 @@ mod tests {
             ),
             (Some(51.), Some(432.), Some(1250.), Some(56.), None)
         );
+    }
+
+    #[test]
+    fn both_versions_only_accept_supported_fans_in_rpm() {
+        for version in [0, 1] {
+            let mut t = Telemetry::new(version);
+            t.fan = [
+                item(4, 1200.),
+                item(RPM, -1.),
+                item(RPM, 65_535.),
+                item(RPM, f64::NAN),
+                item(RPM, 3000.),
+            ];
+            t.fan[4].supported = 0;
+            assert_eq!(t.reading(None).fan_rpm, None);
+            t.fan[1] = item(RPM, 0.);
+            assert_eq!(t.reading(None).fan_rpm, Some(0));
+            t.fan[2] = item(RPM, 1650.6);
+            t.fan[3] = item(RPM, 1200.);
+            assert_eq!(t.reading(None).fan_rpm, Some(1651));
+        }
     }
 
     #[test]
