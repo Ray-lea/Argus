@@ -722,7 +722,10 @@
   },
   "npu": {
     "utilizationChart": "% використання",
-    "utilization": "Використання"
+    "utilization": "Використання",
+    "sharedMemory": "Спільна пам’ять",
+    "totalMemory": "Загальна пам’ять",
+    "physicalLocation": "Фізичне розташування"
   },
   "battery": {
     "title": "Акумулятор",
