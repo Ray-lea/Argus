@@ -54,6 +54,7 @@
   "column": {
     "display": "Serviço",
     "startType": "Tipo de inicialização",
+    "account": "Fazer logon como",
     "description": "Descrição"
   },
   "loading": "Lendo serviços…",

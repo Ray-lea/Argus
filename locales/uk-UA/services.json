@@ -54,6 +54,7 @@
   "column": {
     "display": "Служба",
     "startType": "Тип запуску",
+    "account": "Вхід від імені",
     "description": "Опис"
   },
   "loading": "Зчитування служб…",

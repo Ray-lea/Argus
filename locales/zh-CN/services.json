@@ -54,6 +54,7 @@
   "column": {
     "display": "服务",
     "startType": "启动类型",
+    "account": "登录身份",
     "description": "描述"
   },
   "loading": "正在读取服务…",

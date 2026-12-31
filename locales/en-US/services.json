@@ -54,6 +54,7 @@
   "column": {
     "display": "Service",
     "startType": "Startup type",
+    "account": "Log on as",
     "description": "Description"
   },
   "loading": "Reading services…",

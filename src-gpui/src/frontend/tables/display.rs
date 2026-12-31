@@ -148,6 +148,7 @@ fn entry_value(entry: ListEntry<'_>, field: &Field) -> Option<String> {
         (ListEntry::Service(s), CellKind::Text) => match field.key {
             "displayName" => s.display_name.clone(),
             "name" => s.name.clone(),
+            "account" => s.account.as_deref().unwrap_or_default().to_owned(),
             "description" => s.description.as_deref().unwrap_or("").to_owned(),
             _ => String::new(),
         },

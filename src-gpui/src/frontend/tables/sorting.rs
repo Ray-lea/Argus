@@ -66,6 +66,7 @@ sort_columns! {
         Pid = "pid", "pid";
         State = "state", "state";
         StartType = "startType", "start";
+        Account = "account", "account";
     }
 }
 sort_columns! {
