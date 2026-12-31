@@ -1006,5 +1006,9 @@
     "auto": "Automatico",
     "on": "Raggruppa sempre",
     "off": "Non raggruppare mai"
+  },
+  "deviceApps": {
+    "title": "App con il maggior utilizzo",
+    "desc": "Nella pagina Prestazioni, passa il puntatore su un dispositivo per vedere le cinque app che usano di più la risorsa."
   }
 }

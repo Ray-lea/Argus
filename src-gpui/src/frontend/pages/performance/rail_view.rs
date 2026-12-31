@@ -1060,7 +1060,8 @@ impl Desktop {
         // Retire older cards when another opens so they cannot reappear
         // as the pointer travels back up the list. Restore builders next frame.
         let newest = opened.take();
-        if scrolled || newest.is_some() {
+        let show_apps = self.prefs.get("deviceAppsOnHover", false);
+        if show_apps && (scrolled || newest.is_some()) {
             window.request_animation_frame();
         }
         // A wheel scrolls the list under a dragged row without moving the
@@ -1373,7 +1374,7 @@ impl Desktop {
                     height,
                 )
                 .when(
-                    !scrolled && newest.as_ref().is_none_or(|id| id == &device.id),
+                    show_apps && !scrolled && newest.as_ref().is_none_or(|id| id == &device.id),
                     |row| device.with_app_card(row, &device_list, &opened, cx),
                 )
                 .when(!current, |row| row.hover(move |style| style.bg(p.hover)))

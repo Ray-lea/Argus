@@ -3,6 +3,8 @@
   "window": [1240, 860],
   "steps": [
     { "control": { "page": "performance", "device": "memory", "pointerOutside": true } },
+    { "control": { "hoverAnchor": "device-cpu" }, "wait": 900, "inspect": "layout", "label": "off-by-default", "expect": { "performance.appCard": null } },
+    { "control": { "pointerOutside": true, "preference": { "deviceAppsOnHover": true } } },
     { "control": { "hoverAnchor": "device-cpu" }, "wait": 900, "capture": "cpu",
       "inspect": "layout", "label": "hover", "expect": { "page": "performance", "performance.selected": "memory" } },
     { "control": { "sample": { "at": 0, "set": { "/processes/0/cpu": 48 } } }, "capture": "new-leader" },
