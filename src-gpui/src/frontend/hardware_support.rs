@@ -491,12 +491,12 @@ impl Desktop {
     /// The About page's row: what is not supported yet, and the report.
     pub(in crate::frontend) fn support_card(&self, cx: &mut Context<Self>) -> SectionCard {
         let gaps = self.support_gaps(SupportScope::All);
-        let connected = self.held.settings.kernel_sensors
-            && self
-                .snapshot
-                .as_deref()
-                .and_then(|snapshot| snapshot.hardware.cpu_sensors.as_ref())
-                .is_some_and(|sensors| sensors.state == argus_core::hardware::SensorState::Ready);
+        let state = self
+            .snapshot
+            .as_deref()
+            .and_then(|snapshot| snapshot.hardware.cpu_sensors.as_ref())
+            .filter(|_| self.held.settings.kernel_sensors)
+            .map(|sensors| sensors.state);
         let desc = if !gaps.is_empty() {
             // "Not supported yet" is for what a report can change; the rest
             // says why instead.
@@ -509,14 +509,17 @@ impl Desktop {
                 .chain(closed.into_iter().map(gap_text))
                 .collect()
         } else {
-            vec![
-                label(if connected {
-                    "settings.hardwareSupport.none"
-                } else {
-                    "settings.hardwareSupport.idle"
-                }),
-                label("settings.hardwareSupport.disks"),
-            ]
+            use argus_core::hardware::SensorState;
+            let status = match state {
+                Some(SensorState::Ready) => label("settings.hardwareSupport.none"),
+                Some(state) => format!(
+                    "{} · {}",
+                    label("settings.sensors.title"),
+                    label(&format!("performance.cpu.sensorState.{}", state.as_str()))
+                ),
+                None => label("settings.hardwareSupport.idle"),
+            };
+            vec![status, label("settings.hardwareSupport.disks")]
         };
         let title = label("settings.hardwareSupport.title");
         let can_report = self.snapshot.as_ref().is_some_and(|s| {

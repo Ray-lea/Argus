@@ -9,7 +9,7 @@ use super::blocks::{
     written, written_width,
 };
 use super::*;
-use crate::settings::DeskColumns;
+use crate::settings::{DeskColumns, Gap};
 use argus_view_logic::desk_blocks::{Block, Cell as Value};
 use argus_view_logic::desk_spacing::Spaces;
 
@@ -244,11 +244,11 @@ fn mark(block: &Block, height: f32, i: &Inks, p: &Palette) -> Div {
         })
         .unwrap_or_default();
     let stroke = || {
-        div()
-            .w(px(3.))
-            .h(px(height))
-            .rounded(px(1.5))
-            .bg(metric_color(block.metric, *p))
+        div().w(px(3.)).h(px(height)).rounded(px(1.5)).bg(own_color(
+            block.main[0].tone,
+            block.metric,
+            p,
+        ))
     };
     div()
         .flex_none()
@@ -282,11 +282,12 @@ pub(super) fn panel(shown: &Shown, p: &Palette, window: &Window, cx: &App) -> Di
     let tall = theme::font(LINE + spaces.more());
     let line = |block: &Block, columns: &Columns| {
         let (text, _) = leading(block, window, cx);
-        div()
+        let drawn = div()
             .relative()
             .flex()
             .items_baseline()
             .gap(px(spaces.within))
+            .spaced(Gap::Within, spaces.within)
             // The smaller unit has a different baseline. A missing rate
             // has no unit and must not shorten the row.
             .h(tall)
@@ -339,10 +340,8 @@ pub(super) fn panel(shown: &Shown, p: &Palette, window: &Window, cx: &App) -> Di
                             .min_w(px(room))
                         }
                     }),
-            )
-            .when_some(shown.spots.as_ref(), |line, spots| {
-                line.child(spot_probe(spots, block.first.clone()))
-            })
+            );
+        set_down(drawn, shown.spots.as_ref(), block.first.clone())
     };
     let halves = halves(shown.blocks, form);
     div()
@@ -359,6 +358,7 @@ pub(super) fn panel(shown: &Shown, p: &Palette, window: &Window, cx: &App) -> Di
                 .flex()
                 .flex_none()
                 .flex_col()
+                .spaced(Gap::Rows, spaces.rows)
                 .w(px(columns.width))
                 .children(half.iter().map(|block| line(block, &columns)))
         }))
@@ -390,6 +390,7 @@ pub(super) fn strip(
             .flex()
             .items_baseline()
             .gap(px(spaces.within))
+            .spaced(Gap::Within, spaces.within)
             .h(theme::font(18.))
             .line_height(theme::font(18.))
     };
@@ -428,7 +429,7 @@ pub(super) fn strip(
                     .child(upper().children(over.map(other)))
                     .child(lower().children(under.map(other)))
             });
-            div()
+            let group = div()
                 .flex()
                 .items_center()
                 .px(px(2.))
@@ -437,12 +438,11 @@ pub(super) fn strip(
                     div()
                         .flex()
                         .gap(px(spaces.within))
+                        .spaced(Gap::Within, spaces.within)
                         .child(div().flex().flex_col().child(head).child(main))
                         .children(others),
-                )
-                .when_some(shown.spots.as_ref(), |group, spots| {
-                    group.child(spot_probe(spots, block.first.clone()))
-                })
+                );
+            set_down(group, shown.spots.as_ref(), block.first.clone())
         })
         .collect();
     flow(blocks, room, spaces.groups, spaces.edge, extent)

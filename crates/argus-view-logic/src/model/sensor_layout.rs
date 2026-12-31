@@ -284,7 +284,7 @@ impl SensorFieldMask {
             thermal_throttling: current.thermal_throttling,
             board_sensor: current.board_sensor.clone(),
             board_fans: current.board_fans.clone(),
-            board_metrics: current.board_metrics.clone(),
+            board_metrics: current.board_readings().cloned().collect(),
             limits,
         })
     }

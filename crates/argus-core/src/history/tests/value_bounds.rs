@@ -242,6 +242,7 @@ fn extreme_percentages_negative_overflows_and_subnormal_sums_keep_size_and_sign(
             core_voltage: Some(-f32::MAX),
             board_fans: vec![CpuFanReading {
                 channel: 0,
+                header: None,
                 rpm: f32::MAX,
             }],
             ..Default::default()

@@ -28,7 +28,7 @@
     },
     "moved": {
       "title": "Sistem tepsisi ve bileşenler",
-      "desc": "Sistem tepsisi simgesi, hızlı panel, pencereyi kapatmanın ne yaptığı ve sistem tepsisindeki yenileme hızı.",
+      "desc": "Sistem tepsisi simgesi, hızlı panel, kapatma davranışı, yeniden açılışta gösterilen sayfa ve tepsideki yenileme hızı.",
       "open": "Bileşenler'i aç"
     },
     "show": {
@@ -245,7 +245,8 @@
       "title": "Grup görünümü",
       "cards": "Kartlar",
       "stripes": "Renk şeritleri",
-      "rules": "Ayırıcılar"
+      "rules": "Ayırıcılar",
+      "plain": "Yok"
     },
     "color": {
       "title": "Değer rengi",
@@ -300,7 +301,9 @@
       "title": "Grafik",
       "desc": "Kutucukların değerlerle birlikte gösterdiği grafik. Değişiklik tüm gruplara uygulanır; tek bir grup için başkasını seçmek üzere önizlemede kutucuğuna tıklayın.",
       "curve": "Eğri",
+      "side": "Yanda eğri",
       "bar": "Çubuk",
+      "ring": "Halka",
       "none": "Yok"
     },
     "devices": {
@@ -314,7 +317,11 @@
       "title": "Düzen",
       "lead": "Biri önde",
       "side": "Yan yana",
-      "lines": "Satır satır"
+      "lines": "Satır satır",
+      "auto": "Otomatik"
+    },
+    "corner": {
+      "title": "Köşe yuvarlaklığı"
     }
   },
   "taskbar": {
@@ -380,7 +387,7 @@
       "title": "Sayı biçimi",
       "standard": {
         "title": "Standart",
-        "desc": "Masaüstü izleyicisindeki gibi"
+        "desc": "Ondalık basamaklar birime göre"
       },
       "compact": {
         "title": "Sıkışık",
@@ -402,10 +409,11 @@
       },
       "decimals": {
         "title": "Ondalıklar",
-        "desc": "Yüzdelerin, sıcaklıkların ve hızların ondalık basamakları; Otomatik, masaüstü izleyicisine uyar.",
+        "desc": "Yüzdelerin, sıcaklıkların ve hızların ondalık basamakları; Otomatik, birime göre belirler.",
         "auto": "Otomatik",
         "none": "0",
-        "one": "1"
+        "one": "1",
+        "even": "Eşit"
       },
       "percent": {
         "title": "Yüzde işareti",
@@ -424,7 +432,12 @@
         "megabytes": "En az {unit}",
         "whole": "Tam sayılar",
         "tenths": "1 ondalık",
+        "even": "üç basamak",
         "bare": "% işareti yok"
+      },
+      "even": {
+        "title": "Eşit",
+        "desc": "Hızlar üç basamakla yazılır, genişlikleri pek değişmez"
       }
     },
     "cut": {
@@ -509,6 +522,12 @@
     "card": {
       "title": "Üzerine gelince değer kartı",
       "desc": "İşaretçi bir değerin üzerinde durduğunda cihazın özetini ve en yoğun uygulamaları gösterir; “+N” üzerinde ise gösterilmeyen değerleri listeler."
+    },
+    "plate": {
+      "title": "Arka plan",
+      "none": "Yok",
+      "card": "Kart",
+      "capsule": "Kapsül"
     }
   },
   "planned": {
@@ -563,12 +582,9 @@
     "remove": "Kaldır",
     "empty": "Gösterilen cihaz yok. Aşağıdan ekleyebilirsiniz.",
     "add": "Cihaz ekle",
-    "back": "Geri",
     "device": {
-      "readings": "Değerler",
       "names": "Adlar",
       "hidden": "Gösterilmez",
-      "graph": "Grafik",
       "device": "Cihaz",
       "single": "Standart",
       "double": "Çift"
@@ -606,10 +622,6 @@
       "window": "Pencere",
       "place": "Konum"
     },
-    "more": {
-      "title": "Diğer ayarlar",
-      "usual": "Varsayılan"
-    },
     "set": {
       "title": "Hazır setler",
       "daily": "Günlük",
@@ -623,18 +635,27 @@
       "set": "“{name}” seti gösteriliyor",
       "parted": "Ayrıldı",
       "joined": "Önceki grupla birleştirildi",
-      "grouped": "Yeniden gruplandı"
+      "grouped": "Yeniden gruplandı",
+      "plain": "Stil varsayılana döndürüldü",
+      "kept": "“{name}” olarak kaydedildi",
+      "look": "“{name}” kullanılıyor",
+      "dropped": "“{name}” silindi"
     },
     "card": {
       "earlier": "Öne al",
       "later": "Arkaya al",
       "name": "Ad",
-      "group": "Grubu: {name}",
       "more": "Daha fazla",
       "less": "Daha az",
       "alone": "Ayrı gruba al",
       "split": "Ayır",
-      "join": "Önceki grupla birleştir"
+      "join": "Önceki grupla birleştir",
+      "color": "Renk",
+      "own": "Burada ayarlı",
+      "asRest": "Tüm izleyicinin ayarını kullan",
+      "unit": "Birimi göster",
+      "raised": "Üst köşede göster",
+      "whole": "Tüm grup"
     },
     "undo": "Geri al",
     "redo": "Yinele",
@@ -654,7 +675,7 @@
       },
       "more": {
         "title": "Diğerleri burada",
-        "text": "Her girişin altında geçerli ayar yazar. Değiştirmek için tıklayın."
+        "text": "Geçiş yapmak için bir sekmeye tıklayın. Her sayfa bıraktığınız gibi kalır. Geçerli ayarları görmek için işaretçiyi sekmenin üzerinde tutun."
       },
       "group": {
         "title": "Düzenlemek ve gruplamak için sürükleyin",
@@ -679,6 +700,25 @@
         "device": "Cihaza göre",
         "use": "Kullanıma göre"
       }
+    },
+    "tone": {
+      "usual": "Aygıtın rengi",
+      "cyan": "Camgöbeği",
+      "violet": "Mor",
+      "pink": "Pembe",
+      "amber": "Kehribar",
+      "green": "Yeşil",
+      "blue": "Mavi",
+      "any": "Başka bir renk"
+    },
+    "own": {
+      "title": "Stillerim",
+      "name": "Stilim {number}",
+      "made": "Stilin üzerinde değişiklik yapıldı",
+      "plain": "Varsayılana dön",
+      "keep": "Stilim olarak kaydet",
+      "full": "En fazla {most}",
+      "drop": "“{name}” stilini sil"
     }
   },
   "spacing": {

@@ -121,6 +121,23 @@ pub(super) fn profile(drive: &Drive<'_>) -> Option<Profile> {
         return Some(Profile::standard(None));
     }
     if has(&[167, 168, 169, 231]) {
+        // #1198: both the S100Pro and the SN15628 S101 count whole GiB.
+        if drive.matches(
+            "FANXIANG S100PRO 1TB",
+            "SN15628",
+            &[173, 177, 192, 206, 207, 208, 241, 242, 245],
+        ) {
+            return Some(Profile::standard(Some(GIB)));
+        }
+        // #1131: Maxio variant 1. E9/EA count NAND sectors, F1/F2 host
+        // sectors. E7's raw value counts wear, its current value life left.
+        if drive.matches(
+            "HKVSN HS-SSD-E200PRO/PLP/1024G",
+            "A10XEK15",
+            &[173, 180, 192, 206, 207, 208, 233, 234, 241, 242],
+        ) {
+            return Some(Profile::standard(Some(512)));
+        }
         // The original SC001 layout reports sectors.
         if any(&["ZHITAI SC001 ACTIVE @ SSD", "ZHITAI SC001 XT @"], model) {
             return Some(Profile::standard(Some(512)));
@@ -136,7 +153,20 @@ pub(super) fn profile(drive: &Drive<'_>) -> Option<Profile> {
             return Some(Profile::standard(None));
         }
     }
-    // Reports no life left.
+    // #1196: SN14546 reports host GiB but no remaining-life attribute.
+    if !has(&[231])
+        && drive.matches(
+            "LEXAR SSD NS100 2TB",
+            "SN14546",
+            &[164, 165, 166, 167, 194, 199, 241, 242],
+        )
+    {
+        return Some(Profile {
+            life_ids: &[],
+            ..Profile::standard(Some(GIB))
+        });
+    }
+    // These other NS100 revisions use 32 MiB units.
     if has(&[164, 165, 166, 167])
         && !has(&[231])
         && is("LEXAR SSD NS100 @", model)
@@ -147,10 +177,15 @@ pub(super) fn profile(drive: &Drive<'_>) -> Option<Profile> {
             ..Profile::standard(Some(MIB_32))
         });
     }
-    // #1100: the SSO512G firmware reports host writes only.
-    let sso = drive.matches("PHISON SSO512GTLC9-SBC-4", "SBFM61.3", &[241]);
+    // #1100 and #1162: no SMART read counter on these two revisions.
+    let writes_only = drive.matches("PHISON SSO512GTLC9-SBC-4", "SBFM61.3", &[241])
+        || drive.matches("PHISON SATA SSD", "SBFMB1.2", &[241]) && !has(&[242]);
+    // #1217: unlike the SSO512G with the same firmware, this drive
+    // exposes both host counters through SAT.
+    let galax = drive.matches("GALAX KA1D1024A", "SBFM61.3", &[241, 242]);
     if has(&[168, 170, 173, 192, 218, 231])
-        && (sso
+        && (writes_only
+            || galax
             || any(PHISON, model)
             || any(PHISON_BY_FIRMWARE, model) && phison_firmware(&firmware))
     {
@@ -158,7 +193,8 @@ pub(super) fn profile(drive: &Drive<'_>) -> Option<Profile> {
         let unit = (!firmware.starts_with("S9")).then_some(GIB);
         return Some(Profile {
             life: raw_life,
-            read_ids: if sso { &[] } else { &[242] },
+            read_ids: if writes_only { &[] } else { &[242] },
+            statistics: writes_only,
             ..Profile::standard(unit)
         });
     }

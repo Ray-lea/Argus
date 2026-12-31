@@ -145,7 +145,14 @@ function disk(value) {
 export function readReport(value) {
   if (value?.format !== FORMAT) throw refuse(`format 为 ${plain(String(value?.format), 20)}，脚本只认识 ${FORMAT}`, `format ${plain(String(value?.format), 20)} where this script knows ${FORMAT}`);
   const { cpu = {}, board = {}, memory = {} } = value;
-  const items = list(value.items, 64, "items").map((item) => ({ code: plain(item?.code), reason: plain(item?.reason) }));
+  const items = list(value.items, 64, "items").map((item) => {
+    const result = { code: plain(item?.code), reason: plain(item?.reason) };
+    const id = item?.ecCustomerId;
+    if (/^superio:[\da-f]{4}$/iu.test(result.code) && typeof id === "string" && /^0x[\da-f]{4}$/iu.test(id) && Number(id) > 0 && Number(id) < 0xffff) {
+      result.ecCustomerId = id;
+    }
+    return result;
+  });
   if (!items.length || items.some(({ code, reason }) => !code || !reason)) throw refuse("缺少适配项、特征码或原因", "missing item, hardware code or reason");
   const primary = plain(value.primary) ?? items[0].code;
   if (!items.some((item) => item.code === primary)) throw refuse("主问题不在项目中", "primary code is not listed");
@@ -164,6 +171,7 @@ export function readReport(value) {
       device: plain(value.reading.device), metric: plain(value.reading.metric),
       value: plain(value.reading.value) ?? number(value.reading.value), unit: plain(value.reading.unit, 20),
       source: plain(value.reading.source), state: plain(value.reading.state), firmware: plain(value.reading.firmware),
+      sensorState: plain(value.reading.sensorState),
       attribute: whole(value.reading.attribute), tableVersion: plain(value.reading.tableVersion), queriedAt: whole(value.reading.queriedAt),
     },
     lastAttempts: attempts(value.lastAttempts),
@@ -185,7 +193,9 @@ export function reportsIn(text, onError, onReport) {
   for (const [index, block] of blocks.entries()) {
     let value;
     try {
-      value = JSON.parse(block);
+      // #1120 masks the optional microcode number with unquoted @ signs.
+      // Keep it unknown and let JSON.parse reject any other malformed values.
+      value = JSON.parse(block.replace(/("microcode"\s*:\s*)@{3,}(?=\s*[,}])/, "$1null"));
     } catch {
       if (onError && /"format"\s*:/.test(block)) onError(index + 1, refuse("无法解析 JSON", "invalid JSON"));
       continue;
@@ -519,12 +529,16 @@ export function reportLines(report, { layouts, candidates }) {
     `${t("主板", "Motherboard")}: ${board.map(known).join("; ")}`,
     `${t("内存", "Memory")}: ${known(memory.kind)}, ${memory.speed ?? "?"} MT/s`,
     `Argus: ${known(report.argus)}, ${t("服务", "service")} ${known(report.service)}`,
-    ...report.items.map((item) => `${item.code === report.primary ? t("主问题", "Primary") : t("其他项目", "Related")}: ${known(item.code)} (${known(item.reason)})`),
+    ...report.items.map((item) => {
+      const ec = item.ecCustomerId ? ` · EC ${item.ecCustomerId}` : "";
+      return `${item.code === report.primary ? t("主问题", "Primary") : t("其他项目", "Related")}: ${known(item.code)} (${known(item.reason)})${ec}`;
+    }),
   ];
 
   if (report.reading) {
     const r = report.reading;
     lines.push(`${r.device} · ${r.metric}: ${r.value ?? "—"} ${r.unit} (${r.source} / ${r.state})`);
+    if (r.sensorState) lines.push(`  ${t("内核传感器", "Kernel sensors")}: ${r.sensorState}`);
     if (r.firmware) lines.push(`  ${t("固件", "Firmware")}: ${r.firmware}`);
     if (r.attribute !== null) lines.push(`  SMART: ${hex(r.attribute)}`);
     if (r.tableVersion) lines.push(`  SMU: ${r.tableVersion}`);

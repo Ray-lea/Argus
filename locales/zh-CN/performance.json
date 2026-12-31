@@ -263,7 +263,17 @@
       "batteryVolts": "CMOS 电池",
       "vrmCelsius": "供电温度",
       "motherboardCelsius": "主板温度",
-      "chipsetCelsius": "芯片组温度"
+      "chipsetCelsius": "芯片组温度",
+      "avsbVolts": "AVSB",
+      "vcoreVolts": "Vcore",
+      "socVolts": "CPU SoC",
+      "vddioVolts": "CPU VDDIO",
+      "dramVolts": "DRAM",
+      "cpuSocketCelsius": "CPU 插座温度",
+      "probe1Celsius": "温度探头 1",
+      "probe2Celsius": "温度探头 2",
+      "probe3Celsius": "温度探头 3",
+      "chipsetBCelsius": "芯片组 B 温度"
     }
   },
   "memory": {
@@ -325,6 +335,7 @@
     "title": "磁盘 {index}",
     "titleVolumes": "磁盘 {index} ({volumes})",
     "removableMedia": "可移动",
+    "ramDisk": "内存盘",
     "activeTime": "活动时间",
     "transferRate": "磁盘传输速率",
     "read": "读取",
@@ -507,7 +518,19 @@
       "offlineUncorrectable": "离线不可校正扇区",
       "crc": "接口 CRC 错误",
       "vendor": "厂商属性",
-      "lifeIndicator": "寿命指标"
+      "lifeIndicator": "寿命指标",
+      "totalErase": "写入/擦除总次数",
+      "minErase": "最少擦除次数",
+      "minBadPerDie": "单颗芯片最少坏块数",
+      "maxErase": "最多擦除次数",
+      "badBlocks": "坏块总数",
+      "programFails": "编程失败次数",
+      "eraseFails": "擦除失败次数",
+      "avgErase": "平均擦除次数",
+      "phyErrors": "SATA 物理层错误",
+      "nandWrites": "NAND 写入量",
+      "wearBc": "写入/擦除比例（BC）",
+      "throttling": "温度限速"
     },
     "scsi": {
       "sense": "设备健康告警：ASC {asc}，ASCQ {ascq}",

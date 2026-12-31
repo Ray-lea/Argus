@@ -92,7 +92,7 @@ Times are medians on an idle PC, from the mouse click (for a cold start, from la
 <table>
 <tr>
 <td width="50%" valign="top"><b>Services and startup apps</b><br>Start, stop and delete services, change their startup type, and enable, disable or delete startup apps. Startup includes non-system scheduled tasks and supports filtering by the “Location” column.</td>
-<td width="50%" valign="top"><b>Tray and monitors</b><br>Choose CPU, memory, GPU, GPU memory, disk active time or NPU for the tray icon. Desktop monitors offer tiles and a matrix. The taskbar monitor has a compact layout. <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> shows or hides the window at any time</td>
+<td width="50%" valign="top"><b>Tray and monitors</b><br>Choose CPU, memory, GPU, GPU memory, disk active time or NPU for the tray icon. For the desktop and taskbar monitors, drag readings into groups in the preview and change the style, graphs, colors and spacing. <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> shows or hides the window at any time</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><b>Task Manager replacement</b><br>Can <a href="../docs-en/architecture/task-manager.md">replace Windows Task Manager</a> and open on <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd>; runs new tasks and restarts Windows Explorer. Run new task offers five choices under Run as.</td>

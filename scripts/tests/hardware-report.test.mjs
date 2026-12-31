@@ -54,12 +54,41 @@ const report = (change) => ({
 const fenced = (value) => `text\n\n\`\`\`json\n${JSON.stringify(value)}\n\`\`\`\n`;
 const verdicts = (value, layout = LAYOUT) => Object.fromEntries(checkLayout(readReport(value), layout).map((each) => [each.field, each.verdict]));
 
+test("only a Super I/O report can name its EC firmware customer", () => {
+  const value = report();
+  value.items[0].ecCustomerId = "0x0202";
+  value.items.push({ code: "superio:D592", reason: "boardFirmware", ecCustomerId: "0x0202" });
+  const parsed = readReport(value);
+  assert.equal(parsed.items[0].ecCustomerId, undefined);
+  assert.equal(parsed.items[1].ecCustomerId, "0x0202");
+  assert.ok(reportLines(parsed, { layouts: [], candidates: [] }).some((line) => line.includes("EC 0x0202")));
+  for (const id of [null, undefined, "0x0000", "0xffff", "0x123456", "0x0202\npath", 514, ["0x0202"]]) {
+    value.items[1].ecCustomerId = id;
+    assert.equal(readReport(value).items[1].ecCustomerId, undefined);
+  }
+});
+
 test("finds the reports of an issue and passes over other blocks", () => {
   const text = `${fenced({ theme: "dark" })}\`\`\`json\nnot json\n\`\`\`\n${fenced(report())}> quoted\n${fenced(report())}`;
   assert.equal(reportsIn(text).length, 2);
   assert.equal(reportsIn(text.replaceAll("\n", "\r\n")).length, 2);
   assert.equal(reportsIn(JSON.stringify(report())).length, 1);
   assert.deepEqual(reportsIn("no block at all"), []);
+});
+
+test("accepts a masked microcode number without repairing other report fields", () => {
+  const r = report();
+  r.cpu.microcode = 1234;
+  r.board.product = "@@@@@@";
+  const text = fenced(r).replace('"microcode":1234', '"microcode":@@@@@@@@');
+  const [record] = collectReports([{ origin: "issue", text }]);
+  assert.equal(record.report.cpu.model, r.cpu.model);
+  assert.equal(record.report.board[1], "@@@@@@");
+  const errors = [];
+  for (const invalid of [text.replace('"cores":4', '"cores":@@@@'), text.replace("@@@@@@@@", "@@@1")]) {
+    assert.equal(reportsIn(invalid, (block) => errors.push(block)).length, 0);
+  }
+  assert.deepEqual(errors, [1, 1]);
 });
 
 test("refuses what a report cannot contain", () => {
@@ -334,6 +363,9 @@ test("reading feedback and failed attempts need no raw table", () => {
   r.reading.value = "18446744073709552000";
   r.reading.state = "ready";
   assert.match(output(), /18446744073709552000 B/);
+  r.items = [{ code: "reading:cpu:17-31:core0.clock", reason: "reading" }];
+  r.reading = { device: "Contoso", metric: "core0.clock", unit: "MHz", source: "windows", value: "2400", state: "ready", sensorState: "noData" };
+  assert.match(output(), /2400 MHz \(windows \/ ready\)\n.*noData/);
 });
 
 test("CLI selects a report and group, indexes all codes and preserves the last occurrence", (t) => {

@@ -34,8 +34,7 @@
     {"captureWindow":{"name":"styles-dark","class":"Zed::Window","title":"编辑任务栏监控"}},
     {"control":{"contentZoom":1.5},"wait":900},
     {"control":{"clickAnchor":"desktopEdit","pointerOutside":true},"wait":700},
-    {"control":{"in":"editor","reveal":"editor-more"},"wait":400},
-    {"control":{"in":"editor","clickAnchor":"editor-more-order","pointerOutside":true},"wait":500},
+    {"control":{"in":"editor","clickAnchor":"editor-tab-order","pointerOutside":true},"wait":500},
     {"captureWindow":{"name":"devices-150","class":"Zed::Window","title":"编辑桌面监控"}},
     {"control":{"taskbarMonitor":{"enabled":false},"desktopMonitor":{"enabled":false}},"wait":900}
   ]

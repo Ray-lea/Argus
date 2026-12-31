@@ -98,7 +98,7 @@ Argus は Rust から Windows のネイティブ API を直接呼び出し、GPU
 <table>
 <tr>
 <td width="50%" valign="top"><b>サービスとスタートアップ</b><br>サービスの開始・停止・削除とスタートアップの種類の変更、スタートアップ アプリの有効化・無効化・削除。スタートアップにはシステム以外のスケジュールされたタスクも表示され、場所で絞り込めます。</td>
-<td width="50%" valign="top"><b>通知領域とモニター</b><br>通知領域のアイコンに CPU、メモリ、GPU、GPU メモリ、ディスクのアクティブ時間、NPU のいずれかを表示。デスクトップ モニターはタイルとマトリックス、タスク バー モニターはコンパクト表示に対応。<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> でいつでも表示・非表示</td>
+<td width="50%" valign="top"><b>通知領域とモニター</b><br>通知領域のアイコンに CPU、メモリ、GPU、GPU メモリ、ディスクのアクティブ時間、NPU のいずれかを表示。デスクトップ モニターとタスク バー モニターは、プレビュー上で測定値をドラッグしてグループ化でき、スタイル、グラフ、色、間隔も変更可能。<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> でいつでも表示・非表示</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><b>タスク マネージャーの置き換え</b><br><a href="../docs-en/architecture/task-manager.md">Windows タスク マネージャーを置き換え</a>（説明は英語）、<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd> で開けます。新しいタスクの実行とエクスプローラーの再起動にも対応。「新しいタスクの実行」では「実行する資格情報」を 5 種類から選べます。</td>

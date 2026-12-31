@@ -13,7 +13,7 @@ When opening a specific setting from another page, Argus clears the Settings sea
 
 **Leak alert settings** on Processes opens **Resource leak alerts**. On History, **History settings** and **Open Settings** open **Record history**. **Install the privileged service** opens the **Privileged service** card under **Permissions**. Click **Install and enable** there to start installation.
 
-When a feature is off, settings that apply only while it is on collapse so the section shows just the toggle, expanding once turned on; searching still lists collapsed settings.
+When a feature is off, settings that apply only while it is on collapse so the section shows just the toggle, and expand once it is turned on. Searching still lists collapsed settings. Search on the Settings and Components pages treats the Russian letters е and ё as the same. For example, typing “темная” also finds “Тёмная”.
 
 The Processes, Services, Startup, and Connections lists each remember their sort column and direction; views, common filters, navigation layout, refresh intervals, and other preferences are also saved automatically.
 

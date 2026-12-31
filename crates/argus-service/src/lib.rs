@@ -276,7 +276,7 @@ fn read_disk_details(index: u32) -> argus_core::hardware::disk_details::DiskDeta
         Ok(Routed::Replied(reply)) => match *reply {
             Reply::DiskDetails(mut details) if details.index == index => {
                 details.via_service = true;
-                details.refresh_ata_health();
+                details.refresh_legacy_health();
                 return *details;
             }
             _ => DiskQueryState::Unavailable,

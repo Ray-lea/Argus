@@ -52,20 +52,22 @@ export const STEP_RULES = [
   [/^src-gpui\/src\/frontend\/(pages\/settings\/fonts|theme|appearance)\.rs$|^src-gpui\/src\/platform\/fonts\.rs$|^crates\/argus-view-logic\/src\/fonts\.rs$/, ["font-family", "taskbar-font"]],
   [/^src-gpui\/src\/frontend\/pages\/components(?:\.rs$|\/(?!thresholds\.rs$))/, ["monitor-editor", "tray-icon", "tray-hide", "setting-folds", "section-rail", "tray-flyouts", "thresholds"]],
   // The window that edits a monitor: its frame and preview, then its pages.
-  [/^src-gpui\/src\/frontend\/monitor_editor(\.rs$|\/(parts|stage)\.rs$)/, ["monitor-editor", "monitor-stage", "monitor-groups", "monitor-spacing", "monitor-metrics", "monitor-order", "monitors", "monitor-display", "sensor-metrics", "desk-looks", "desk-tiles-settings", "taskbar-format", "taskbar-names", "taskbar-swap", "taskbar-font", "taskbar-offset"]],
+  [/^src-gpui\/src\/frontend\/monitor_editor(\.rs$|\/(parts|stage)\.rs$)/, ["monitor-editor", "monitor-stage", "monitor-groups", "monitor-looks", "monitor-spacing", "monitor-metrics", "monitor-order", "monitors", "monitor-display", "sensor-metrics", "desk-looks", "desk-tiles-settings", "taskbar-format", "taskbar-names", "taskbar-swap", "taskbar-font", "taskbar-offset"]],
   [/^src-gpui\/src\/frontend\/tool_window\.rs$/, ["rules-window", "monitor-editor"]],
   [/^src-gpui\/src\/frontend\/monitor_editor\/home\.rs$/, ["monitor-editor", "monitor-stage", "monitor-metrics"]],
   // What is done on the preview itself.
   [/^src-gpui\/src\/frontend\/monitor_editor\/(card|history|tour)\.rs$|^crates\/argus-view-logic\/src\/(monitor_seams|reading_sets)\.rs$/, ["monitor-stage", "monitor-groups"]],
   [/^src-gpui\/src\/frontend\/monitor_editor\/(arrange|board)\.rs$|^crates\/argus-view-logic\/src\/monitor_(drop|groups)\.rs$|^crates\/argus-core\/src\/monitors\/groups\.rs$/, ["monitor-groups", "monitor-order", "monitor-stage"]],
   [/^src-gpui\/src\/frontend\/monitor_editor\/content\.rs$/, ["monitor-editor", "monitor-stage", "monitor-groups", "monitor-metrics", "monitor-order", "sensor-metrics", "desk-tiles-settings", "taskbar-names", "taskbar-swap"]],
+  // What a monitor, its groups and its readings look like, and what is kept of it.
+  [/^src-gpui\/src\/frontend\/monitor_editor\/(dress|looks|pictures)\.rs$|^crates\/argus-core\/src\/monitors\/look\.rs$|^crates\/argus-view-logic\/src\/taskbar_layout\/dress\.rs$/, ["monitor-looks", "desk-tiles-settings", "monitor-spacing"]],
   [/^src-gpui\/src\/frontend\/monitor_editor\/names\.rs$/, ["taskbar-names", "desk-tiles-settings"]],
   [/^src-gpui\/src\/frontend\/monitor_editor\/look\.rs$/, ["monitor-editor", "monitor-spacing", "desk-looks", "desk-tiles-settings"]],
   // The page of a monitor's gaps, and how they are saved.
   [/^src-gpui\/src\/frontend\/monitor_editor\/spacing\.rs$|^crates\/argus-core\/src\/monitors\/spacing\.rs$/, ["monitor-spacing"]],
   [/^src-gpui\/src\/frontend\/monitor_editor\/bar\.rs$/, ["monitor-editor", "monitor-spacing", "monitors", "monitor-display"]],
-  [/^src-gpui\/src\/frontend\/monitor_editor\/font\.rs$/, ["taskbar-font"]],
-  [/^src-gpui\/src\/frontend\/monitor_editor\/color_picker\.rs$/, ["monitors", "desk-looks", "taskbar-font"]],
+  [/^src-gpui\/src\/frontend\/monitor_editor\/font\.rs$/, ["taskbar-font", "monitor-looks"]],
+  [/^src-gpui\/src\/frontend\/monitor_editor\/color_picker\.rs$/, ["monitors", "monitor-looks", "desk-looks", "taskbar-font"]],
   // The taskbar monitor's offset: its row in the editor, and where the
   // monitor lies in its room.
   [/^src-gpui\/src\/frontend\/monitor_editor\/offset\.rs$|^src-gpui\/src\/shell\/taskbar\/(offset|classic|classic_tests)\.rs$/, ["taskbar-offset", "taskbar-overflow", "taskbar-adjust"]],
@@ -90,6 +92,7 @@ export const STEP_RULES = [
   [/^src-gpui\/src\/frontend\/menus(\.rs$|\/)/, ["header-menu", "performance-menus", "history-menus", "process-tree", "process-dump", "process-copy", "process-window", "process-window-rows", "process-menu-overflow", "process-priority", "process-selection", "process-suspend"]],
   [/^src-gpui\/src\/platform\/collation\.rs$/, ["process-groups", "process-selection", "process-copy", "details-peek"]],
   [/^src-gpui\/src\/frontend\/(lists|collation|type_search)\.rs$|^crates\/argus-view-logic\/src\/collation\.rs$/, ["process-tree", "process-groups", "process-order-held", "process-visibility"]],
+  [/^src-gpui\/src\/frontend\/lists\.rs$/, ["connection-rows"]],
   [/^src-gpui\/src\/frontend\/(users|visibility)\.rs$|^crates\/argus-view-logic\/src\/visibility\.rs$/, ["process-users", "process-visibility"]],
   [/^src-gpui\/src\/frontend\/process_types\.rs$|^crates\/argus-view-logic\/src\/model\/type_grouping\.rs$/, ["process-type-groups"]],
   [/^src-gpui\/src\/frontend\/featured\.rs$|^crates\/argus-view-logic\/src\/(featured|search_fold)\.rs$/, ["process-featured"]],

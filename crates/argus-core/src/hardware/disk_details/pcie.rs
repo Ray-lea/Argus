@@ -77,8 +77,7 @@ impl Drop for DeviceSet {
 }
 
 #[cfg(windows)]
-pub(super) fn query(index: u32) -> Option<PcieLink> {
-    let mut node = disk_node(index)?;
+pub(super) fn query(mut node: u32) -> Option<PcieLink> {
     for _ in 0..16 {
         let mut id = [0u16; 512];
         if unsafe { CM_Get_Device_IDW(node, &mut id, 0) } != CR_SUCCESS {
@@ -201,12 +200,6 @@ fn boolean(node: u32, pid: u32) -> Option<bool> {
     };
     // DEVPROP_BOOLEAN is one byte, DEVPROP_TRUE being 0xFF.
     (status == CR_SUCCESS && size == 1 && kind == DEVPROP_TYPE_BOOLEAN).then(|| value[0] != 0)
-}
-
-/// Service name of the driver that serves the disk (see `disk::controller`).
-#[cfg(windows)]
-pub(super) fn controller(index: u32) -> Option<String> {
-    super::super::disk::controller::of_disk(disk_node(index)?)
 }
 
 #[cfg(windows)]

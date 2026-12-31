@@ -2,17 +2,22 @@
 //! on the monitor, a line for each value in it, and under them the readings
 //! not shown. Everything on it is dragged as on the stage (`arrange`), from
 //! either to the other, and opens the same cards.
-use super::arrange::{Shelf, Subject};
+use super::arrange::{Item, Shelf, Subject};
 use super::card::About;
 use super::content::sensors_bar;
+use super::glide::plain;
+use super::lift::{box_key, line_key};
+use super::stage::SLOT;
 use super::*;
 use crate::frontend::layout::anchor_probe;
 use crate::frontend::monitors::metric_color;
+use crate::frontend::shift;
 
 /// The least a box is wide, and how far they are apart.
 const BOX: f32 = 226.;
 const APART: f32 = 10.;
-/// A value's line in it.
+/// Its head, and a value's line in it.
+const HEAD: f32 = 34.;
 const LINE: f32 = 30.;
 
 /// How many boxes stand beside each other in `room`.
@@ -42,7 +47,10 @@ impl Desktop {
             .grid()
             .grid_cols(boxes_across(room))
             .gap(px(APART))
-            .children(boxes)
+            .children(boxes);
+        let boxes = div()
+            .child(boxes)
+            .child(self.settle_board(&shelves))
             .into_any_element();
         let note = label("components.editor.group.note");
         cards.push(self.headed(note, vec![ways], boxes));
@@ -84,23 +92,23 @@ impl Desktop {
             .into_any_element()
     }
 
-    /// The box of one group.
-    fn group_box(&self, monitor: Monitor, shelf: &Shelf, cx: &mut Context<Self>) -> AnyElement {
-        let p = self.nav.palette;
-        let what = Subject::Group(shelf.id.clone());
-        let dragged = self.dragged().is_some_and(|lifting| lifting.what == what);
-        let open = self.editor.card.as_ref().is_some_and(|c| c.is_of(&what));
+    /// What `shelf` is called on the page.
+    fn shelf_name(&self, monitor: Monitor, shelf: &Shelf) -> String {
         let title = self.titled(monitor, shelf);
-        let name = if title.is_empty() {
+        if title.is_empty() {
             shelf.title.clone()
         } else {
             title
-        };
-        let anchor = SharedString::from(format!("board-head-{}", shelf.id));
-        let head = Button::new(anchor.clone())
+        }
+    }
+
+    /// The head of a group's box, which is called `name`.
+    fn head_face(&self, id: SharedString, name: String) -> Button {
+        let p = self.nav.palette;
+        Button::new(id)
             .relative()
             .w_full()
-            .h(px(34.))
+            .h(px(HEAD))
             .px(px(8.))
             .gap(px(6.))
             .justify_start()
@@ -117,54 +125,116 @@ impl Desktop {
                     .min_w_0()
                     .truncate()
                     .font_weight(theme::LABEL_WEIGHT)
-                    .child(name.clone()),
+                    .child(name),
             )
-            .child(icon("ChevronRight", p.faint).size(px(12.)).flex_none());
+            .child(icon("ChevronRight", p.faint).size(px(12.)).flex_none())
+    }
+
+    /// The line of a value in a group's box.
+    fn line_face(&self, id: SharedString, item: &Item) -> Button {
+        let p = self.nav.palette;
+        Button::new(id)
+            .relative()
+            .w_full()
+            .h(px(LINE))
+            .px(px(9.))
+            .gap(px(8.))
+            .justify_start()
+            .text_size(theme::font(13.))
+            .line_height(theme::line_height())
+            .text_color(p.ink)
+            .hover(move |line| line.bg(p.control_hover))
+            .cursor_grab()
+            .child(
+                div()
+                    .flex_none()
+                    .w(px(3.))
+                    .h(px(14.))
+                    .rounded(px(1.5))
+                    .bg(metric_color(item.reading.metric, p)),
+            )
+            .child(div().flex_1().min_w_0().truncate().child(item.name.clone()))
+            .child(
+                div()
+                    .flex_none()
+                    .max_w(relative(0.5))
+                    .truncate()
+                    .text_color(if item.quiet { p.faint } else { p.muted })
+                    .font_features(theme::tabular())
+                    .child(item.value.clone()),
+            )
+    }
+
+    /// `what` as it stands on the page, for the pointer to take along.
+    pub(super) fn board_face(
+        &self,
+        monitor: Monitor,
+        what: &Subject,
+        _: &mut Context<Self>,
+    ) -> AnyElement {
+        let shelves = self.shelves(monitor);
+        let face = div().flex().flex_col();
+        let id = |name: &str| SharedString::from(format!("lifted-{name}"));
+        let lines = |items: &[&Item]| {
+            let lines = items.iter();
+            lines
+                .map(|item| self.line_face(id(&item.reading.text()), item))
+                .collect::<Vec<_>>()
+        };
+        match what {
+            Subject::Group(of) => {
+                let Some(shelf) = shelves.iter().find(|shelf| shelf.id == *of) else {
+                    return face.into_any_element();
+                };
+                let head = self.head_face(id("head"), self.shelf_name(monitor, shelf));
+                let items = shelf.items.iter().collect::<Vec<_>>();
+                face.child(head).children(lines(&items)).into_any_element()
+            }
+            Subject::Reading(_) => {
+                let items = shelves.iter().flat_map(|shelf| &shelf.items);
+                let items = items
+                    .filter(|item| self.drags(&item.reading))
+                    .collect::<Vec<_>>();
+                face.children(lines(&items)).into_any_element()
+            }
+        }
+    }
+
+    /// The box of one group. What is dragged leaves its place in it, tinted.
+    fn group_box(&self, monitor: Monitor, shelf: &Shelf, cx: &mut Context<Self>) -> AnyElement {
+        let p = self.nav.palette;
+        let what = Subject::Group(shelf.id.clone());
+        let dragged = self.dragged().is_some_and(|lifting| lifting.what == what);
+        let open = self.editor.card.as_ref().is_some_and(|c| c.is_of(&what));
+        let glides = &self.editor.board_glides;
+        let glides = |of: AnyElement, key: &str| {
+            let at = Rc::default();
+            shift::live(of, glides.transform(key), shift::Anchor::TopLeft, at)
+        };
+        let name = self.shelf_name(monitor, shelf);
+        let anchor = SharedString::from(format!("board-head-{}", shelf.id));
+        let head = self.head_face(anchor.clone(), name.clone());
         let head = self.holds(head, what.clone(), what, name, anchor, cx);
         let lines = shelf.items.iter().map(|item| {
             let what = Subject::Reading(item.reading.clone());
             let opens = Subject::Reading(item.saved.clone());
             let open = self.editor.card.as_ref().is_some_and(|c| c.is_of(&opens));
-            let dragged = dragged || self.drags(&item.reading);
+            let away = self.drags(&item.reading);
             let anchor = SharedString::from(format!("board-{}", item.reading.text()));
-            let line = Button::new(anchor.clone())
-                .relative()
-                .w_full()
-                .h(px(LINE))
-                .px(px(9.))
-                .gap(px(8.))
-                .justify_start()
-                .text_size(theme::font(13.))
-                .line_height(theme::line_height())
-                .text_color(p.ink)
+            let line = self
+                .line_face(anchor.clone(), item)
                 .when(open, |line| line.bg(p.accent.opacity(0.12)))
-                .hover(move |line| line.bg(p.control_hover))
-                .cursor_grab()
-                .when(dragged, |line| line.opacity(0.4))
-                .child(
-                    div()
-                        .flex_none()
-                        .w(px(3.))
-                        .h(px(14.))
-                        .rounded(px(1.5))
-                        .bg(metric_color(item.reading.metric, p)),
-                )
-                .child(div().flex_1().min_w_0().truncate().child(item.name.clone()))
-                .child(
-                    div()
-                        .flex_none()
-                        .max_w(relative(0.5))
-                        .truncate()
-                        .text_color(if item.quiet { p.faint } else { p.muted })
-                        .font_features(theme::tabular())
-                        .child(item.value.clone()),
-                );
+                .when(away, |line| line.opacity(0.));
             let name = self.full_name(&item.reading);
-            self.holds(line, what, opens, name, anchor, cx)
+            let line = self.holds(line, what, opens, name, anchor, cx);
+            let line = glides(line.into_any_element(), &line_key(&item.reading));
+            div()
+                .when(away, |place| place.bg(p.accent.opacity(SLOT)))
+                .child(line)
         });
         let lines = lines.collect::<Vec<_>>();
         let id = SharedString::from(format!("board-group-{}", shelf.id));
-        div()
+        let shown = div()
             .relative()
             .min_w_0()
             .flex()
@@ -174,11 +244,60 @@ impl Desktop {
             .border_1()
             .border_color(if open { p.accent } else { p.stroke })
             .bg(p.layer)
-            .when(dragged, |group| group.opacity(0.4))
+            .when(dragged, |group| group.opacity(0.))
             .child(head)
             .children(lines)
-            .child(anchor_probe(id, self.nav.anchors.clone()))
+            .child(anchor_probe(id, self.nav.anchors.clone()));
+        let shown = glides(shown.into_any_element(), &box_key(&shelf.id));
+        // A grid's cell is as high as its line of boxes: so is the box.
+        div()
+            .min_w_0()
+            .grid()
+            .rounded(px(7.))
+            .when(dragged, |place| place.bg(p.accent.opacity(SLOT)))
+            .child(shown)
             .into_any_element()
+    }
+
+    /// Learns where the boxes and their lines are once they are laid out,
+    /// and has what moved glide.
+    fn settle_board(&self, shelves: &[Shelf]) -> impl IntoElement + use<> {
+        let anchors = self.nav.anchors.clone();
+        let glides = self.editor.board_glides.clone();
+        let scroll = self.editor.scroll.clone();
+        let boxes = shelves.iter().map(|shelf| {
+            let lines = shelf.items.iter().map(|item| {
+                let anchor = format!("board-{}", item.reading.text());
+                (line_key(&item.reading), anchor)
+            });
+            let anchor = format!("board-group-{}", shelf.id);
+            (box_key(&shelf.id), anchor, lines.collect::<Vec<_>>())
+        });
+        let boxes = boxes.collect::<Vec<_>>();
+        canvas(
+            move |_, _, _| {
+                let anchors = anchors.borrow();
+                // Where they are on the page, however far that is scrolled.
+                let off = point(px(0.), scroll.offset().y);
+                let place = |anchor: &str| Some(plain(anchors.get(anchor)?.origin - off));
+                let now = Instant::now();
+                let parts = boxes.iter().flat_map(|(key, anchor, lines)| {
+                    let own = lines.iter().map(|(key, anchor)| (key, anchor));
+                    std::iter::once((key, anchor)).chain(own)
+                });
+                let places = parts.filter_map(|(key, anchor)| Some((key.as_str(), place(anchor)?)));
+                glides.settle(places, now);
+                let drawn = boxes.iter().flat_map(|(key, _, lines)| {
+                    let own = lines.iter();
+                    let own = own.map(move |(line, _)| (line.as_str(), Some(key.as_str())));
+                    std::iter::once((key.as_str(), None)).chain(own)
+                });
+                glides.draw(drawn, now);
+            },
+            |_, _, _, _| {},
+        )
+        .absolute()
+        .size_0()
     }
 
     /// Where a reading is let go for a group of its own.

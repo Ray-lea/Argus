@@ -68,7 +68,7 @@
     },
     "trayPage": {
       "title": "Reopen from tray",
-      "desc": "Applies when reopening through the tray or a shortcut.",
+      "desc": "Applies when the tray icon, taskbar monitor or keyboard shortcut reopens a hidden window. Restoring a minimized window keeps the current page.",
       "current": "Keep current page",
       "default": "Open default page"
     },
