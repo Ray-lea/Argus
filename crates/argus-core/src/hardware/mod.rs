@@ -56,7 +56,7 @@ pub use kernel_sensors::{
 pub use memory::memory_info;
 pub use memory::{MemoryInfo, MemorySensors, MemorySlot, MemoryTemperature, MemoryTiming};
 pub use net::{NicInfo, NicStats};
-pub use npu::NpuStats;
+pub use npu::{NpuInfo, NpuStats};
 pub use sensors::{CpuIdle, CpuPower, MeterPowerOrigin};
 #[cfg(windows)]
 pub use smooth_motion::smooth_motion_enabled;
