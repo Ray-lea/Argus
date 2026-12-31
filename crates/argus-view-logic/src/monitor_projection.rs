@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::ops::Range;
 use std::time::Instant;
 
+use argus_core::hardware::disk_details::DiskDetails;
 use argus_core::monitors::{
     DeskStyle, Metric, MonitorGroup, Rate, Reading, TaskbarMonitor, TaskbarStyle, Thresholds,
     ValueFormat, own_of, parse_hex_color,
@@ -845,6 +846,54 @@ pub fn gauges(
     bits: bool,
     thresholds: &Thresholds,
 ) -> Vec<Gauge> {
+    gauges_with_disk_details(snapshot, readings, bits, thresholds, None)
+}
+
+// Details are fetched only on explicit request. The host discards a cached
+// answer when a different physical disk takes over the same index.
+fn monitor_disk_temperature(
+    live: Option<f32>,
+    index: u32,
+    timestamp: i64,
+    details: Option<&HashMap<u64, DiskDetails>>,
+) -> Option<f32> {
+    let usable = |t: &f32| t.is_finite() && *t > 0.;
+    if let Some(celsius) = live.filter(usable) {
+        return Some(celsius);
+    }
+    let detail = details?.get(&u64::from(index))?;
+    if detail.index != index
+        || detail.queried_at == 0
+        || u64::try_from(timestamp)
+            .ok()?
+            .checked_sub(detail.queried_at)?
+            > 60_000
+    {
+        return None;
+    }
+    detail
+        .smart_health
+        .as_ref()
+        .and_then(|s| s.temperature_celsius)
+        .filter(usable)
+        .or_else(|| {
+            detail
+                .ata_health
+                .as_ref()?
+                .temperature_celsius
+                .filter(usable)
+        })
+}
+
+/// Dashboard gauges may reuse a recent SMART answer without polling a drive.
+/// The caller must invalidate entries on device replacement.
+pub fn gauges_with_disk_details(
+    snapshot: Option<&argus_core::Snapshot>,
+    readings: &[Reading],
+    bits: bool,
+    thresholds: &Thresholds,
+    details: Option<&HashMap<u64, DiskDetails>>,
+) -> Vec<Gauge> {
     let system = snapshot.map(|s| &s.system);
     let hardware = snapshot.map(|s| &s.hardware);
     let missing = argus_core::i18n::text("format.missing");
@@ -1089,15 +1138,23 @@ pub fn gauges(
                     .and_then(|device| device.sample.as_fan())
                     .map_or(&[][..], std::slice::from_ref),
             };
-            let hottest = disk_list
-                .iter()
-                .copied()
-                .filter(|disk| disk.temperature.is_some_and(|t| t > 0.))
-                .max_by(|a, b| {
-                    a.temperature
-                        .unwrap_or(0.)
-                        .total_cmp(&b.temperature.unwrap_or(0.))
-                });
+            let hottest = if metric == Metric::DiskTemperature {
+                disk_list
+                    .iter()
+                    .copied()
+                    .filter_map(|disk| {
+                        monitor_disk_temperature(
+                            disk.temperature,
+                            disk.info.index,
+                            snapshot?.timestamp,
+                            details,
+                        )
+                        .map(|temperature| (disk, temperature))
+                    })
+                    .max_by(|a, b| a.1.total_cmp(&b.1))
+            } else {
+                None
+            };
             let shown = match metric {
                 Metric::Cpu => percent(system.map(|s| f64::from(s.cpu))),
                 Metric::CpuTemperature => celsius(hardware.and_then(model::cpu_temperature), HIGH),
@@ -1198,9 +1255,9 @@ pub fn gauges(
                 // The hottest disk's, amber from the warning temperature it
                 // reports, or from 70 °C, unless a limit is set.
                 Metric::DiskTemperature => celsius(
-                    hottest.and_then(|disk| disk.temperature.map(f64::from)),
+                    hottest.map(|(_, temperature)| f64::from(temperature)),
                     hottest
-                        .and_then(|disk| disk.temperature_warning.map(f64::from))
+                        .and_then(|(disk, _)| disk.temperature_warning.map(f64::from))
                         .filter(|warning| *warning > 0.)
                         .unwrap_or(DISK_WARNING),
                 ),
@@ -1357,7 +1414,7 @@ pub fn gauges(
                     Combine::Max,
                     Scale::Percent,
                 )),
-                Metric::DiskTemperature => hottest.map(|disk| {
+                Metric::DiskTemperature => hottest.map(|(disk, _)| {
                     Trend::one(SeriesKey::DiskTemperature(disk.info.index), Scale::Percent)
                 }),
                 Metric::Network => Some(match &device {
@@ -2384,6 +2441,32 @@ mod tests {
     use argus_core::monitors::{Decimals, Limit};
     use argus_core::{Snapshot, SystemStats};
     use std::sync::Arc;
+
+    #[test]
+    fn disk_temperature_uses_only_recent_matching_details_after_a_missing_sample() {
+        let mut detail = DiskDetails {
+            index: 3,
+            queried_at: 50_000,
+            ..Default::default()
+        };
+        detail
+            .ata_health
+            .get_or_insert_default()
+            .temperature_celsius = Some(22.);
+        let mut cache = HashMap::from([(3, detail)]);
+        let read = |live, index, at| monitor_disk_temperature(live, index, at, Some(&cache));
+        assert_eq!(read(Some(42.), 3, 55_000), Some(42.));
+        assert_eq!(read(None, 3, 50_000), Some(22.));
+        assert_eq!(read(Some(0.), 3, 110_000), Some(22.));
+        assert_eq!(read(None, 3, 110_001), None);
+        assert_eq!(read(None, 3, 49_999), None);
+        assert_eq!(read(None, 2, 55_000), None);
+        cache.get_mut(&3).unwrap().index = 4;
+        assert_eq!(
+            monitor_disk_temperature(None, 3, 55_000, Some(&cache)),
+            None
+        );
+    }
 
     /// The gauges with the built-in limits.
     fn gauges(snapshot: Option<&Snapshot>, readings: &[Reading], bits: bool) -> Vec<Gauge> {

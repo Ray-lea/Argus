@@ -1005,11 +1005,12 @@ impl Desktop {
     /// The gauges of `readings` coloured at once: what a preview shows. A
     /// value only the kernel sensors give says why it is missing.
     pub(in crate::frontend) fn preview_gauges(&self, readings: &[Reading]) -> Vec<Gauge> {
-        let mut shown = gauges(
+        let mut shown = gauges_with_disk_details(
             self.snapshot.as_deref(),
             readings,
             self.bits(),
             &self.held.settings.thresholds,
+            Some(&self.held.disk_details),
         );
         argus_view_logic::monitor_projection::mark_sensor_gaps(
             &mut shown,
