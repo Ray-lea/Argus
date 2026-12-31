@@ -233,6 +233,69 @@ test("anchors as GitHub and the website make them", () => {
   assert.equal(decodeFragment("user-content-custom"), "custom");
 });
 
+test("named anchors in inline examples and HTML comments are not link targets", () => {
+  const markdown = [
+    'Use `<a id="example"></a>` here. <a name="real"></a>',
+    "<!--",
+    '<a name="hidden"></a>',
+    '--> <a id="visible"></a>',
+  ].join("\r\n");
+  assert.deepEqual([...anchorsOf(markdown)], ["real", "visible"]);
+});
+
+test("literal delimiters leave real anchors visible", () => {
+  const markdown = [
+    'Use `<!--` then <a id="real"></a> then `-->`.',
+    'Use ``text <a id="unmatched"></a>`.',
+    'Use \\` <a id="escaped"></a> \\`.',
+    'Use \\\\`<a id="code"></a>`.',
+    '<!-- ` --> <a name="after"></a> <!-- ` -->',
+    'Use ``a ` <a id="nested"></a>``.',
+  ].join("\n");
+  assert.deepEqual([...anchorsOf(markdown)], ["real", "unmatched", "escaped", "after"]);
+});
+
+test("delimiters in quoted HTML attributes do not hide anchors or expose examples", () => {
+  const markdown = [
+    'Use <a title="press `" id="real"></a> then `<a id="example"></a>`.',
+    "See <span title='<!--'>key</span> <a name='next'></a> then -->.",
+    'See <span title="example `<a id=hidden>`">key</span> <a title="a > b" id=last></a>.',
+  ].join("\r\n");
+  assert.deepEqual([...anchorsOf(markdown)], ["real", "next", "last"]);
+});
+
+test("a backslash can escape the start of a comment, but two leave it active", () => {
+  assert.deepEqual([...anchorsOf('Use \\<!-- <a id="real"></a> -->.')], ["real"]);
+  assert.deepEqual([...anchorsOf('Use \\\\<!-- <a id="hidden"></a> -->.')], []);
+});
+
+test("only unescaped tags can contain or define anchors", () => {
+  assert.deepEqual([...anchorsOf('Use \\<span title="<a id=real>">.')], ["real"]);
+  assert.deepEqual([...anchorsOf('Use \\\\<span title="<a id=hidden>">.')], []);
+  assert.deepEqual([...anchorsOf("Use \\<a id=example> and \\\\<a id=real>.")], ["real"]);
+});
+
+test("a multiline tag cannot cross a blank line", () => {
+  assert.deepEqual([...anchorsOf('Use <span title="\n<a id=hidden></a>\n">.')], []);
+  assert.deepEqual([...anchorsOf('Use <span title="\n\n<a id=real></a>\n\n">.')], ["real"]);
+  assert.deepEqual([...anchorsOf("Use <a\r\nid=first>\r\n \t\r\n<a id=second>.")], ["first", "second"]);
+  assert.deepEqual([...anchorsOf('Use <span title="\r\n \t\r\n`<a id=example>` <a id=real>">.')], ["real"]);
+});
+
+test("short comments and backticks inside raw HTML leave following anchors visible", () => {
+  for (const token of ["<!-->", "<!--->"]) {
+    assert.deepEqual([...anchorsOf(`Use ${token} <a id=real></a> -->.`)], ["real"]);
+  }
+  for (const token of ["<?x ` ?>", "<!X `>", "<![CDATA[`]]>"]) {
+    assert.deepEqual([...anchorsOf(`Use ${token} <a id=real></a> \`.`)], ["real"]);
+  }
+});
+
+test("an unfinished tag cannot hide an anchor in the next block", () => {
+  assert.deepEqual([...anchorsOf('Use <span title="\n# Heading\n<a name=y>\n">.')], ["heading", "y"]);
+  assert.deepEqual([...anchorsOf('Use <span title="\n> <a name=y>\n">.')], ["y"]);
+});
+
 test("named anchors inside a code fence with an info string on a fence-like line are ignored", () => {
   const markdown = ["```markdown", "```html", '<a id="example"></a>', "```", '<a name="real"></a>'].join("\n");
   assert.deepEqual([...anchorsOf(markdown)], ["real"]);

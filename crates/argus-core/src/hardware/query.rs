@@ -9,6 +9,11 @@ pub(super) struct Retry {
 }
 
 impl Retry {
+    /// A failed read still needs a retry, even if the previous layout remains usable.
+    pub fn is_pending(&self) -> bool {
+        self.after.is_some()
+    }
+
     pub fn query<T>(&mut self, now: Instant, read: impl FnOnce() -> Option<T>) -> Option<T> {
         if self.after.is_some_and(|after| now < after) {
             return None;
