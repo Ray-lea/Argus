@@ -192,6 +192,29 @@ impl CpuMetricKind {
             Self::NorthbridgeVidVolts => "northbridgeVidVolts",
         }
     }
+
+    /// Whether the metric is a measured power in watts, as opposed to a
+    /// configured limit (PL1, PL2, TDP and the PPT limits) in the same unit.
+    pub const fn is_measured_power(self) -> bool {
+        matches!(
+            self,
+            Self::VddioWatts
+                | Self::Vdd18Watts
+                | Self::CoreRailWatts
+                | Self::SecondCoreRailWatts
+                | Self::SocRailWatts
+                | Self::MiscRailWatts
+                | Self::CoresWatts
+                | Self::SocWatts
+                | Self::MiscWatts
+                | Self::GraphicsWatts
+                | Self::MemoryWatts
+                | Self::PlatformWatts
+                | Self::PptWatts
+                | Self::PptFastWatts
+                | Self::PptSlowWatts
+        )
+    }
 }
 
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq, PartialOrd, Ord)]

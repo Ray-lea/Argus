@@ -466,6 +466,11 @@
       "desktop": "The desktop monitor is on: this interval does not apply, and sampling runs every {seconds} s.",
       "taskbar": "The taskbar monitor is on: this interval does not apply, and sampling runs every {seconds} s.",
       "both": "The desktop and taskbar monitors are on: this interval does not apply, and sampling runs every {seconds} s."
+    },
+    "powerCalibration": {
+      "title": "Power calibration factor",
+      "desc": "When the BIOS reports a fraction of the real CPU power draw (power spoofing), measured CPU power reads low. This factor multiplies the package, core, integrated graphics, memory and supply rail readings; power limits, discrete graphics and battery readings stay as they are. 0.1–10; 1 turns calibration off.",
+      "unit": "×"
     }
   },
   "rules": {

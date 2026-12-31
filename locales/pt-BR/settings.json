@@ -470,6 +470,11 @@
       "desktop": "O monitor da área de trabalho está ativado: este intervalo não se aplica e a amostragem ocorre a cada {seconds} s.",
       "taskbar": "O monitor da barra de tarefas está ativado: este intervalo não se aplica e a amostragem ocorre a cada {seconds} s.",
       "both": "Os monitores da área de trabalho e da barra de tarefas estão ativados: este intervalo não se aplica e a amostragem ocorre a cada {seconds} s."
+    },
+    "powerCalibration": {
+      "title": "Fator de calibração de potência",
+      "desc": "Se a BIOS informa apenas uma fração do consumo real da CPU (falsificação de potência), as medições de potência da CPU ficam abaixo do real. Este fator multiplica as leituras do encapsulamento, dos núcleos, da GPU integrada, da memória e dos trilhos de alimentação; limites de potência, GPU dedicada e bateria não mudam. 0,1–10; 1 desativa a calibração.",
+      "unit": "×"
     }
   },
   "rules": {

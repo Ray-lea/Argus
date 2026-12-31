@@ -429,6 +429,7 @@
     "settings.data.minimized.",
     "settings.data.monitorPace.",
     "settings.data.netUnit.",
+    "settings.data.powerCalibration.",
     "settings.data.releaseHidden.",
     "settings.data.tray.",
     "settings.errorHelp",

@@ -28,8 +28,9 @@ pub const MAX_BYTES: u64 = 4 * 1024 * 1024;
 /// Copies machine-local, installation-local and security-sensitive settings
 /// from `local` onto `target`: the onboarding and seen version, the history
 /// folder, hardware acceleration and the graphics adapter, kernel sensors
-/// (enabling them installs a driver), AI access and the desktop monitor's
-/// position on screen.
+/// (enabling them installs a driver), the CPU power calibration (a property
+/// of this machine's firmware), AI access and the desktop monitor's position
+/// on screen.
 ///
 /// Export passes `&Settings::default()` as `local` so sparse serialization
 /// omits every excluded field; import passes the running machine's current
@@ -44,6 +45,7 @@ pub fn keep_local(target: &mut Settings, local: &Settings) {
     target.graphics_adapter = local.graphics_adapter.clone();
     target.kernel_sensors = local.kernel_sensors;
     target.sensor_setup_pending = local.sensor_setup_pending;
+    target.power_calibration = local.power_calibration;
     target.ai_access = local.ai_access;
     target.desktop_monitor.position = local.desktop_monitor.position;
 }
@@ -404,6 +406,7 @@ mod tests {
             }),
             kernel_sensors: true,
             sensor_setup_pending: true,
+            power_calibration: 2.0,
             ai_access: true,
             ..Settings::default()
         };
@@ -442,6 +445,7 @@ mod tests {
             "graphicsAdapter",
             "kernelSensors",
             "sensorSetupPending",
+            "powerCalibration",
             "aiAccess",
             "desktopMonitor",
             "language",
@@ -489,6 +493,7 @@ mod tests {
                 "hardwareAcceleration": true,
                 "graphicsAdapter": "auto",
                 "kernelSensors": false,
+                "powerCalibration": 0.5,
                 "aiAccess": false,
                 "desktopMonitor": {
                     "layout": "strip",
@@ -522,6 +527,7 @@ mod tests {
         assert_eq!(merged.graphics_adapter, local.graphics_adapter);
         assert_eq!(merged.kernel_sensors, local.kernel_sensors);
         assert_eq!(merged.sensor_setup_pending, local.sensor_setup_pending);
+        assert_eq!(merged.power_calibration, local.power_calibration);
         assert_eq!(merged.ai_access, local.ai_access);
         assert_eq!(
             merged.desktop_monitor.position,

@@ -191,6 +191,29 @@ pub(in crate::frontend) fn typed_proxy(typed: &str) -> Option<SettingsEdit> {
     (!proxy.is_empty()).then(|| update_settings(UpdateChange::Proxy(proxy.to_owned())))
 }
 
+/// Saves the CPU power calibration factor typed in the box; nothing for text
+/// that is not a number within the allowed range (`settings::power_calibration`).
+/// Like other decimal boxes it takes the regional decimal separator and an
+/// invariant point (`regional::parse_decimal`). The factor saved typed again
+/// saves nothing, told as it is sent.
+pub(in crate::frontend) fn typed_power_calibration(typed: &str) -> Option<SettingsEdit> {
+    let factor = crate::regional::parse_decimal(typed)? as f32;
+    let factor = crate::settings::power_calibration(factor)?;
+    Some(power_calibration(factor))
+}
+
+/// Saves the CPU power calibration factor; nothing when the settings hold it
+/// already.
+fn power_calibration(factor: f32) -> SettingsEdit {
+    Box::new(move |held: &Settings| {
+        if held.power_calibration == factor {
+            Err(Held::Same)
+        } else {
+            Ok(AppCommand::SetPowerCalibration { factor })
+        }
+    })
+}
+
 /// Saves the background intervals with `ms` as how often the data is sampled
 /// while the window is `away`: "minimized", or hidden in the tray.
 pub(in crate::frontend) fn background_intervals(away: &'static str, ms: u64) -> SettingsEdit {
@@ -273,9 +296,9 @@ mod tests {
     use std::time::Duration;
 
     use super::{
-        AppCommand, ProcessRule, QUIT_WAIT, Quit, RequestMeta, Settings, SettingsQueue,
+        AppCommand, Held, ProcessRule, QUIT_WAIT, Quit, RequestMeta, Settings, SettingsQueue,
         UpdateChange, UpdateChannel, UpdateRoute, add_rule, background_intervals, quit, rules,
-        update_settings,
+        typed_power_calibration, update_settings,
     };
 
     /// What the host does with the commands made here: each saves its group
@@ -630,5 +653,34 @@ mod tests {
         assert_eq!(quit(true, queue.waiting(), QUIT_WAIT / 2), Quit::Wait);
         assert_eq!(quit(false, queue.waiting(), QUIT_WAIT / 2), Quit::Now);
         assert_eq!(quit(true, queue.waiting(), QUIT_WAIT), Quit::Leave);
+    }
+
+    /// The factor typed in the calibration box: a number in the allowed
+    /// range, rounded to two decimals; nothing for anything else, and the
+    /// factor the settings hold already asks to save nothing.
+    #[test]
+    fn typed_power_calibration_is_used_within_its_bounds() {
+        let held = Settings::default();
+        let saved = |text: &str| -> Option<f32> {
+            let edit = typed_power_calibration(text)?;
+            match edit(&held) {
+                Ok(AppCommand::SetPowerCalibration { factor }) => Some(factor),
+                Err(Held::Same) => Some(held.power_calibration),
+                _ => panic!("not a calibration command"),
+            }
+        };
+        assert_eq!(saved("2"), Some(2.0));
+        assert_eq!(saved(" 1.5 "), Some(1.5));
+        assert_eq!(saved("１．５"), Some(1.5));
+        assert_eq!(saved("1"), Some(1.0));
+        assert_eq!(saved("10"), Some(10.0));
+        assert_eq!(saved("0.1"), Some(0.1));
+        assert_eq!(saved("2.004"), Some(2.0));
+        assert_eq!(saved("0.09"), None);
+        assert_eq!(saved("10.5"), None);
+        assert_eq!(saved(""), None);
+        assert_eq!(saved("abc"), None);
+        assert_eq!(saved("NaN"), None);
+        assert_eq!(saved("inf"), None);
     }
 }

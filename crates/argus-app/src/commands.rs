@@ -46,7 +46,7 @@ use crate::settings::transfer::{self, ImportedConfig, TransferError, TransferOp}
 use crate::settings::{
     BACKGROUND_INTERVALS, DesktopMonitorPatch, GraphicsAdapter, HistoryLeftBehind,
     HistoryOptionsPatch, Language, Settings, SettingsStore, TaskbarMonitorPatch, Theme,
-    ThresholdsPatch, TrayPatch, Unsaved,
+    ThresholdsPatch, TrayPatch, Unsaved, power_calibration,
 };
 use crate::tasks::TaskError;
 
@@ -1368,6 +1368,23 @@ pub fn set_kernel_sensors(
         })
         .map_err(|e| os_message::io_error(&e))?;
     sampler.send(Control::SetKernelSensors(enabled));
+    Ok(())
+}
+
+/// Saves the CPU power calibration factor and tells the sampler at once. A
+/// value outside the allowed range changes nothing.
+pub fn set_power_calibration(
+    store: &SettingsStore,
+    sampler: &Sampler,
+    factor: f32,
+) -> Result<(), String> {
+    let Some(factor) = power_calibration(factor) else {
+        return Ok(());
+    };
+    store
+        .update(|s| s.power_calibration = factor)
+        .map_err(|e| os_message::io_error(&e))?;
+    sampler.send(Control::SetPowerCalibration(factor));
     Ok(())
 }
 

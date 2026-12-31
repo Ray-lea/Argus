@@ -431,6 +431,9 @@ pub fn run() -> anyhow::Result<()> {
         }
     }
     state.sampler.send(saved.background_intervals());
+    state
+        .sampler
+        .send(Control::SetPowerCalibration(saved.power_calibration));
     state.sampler.send(Control::Subscribe(Channel::new({
         let host = host.clone();
         let test = options.test;

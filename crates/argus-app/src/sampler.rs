@@ -146,6 +146,9 @@ pub enum Control {
         tray: Duration,
     },
     SetKernelSensors(bool),
+    /// Factor applied to the measured CPU power of each sample, 1 leaving
+    /// the readings as sampled (`argus_core::hardware::calibrate_cpu_power`).
+    SetPowerCalibration(f32),
     /// Which process rows carry the counters only optional columns and the
     /// details pane show. With `fill`, rows that join are sampled at once
     /// rather than after an interval.
@@ -524,6 +527,7 @@ impl Sampler {
                 let mut sensors = SensorClient::spawn();
                 let mut power = PowerTracker::default();
                 let mut kernel_sensors = false;
+                let mut power_calibration = crate::settings::DEFAULT_POWER_CALIBRATION;
                 let mut extra_counters = argus_core::ExtraCounters::Off;
                 let mut subscriber: Option<Channel<Snapshot>> = None;
                 let mut window: Option<Probe> = None;
@@ -558,6 +562,10 @@ impl Sampler {
                                 sensors.disable();
                             }
                             true
+                        }
+                        Ok(Control::SetPowerCalibration(factor)) => {
+                            power_calibration = factor;
+                            continue;
                         }
                         Ok(Control::SetProcessUserNames(enabled)) => {
                             collector.set_process_user_names_with(
@@ -720,6 +728,10 @@ impl Sampler {
                     }
                     let logical_cpus = snapshot.system.logical_cpus;
                     power.apply(&mut snapshot.processes, logical_cpus, Instant::now());
+                    argus_core::hardware::calibrate_cpu_power(
+                        &mut snapshot.hardware,
+                        power_calibration,
+                    );
                     let snapshot = builder.seal();
                     if !epoch.current() {
                         continue;

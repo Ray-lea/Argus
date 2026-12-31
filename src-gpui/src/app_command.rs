@@ -663,6 +663,11 @@ pub enum AppCommand {
     SetUpdateNotify {
         enabled: bool,
     },
+    /// Sets the factor Argus multiplies its measured CPU power readings by
+    /// (`settings::POWER_CALIBRATION_MIN`..=`MAX`).
+    SetPowerCalibration {
+        factor: f32,
+    },
     SetHardwareAcceleration {
         enabled: bool,
     },
@@ -1103,6 +1108,7 @@ impl AppReply {
             | "history_move"
             | "history_reset_dir"
             | "set_kernel_sensors"
+            | "set_power_calibration"
             | "set_update_settings" => serde_json::from_value(value)
                 .map(Self::Settings)
                 .map_err(|_| decode_err()),
@@ -1218,6 +1224,7 @@ impl AppCommand {
             Self::CompleteOnboarding { .. } => "complete_onboarding",
             Self::SetWhatsNew { .. } => "set_whats_new",
             Self::SetUpdateNotify { .. } => "set_update_notify",
+            Self::SetPowerCalibration { .. } => "set_power_calibration",
             Self::SetHardwareAcceleration { .. } => "set_hardware_acceleration",
             Self::SetGraphicsAdapter { .. } => "set_graphics_adapter",
             Self::NoteVersionSeen => "note_version_seen",
@@ -1656,6 +1663,7 @@ impl AppCommand {
             | Self::SetHotkeyEnabled { enabled }
             | Self::SetAutostart { enabled }
             | Self::SetHistoryEnabled { enabled } => json!({ "enabled": enabled }),
+            Self::SetPowerCalibration { factor } => json!({ "factor": factor }),
             Self::SetKernelSensors { enabled, replace } => {
                 json!({ "enabled": enabled, "replace": replace })
             }

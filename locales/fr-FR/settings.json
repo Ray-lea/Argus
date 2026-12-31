@@ -470,6 +470,11 @@
       "desktop": "Le moniteur de bureau est activé : cet intervalle ne s’applique pas, l’échantillonnage a lieu toutes les {seconds} s.",
       "taskbar": "Le moniteur de barre des tâches est activé : cet intervalle ne s’applique pas, l’échantillonnage a lieu toutes les {seconds} s.",
       "both": "Les moniteurs de bureau et de barre des tâches sont activés : cet intervalle ne s’applique pas, l’échantillonnage a lieu toutes les {seconds} s."
+    },
+    "powerCalibration": {
+      "title": "Facteur d’étalonnage de la puissance",
+      "desc": "Si le BIOS ne rapporte qu’une fraction de la puissance réellement consommée par le processeur (usurpation de puissance), les mesures de puissance CPU sont trop basses. Ce facteur multiplie les relevés du package, des cœurs, du GPU intégré, de la mémoire et des rails d’alimentation ; les limites de puissance, le GPU dédié et la batterie restent inchangés. 0,1–10 ; 1 désactive l’étalonnage.",
+      "unit": "×"
     }
   },
   "rules": {

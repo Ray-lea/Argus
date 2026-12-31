@@ -470,6 +470,11 @@
       "desktop": "El monitor de escritorio está activado: este intervalo no se aplica y el muestreo se realiza cada {seconds} s.",
       "taskbar": "El monitor en la barra de tareas está activado: este intervalo no se aplica y el muestreo se realiza cada {seconds} s.",
       "both": "El monitor de escritorio y el de la barra de tareas están activados: este intervalo no se aplica y el muestreo se realiza cada {seconds} s."
+    },
+    "powerCalibration": {
+      "title": "Factor de calibración de potencia",
+      "desc": "Si la BIOS notifica solo una fracción del consumo real de la CPU (suplantación de potencia), las mediciones de potencia de la CPU salen bajas. Este factor multiplica las lecturas del paquete, los núcleos, la gráfica integrada, la memoria y los raíles de alimentación; los límites de potencia, la gráfica dedicada y la batería no cambian. 0,1–10; 1 desactiva la calibración.",
+      "unit": "×"
     }
   },
   "rules": {
