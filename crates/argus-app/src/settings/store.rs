@@ -351,9 +351,9 @@ fn without_defaults(value: &mut serde_json::Value, default: &serde_json::Value) 
     });
 }
 
-/// The saved settings; None means defaults. An error means a file that is
-/// there could not be read within `patience`: what it holds is unknown, and
-/// nothing may be written over it. `attempt` reads the file; `wait` pauses
+/// The saved settings; None means defaults. A file that cannot be read
+/// within `patience` or kept aside after a parse error must not be
+/// overwritten. `attempt` reads the file; `wait` pauses
 /// between two attempts and returns the time passed since the first.
 /// Whatever stands in the way is logged by kind, never by content: settings
 /// lost across a restart can then be told apart (no file, an empty or zeroed
@@ -411,6 +411,7 @@ fn read(
                         argus_core::diagnostics::path(&path.with_extension("json.bad"))
                     ),
                 );
+                return Err(error);
             }
             Ok(None)
         }

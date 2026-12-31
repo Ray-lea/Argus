@@ -212,7 +212,17 @@
 
 - `desktopMonitor`、`taskbarMonitor`：经组件页使用的 `set_desktop_monitor`、`set_taskbar_monitor` 修改设置。值如 `{ "enabled": true }`、`{ "metrics": ["cpu", "network"] }`、`{ "opacity": 70 }`。模拟快照下同样执行，只改变测试实例自身的设置与窗口。
 - 两个监控的 `density` 为 `compact`、`standard` 或 `loose`，独立于数值格式，写入时清除单独设定的间隙。`gaps` 逐项设定间隙，如 `{ "gaps": { "groups": 20, "unit": null } }`，`null` 恢复为该档的宽度。间隙名称为 `edge`、`groups`、`inside`、`within`、`name`、`unit` 与 `rows`。
-- 编辑窗口中三档间距的锚点为 `seg:setting-density:<序号>`，间距页由 `editor-gaps` 打开、`editor-gaps-back` 返回，滑块为 `gap-<间隙>`，恢复按钮为 `gap-<间隙>-reset`。
+- 编辑窗口**常用设置**页的锚点：样式为 `desktopStyle-<样式>` 与 `taskbarStyle-<样式>`，显示方式为 `seg:editor-layout:<序号>`。三档间距为 `density-<档位>`，常用组合为 `set-<组合>`。
+- 编辑窗口各页的标签为 `editor-tab-<页>`，始终可见，页为 `home`、`shape`、`spacing`、`text`、`order` 或 `place`。间距页的滑块为 `gap-<间隙>`，恢复按钮为 `gap-<间隙>-reset`。
+- 编辑窗口预览的锚点：读数为 `stage-<读数>`，组为 `stage-group-<组>`，组的把手为 `stage-grip-<组>`，＋ 为 `editor-plus`。组的中央通常是读数，选中整组时单击把手。间隙的把手为 `editor-seam-<序号>`，按先后编号。预览上的撤销为 `editor-said-undo`。
+- 成对速率的两项分开绘制时，读数写作 `in:<读数>` 与 `out:<读数>`，例如 `stage-in:network`；合为一处时仍为 `stage-network`。
+- **顺序与分组**页的锚点：组为 `board-group-<组>`，组名为 `board-head-<组>`，读数为 `board-<读数>`，单独成组的空框为 `board-new`。未显示的读数为 `board-add-<读数>`，重新分组为 `group-by-device` 与 `group-by-use`。
+- 读数与组的卡片中的按钮为 `editor-card-<操作>`，操作为 `earlier`、`later`、`remove`、`more`、`close`、`group`（切换到整组）、`alone`、`split` 或 `join`。切换到某项读数的标签为 `card-reading-<读数>`，＋ 的卡片中为 `card-add-<读数>`。
+- 外形页的选项为 `setting-desktop<项目>-<值>` 与 `setting-taskbar<项目>-<值>`，如 `setting-desktopGraph-ring`、`setting-taskbarPlate-card`。桌面的项目为 `Arrange`、`Graph`、`Grouping` 与 `Align`，任务栏的为 `Graph`、`Plate`、`Align` 与 `Separator`。
+- 卡片中的同名选项在项目后加组或读数，如 `setting-desktopGraph-cpu-ring`。恢复为与整体相同的按钮为 `setting-<项目>-<组或读数>-own`，仅在有单独设定时存在。
+- 读数卡片的颜色为 `tone-<颜色>`、`color-swatch-reading`（取色盘）与 `tone-own`（恢复）。单位与右上角的开关为 `editor-card-unit` 与 `editor-card-raised`。
+- **我的样式**的锚点：`editor-look-plain`（恢复默认）、`editor-look-keep`（保存）、`look-<序号>` 与 `look-<序号>-drop`。名称框在 `formValues` 中为 `look-name`，仅在选中保存的样式时存在。
+- 编辑窗口标题栏的锚点：`seg:editor-subject:<序号>` 切换监控，`editor-hints`、`editor-undo`、`editor-redo` 与 `editor-shown` 依次为操作提示、撤销、重做与显示开关。提示中的按钮为 `editor-hint-next` 与 `editor-hint-skip`。测试实例首次打开窗口时不显示提示。
 - `taskbarMonitor` 的 `align` 为 `auto`、`left`、`center` 或 `right`，`separator` 为 `none`、`line` 或 `dot`。
 - `taskbarMonitor` 的 `format` 整体替换任务栏监控的数值格式，未写的项取默认值，如 `{ "format": { "brief": true, "average": 3 } }`。
 - `taskbarMonitor` 的 `names` 整体替换各读数在任务栏上的名称，按读数的保存写法为键，如 `{ "names": { "cpuTemperature": "核心" } }`。名称与在名称框中输入时同样整理：去掉首尾空白，最多 12 个字符；空名称与无法识别的读数被舍去。
@@ -414,9 +424,16 @@ CPU 详情页的 `performance.sensorScroll` 以逻辑像素记录每核读数（
 | 组 | 主要字段 |
 | --- | --- |
 | `rules` | 是否打开（`open`）、添加视图（`adding`）、所示规则（`shown`）、核心（`chosen`/`cores`/`map`）与刚删除的规则（`removed`） |
-| `editor` | `open`、所编辑的监控（`monitor`）、`tab`、展开的设备（`device`）、`names`、`devices` 与预览区域（`stage`） |
-| `editor.settingsScrolls` | 当前设置区是否可纵向滚动。字体列表打开时（`editor.fonts` 为 `true`）返回 `false` |
-| `editor.spacing` | 间距页是否打开 |
+| `editor` | `open`、所编辑的监控（`monitor`）、所在的页（`sheet`）、`names`、`devices` 与预览区域（`stage`） |
+| `editor.settingsScrolls`、`editor.scrolled` | 当前页是否可纵向滚动，以及已向下滚动的像素 |
+| `editor.fonts` | 字体列表是否展开 |
+| `editor.cardMore` | 卡片中**更多**之下的内容是否展开，各卡片共用 |
+| `editor.card`、`editor.said`、`editor.hint` | 打开的卡片、预览上说明的更改与当前的操作提示，没有时为 `null`。卡片以读数、`group:<组>` 或 `add`（＋ 的卡片）表示 |
+| `editor.groups` | 所编辑监控的各组，每组含 `id`、`title`、`readings` 与各项的 `names` |
+| `editor.drag` | 正在拖动的内容（`name`、`says`、`looks`、`shown` 与 `goes`），没有时为 `null` |
+| `editor.steps` | 能否撤销与重做，如 `[true, false]` |
+| `editor.looks` | 所编辑监控的外观是否经过调整（`adjusted`）、选中的自存样式（`chosen`）与全部自存样式的名称（`saved`） |
+| `monitors.desktopLook`、`monitors.taskbarLook` | 图形、背景、对齐等外观，以及各组与各项读数的单独设定 |
 | `monitors.desktop.density`、`monitors.desktop.gaps` | 桌面监控的间距档位与单独设定的间隙 |
 | `monitors.taskbarSpacing` | 任务栏监控的 `density`、`gaps`、`align` 与 `separator` |
 | `monitors` | 格式、读数、溢出、偏移、调整、悬停高亮、名称与 `desktop.spots` |
@@ -426,5 +443,7 @@ CPU 详情页的 `performance.sensorScroll` 以逻辑像素记录每核读数（
 `history.tableGroups` 为历史页进程表各分组行的进程名，`history.tableInstances` 为展开的分组下各实例的 PID，均按显示的顺序。`history.heldOrder` 表示排序是否暂停，即所列各行与重新排序的结果不同。
 
 `monitors.taskbarReach` 按 100% 缩放像素报告监控位置，首次读取会触发监控此后 5 秒内计算，经一次刷新后为当前值。`monitors.taskbarLit` 报告物理像素高亮区。
+
+`editor.drag` 的 `says` 为指针旁的说明，`shown` 为预览中各组的读数，`goes` 为 `there`、`nowhere` 或 `off`。`looks` 说明跟随指针的画面取自预览（`stage`）、分组页（`board`），还是为未显示的读数单独绘制（`new`）。
 
 编辑窗口中名称框的输入在 `formValues` 中为 `name-<读数>`，设备的名称为 `name-<设备>-device`。输入后立即保存，空字符串表示不显示名称。恢复默认名称的按钮锚点为名称框的键加 `-reset`，仅在有自定义名称或名称已隐藏时存在。

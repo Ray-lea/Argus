@@ -68,7 +68,7 @@
     },
     "trayPage": {
       "title": "Riapertura dall'area di notifica",
-      "desc": "Si applica alla riapertura dall'area di notifica o tramite scorciatoia.",
+      "desc": "Vale quando si riapre la finestra nascosta tramite l'icona nell'area di notifica, il monitor sulla barra delle applicazioni o una scorciatoia da tastiera. Una finestra ridotta a icona conserva la pagina corrente.",
       "current": "Mantieni pagina corrente",
       "default": "Apri pagina predefinita"
     },
@@ -929,7 +929,24 @@
     "clear": "Cancella campioni",
     "kept": "Serie di dati grezzi nel rapporto: {groups}. Frame per serie: {frames}.",
     "retryFailed": "Campionamento non riuscito. Il rapporto contiene ancora i dati grezzi precedenti.",
-    "recopy": "Il rapporto è cambiato. Verificarlo e copiarlo di nuovo."
+    "recopy": "Il rapporto è cambiato. Verificarlo e copiarlo di nuovo.",
+    "feedback": "Segnala letture errate",
+    "metric": "Lettura",
+    "life": "Vita residua",
+    "notProvided": "Non fornito dal dispositivo",
+    "primary": "Problema principale",
+    "copyOpen": "Copia e apri il modulo",
+    "paste": "Verifica il rapporto e incollalo in “Hardware support report” su GitHub. Ritaglia le schermate sulle letture e nascondi i numeri di serie.",
+    "diskCompare": "Confronta la vita residua e i dati totali letti e scritti nello stesso momento. Indica le unità.",
+    "ec": "Un controller integrato gestisce le ventole. Indica il modello del PC, lo strumento del produttore e la velocità delle ventole.",
+    "x99": "Il modulo non può leggere i registri dei tempi X99. Ripetere la misura non aggiunge dati.",
+    "firmwareMismatch": "Il firmware di questo controller delle ventole non è ancora supportato.",
+    "noInputs": "Nessun ingresso ventola attivo rilevato.",
+    "readFailed": "Lettura non riuscita. Riprova più tardi.",
+    "sizeUnknown": "Dimensione della tabella sconosciuta. Invia il rapporto senza la tabella originale. Non serve ripetere la misura.",
+    "quality": "Gruppi {groups} · campioni {frames} · utilizzabili per il confronto della potenza {usable}",
+    "pasteReading": "Incolla il rapporto in “Incorrect value” su GitHub e aggiungi il valore di confronto e i registri di diagnostica. Ritaglia le schermate e nascondi i numeri di serie.",
+    "busBusy": "Il bus hardware è occupato. Sospendi gli altri strumenti di monitoraggio e ripeti il campionamento tra 10 secondi."
   },
   "plugins": {
     "title": "Plugin di lingua",

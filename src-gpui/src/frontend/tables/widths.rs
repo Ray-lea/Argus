@@ -416,6 +416,23 @@ pub(super) fn allocate(columns: &[Natural], room: f32) -> Vec<f32> {
         .collect()
 }
 
+/// Keep the narrower layout if closing the automatic pane only gains a
+/// fraction of a measuring step. Otherwise that sliver moves every number
+/// after the name column back and forth on successive clicks.
+pub(super) fn without_pane(columns: &[Natural], room: f32, pane: f32) -> Vec<f32> {
+    let beside = room - pane;
+    let full: f32 = columns.iter().map(|column| column.full).sum();
+    let gain = full - beside;
+    allocate(
+        columns,
+        if gain > 0. && gain < STEP {
+            beside
+        } else {
+            room
+        },
+    )
+}
+
 /// How a column of a service or startup list takes part in sharing the
 /// table's room (`fill`).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -1226,7 +1243,28 @@ impl AutoWidths {
 
 #[cfg(test)]
 mod tests {
-    use super::{Natural, Share, allocate, figures, fill, settled, stepped, typical};
+    use super::{Natural, Share, allocate, figures, fill, settled, stepped, typical, without_pane};
+
+    #[test]
+    fn toggling_a_pane_does_not_shift_the_numbers_for_a_sliver_of_space() {
+        let columns = [
+            Natural {
+                typical: 440.,
+                full: 520.,
+            },
+            Natural::fixed(800.),
+        ];
+        for short in [0., 0.5, 1., 2., 7.] {
+            let beside = 1320. - short;
+            assert_eq!(
+                without_pane(&columns, beside + 348., 348.),
+                allocate(&columns, beside)
+            );
+        }
+        for beside in [1130., 1312., 1400.] {
+            assert_eq!(without_pane(&columns, beside + 348., 348.), [520., 800.]);
+        }
+    }
 
     #[test]
     fn figures_measure_alike_and_widths_grow_in_steps() {

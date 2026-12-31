@@ -28,7 +28,7 @@
     },
     "moved": {
       "title": "Zone de notification et composants",
-      "desc": "L’icône, le panneau rapide, le comportement à la fermeture de la fenêtre et l’actualisation dans la zone de notification.",
+      "desc": "Icône de notification, panneau rapide, action à la fermeture, page à la réouverture et fréquence d’actualisation en arrière-plan.",
       "open": "Ouvrir Composants"
     },
     "show": {
@@ -249,10 +249,11 @@
       "classic": "Classique"
     },
     "grouping": {
-      "title": "Regroupement",
+      "title": "Aspect des groupes",
       "cards": "Cartes",
       "stripes": "Bandes de couleur",
-      "rules": "Séparateurs"
+      "rules": "Séparateurs",
+      "plain": "Aucun"
     },
     "topmost": {
       "title": "Toujours au premier plan"
@@ -296,9 +297,11 @@
     },
     "graph": {
       "title": "Graphique",
-      "desc": "Ce que les vignettes affichent avec leurs valeurs. Le changement s’applique à tous les appareils ; choisissez-en un autre pour un seul sous Contenu.",
+      "desc": "Ce que les vignettes affichent avec leurs valeurs. Le changement s’applique à tous les groupes ; cliquez sur une vignette de l’aperçu pour lui en choisir un autre.",
       "curve": "Courbe",
+      "side": "Courbe à côté",
       "bar": "Barre",
+      "ring": "Anneau",
       "none": "Aucun"
     },
     "devices": {
@@ -307,6 +310,16 @@
     "card": {
       "title": "Fiche de mesure au survol",
       "desc": "Lorsque le pointeur reste sur un groupe de mesures, affiche à côté un aperçu du périphérique et les applications les plus actives. Ne s’affiche pas si « Laisser passer les clics » est activé."
+    },
+    "arrange": {
+      "title": "Disposition",
+      "lead": "Une en avant",
+      "side": "Côte à côte",
+      "lines": "Une par ligne",
+      "auto": "Auto"
+    },
+    "corner": {
+      "title": "Arrondi des angles"
     }
   },
   "taskbar": {
@@ -372,7 +385,7 @@
       "title": "Format des valeurs",
       "standard": {
         "title": "Standard",
-        "desc": "Comme sur le moniteur de bureau"
+        "desc": "Décimales selon l’unité"
       },
       "compact": {
         "title": "Compact",
@@ -394,10 +407,11 @@
       },
       "decimals": {
         "title": "Décimales",
-        "desc": "Décimales des pourcentages, températures et débits ; Automatique reprend le moniteur de bureau.",
+        "desc": "Décimales des pourcentages, températures et débits ; Auto dépend de l’unité.",
         "auto": "Automatique",
         "none": "0",
-        "one": "1"
+        "one": "1",
+        "even": "Régulier"
       },
       "percent": {
         "title": "Signe pour cent",
@@ -416,7 +430,12 @@
         "megabytes": "Au moins {unit}",
         "whole": "Nombres entiers",
         "tenths": "1 décimale",
+        "even": "trois chiffres",
         "bare": "Sans signe %"
+      },
+      "even": {
+        "title": "Régulier",
+        "desc": "Débits à trois chiffres, de largeur presque constante"
       }
     },
     "cut": {
@@ -505,6 +524,12 @@
     "card": {
       "title": "Fiche de mesure au survol",
       "desc": "Lorsque le pointeur reste sur une mesure, affiche un aperçu du périphérique et les applications les plus actives ; sur « +N », énumère les mesures non affichées."
+    },
+    "plate": {
+      "title": "Arrière-plan",
+      "none": "Aucun",
+      "card": "Carte",
+      "capsule": "Pastille"
     }
   },
   "planned": {
@@ -555,23 +580,14 @@
     },
     "at": "{monitor} › {tab}",
     "openAt": "Ouvrir dans l’éditeur",
-    "tab": {
-      "content": "Contenu",
-      "look": "Apparence",
-      "window": "Fenêtre",
-      "place": "Position"
-    },
     "show": "Afficher",
     "nothing": "Aucune mesure affichée",
     "remove": "Retirer",
     "empty": "Aucun appareil n’est affiché. Ajoutez-en un ci-dessous.",
     "add": "Ajouter un appareil",
-    "back": "Retour",
     "device": {
-      "readings": "Mesures",
       "names": "Noms",
       "hidden": "Non affiché",
-      "graph": "Graphique",
       "device": "Appareil",
       "single": "Standard",
       "double": "Double"
@@ -579,8 +595,7 @@
     "look": {
       "size": "Taille",
       "colors": "Couleur et opacité",
-      "text": "Texte",
-      "layout": "Disposition"
+      "text": "Texte"
     },
     "place": {
       "end": "Côté",
@@ -594,11 +609,119 @@
       "night": "Arrière-plan sombre",
       "day": "Arrière-plan clair",
       "white": "Arrière-plan blanc",
-      "taskbar": "Barre des tâches · {display}"
+      "taskbar": "Barre des tâches · {display}",
+      "click": "Cliquez pour modifier, glissez pour déplacer",
+      "gap": "Entre groupes : {width} px"
     },
     "title": {
       "desktop": "Modifier le moniteur de bureau",
       "taskbar": "Modifier le moniteur de barre des tâches"
+    },
+    "sheet": {
+      "home": "Réglages courants",
+      "shape": "Forme",
+      "text": "Texte et couleur",
+      "order": "Ordre et groupes",
+      "window": "Fenêtre",
+      "place": "Position"
+    },
+    "set": {
+      "title": "Ensembles",
+      "daily": "Quotidien",
+      "gaming": "Jeux",
+      "temperatures": "Températures",
+      "network": "Réseau",
+      "everything": "Tout"
+    },
+    "said": {
+      "removed": "« {name} » retiré",
+      "set": "Ensemble affiché : « {name} »",
+      "parted": "Séparé",
+      "joined": "Réuni au groupe précédent",
+      "grouped": "Regroupé",
+      "plain": "Style rétabli",
+      "kept": "Enregistré sous « {name} »",
+      "look": "« {name} » utilisé",
+      "dropped": "« {name} » supprimé"
+    },
+    "card": {
+      "earlier": "Avancer",
+      "later": "Reculer",
+      "name": "Nom",
+      "more": "Plus",
+      "less": "Moins",
+      "alone": "Mettre dans un groupe séparé",
+      "split": "Séparer",
+      "join": "Réunir au groupe précédent",
+      "color": "Couleur",
+      "own": "Réglage propre",
+      "asRest": "Reprendre le réglage de tout le moniteur",
+      "unit": "Afficher l’unité",
+      "raised": "Afficher dans l’angle supérieur",
+      "whole": "Groupe entier"
+    },
+    "undo": "Annuler",
+    "redo": "Rétablir",
+    "hints": {
+      "title": "Astuces",
+      "step": "{at} / {count}",
+      "skip": "Ignorer",
+      "next": "Suivant",
+      "done": "Compris",
+      "reading": {
+        "title": "Cliquez sur une mesure",
+        "text": "Une carte s’ouvre à côté pour renommer, déplacer ou retirer."
+      },
+      "gap": {
+        "title": "Faites glisser un intervalle",
+        "text": "Maintenez le bouton entre deux groupes et faites glisser : tous les espacements changent ensemble."
+      },
+      "more": {
+        "title": "Le reste est ici",
+        "text": "Cliquez sur un onglet pour changer de page. Chaque page reste telle que vous l’avez laissée. Placez le pointeur sur un onglet pour voir les réglages actuels."
+      },
+      "group": {
+        "title": "Faites glisser pour réorganiser et grouper",
+        "text": "Par la poignée ou une zone vide, déplacez tout le groupe. Glissez une mesure dans un autre groupe ou à part."
+      }
+    },
+    "drag": {
+      "move": "Déplacer ici",
+      "alone": "Groupe séparé",
+      "into": "Ajouter à « {name} »",
+      "off": "Relâchez pour retirer",
+      "where": "Glissez près d’une mesure ou entre deux groupes"
+    },
+    "group": {
+      "count": "Mesures : {count}",
+      "add": "Ajouter une mesure",
+      "note": "Les mesures d’un même cadre restent ensemble. Faites glisser pour réorganiser.",
+      "unshown": "Non affichées : cliquez pour ajouter ou faites glisser vers le haut",
+      "new": "Glissez ici pour un groupe séparé",
+      "summary": "Groupes : {groups}, mesures : {count}",
+      "by": {
+        "device": "Par appareil",
+        "use": "Par usage"
+      }
+    },
+    "tone": {
+      "usual": "Couleur de l’appareil",
+      "cyan": "Cyan",
+      "violet": "Violet",
+      "pink": "Rose",
+      "amber": "Ambre",
+      "green": "Vert",
+      "blue": "Bleu",
+      "any": "Autre couleur"
+    },
+    "own": {
+      "title": "Mes styles",
+      "name": "Mon style {number}",
+      "made": "Modifié par rapport au style",
+      "plain": "Rétablir",
+      "keep": "Enregistrer comme mon style",
+      "full": "{most} au maximum",
+      "drop": "Supprimer « {name} »"
     }
   },
   "spacing": {
@@ -609,12 +732,10 @@
     "standard": "Standard",
     "loose": "Aéré",
     "each": "Espaces individuels",
-    "eachBar": "Espaces, alignement et séparateurs",
-    "adjust": "Régler",
     "adjusted": "Réglés : {count}",
     "edge": "Bords",
     "ends": "Extrémités",
-    "groups": "Entre appareils",
+    "groups": "Entre groupes",
     "inside": "Dans les cartes",
     "within": "Entre mesures",
     "name": "Nom et valeur",
@@ -633,5 +754,11 @@
       "line": "Ligne",
       "dot": "Point"
     }
+  },
+  "group": {
+    "rates": "Débits",
+    "load": "Charge",
+    "two": "{one} et {two}",
+    "other": "Autres"
   }
 }

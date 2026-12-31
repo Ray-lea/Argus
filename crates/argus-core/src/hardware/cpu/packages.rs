@@ -100,7 +100,7 @@ mod tests {
 
     #[test]
     fn dual_xeon_reports_cover_all_logical_processors() {
-        for per_socket in [36u8, 44] {
+        for per_socket in [36u8, 40, 44] {
             let mask = (1usize << per_socket) - 1;
             let mut info = CpuInfo {
                 sockets: 2,

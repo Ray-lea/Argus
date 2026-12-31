@@ -1,4 +1,4 @@
-//! Static GPU metadata, matched by adapter LUID. DirectX can be queried later.
+//! PnP metadata matched by adapter LUID, plus deferred GPU DirectX capabilities.
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -16,9 +16,9 @@ mod native {
     use windows::Win32::{
         Devices::{
             DeviceAndDriverInstallation::{
-                CM_Get_DevNode_PropertyW, CR_SUCCESS, DIGCF_PRESENT, GUID_DEVCLASS_DISPLAY,
-                HDEVINFO, SP_DEVINFO_DATA, SetupDiDestroyDeviceInfoList, SetupDiEnumDeviceInfo,
-                SetupDiGetClassDevsW,
+                CM_Get_DevNode_PropertyW, CR_SUCCESS, DIGCF_PRESENT,
+                GUID_DEVCLASS_COMPUTEACCELERATOR, GUID_DEVCLASS_DISPLAY, HDEVINFO, SP_DEVINFO_DATA,
+                SetupDiDestroyDeviceInfoList, SetupDiEnumDeviceInfo, SetupDiGetClassDevsW,
             },
             Display::DEVPKEY_Device_AdapterLuid,
             Properties::{
@@ -59,9 +59,7 @@ mod native {
     pub(crate) struct Driver {
         pub version: Option<String>,
         pub date: Option<String>,
-        /// Whether PnP exposes `DEVPKEY_Device_LocationInfo` on this display node.
-        /// Task Manager prepends located hardware adapters and appends unlocated ones.
-        pub has_location: bool,
+        pub location: Option<String>,
         /// The adapter's device, for its power state and display name.
         pub device: Option<Device>,
         ambiguous: bool,
@@ -109,7 +107,9 @@ mod native {
     impl Metadata {
         pub fn new() -> Self {
             Self {
-                drivers: crate::diagnostics::startup_phase("gpu.metadata.pnp", drivers),
+                drivers: crate::diagnostics::startup_phase("gpu.metadata.pnp", || {
+                    drivers(&GUID_DEVCLASS_DISPLAY)
+                }),
                 direct_x: Default::default(),
             }
         }
@@ -234,11 +234,17 @@ mod native {
             .and_then(|(_, data)| string(&data))
     }
 
-    fn drivers() -> HashMap<u64, Driver> {
+    pub(crate) fn compute_drivers() -> HashMap<u64, Driver> {
+        let mut devices = drivers(&GUID_DEVCLASS_COMPUTEACCELERATOR);
+        // A linked adapter has no single physical location or driver identity.
+        devices.retain(|_, driver| !driver.ambiguous);
+        devices
+    }
+
+    fn drivers(class: &GUID) -> HashMap<u64, Driver> {
         let mut drivers = HashMap::<u64, Driver>::new();
-        let Ok(set) = (unsafe {
-            SetupDiGetClassDevsW(Some(&GUID_DEVCLASS_DISPLAY), None, None, DIGCF_PRESENT)
-        }) else {
+        let Ok(set) = (unsafe { SetupDiGetClassDevsW(Some(class), None, None, DIGCF_PRESENT) })
+        else {
             return drivers;
         };
         let set = DeviceSet(set);
@@ -266,13 +272,15 @@ mod native {
             let date = property(device.DevInst, &DEVPKEY_Device_DriverDate)
                 .filter(|(kind, _)| *kind == DEVPROP_TYPE_FILETIME)
                 .and_then(|(_, data)| date(&data));
-            let has_location =
-                string_property(device.DevInst, &DEVPKEY_Device_LocationInfo).is_some();
             slot.insert(Driver {
                 version,
                 date,
-                has_location,
-                device: Device::of(device.DevInst),
+                location: string_property(device.DevInst, &DEVPKEY_Device_LocationInfo),
+                device: if *class == GUID_DEVCLASS_DISPLAY {
+                    Device::of(device.DevInst)
+                } else {
+                    None
+                },
                 ambiguous: false,
             });
         }
@@ -339,6 +347,8 @@ mod native {
     }
 }
 
+#[cfg(windows)]
+pub(in crate::hardware) use native::compute_drivers;
 #[cfg(windows)]
 pub(super) use native::{Capabilities, Metadata};
 

@@ -28,7 +28,7 @@
     },
     "moved": {
       "title": "Tray and components",
-      "desc": "The tray icon, the quick panel, what closing the window does and the refresh rate in the tray.",
+      "desc": "Tray icon, quick panel, what happens on close, which page reopens and the refresh rate in the tray.",
       "open": "Open Components"
     },
     "show": {
@@ -249,10 +249,11 @@
       "classic": "Classic"
     },
     "grouping": {
-      "title": "Grouping",
+      "title": "Group look",
       "cards": "Cards",
       "stripes": "Color strips",
-      "rules": "Dividers"
+      "rules": "Dividers",
+      "plain": "None"
     },
     "topmost": {
       "title": "Always on top"
@@ -296,9 +297,11 @@
     },
     "graph": {
       "title": "Graph",
-      "desc": "What tiles show with their values. A change here applies to every device; choose another for a single one under Content.",
+      "desc": "What tiles show with their values. A change here applies to every group; click a tile in the preview to choose another for it.",
       "curve": "Curve",
+      "side": "Side curve",
       "bar": "Bar",
+      "ring": "Ring",
       "none": "None"
     },
     "devices": {
@@ -307,6 +310,16 @@
     "card": {
       "title": "Reading card on hover",
       "desc": "While the pointer rests on a group of readings, shows an overview of its device and the busiest apps beside it. Not shown while “Click-through” is on."
+    },
+    "arrange": {
+      "title": "Arrangement",
+      "lead": "One leads",
+      "side": "Side by side",
+      "lines": "One per line",
+      "auto": "Auto"
+    },
+    "corner": {
+      "title": "Rounded corners"
     }
   },
   "taskbar": {
@@ -372,7 +385,7 @@
       "title": "Number format",
       "standard": {
         "title": "Standard",
-        "desc": "As on the desktop monitor"
+        "desc": "As many decimals as the unit calls for"
       },
       "compact": {
         "title": "Compact",
@@ -394,10 +407,11 @@
       },
       "decimals": {
         "title": "Decimals",
-        "desc": "Decimal places of percents, temperatures and rates; Auto matches the desktop monitor.",
+        "desc": "Decimal places of percents, temperatures and rates; Auto follows the unit.",
         "auto": "Auto",
         "none": "0",
-        "one": "1"
+        "one": "1",
+        "even": "Even"
       },
       "percent": {
         "title": "Percent sign",
@@ -416,7 +430,12 @@
         "megabytes": "At least {unit}",
         "whole": "Whole numbers",
         "tenths": "1 decimal",
+        "even": "three figures",
         "bare": "No % sign"
+      },
+      "even": {
+        "title": "Even",
+        "desc": "Rates with three figures, so that they stay about as wide"
       }
     },
     "cut": {
@@ -501,6 +520,12 @@
     "card": {
       "title": "Reading card on hover",
       "desc": "While the pointer rests on a reading, shows an overview of its device and the busiest apps; on “+N”, lists the readings not shown."
+    },
+    "plate": {
+      "title": "Background",
+      "none": "None",
+      "card": "Card",
+      "capsule": "Capsule"
     }
   },
   "planned": {
@@ -550,23 +575,14 @@
     },
     "at": "{monitor} › {tab}",
     "openAt": "Open in editor",
-    "tab": {
-      "content": "Content",
-      "look": "Appearance",
-      "window": "Window",
-      "place": "Position"
-    },
     "show": "Show",
     "nothing": "No readings shown",
     "remove": "Remove",
     "empty": "No devices are shown. Add one below.",
     "add": "Add a device",
-    "back": "Back",
     "device": {
-      "readings": "Readings",
       "names": "Names",
       "hidden": "Not shown",
-      "graph": "Graph",
       "device": "Device",
       "single": "Standard",
       "double": "Double"
@@ -574,8 +590,7 @@
     "look": {
       "size": "Size",
       "colors": "Color and opacity",
-      "text": "Text",
-      "layout": "Layout"
+      "text": "Text"
     },
     "place": {
       "end": "Side",
@@ -589,11 +604,119 @@
       "night": "Dark background",
       "day": "Light background",
       "white": "White background",
-      "taskbar": "Taskbar · {display}"
+      "taskbar": "Taskbar · {display}",
+      "click": "Click to change, drag to move",
+      "gap": "Between groups: {width} px"
     },
     "title": {
       "desktop": "Edit desktop monitor",
       "taskbar": "Edit taskbar monitor"
+    },
+    "sheet": {
+      "home": "Common settings",
+      "shape": "Shape",
+      "text": "Text and color",
+      "order": "Order and groups",
+      "window": "Window",
+      "place": "Position"
+    },
+    "set": {
+      "title": "Presets",
+      "daily": "Everyday",
+      "gaming": "Gaming",
+      "temperatures": "Temperatures",
+      "network": "Network",
+      "everything": "Everything"
+    },
+    "said": {
+      "removed": "Removed “{name}”",
+      "set": "Now showing “{name}”",
+      "parted": "Separated",
+      "joined": "Joined to the previous group",
+      "grouped": "Regrouped",
+      "plain": "The style is back as it comes",
+      "kept": "Saved as “{name}”",
+      "look": "Now in “{name}”",
+      "dropped": "Deleted “{name}”"
+    },
+    "card": {
+      "earlier": "Move earlier",
+      "later": "Move later",
+      "name": "Name",
+      "more": "More",
+      "less": "Less",
+      "alone": "Give it its own group",
+      "split": "Split up",
+      "join": "Join the previous group",
+      "color": "Color",
+      "own": "Set here",
+      "asRest": "Use the setting of the whole monitor",
+      "unit": "Show the unit",
+      "raised": "Show in the top corner",
+      "whole": "Whole group"
+    },
+    "undo": "Undo",
+    "redo": "Redo",
+    "hints": {
+      "title": "Tips",
+      "step": "{at} / {count}",
+      "skip": "Skip",
+      "next": "Next",
+      "done": "Got it",
+      "reading": {
+        "title": "Click a reading to change it",
+        "text": "A card opens beside it where you can rename it, move it or remove it."
+      },
+      "gap": {
+        "title": "Drag a gap to change the spacing",
+        "text": "Hold between two groups and drag: the space between all of them changes together."
+      },
+      "more": {
+        "title": "The rest is here",
+        "text": "Click a tab to switch. Each page stays as you left it. Rest the pointer on a tab to see what is set there."
+      },
+      "group": {
+        "title": "Drag to rearrange and group",
+        "text": "Hold a group’s handle or its empty part to drag all of it. Drag one reading into another group, or out into its own."
+      }
+    },
+    "drag": {
+      "move": "Move here",
+      "alone": "Its own group",
+      "into": "Add to “{name}”",
+      "off": "Release to remove",
+      "where": "Drag beside a reading or between groups"
+    },
+    "group": {
+      "count": "Readings: {count}",
+      "add": "Add a reading",
+      "note": "Readings in one box stand together. Drag to rearrange.",
+      "unshown": "Not shown: click to add, or drag it up",
+      "new": "Drag here for a group of its own",
+      "summary": "Groups: {groups}, readings: {count}",
+      "by": {
+        "device": "By device",
+        "use": "By use"
+      }
+    },
+    "tone": {
+      "usual": "Device color",
+      "cyan": "Cyan",
+      "violet": "Violet",
+      "pink": "Pink",
+      "amber": "Amber",
+      "green": "Green",
+      "blue": "Blue",
+      "any": "Another color"
+    },
+    "own": {
+      "title": "My styles",
+      "name": "My style {number}",
+      "made": "Changed from the style as it comes",
+      "plain": "Restore default",
+      "keep": "Save as my style",
+      "full": "No room for more than {most}",
+      "drop": "Delete “{name}”"
     }
   },
   "spacing": {
@@ -604,12 +727,10 @@
     "standard": "Standard",
     "loose": "Loose",
     "each": "Individual gaps",
-    "eachBar": "Gaps, alignment and separators",
-    "adjust": "Adjust",
     "adjusted": "Adjusted: {count}",
     "edge": "Edges",
     "ends": "Both ends",
-    "groups": "Between devices",
+    "groups": "Between groups",
     "inside": "Inside cards",
     "within": "Between readings",
     "name": "Name to value",
@@ -628,5 +749,11 @@
       "line": "Line",
       "dot": "Dot"
     }
+  },
+  "group": {
+    "rates": "Rates",
+    "load": "Load",
+    "two": "{one} and {two}",
+    "other": "Other"
   }
 }

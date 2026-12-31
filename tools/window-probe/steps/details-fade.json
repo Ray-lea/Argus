@@ -1,5 +1,5 @@
 {
-  "about": "进程页详细信息面板的淡入淡出（自动显示，界面动画开启，模拟快照）。取消选择后面板原地淡出：inspectLayout 的 details.shown 立即为 false，details.subject 仍是原来的进程，淡出结束后 details.opacity 为 0；重新选中时淡入。连续切换所选应用时面板保持显示，details.opacity 始终为 1。隐藏模式下按 Enter 临时查看后改选另一行，淡出期间仍显示原来的进程。录制淡出、淡入与连续切换并拼图，核对面板与列表都不滑动。",
+  "about": "进程页详细信息面板的淡入淡出（自动显示，界面动画开启，模拟快照）。取消选择后，details.shown 立即为 false，details.subject 仍是原来的进程，淡出结束后 details.opacity 为 0。悬停并单击同一行，检查行首标记立即出现、行底色随面板淡入、面板下方没有整条高亮闪过。连续改选时面板保持显示，details.opacity 始终为 1。隐藏模式下按 Enter 临时查看后改选另一行，淡出期间仍显示原来的进程。录制并拼图，核对面板与列表都不滑动。",
   "window": [1040, 680],
   "steps": [
     {"control":{"page":"processes","view":"list","details":"auto","motion":"off","uiMotion":"on","sort":"name","pointerOutside":true}},
@@ -10,9 +10,12 @@
     {"wait":800,"inspect":"layout","label":"gone","expect":{"details.shown":false,"details.opacity":0},"capture":"gone"},
     {"sheet":{"name":"fade-out-sheet","from":"fade-out","region":[300,280,740,190],"columns":3,"scale":1,"every":2,"limit":18}},
 
+    {"control":{"pointer":{"at":"row:1","event":"move"}}},
     {"record":{"name":"fade-in","ms":1100},"wait":500,"settle":false},
-    {"control":{"selectRow":1},"wait":800,"inspect":"layout","label":"back","expect":{"details.shown":true,"details.opacity":1},"expectSame":{"details.subject":"selected"}},
-    {"sheet":{"name":"fade-in-sheet","from":"fade-in","region":[300,280,740,190],"columns":3,"scale":1,"every":2,"limit":18}},
+    {"control":{"pointer":{"at":"row:1","event":"down"}},"wait":60,"settle":false},
+    {"control":{"pointer":{"event":"up"}},"wait":800,"inspect":"layout","label":"back","expect":{"details.shown":true,"details.opacity":1},"expectSame":{"selectedRow":"selected","details.subject":"selected"}},
+    {"sheet":{"name":"fade-in-sheet","from":"fade-in","region":[0,280,1560,240],"columns":2,"scale":1,"every":2,"limit":18}},
+    {"control":{"pointerOutside":true}},
 
     {"record":{"name":"switching","ms":1400},"wait":500,"settle":false},
     {"control":{"selectRow":2},"wait":70,"settle":false},

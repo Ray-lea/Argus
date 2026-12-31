@@ -3,7 +3,11 @@
 // unique with -1, -2 in page order, and the names of <a id> and <a name>.
 // Headings are found line by line, outside fenced code.
 import { readFileSync, statSync } from "node:fs";
+import { createRequire } from "node:module";
 import GithubSlugger from "github-slugger";
+
+const require = createRequire(new URL("../../../website/package.json", import.meta.url));
+let renderer;
 
 const ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
 
@@ -41,7 +45,6 @@ export function headingText(markdown) {
 const ATX = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$/;
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;
 const SETEXT = /^ {0,3}(=+|-+)[ \t]*$/;
-const NAMED = /<a\s[^>]*?\b(?:id|name)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))/gi;
 
 /** The headings of a page: { level, text, anchor, line } in order. */
 export function headings(markdown) {
@@ -85,19 +88,17 @@ export function headings(markdown) {
 /** Every anchor a link may point to on a page. */
 export function anchorsOf(markdown) {
   const anchors = new Set(headings(markdown).map((heading) => heading.anchor));
-  let fence = null;
-  for (const line of markdown.split(/\r?\n/)) {
-    const opening = FENCE.exec(line);
-    if (fence) {
-      if (opening && opening[1][0] === fence[0] && opening[1].length >= fence.length && /^[ \t]*$/.test(line.slice(opening[0].length))) fence = null;
-      continue;
+  if (!/<a\s/i.test(markdown)) return anchors;
+  renderer ??= require("markdown-it")({ html: true });
+  const { parseFragment } = require("parse5");
+  // Read actual links after Markdown has separated raw HTML from code and comments.
+  function visit(node) {
+    if (node.tagName === "a") {
+      for (const { name, value } of node.attrs) if (name === "id" || name === "name") anchors.add(value);
     }
-    if (opening) {
-      fence = opening[1];
-      continue;
-    }
-    for (const match of line.matchAll(NAMED)) anchors.add(match[1] ?? match[2] ?? match[3]);
+    for (const child of node.childNodes ?? []) visit(child);
   }
+  visit(parseFragment(renderer.render(markdown)));
   return anchors;
 }
 

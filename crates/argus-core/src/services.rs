@@ -1205,7 +1205,15 @@ mod tests {
             || sweep_caches_at(std::time::Instant::now() + std::time::Duration::from_secs(61));
         let catalog = ServiceCatalog::default();
         catalog.list().unwrap();
-        catalog.start_type_read("Contoso", "manual", sweep);
+        // A host may already have a service with the test name.
+        catalog.invalidate("Contoso");
+        let mut swept = false;
+        let start = catalog.start_type_read("Contoso", "manual", || {
+            sweep();
+            swept = true;
+        });
+        assert!(swept);
+        assert_eq!(start, Some("manual"));
         assert_eq!(catalog.cached_stats().0, 1);
 
         sweep();

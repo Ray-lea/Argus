@@ -28,7 +28,7 @@
     },
     "moved": {
       "title": "Bandeja do sistema e componentes",
-      "desc": "Inclui o ícone da bandeja, o painel rápido, o comportamento ao fechar a janela e a taxa de atualização em segundo plano.",
+      "desc": "Ícone da bandeja, painel rápido, ação ao fechar a janela, página ao reabrir e taxa de atualização em segundo plano.",
       "open": "Abrir Componentes"
     },
     "show": {
@@ -242,10 +242,11 @@
       "classic": "Clássico"
     },
     "grouping": {
-      "title": "Agrupamento",
+      "title": "Aparência dos grupos",
       "cards": "Cartões",
       "stripes": "Faixas de cor",
-      "rules": "Divisores"
+      "rules": "Divisores",
+      "plain": "Nenhum"
     },
     "color": {
       "title": "Cor dos valores",
@@ -296,9 +297,11 @@
     },
     "graph": {
       "title": "Gráfico",
-      "desc": "O que os blocos mostram junto aos valores. A alteração vale para todos os dispositivos; escolha outro para um só em Conteúdo.",
+      "desc": "O que os blocos mostram junto aos valores. A alteração vale para todos os grupos; clique em um bloco na prévia para escolher outro só para ele.",
       "curve": "Curva",
+      "side": "Curva ao lado",
       "bar": "Barra",
+      "ring": "Anel",
       "none": "Nenhum"
     },
     "devices": {
@@ -307,6 +310,16 @@
     "card": {
       "title": "Cartão de leitura ao passar o cursor",
       "desc": "Enquanto o cursor permanece sobre um grupo de leituras, exibe ao lado um resumo do dispositivo e os aplicativos de maior uso. Não aparece com “Ignorar cliques” ativado."
+    },
+    "arrange": {
+      "title": "Disposição",
+      "lead": "Uma em destaque",
+      "side": "Lado a lado",
+      "lines": "Uma por linha",
+      "auto": "Auto"
+    },
+    "corner": {
+      "title": "Cantos arredondados"
     }
   },
   "taskbar": {
@@ -372,7 +385,7 @@
       "title": "Formato numérico",
       "standard": {
         "title": "Padrão",
-        "desc": "Igual ao monitor da área de trabalho"
+        "desc": "Casas decimais conforme a unidade"
       },
       "compact": {
         "title": "Compacto",
@@ -394,10 +407,11 @@
       },
       "decimals": {
         "title": "Casas decimais",
-        "desc": "Casas decimais de porcentagens, temperaturas e taxas; Automático segue o monitor da área de trabalho.",
+        "desc": "Casas decimais de porcentagens, temperaturas e taxas; Auto depende da unidade.",
         "auto": "Automático",
         "none": "0",
-        "one": "1"
+        "one": "1",
+        "even": "Uniforme"
       },
       "percent": {
         "title": "Sinal de porcentagem",
@@ -416,7 +430,12 @@
         "megabytes": "No mínimo {unit}",
         "whole": "Números inteiros",
         "tenths": "1 casa decimal",
+        "even": "três algarismos",
         "bare": "Sem sinal %"
+      },
+      "even": {
+        "title": "Uniforme",
+        "desc": "Taxas com três algarismos, de largura quase constante"
       }
     },
     "cut": {
@@ -505,6 +524,12 @@
     "card": {
       "title": "Cartão de leitura ao passar o cursor",
       "desc": "Enquanto o cursor permanece sobre uma leitura, exibe um resumo do dispositivo e os aplicativos de maior uso; sobre “+N”, lista as leituras não exibidas."
+    },
+    "plate": {
+      "title": "Fundo",
+      "none": "Nenhum",
+      "card": "Cartão",
+      "capsule": "Cápsula"
     }
   },
   "planned": {
@@ -555,23 +580,14 @@
     },
     "at": "{monitor} › {tab}",
     "openAt": "Abrir no editor",
-    "tab": {
-      "content": "Conteúdo",
-      "look": "Aparência",
-      "window": "Janela",
-      "place": "Posição"
-    },
     "show": "Exibir",
     "nothing": "Nenhuma leitura exibida",
     "remove": "Remover",
     "empty": "Nenhum dispositivo está sendo exibido. Adicione um abaixo.",
     "add": "Adicionar um dispositivo",
-    "back": "Voltar",
     "device": {
-      "readings": "Leituras",
       "names": "Nomes",
       "hidden": "Não exibido",
-      "graph": "Gráfico",
       "device": "Dispositivo",
       "single": "Padrão",
       "double": "Dupla"
@@ -579,8 +595,7 @@
     "look": {
       "size": "Tamanho",
       "colors": "Cor e opacidade",
-      "text": "Texto",
-      "layout": "Layout"
+      "text": "Texto"
     },
     "place": {
       "end": "Lado",
@@ -594,11 +609,119 @@
       "night": "Plano de fundo escuro",
       "day": "Plano de fundo claro",
       "white": "Plano de fundo branco",
-      "taskbar": "Barra de tarefas · {display}"
+      "taskbar": "Barra de tarefas · {display}",
+      "click": "Clique para alterar, arraste para mover",
+      "gap": "Entre grupos: {width} px"
     },
     "title": {
       "desktop": "Editar monitor da área de trabalho",
       "taskbar": "Editar monitor da barra de tarefas"
+    },
+    "sheet": {
+      "home": "Configurações comuns",
+      "shape": "Forma",
+      "text": "Texto e cor",
+      "order": "Ordem e grupos",
+      "window": "Janela",
+      "place": "Posição"
+    },
+    "set": {
+      "title": "Conjuntos",
+      "daily": "Dia a dia",
+      "gaming": "Jogos",
+      "temperatures": "Temperaturas",
+      "network": "Rede",
+      "everything": "Tudo"
+    },
+    "said": {
+      "removed": "“{name}” removido",
+      "set": "Agora exibindo “{name}”",
+      "parted": "Separado",
+      "joined": "Unido ao grupo anterior",
+      "grouped": "Reagrupado",
+      "plain": "Estilo restaurado",
+      "kept": "Salvo como “{name}”",
+      "look": "Usando “{name}”",
+      "dropped": "“{name}” excluído"
+    },
+    "card": {
+      "earlier": "Mover para antes",
+      "later": "Mover para depois",
+      "name": "Nome",
+      "more": "Mais",
+      "less": "Menos",
+      "alone": "Em um grupo próprio",
+      "split": "Separar",
+      "join": "Unir ao grupo anterior",
+      "color": "Cor",
+      "own": "Definido aqui",
+      "asRest": "Usar a configuração do monitor inteiro",
+      "unit": "Mostrar a unidade",
+      "raised": "Mostrar no canto superior",
+      "whole": "Grupo inteiro"
+    },
+    "undo": "Desfazer",
+    "redo": "Refazer",
+    "hints": {
+      "title": "Dicas",
+      "step": "{at} / {count}",
+      "skip": "Pular",
+      "next": "Avançar",
+      "done": "Entendi",
+      "reading": {
+        "title": "Clique em uma leitura",
+        "text": "Um cartão se abre ao lado para renomear, mover ou remover."
+      },
+      "gap": {
+        "title": "Arraste um intervalo para ajustar",
+        "text": "Mantenha pressionado entre dois grupos e arraste: o espaço entre todos muda junto."
+      },
+      "more": {
+        "title": "O restante está aqui",
+        "text": "Clique em uma guia para alternar. Cada página fica como você a deixou. Deixe o ponteiro sobre uma guia para ver as configurações atuais."
+      },
+      "group": {
+        "title": "Arraste para reorganizar e agrupar",
+        "text": "Pela alça ou por uma área vazia, mova o grupo inteiro. Arraste uma leitura para outro grupo ou para um próprio."
+      }
+    },
+    "drag": {
+      "move": "Mover para cá",
+      "alone": "Grupo próprio",
+      "into": "Adicionar a “{name}”",
+      "off": "Solte para remover",
+      "where": "Arraste para perto de uma leitura ou entre grupos"
+    },
+    "group": {
+      "count": "Leituras: {count}",
+      "add": "Adicionar uma leitura",
+      "note": "As leituras de uma caixa ficam juntas. Arraste para reorganizar.",
+      "unshown": "Não exibidas: clique para adicionar ou arraste para cima",
+      "new": "Arraste para cá para um grupo próprio",
+      "summary": "Grupos: {groups}, leituras: {count}",
+      "by": {
+        "device": "Por dispositivo",
+        "use": "Por uso"
+      }
+    },
+    "tone": {
+      "usual": "Cor do dispositivo",
+      "cyan": "Ciano",
+      "violet": "Violeta",
+      "pink": "Rosa",
+      "amber": "Âmbar",
+      "green": "Verde",
+      "blue": "Azul",
+      "any": "Outra cor"
+    },
+    "own": {
+      "title": "Meus estilos",
+      "name": "Meu estilo {number}",
+      "made": "Alterado em relação ao estilo",
+      "plain": "Restaurar padrão",
+      "keep": "Salvar como meu estilo",
+      "full": "No máximo {most}",
+      "drop": "Excluir “{name}”"
     }
   },
   "spacing": {
@@ -609,12 +732,10 @@
     "standard": "Padrão",
     "loose": "Amplo",
     "each": "Espaços individuais",
-    "eachBar": "Espaços, alinhamento e separadores",
-    "adjust": "Ajustar",
     "adjusted": "Ajustados: {count}",
     "edge": "Bordas",
     "ends": "Extremidades",
-    "groups": "Entre dispositivos",
+    "groups": "Entre grupos",
     "inside": "Dentro dos cartões",
     "within": "Entre leituras",
     "name": "Nome e valor",
@@ -633,5 +754,11 @@
       "line": "Linha",
       "dot": "Ponto"
     }
+  },
+  "group": {
+    "rates": "Taxas",
+    "load": "Carga",
+    "two": "{one} e {two}",
+    "other": "Outros"
   }
 }

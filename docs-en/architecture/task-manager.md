@@ -88,6 +88,12 @@ If directory permissions changed, the directory is missing, or the recovery reco
 
 Settings still offers **Restore Windows Task Manager** when the directory or record is damaged, executed with administrator permission. Normal maintenance serializes on the install lock; standalone recovery checks the registry directly, verifying the value before and after deletion and leaving values owned by other programs untouched.
 
+### Unusable Recovery Records
+
+A recovery record is not used if it is too long, cannot be parsed, or does not match the current installation. Replacement can be enabled only when the entry point is empty. If IFEO has no `Debugger`, `UseFilter` or subkeys, there is therefore no configuration to restore. Status queries treat this case as having no record. The next enable, restore or service maintenance logs a diagnostic entry and deletes the record. Service installation, updates and starts as administrator continue as usual. If the entry point is not empty, or the record cannot be read because of permissions or because it is in use, the record is still treated as faulty.
+
+Version 0.5 and earlier gave each UI copy its own name (`argus-taskmgr-ui-<GUID>.exe`). Versions 0.6 to 0.9.2 changed the record to `argus-taskmgr-ui.exe` only while replacement was enabled, so the records of disabled replacements kept the old name. Both names are valid. Recovery and service maintenance change them to the fixed name.
+
 ### Revoked Replacement
 
 When the recovery record is still `Active` yet the actual registry state has returned to the saved original state, the status is `revoked` ("Replacement removed"), distinct from `disabled` (never enabled or explicitly restored). Status queries remain read-only, Settings and diagnostic summaries show the revoked state, and the record stays until the next explicit enable, restore, or service maintenance. Third-party `Debugger` or filter entries are still treated as conflicts. Neither service startup nor status refreshes re-write a revoked replacement.
@@ -166,7 +172,8 @@ When updating or repairing the service, `prepare_task_manager_update` in `instal
 | Record is `Active`, `Debugger` matches Argus's written value, no filter set | Update the UI copy first, then update the service, keeping replacement enabled and IFEO unchanged |
 | Other incomplete states | Run recovery first |
 | Third-party conflict (`TASK_MANAGER_CONFLICT`) | Preserve third-party IFEO config and replacement recovery files, and continue updating or repairing the service |
-| Argus replacement not restored, record corrupted, or write failed | Abort the update |
+| Record is unusable and the entry point is empty | Delete the record and continue updating or repairing the service (see [Unusable Recovery Records](#unusable-recovery-records)) |
+| Argus replacement not restored, record unusable with a non-empty entry point, or write failed | Abort the update |
 | Record is already `Restored` | Replacement was already restored; any later third-party `Debugger`, `UseFilter`, or subkeys belong to that tool |
 
 Initial service installation still rejects third-party conflicts; only updating or repairing an existing service preserves third-party IFEO config and recovery files without touching third-party entries.
@@ -179,7 +186,8 @@ Replacement updates to the new version in this order:
 
 1. Write the initiating `argus.exe` to `argus-taskmgr-ui.exe` (during an installer upgrade, this is the newly installed binary).
 2. Replace the launcher and recovery tool in place.
-3. Update the emergency guide and delete unused copies.
+3. If the recovery record still points to a copy from version 0.5 or earlier, change it to `argus-taskmgr-ui.exe`.
+4. Update the emergency guide and delete unused copies.
 
 Because the IFEO value points only to the launcher, it stays unchanged—neither touching the system entry point nor re-running the self-test. The UI readiness check is not re-run either: if the new UI fails to become ready, the launcher falls back to Windows Task Manager as usual and logs the reason in `taskmgr.log`.
 

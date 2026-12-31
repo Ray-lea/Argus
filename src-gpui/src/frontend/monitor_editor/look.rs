@@ -1,14 +1,14 @@
 //! How the desktop monitor looks and behaves, in its editor: its style and
 //! what goes with it, its size, its colours and how much it lets through;
 //! and how its window answers the pointer and sits among the others.
-use super::parts::{Choice, Picture};
+use super::shots::{Frame, Pick, View};
 use super::spacing::{gap_name, gap_patch, gap_widths};
 use super::*;
 use crate::frontend::state::ColorTarget;
 use crate::frontend::widgets::Handler;
 use crate::settings::{
-    ColorMode, DEFAULT_TILES_WIDTH, DESK_ZOOM, DeskColumns, DeskGrouping, DeskStyle,
-    DesktopMonitor, Gap, MONITOR_OPACITIES, TILES_WIDTH,
+    ColorMode, DEFAULT_CORNER, DEFAULT_TILES_WIDTH, DESK_ZOOM, DeskColumns, DeskStyle,
+    DesktopMonitor, Gap, MAX_CORNER, MONITOR_OPACITIES, TILES_WIDTH,
 };
 use argus_view_logic::desk_spacing::desk_gap_range;
 use gpui_kit::component::slider::SliderEvent;
@@ -19,6 +19,8 @@ pub(in crate::frontend) enum Slide {
     Background,
     Zoom,
     Width,
+    /// How round the corners of the cards are.
+    Corner,
     /// How opaque all of the desktop's monitor is, and the taskbar's.
     Opacity,
     BarOpacity,
@@ -43,6 +45,7 @@ impl Slide {
             Self::Background => "desktopBackground",
             Self::Zoom => "desktopZoom",
             Self::Width => "desktopWidth",
+            Self::Corner => "desktopCorner",
             Self::Opacity => "desktopOpacity",
             Self::BarOpacity => "taskbarOpacity",
             // The editor shows one monitor's at a time.
@@ -63,6 +66,7 @@ impl Slide {
             Self::Background => "components.desktop.background.title",
             Self::Zoom => "components.desktop.zoom.title",
             Self::Width => "components.desktop.width.title",
+            Self::Corner => "components.desktop.corner.title",
             Self::Opacity => "components.desktop.opacity.title",
             Self::BarOpacity => "components.taskbar.opacity.title",
             Self::Gap(monitor, gap) => return gap_name(monitor, gap),
@@ -70,7 +74,7 @@ impl Slide {
     }
 
     /// The least and the most of it, and how far a step goes.
-    fn range(self) -> (u16, u16, u16) {
+    pub(super) fn range(self) -> (u16, u16, u16) {
         match self {
             Self::Background => (0, 100, 5),
             Self::Zoom => (
@@ -79,6 +83,7 @@ impl Slide {
                 5,
             ),
             Self::Width => (*TILES_WIDTH.start(), *TILES_WIDTH.end(), 4),
+            Self::Corner => (0, u16::from(MAX_CORNER), 1),
             Self::Opacity | Self::BarOpacity => opacities(),
             Self::Gap(monitor, gap) => {
                 let range = match monitor {
@@ -95,6 +100,7 @@ impl Slide {
         Some(match self {
             Self::Background | Self::Zoom | Self::Opacity | Self::BarOpacity => 100,
             Self::Width => DEFAULT_TILES_WIDTH,
+            Self::Corner => u16::from(DEFAULT_CORNER),
             Self::Gap(monitor, gap) => u16::from(gap_widths(settings, monitor, gap)?.1),
         })
     }
@@ -105,6 +111,7 @@ impl Slide {
             Self::Background => u16::from(desktop.background),
             Self::Zoom => u16::from(desktop.zoom),
             Self::Width => desktop.tiles_width,
+            Self::Corner => u16::from(desktop.corner),
             Self::Opacity => u16::from(desktop.opacity),
             Self::BarOpacity => u16::from(settings.taskbar_monitor.opacity),
             Self::Gap(monitor, gap) => {
@@ -140,6 +147,10 @@ impl Slide {
                 tiles_width: Some(value),
                 ..Default::default()
             },
+            Self::Corner => DesktopMonitorPatch {
+                corner: percent,
+                ..Default::default()
+            },
             Self::Opacity => DesktopMonitorPatch {
                 opacity: percent,
                 ..Default::default()
@@ -150,7 +161,7 @@ impl Slide {
 
     fn written(self, value: u16) -> String {
         match self {
-            Self::Width | Self::Gap(..) => {
+            Self::Width | Self::Corner | Self::Gap(..) => {
                 format!("{value} {}", label("components.taskbar.offset.unit"))
             }
             _ => format!("{value}%"),
@@ -177,28 +188,27 @@ pub(in crate::frontend) fn style_name(style: DeskStyle, strip: bool) -> String {
     }
 }
 
-fn picture(style: DeskStyle, strip: bool) -> Picture {
+/// What tests know the choice of `style` by.
+fn style_key(style: DeskStyle) -> &'static str {
     match style {
-        DeskStyle::Tiles => Picture::Tiles,
-        DeskStyle::Matrix => Picture::Matrix,
-        _ if strip => Picture::Strip,
-        DeskStyle::List => Picture::List,
-        DeskStyle::Curves => Picture::Curves,
-        DeskStyle::Gauges => Picture::Gauges,
+        DeskStyle::Tiles => "tiles",
+        DeskStyle::Matrix => "matrix",
+        DeskStyle::List => "list",
+        DeskStyle::Curves => "curves",
+        DeskStyle::Gauges => "gauges",
     }
 }
 
 impl Desktop {
-    /// The desktop monitor's look: its style and size first, then its
-    /// colours.
-    pub(super) fn desk_look_cards(
+    /// How the desktop monitor's style lays out its readings, and how large
+    /// it is.
+    pub(super) fn desk_shape_cards(
         &mut self,
+        room: f32,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> (Vec<AnyElement>, Vec<AnyElement>) {
+    ) -> Vec<AnyElement> {
         let monitor = self.held.settings.desktop_monitor.clone();
-        let style = self.desk_style_rows(&monitor, cx);
-        let style = self.editor_card(Some(label("components.desktop.style.title")), style);
         let mut size = Vec::new();
         if monitor.layout == DeskLayout::Panel {
             match monitor.style {
@@ -209,86 +219,88 @@ impl Desktop {
         }
         size.push(self.slide_row(Slide::Zoom, window, cx));
         let size = self.editor_card(Some(label("components.editor.look.size")), size);
-        let heading = Some(label("components.spacing.title"));
-        let spacing = self.spacing_card(Monitor::Desktop, Vec::new(), heading, cx);
+        let dress = self.desk_dress_rows(&monitor, room, window, cx);
+        let dress = (!dress.is_empty()).then(|| {
+            let strip = monitor.layout == DeskLayout::Strip;
+            self.editor_card(Some(style_name(monitor.style, strip)), dress)
+        });
+        dress.into_iter().chain([size]).collect()
+    }
+
+    /// The desktop monitor's text and how its numbers are written, and its
+    /// colours and how much it lets through.
+    pub(super) fn desk_text_cards(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> (Vec<AnyElement>, Vec<AnyElement>) {
+        let monitor = self.held.settings.desktop_monitor.clone();
         let color = self.desk_color_row(&monitor, cx);
         let background = self.slide_row(Slide::Background, window, cx);
         let opacity = self.slide_row(Slide::Opacity, window, cx);
+        let font = self.font_part(window, cx);
+        let text = self.editor_card(Some(label("components.editor.look.text")), vec![font]);
+        let format = self.format_card(Monitor::Desktop, cx);
         let colors = self.editor_card(
             Some(label("components.editor.look.colors")),
             vec![color, background, opacity],
         );
-        (vec![style, size], vec![spacing, colors])
+        (vec![text, format], vec![colors])
     }
 
-    /// The styles, and what the one chosen can be set apart by.
-    fn desk_style_rows(&self, monitor: &DesktopMonitor, cx: &mut Context<Self>) -> Vec<AnyElement> {
+    /// The desktop monitor's styles, as a panel or as a strip, each as its
+    /// first groups look in it, in a column `room` wide.
+    pub(super) fn desk_styles(
+        &mut self,
+        room: f32,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let monitor = self.held.settings.desktop_monitor.clone();
         let strip = monitor.layout == DeskLayout::Strip;
         let chosen = monitor.style;
         let choices = styles(strip)
             .iter()
-            .map(|&style| Choice {
-                id: format!("desktopStyle-{}", String::from(style)).into(),
+            .map(|&style| Pick {
+                key: style_key(style),
                 name: style_name(style, strip),
-                picture: picture(style, strip),
                 // The strip's one other look stands for three styles: the
                 // one there is stays.
                 on: style == chosen || (strip && !style.blocks() && !chosen.blocks()),
-                then: Rc::new(move |this: &mut Desktop, window, cx| {
-                    this.desk_look(
-                        DesktopMonitorPatch {
-                            style: Some(style),
-                            ..Default::default()
-                        },
-                        window,
-                        cx,
-                    );
+                patch: MonitorPatch::Desktop(DesktopMonitorPatch {
+                    style: Some(style),
+                    ..Default::default()
                 }),
             })
             .collect();
-        let mut rows = vec![self.editor_choices(choices, cx)];
-        match chosen {
-            DeskStyle::Tiles => {
-                let graphs = self.desk_graphs("setting-desktopGraph", monitor.graph, None, cx);
-                rows.push(self.editor_row(
-                    label("components.desktop.graph.title"),
-                    Some(label("components.desktop.graph.desc")),
-                    vec![graphs],
-                ));
-            }
-            // The matrix and the gauges set their devices apart already, as
-            // the strip does.
-            DeskStyle::List | DeskStyle::Curves if !strip => {
-                let groupings = self.monitor_segments(
-                    "setting-desktopGrouping",
-                    [
-                        ("cards", DeskGrouping::Cards),
-                        ("stripes", DeskGrouping::Stripes),
-                        ("rules", DeskGrouping::Rules),
-                    ]
-                    .into_iter()
-                    .map(|(name, grouping)| {
-                        (
-                            label(&format!("components.desktop.grouping.{name}")),
-                            MonitorPatch::Desktop(DesktopMonitorPatch {
-                                grouping: Some(grouping),
-                                ..Default::default()
-                            }),
-                            monitor.grouping == grouping,
-                        )
-                    })
-                    .collect(),
-                    cx,
-                );
-                rows.push(self.editor_row(
-                    label("components.desktop.grouping.title"),
-                    None,
-                    vec![groupings],
-                ));
-            }
-            _ => {}
-        }
-        rows
+        let frame = Frame {
+            least: if strip { 300. } else { 230. },
+            ..Frame::new(room, if strip { 64. } else { 112. })
+        };
+        let view = View::First(2, 2);
+        let choices = self.editor_picks("desktopStyle", choices, &view, frame, window, cx);
+        let layouts = self.monitor_segments(
+            "editor-layout",
+            [("panel", DeskLayout::Panel), ("strip", DeskLayout::Strip)]
+                .into_iter()
+                .map(|(name, layout)| {
+                    (
+                        label(&format!("components.desktop.layout.{name}")),
+                        MonitorPatch::Desktop(DesktopMonitorPatch {
+                            layout: Some(layout),
+                            ..Default::default()
+                        }),
+                        monitor.layout == layout,
+                    )
+                })
+                .collect(),
+            cx,
+        );
+        self.headed(
+            label("components.desktop.style.title"),
+            vec![layouts],
+            choices,
+        )
     }
 
     /// The matrix's forms, each with a width of its own.
@@ -529,6 +541,7 @@ mod tests {
             Slide::Background,
             Slide::Zoom,
             Slide::Width,
+            Slide::Corner,
             Slide::Opacity,
             Slide::BarOpacity,
         ]
@@ -544,7 +557,7 @@ mod tests {
         plain.desktop_monitor.style = DeskStyle::Tiles;
         let all = all(&plain);
         // The tiles have five gaps, the labels six.
-        assert_eq!(all.len(), 5 + 5 + 6);
+        assert_eq!(all.len(), 6 + 5 + 6);
         for &slide in &all {
             let (least, most, step) = slide.range();
             let usual = slide.usual(&plain).unwrap();

@@ -16,6 +16,8 @@ body:
     attributes:
       label: 异常读数 / Incorrect value
       description: |
+        从“反馈读数异常”打开此页时，将已复制的报告粘贴到此处，再补充对照值。截图仅保留相关读数并遮住序列号。
+        If you opened this form from "Report incorrect readings", paste the copied report here and add the reference value. Crop screenshots to the readings and hide serial numbers.
         写明读数的位置、Argus 的读数和期望值。请用对照工具在同一时间读取同一指标，并写明工具名称、版本和指标名称。
         Give the location of the value, the Argus value and the expected value. Use a reference tool to read the same metric at the same time. Give the tool name, the tool version and the metric name.
       placeholder: |

@@ -4,15 +4,10 @@
 use windows::Win32::Devices::DeviceAndDriverInstallation::{
     CM_Get_DevNode_PropertyW, CM_Get_Parent, CR_SUCCESS,
 };
-use windows::Win32::Devices::Properties::{DEVPROP_TYPE_STRING, DEVPROPTYPE};
-use windows::Win32::Foundation::DEVPROPKEY;
-use windows::core::GUID;
-
-// Windows SDK devpkey.h, DEVPKEY_Device_Service.
-const SERVICE: DEVPROPKEY = DEVPROPKEY {
-    fmtid: GUID::from_u128(0xa45c254e_df1c_4efd_8020_67d146a850e0),
-    pid: 6,
+use windows::Win32::Devices::Properties::{
+    DEVPKEY_Device_Service, DEVPROP_TYPE_STRING, DEVPROPTYPE,
 };
+use windows::Win32::Foundation::DEVPROPKEY;
 
 /// Service name of the driver of a disk's parent device: the storage port or
 /// miniport driver its requests go to. None when PnP does not tell.
@@ -26,19 +21,16 @@ pub(in crate::hardware) fn of_disk(disk: u32) -> Option<String> {
 
 /// Service name of a device node's function driver.
 pub(in crate::hardware) fn service(node: u32) -> Option<String> {
-    // A service name is a registry key name, at most 255 characters.
+    text(node, &DEVPKEY_Device_Service)
+}
+
+pub(super) fn text(node: u32, key: &DEVPROPKEY) -> Option<String> {
+    // Room for the longest service name (255 characters) and its terminator.
     let mut value = [0u8; 512];
     let mut size = value.len() as u32;
     let mut kind = DEVPROPTYPE::default();
     let status = unsafe {
-        CM_Get_DevNode_PropertyW(
-            node,
-            &SERVICE,
-            &mut kind,
-            Some(value.as_mut_ptr()),
-            &mut size,
-            0,
-        )
+        CM_Get_DevNode_PropertyW(node, key, &mut kind, Some(value.as_mut_ptr()), &mut size, 0)
     };
     if status != CR_SUCCESS || kind != DEVPROP_TYPE_STRING {
         return None;

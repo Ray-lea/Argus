@@ -28,7 +28,7 @@
     },
     "moved": {
       "title": "托盘与组件",
-      "desc": "包括托盘图标、快捷面板、关闭窗口时的行为与后台常驻时的刷新间隔。",
+      "desc": "可设置托盘图标、快捷面板、关闭窗口时的行为、重新打开时显示的页面和后台常驻时的刷新间隔。",
       "open": "打开组件页"
     },
     "show": {
@@ -249,10 +249,11 @@
       "classic": "经典"
     },
     "grouping": {
-      "title": "分组",
+      "title": "组的外观",
       "cards": "卡片",
       "stripes": "色条",
-      "rules": "分隔线"
+      "rules": "分隔线",
+      "plain": "无"
     },
     "topmost": {
       "title": "置顶显示"
@@ -296,9 +297,11 @@
     },
     "graph": {
       "title": "图形",
-      "desc": "磁贴中随数值显示的图形。更改后作用于所有设备，单个设备可在“内容”中另行选择。",
+      "desc": "磁贴中随数值显示的图形。更改后作用于所有组；单击预览中的磁贴，可为单个组另行选择。",
       "curve": "曲线",
+      "side": "侧边曲线",
       "bar": "条",
+      "ring": "圆环",
       "none": "无"
     },
     "devices": {
@@ -307,6 +310,16 @@
     "card": {
       "title": "悬停时显示读数卡片",
       "desc": "指针停留在一组读数上时，在旁边显示该设备的概况与占用最高的应用。开启“鼠标穿透”后不显示。"
+    },
+    "arrange": {
+      "title": "排列方式",
+      "lead": "主次",
+      "side": "并列",
+      "lines": "逐行",
+      "auto": "自动"
+    },
+    "corner": {
+      "title": "圆角"
     }
   },
   "taskbar": {
@@ -372,7 +385,7 @@
       "title": "数值格式",
       "standard": {
         "title": "标准",
-        "desc": "与桌面监控相同"
+        "desc": "由单位决定小数位数"
       },
       "compact": {
         "title": "紧凑",
@@ -394,10 +407,11 @@
       },
       "decimals": {
         "title": "小数位",
-        "desc": "百分比、温度与速率保留的小数位数；自动时与桌面监控相同。",
+        "desc": "百分比、温度与速率保留的小数位数；自动时由单位决定。",
         "auto": "自动",
         "none": "0 位",
-        "one": "1 位"
+        "one": "1 位",
+        "even": "等宽"
       },
       "percent": {
         "title": "百分号",
@@ -416,7 +430,12 @@
         "megabytes": "至少 {unit}",
         "whole": "取整",
         "tenths": "1 位小数",
+        "even": "三位有效数字",
         "bare": "不显示 %"
+      },
+      "even": {
+        "title": "等宽",
+        "desc": "速率以三位有效数字显示，长短更一致"
       }
     },
     "cut": {
@@ -489,6 +508,12 @@
     "card": {
       "title": "悬停时显示读数卡片",
       "desc": "指针停留在读数上时，显示该设备的概况与占用最高的应用；停留在“+N”上时，列出未显示的读数。"
+    },
+    "plate": {
+      "title": "背景",
+      "none": "无",
+      "card": "卡片",
+      "capsule": "胶囊"
     }
   },
   "planned": {
@@ -535,23 +560,14 @@
     "showsMore": "{style} · {names}等 {count} 项",
     "at": "{monitor} › {tab}",
     "openAt": "在编辑窗口中打开",
-    "tab": {
-      "content": "内容",
-      "look": "外观",
-      "window": "窗口",
-      "place": "位置"
-    },
     "show": "显示",
     "nothing": "未显示读数",
     "remove": "移除",
     "empty": "未显示任何设备，可从下方添加。",
     "add": "添加设备",
-    "back": "返回",
     "device": {
-      "readings": "读数",
       "names": "名称",
       "hidden": "不显示",
-      "graph": "图形",
       "device": "设备",
       "single": "标准",
       "double": "双倍"
@@ -559,8 +575,7 @@
     "look": {
       "size": "尺寸",
       "colors": "颜色与不透明度",
-      "text": "文字",
-      "layout": "布局"
+      "text": "文字"
     },
     "place": {
       "end": "停靠位置",
@@ -574,11 +589,119 @@
       "night": "深色背景",
       "day": "浅色背景",
       "white": "白色背景",
-      "taskbar": "任务栏 · {display}"
+      "taskbar": "任务栏 · {display}",
+      "click": "单击可修改，拖动可移动",
+      "gap": "组间距：{width} px"
     },
     "title": {
       "desktop": "编辑桌面监控",
       "taskbar": "编辑任务栏监控"
+    },
+    "sheet": {
+      "home": "常用设置",
+      "shape": "外形",
+      "text": "文字与颜色",
+      "order": "顺序与分组",
+      "window": "窗口",
+      "place": "位置"
+    },
+    "set": {
+      "title": "常用组合",
+      "daily": "日常",
+      "gaming": "游戏",
+      "temperatures": "温度",
+      "network": "网速",
+      "everything": "全部"
+    },
+    "said": {
+      "removed": "已移除“{name}”",
+      "set": "已换成“{name}”组合",
+      "parted": "已拆开",
+      "joined": "已并入前一组",
+      "grouped": "已重新分组",
+      "plain": "已恢复为此样式的默认设置",
+      "kept": "已存为“{name}”",
+      "look": "已换成“{name}”",
+      "dropped": "已删除“{name}”"
+    },
+    "card": {
+      "earlier": "前移",
+      "later": "后移",
+      "name": "名称",
+      "more": "更多",
+      "less": "收起",
+      "alone": "单独成组",
+      "split": "拆开",
+      "join": "并入前一组",
+      "color": "颜色",
+      "own": "单独设定",
+      "asRest": "恢复为与整体相同",
+      "unit": "显示单位",
+      "raised": "放在右上角",
+      "whole": "整组"
+    },
+    "undo": "撤销",
+    "redo": "重做",
+    "hints": {
+      "title": "操作提示",
+      "step": "{at} / {count}",
+      "skip": "跳过",
+      "next": "下一步",
+      "done": "知道了",
+      "reading": {
+        "title": "单击读数即可修改",
+        "text": "旁边会打开一张卡片，可修改名称、调整顺序或移除。"
+      },
+      "gap": {
+        "title": "拖动间隙调整间距",
+        "text": "在两组之间按住并拖动，所有组的间距会一起改变。"
+      },
+      "more": {
+        "title": "其他设置在这里",
+        "text": "单击标签切换，每一页都保持离开时的位置。指针停留在标签上可查看当前的设置。"
+      },
+      "group": {
+        "title": "拖动可重新排列与分组",
+        "text": "在组的把手或空白处按住可拖动整组；拖动一项读数，可放入其他组或单独成组。"
+      }
+    },
+    "drag": {
+      "move": "移到这里",
+      "alone": "单独成组",
+      "into": "放入“{name}”",
+      "off": "松开后移除",
+      "where": "拖到读数旁或两组之间"
+    },
+    "group": {
+      "count": "{count} 项读数",
+      "add": "添加读数",
+      "note": "同一框内的读数靠在一起显示，拖动可调整。",
+      "unshown": "未显示的读数，单击添加或拖到上方",
+      "new": "拖到这里单独成组",
+      "summary": "{groups} 组，{count} 项",
+      "by": {
+        "device": "按设备",
+        "use": "按用途"
+      }
+    },
+    "tone": {
+      "usual": "设备颜色",
+      "cyan": "青色",
+      "violet": "紫色",
+      "pink": "粉色",
+      "amber": "琥珀色",
+      "green": "绿色",
+      "blue": "蓝色",
+      "any": "其他颜色"
+    },
+    "own": {
+      "title": "我的样式",
+      "name": "我的样式 {number}",
+      "made": "已在此样式上调整",
+      "plain": "恢复默认",
+      "keep": "存为我的样式",
+      "full": "已达上限（{most} 个）",
+      "drop": "删除“{name}”"
     }
   },
   "spacing": {
@@ -589,12 +712,10 @@
     "standard": "标准",
     "loose": "宽松",
     "each": "各处间距",
-    "eachBar": "各处间距、对齐与分隔",
-    "adjust": "调整",
     "adjusted": "已调整 {count} 项",
     "edge": "边缘留白",
     "ends": "两端留白",
-    "groups": "设备之间",
+    "groups": "组之间",
     "inside": "卡片内边距",
     "within": "读数之间",
     "name": "名称与数值",
@@ -608,10 +729,16 @@
       "right": "右"
     },
     "separator": {
-      "title": "设备分隔",
+      "title": "组间分隔",
       "none": "无",
       "line": "细线",
       "dot": "圆点"
     }
+  },
+  "group": {
+    "rates": "速率",
+    "load": "负载",
+    "two": "{one}、{two}",
+    "other": "其他"
   }
 }

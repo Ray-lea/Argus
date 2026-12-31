@@ -28,7 +28,7 @@
     },
     "moved": {
       "title": "Area di notifica e componenti",
-      "desc": "L'icona dell'area di notifica, il pannello rapido, il comportamento alla chiusura della finestra e la frequenza di aggiornamento nell'area di notifica.",
+      "desc": "Icona dell'area di notifica, pannello rapido, azione alla chiusura, pagina alla riapertura e frequenza di aggiornamento in background.",
       "open": "Apri Componenti"
     },
     "show": {
@@ -249,10 +249,11 @@
       "classic": "Classico"
     },
     "grouping": {
-      "title": "Raggruppamento",
+      "title": "Aspetto dei gruppi",
       "cards": "Schede",
       "stripes": "Strisce colorate",
-      "rules": "Divisori"
+      "rules": "Divisori",
+      "plain": "Nessuno"
     },
     "topmost": {
       "title": "Sempre in primo piano"
@@ -296,9 +297,11 @@
     },
     "graph": {
       "title": "Grafico",
-      "desc": "Ciò che i riquadri mostrano insieme ai valori. Una modifica qui si applica a tutti i dispositivi; per un singolo dispositivo è possibile sceglierne un altro in «Contenuto».",
+      "desc": "Ciò che i riquadri mostrano insieme ai valori. Una modifica qui si applica a tutti i gruppi; fai clic su un riquadro nell’anteprima per sceglierne un altro solo per esso.",
       "curve": "Curva",
+      "side": "Curva a lato",
       "bar": "Barra",
+      "ring": "Anello",
       "none": "Nessuno"
     },
     "devices": {
@@ -307,6 +310,16 @@
     "card": {
       "title": "Scheda delle letture al passaggio",
       "desc": "Quando il puntatore sosta su un gruppo di letture, mostra accanto una panoramica del dispositivo e le app che lo usano di più. Non viene mostrata quando «Ignora clic» è attivo."
+    },
+    "arrange": {
+      "title": "Disposizione",
+      "lead": "Una in evidenza",
+      "side": "Affiancate",
+      "lines": "Una per riga",
+      "auto": "Auto"
+    },
+    "corner": {
+      "title": "Angoli arrotondati"
     }
   },
   "taskbar": {
@@ -372,7 +385,7 @@
       "title": "Formato numeri",
       "standard": {
         "title": "Standard",
-        "desc": "Come sul monitor desktop"
+        "desc": "Decimali secondo l’unità"
       },
       "compact": {
         "title": "Compatto",
@@ -394,10 +407,11 @@
       },
       "decimals": {
         "title": "Decimali",
-        "desc": "Cifre decimali per percentuali, temperature e velocità; Auto corrisponde al monitor desktop.",
+        "desc": "Cifre decimali per percentuali, temperature e velocità; Auto dipende dall’unità.",
         "auto": "Auto",
         "none": "0",
-        "one": "1"
+        "one": "1",
+        "even": "Uniforme"
       },
       "percent": {
         "title": "Segno di percentuale",
@@ -416,7 +430,12 @@
         "megabytes": "Almeno {unit}",
         "whole": "Numeri interi",
         "tenths": "1 decimale",
+        "even": "tre cifre",
         "bare": "Senza segno %"
+      },
+      "even": {
+        "title": "Uniforme",
+        "desc": "Velocità con tre cifre, di larghezza quasi costante"
       }
     },
     "cut": {
@@ -505,6 +524,12 @@
     "card": {
       "title": "Scheda delle letture al passaggio",
       "desc": "Quando il puntatore sosta su una lettura, mostra una panoramica del dispositivo e le app che lo usano di più; su «+N», elenca le letture non mostrate."
+    },
+    "plate": {
+      "title": "Sfondo",
+      "none": "Nessuno",
+      "card": "Scheda",
+      "capsule": "Capsula"
     }
   },
   "planned": {
@@ -555,23 +580,14 @@
     },
     "at": "{monitor} › {tab}",
     "openAt": "Apri nell'editor",
-    "tab": {
-      "content": "Contenuto",
-      "look": "Aspetto",
-      "window": "Finestra",
-      "place": "Posizione"
-    },
     "show": "Mostra",
     "nothing": "Nessuna lettura mostrata",
     "remove": "Rimuovi",
     "empty": "Nessun dispositivo mostrato. Aggiungerne uno qui sotto.",
     "add": "Aggiungi un dispositivo",
-    "back": "Indietro",
     "device": {
-      "readings": "Letture",
       "names": "Nomi",
       "hidden": "Non mostrato",
-      "graph": "Grafico",
       "device": "Dispositivo",
       "single": "Standard",
       "double": "Doppia"
@@ -579,8 +595,7 @@
     "look": {
       "size": "Dimensioni",
       "colors": "Colore e opacità",
-      "text": "Testo",
-      "layout": "Disposizione"
+      "text": "Testo"
     },
     "place": {
       "end": "Lato",
@@ -594,11 +609,119 @@
       "night": "Sfondo scuro",
       "day": "Sfondo chiaro",
       "white": "Sfondo bianco",
-      "taskbar": "Barra delle applicazioni · {display}"
+      "taskbar": "Barra delle applicazioni · {display}",
+      "click": "Clic per modificare, trascina per spostare",
+      "gap": "Tra i gruppi: {width} px"
     },
     "title": {
       "desktop": "Modifica monitor desktop",
       "taskbar": "Modifica monitor barra delle applicazioni"
+    },
+    "sheet": {
+      "home": "Impostazioni comuni",
+      "shape": "Forma",
+      "text": "Testo e colore",
+      "order": "Ordine e gruppi",
+      "window": "Finestra",
+      "place": "Posizione"
+    },
+    "set": {
+      "title": "Combinazioni",
+      "daily": "Quotidiano",
+      "gaming": "Gioco",
+      "temperatures": "Temperature",
+      "network": "Rete",
+      "everything": "Tutto"
+    },
+    "said": {
+      "removed": "“{name}” rimosso",
+      "set": "Ora è mostrato “{name}”",
+      "parted": "Separato",
+      "joined": "Unito al gruppo precedente",
+      "grouped": "Raggruppato di nuovo",
+      "plain": "Stile ripristinato",
+      "kept": "Salvato come “{name}”",
+      "look": "In uso “{name}”",
+      "dropped": "“{name}” eliminato"
+    },
+    "card": {
+      "earlier": "Sposta prima",
+      "later": "Sposta dopo",
+      "name": "Nome",
+      "more": "Altro",
+      "less": "Meno",
+      "alone": "In un gruppo a sé",
+      "split": "Dividi",
+      "join": "Unisci al gruppo precedente",
+      "color": "Colore",
+      "own": "Impostato qui",
+      "asRest": "Usa l’impostazione di tutto il monitor",
+      "unit": "Mostra l’unità",
+      "raised": "Mostra nell’angolo in alto",
+      "whole": "Intero gruppo"
+    },
+    "undo": "Annulla",
+    "redo": "Ripeti",
+    "hints": {
+      "title": "Suggerimenti",
+      "step": "{at} / {count}",
+      "skip": "Salta",
+      "next": "Avanti",
+      "done": "Ho capito",
+      "reading": {
+        "title": "Fai clic su una lettura",
+        "text": "Accanto si apre una scheda per rinominarla, spostarla o rimuoverla."
+      },
+      "gap": {
+        "title": "Trascina uno spazio per regolarlo",
+        "text": "Tieni premuto tra due gruppi e trascina: cambia lo spazio tra tutti."
+      },
+      "more": {
+        "title": "Il resto è qui",
+        "text": "Fai clic su una scheda per cambiare pagina. Ogni pagina resta come l’hai lasciata. Tieni il puntatore su una scheda per vedere le impostazioni attuali."
+      },
+      "group": {
+        "title": "Trascina per riordinare e raggruppare",
+        "text": "Dalla maniglia o da un punto vuoto sposti tutto il gruppo. Trascina una lettura in un altro gruppo o in uno a sé."
+      }
+    },
+    "drag": {
+      "move": "Sposta qui",
+      "alone": "Gruppo a sé",
+      "into": "Aggiungi a “{name}”",
+      "off": "Rilascia per rimuovere",
+      "where": "Trascina accanto a una lettura o tra due gruppi"
+    },
+    "group": {
+      "count": "Letture: {count}",
+      "add": "Aggiungi una lettura",
+      "note": "Le letture nello stesso riquadro stanno insieme. Trascina per riordinare.",
+      "unshown": "Non mostrate: fai clic per aggiungere o trascina in alto",
+      "new": "Trascina qui per un gruppo a sé",
+      "summary": "Gruppi: {groups}, letture: {count}",
+      "by": {
+        "device": "Per dispositivo",
+        "use": "Per uso"
+      }
+    },
+    "tone": {
+      "usual": "Colore del dispositivo",
+      "cyan": "Ciano",
+      "violet": "Viola",
+      "pink": "Rosa",
+      "amber": "Ambra",
+      "green": "Verde",
+      "blue": "Blu",
+      "any": "Altro colore"
+    },
+    "own": {
+      "title": "I miei stili",
+      "name": "Il mio stile {number}",
+      "made": "Modificato rispetto allo stile",
+      "plain": "Ripristina",
+      "keep": "Salva come mio stile",
+      "full": "Al massimo {most}",
+      "drop": "Elimina “{name}”"
     }
   },
   "spacing": {
@@ -609,12 +732,10 @@
     "standard": "Standard",
     "loose": "Ampia",
     "each": "Singoli spazi",
-    "eachBar": "Spazi, allineamento e separatori",
-    "adjust": "Regola",
     "adjusted": "Regolati: {count}",
     "edge": "Bordi",
     "ends": "Estremità",
-    "groups": "Tra dispositivi",
+    "groups": "Tra i gruppi",
     "inside": "Nelle schede",
     "within": "Tra letture",
     "name": "Nome e valore",
@@ -633,5 +754,11 @@
       "line": "Linea",
       "dot": "Punto"
     }
+  },
+  "group": {
+    "rates": "Velocità",
+    "load": "Carico",
+    "two": "{one} e {two}",
+    "other": "Altro"
   }
 }

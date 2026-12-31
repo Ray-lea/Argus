@@ -252,6 +252,7 @@ pub(super) fn generate_deterministic_snapshots() -> Vec<Snapshot> {
                         board_sensor: Some("ContosoEC".into()),
                         board_fans: vec![CpuFanReading {
                             channel: 0,
+                            header: None,
                             rpm: if f % 11 == 0 {
                                 0.0
                             } else {

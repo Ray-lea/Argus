@@ -4,6 +4,60 @@
 
 Argus의 버전별 사용자 변경 사항입니다. 버전 번호는 [유의적 버전](https://semver.org/lang/ko/)을 따릅니다. 이 문서는 [중국어 간체 업데이트 기록](zh-CN.md)을 항목별로 번역한 것입니다.
 
+## [0.10.1](https://github.com/Ray-lea/Argus/compare/v0.10.0...v0.10.1) - 2026-12-29
+
+v0.10.1에서는 데스크톱 모니터와 작업 표시줄 모니터를 미리 보기에서 바로 편집할 수 있습니다. 측정값을 끌어 자유롭게 그룹으로 묶고 그래프, 색, 간격을 따로 바꾼 뒤 내 스타일로 저장하세요. 팬 속도, 온도, 메모리 타이밍, 상태 정보를 볼 수 있는 프로세서, 메인보드, 메모리, SSD도 늘었습니다.
+
+이 버전에서는 첫 실행 설정의 목록을 선택할 수 없는 문제, 알림이 대화 상자에 가려지는 문제, 일부 PC에서 특권 서비스를 설치하거나 제거할 수 없는 문제를 수정했습니다. 새 하드웨어 측정값을 확인하기 전에 ‘업데이트 안내’를 읽어 주세요.
+
+### 새 기능
+
+- **미리 보기에서 모니터 편집**: 모니터 편집 창의 미리 보기에서 측정값을 클릭하면 이름을 바꾸거나 옮기거나 제거할 수 있습니다. 설정은 여섯 페이지로 나뉘며 위쪽 탭으로 바로 전환합니다. ‘실행 취소’와 ‘다시 실행’(Ctrl+Z, Ctrl+Y)은 최근 60단계의 변경을 되돌리거나 복원하고, ‘모음’은 측정값을 한 번에 바꿉니다.
+- **측정값 그룹**: 측정값을 끌어 다른 그룹에 넣거나 별도 그룹으로 만들 수 있습니다. 서로 다른 장치의 측정값도 한 그룹에 넣을 수 있습니다. 디스크의 읽기와 쓰기, 네트워크의 수신과 송신은 두 항목으로 나누어 따로 배치할 수 있습니다. ‘순서 및 그룹’ 페이지의 ‘장치별’ 또는 ‘용도별’을 클릭하면 모든 측정값을 다시 정렬합니다.
+- **그래프, 색 및 내 스타일**: 그래프, 배경, 정렬, 색을 따로 바꿀 수 있고 한 그룹이나 한 측정값에만 설정할 수도 있습니다. 데스크톱 모니터의 타일에 ‘옆쪽 선’과 ‘링’이 추가되었습니다. 바꾼 모양은 ‘내 스타일’에 모니터마다 최대 12개까지 저장할 수 있습니다. ([#1056](https://github.com/Ray-lea/Argus/issues/1056))
+- **글꼴 및 숫자 형식**: 데스크톱 모니터에서도 글꼴과 숫자 형식을 바꿀 수 있습니다. 두 모니터의 숫자 형식에 ‘균일’이 추가되었습니다. 속도를 유효 숫자 세 자리로 표시하여 너비 변화를 줄입니다.
+- **간격 및 구분**: 두 모니터의 간격을 ‘좁게’, ‘표준’, ‘넓게’ 중에서 선택하거나 항목별로 조정할 수 있습니다. 작업 표시줄 모니터의 그룹 사이에는 선이나 점을 표시할 수 있습니다. ([#986](https://github.com/Ray-lea/Argus/issues/986), [#993](https://github.com/Ray-lea/Argus/issues/993), [#1074](https://github.com/Ray-lea/Argus/issues/1074))
+- **모니터 이름**: 이름을 비우면 모니터에 이름이 표시되지 않으며 ‘기본값으로 복원’을 클릭하면 되돌아갑니다. 작업 표시줄 모니터에서는 네트워크의 수신과 송신, 디스크의 읽기와 쓰기에 각각 이름을 붙일 수 있습니다. ([#1054](https://github.com/Ray-lea/Argus/issues/1054))
+- **측정값 오류 신고**: 하드웨어 측정값이 잘못되었거나 표시되지 않으면 ‘앱 정보 → 하드웨어 지원’에서 ‘측정값 오류 신고’를 클릭하여 해당 측정값에 대한 보고서를 만들 수 있습니다. 하드웨어 지원 보고서에서는 ‘주요 문제’를 선택하고 ‘복사하고 양식 열기’를 클릭한 후 GitHub에 붙여넣으세요.
+
+### 장치 지원
+
+- **듀얼 소켓 Xeon**: Xeon E5-2600 v3, v4, Gold 6242R 등 듀얼 소켓 플랫폼에서 소켓별 패키지 온도와 코어별 측정값, 두 프로세서의 합계 패키지 소비 전력을 표시합니다. ([#953](https://github.com/Ray-lea/Argus/issues/953), [#1003](https://github.com/Ray-lea/Argus/issues/1003), [#1120](https://github.com/Ray-lea/Argus/issues/1120))
+- **Ryzen 모바일 프로세서**: 일부 Ryzen 7045HX, 8040HX 시리즈 프로세서에서 전력 제한, 전원 전압, 메모리 주파수와 코어별 온도, 소비 전력, C 상태 체류율을 표시합니다. ([#1023](https://github.com/Ray-lea/Argus/issues/1023), [#1033](https://github.com/Ray-lea/Argus/issues/1033), [#1077](https://github.com/Ray-lea/Argus/issues/1077), [#1086](https://github.com/Ray-lea/Argus/issues/1086))
+- **Ryzen AI 9 HX 470**: 일부 펌웨어에서 PPT, TDC, EDC의 한도와 사용률을 표시합니다. PPT 현재 값과 사용률은 같은 시점의 패키지 소비 전력과 일치할 때만 표시합니다. ([#1073](https://github.com/Ray-lea/Argus/issues/1073))
+- **메모리 타이밍**: Ryzen 7 6800HS와 Ryzen AI 9 HX 370에서 LPDDR5 실시간 타이밍을, Core i7-8550U, i7-10710U 등 모바일 프로세서에서 LPDDR3 실시간 타이밍을 표시합니다. ([#1037](https://github.com/Ray-lea/Argus/issues/1037), [#1045](https://github.com/Ray-lea/Argus/issues/1045), [#1052](https://github.com/Ray-lea/Argus/issues/1052), [#1062](https://github.com/Ray-lea/Argus/issues/1062), [#1113](https://github.com/Ray-lea/Argus/issues/1113))
+- **MSI 메인보드 팬**: NCT6687D, NCT6687D-R 칩을 사용하는 일부 MSI 메인보드에서 팬 속도를 표시합니다. 펌웨어에서 활성화한 채널을 최대 16개까지 읽습니다. ([#866](https://github.com/Ray-lea/Argus/issues/866), [#976](https://github.com/Ray-lea/Argus/issues/976))
+- **기타 메인보드 팬**: NCT6701D, IT8613E, IT8638E, IT8689E, IT8696E 칩을 사용하는 메인보드에서 팬 속도를 표시합니다. 팬은 하드웨어 채널 번호로 표시합니다. ([#1015](https://github.com/Ray-lea/Argus/issues/1015), [#1017](https://github.com/Ray-lea/Argus/issues/1017), [#1018](https://github.com/Ray-lea/Argus/issues/1018), [#1022](https://github.com/Ray-lea/Argus/issues/1022), [#1052](https://github.com/Ray-lea/Argus/issues/1052))
+- **삼성 및 SanDisk SSD**: 삼성 PM851a mSATA 1 TB와 일부 SanDisk SSD PLUS 240 GB, Ultra Plus 128 GB, CloudSpeed Gen II에서 남은 수명과 총 읽기 및 쓰기 양을 표시합니다. ([#979](https://github.com/Ray-lea/Argus/issues/979), [#1010](https://github.com/Ray-lea/Argus/issues/1010), [#1064](https://github.com/Ray-lea/Argus/issues/1064), [#1093](https://github.com/Ray-lea/Argus/issues/1093))
+- **Silicon Motion 컨트롤러 SSD**: Kingtiger tigo SSD 120GB, ROMSIA A400128G와 ‘SSD 1TB’ 또는 ‘SATA SSD’로 표시되는 일부 드라이브에서 남은 수명과 총 읽기 및 쓰기 양을 표시합니다. 표시 항목은 펌웨어 버전에 따라 다릅니다. ([#974](https://github.com/Ray-lea/Argus/issues/974), [#1007](https://github.com/Ray-lea/Argus/issues/1007), [#1020](https://github.com/Ray-lea/Argus/issues/1020), [#1094](https://github.com/Ray-lea/Argus/issues/1094))
+- **기타 SATA SSD**: ZhiTai SC001 XT 2 TB, HPE MK0800GCTZB, Phison SSO512GTLC9-SBC-4, Great Wall GW500 240GB의 일부 펌웨어에서 남은 수명, 온도, 전원 켜짐 시간을 표시합니다. Phison 드라이브는 총 쓰기 양을, Great Wall 드라이브는 총 읽기 및 쓰기 양도 표시합니다. ([#1063](https://github.com/Ray-lea/Argus/issues/1063), [#1099](https://github.com/Ray-lea/Argus/issues/1099), [#1100](https://github.com/Ray-lea/Argus/issues/1100), [#1121](https://github.com/Ray-lea/Argus/issues/1121))
+
+### 수정
+
+- **드롭다운 목록**: 첫 실행 설정과 ‘새 작업 실행’의 목록을 정상적으로 열고 선택할 수 있습니다. ([@purusfons](https://github.com/purusfons) [#1006](https://github.com/Ray-lea/Argus/pull/1006), [#1025](https://github.com/Ray-lea/Argus/issues/1025))
+- **알림**: 대화 상자가 열려 있을 때 알림이 대화 상자 위에 표시되며 알림의 단추도 클릭할 수 있습니다. ([@BassemZouari](https://github.com/BassemZouari) [#1026](https://github.com/Ray-lea/Argus/pull/1026), [#1024](https://github.com/Ray-lea/Argus/issues/1024))
+- **목록의 키 조작**: 프로세스, 서비스, 시작 프로그램, 연결 페이지에서 행을 클릭한 뒤에도 방향키, Home, End, Page Up, Page Down이 작동하며 범주를 잘못 접지 않습니다. ([@qetqet910](https://github.com/qetqet910) [#1083](https://github.com/Ray-lea/Argus/pull/1083), [#995](https://github.com/Ray-lea/Argus/issues/995))
+- **특권 서비스 및 제거**: 0.5 이하 버전에서 작업 관리자 대체를 켰던 PC에서도 특권 서비스를 설치하고 업데이트하며 관리자 권한으로 시작을 켤 수 있습니다. 다른 프로그램이 상위 폴더를 사용 중이어도 제거에 실패하지 않습니다. ([#1030](https://github.com/Ray-lea/Argus/issues/1030))
+- **설정 파일**: 시작할 때 설정 파일을 해석할 수 없고 백업에도 실패하면 원본 파일을 유지하며 기본 설정으로 덮어쓰지 않습니다. ([@kiko-love](https://github.com/kiko-love) [#997](https://github.com/Ray-lea/Argus/pull/997))
+- **기록의 디스크 읽기 및 쓰기**: 프로세스가 중간에 종료되면 기록의 디스크 읽기 및 쓰기 양이 높게 나타나던 문제를 수정했습니다. ([@kiko-love](https://github.com/kiko-love) [#1001](https://github.com/Ray-lea/Argus/pull/1001))
+- **기록의 NPU 사용률**: 오래된 기록을 1분 단위로 합칠 때 NPU 사용률이 높은 프로세스를 유지합니다. 여러 GPU를 동시에 사용하는 프로세스에서도 NPU 사용률이 빠지지 않습니다. ([@thejesh23](https://github.com/thejesh23) [#1091](https://github.com/Ray-lea/Argus/pull/1091))
+- **시작 프로그램 페이지의 열 너비**: 가로 스크롤 막대가 나타난 뒤에도 구분선을 끌어 열을 넓힐 수 있습니다. ([@LDH1103](https://github.com/LDH1103) [#1065](https://github.com/Ray-lea/Argus/pull/1065), [#1058](https://github.com/Ray-lea/Argus/issues/1058))
+- **연결 페이지**: 한 프로세스가 같은 끝점에 여러 연결을 가진 경우에도 행별로 선택할 수 있습니다. ([@Plastic-time](https://github.com/Plastic-time) [#888](https://github.com/Ray-lea/Argus/pull/888))
+- **남은 프로세스 알림**: Git의 백그라운드 파일 감시 프로세스를 더 이상 남은 프로세스로 잘못 알리지 않습니다. ([@MTamas831](https://github.com/MTamas831) [#1105](https://github.com/Ray-lea/Argus/pull/1105), [#1080](https://github.com/Ray-lea/Argus/issues/1080))
+- **RAM 디스크**: 성능 페이지에서 Romex RAM 디스크의 유형을 ‘RAM 디스크’로 표시합니다. ([@Renakoni](https://github.com/Renakoni) [#961](https://github.com/Ray-lea/Argus/pull/961), [#955](https://github.com/Ray-lea/Argus/issues/955))
+- **러시아어 화면**: 설정과 구성 요소 검색에서 е를 입력해도 ё가 포함된 항목을 찾습니다. 데스크톱 모니터에서 ‘Выкл.’ 같은 약어의 마침표가 단어와 떨어지지 않습니다. ([@hayxe1](https://github.com/hayxe1) [#932](https://github.com/Ray-lea/Argus/pull/932))
+- **작업 표시줄 모니터**: 같은 장치의 인접한 측정값을 새 열에서 시작하여 GPU 사용률과 온도 등이 위아래로 맞춰집니다. 이에 따라 모니터 너비가 달라질 수 있습니다. ‘큰 숫자’ 스타일에서는 이름이 값 위 가운데에 표시됩니다. 속도의 화살표는 값 바로 옆에 붙고 선은 카드의 둥근 모서리를 벗어나지 않습니다. ([@DearVa](https://github.com/DearVa) [#1048](https://github.com/Ray-lea/Argus/pull/1048))
+- **데스크톱 모니터**: ‘행렬’ 스타일에서 각 그룹의 두 번째 이후 측정값을 열마다 오른쪽으로 맞춥니다. ‘타일’은 편집 창의 순서를 따르며 온도를 맨 앞으로 옮기지 않습니다. 읽기와 쓰기 또는 수신과 송신의 순서를 바꾸면 모든 스타일에 적용됩니다.
+
+### 기타
+
+- **시스템 트레이에서 다시 열 때**: 작업 표시줄 모니터를 클릭하여 숨겨진 창을 열 때에도 이 설정이 적용된다는 설명을 추가했습니다. ([@Renakoni](https://github.com/Renakoni) [#963](https://github.com/Ray-lea/Argus/pull/963), [#690](https://github.com/Ray-lea/Argus/issues/690))
+
+### 업데이트 안내
+
+- **특권 서비스**: 프로세서, 메인보드, 메모리의 새 측정값은 특권 서비스가 제공하므로 서비스도 이 버전으로 업데이트하고 ‘설정 → 권한 → 커널 센서’를 켜세요. 설치 버전을 업데이트하면 이미 설치된 서비스도 함께 업데이트됩니다. 포터블 버전을 사용하거나 서비스가 함께 업데이트되지 않았다면 ‘설정 → 권한 → 특권 서비스’에서 ‘서비스 업데이트’를 클릭하세요.
+- **모니터 설정**: 기존 스타일, 측정값, 순서는 그대로 유지되며 ‘간결한 레이아웃’은 ‘간격’의 ‘좁게’로 바뀝니다. 0.10.0 이하로 되돌리면 그룹, 개별 설정, ‘내 스타일’ 등 새 설정이 적용되지 않으며 이전 버전에서 설정을 하나라도 바꾸면 사라집니다.
+
 ## [0.10.0](https://github.com/Ray-lea/Argus/compare/v0.9.2...v0.10.0) - 2026-12-27
 
 v0.10.0에서는 코어 배치도에서 프로세스가 사용할 CPU 코어를 선택하고 프로그램을 시작할 때 규칙으로 자동 적용할 수 있습니다. 프로세스, 서비스, 시작 프로그램, 연결 페이지에 필드별 검색이 추가되었습니다. 데스크톱 모니터에는 ‘타일’과 ‘행렬’ 스타일이, 작업 표시줄 모니터에는 간결한 레이아웃이 추가되었습니다. 두 모니터 모두 별도 창에서 미리 보며 편집할 수 있습니다.

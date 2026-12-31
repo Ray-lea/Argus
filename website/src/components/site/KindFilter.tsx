@@ -20,7 +20,14 @@ export function KindFilter({
     if (!el) return;
     const measure = () => {
       const chosen = el.querySelector<HTMLElement>('button[aria-checked="true"]');
-      if (chosen) setPill({ x: chosen.offsetLeft, w: chosen.offsetWidth });
+      if (!chosen) return;
+      const x = chosen.offsetLeft;
+      const w = chosen.offsetWidth;
+      setPill({ x, w });
+      // Long translations can leave just the first few letters in view.
+      // Only scroll this strip, preserving the page's reading position.
+      if (x < el.scrollLeft || x + w > el.scrollLeft + el.clientWidth)
+        el.scrollLeft = x + (w - el.clientWidth) / 2;
     };
     measure();
     const observer = new ResizeObserver(measure);

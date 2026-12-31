@@ -28,7 +28,7 @@
     },
     "moved": {
       "title": "Infobereich und Komponenten",
-      "desc": "Symbol, Schnellfenster, Verhalten beim Schließen und das Intervall im Infobereich.",
+      "desc": "Symbol, Schnellfenster, Verhalten beim Schließen, Seite beim erneuten Öffnen und Aktualisierungsintervall im Hintergrund.",
       "open": "Komponenten öffnen"
     },
     "show": {
@@ -249,10 +249,11 @@
       "classic": "Klassisch"
     },
     "grouping": {
-      "title": "Gruppierung",
+      "title": "Aussehen der Gruppen",
       "cards": "Karten",
       "stripes": "Farbstreifen",
-      "rules": "Trennlinien"
+      "rules": "Trennlinien",
+      "plain": "Keine"
     },
     "topmost": {
       "title": "Immer im Vordergrund"
@@ -296,9 +297,11 @@
     },
     "graph": {
       "title": "Grafik",
-      "desc": "Was die Kacheln neben ihren Werten zeigen. Eine Änderung gilt für alle Geräte; für einzelne lässt sich unter „Inhalt“ etwas anderes wählen.",
+      "desc": "Was die Kacheln neben ihren Werten zeigen. Eine Änderung gilt für alle Gruppen; klicken Sie in der Vorschau auf eine Kachel, um für sie etwas anderes zu wählen.",
       "curve": "Kurve",
+      "side": "Kurve daneben",
       "bar": "Balken",
+      "ring": "Ring",
       "none": "Keine"
     },
     "devices": {
@@ -307,6 +310,16 @@
     "card": {
       "title": "Messwertkarte beim Daraufzeigen",
       "desc": "Ruht der Mauszeiger auf einer Gruppe von Werten, erscheint daneben eine Übersicht des Geräts mit den Apps mit der höchsten Auslastung. Nicht verfügbar, solange „Klicks durchlassen“ aktiviert ist."
+    },
+    "arrange": {
+      "title": "Anordnung",
+      "lead": "Eine führt",
+      "side": "Nebeneinander",
+      "lines": "Zeilenweise",
+      "auto": "Auto"
+    },
+    "corner": {
+      "title": "Eckenrundung"
     }
   },
   "taskbar": {
@@ -372,7 +385,7 @@
       "title": "Zahlenformat",
       "standard": {
         "title": "Standard",
-        "desc": "Wie in der Desktopanzeige"
+        "desc": "Nachkommastellen je nach Einheit"
       },
       "compact": {
         "title": "Kompakt",
@@ -394,10 +407,11 @@
       },
       "decimals": {
         "title": "Nachkommastellen",
-        "desc": "Nachkommastellen von Prozenten, Temperaturen und Datenraten; Automatisch entspricht der Desktopanzeige.",
+        "desc": "Nachkommastellen von Prozenten, Temperaturen und Datenraten; Auto richtet sich nach der Einheit.",
         "auto": "Automatisch",
         "none": "0",
-        "one": "1"
+        "one": "1",
+        "even": "Gleich breit"
       },
       "percent": {
         "title": "Prozentzeichen",
@@ -416,7 +430,12 @@
         "megabytes": "Mindestens {unit}",
         "whole": "Ganze Zahlen",
         "tenths": "1 Nachkommastelle",
+        "even": "drei Ziffern",
         "bare": "Ohne %-Zeichen"
+      },
+      "even": {
+        "title": "Gleich breit",
+        "desc": "Datenraten mit drei Ziffern, damit sie etwa gleich breit bleiben"
       }
     },
     "cut": {
@@ -501,6 +520,12 @@
     "card": {
       "title": "Messwertkarte beim Daraufzeigen",
       "desc": "Ruht der Mauszeiger auf einem Wert, erscheint eine Übersicht des Geräts mit den Apps mit der höchsten Auslastung; auf „+N“ werden die nicht angezeigten Werte aufgelistet."
+    },
+    "plate": {
+      "title": "Hintergrund",
+      "none": "Keiner",
+      "card": "Karte",
+      "capsule": "Kapsel"
     }
   },
   "planned": {
@@ -550,23 +575,14 @@
     },
     "at": "{monitor} › {tab}",
     "openAt": "Im Editor öffnen",
-    "tab": {
-      "content": "Inhalt",
-      "look": "Darstellung",
-      "window": "Fenster",
-      "place": "Position"
-    },
     "show": "Anzeigen",
     "nothing": "Keine Werte angezeigt",
     "remove": "Entfernen",
     "empty": "Es werden keine Geräte angezeigt. Fügen Sie unten eines hinzu.",
     "add": "Gerät hinzufügen",
-    "back": "Zurück",
     "device": {
-      "readings": "Werte",
       "names": "Namen",
       "hidden": "Nicht angezeigt",
-      "graph": "Grafik",
       "device": "Gerät",
       "single": "Standard",
       "double": "Doppelt"
@@ -574,8 +590,7 @@
     "look": {
       "size": "Größe",
       "colors": "Farbe und Deckkraft",
-      "text": "Text",
-      "layout": "Layout"
+      "text": "Text"
     },
     "place": {
       "end": "Seite",
@@ -589,11 +604,119 @@
       "night": "Dunkler Hintergrund",
       "day": "Heller Hintergrund",
       "white": "Weißer Hintergrund",
-      "taskbar": "Taskleiste · {display}"
+      "taskbar": "Taskleiste · {display}",
+      "click": "Klicken zum Ändern, ziehen zum Verschieben",
+      "gap": "Zwischen Gruppen: {width} px"
     },
     "title": {
       "desktop": "Desktopanzeige bearbeiten",
       "taskbar": "Taskleistenanzeige bearbeiten"
+    },
+    "sheet": {
+      "home": "Häufige Einstellungen",
+      "shape": "Form",
+      "text": "Text und Farbe",
+      "order": "Reihenfolge und Gruppen",
+      "window": "Fenster",
+      "place": "Position"
+    },
+    "set": {
+      "title": "Vorlagen",
+      "daily": "Alltag",
+      "gaming": "Gaming",
+      "temperatures": "Temperaturen",
+      "network": "Netzwerk",
+      "everything": "Alles"
+    },
+    "said": {
+      "removed": "„{name}“ entfernt",
+      "set": "„{name}“ wird angezeigt",
+      "parted": "Getrennt",
+      "joined": "Mit der vorigen Gruppe vereint",
+      "grouped": "Neu gruppiert",
+      "plain": "Stil zurückgesetzt",
+      "kept": "Als „{name}“ gespeichert",
+      "look": "„{name}“ wird verwendet",
+      "dropped": "„{name}“ gelöscht"
+    },
+    "card": {
+      "earlier": "Weiter nach vorn",
+      "later": "Weiter nach hinten",
+      "name": "Name",
+      "more": "Mehr",
+      "less": "Weniger",
+      "alone": "In eigene Gruppe",
+      "split": "Aufteilen",
+      "join": "Mit voriger Gruppe vereinen",
+      "color": "Farbe",
+      "own": "Eigene Einstellung",
+      "asRest": "Einstellung der gesamten Anzeige verwenden",
+      "unit": "Einheit anzeigen",
+      "raised": "In der oberen Ecke anzeigen",
+      "whole": "Ganze Gruppe"
+    },
+    "undo": "Rückgängig",
+    "redo": "Wiederholen",
+    "hints": {
+      "title": "Tipps",
+      "step": "{at} / {count}",
+      "skip": "Überspringen",
+      "next": "Weiter",
+      "done": "Verstanden",
+      "reading": {
+        "title": "Wert anklicken und ändern",
+        "text": "Daneben öffnet sich eine Karte zum Umbenennen, Verschieben oder Entfernen."
+      },
+      "gap": {
+        "title": "Lücke ziehen, um Abstände zu ändern",
+        "text": "Zwischen zwei Gruppen gedrückt halten und ziehen: Alle Abstände ändern sich gemeinsam."
+      },
+      "more": {
+        "title": "Hier ist alles Weitere",
+        "text": "Zum Wechseln auf einen Tab klicken. Jede Seite bleibt, wie Sie sie verlassen haben. Zeigen Sie auf einen Tab, um die aktuellen Einstellungen zu sehen."
+      },
+      "group": {
+        "title": "Ziehen zum Umordnen und Gruppieren",
+        "text": "Am Griff oder an einer freien Stelle ziehen Sie die ganze Gruppe. Einen einzelnen Wert ziehen Sie in eine andere oder eine eigene Gruppe."
+      }
+    },
+    "drag": {
+      "move": "Hierher verschieben",
+      "alone": "Eigene Gruppe",
+      "into": "In „{name}“ einfügen",
+      "off": "Loslassen zum Entfernen",
+      "where": "Neben einen Wert oder zwischen Gruppen ziehen"
+    },
+    "group": {
+      "count": "Werte: {count}",
+      "add": "Wert hinzufügen",
+      "note": "Werte in einem Kasten stehen zusammen. Zum Umordnen ziehen.",
+      "unshown": "Nicht angezeigt: zum Hinzufügen klicken oder nach oben ziehen",
+      "new": "Für eine eigene Gruppe hierher ziehen",
+      "summary": "Gruppen: {groups}, Werte: {count}",
+      "by": {
+        "device": "Nach Gerät",
+        "use": "Nach Art"
+      }
+    },
+    "tone": {
+      "usual": "Gerätefarbe",
+      "cyan": "Cyan",
+      "violet": "Violett",
+      "pink": "Rosa",
+      "amber": "Bernstein",
+      "green": "Grün",
+      "blue": "Blau",
+      "any": "Andere Farbe"
+    },
+    "own": {
+      "title": "Meine Stile",
+      "name": "Mein Stil {number}",
+      "made": "Gegenüber dem Stil angepasst",
+      "plain": "Zurücksetzen",
+      "keep": "Als meinen Stil speichern",
+      "full": "Höchstens {most}",
+      "drop": "„{name}“ löschen"
     }
   },
   "spacing": {
@@ -604,12 +727,10 @@
     "standard": "Standard",
     "loose": "Weit",
     "each": "Einzelne Abstände",
-    "eachBar": "Abstände, Ausrichtung und Trennzeichen",
-    "adjust": "Anpassen",
     "adjusted": "Angepasst: {count}",
     "edge": "Rand",
     "ends": "Beide Enden",
-    "groups": "Zwischen Geräten",
+    "groups": "Zwischen Gruppen",
     "inside": "In Karten",
     "within": "Zwischen Messwerten",
     "name": "Name zu Wert",
@@ -628,5 +749,11 @@
       "line": "Linie",
       "dot": "Punkt"
     }
+  },
+  "group": {
+    "rates": "Datenraten",
+    "load": "Auslastung",
+    "two": "{one} und {two}",
+    "other": "Sonstiges"
   }
 }

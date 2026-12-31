@@ -68,7 +68,7 @@
     },
     "trayPage": {
       "title": "Reabrir desde la bandeja",
-      "desc": "Se aplica al volver a abrir la ventana desde la bandeja o con un atajo de teclado.",
+      "desc": "Se aplica al reabrir la ventana oculta mediante el icono de la bandeja, el monitor en la barra de tareas o un atajo de teclado. Al restaurar la ventana minimizada se conserva la página actual.",
       "current": "Mantener página actual",
       "default": "Abrir página predeterminada"
     },
@@ -929,7 +929,24 @@
     "clear": "Borrar muestras",
     "kept": "Muestras sin procesar en el informe: {groups}. Fotogramas por muestra: {frames}.",
     "retryFailed": "El muestreo falló. El informe conserva los datos sin procesar anteriores.",
-    "recopy": "El informe ha cambiado. Revísalo y vuelve a copiarlo."
+    "recopy": "El informe ha cambiado. Revísalo y vuelve a copiarlo.",
+    "feedback": "Informar de lecturas incorrectas",
+    "metric": "Lectura",
+    "life": "Vida útil restante",
+    "notProvided": "El dispositivo no lo proporciona",
+    "primary": "Problema principal",
+    "copyOpen": "Copiar y abrir formulario",
+    "paste": "Revisa el informe y pégalo en «Hardware support report» en GitHub. Recorta las capturas para mostrar solo las lecturas y oculta los números de serie.",
+    "diskCompare": "Compara la vida útil restante y los totales de lectura y escritura del mismo momento. Indica las unidades.",
+    "ec": "Un controlador integrado gestiona los ventiladores. Indica el modelo del equipo, la herramienta del fabricante y las velocidades.",
+    "x99": "El módulo actual no accede a los registros de tiempos de X99. Repetir el muestreo no aporta datos.",
+    "firmwareMismatch": "El firmware del controlador de ventiladores aún no es compatible.",
+    "noInputs": "No se detectaron entradas de ventilador activadas.",
+    "readFailed": "Error de lectura. Inténtalo más tarde.",
+    "sizeUnknown": "Tamaño de tabla desconocido. Envía el informe sin la tabla original. No hace falta repetir el muestreo.",
+    "quality": "Grupos {groups} · muestras {frames} · válidas para comparar potencia {usable}",
+    "pasteReading": "Pega el informe en «Incorrect value» de GitHub y añade el valor de referencia y los registros de diagnóstico. Recorta las capturas y oculta los números de serie.",
+    "busBusy": "El bus de hardware está ocupado. Pausa las demás herramientas de supervisión y vuelve a tomar una muestra en 10 segundos."
   },
   "plugins": {
     "title": "Complementos de idioma",

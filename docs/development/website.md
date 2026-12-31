@@ -107,7 +107,7 @@ Next.js 以经校验的发行数据静态导出下载页和版本信息，构建
 
 ### 部署
 
-静态服务配置为 `website/cloudflare/<服务>.jsonc`。依次部署 `downloads`、`updates`、可选的 `api`、`site` 和 `www`，每一步使用 `node website/scripts/verify.mjs <服务>` 从公网验证结果，再继续下一步。官网页面须与本次构建逐字节一致。
+静态服务配置为 `website/cloudflare/<服务>.jsonc`。依次部署 `downloads`、`updates`、可选的 `api`、`site` 和 `www`，每一步使用 `node website/scripts/verify.mjs <服务>` 从公网验证结果，再继续下一步。新版本在 Cloudflare 上生效需要一些时间，每项验证最多等待约 3 分钟。官网页面须与本次构建逐字节一致。
 
 部署前可先试运行：
 

@@ -1,5 +1,5 @@
 {
-  "about":"内存详情：模拟 Intel 双控制器与 AMD 读写时序，核对相同时序合并、不同通道分列、DDR4/DDR5 温度地址、空值、窄窗口和概览切换。",
+  "about":"模拟 Intel 双控制器、LPDDR3 单通道与 AMD 读写时序，核对通道合并、逐存储体预充电、DDR4/DDR5 温度地址、空值、窄窗口和概览切换。",
   "window":[1150,790],
   "steps":[
     {"control":{"page":"performance","deviceKind":"memory","motion":"off","pointerOutside":true,"preference":{"memoryPage":"details"},"sample":{"set":{"/hardware":{
@@ -14,6 +14,14 @@
         "temperatures":[{"address":80,"celsius":42.25},{"address":82,"celsius":45.75}]}
     }}}},"capture":"ddr5","inspect":"layout","label":"timings","expect":{"performance.selected":"memory"}},
     {"control":{"sample":{"set":{
+      "/hardware/memory/kind":"LPDDR3","/hardware/memory/speed":2133,
+      "/hardware/memory/slots/0/configuredSpeed":2133,"/hardware/memory/slots/1/configuredSpeed":2133,
+      "/hardware/memory/slots/0/speed":2133,"/hardware/memory/slots/1/speed":2133,
+      "/hardware/memory/slots/0/configuredMv":1200,"/hardware/memory/slots/1/configuredMv":1200,
+      "/hardware/memorySensors":{"timingState":"ready","temperatureState":"unsupported",
+        "timings":[{"controller":0,"channel":1,"cl":16,"rcd":17,"rp":17,"ras":36,"cwl":8,"rfc":180,"refi":4160,"faw":24,"rrdL":5}]}
+    }}},"capture":"lpddr3","inspect":"layout","label":"lpddr3","expect":{"performance.selected":"memory"}},
+    {"control":{"sample":{"set":{
       "/hardware/cpu/vendor":"AuthenticAMD","/hardware/memory/kind":"DDR4","/hardware/memory/speed":3200,
       "/hardware/memory/slots/0/configuredSpeed":3200,"/hardware/memory/slots/1/configuredSpeed":3200,
       "/hardware/memory/slots/0/speed":3200,"/hardware/memory/slots/1/speed":3200,
@@ -21,6 +29,7 @@
       "/hardware/memorySensors/timings":[
         {"controller":0,"cl":16,"rcd":18,"rcdWr":16,"rp":18,"ras":38,"rc":56,"cwl":16,"rfc":560,"refi":12480,"faw":24,"rrdS":4,"rrdL":6},
         {"controller":1,"cl":18,"rcd":20,"rcdWr":16,"rp":20,"ras":40,"rc":60,"cwl":16,"rfc":560,"refi":12480,"faw":24,"rrdS":4,"rrdL":6}],
+      "/hardware/memorySensors/temperatureState":"ready",
       "/hardware/memorySensors/temperatures":[{"address":24,"celsius":38.125},{"address":26,"celsius":0}]
     }}},"capture":"zen"},
     {"probe":"size 760 560","control":{"theme":"light","pointerOutside":true},"wait":650,"capture":"narrow"},

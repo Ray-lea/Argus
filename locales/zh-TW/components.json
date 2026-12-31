@@ -28,7 +28,7 @@
     },
     "moved": {
       "title": "系統匣與元件",
-      "desc": "包括系統匣圖示、快速面板、關閉視窗時的行為與背景常駐時的重新整理間隔。",
+      "desc": "可設定系統匣圖示、快速面板、關閉視窗時的行為、重新開啟時顯示的頁面與背景常駐時的重新整理間隔。",
       "open": "開啟元件頁面"
     },
     "show": {
@@ -249,10 +249,11 @@
       "classic": "經典"
     },
     "grouping": {
-      "title": "分組",
+      "title": "組的外觀",
       "cards": "卡片",
       "stripes": "色條",
-      "rules": "分隔線"
+      "rules": "分隔線",
+      "plain": "無"
     },
     "topmost": {
       "title": "置頂顯示"
@@ -296,9 +297,11 @@
     },
     "graph": {
       "title": "圖形",
-      "desc": "磚格中隨數值顯示的圖形。變更後作用於所有裝置，單一裝置可在「內容」中另行選擇。",
+      "desc": "磚格中隨數值顯示的圖形。變更後作用於所有組；按一下預覽中的磚格，可為單一組另行選擇。",
       "curve": "曲線",
+      "side": "側邊曲線",
       "bar": "長條",
+      "ring": "圓環",
       "none": "無"
     },
     "devices": {
@@ -307,6 +310,16 @@
     "card": {
       "title": "暫留時顯示讀數卡片",
       "desc": "指標停留在一組讀數上時，在旁邊顯示該裝置的概況與使用率最高的應用程式。開啟「滑鼠穿透」後不顯示。"
+    },
+    "arrange": {
+      "title": "排列方式",
+      "lead": "主次",
+      "side": "並列",
+      "lines": "逐行",
+      "auto": "自動"
+    },
+    "corner": {
+      "title": "圓角"
     }
   },
   "taskbar": {
@@ -372,7 +385,7 @@
       "title": "數值格式",
       "standard": {
         "title": "標準",
-        "desc": "與桌面監控相同"
+        "desc": "由單位決定小數位數"
       },
       "compact": {
         "title": "緊湊",
@@ -394,10 +407,11 @@
       },
       "decimals": {
         "title": "小數位數",
-        "desc": "百分比、溫度與速率保留的小數位數；自動時與桌面監控相同。",
+        "desc": "百分比、溫度與速率保留的小數位數；自動時由單位決定。",
         "auto": "自動",
         "none": "0 位",
-        "one": "1 位"
+        "one": "1 位",
+        "even": "等寬"
       },
       "percent": {
         "title": "百分比符號",
@@ -416,7 +430,12 @@
         "megabytes": "至少 {unit}",
         "whole": "取整數",
         "tenths": "1 位小數",
+        "even": "三位有效數字",
         "bare": "不顯示 %"
+      },
+      "even": {
+        "title": "等寬",
+        "desc": "速率以三位有效數字顯示，長短更一致"
       }
     },
     "cut": {
@@ -489,6 +508,12 @@
     "card": {
       "title": "暫留時顯示讀數卡片",
       "desc": "指標停留在讀數上時，顯示該裝置的概況與使用率最高的應用程式；停留在「+N」上時，列出未顯示的讀數。"
+    },
+    "plate": {
+      "title": "背景",
+      "none": "無",
+      "card": "卡片",
+      "capsule": "膠囊"
     }
   },
   "planned": {
@@ -535,23 +560,14 @@
     "showsMore": "{style} · {names}等 {count} 項",
     "at": "{monitor} › {tab}",
     "openAt": "在編輯視窗中開啟",
-    "tab": {
-      "content": "內容",
-      "look": "外觀",
-      "window": "視窗",
-      "place": "位置"
-    },
     "show": "顯示",
     "nothing": "未顯示讀數",
     "remove": "移除",
     "empty": "未顯示任何裝置，可從下方新增。",
     "add": "新增裝置",
-    "back": "返回",
     "device": {
-      "readings": "讀數",
       "names": "名稱",
       "hidden": "不顯示",
-      "graph": "圖形",
       "device": "裝置",
       "single": "標準",
       "double": "雙倍"
@@ -559,8 +575,7 @@
     "look": {
       "size": "尺寸",
       "colors": "顏色與不透明度",
-      "text": "文字",
-      "layout": "配置"
+      "text": "文字"
     },
     "place": {
       "end": "停靠位置",
@@ -574,11 +589,119 @@
       "night": "深色背景",
       "day": "淺色背景",
       "white": "白色背景",
-      "taskbar": "工作列 · {display}"
+      "taskbar": "工作列 · {display}",
+      "click": "按一下可修改，拖曳可移動",
+      "gap": "組間距：{width} px"
     },
     "title": {
       "desktop": "編輯桌面監控",
       "taskbar": "編輯工作列監控"
+    },
+    "sheet": {
+      "home": "常用設定",
+      "shape": "外形",
+      "text": "文字與色彩",
+      "order": "順序與分組",
+      "window": "視窗",
+      "place": "位置"
+    },
+    "set": {
+      "title": "常用組合",
+      "daily": "日常",
+      "gaming": "遊戲",
+      "temperatures": "溫度",
+      "network": "網速",
+      "everything": "全部"
+    },
+    "said": {
+      "removed": "已移除「{name}」",
+      "set": "已換成「{name}」組合",
+      "parted": "已拆開",
+      "joined": "已併入前一組",
+      "grouped": "已重新分組",
+      "plain": "已還原為此樣式的預設設定",
+      "kept": "已存為「{name}」",
+      "look": "已換成「{name}」",
+      "dropped": "已刪除「{name}」"
+    },
+    "card": {
+      "earlier": "前移",
+      "later": "後移",
+      "name": "名稱",
+      "more": "更多",
+      "less": "收合",
+      "alone": "單獨成組",
+      "split": "拆開",
+      "join": "併入前一組",
+      "color": "顏色",
+      "own": "單獨設定",
+      "asRest": "還原為與整體相同",
+      "unit": "顯示單位",
+      "raised": "放在右上角",
+      "whole": "整組"
+    },
+    "undo": "復原",
+    "redo": "取消復原",
+    "hints": {
+      "title": "操作提示",
+      "step": "{at} / {count}",
+      "skip": "略過",
+      "next": "下一步",
+      "done": "知道了",
+      "reading": {
+        "title": "按一下讀數即可修改",
+        "text": "旁邊會開啟一張卡片，可修改名稱、調整順序或移除。"
+      },
+      "gap": {
+        "title": "拖曳間隙調整間距",
+        "text": "在兩組之間按住並拖曳，所有組的間距會一起改變。"
+      },
+      "more": {
+        "title": "其他設定在這裡",
+        "text": "按一下標籤即可切換，每一頁都會保持離開時的位置。將指標停留在標籤上可查看目前的設定。"
+      },
+      "group": {
+        "title": "拖曳可重新排列與分組",
+        "text": "在組的把手或空白處按住可拖曳整組；拖曳一項讀數，可放入其他組或單獨成組。"
+      }
+    },
+    "drag": {
+      "move": "移到這裡",
+      "alone": "單獨成組",
+      "into": "放入「{name}」",
+      "off": "放開後移除",
+      "where": "拖到讀數旁或兩組之間"
+    },
+    "group": {
+      "count": "{count} 項讀數",
+      "add": "新增讀數",
+      "note": "同一框內的讀數靠在一起顯示，拖曳可調整。",
+      "unshown": "未顯示的讀數，按一下新增或拖到上方",
+      "new": "拖到這裡單獨成組",
+      "summary": "{groups} 組，{count} 項",
+      "by": {
+        "device": "依裝置",
+        "use": "依用途"
+      }
+    },
+    "tone": {
+      "usual": "裝置顏色",
+      "cyan": "青色",
+      "violet": "紫色",
+      "pink": "粉色",
+      "amber": "琥珀色",
+      "green": "綠色",
+      "blue": "藍色",
+      "any": "其他顏色"
+    },
+    "own": {
+      "title": "我的樣式",
+      "name": "我的樣式 {number}",
+      "made": "已在此樣式上調整",
+      "plain": "還原預設",
+      "keep": "存為我的樣式",
+      "full": "已達上限（{most} 個）",
+      "drop": "刪除「{name}」"
     }
   },
   "spacing": {
@@ -589,12 +712,10 @@
     "standard": "標準",
     "loose": "寬鬆",
     "each": "各處間距",
-    "eachBar": "各處間距、對齊與分隔",
-    "adjust": "調整",
     "adjusted": "已調整 {count} 項",
     "edge": "邊緣留白",
     "ends": "兩端留白",
-    "groups": "裝置之間",
+    "groups": "組之間",
     "inside": "卡片內邊距",
     "within": "讀數之間",
     "name": "名稱與數值",
@@ -608,10 +729,16 @@
       "right": "右"
     },
     "separator": {
-      "title": "裝置分隔",
+      "title": "組間分隔",
       "none": "無",
       "line": "細線",
       "dot": "圓點"
     }
+  },
+  "group": {
+    "rates": "速率",
+    "load": "負載",
+    "two": "{one}、{two}",
+    "other": "其他"
   }
 }

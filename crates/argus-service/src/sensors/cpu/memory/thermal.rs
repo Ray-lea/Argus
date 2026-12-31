@@ -174,7 +174,6 @@ pub(super) struct Reader {
 impl Reader {
     pub(super) fn new(id: Identity, kind: Dram, info: &MemoryInfo) -> Option<Self> {
         if info.slots_used == 0
-            || !matches!(info.form_factor.as_deref(), Some("DIMM" | "SODIMM"))
             || !matches!(
                 (id.intel, id.family),
                 (true, 6) | (false, 0x17 | 0x19 | 0x1a)
@@ -183,9 +182,11 @@ impl Reader {
         {
             return None;
         }
-        let sensor = match kind {
-            Dram::Ddr4 => Sensor::Tsod,
-            Dram::Ddr5 => Sensor::Hub,
+        // Clocked DIMMs and DDR5 CAMMs use the same SPD hub. Still verify
+        // its exact ID, vendor, capabilities and revision before sampling.
+        let sensor = match (kind, info.form_factor.as_deref()?) {
+            (Dram::Ddr4, "DIMM" | "SODIMM") => Sensor::Tsod,
+            (Dram::Ddr5, "DIMM" | "SODIMM" | "CUDIMM" | "CSODIMM" | "CAMM") => Sensor::Hub,
             _ => return None,
         };
         Some(Self {
@@ -511,6 +512,40 @@ mod tests {
         for model in [0x9e, 0xb7] {
             assert!(Reader::new(intel(model), Dram::Ddr4, &info).is_some());
         }
+    }
+
+    #[test]
+    fn clocked_and_compression_modules_use_only_the_ddr5_hub() {
+        let mut id = Identity {
+            intel: true,
+            family: 6,
+            model: 0xc6,
+            thermal: 0,
+        };
+        for form in ["CUDIMM", "CSODIMM", "CAMM"] {
+            let mut info = MemoryInfo {
+                slots_used: 1,
+                form_factor: Some(form.into()),
+                ..Default::default()
+            };
+            assert!(matches!(
+                Reader::new(id, Dram::Ddr5, &info).unwrap().sensor,
+                Sensor::Hub
+            ));
+            assert!(Reader::new(id, Dram::Ddr4, &info).is_none());
+            assert!(Reader::new(id, Dram::Lp5, &info).is_none());
+            info.slots_used = 0;
+            assert!(Reader::new(id, Dram::Ddr5, &info).is_none());
+        }
+        let mut info = MemoryInfo {
+            slots_used: 1,
+            form_factor: Some("onboard".into()),
+            ..Default::default()
+        };
+        assert!(Reader::new(id, Dram::Ddr5, &info).is_none());
+        info.form_factor = Some("CUDIMM".into());
+        id.model = 0x8f;
+        assert!(Reader::new(id, Dram::Ddr5, &info).is_none());
     }
 
     #[test]

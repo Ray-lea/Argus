@@ -8,18 +8,24 @@ use super::pages::components::{TASKBAR_STYLES, TaskbarChoice};
 use super::*;
 use crate::native_runtime::{Fixed, Stretch};
 use crate::settings::{
-    DeskLayout, DeskStyle, DesktopMonitor, Metric, Reading, TaskbarStyle, ValueFormat,
+    DeskLayout, DeskStyle, DesktopMonitor, Metric, MonitorGroup, Reading, TaskbarStyle, ValueFormat,
 };
+use argus_core::monitors::{TaskbarMonitor, in_order, own_of};
 use argus_view_logic::desk_blocks::{Block, blocks, dragged_columns, dragged_width};
 use argus_view_logic::desk_spacing::{Spaces, panel_width};
+use argus_view_logic::monitor_groups::bar_shown;
 use argus_view_logic::units::ByteUnit;
 use desk::{Curve, Drawn, Inks, Shown};
+pub(in crate::frontend) use desk::{
+    Spots, Staging, desk_group_key, desk_value_key, ground as desk_ground,
+};
 use std::collections::BTreeSet;
 
 mod desk;
 
 pub(in crate::frontend) use argus_view_logic::heat::{Heat, Level};
 pub(in crate::frontend) use argus_view_logic::monitor_projection::*;
+pub(in crate::frontend) use desk::custom_hsla;
 
 /// The colour of a metric's bar: its device's.
 pub(in crate::frontend) fn metric_color(metric: Metric, p: Palette) -> Hsla {
@@ -166,12 +172,21 @@ impl QueuedMonitorChanges {
     }
 }
 
+/// The taskbar monitor's look in each style, and what they were drawn for.
+pub(in crate::frontend) type StylePreviews = (u64, Vec<Option<Arc<RenderImage>>>);
+
 /// A picture of the taskbar's monitor as it is, for one window, and what it
 /// was drawn for.
 #[derive(Default)]
 pub(in crate::frontend) struct BarImage {
     drawn: u64,
     image: Option<Arc<RenderImage>>,
+    /// Where its values and the gaps between its groups are, in pixels of
+    /// the image (`TaskbarPreview`).
+    pub values: Vec<(String, [i32; 4])>,
+    pub seams: Vec<[i32; 4]>,
+    /// What each value stands on: the taskbar, or its card.
+    pub grounds: Vec<Hsla>,
 }
 
 #[derive(Default)]
@@ -188,9 +203,8 @@ pub(in crate::frontend) struct Monitors {
     /// (readings chosen or arranged, its look): latest fields per monitor,
     /// sent once that change has come back.
     queued: QueuedMonitorChanges,
-    /// The taskbar monitor's look in each style, for its panel, and what they
-    /// were drawn for.
-    previews: Option<(u64, Vec<Option<Arc<RenderImage>>>)>,
+    /// The taskbar monitor's look in each style, for its panel.
+    previews: Option<StylePreviews>,
     /// The taskbar monitor on its card on the components page.
     page_bar: BarImage,
     /// The size the desktop's strip took there when it was last laid out.
@@ -200,6 +214,8 @@ pub(in crate::frontend) struct Monitors {
     heat: Heat,
     /// The taskbar's latest values, for a format that averages them.
     recent: Recent,
+    /// The desktop monitor's.
+    desk_recent: Recent,
     /// Bytes per second per unit when the cached threshold inputs were filled.
     pub(in crate::frontend) threshold_rate_scales: Option<[f64; 2]>,
     /// How wide the thresholds' table is under its card's title, logical
@@ -286,11 +302,35 @@ fn taskbar_image(
     family: &str,
     light: bool,
     scale: f32,
-) -> Option<Arc<RenderImage>> {
-    let (width, height, pixels) =
-        crate::shell::taskbar_preview(groups, look, family, light, scale)?;
-    let buffer = image::RgbaImage::from_raw(width, height, pixels)?;
-    Some(Arc::new(RenderImage::new(vec![image::Frame::new(buffer)])))
+) -> Option<BarImage> {
+    let drawn = crate::shell::taskbar_preview(groups, look, family, light, scale)?;
+    let buffer = image::RgbaImage::from_raw(drawn.width, drawn.height, drawn.pixels)?;
+    Some(BarImage {
+        grounds: drawn
+            .values
+            .iter()
+            .map(|(_, at)| under(&buffer, at))
+            .collect(),
+        image: Some(Arc::new(RenderImage::new(vec![image::Frame::new(buffer)]))),
+        values: drawn.values,
+        seams: drawn.seams,
+        ..Default::default()
+    })
+}
+
+/// The colour at the top left corner of `at` in `picture` (BGRA), where no
+/// text reaches: that of what the value there stands on.
+fn under(picture: &image::RgbaImage, [left, top, _, _]: &[i32; 4]) -> Hsla {
+    let within = |at: &i32, size: u32| (*at + 1).clamp(0, size.saturating_sub(1) as i32) as u32;
+    let at = (within(left, picture.width()), within(top, picture.height()));
+    let image::Rgba([blue, green, red, _]) = *picture.get_pixel(at.0, at.1);
+    Rgba {
+        r: f32::from(red) / 255.,
+        g: f32::from(green) / 255.,
+        b: f32::from(blue) / 255.,
+        a: 1.,
+    }
+    .into()
 }
 
 fn quantized_fraction(value: Option<f64>) -> Option<u16> {
@@ -300,14 +340,20 @@ fn quantized_fraction(value: Option<f64>) -> Option<u16> {
 /// Whether two gauge lists draw identically in `(layout, style)`.
 /// Sub-pixel `f64` drift in `fraction` (or in styles that never draw bars)
 /// must not schedule a full GPUI layout and paint pass every second.
-fn gauges_visually_equal(a: &[Gauge], b: &[Gauge], layout: DeskLayout, style: DeskStyle) -> bool {
+fn gauges_visually_equal(
+    a: &[Gauge],
+    b: &[Gauge],
+    by_hand: &[MonitorGroup],
+    layout: DeskLayout,
+    style: DeskStyle,
+) -> bool {
     if a.len() != b.len() {
         return false;
     }
     let draws_bars = !matches!((layout, style), (DeskLayout::Panel, DeskStyle::Curves));
     let group_starts = if draws_bars && (layout == DeskLayout::Strip || style == DeskStyle::Gauges)
     {
-        desk::groups(a)
+        grouped(a, by_hand)
     } else {
         Vec::new()
     };
@@ -334,6 +380,7 @@ fn gauges_visually_equal(a: &[Gauge], b: &[Gauge], layout: DeskLayout, style: De
             || !parts_alike(left, right)
             || left.bar != right.bar
             || left.level != right.level
+            || left.tone != right.tone
             || left.trend.is_some() != right.trend.is_some()
         {
             return false;
@@ -390,9 +437,11 @@ fn drawn<'a>(
 ) -> Drawn<'a> {
     Drawn {
         gauges,
+        groups: grouped(gauges, &look.groups),
         curves,
         style: look.style,
         grouping: look.grouping,
+        corner: f32::from(look.corner),
         spaces: Spaces::of(look),
         value_color: (look.value_color_mode == crate::settings::ColorMode::Custom)
             .then(|| crate::settings::parse_hex_color(&look.value_color))
@@ -418,7 +467,7 @@ impl Content {
             return self.blocks == other.blocks;
         }
         let (layout, style) = (settings.layout, settings.style);
-        gauges_visually_equal(&self.gauges, &other.gauges, layout, style)
+        gauges_visually_equal(&self.gauges, &other.gauges, &settings.groups, layout, style)
             && curves_visually_equal(&self.curves, &other.curves, layout, style)
     }
 }
@@ -539,10 +588,12 @@ impl DeskMonitor {
                 (s.layout, s.style, s.grouping, s.value_color_mode),
                 (s.background, s.zoom, s.tiles_width, s.columns),
                 (s.density, s.gaps),
+                (s.plate, s.corner, s.align),
             )
         };
         let relooked = look(&settings) != look(&self.settings)
-            || settings.value_color != self.settings.value_color;
+            || settings.value_color != self.settings.value_color
+            || settings.font != self.settings.font;
         let redressed =
             (settings.background, settings.zoom) != (self.settings.background, self.settings.zoom);
         let drawn_changed = relooked || !content.alike(&self.content, &settings);
@@ -576,6 +627,7 @@ impl DeskMonitor {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<crate::settings::DesktopMonitorPatch> {
+        desk::set_family(&self.settings);
         let scale = window.scale_factor();
         let asked = stretch.width as f32 / scale;
         let spaces = Spaces::of(&self.settings);
@@ -700,6 +752,7 @@ impl Render for DeskMonitor {
         let scale = window.scale_factor();
         let (hwnd, placed, refitted) = (self.hwnd, self.placed, self.refitted);
         let settings = &self.settings;
+        let family = desk::set_family(settings);
         // What a strip takes; a panel takes its width and its content's height.
         let extent = Rc::new(Cell::new(None));
         // Where the groups are drawn, for the pointer resting on them.
@@ -757,6 +810,7 @@ impl Render for DeskMonitor {
             .text_size(theme::font(13.))
             .line_height(theme::line_height())
             .font_features(theme::tabular())
+            .when_some(family, |monitor, family| monitor.font_family(family))
             .when(background < 1., |monitor| {
                 // The round corners and the edge the system no longer gives
                 // it, the edge as faint as the background is.
@@ -836,8 +890,27 @@ impl Render for DeskMonitor {
 }
 
 impl BarImage {
+    /// The part of the picture at `rect`, pixels of the interface, in a
+    /// window of `scale`.
+    pub(in crate::frontend) fn part(&self, rect: Bounds<Pixels>, scale: f32) -> Div {
+        let whole = self.image.clone().map(|image| {
+            let pixels = image.size(0);
+            img(image)
+                .absolute()
+                .left(-rect.left())
+                .top(-rect.top())
+                .w(px(pixels.width.0 as f32 / scale))
+                .h(px(pixels.height.0 as f32 / scale))
+        });
+        div()
+            .w(rect.size.width)
+            .h(rect.size.height)
+            .overflow_hidden()
+            .children(whole)
+    }
+
     /// Lets go of the picture in `window`, the one it was drawn for.
-    fn drop_from(&mut self, window: &mut Window) {
+    pub(in crate::frontend) fn drop_from(&mut self, window: &mut Window) {
         if let Some(image) = std::mem::take(self).image {
             let _ = window.drop_image(image);
             window.invalidate_render_cache();
@@ -863,7 +936,7 @@ impl BarImage {
 pub(in crate::frontend) struct DeskPicture {
     pub element: AnyElement,
     pub width: f32,
-    /// Where each device is drawn, once it is, by its first reading.
+    /// Where each group is drawn, once it is, by its first reading.
     pub spots: desk::Spots,
 }
 
@@ -901,6 +974,31 @@ impl Desktop {
             std::time::Instant::now(),
         );
         shown
+    }
+
+    /// The same for the desktop monitor, written in its `format`.
+    fn desk_gauges(&mut self, readings: &[Reading], format: &ValueFormat) -> Vec<Gauge> {
+        let mut shown = self.monitor_gauges(readings);
+        if *format == ValueFormat::default() {
+            // Averages start again once it asks for them.
+            self.monitors.desk_recent = Recent::default();
+        } else {
+            let seq = self.snapshot.as_ref().map(|snapshot| snapshot.seq);
+            write_values(&mut shown, format, &mut self.monitors.desk_recent, seq);
+        }
+        shown
+    }
+
+    /// What the desktop monitor shows as `look` has it, of gauges that
+    /// `gauges` makes of its readings.
+    fn as_grouped(&self, look: &DesktopMonitor, mut gauges: Vec<Gauge>) -> Vec<Gauge> {
+        without_units(&mut gauges, &look.unitless);
+        with_tones(&mut gauges, &look.tones);
+        caption(&mut gauges, &look.groups);
+        if !look.style.blocks() {
+            turn(&mut gauges, &look.swapped);
+        }
+        gauges
     }
 
     /// The gauges of `readings` coloured at once: what a preview shows. A
@@ -981,7 +1079,7 @@ impl Desktop {
             }
             return;
         }
-        let gauges = self.monitor_gauges(&desktop.metrics);
+        let gauges = self.desk_gauges(&desktop.readings(), &desktop.format);
         let content = self.desk_content(&desktop, gauges);
         match self.monitors.desk.clone() {
             Some(Open { window, view }) => {
@@ -997,6 +1095,7 @@ impl Desktop {
     /// What the desktop monitor draws of `gauges` as `settings` say: with
     /// their recent values where it shows them.
     fn desk_content(&self, settings: &DesktopMonitor, gauges: Vec<Gauge>) -> Content {
+        let gauges = self.as_grouped(settings, gauges);
         let timeline = &self.charts.timeline;
         if settings.style.blocks() {
             return Content {
@@ -1117,13 +1216,12 @@ impl Desktop {
             self.monitors.recent = Recent::default();
             return;
         }
-        let mut shown = self.preview_gauges(&taskbar.metrics);
+        let mut shown = self.preview_gauges(&taskbar.readings());
         settle(
             &mut self.monitors.heat,
             &mut shown,
             std::time::Instant::now(),
         );
-        let curves = matches!(taskbar.style, TaskbarStyle::Curves | TaskbarStyle::Graphs);
         let format = taskbar.format;
         write_values(
             &mut shown,
@@ -1131,13 +1229,10 @@ impl Desktop {
             &mut self.monitors.recent,
             self.snapshot.as_ref().map(|snapshot| snapshot.seq),
         );
-        // Only the styles that draw curves need the readings' recent values.
-        let timeline = curves.then_some(&self.charts.timeline);
-        let groups = with_swapped(
-            with_names(taskbar_groups(&shown, timeline), &shown, &taskbar.names),
-            &shown,
-            &taskbar.swapped,
-        );
+        without_units(&mut shown, &taskbar.unitless);
+        // Text alone needs no recent values of the readings.
+        let timeline = taskbar.draws().then_some(&self.charts.timeline);
+        let groups = bar_shown(&shown, timeline, taskbar);
         self.monitors.taskbar_rows = shown
             .iter()
             .map(|gauge| TaskbarRow::of(gauge, &taskbar.swapped))
@@ -1211,15 +1306,25 @@ impl Desktop {
     ) {
         let (readings, _) = self.monitor_readings(monitor);
         let metrics = positions.readings(self.snapshot.as_deref(), &order, readings.to_vec());
+        // Groups made by hand stay together, in the order of their first.
+        let settings = &self.held.settings;
+        let by_hand = match monitor {
+            Monitor::Desktop => &settings.desktop_monitor.groups,
+            Monitor::Taskbar => &settings.taskbar_monitor.groups,
+        };
+        let groups = (!by_hand.is_empty()).then(|| in_order(by_hand, &metrics));
+        let metrics = groups.is_none().then_some(metrics);
         let patch = match monitor {
             Monitor::Desktop => MonitorPatch::Desktop(crate::settings::DesktopMonitorPatch {
                 order: Some(order),
-                metrics: Some(metrics),
+                metrics,
+                groups,
                 ..Default::default()
             }),
             Monitor::Taskbar => MonitorPatch::Taskbar(crate::settings::TaskbarMonitorPatch {
                 order: Some(order),
-                metrics: Some(metrics),
+                metrics,
+                groups,
                 ..Default::default()
             }),
         };
@@ -1317,7 +1422,7 @@ impl Desktop {
             });
         } else if let Some(Open { view, .. }) = self.monitors.desk.clone() {
             let settings = &view.read(cx).settings;
-            let gauges = self.monitor_gauges(&settings.metrics);
+            let gauges = self.desk_gauges(&settings.readings(), &settings.format);
             let content = self.desk_content(settings, gauges);
             view.update(cx, |view, cx| view.set_content(content, cx));
         }
@@ -1433,7 +1538,11 @@ impl Desktop {
                     let text = reading.text();
                     let name = monitor.names.get(&text).cloned();
                     let upside = monitor.swapped.contains(&text);
-                    (text, name, upside)
+                    let own = (
+                        own_of(&monitor.tones, reading).cloned(),
+                        monitor.unitless.contains(&text),
+                    );
+                    (text, name, upside, own)
                 })
                 .collect::<Vec<_>>(),
             (
@@ -1447,28 +1556,36 @@ impl Desktop {
 
     /// `readings` as the taskbar monitor shows them (`preview_readings`),
     /// written as the latest sample alone.
-    fn preview_groups(&self, readings: &[Reading]) -> Vec<crate::shell::TaskbarGroup> {
-        let monitor = &self.held.settings.taskbar_monitor;
+    fn preview_groups(
+        &self,
+        monitor: &TaskbarMonitor,
+        readings: &[Reading],
+    ) -> Vec<crate::shell::TaskbarGroup> {
         let format = preview_format(&monitor.format);
         let mut shown = self.preview_gauges(readings);
         write_values(&mut shown, &format, &mut Recent::default(), None);
-        with_swapped(
-            with_names(
-                taskbar_groups(&shown, Some(&self.charts.timeline)),
-                &shown,
-                &monitor.names,
-            ),
-            &shown,
-            &monitor.swapped,
-        )
+        without_units(&mut shown, &monitor.unitless);
+        bar_shown(&shown, Some(&self.charts.timeline), monitor)
+    }
+
+    /// The taskbar monitor's look in each style for its panel, at `scale`,
+    /// and the taskbar's colour under them.
+    fn taskbar_previews(&mut self, scale: f32) -> (Vec<Option<Arc<RenderImage>>>, Hsla) {
+        let mut kept = self.monitors.previews.take();
+        if let Some(drawn) = self.style_previews(kept.as_ref(), scale) {
+            kept = Some(drawn);
+        }
+        let previews = kept.as_ref().map(|(_, previews)| previews.clone());
+        self.monitors.previews = kept;
+        let ground = taskbar_ground(crate::shell::taskbar_light());
+        (previews.unwrap_or_default(), ground)
     }
 
     /// The taskbar monitor's look in each style (`TASKBAR_STYLES`) at
-    /// `scale`, where it could be drawn, and the taskbar's colour under it.
-    /// They are drawn again only when what they show changed: the first two
-    /// readings, the taskbar's colours and the display's scale, not their
-    /// values.
-    fn taskbar_previews(&mut self, scale: f32) -> (Vec<Option<Arc<RenderImage>>>, Hsla) {
+    /// `scale`, where it could be drawn, and what they were drawn for; none
+    /// while those `kept` still show it. That is the first two readings, the
+    /// taskbar's colours and the display's scale, not their values.
+    fn style_previews(&self, kept: Option<&StylePreviews>, scale: f32) -> Option<StylePreviews> {
         let monitor = &self.held.settings.taskbar_monitor;
         let light = crate::shell::taskbar_light();
         let (shown, readings) = self.preview_readings();
@@ -1490,45 +1607,71 @@ impl Desktop {
             ),
             monitor.opacity,
             (&monitor.font, monitor.font_weight),
+            format!(
+                "{:?}{:?}{:?}",
+                monitor.graphs, monitor.plates, monitor.aligns
+            ),
             light,
             scale.to_bits(),
         ));
-        if let Some((drawn, previews)) = &self.monitors.previews
-            && *drawn == key
-        {
-            return (previews.clone(), taskbar_ground(light));
+        if kept.is_some_and(|(drawn, _)| *drawn == key) {
+            return None;
         }
-        let groups = self.preview_groups(&shown);
-        let monitor = &self.held.settings.taskbar_monitor;
+        let groups = self.preview_groups(monitor, &shown);
         let base = crate::shell::TaskbarLook::from(monitor);
         let previews = TASKBAR_STYLES
             .iter()
             .map(|style| {
+                // As the style comes: choosing one leaves out what was drawn
+                // over the one before.
                 let look = crate::shell::TaskbarLook {
                     style: TaskbarStyle::from(style.to_string()),
+                    graph: None,
+                    plate: None,
                     ..base
                 };
-                taskbar_image(&groups, look, &monitor.font, light, scale)
+                taskbar_image(&groups, look, &monitor.font, light, scale)?.image
             })
             .collect::<Vec<_>>();
-        self.monitors.previews = Some((key, previews.clone()));
-        (previews, taskbar_ground(light))
+        Some((key, previews))
     }
 
-    /// The taskbar's monitor as it is, with all its readings, for `window`:
-    /// `cache` keeps the picture until what it shows changes, and the one it
-    /// replaces leaves the window's atlas. None while the monitor shows no
-    /// reading.
+    /// Where `gap` is in the picture `bar_picture` makes of `monitor` for
+    /// `window`, pixels of the interface.
+    pub(in crate::frontend) fn bar_gap_places(
+        &self,
+        monitor: &TaskbarMonitor,
+        gap: crate::settings::Gap,
+        window: &Window,
+    ) -> Vec<[f32; 4]> {
+        let scale = window.scale_factor();
+        let places = crate::shell::taskbar_gaps(
+            &self.preview_groups(monitor, &monitor.readings()),
+            crate::shell::TaskbarLook::from(monitor),
+            &monitor.font,
+            scale,
+            gap,
+        );
+        let places = places.into_iter();
+        places
+            .map(|rect| rect.map(|at| at as f32 / scale))
+            .collect()
+    }
+
+    /// The taskbar's monitor as `monitor` has it, with all its readings,
+    /// for `window`: `cache` keeps the picture until what it shows changes,
+    /// and the one it replaces leaves the window's atlas. None while the
+    /// monitor shows no reading; otherwise how large the picture is as well.
     pub(in crate::frontend) fn bar_picture(
         &self,
+        monitor: &TaskbarMonitor,
         cache: &mut BarImage,
         window: &mut Window,
-    ) -> Option<AnyElement> {
-        let monitor = &self.held.settings.taskbar_monitor;
+    ) -> Option<(AnyElement, Size<f32>)> {
         let look = crate::shell::TaskbarLook::from(monitor);
         let light = crate::shell::taskbar_light();
         let scale = window.scale_factor();
-        let groups = self.preview_groups(&monitor.metrics);
+        let groups = self.preview_groups(monitor, &monitor.readings());
         let drawn = super::charts::hash_of((
             format!("{groups:?}{look:?}"),
             &monitor.font,
@@ -1537,23 +1680,23 @@ impl Desktop {
         ));
         if cache.drawn != drawn || cache.image.is_none() {
             cache.drop_from(window);
+            let picture = (!groups.is_empty())
+                .then(|| taskbar_image(&groups, look, &monitor.font, light, scale))
+                .flatten();
             *cache = BarImage {
                 drawn,
-                image: (!groups.is_empty())
-                    .then(|| taskbar_image(&groups, look, &monitor.font, light, scale))
-                    .flatten(),
+                ..picture.unwrap_or_default()
             };
         }
         let image = cache.image.clone()?;
-        let size = image.size(0);
-        let across = |pixels: i32| px(pixels as f32 / scale);
-        Some(
-            img(image)
-                .flex_none()
-                .w(across(size.width.0))
-                .h(across(size.height.0))
-                .into_any_element(),
-        )
+        let pixels = image.size(0);
+        let across = |pixels: i32| pixels as f32 / scale;
+        let shown = size(across(pixels.width.0), across(pixels.height.0));
+        let picture = img(image)
+            .flex_none()
+            .w(px(shown.width))
+            .h(px(shown.height));
+        Some((picture.into_any_element(), shown))
     }
 
     /// The taskbar's monitor for its card on the components page.
@@ -1562,9 +1705,10 @@ impl Desktop {
         window: &mut Window,
     ) -> Option<AnyElement> {
         let mut picture = std::mem::take(&mut self.monitors.page_bar);
-        let shown = self.bar_picture(&mut picture, window);
+        let monitor = &self.held.settings.taskbar_monitor;
+        let shown = self.bar_picture(monitor, &mut picture, window);
         self.monitors.page_bar = picture;
-        shown
+        shown.map(|(picture, _)| picture)
     }
 
     /// What the taskbar monitor's panel shows.
@@ -1592,10 +1736,9 @@ impl Desktop {
     /// name of its own (`usual_names`); nothing once it no longer shows.
     pub(in crate::frontend) fn usual_name(&self, key: &str) -> String {
         let monitor = &self.held.settings.taskbar_monitor;
-        let metrics = &monitor.metrics;
-        match metrics.iter().position(|reading| reading.text() == key) {
-            Some(index) => usual_names(&self.preview_gauges(metrics), monitor.style, monitor.rows)
-                .swap_remove(index),
+        let readings = monitor.readings();
+        match readings.iter().position(|reading| reading.text() == key) {
+            Some(index) => usual_names(&self.preview_gauges(&readings), monitor).swap_remove(index),
             None => String::new(),
         }
     }
@@ -1690,18 +1833,25 @@ impl Desktop {
     /// The desktop's monitor as `look` has it and at its size, but for its
     /// zoom, over whatever is behind it: for its editor and its card on the
     /// components page. `extent` is told how large a strip got once it is
-    /// laid out, and says so until then.
+    /// laid out, and says so until then; on the editor's stage `staging`
+    /// says what of it is away from its place.
     pub(in crate::frontend) fn desk_picture(
         &self,
         look: &DesktopMonitor,
         extent: Rc<Cell<Option<(f32, f32)>>>,
+        staging: Option<desk::Staging>,
         window: &Window,
         cx: &App,
     ) -> DeskPicture {
-        let content = self.desk_content(look, self.preview_gauges(&look.metrics));
+        let mut gauges = self.preview_gauges(&look.readings());
+        let format = preview_format(&look.format);
+        write_values(&mut gauges, &format, &mut Recent::default(), None);
+        let content = self.desk_content(look, gauges);
         let p = self.nav.palette;
         let background = desk::background(look);
         let spots = desk::Spots::default();
+        desk::stage(staging);
+        let family = desk::set_family(look);
         let strip = look.layout == DeskLayout::Strip;
         // As wide as the monitor's own window may get on its display
         // (`DeskMonitor::room`).
@@ -1744,6 +1894,7 @@ impl Desktop {
                 (width, desk::panel(&shown, width, &p, window, cx))
             }
         };
+        desk::stage(None);
         let element = div()
             .relative()
             .w(px(width))
@@ -1755,6 +1906,7 @@ impl Desktop {
             .text_size(theme::font(13.))
             .line_height(theme::line_height())
             .font_features(theme::tabular())
+            .when_some(family, |panel, family| panel.font_family(family))
             .child(panel)
             // Its edge, as faint as its background is, over what it holds.
             .child(
@@ -1776,7 +1928,7 @@ impl Desktop {
     /// The desktop monitor's blocks as `look` has them, for its editor to list
     /// them, name them and choose what each shows.
     pub(in crate::frontend) fn desk_blocks(&self, look: &DesktopMonitor) -> Vec<Block> {
-        blocks(&self.preview_gauges(&look.metrics), None, look)
+        blocks(&self.preview_gauges(&look.readings()), None, look)
     }
 
     /// What the tests read of the monitors (`inspectLayout.monitors`).
@@ -1798,7 +1950,7 @@ impl Desktop {
                 "columns": view.settings.columns,
                 "density": view.settings.density,
                 "gaps": view.settings.gaps,
-                "groups": desk::groups(&view.content.gauges).len(),
+                "groups": grouped(&view.content.gauges, &view.settings.groups).len(),
                 "spots": crate::shell::desk::spot_count(),
                 "curves": view.content.curves.iter().map(Vec::len).collect::<Vec<_>>(),
                 // The tiles' or the matrix's devices: their names, what
@@ -1808,6 +1960,7 @@ impl Desktop {
                     "title": block.title,
                     "graph": block.graph,
                     "wide": block.wide,
+                    "arrange": block.arrange,
                     "curve": block.curve.iter().map(Vec::len).collect::<Vec<_>>(),
                     "values": block.main.iter().chain(&block.rest)
                         .map(|value| format!("{} {}", value.mark, value.text).trim().to_owned())
@@ -1838,6 +1991,31 @@ impl Desktop {
                 "devices": settings.desktop_monitor.titles,
                 "values": settings.desktop_monitor.names,
                 "swapped": settings.desktop_monitor.swapped,
+            },
+            // What is drawn and laid behind, for all of a monitor and for
+            // single groups and readings.
+            "desktopLook": {
+                "graph": settings.desktop_monitor.graph,
+                "plate": settings.desktop_monitor.plate,
+                "corner": settings.desktop_monitor.corner,
+                "align": settings.desktop_monitor.align,
+                "graphs": settings.desktop_monitor.graphs,
+                "aligns": settings.desktop_monitor.aligns,
+                "readings": settings.desktop_monitor.drawn,
+                "tones": settings.desktop_monitor.tones,
+                "unitless": settings.desktop_monitor.unitless,
+                "raised": settings.desktop_monitor.raised,
+                "font": settings.desktop_monitor.font,
+                "format": settings.desktop_monitor.format,
+            },
+            "taskbarLook": {
+                "graph": taskbar.graph(),
+                "plate": taskbar.plate(),
+                "plates": taskbar.plates,
+                "aligns": taskbar.aligns,
+                "readings": taskbar.graphs,
+                "tones": taskbar.tones,
+                "unitless": taskbar.unitless,
             },
             "taskbar": crate::shell::taskbar_monitor_rect(),
             "taskbarStyle": taskbar.style,
@@ -1932,6 +2110,8 @@ mod tests {
             name: reading.to_uppercase(),
             device: String::new(),
             short: reading.to_uppercase(),
+            caption: reading.to_uppercase(),
+            turned: false,
             parts: vec![Part {
                 mark: String::new(),
                 text: text.into(),
@@ -1947,6 +2127,7 @@ mod tests {
             bounds: None,
             trend: None,
             pair: None,
+            tone: None,
         }
     }
 
@@ -1963,18 +2144,21 @@ mod tests {
         assert!(gauges_visually_equal(
             &a,
             &b,
+            &[],
             DeskLayout::Panel,
             DeskStyle::List
         ));
         assert!(gauges_visually_equal(
             &a,
             &b,
+            &[],
             DeskLayout::Panel,
             DeskStyle::Gauges
         ));
         assert!(gauges_visually_equal(
             &a,
             &b,
+            &[],
             DeskLayout::Strip,
             DeskStyle::List
         ));
@@ -1988,12 +2172,14 @@ mod tests {
         assert!(!gauges_visually_equal(
             &a,
             &c,
+            &[],
             DeskLayout::Panel,
             DeskStyle::List
         ));
         assert!(gauges_visually_equal(
             &a,
             &c,
+            &[],
             DeskLayout::Panel,
             DeskStyle::Curves
         ));
@@ -2030,6 +2216,7 @@ mod tests {
         let mut picture = BarImage {
             drawn: 1,
             image: Some(tile.clone()),
+            ..Default::default()
         };
         cx.update_window(window.into(), |_, window, cx| {
             let handle = window.window_handle();
