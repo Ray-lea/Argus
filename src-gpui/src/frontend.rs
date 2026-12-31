@@ -1119,7 +1119,7 @@ pub(crate) fn run(
                 // state; their tasks and commands stay with this one.
                 cx.keep_in_window(view.entity_id(), window.window_handle().window_id());
                 // The rows carry the counters of the saved columns from the start.
-                view.read(cx).sync_extra_counters(true);
+                view.read(cx).sync_extra_counters();
                 // Apply platform integration after the component root is constructed.
                 window.defer(cx, move |window, cx| {
                     crate::platform::attach_window(&host, &options, window, cx);

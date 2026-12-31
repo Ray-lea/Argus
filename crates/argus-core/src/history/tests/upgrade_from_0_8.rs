@@ -207,6 +207,7 @@ fn appending_to_a_v3_day_preserves_idle_and_missing_accelerator_readings() {
             id: "42".into(),
             name: "Contoso Neural".into(),
             util: Some(32.),
+            ..Default::default()
         });
         rec.record(&s);
     }

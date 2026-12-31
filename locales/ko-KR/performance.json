@@ -518,7 +518,19 @@
       "offlineUncorrectable": "오프라인 검사에서 수정할 수 없는 섹터",
       "crc": "인터페이스 CRC 오류",
       "vendor": "제조사 정의 특성",
-      "lifeIndicator": "수명 지표"
+      "lifeIndicator": "수명 지표",
+      "totalErase": "총 쓰기/지우기 횟수",
+      "minErase": "최소 지우기 횟수",
+      "minBadPerDie": "다이당 최소 불량 블록 수",
+      "maxErase": "최대 지우기 횟수",
+      "badBlocks": "총 불량 블록 수",
+      "programFails": "프로그램 실패 횟수",
+      "eraseFails": "지우기 실패 횟수",
+      "avgErase": "평균 지우기 횟수",
+      "phyErrors": "SATA PHY 오류",
+      "nandWrites": "NAND 쓰기량",
+      "wearBc": "쓰기/지우기 비율(BC)",
+      "throttling": "열 제한"
     },
     "scsi": {
       "sense": "장치 상태 경고: ASC {asc}, ASCQ {ascq}",
@@ -685,7 +697,10 @@
   },
   "npu": {
     "utilizationChart": "사용률 %",
-    "utilization": "사용률"
+    "utilization": "사용률",
+    "sharedMemory": "공유 메모리",
+    "totalMemory": "전체 메모리",
+    "physicalLocation": "물리적 위치"
   },
   "battery": {
     "title": "배터리",

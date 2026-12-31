@@ -538,7 +538,19 @@
       "offlineUncorrectable": "Setores incorrigíveis offline",
       "crc": "Erros de CRC da interface",
       "vendor": "Atributo do fabricante",
-      "lifeIndicator": "Indicador de vida útil"
+      "lifeIndicator": "Indicador de vida útil",
+      "totalErase": "Ciclos de gravação/apagamento",
+      "minErase": "Mín. de ciclos de apagamento",
+      "minBadPerDie": "Mín. de blocos ruins por chip",
+      "maxErase": "Máx. de ciclos de apagamento",
+      "badBlocks": "Total de blocos ruins",
+      "programFails": "Falhas de programação",
+      "eraseFails": "Falhas de apagamento",
+      "avgErase": "Média de ciclos de apagamento",
+      "phyErrors": "Erros de PHY SATA",
+      "nandWrites": "Gravações na NAND",
+      "wearBc": "Taxa de gravação/apagamento (BC)",
+      "throttling": "Limitação térmica"
     },
     "scsi": {
       "sense": "Alerta de saúde do dispositivo: ASC {asc}, ASCQ {ascq}",
@@ -709,7 +721,10 @@
   },
   "npu": {
     "utilizationChart": "% de utilização",
-    "utilization": "Utilização"
+    "utilization": "Utilização",
+    "sharedMemory": "Memória compartilhada",
+    "totalMemory": "Memória total",
+    "physicalLocation": "Localização física"
   },
   "battery": {
     "title": "Bateria",

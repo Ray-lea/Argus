@@ -3,6 +3,8 @@ use super::{attribute, decode, details};
 use crate::hardware::disk_details::{AtaAttribute, DiskDetails};
 use serde_json::json;
 
+mod firmware;
+
 #[test]
 fn cloudspeed_uses_decimal_gb_and_the_normalized_life_not_nand_writes() {
     // #1064: verify the low 24-bit hours even with the sub-hour field set.
@@ -130,6 +132,19 @@ fn sandisk_plus_uses_the_inner_drive_and_requires_the_confirmed_layout() {
         .unwrap(),
     );
     let health = decode(&disk).unwrap();
+    assert!(health.sandisk_marvell);
+    let saved = serde_json::to_value(&health).unwrap();
+    assert_eq!(saved["sandiskMarvell"], true);
+    let mut restored: super::super::AtaHealth = serde_json::from_value(saved.clone()).unwrap();
+    assert!(restored.sandisk_marvell);
+    restored.sandisk_marvell = false;
+    let old = serde_json::to_value(&restored).unwrap();
+    assert!(old.get("sandiskMarvell").is_none());
+    assert!(
+        !serde_json::from_value::<super::super::AtaHealth>(old)
+            .unwrap()
+            .sandisk_marvell
+    );
     assert_eq!(health.remaining_life_percent, Some(82));
     assert_eq!(health.host_written_bytes.unwrap().0, 10_318 << 30);
     assert_eq!(health.host_read_bytes.unwrap().0, 17_621 << 30);
@@ -384,6 +399,22 @@ fn smi_drive(
 #[test]
 fn smi_oem_uses_raw_life_and_counts_host_io_separately_from_nand() {
     for (model, firmware, life, writes, reads, nand) in [
+        (
+            "Netac SSD 512GB",
+            "HCS2426H",
+            100,
+            150_020,
+            110_803,
+            417_779,
+        ), // #1214
+        (
+            "TEAM T253X6002T",
+            "U0817A0",
+            99,
+            1_160_271,
+            2_446_363,
+            1_341_755,
+        ), // #1186
         ("SSD 1TB", "HPS2227P", 100, 17_465, 10_505, 24_610), // #974
         ("ROMSIA A400128G", "T0910A0", 98, 84_449, 88_792, 83_134), // #1007
         ("SATA SSD", "U0409A0", 80, 828_138, 696_226, 775_102), // #1020

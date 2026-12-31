@@ -481,6 +481,14 @@ impl D3D11Renderer {
         restore.extend(&change);
         if !partial || !reuse_background {
             restore = Damage::Full;
+        } else if (!suffix_needed || !suffix_changed)
+            && let Damage::Rects(rects) = &mut restore
+            && let Some(bounds) = frame_damage::merged_pass(rects)
+        {
+            // Test the actual scissor before skipping the suffix. Separate
+            // header and table repairs can merge across a stationary chart.
+            rects.clear();
+            rects.push(bounds);
         }
         let draw_suffix = suffix_needed
             && (suffix_changed
@@ -569,7 +577,7 @@ impl D3D11Renderer {
             repair_rect
         };
         let redraw = match &restore {
-            Damage::Rects(rects) if !complete => Some(passes(rects)),
+            Damage::Rects(rects) if !complete => Some(rects.as_slice()),
             _ => None,
         };
         report.reused = reuse_background;
@@ -625,7 +633,7 @@ impl D3D11Renderer {
             self.timing_mark(2);
             report.step("upload");
         }
-        if let Some(rects) = &redraw {
+        if let Some(rects) = redraw {
             if !rects.is_empty() {
                 report.local =
                     self.draw_region(scene, &batches[..prefix_end], rects, &clear_color, report)?;
@@ -808,7 +816,11 @@ impl D3D11Renderer {
 
     /// Confine draws to the repair. Omit the clear only when the first
     /// primitive overwrites the entire scissor with opaque pixels.
-    fn set_repair_scissor(&mut self, rect: RECT, clear_color: Option<&[f32; 4]>) -> Result<()> {
+    pub(super) fn set_repair_scissor(
+        &mut self,
+        rect: RECT,
+        clear_color: Option<&[f32; 4]>,
+    ) -> Result<()> {
         let r = self.resources.as_ref().context("resources missing")?;
         let ctx = &self
             .devices

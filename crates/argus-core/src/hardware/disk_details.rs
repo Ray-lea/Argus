@@ -3,6 +3,7 @@
 
 mod ata;
 mod ata_health;
+mod ata_statistics;
 #[cfg(windows)]
 mod io;
 mod legacy;
@@ -22,6 +23,7 @@ pub(super) use io::HealthLog;
 
 pub use ata::{AtaAttribute, AtaIdentity};
 pub use ata_health::{AtaHealth, AtaMetric, AtaMetricSource};
+pub use ata_statistics::AtaStatistics;
 pub use legacy::{SmartHealth, SmartSource};
 pub use scsi::{ScsiCounter, ScsiIdentity};
 
@@ -73,6 +75,9 @@ pub struct DiskDetails {
     pub ata_identity: Option<AtaIdentity>,
     pub scsi_identity: Option<ScsiIdentity>,
     pub smart_health: Option<SmartHealth>,
+    /// Optional GPL counters, separate from vendor SMART attributes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ata_statistics: Option<AtaStatistics>,
     /// Derived locally from the model and raw attributes, including older service replies.
     pub ata_health: Option<AtaHealth>,
     pub via_service: bool,
@@ -230,6 +235,7 @@ impl DiskDetails {
             ata_identity: None,
             scsi_identity: None,
             smart_health: None,
+            ata_statistics: None,
             ata_health: None,
             via_service: false,
             queries: Vec::new(),

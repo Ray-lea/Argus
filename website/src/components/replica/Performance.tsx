@@ -1191,8 +1191,28 @@ export default function Performance(p: Props) {
         />
       </>
     );
-  } else if (p.device==="npu") {
-    body=<><Head title="NPU 0" model="Contoso Neural Accelerator"/><Chart title="利用率 %" top="100%" max={100} curve={curve} color="var(--a-npu)" fill series={[{values:seriesOf(samples,npuLoad,p.tick),color:"var(--a-npu)"}]} readout={{format:percentOf}}/><Stats figures={[["利用率",Math.round(npuLoad(p.tick)),"%"]]} specs={[]}/></>;
+  } else if (p.device === "npu") {
+    const load = npuLoad(p.tick);
+    const memory = `${(0.6 + load / 100).toFixed(1)} / 15.6`;
+    body = (
+      <>
+        <Head title="NPU 0" model="Contoso Neural Accelerator" />
+        <Chart title="利用率 %" top="100%" max={100} curve={curve} color="var(--a-npu)" fill
+          series={[{ values: seriesOf(samples, npuLoad, p.tick), color: "var(--a-npu)" }]} readout={{ format: percentOf }} />
+        <Stats
+          figures={[
+            ["利用率", Math.round(load), "%"],
+            ["共享内存", memory, "GB"],
+            ["总内存", memory, "GB"],
+          ]}
+          specs={[
+            ["驱动版本", "32.0.20000.1000"],
+            ["驱动日期", "2026-09-17"],
+            ["物理位置", "PCI 0000:06:00.1"],
+          ]}
+        />
+      </>
+    );
   } else {
     body = (
       <>

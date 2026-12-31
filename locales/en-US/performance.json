@@ -530,7 +530,19 @@
       "offlineUncorrectable": "Offline uncorrectable sectors",
       "crc": "Interface CRC errors",
       "vendor": "Vendor attribute",
-      "lifeIndicator": "Life indicator"
+      "lifeIndicator": "Life indicator",
+      "totalErase": "Total write/erase cycles",
+      "minErase": "Minimum erase cycles",
+      "minBadPerDie": "Min. bad blocks per die",
+      "maxErase": "Maximum erase cycles",
+      "badBlocks": "Total bad blocks",
+      "programFails": "Program failures",
+      "eraseFails": "Erase failures",
+      "avgErase": "Average erase cycles",
+      "phyErrors": "SATA PHY errors",
+      "nandWrites": "NAND writes",
+      "wearBc": "Write/erase ratio (BC)",
+      "throttling": "Thermal throttling"
     },
     "scsi": {
       "sense": "Device health alert: ASC {asc}, ASCQ {ascq}",
@@ -700,7 +712,10 @@
   },
   "npu": {
     "utilizationChart": "% Utilization",
-    "utilization": "Utilization"
+    "utilization": "Utilization",
+    "sharedMemory": "Shared memory",
+    "totalMemory": "Total memory",
+    "physicalLocation": "Physical location"
   },
   "battery": {
     "title": "Battery",

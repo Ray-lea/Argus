@@ -888,7 +888,7 @@ impl Desktop {
         });
         self.history_learn_kinds();
         // A group gains and loses members, a selected process exits.
-        self.sync_extra_counters(false);
+        self.sync_extra_counters();
         if self.nav.page == Page::Processes {
             // Recheck after the background work. A restore may have occurred
             // since the decision to skip preparation.
@@ -1580,11 +1580,10 @@ impl Desktop {
                         }
                         if self.process.searching() {
                             self.process.search_folds.insert(key);
-                            for other in related {
-                                if model::split_scope(&other).0.starts_with("g:") {
-                                    self.process.search_folds.insert(other);
-                                }
-                            }
+                            // Automatic user grouping changes the app key on
+                            // sign-in and sign-out. Instance keys survive it
+                            // without folding the same app for another user.
+                            self.process.search_folds.extend(related);
                         }
                     } else {
                         self.process.search_folds.remove(&key);
@@ -1784,7 +1783,7 @@ impl Desktop {
             FrontendAction::Confirm => self.confirm_dialog(window, cx),
         }
         if shows_details {
-            self.sync_extra_counters(true);
+            self.sync_extra_counters();
         }
         cx.notify();
     }
