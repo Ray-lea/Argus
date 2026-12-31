@@ -8,7 +8,7 @@
     {"inspect":"layout","label":"without","expect":{"editor.devices.shown.length":1}},
     {"captureWindow":{"name":"options-without","class":"Zed::Window","title":"编辑桌面监控"}},
     {"note":"a hot spot, a memory temperature, two memory modules and two fans"},
-    {"control":{"sample":{"set":{"/hardware/gpus/0/details":{"hotspotC":96,"memoryC":84},"/hardware/memorySensors":{"temperatures":[{"address":80,"celsius":47.5},{"address":82,"celsius":51.2}],"temperatureState":"ready"},"/hardware/cpuSensors":{"state":"ready","packageCelsius":61,"boardFans":[{"channel":1,"rpm":812},{"channel":4,"rpm":1430}]}}}},"wait":900},
+    {"control":{"sample":{"set":{"/hardware/gpus/0/details":{"hotspotC":96,"memoryC":84},"/hardware/memorySensors":{"temperatures":[{"address":80,"celsius":47.5},{"address":82,"celsius":51.2}],"temperatureState":"ready"},"/hardware/cpuSensors":{"state":"ready","packageCelsius":61,"boardFans":[{"channel":1,"header":"CPU_FAN","rpm":812},{"channel":4,"rpm":1430}]}}}},"wait":900},
     {"control":{"in":"editor","reveal":"add-memory"},"wait":300},
     {"control":{"in":"editor","clickAnchor":"add-memory"},"wait":400},
     {"control":{"in":"editor","reveal":"reading-memoryTemperature"},"wait":300},

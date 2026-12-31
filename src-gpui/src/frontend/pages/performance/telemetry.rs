@@ -1089,7 +1089,7 @@ impl Desktop {
         for fan in &sensors.board_fans {
             readings.push(
                 self.sensor_reading(
-                    tr!("performance.cpu.fan", index = u32::from(fan.channel) + 1),
+                    argus_view_logic::monitor_projection::board_fan_title(fan),
                     reading(Some(f64::from(fan.rpm)), 0),
                     "RPM",
                 )

@@ -46,7 +46,7 @@ const fn moved(
     }
 }
 
-const DESKTOP: [Moved; 11] = [
+const DESKTOP: [Moved; 16] = [
     moved(
         Sheet::Order,
         "SortIcon",
@@ -77,6 +77,41 @@ const DESKTOP: [Moved; 11] = [
         Sheet::Shape,
         "AppsIcon",
         "components.desktop.grouping.title",
+        &["components.desktop.corner.title"],
+    ),
+    moved(
+        Sheet::Shape,
+        "ColumnsIcon",
+        "components.desktop.arrange.title",
+        &[],
+    ),
+    moved(
+        Sheet::Shape,
+        "FitWidthIcon",
+        "components.spacing.align.title",
+        &[],
+    ),
+    moved(
+        Sheet::Text,
+        "FontFamilyIcon",
+        "components.taskbar.font.title",
+        &[],
+    ),
+    moved(
+        Sheet::Text,
+        "NumberFormatIcon",
+        "components.taskbar.format.title",
+        &[
+            "components.taskbar.format.even.title",
+            "components.taskbar.format.brief.title",
+            "components.taskbar.format.decimals.title",
+            "components.taskbar.format.average.title",
+        ],
+    ),
+    moved(
+        Sheet::Order,
+        "ThemeIcon",
+        "components.editor.card.color",
         &[],
     ),
     moved(
@@ -130,7 +165,7 @@ const DESKTOP: [Moved; 11] = [
     ),
 ];
 
-const TASKBAR: [Moved; 16] = [
+const TASKBAR: [Moved; 18] = [
     moved(
         Sheet::Order,
         "SortIcon",
@@ -171,6 +206,18 @@ const TASKBAR: [Moved; 16] = [
         Sheet::Shape,
         "ColumnsIcon",
         "components.taskbar.rows.title",
+        &[],
+    ),
+    moved(
+        Sheet::Shape,
+        "ChartIcon",
+        "components.desktop.graph.title",
+        &[],
+    ),
+    moved(
+        Sheet::Shape,
+        "AppsIcon",
+        "components.taskbar.plate.title",
         &[],
     ),
     moved(
@@ -255,19 +302,24 @@ const TASKBAR: [Moved; 16] = [
 
 impl Desktop {
     /// Whether the editor offers the setting `title` in the style chosen.
-    fn offers(&self, title: &str) -> bool {
+    fn offers(&self, monitor: Monitor, title: &str) -> bool {
         let desktop = &self.held.settings.desktop_monitor;
         let panel = desktop.layout == DeskLayout::Panel;
-        match title {
-            "components.desktop.graph.title" => desktop.style == DeskStyle::Tiles,
-            "components.desktop.grouping.title" => {
-                panel && matches!(desktop.style, DeskStyle::List | DeskStyle::Curves)
+        let tiles = desktop.style == DeskStyle::Tiles;
+        match (monitor, title) {
+            (Monitor::Desktop, "components.desktop.graph.title") => tiles,
+            (
+                Monitor::Desktop,
+                "components.desktop.arrange.title" | "components.spacing.align.title",
+            ) => tiles && panel,
+            (_, "components.desktop.grouping.title") => {
+                tiles || panel && matches!(desktop.style, DeskStyle::List | DeskStyle::Curves)
             }
-            "components.desktop.width.title" => panel && desktop.style.blocks(),
-            "components.taskbar.rows.title" => {
+            (_, "components.desktop.width.title") => panel && desktop.style.blocks(),
+            (_, "components.taskbar.rows.title") => {
                 self.held.settings.taskbar_monitor.style == TaskbarStyle::Labels
             }
-            "components.spacing.align.title" => self.bar_aligns(),
+            (Monitor::Taskbar, "components.spacing.align.title") => self.bar_aligns(),
             _ => true,
         }
     }
@@ -293,7 +345,7 @@ impl Desktop {
             Monitor::Taskbar => ("taskbar", &TASKBAR),
         };
         for (index, setting) in settings.iter().enumerate() {
-            if !self.offers(setting.title) {
+            if !self.offers(monitor, setting.title) {
                 continue;
             }
             let sheet = setting.sheet;
@@ -435,7 +487,7 @@ impl Desktop {
             }));
         let picture = match monitor {
             Monitor::Desktop => self.desk_card_picture(window, cx),
-            Monitor::Taskbar => self.bar_card_picture(window),
+            Monitor::Taskbar => self.bar_card_picture(window, cx),
         };
         let text = div()
             .flex_1()
@@ -573,7 +625,7 @@ impl Desktop {
         let strip = monitor.layout == DeskLayout::Strip;
         let extent = self.monitors.page_strip.clone();
         let was = extent.get();
-        let picture = self.desk_picture(monitor, extent.clone(), window, cx);
+        let picture = self.desk_picture(monitor, extent.clone(), None, window, cx);
         let owner = cx.entity().downgrade();
         // The strip says how large it got once it is laid out: its box
         // follows in the next frame.
@@ -627,7 +679,7 @@ impl Desktop {
     }
 
     /// The taskbar's monitor on a taskbar at the bottom of a desktop.
-    fn bar_card_picture(&mut self, window: &mut Window) -> AnyElement {
+    fn bar_card_picture(&mut self, window: &mut Window, cx: &App) -> AnyElement {
         let picture = self.page_bar_picture(window);
         let on = self.held.settings.taskbar_monitor.enabled;
         let picture = picture.map(|picture| {
@@ -649,7 +701,10 @@ impl Desktop {
                     .overflow_hidden()
                     .child(monitor_editor::backdrop(self.stage_backdrop(), px(0.))),
             )
-            .child(self.taskbar_band(picture, 0, true).rounded_br(px(CORNER)))
+            .child(
+                self.taskbar_band(picture, 0, true, cx)
+                    .rounded_br(px(CORNER)),
+            )
             .into_any_element()
     }
 }

@@ -1,72 +1,11 @@
 //! How far apart what a monitor shows stands, in its editor: one choice for
-//! all of it, which is on the first page as well (`home`), and each gap with
-//! a drawing of where it is. For the page of the taskbar's shape, which side
-//! its readings keep to and what stands between two devices.
+//! all of it, which is on the first page as well (`home`), and each gap by
+//! itself. While the pointer is on one, the monitor on the stage has it
+//! marked wherever it is.
 use super::look::Slide;
 use super::*;
-use crate::settings::{Align, Density, Gap, Separator, TaskbarMonitor};
+use crate::settings::{Density, Gap};
 use argus_view_logic::taskbar_layout::{Look, aligns};
-
-/// The size a gap is drawn at beside its slider.
-const DRAWN: (f32, f32) = (44., 26.);
-
-/// What a gap is drawn with: a device's or the monitor's outline, a line of
-/// text, a quieter one (a name, a unit), and the gap.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Part {
-    Frame,
-    Text,
-    Quiet,
-    Gap,
-}
-
-/// `gap` between what it sets apart: rectangles from the left and the top.
-fn drawing(gap: Gap) -> &'static [(Part, [f32; 4])] {
-    use Part::{Frame, Quiet, Text};
-    match gap {
-        Gap::Edge => &[
-            (Part::Gap, [1., 4., 9., 18.]),
-            (Part::Gap, [34., 4., 9., 18.]),
-            (Frame, [0., 3., 44., 20.]),
-            (Text, [12., 10., 20., 6.]),
-        ],
-        Gap::Groups => &[
-            (Frame, [0., 3., 17., 20.]),
-            (Text, [4., 10., 9., 6.]),
-            (Part::Gap, [18., 3., 8., 20.]),
-            (Frame, [27., 3., 17., 20.]),
-            (Text, [31., 10., 9., 6.]),
-        ],
-        Gap::Inside => &[
-            (Part::Gap, [1., 2., 8., 22.]),
-            (Part::Gap, [35., 2., 8., 22.]),
-            (Part::Gap, [9., 2., 26., 6.]),
-            (Part::Gap, [9., 18., 26., 6.]),
-            (Frame, [0., 1., 44., 24.]),
-            (Text, [11., 10., 22., 6.]),
-        ],
-        Gap::Within => &[
-            (Text, [0., 9., 16., 8.]),
-            (Part::Gap, [18., 4., 8., 18.]),
-            (Text, [28., 9., 16., 8.]),
-        ],
-        Gap::Name => &[
-            (Quiet, [0., 10., 12., 6.]),
-            (Part::Gap, [14., 4., 7., 18.]),
-            (Text, [23., 8., 21., 10.]),
-        ],
-        Gap::Unit => &[
-            (Text, [0., 8., 21., 10.]),
-            (Part::Gap, [23., 4., 7., 18.]),
-            (Quiet, [32., 12., 12., 6.]),
-        ],
-        Gap::Rows => &[
-            (Text, [6., 1., 32., 7.]),
-            (Part::Gap, [6., 9.5, 32., 7.]),
-            (Text, [6., 18., 32., 7.]),
-        ],
-    }
-}
 
 /// What a gap of `monitor` is called.
 pub(super) fn gap_name(monitor: Monitor, gap: Gap) -> String {
@@ -83,42 +22,48 @@ pub(super) fn gap_name(monitor: Monitor, gap: Gap) -> String {
 }
 
 impl Desktop {
+    /// Marks `gap` on the stage while the pointer is `over` its row; one
+    /// being dragged stays marked.
+    fn point_out(&mut self, gap: Gap, over: bool, cx: &mut Context<Self>) {
+        let pointed = if over {
+            Some(gap)
+        } else if self.editor.pointed == Some(gap) {
+            None
+        } else {
+            return;
+        };
+        if self.editor.pointed != pointed {
+            self.editor.pointed = pointed;
+            self.notify_editor(cx);
+        }
+    }
+
     /// Whether the taskbar's readings can keep to a side in their style.
     pub(in crate::frontend) fn bar_aligns(&self) -> bool {
         aligns(self.held.settings.taskbar_monitor.style, vertical_bar())
     }
 
-    /// Which side the taskbar's readings keep to, where the style has any
-    /// choice, and what stands between two devices.
-    pub(super) fn arrangement_rows(
-        &self,
-        bar: &TaskbarMonitor,
-        cx: &Context<Self>,
-    ) -> Vec<AnyElement> {
-        let mut rows = Vec::new();
-        if self.bar_aligns() {
-            rows.push(self.align_row(bar.align, cx));
-        }
-        rows.push(self.separator_row(bar.separator, cx));
-        rows
-    }
-
-    /// The page of the gaps, in one column or `two`: how dense the monitor
-    /// is, and each gap its style has.
+    /// The page of the gaps, in one column or two with the second so wide:
+    /// how dense the monitor is, in `room` or there, and each gap its style
+    /// has.
     pub(super) fn spacing_cards(
         &mut self,
-        two: bool,
+        second: Option<f32>,
+        room: f32,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> (Vec<AnyElement>, Vec<AnyElement>) {
         let monitor = self.editor.subject;
         let settings = self.held.settings.settings.clone();
         let desc = label("components.spacing.desc");
+        let heading = label("components.spacing.overall");
+        let room = second.unwrap_or(room);
+        let density = self.density_card(heading, monitor, room, window, cx);
         let whole = div()
             .flex()
             .flex_col()
             .gap(px(8.))
-            .child(self.density_card(label("components.spacing.overall"), monitor, cx))
+            .child(density)
             .child(
                 div()
                     .text_size(theme::font(12.))
@@ -131,94 +76,24 @@ impl Desktop {
             .filter(|gap| Slide::Gap(monitor, *gap).usual(&settings).is_some())
             .map(|gap| {
                 let row = self.slide_row(Slide::Gap(monitor, gap), window, cx);
+                let pointed = self.editor.pointed == Some(gap);
                 div()
-                    .flex()
-                    .items_center()
-                    .pl(px(parts::SIDE))
-                    .child(self.gap_drawing(gap))
-                    .child(div().flex_1().min_w_0().child(row))
+                    .id(SharedString::from(format!("gap-row-{}", gap.name())))
+                    .when(pointed, |row| row.bg(self.nav.palette.accent.opacity(0.08)))
+                    .on_hover(cx.listener(move |this, over: &bool, _, cx| {
+                        this.point_out(gap, *over, cx);
+                    }))
+                    .child(row)
                     .into_any_element()
             })
             .collect();
         let gaps = self.editor_card(Some(label("components.spacing.each")), gaps);
         // Beside each other the sliders have the wider column.
-        if two {
+        if second.is_some() {
             (vec![gaps], vec![whole])
         } else {
             (vec![whole], vec![gaps])
         }
-    }
-
-    fn align_row(&self, now: Align, cx: &Context<Self>) -> AnyElement {
-        let choices = [
-            ("auto", Align::Auto),
-            ("left", Align::Left),
-            ("center", Align::Center),
-            ("right", Align::Right),
-        ]
-        .into_iter()
-        .map(|(name, align)| {
-            let patch = MonitorPatch::Taskbar(TaskbarMonitorPatch {
-                align: Some(align),
-                ..Default::default()
-            });
-            let name = label(&format!("components.spacing.align.{name}"));
-            (name, patch, now == align)
-        })
-        .collect();
-        let choices = self.monitor_segments("setting-taskbarAlign", choices, cx);
-        self.editor_row(label("components.spacing.align.title"), None, vec![choices])
-    }
-
-    fn separator_row(&self, now: Separator, cx: &Context<Self>) -> AnyElement {
-        let choices = [
-            ("none", Separator::None),
-            ("line", Separator::Line),
-            ("dot", Separator::Dot),
-        ]
-        .into_iter()
-        .map(|(name, separator)| {
-            let patch = MonitorPatch::Taskbar(TaskbarMonitorPatch {
-                separator: Some(separator),
-                ..Default::default()
-            });
-            let name = label(&format!("components.spacing.separator.{name}"));
-            (name, patch, now == separator)
-        })
-        .collect();
-        let choices = self.monitor_segments("setting-taskbarSeparator", choices, cx);
-        self.editor_row(
-            label("components.spacing.separator.title"),
-            None,
-            vec![choices],
-        )
-    }
-
-    /// Where `gap` is: two readings, a name and its value, a tile's content.
-    fn gap_drawing(&self, gap: Gap) -> Div {
-        let p = self.nav.palette;
-        div()
-            .relative()
-            .flex_none()
-            .w(px(DRAWN.0))
-            .h(px(DRAWN.1))
-            .children(drawing(gap).iter().map(|(part, [x, y, width, height])| {
-                let shape = div()
-                    .absolute()
-                    .left(px(*x))
-                    .top(px(*y))
-                    .w(px(*width))
-                    .h(px(*height));
-                match part {
-                    Part::Frame => shape
-                        .rounded(px(3.))
-                        .border_1()
-                        .border_color(p.stroke_strong),
-                    Part::Text => shape.rounded(px(1.5)).bg(p.ink.opacity(0.55)),
-                    Part::Quiet => shape.rounded(px(1.5)).bg(p.ink.opacity(0.28)),
-                    Part::Gap => shape.rounded(px(1.)).bg(p.accent.opacity(0.42)),
-                }
-            }))
     }
 }
 
@@ -279,24 +154,6 @@ pub(super) fn gap_widths(
                 gap_width(look, gap, vertical)?,
                 gap_width(unset, gap, vertical)?,
             ))
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{DRAWN, Part, drawing};
-    use crate::settings::Gap;
-
-    #[test]
-    fn every_gap_is_drawn_in_its_box() {
-        for gap in Gap::ALL {
-            let parts = drawing(gap);
-            assert!(parts.iter().any(|(part, _)| *part == Part::Gap), "{gap:?}");
-            for (_, [x, y, width, height]) in parts {
-                assert!(*x >= 0. && x + width <= DRAWN.0, "{gap:?}");
-                assert!(*y >= 0. && y + height <= DRAWN.1, "{gap:?}");
-            }
         }
     }
 }

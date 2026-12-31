@@ -1,12 +1,16 @@
 {
-  "about": "用双 NPU 快照核对设备曲线、进程可选列和表头、托盘、任务栏与桌面监控、悬停详情和历史轨道。检查无硬件时隐藏已选列，区分空闲和缺测。",
+  "about": "用双 NPU 快照核对设备曲线、共享和总内存、驱动与位置、进程列、托盘、任务栏与桌面监控、悬停详情和历史轨道。切换设备核对仅共享内存、混合内存、旧快照缺测和窄窗口。检查无硬件时隐藏已选列，区分空闲和缺测。",
   "window": [
     1120,
     800
   ],
   "steps": [
     {"control":{"page":"processes","details":"closed","view":"list","pointerOutside":true,"preference":{"processColumns":{"selected":["name","pid","cpu","gpu","npu","npuEngine"]}}},"inspect":"columns","label":"none","expect":{"state.visible.length":4}},
-    {"control":{"sample":{"at":-2200,"set":{"/hardware/npus":[{"id":"93001","name":"Contoso Neural A","util":37},{"id":"93002","name":"Contoso Neural B","util":0}],"/processes/0/npu":{"util":31,"engine":"NPU 0 - Compute","engines":[{"id":"93001:0:0","name":"NPU 0 - Compute","util":31}]}}},"device":"npu:93001"},"inspect":"layout","label":"neural","expect":{"device":"npu:93001"}},
+    {"control":{"sample":{"at":-2200,"set":{"/hardware/npus":[
+      {"id":"93001","name":"Contoso Neural A","util":37,"sharedUsed":671088640,"memoryUsed":671088640,
+       "info":{"sharedTotal":16777216000,"memoryTotal":16777216000,"driverVersion":"32.0.20000.1000","driverDate":"2026-09-17","physicalLocation":"PCI 总线 6、设备 0、功能 1"}},
+      {"id":"93002","name":"Contoso Neural B","util":0}
+    ],"/processes/0/npu":{"util":31,"engine":"NPU 0 - Compute","engines":[{"id":"93001:0:0","name":"NPU 0 - Compute","util":31}]}}},"device":"npu:93001"},"inspect":"layout","label":"neural","expect":{"device":"npu:93001"}},
     {"control":{"sample":{"at":-1100,"set":{"/hardware/npus/0/util":55}}}},
     {"control":{"sample":{"set":{"/hardware/npus/0/util":37}}},"capture":"performance"},
     {"control":{"page":"processes"}},
@@ -28,6 +32,12 @@
     {"control":{"clickAnchor":"history-lane-name-1"}},
     {"control":{"formValues":{"historyReadingSearch":"NPU"}},"inspect":"layout","label":"choices","expect":{"history.chooser.devices":2},"capture":"history-npus"},
     {"control":{"keys":["escape"]}},
-    {"control":{"device":"npu:93002","sample":{"set":{"/hardware/npus/1/util":null}}},"capture":"missing"}
+    {"control":{"device":"npu:93002","sample":{"set":{"/hardware/npus/1/util":null}}},"inspect":"layout","label":"legacy","expect":{"device":"npu:93002"},"capture":"missing"},
+    {"control":{"sample":{"set":{
+      "/hardware/npus/1/util":0,"/hardware/npus/1/sharedUsed":0,"/hardware/npus/1/memoryUsed":1073741824,
+      "/hardware/npus/1/info":{"sharedTotal":8589934592,"memoryTotal":12884901888,"driverVersion":"31.0.10000.2000","physicalLocation":"PCI bus 17, device 3, function 0"}
+    }}},"capture":"mixed"},
+    {"probe":"size 800 560","control":{"fontSize":18,"pointerOutside":true},"capture":"small"},
+    {"control":{"wheel":{"x":610,"y":394,"lines":-12}},"capture":"small-end"}
   ]
 }

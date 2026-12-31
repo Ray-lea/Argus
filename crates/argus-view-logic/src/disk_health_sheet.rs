@@ -290,6 +290,9 @@ pub fn disk_kind(info: &DiskInfo) -> String {
     let media = match info.ssd {
         Some(true) => "SSD".into(),
         Some(false) => "HDD".into(),
+        None if info.model.eq_ignore_ascii_case("Romex RAMDISK") => {
+            argus_core::i18n::text("performance.disk.ramDisk")
+        }
         None if info.removable => argus_core::i18n::text("performance.disk.removableMedia"),
         None => String::new(),
     };
@@ -690,6 +693,27 @@ pub fn raw_bytes(bytes: &[u8; 6], hex: bool) -> String {
     }
 }
 
+// Only the two firmware-qualified Marvell profiles use this set. The same
+// IDs on SMI, Intel and other SanDisk devices can mean unrelated things.
+fn sandisk_attribute(id: u8) -> Option<&'static str> {
+    Some(match id {
+        165 => "performance.disk.ata.totalErase",
+        166 => "performance.disk.ata.minErase",
+        167 => "performance.disk.ata.minBadPerDie",
+        168 => "performance.disk.ata.maxErase",
+        169 => "performance.disk.ata.badBlocks",
+        171 => "performance.disk.ata.programFails",
+        172 => "performance.disk.ata.eraseFails",
+        173 => "performance.disk.ata.avgErase",
+        212 => "performance.disk.ata.phyErrors",
+        232 => "performance.disk.spare",
+        233 => "performance.disk.ata.nandWrites",
+        234 => "performance.disk.ata.wearBc",
+        244 => "performance.disk.ata.throttling",
+        _ => return None,
+    })
+}
+
 /// The name of the ATA attribute `id`: the reading the drive's family is
 /// known to keep there (`health`), else what the number usually stands for.
 pub fn ata_name(id: u8, health: Option<&AtaHealth>) -> String {
@@ -712,6 +736,11 @@ pub fn ata_name(id: u8, health: Option<&AtaHealth>) -> String {
             AtaMetric::OfflineUncorrectable => "performance.disk.ata.offlineUncorrectable",
             AtaMetric::InterfaceCrcErrors => "performance.disk.ata.crc",
         };
+        return argus_core::i18n::text(key);
+    }
+    if health.is_some_and(|h| h.sandisk_marvell)
+        && let Some(key) = sandisk_attribute(id)
+    {
         return argus_core::i18n::text(key);
     }
     let key = match id {
@@ -815,6 +844,18 @@ pub fn source(source: SmartSource) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sandisk_raw_labels_are_limited_to_known_attribute_ids() {
+        for id in [
+            165, 166, 167, 168, 169, 171, 172, 173, 212, 232, 233, 234, 244,
+        ] {
+            assert!(sandisk_attribute(id).is_some());
+        }
+        for id in [5, 170, 174, 187, 194, 230, 241, 242, 255] {
+            assert!(sandisk_attribute(id).is_none());
+        }
+    }
     use argus_core::hardware::disk_details::{AtaAttribute, NvmeTemperature};
     use serde_json::json;
 
@@ -838,6 +879,20 @@ mod tests {
         // Neither known: nothing, rather than empty brackets.
         disk.bus = "";
         assert_eq!(disk_kind(&disk), "");
+    }
+
+    #[test]
+    fn romex_ramdisk_has_a_medium_even_without_seek_penalty_data() {
+        crate::catalog::register();
+        let mut disk = DiskInfo::default();
+        disk.bus = "other";
+        disk.model = "Romex RAMDISK".into();
+        assert_eq!(
+            disk_kind(&disk),
+            argus_core::i18n::text("performance.disk.ramDisk")
+        );
+        disk.model = "Contoso RAMDISK Backup".into();
+        assert!(disk_kind(&disk).is_empty());
     }
 
     #[test]

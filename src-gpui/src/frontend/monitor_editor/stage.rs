@@ -11,11 +11,13 @@
 //! where the monitor was last laid out: it is drawn by code that knows
 //! nothing of them.
 use super::arrange::{Laid, Shelf, Subject};
+use super::glide::plain;
+use super::lift::bar_key;
 use super::spacing::gap_widths;
 use super::*;
 use crate::frontend::layout::anchor_probe;
 use crate::frontend::mirror::{PlacedAt as _, logical_x};
-use crate::settings::{DeskStyle, Gap, Separator, TILES_WIDTH, TaskbarPlace};
+use crate::settings::{DeskGrouping, DeskStyle, Gap, Separator, TILES_WIDTH, TaskbarPlace};
 use argus_view_logic::monitor_seams::{pull, seams, spread};
 use gpui_kit::gpui::{linear_color_stop, linear_gradient, pattern_slash};
 
@@ -33,12 +35,13 @@ const STEP: f32 = 4.;
 /// The most of an offset the stage shows: it is narrower than a taskbar.
 const MOST_OFFSET: f32 = 160.;
 /// Of the taskbar on the stage: the room at its ends and between its parts,
-/// a program's button, and the tray with the clock.
+/// a program's icon, one of the tray, and how the clock is set.
 const BAR_GAP: f32 = 14.;
 const APP: f32 = 24.;
-const TRAY: f32 = 90.;
-/// The most programs it stands in for.
-const MOST_APPS: f32 = 5.;
+const TRAY: f32 = 16.;
+const CLOCK: f32 = 12.;
+/// The most programs it shows.
+const MOST_APPS: f32 = 7.;
 /// The least room a gap is taken hold of by, and the handle in it.
 const HOLD: f32 = 12.;
 const HANDLE: (f32, f32) = (4., 18.);
@@ -55,15 +58,37 @@ pub(super) type Spots = Vec<(String, Bounds<Pixels>)>;
 
 /// The name of a taskbar's group over it: how high it is, how far above the
 /// taskbar its top is, and the least width its name has room in.
-const TAG: (f32, f32, f32) = (18., 24., 48.);
+pub(super) const TAG: (f32, f32, f32) = (18., 24., 48.);
 /// ＋ after the taskbar's names, and under or beside the desktop's monitor.
 const PLUS: f32 = 22.;
 /// Before a line of the desktop's lists, where its group is taken hold of.
 const BESIDE: f32 = 11.;
 
+/// How strongly the place is tinted that what is dragged would have.
+pub(super) const SLOT: f32 = 0.16;
+/// How strongly a gap that is pointed out is marked.
+const MARKED: f32 = 0.5;
+
+/// The room `wide` along the inside of `bounds`, or at its `sides` only.
+fn ring(bounds: Bounds<Pixels>, wide: Pixels, sides: bool) -> Vec<Bounds<Pixels>> {
+    let (from, to) = (bounds.origin, bounds.bottom_right());
+    let place =
+        |left, top, right, bottom| Bounds::from_corners(point(left, top), point(right, bottom));
+    let over = if sides { px(0.) } else { wide };
+    let mut places = vec![
+        place(from.x, from.y + over, from.x + wide, to.y - over),
+        place(to.x - wide, from.y + over, to.x, to.y - over),
+    ];
+    if !sides {
+        places.push(place(from.x, from.y, to.x, from.y + wide));
+        places.push(place(from.x, to.y - wide, to.x, to.y));
+    }
+    places
+}
+
 /// Whether `a` and `b` are the same places, but for what rounding makes of
 /// them.
-fn same_spots(a: &Spots, b: &Spots) -> bool {
+pub(super) fn same_spots(a: &Spots, b: &Spots) -> bool {
     let near = |a: Pixels, b: Pixels| (a - b).abs() < px(0.5);
     a.len() == b.len()
         && a.iter().zip(b).all(|((reading, a), (other, b))| {
@@ -111,6 +136,11 @@ impl Backdrop {
             Self::Day => "day",
             Self::White => "white",
         }
+    }
+
+    /// The colour of a small piece of it, behind a picture of the monitor.
+    pub(super) fn ground(self) -> Hsla {
+        self.colors()[1]
     }
 
     /// The sky's colours from the top down, then the far and the near hill:
@@ -220,10 +250,51 @@ impl Desktop {
         let stretches = !strip && monitor.style == DeskStyle::Tiles;
         let extent = self.editor.strip.clone();
         let was = extent.get();
-        let picture = self.desk_picture(&monitor, extent.clone(), window, cx);
-        let (width, spots, values) = (picture.width, picture.spots, picture.values);
-        let grips = self.desk_grips(&monitor, &self.editor.spots.borrow());
+        let pointed = self.editor.pointed;
         let shelves = self.shelves(Monitor::Desktop);
+        let (picture, width, staging) =
+            self.restaged(&monitor, &shelves, extent.clone(), window, cx);
+        let (spots, found) = (picture.spots.clone(), staging.places);
+        let grips = self.desk_grips(&monitor, &self.editor.spots.borrow());
+        let marks = pointed.map(|gap| {
+            let settings = &self.held.settings.settings;
+            let wide = gap_widths(settings, Monitor::Desktop, gap);
+            let wide = px(wide.map_or(0., |(width, _)| f32::from(width)));
+            let seams = grips.iter().map(|grip| {
+                let [left, top, right, bottom] = grip.rect.map(px);
+                Bounds::from_corners(point(left, top), point(right, bottom))
+            });
+            let seams = seams.collect::<Vec<_>>();
+            let groups = spots.clone();
+            // Lines between groups reach the panel's top and its bottom.
+            let sides = monitor.layout == DeskLayout::Panel
+                && !monitor.style.blocks()
+                && monitor.style != DeskStyle::Gauges
+                && monitor.grouping == DeskGrouping::Rules;
+            canvas(
+                |_, _, _| {},
+                move |bounds, _, window, _| {
+                    let places = match gap {
+                        Gap::Edge => ring(bounds, wide, sides),
+                        Gap::Groups => seams
+                            .iter()
+                            .map(|seam| Bounds::new(seam.origin + bounds.origin, seam.size))
+                            .collect(),
+                        Gap::Inside => {
+                            let groups = groups.borrow();
+                            let each = groups.iter().map(|(_, at)| ring(*at, wide, false));
+                            each.flatten().collect()
+                        }
+                        _ => found.borrow().clone(),
+                    };
+                    for place in places {
+                        window.paint_quad(fill(place, p.accent.opacity(MARKED)));
+                    }
+                },
+            )
+            .absolute()
+            .inset_0()
+        });
         let laid = self.laid(Monitor::Desktop, &shelves);
         // The lines of a list are taken hold of beside them.
         let beside = !strip && monitor.style != DeskStyle::Tiles;
@@ -240,30 +311,11 @@ impl Desktop {
             };
             handles.push(plus.into_any_element());
         }
-        let kept = [self.editor.spots.clone(), self.editor.values.clone()];
+        // How large a strip got follows in the next frame.
         let owner = cx.entity().downgrade();
         let settled = canvas(
-            // Laid out, the monitor says where its devices are, and the strip
-            // how large it got: what lies over them follows in the next
-            // frame.
-            move |bounds, window, cx| {
-                let mut moved = false;
-                for (kept, laid) in kept.iter().zip([&spots, &values]) {
-                    let now = laid
-                        .borrow()
-                        .iter()
-                        .map(|(reading, at)| {
-                            let from = at.origin - bounds.origin;
-                            (reading.clone(), Bounds::new(from, at.size))
-                        })
-                        .collect::<Spots>();
-                    if !same_spots(&kept.borrow(), &now) {
-                        kept.replace(now);
-                        moved = true;
-                    }
-                }
-                if moved || (strip && extent.get() != was) {
-                    let owner = owner.clone();
+            move |_, window, cx| {
+                if strip && extent.get() != was {
                     window.defer(cx, move |_, cx| {
                         let _ = owner.update(cx, |this, cx| this.notify_editor(cx));
                     });
@@ -313,13 +365,15 @@ impl Desktop {
             .relative()
             .flex_none()
             .w(px(width))
-            .child(picture.element)
+            .child(picture)
+            .children(marks)
             .child(settled)
             .child(anchor_probe("editor-monitor", self.nav.anchors.clone()))
             .children(handles)
             .children(handle);
         let scroll = self.editor.stage_scroll.clone();
         let foot = if strip { ROOM } else { FOOT };
+        let held = self.lifted_from().map(|top| top - scroll.offset().y);
         let shown = div()
             .id("editor-stage-scroll")
             .absolute()
@@ -334,9 +388,11 @@ impl Desktop {
                     .w_full()
                     .min_h_full()
                     .flex()
-                    .items_center()
                     .justify_center()
-                    .pt(px(if strip { 12. } else { ROOM }))
+                    .map(|room| match held {
+                        Some(top) => room.items_start().pt(top),
+                        None => room.items_center().pt(px(if strip { 12. } else { ROOM })),
+                    })
                     .pb(px(foot))
                     .child(monitor_box),
             );
@@ -489,11 +545,11 @@ impl Desktop {
     }
 
     /// How `button` over something on the stage looks: `on` while its card is
-    /// open, `dragged` while it is dragged elsewhere.
+    /// open; while it is `dragged`, the place it would have.
     fn stage_spot(&self, button: Button, at: Bounds<Pixels>, on: bool, dragged: bool) -> Button {
         let p = self.nav.palette;
         let (edge, tint) = match (dragged, on) {
-            (true, _) => (0.9, hsla(0., 0., 0.5, 0.45)),
+            (true, _) => (0.6, p.accent.opacity(SLOT)),
             (_, true) => (1., p.accent.opacity(0.14)),
             _ => (0., p.accent.opacity(0.)),
         };
@@ -504,7 +560,6 @@ impl Desktop {
             .w(at.size.width)
             .h(at.size.height)
             .border_1()
-            .when(dragged, |spot| spot.border_dashed())
             .border_color(p.accent.opacity(edge))
             .bg(tint)
             .cursor_grab()
@@ -631,14 +686,17 @@ impl Desktop {
                         hsla(0., 0., 0.05, 0.85)
                     })
                 })
-                .when(dragged, |tag| tag.opacity(0.5))
                 .focus_visible(move |tag| tag.border_1().border_color(paper))
                 .aria_expanded(on)
                 .cursor_grab()
                 .text_size(theme::font(11.))
                 .text_color(paper)
+                // The name goes with what is dragged; here is its place.
+                .when(dragged, |tag| {
+                    tag.bg(p.accent.opacity(0.4)).text_color(paper.opacity(0.))
+                })
                 .child(
-                    icon("GripIcon", paper.opacity(0.6))
+                    icon("GripIcon", paper.opacity(if dragged { 0. } else { 0.6 }))
                         .size(px(10.))
                         .flex_none(),
                 )
@@ -869,7 +927,7 @@ impl Desktop {
 
     /// The taskbar's monitor on the stage, on a taskbar of its display.
     pub(super) fn bar_stage(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let monitor = &self.held.settings.taskbar_monitor;
+        let monitor = &self.held.settings.taskbar_monitor.clone();
         let choices = super::super::pages::components::display_choices(&monitor.display, false);
         let display = choices
             .into_iter()
@@ -877,7 +935,7 @@ impl Desktop {
             .map(|(_, name)| name)
             .unwrap_or_default();
         let mut image = std::mem::take(&mut self.editor.bar);
-        let picture = self.bar_picture(&mut image, window);
+        let picture = self.bar_picture(monitor, &mut image, window);
         let scale = window.scale_factor();
         let down = |rect: &[i32; 4]| rect.map(|at| at as f32 / scale);
         let values = image
@@ -895,19 +953,39 @@ impl Desktop {
             .map(|(_, at)| f32::from(at.right()))
             .fold(0., f32::max);
         let grips = self.bar_grips(image.seams.iter().map(down).collect());
-        self.editor.bar = image;
+        let marks = self.editor.pointed.map(|gap| {
+            let places = self.bar_gap_places(monitor, gap, window).into_iter();
+            places
+                .map(|[left, top, right, bottom]| {
+                    div()
+                        .absolute()
+                        .left(px(left))
+                        .top(px(top))
+                        .w(px(right - left))
+                        .h(px(bottom - top))
+                        .bg(self.nav.palette.accent.opacity(MARKED))
+                })
+                .collect::<Vec<_>>()
+        });
         self.editor.values.replace(values);
         let shelves = self.shelves(Monitor::Taskbar);
         let laid = self.laid(Monitor::Taskbar, &shelves);
-        let mut handles = self.stage_tags(&shelves, &laid, cx);
+        let whole = picture
+            .as_ref()
+            .map_or_else(Size::default, |(_, whole)| whole.map(px));
+        let moving = self.bar_moving(&image, &shelves, &laid, whole, scale);
+        self.editor.bar = image;
+        let mut handles = moving;
+        handles.extend(self.stage_tags(&shelves, &laid, cx));
         handles.extend(self.stage_values(Monitor::Taskbar, laid, cx));
         handles.extend(self.stage_seams(Monitor::Taskbar, grips, cx));
-        let shown = picture.map(|picture| {
+        let shown = picture.map(|(picture, _)| {
             div()
                 .relative()
                 .flex_none()
                 .group(HOVERED)
                 .child(picture)
+                .children(marks.into_iter().flatten())
                 .child(anchor_probe("editor-monitor", self.nav.anchors.clone()))
                 .children(handles)
                 .into_any_element()
@@ -915,7 +993,8 @@ impl Desktop {
         // Fewer programs leave a wide monitor room; with none left the
         // taskbar scrolls.
         let offset = f32::from(self.bar_offset()).min(MOST_OFFSET);
-        let least = width + offset + TRAY + PLUS + 4. * BAR_GAP;
+        let tray = self.tray_width(window, cx);
+        let least = width + offset + tray + PLUS + 4. * BAR_GAP;
         let room = f32::from(window.viewport_size().width) - least;
         let apps = (room / (APP + BAR_GAP)).floor().clamp(0., MOST_APPS) as usize;
         let scroll = self.editor.stage_scroll.clone();
@@ -950,7 +1029,7 @@ impl Desktop {
                             .flex()
                             .flex_col()
                             .justify_end()
-                            .child(self.taskbar_band(shown, apps, false)),
+                            .child(self.taskbar_band(shown, apps, false, cx)),
                     ),
             )
             .child(scrollbar::scrollbar("editor-stage-across", &scroll, dark).horizontal())
@@ -963,6 +1042,92 @@ impl Desktop {
             )
             .child(anchor_probe("editor-stage", self.nav.anchors.clone()))
             .into_any_element()
+    }
+
+    /// The corner of the monitor on the taskbar that stays where it is as it
+    /// gets longer, the monitor lying at `at`.
+    pub(super) fn bar_side_of(&self, at: Bounds<Pixels>) -> Point<Pixels> {
+        match self.bar_side() {
+            TaskbarPlace::Tray => point(at.right(), at.top()),
+            TaskbarPlace::Start => at.origin,
+        }
+    }
+
+    /// What of the taskbar's monitor is not at its place in `image`, which
+    /// is `whole` large: the place of what is dragged, and the values that
+    /// glide to theirs, over the monitor's ground.
+    fn bar_moving(
+        &self,
+        image: &monitors::BarImage,
+        shelves: &[Shelf],
+        laid: &[Laid],
+        whole: Size<Pixels>,
+        scale: f32,
+    ) -> Vec<AnyElement> {
+        let p = self.nav.palette;
+        let now = Instant::now();
+        let glides = &self.editor.glides;
+        let side = self.bar_side_of(Bounds::new(Point::default(), whole));
+        let mut seen = HashMap::new();
+        let parts = image.values.iter().zip(&image.grounds);
+        let parts = parts.map(|((text, rect), ground)| {
+            let nth = seen.entry(text.as_str()).or_insert(0_usize);
+            let key = bar_key(text, *nth);
+            *nth += 1;
+            let [left, top, right, bottom] = rect.map(|at| px(at as f32 / scale));
+            let at = Bounds::from_corners(point(left, top), point(right, bottom));
+            (key, at, *ground)
+        });
+        let parts = parts.collect::<Vec<_>>();
+        let places = parts.iter();
+        let places = places.map(|(key, at, _)| (key.as_str(), plain(at.origin - side)));
+        glides.settle(places, now);
+        // The places of what is dragged: all of a group's, or some values'.
+        let group = |laid: &&Laid| {
+            let of = Subject::Group(shelves[laid.index].id.clone());
+            self.dragged().is_some_and(|lifting| lifting.what == of)
+        };
+        let units = laid
+            .iter()
+            .filter(|laid| !group(laid))
+            .flat_map(|laid| &laid.units);
+        let units = units.filter(|unit| self.drags(&unit.reading));
+        let slots = laid.iter().filter(group).map(|laid| laid.at);
+        let slots = slots.chain(units.map(|unit| unit.at)).collect::<Vec<_>>();
+        let lifted = |at: &Bounds<Pixels>| slots.iter().any(|slot| slot.contains(&at.center()));
+        let place = |at: Bounds<Pixels>| {
+            div()
+                .absolute()
+                .left(at.left())
+                .top(at.top())
+                .w(at.size.width)
+                .h(at.size.height)
+        };
+        let moved = |key: &str| glides.offset(key, now).map(px);
+        let still = |key: &str| moved(key) == Point::default();
+        let mut shown = Vec::new();
+        for (key, at, ground) in &parts {
+            if lifted(at) || !still(key) {
+                shown.push(place(*at).bg(*ground).into_any_element());
+            }
+        }
+        let slots = slots.iter().map(|at| {
+            place(*at)
+                .rounded(px(5.))
+                .border_1()
+                .border_color(p.accent.opacity(0.6))
+                .bg(p.accent.opacity(SLOT))
+                .into_any_element()
+        });
+        shown.extend(slots);
+        for (key, at, _) in &parts {
+            if !lifted(at) && !still(key) {
+                let to = at.origin + moved(key);
+                let part = image.part(*at, scale).absolute().left(to.x).top(to.y);
+                shown.push(part.into_any_element());
+            }
+        }
+        shown
     }
 
     /// The offset the taskbar's monitor has on the side it lies on.
@@ -1007,55 +1172,81 @@ impl Desktop {
             .collect()
     }
 
-    /// A taskbar with `picture` of the monitor where it lies: beside the
+    /// The time and the date of the sample shown, as the taskbar writes them.
+    fn taskbar_clock(&self) -> Option<[String; 2]> {
+        let at = self.snapshot.as_ref()?.timestamp;
+        let at = time::OffsetDateTime::from_unix_timestamp(at.div_euclid(1000)).ok()?;
+        crate::regional::local_time(at).map(crate::regional::clock)
+    }
+
+    /// How much of the taskbar the tray takes with its clock.
+    fn tray_width(&self, window: &Window, cx: &App) -> f32 {
+        let clock = self.taskbar_clock().into_iter().flatten();
+        let widths = clock
+            .map(|line| f32::from(theme::text_width(&line, theme::font(CLOCK), window, cx)).ceil());
+        TRAY + 12. + widths.fold(0., f32::max)
+    }
+
+    /// The icons of the first `count` programs with a window, each once, in
+    /// the order the windows opened.
+    fn taskbar_apps(&self, count: usize, cx: &App) -> Vec<AnyElement> {
+        let Some(snapshot) = self.snapshot.as_deref() else {
+            return Vec::new();
+        };
+        let mut seen = HashSet::new();
+        let programs = snapshot.windows.iter().filter_map(|window| {
+            let process = snapshot.processes.iter().find(|p| p.pid == window.pid)?;
+            let picture = self.process_picture(process, APP);
+            (picture.id.is_some() && seen.insert(process.name.clone())).then_some(process)
+        });
+        programs
+            .take(count)
+            .map(|process| self.process_icon(Some(process), APP, cx))
+            .collect()
+    }
+
+    /// The taskbar with `picture` of the monitor where it lies: beside the
     /// tray or at the start, as far off as its offset keeps it, and `cut`
-    /// where it is wider than its room. The buttons of `apps` programs, the
-    /// tray and the clock stand for themselves.
+    /// where it is wider than its room; with the icons of up to `apps`
+    /// programs that run, Argus's own in the tray, and the clock.
     pub(in crate::frontend) fn taskbar_band(
         &self,
         picture: Option<AnyElement>,
         apps: usize,
         cut: bool,
+        cx: &App,
     ) -> Div {
         let light = crate::shell::taskbar_light();
         let side = self.bar_side();
         let offset = f32::from(self.bar_offset()).min(MOST_OFFSET);
-        let stand_in = if light {
-            hsla(0., 0., 0., 0.16)
+        let ink = if light {
+            hsla(0., 0., 0., 0.9)
         } else {
-            hsla(0., 0., 1., 0.17)
-        };
-        let block = |width: f32, height: f32| {
-            div()
-                .flex_none()
-                .w(px(width))
-                .h(px(height))
-                .rounded(px(2.))
-                .bg(stand_in)
+            hsla(0., 0., 1., 1.)
         };
         let apps = (apps > 0).then(|| {
             div()
                 .flex()
                 .flex_none()
                 .gap(px(BAR_GAP))
-                .children((0..apps).map(|_| block(APP, APP).rounded(px(5.))))
+                .children(self.taskbar_apps(apps, cx))
         });
         let tray = div()
             .flex()
             .flex_none()
             .items_center()
             .gap(px(12.))
-            .child(block(9., 9.))
-            .child(block(9., 9.))
-            .child(
+            .child(widgets::logo(TRAY))
+            .children(self.taskbar_clock().map(|lines| {
                 div()
                     .flex()
                     .flex_col()
                     .items_end()
-                    .gap(px(6.))
-                    .child(block(28., 6.))
-                    .child(block(48., 6.)),
-            );
+                    .text_size(theme::font(CLOCK))
+                    .line_height(theme::font(16.))
+                    .text_color(ink)
+                    .children(lines)
+            }));
         let picture = picture.map(|picture| {
             if !cut {
                 return div().flex_none().child(picture);

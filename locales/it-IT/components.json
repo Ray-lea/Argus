@@ -28,7 +28,7 @@
     },
     "moved": {
       "title": "Area di notifica e componenti",
-      "desc": "L'icona dell'area di notifica, il pannello rapido, il comportamento alla chiusura della finestra e la frequenza di aggiornamento nell'area di notifica.",
+      "desc": "Icona dell'area di notifica, pannello rapido, azione alla chiusura, pagina alla riapertura e frequenza di aggiornamento in background.",
       "open": "Apri Componenti"
     },
     "show": {
@@ -252,7 +252,8 @@
       "title": "Aspetto dei gruppi",
       "cards": "Schede",
       "stripes": "Strisce colorate",
-      "rules": "Divisori"
+      "rules": "Divisori",
+      "plain": "Nessuno"
     },
     "topmost": {
       "title": "Sempre in primo piano"
@@ -298,7 +299,9 @@
       "title": "Grafico",
       "desc": "Ciò che i riquadri mostrano insieme ai valori. Una modifica qui si applica a tutti i gruppi; fai clic su un riquadro nell’anteprima per sceglierne un altro solo per esso.",
       "curve": "Curva",
+      "side": "Curva a lato",
       "bar": "Barra",
+      "ring": "Anello",
       "none": "Nessuno"
     },
     "devices": {
@@ -312,7 +315,11 @@
       "title": "Disposizione",
       "lead": "Una in evidenza",
       "side": "Affiancate",
-      "lines": "Una per riga"
+      "lines": "Una per riga",
+      "auto": "Auto"
+    },
+    "corner": {
+      "title": "Angoli arrotondati"
     }
   },
   "taskbar": {
@@ -378,7 +385,7 @@
       "title": "Formato numeri",
       "standard": {
         "title": "Standard",
-        "desc": "Come sul monitor desktop"
+        "desc": "Decimali secondo l’unità"
       },
       "compact": {
         "title": "Compatto",
@@ -400,10 +407,11 @@
       },
       "decimals": {
         "title": "Decimali",
-        "desc": "Cifre decimali per percentuali, temperature e velocità; Auto corrisponde al monitor desktop.",
+        "desc": "Cifre decimali per percentuali, temperature e velocità; Auto dipende dall’unità.",
         "auto": "Auto",
         "none": "0",
-        "one": "1"
+        "one": "1",
+        "even": "Uniforme"
       },
       "percent": {
         "title": "Segno di percentuale",
@@ -422,7 +430,12 @@
         "megabytes": "Almeno {unit}",
         "whole": "Numeri interi",
         "tenths": "1 decimale",
+        "even": "tre cifre",
         "bare": "Senza segno %"
+      },
+      "even": {
+        "title": "Uniforme",
+        "desc": "Velocità con tre cifre, di larghezza quasi costante"
       }
     },
     "cut": {
@@ -511,6 +524,12 @@
     "card": {
       "title": "Scheda delle letture al passaggio",
       "desc": "Quando il puntatore sosta su una lettura, mostra una panoramica del dispositivo e le app che lo usano di più; su «+N», elenca le letture non mostrate."
+    },
+    "plate": {
+      "title": "Sfondo",
+      "none": "Nessuno",
+      "card": "Scheda",
+      "capsule": "Capsula"
     }
   },
   "planned": {
@@ -566,12 +585,9 @@
     "remove": "Rimuovi",
     "empty": "Nessun dispositivo mostrato. Aggiungerne uno qui sotto.",
     "add": "Aggiungi un dispositivo",
-    "back": "Indietro",
     "device": {
-      "readings": "Letture",
       "names": "Nomi",
       "hidden": "Non mostrato",
-      "graph": "Grafico",
       "device": "Dispositivo",
       "single": "Standard",
       "double": "Doppia"
@@ -609,10 +625,6 @@
       "window": "Finestra",
       "place": "Posizione"
     },
-    "more": {
-      "title": "Altre impostazioni",
-      "usual": "Predefinito"
-    },
     "set": {
       "title": "Combinazioni",
       "daily": "Quotidiano",
@@ -626,18 +638,27 @@
       "set": "Ora è mostrato “{name}”",
       "parted": "Separato",
       "joined": "Unito al gruppo precedente",
-      "grouped": "Raggruppato di nuovo"
+      "grouped": "Raggruppato di nuovo",
+      "plain": "Stile ripristinato",
+      "kept": "Salvato come “{name}”",
+      "look": "In uso “{name}”",
+      "dropped": "“{name}” eliminato"
     },
     "card": {
       "earlier": "Sposta prima",
       "later": "Sposta dopo",
       "name": "Nome",
-      "group": "Nel gruppo: {name}",
       "more": "Altro",
       "less": "Meno",
       "alone": "In un gruppo a sé",
       "split": "Dividi",
-      "join": "Unisci al gruppo precedente"
+      "join": "Unisci al gruppo precedente",
+      "color": "Colore",
+      "own": "Impostato qui",
+      "asRest": "Usa l’impostazione di tutto il monitor",
+      "unit": "Mostra l’unità",
+      "raised": "Mostra nell’angolo in alto",
+      "whole": "Intero gruppo"
     },
     "undo": "Annulla",
     "redo": "Ripeti",
@@ -657,7 +678,7 @@
       },
       "more": {
         "title": "Il resto è qui",
-        "text": "Ogni voce riporta l’impostazione attuale. Fai clic per modificarla."
+        "text": "Fai clic su una scheda per cambiare pagina. Ogni pagina resta come l’hai lasciata. Tieni il puntatore su una scheda per vedere le impostazioni attuali."
       },
       "group": {
         "title": "Trascina per riordinare e raggruppare",
@@ -682,6 +703,25 @@
         "device": "Per dispositivo",
         "use": "Per uso"
       }
+    },
+    "tone": {
+      "usual": "Colore del dispositivo",
+      "cyan": "Ciano",
+      "violet": "Viola",
+      "pink": "Rosa",
+      "amber": "Ambra",
+      "green": "Verde",
+      "blue": "Blu",
+      "any": "Altro colore"
+    },
+    "own": {
+      "title": "I miei stili",
+      "name": "Il mio stile {number}",
+      "made": "Modificato rispetto allo stile",
+      "plain": "Ripristina",
+      "keep": "Salva come mio stile",
+      "full": "Al massimo {most}",
+      "drop": "Elimina “{name}”"
     }
   },
   "spacing": {

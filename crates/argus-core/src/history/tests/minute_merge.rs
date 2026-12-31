@@ -3,8 +3,8 @@
 //! was.
 
 use super::*;
-use crate::gpu_process::GpuEngineUsage;
-use crate::hardware::{GpuInfo, GpuStats};
+use crate::gpu_process::{GpuEngineUsage, NpuUsage};
+use crate::hardware::{GpuInfo, GpuStats, NpuStats};
 use std::sync::Arc;
 
 const DAY: i64 = 20_760;
@@ -188,4 +188,56 @@ fn a_day_ended_before_it_sealed_process_rows_merges_from_its_tail() {
         merged.processes
     );
     let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn merging_keeps_the_processes_that_lead_only_by_gpu_or_npu() {
+    for cap in [20, 40] {
+        let dir = temp_dir(&format!("merge-gpu-npu-leaders-{cap}"));
+        let base = DAY * DAY_MS;
+        let mut rec = HistoryRecorder::new(dir.clone());
+        rec.configure(Recording {
+            processes: cap,
+            ..Default::default()
+        });
+        for i in 0..12i64 {
+            // Busier programs that take turns: the minute holds more than `cap` of them.
+            let mut procs: Vec<_> = (0..15)
+                .map(|n| {
+                    let pid = 100 + (i as u32 % 4) * 15 + n;
+                    proc(pid, &format!("Contoso{pid}.exe"), 10. + n as f32, 1 << 30)
+                })
+                .collect();
+            let mut effects = proc(12, "effects.exe", 0.3, 8192);
+            effects.npu = Some(Arc::new(NpuUsage {
+                util: 60.,
+                ..Default::default()
+            }));
+            let mut render = proc(13, "render.exe", 0.3, 8192);
+            render.gpu = 50.;
+            procs.extend([effects, render]);
+            let mut s = snapshot(base + i * FRAME_MS, 30., procs);
+            s.hardware.npus.push(NpuStats {
+                id: "12".into(),
+                name: "Contoso NPU".into(),
+                util: Some(60.),
+            });
+            rec.record(&s);
+        }
+        drop(rec);
+        let leaders = || {
+            let f = frame(&dir, base + 10_000).unwrap();
+            [12, 13].map(|pid| {
+                let p = f.processes.iter().find(|p| p.pid == pid)?;
+                Some((p.gpu, p.npu))
+            })
+        };
+
+        let recorded = leaders();
+        assert_eq!(recorded[0], Some((0., Some(60.))), "limit {cap}");
+        assert_eq!(recorded[1].map(|p| p.0), Some(50.), "limit {cap}");
+        minute::merge(&dir, DAY, cap).unwrap();
+        assert_eq!(leaders(), recorded, "limit {cap}");
+        fs::remove_dir_all(dir).unwrap();
+    }
 }

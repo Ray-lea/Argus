@@ -16,6 +16,8 @@ pub struct Reading {
     pub unit: String,
     pub source: String,
     pub state: &'static str,
+    /// Independent of the selected value when Windows supplied the clock.
+    sensor_state: Option<SensorState>,
     pub attribute: Option<u8>,
     pub table: Option<u32>,
     pub disk_index: Option<u32>,
@@ -36,12 +38,16 @@ impl Reading {
     }
 
     pub(super) fn data(&self) -> Value {
-        json!({
+        let mut data = json!({
             "device": self.device, "firmware": self.firmware, "metric": self.metric,
             "value": self.value, "unit": self.unit, "source": self.source, "state": self.state,
             "attribute": self.attribute, "tableVersion": self.table.map(|v|format!("{v:08X}")),
             "queriedAt": self.queried_at,
-        })
+        });
+        if let Some(state) = self.sensor_state {
+            data["sensorState"] = json!(state.as_str());
+        }
+        data
     }
 }
 
@@ -70,6 +76,7 @@ impl Device {
             label_key: label.into(),
             unit: unit.into(),
             source: source.into(),
+            sensor_state: None,
             state: if value.is_some() {
                 "ready"
             } else {
@@ -196,7 +203,9 @@ fn add_cpu(hardware: &Hardware, identity: &str, out: &mut Vec<Reading>) {
         };
         let mut add = |metric: &str, label: &str, unit: &str, source: &str, v| {
             let mut item = dev.reading(metric, label, unit, source, value(v));
-            if s.state != SensorState::Ready {
+            if source == "windows" {
+                item.sensor_state = Some(s.state);
+            } else if s.state != SensorState::Ready && item.value.is_none() {
                 item.state = s.state.as_str();
             }
             out.push(item);
@@ -312,7 +321,9 @@ fn add_cpu(hardware: &Hardware, identity: &str, out: &mut Vec<Reading>) {
                     &format!("core{}.clock", core.core),
                     "performance.cpu.columnClock",
                     "MHz",
-                    if core.multiplier.is_some() {
+                    if core.clock_from_windows {
+                        "windows"
+                    } else if core.multiplier.is_some() {
                         "msr"
                     } else {
                         "coreTelemetry"
@@ -338,15 +349,20 @@ fn add_board(s: &argus_core::hardware::CpuSensors, out: &mut Vec<Reading>) {
             index: None,
         };
         for fan in &s.board_fans {
-            out.push(board.reading(
+            let mut reading = board.reading(
                 &format!("fan{}", u16::from(fan.channel) + 1),
                 "performance.cpu.boardSensor",
                 "RPM",
                 "superio",
                 value(Some(fan.rpm)),
-            ));
+            );
+            if let Some(header) = fan.header_name() {
+                reading.device.push_str(" · ");
+                reading.device.push_str(header);
+            }
+            out.push(reading);
         }
-        for m in &s.board_metrics {
+        for m in s.board_readings() {
             let key = m.kind.as_str();
             out.push(board.reading(
                 key,
@@ -409,4 +425,41 @@ pub fn choices(hardware: &Hardware, disks: &[&DiskDetails]) -> Vec<Reading> {
         add_disk(disk, &mut out);
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use argus_core::hardware::{BoardMetric, BoardMetricKind as Board, CpuFanReading, CpuSensors};
+
+    #[test]
+    fn board_input_choices_keep_their_units_channel_keys_and_distinct_labels() {
+        let mut sensors = CpuSensors {
+            board_sensor: Some("NCT6796DS + NCT6686D".into()),
+            board_fans: vec![CpuFanReading {
+                channel: 19,
+                header: Some("MOS_FAN1".into()),
+                rpm: 2160.,
+            }],
+            ..Default::default()
+        };
+        for (kind, value) in [
+            (Board::MotherboardCelsius, 40.),
+            (Board::Probe1Celsius, 29.5),
+            (Board::Probe2Celsius, 37.),
+            (Board::VcoreVolts, 1.104),
+            (Board::Unknown, 2.),
+        ] {
+            sensors.add_board_reading(BoardMetric { kind, value });
+        }
+        let mut items = Vec::new();
+        add_board(&sensors, &mut items);
+        assert_eq!(items.len(), 5);
+        assert!(items[0].code.ends_with(":fan20"));
+        assert!(items[0].device.contains("MOS_FAN1"));
+        assert_eq!(items[1].unit, "V");
+        assert_eq!(items[4].unit, "°C");
+        assert_ne!(items[3].label_key, items[4].label_key);
+        assert_ne!(items[3].code, items[4].code);
+    }
 }

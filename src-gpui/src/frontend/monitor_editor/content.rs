@@ -9,16 +9,10 @@ use crate::frontend::monitors::{
     DeviceOrder, Kind, arranged, metric_key, option_name, sensor_backed,
 };
 use crate::frontend::pages::components::OptionRow;
-use crate::settings::{DeskArrange, DeskGraph, DeskStyle, DesktopMonitor, desk_name_of};
+use crate::settings::{DeskArrange, DeskStyle, DesktopMonitor, desk_name_of};
 use argus_view_logic::desk_blocks::Block;
 
 const CHIP_GAP: f32 = 6.;
-const GRAPHS: [DeskGraph; 3] = [DeskGraph::Curve, DeskGraph::Bar, DeskGraph::None];
-const ARRANGES: [(&str, DeskArrange); 3] = [
-    ("lead", DeskArrange::Lead),
-    ("side", DeskArrange::Side),
-    ("lines", DeskArrange::Lines),
-];
 
 /// A reading of a device, to show or not.
 pub(super) struct Choice {
@@ -337,7 +331,7 @@ impl Desktop {
 
     /// The block of the desktop monitor's group at `group`, as it is and as
     /// it would be without names of its own; none in a style without blocks.
-    fn group_block(&self, group: usize) -> Option<(Block, Block)> {
+    pub(super) fn group_block(&self, group: usize) -> Option<(Block, Block)> {
         let look = &self.held.settings.desktop_monitor;
         if !look.style.blocks() {
             return None;
@@ -441,64 +435,6 @@ impl Desktop {
         }
     }
 
-    /// How the tile of the group at `group` sets out its values, what it
-    /// draws beside them, and in a panel whether it takes the room of two.
-    pub(super) fn block_parts(&self, group: usize, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let look = &self.held.settings.desktop_monitor;
-        if look.style != DeskStyle::Tiles {
-            return Vec::new();
-        }
-        let Some((block, _)) = self.group_block(group) else {
-            return Vec::new();
-        };
-        let panel = look.layout == DeskLayout::Panel;
-        let mut parts = Vec::new();
-        if panel && block.cells().count() > 1 {
-            let ways = ARRANGES.map(|(name, way)| {
-                (
-                    label(&format!("components.desktop.arrange.{name}")),
-                    MonitorPatch::Desktop(DesktopMonitorPatch {
-                        arranges: Some([(block.key.clone(), Some(way))].into()),
-                        ..Default::default()
-                    }),
-                    block.arrange == way,
-                )
-            });
-            let ways = self.monitor_segments(
-                format!("setting-desktopArrange-{}", block.key),
-                ways.into(),
-                cx,
-            );
-            parts.push(self.card_part("components.desktop.arrange.title", ways));
-        }
-        let graphs = self.desk_graphs(
-            format!("setting-desktopGraph-{}", block.key),
-            block.graph,
-            Some(&block.key),
-            cx,
-        );
-        parts.push(self.card_part("components.editor.device.graph", graphs));
-        if panel {
-            let widths = [("single", false), ("double", true)].map(|(name, wide)| {
-                (
-                    label(&format!("components.editor.device.{name}")),
-                    MonitorPatch::Desktop(DesktopMonitorPatch {
-                        widen: Some([(block.key.clone(), wide)].into()),
-                        ..Default::default()
-                    }),
-                    block.wide == wide,
-                )
-            });
-            let widths = self.monitor_segments(
-                format!("setting-desktopWide-{}", block.key),
-                widths.into(),
-                cx,
-            );
-            parts.push(self.card_part("components.desktop.width.title", widths));
-        }
-        parts
-    }
-
     /// ⇅ for a pair of rates: which of the two comes first.
     pub(super) fn swap_button(
         &self,
@@ -536,41 +472,6 @@ impl Desktop {
                 };
                 this.change_monitor(patch, window, cx);
             }))
-    }
-
-    /// What tiles draw beside their values: of every device, or of the one
-    /// whose settings are kept under `device`.
-    pub(super) fn desk_graphs(
-        &self,
-        id: impl Into<SharedString>,
-        chosen: DeskGraph,
-        device: Option<&str>,
-        cx: &Context<Self>,
-    ) -> AnyElement {
-        self.monitor_segments(
-            id,
-            GRAPHS
-                .iter()
-                .map(|&graph| {
-                    let patch = match device {
-                        None => DesktopMonitorPatch {
-                            graph: Some(graph),
-                            ..Default::default()
-                        },
-                        Some(device) => DesktopMonitorPatch {
-                            graphs: Some([(device.to_owned(), Some(graph))].into()),
-                            ..Default::default()
-                        },
-                    };
-                    (
-                        label(&format!("components.desktop.graph.{}", String::from(graph))),
-                        MonitorPatch::Desktop(patch),
-                        graph == chosen,
-                    )
-                })
-                .collect(),
-            cx,
-        )
     }
 }
 

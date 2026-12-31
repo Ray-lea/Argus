@@ -1,25 +1,12 @@
 //! Arranging what the monitor edited shows (`monitor_groups`): its groups and
-//! their values as the stage and the page of groups have them, what is
-//! dragged over either of them, and the changes both make. Something dragged
-//! follows the pointer under a line that says where it would go; the monitor
-//! itself changes only once it is let go.
-use super::card::About;
+//! their values as the stage and the page of groups have them, and the
+//! changes both make; `lift` has them dragged.
+use super::lift::said_of;
 use super::*;
-use crate::frontend::layout::anchor_probe;
-use crate::frontend::mirror::{PlacedAt as _, logical_key};
 use crate::frontend::monitors::one_device;
 use crate::frontend::monitors::{Part, captions, device_title, metric_color, mixed_title};
 use crate::settings::{DesktopMonitor, MonitorGroup, Rate, TaskbarMonitor, desk_name_of};
-use argus_view_logic::monitor_drop::{Rect, Scene, Target};
 use argus_view_logic::monitor_groups::{Arranged, Kept, Place, bar_groups, desk_groups, kept};
-
-/// How far the pointer goes before what it pressed is dragged.
-const FIRM: f32 = 5.;
-/// How far from the pointer what is dragged is named, and how wide that gets.
-const GHOST: (f32, f32) = (14., 16.);
-const GHOST_ROOM: f32 = 260.;
-/// This near an end of the page of groups, a drag scrolls it.
-const EDGE: Pixels = px(30.);
 
 /// Something the editor takes hold of.
 #[derive(Clone, Debug, PartialEq)]
@@ -73,8 +60,8 @@ impl Shelf {
 /// A value on the stage, or the two of a pair drawn as one.
 pub(super) struct Unit {
     /// Which of the group's values it is, and how many.
-    first: usize,
-    count: usize,
+    pub first: usize,
+    pub count: usize,
     pub reading: Reading,
     pub saved: Reading,
     pub at: Bounds<Pixels>,
@@ -86,40 +73,6 @@ pub(super) struct Laid {
     pub index: usize,
     pub at: Bounds<Pixels>,
     pub units: Vec<Unit>,
-}
-
-/// What letting go of what is dragged does.
-enum Fate {
-    Stays,
-    Goes(Arranged),
-    /// It is taken off the monitor.
-    Off(Arranged),
-}
-
-/// Something pressed, and dragged once the pointer has gone far enough.
-pub(super) struct Lifting {
-    pub what: Subject,
-    name: String,
-    from: Point<Pixels>,
-    at: Point<Pixels>,
-    moved: bool,
-    fate: Fate,
-    /// Where it would go, in the window.
-    line: Option<Rect>,
-    says: String,
-    /// It would go into a group of its own after all others.
-    pub last: bool,
-}
-
-/// What the stage says of what was taken off.
-fn said_of(name: String) -> String {
-    tr!("components.editor.said.removed", name = name)
-}
-
-fn rect_of(at: Bounds<Pixels>, from: Point<Pixels>) -> Rect {
-    let at = Bounds::new(at.origin + from, at.size);
-    let [left, top, right, bottom] = [at.left(), at.top(), at.right(), at.bottom()].map(f32::from);
-    Rect::new(left, top, right, bottom)
 }
 
 /// What a rate of a pair is called in full.
@@ -136,7 +89,7 @@ pub(super) fn rate_name(reading: &Reading) -> Option<String> {
 
 impl Desktop {
     /// The groups of `monitor` as it shows them, whether by hand or not.
-    fn groups_now(&self, monitor: Monitor) -> Vec<MonitorGroup> {
+    pub(super) fn groups_now(&self, monitor: Monitor) -> Vec<MonitorGroup> {
         let settings = &self.held.settings;
         match monitor {
             Monitor::Desktop => {
@@ -151,7 +104,7 @@ impl Desktop {
     }
 
     /// The groups of `monitor` with each pair of rates in its two values.
-    fn arranged_now(&self, monitor: Monitor) -> Arranged {
+    pub(super) fn arranged_now(&self, monitor: Monitor) -> Arranged {
         let settings = &self.held.settings;
         let swapped = match monitor {
             Monitor::Desktop => &settings.desktop_monitor.swapped,
@@ -315,7 +268,7 @@ impl Desktop {
 
     /// Has `monitor` show what is `arranged`, and says whether that is
     /// another than it does.
-    fn keep_arranged(
+    pub(super) fn keep_arranged(
         &mut self,
         monitor: Monitor,
         arranged: Arranged,
@@ -325,6 +278,15 @@ impl Desktop {
         if arranged == self.arranged_now(monitor) {
             return false;
         }
+        let patch = self.arranged_patch(monitor, arranged);
+        self.arm_glides(cx);
+        self.change_monitor(patch, window, cx);
+        self.notify_editor(cx);
+        true
+    }
+
+    /// The change that has `monitor` show what is `arranged`.
+    pub(super) fn arranged_patch(&self, monitor: Monitor, arranged: Arranged) -> MonitorPatch {
         let (groups, turned) = arranged.finish();
         let snapshot = self.snapshot.as_deref();
         let settings = &self.held.settings;
@@ -366,7 +328,7 @@ impl Desktop {
         } = saved;
         let metrics = groups.is_empty().then_some(metrics);
         let groups = Some(groups);
-        let patch = match monitor {
+        match monitor {
             Monitor::Desktop => MonitorPatch::Desktop(DesktopMonitorPatch {
                 groups,
                 metrics,
@@ -381,10 +343,7 @@ impl Desktop {
                 swap,
                 ..Default::default()
             }),
-        };
-        self.change_monitor(patch, window, cx);
-        self.notify_editor(cx);
-        true
+        }
     }
 
     /// Changes how the monitor edited arranges its readings, and `said` what
@@ -540,419 +499,9 @@ impl Desktop {
         (together(&anew) == together(&now)).then_some(true)
     }
 
-    // ---- Dragging ----------------------------------------------------------
+    // ---- Tests -------------------------------------------------------------
 
-    /// Has `button`, which stands for `what` and is called `name`, dragged
-    /// and moved with the arrow keys; a click opens the card of `opens`
-    /// beside it, whom tests and the focus know as `anchor`.
-    pub(super) fn holds(
-        &self,
-        button: Button,
-        what: Subject,
-        opens: Subject,
-        name: String,
-        anchor: SharedString,
-        cx: &Context<Self>,
-    ) -> Button {
-        let (lifted, called) = (what.clone(), name.clone());
-        button
-            .track_focus(&self.focus_for(&anchor, cx))
-            .accessibility_label(name)
-            .child(anchor_probe(anchor.clone(), self.nav.anchors.clone()))
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(move |this, event: &MouseDownEvent, _, cx| {
-                    this.take_hold(lifted.clone(), called.clone(), event.position, cx);
-                    // Not what lies under it as well.
-                    cx.stop_propagation();
-                }),
-            )
-            .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
-                if this.click_dropped(event) {
-                    return;
-                }
-                let keyboard = matches!(event, ClickEvent::Keyboard(_));
-                let about = About::Held(opens.clone());
-                this.open_card(about, anchor.to_string(), keyboard, window, cx);
-            }))
-            .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
-                if event.keystroke.modifiers.modified() {
-                    return;
-                }
-                match logical_key(&event.keystroke.key) {
-                    "left" | "up" => this.step_subject(&what, false, window, cx),
-                    "right" | "down" => this.step_subject(&what, true, window, cx),
-                    "delete" => this.take_off(&what, window, cx),
-                    _ => return,
-                }
-                cx.stop_propagation();
-            }))
-    }
-
-    /// `what`, called `name`, was pressed at `at`: it may be dragged.
-    pub(super) fn take_hold(
-        &mut self,
-        what: Subject,
-        name: String,
-        at: Point<Pixels>,
-        cx: &mut Context<Self>,
-    ) {
-        self.editor.dropped = false;
-        self.editor.lifting = Some(Lifting {
-            what,
-            name,
-            from: at,
-            at,
-            moved: false,
-            fate: Fate::Stays,
-            line: None,
-            says: String::new(),
-            last: false,
-        });
-        self.notify_editor(cx);
-    }
-
-    /// Whether the click just made is the end of a drag, and no more than
-    /// that.
-    pub(super) fn click_dropped(&mut self, event: &ClickEvent) -> bool {
-        let dropped = std::mem::take(&mut self.editor.dropped);
-        dropped && !matches!(event, ClickEvent::Keyboard(_))
-    }
-
-    /// What is dragged, once it is.
-    pub(super) fn dragged(&self) -> Option<&Lifting> {
-        self.editor.lifting.as_ref().filter(|lifting| lifting.moved)
-    }
-
-    /// Whether what is dragged is `reading`, or the pair it is of.
-    pub(super) fn drags(&self, reading: &Reading) -> bool {
-        self.dragged().is_some_and(|lifting| match &lifting.what {
-            Subject::Reading(of) => of == reading || *of == reading.whole(),
-            Subject::Group(_) => false,
-        })
-    }
-
-    /// The groups of the page of groups and their rows, in the window, and
-    /// the box for a new one.
-    fn board_rects(&self, shelves: &[Shelf]) -> (Vec<Laid>, Option<Bounds<Pixels>>) {
-        let anchors = self.nav.anchors.borrow();
-        let found = shelves.iter().enumerate().filter_map(|(index, shelf)| {
-            let at = anchors.get(format!("board-group-{}", shelf.id).as_str())?;
-            let units = shelf.items.iter().enumerate().filter_map(|(first, item)| {
-                let key = format!("board-{}", item.reading.text());
-                Some(Unit {
-                    first,
-                    count: 1,
-                    reading: item.reading.clone(),
-                    saved: item.saved.clone(),
-                    at: *anchors.get(key.as_str())?,
-                })
-            });
-            Some(Laid {
-                index,
-                at: *at,
-                units: units.collect(),
-            })
-        });
-        (found.collect(), anchors.get("board-new").copied())
-    }
-
-    /// Follows the pointer with what is dragged.
-    pub(super) fn follow_lift(&mut self, at: Point<Pixels>, cx: &mut Context<Self>) {
-        let Some(mut lifting) = self.editor.lifting.take() else {
-            return;
-        };
-        lifting.at = at;
-        let gone = at - lifting.from;
-        if !lifting.moved && f32::from(gone.x).hypot(f32::from(gone.y)) >= FIRM {
-            lifting.moved = true;
-            self.editor.card = None;
-            self.editor.said = None;
-            self.follow_hint(tour::Hint::Group);
-        }
-        if lifting.moved {
-            self.aim(&mut lifting);
-            self.notify_editor(cx);
-        }
-        self.editor.lifting = Some(lifting);
-    }
-
-    /// Scrolls the page of groups while something is dragged near either end
-    /// of it.
-    pub(super) fn scroll_lift(&mut self, window: &Window) {
-        let handle = &self.editor.scroll;
-        let (view, offset) = (handle.bounds(), handle.offset());
-        let Some(at) = self.dragged().map(|lifting| lifting.at) else {
-            return;
-        };
-        if self.editor.sheet != Sheet::Order || !view.contains(&at) {
-            return;
-        }
-        let past =
-            (at.y - view.bottom() + EDGE).max(px(0.)) + (at.y - view.top() - EDGE).min(px(0.));
-        let wanted = (offset.y - past * 0.3).clamp(-handle.max_offset().y, px(0.));
-        if (wanted - offset.y).abs() < px(0.5) {
-            return;
-        }
-        handle.set_offset(point(offset.x, wanted));
-        window.request_animation_frame();
-        if let Some(mut lifting) = self.editor.lifting.take() {
-            self.aim(&mut lifting);
-            self.editor.lifting = Some(lifting);
-        }
-    }
-
-    /// Finds out where what is dragged would go.
-    fn aim(&self, lifting: &mut Lifting) {
-        let monitor = self.editor.subject;
-        let shelves = self.shelves(monitor);
-        let arranged = self.arranged_now(monitor);
-        lifting.line = None;
-        lifting.last = false;
-        lifting.fate = Fate::Stays;
-        let (within, plus, monitor_at) = {
-            let anchors = self.nav.anchors.borrow();
-            let holds = |key: &str| anchors.get(key).is_some_and(|of| of.contains(&lifting.at));
-            let from = anchors.get("editor-monitor").map(|of| of.origin);
-            (holds("editor-stage"), holds("editor-plus"), from)
-        };
-        let on_board = self.editor.sheet == Sheet::Order && !within;
-        let (laid, new, from) = if on_board {
-            let (laid, new) = self.board_rects(&shelves);
-            let holds = new.is_some_and(|new| new.contains(&lifting.at));
-            (laid, holds, Point::default())
-        } else {
-            let from = monitor_at.unwrap_or_default();
-            (self.laid(monitor, &shelves), plus, from)
-        };
-        let groups = laid
-            .iter()
-            .map(|laid| rect_of(laid.at, from))
-            .collect::<Vec<_>>();
-        let values = laid
-            .iter()
-            .map(|laid| {
-                let units = laid.units.iter();
-                units.map(|unit| rect_of(unit.at, from)).collect()
-            })
-            .collect::<Vec<Vec<_>>>();
-        let at = (f32::from(lifting.at.x), f32::from(lifting.at.y));
-        let scene = groups
-            .iter()
-            .copied()
-            .reduce(|all, group| all.with(&group))
-            .map(|whole| Scene {
-                whole,
-                groups: &groups,
-                values: &values,
-                // The taskbar's picture is not mirrored.
-                mirrored: gpui_kit::gpui::is_right_to_left_interface()
-                    && (on_board || monitor == Monitor::Desktop),
-            });
-        let before = |place: usize| laid.get(place).map_or(shelves.len(), |laid| laid.index);
-        let shown = match &lifting.what {
-            Subject::Reading(reading) => arranged.find(reading).is_some(),
-            Subject::Group(_) => true,
-        };
-        let mut moved = arranged.clone();
-        let mut says = "components.editor.drag.move";
-        let mut into = None;
-        match &lifting.what {
-            Subject::Reading(reading) => {
-                let target = if new {
-                    None
-                } else {
-                    scene.as_ref().and_then(|scene| scene.reading(at))
-                };
-                let place = match target {
-                    Some(Target {
-                        place: Place::Alone { before: place },
-                        ..
-                    }) => Place::Alone {
-                        before: before(place),
-                    },
-                    Some(Target {
-                        place: Place::Into { group, at },
-                        ..
-                    }) => {
-                        let laid = &laid[group];
-                        let place = match laid.units.get(at) {
-                            Some(unit) => unit.first,
-                            None => laid.units.last().map_or(0, |unit| unit.first + unit.count),
-                        };
-                        Place::Into {
-                            group: laid.index,
-                            at: place,
-                        }
-                    }
-                    None if new || (scene.is_none() && within) => Place::Alone {
-                        before: shelves.len(),
-                    },
-                    None => {
-                        return self.aim_away(lifting, moved, shown);
-                    }
-                };
-                lifting.last = new;
-                lifting.line = target.map(|target| target.line);
-                match place {
-                    Place::Alone { .. } => says = "components.editor.drag.alone",
-                    Place::Into { group, .. } => {
-                        let here = arranged.find(reading).map(|(group, _)| group);
-                        if here != Some(group) {
-                            into = Some(self.titled(monitor, &shelves[group]));
-                        }
-                    }
-                }
-                moved.put(reading, place);
-            }
-            Subject::Group(id) => {
-                let target = scene.as_ref().and_then(|scene| scene.group(at));
-                let Some(target) = target else {
-                    if new {
-                        lifting.says = label("components.editor.drag.where");
-                        return;
-                    }
-                    return self.aim_away(lifting, moved, shown);
-                };
-                lifting.line = Some(target.line);
-                let groups = arranged.groups();
-                if let Some(from) = groups.iter().position(|group| group.id == *id) {
-                    moved.move_group(from, before(target.place));
-                }
-            }
-        }
-        if moved == arranged {
-            lifting.line = None;
-            lifting.last = false;
-            lifting.says = label("components.editor.drag.where");
-            return;
-        }
-        lifting.says = match into {
-            Some(name) => tr!("components.editor.drag.into", name = name),
-            None => label(says),
-        };
-        lifting.fate = Fate::Goes(moved);
-    }
-
-    /// What is dragged is away from everything: let go, it is taken off,
-    /// unless it was not `shown` to begin with.
-    fn aim_away(&self, lifting: &mut Lifting, mut left: Arranged, shown: bool) {
-        if !shown {
-            lifting.says = label("components.editor.drag.where");
-            return;
-        }
-        match &lifting.what {
-            Subject::Reading(reading) => left.remove(reading),
-            Subject::Group(id) => {
-                if let Some(at) = left.groups().iter().position(|group| group.id == *id) {
-                    left.remove_group(at);
-                }
-            }
-        }
-        lifting.says = label("components.editor.drag.off");
-        lifting.fate = Fate::Off(left);
-    }
-
-    /// Lets go of what is dragged where it is; says whether anything was.
-    pub(super) fn drop_lift(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        let Some(lifting) = self.editor.lifting.take() else {
-            return false;
-        };
-        self.editor.dropped = lifting.moved;
-        let monitor = self.editor.subject;
-        match lifting.fate {
-            _ if !lifting.moved => {}
-            Fate::Stays => {}
-            Fate::Goes(arranged) => {
-                self.keep_arranged(monitor, arranged, window, cx);
-            }
-            Fate::Off(arranged) => {
-                let said = said_of(lifting.name);
-                if self.keep_arranged(monitor, arranged, window, cx) {
-                    self.say(said, cx);
-                }
-            }
-        }
-        true
-    }
-
-    /// Puts what is dragged back; says whether anything was.
-    pub(super) fn cancel_lift(&mut self) -> bool {
-        let dragged = self.dragged().is_some();
-        if dragged {
-            self.editor.lifting = None;
-            self.editor.dropped = true;
-        }
-        dragged
-    }
-
-    /// What is dragged beside the pointer, and the line where it would go.
-    pub(super) fn lift_layer(&self, window: &Window) -> Option<AnyElement> {
-        let lifting = self.dragged()?;
-        let p = self.nav.palette;
-        let view = window.viewport_size();
-        let off = matches!(lifting.fate, Fate::Off(_));
-        let line = lifting.line.map(|line| {
-            let thick = 3.;
-            let (width, height) = (line.right - line.left, line.bottom - line.top);
-            div()
-                .absolute()
-                .left_at(px(line.left - if width < 1. { thick / 2. } else { 0. }))
-                .top(px(line.top - if height < 1. { thick / 2. } else { 0. }))
-                .w(px(width.max(thick)))
-                .h(px(height.max(thick)))
-                .rounded(px(thick / 2.))
-                .bg(p.accent)
-        });
-        let left = f32::from(lifting.at.x) + GHOST.0;
-        let left = left.min(f32::from(view.width) - GHOST_ROOM).max(0.);
-        let top = f32::from(lifting.at.y) + GHOST.1;
-        let top = top.min(f32::from(view.height) - 56.).max(0.);
-        let ghost = div()
-            .absolute()
-            .left_at(px(left))
-            .top(px(top))
-            .max_w(px(GHOST_ROOM))
-            .px(px(10.))
-            .py(px(6.))
-            .flex()
-            .flex_col()
-            .rounded(px(6.))
-            .border_1()
-            .border_color(if off { p.danger } else { p.accent })
-            .bg(widgets::solid(p.flyout))
-            .text_color(p.ink)
-            .child(
-                div()
-                    .truncate()
-                    .font_weight(theme::LABEL_WEIGHT)
-                    .child(lifting.name.clone()),
-            )
-            .child(
-                div()
-                    .truncate()
-                    .text_size(theme::font(12.))
-                    .text_color(if off { p.danger } else { p.muted })
-                    .child(lifting.says.clone()),
-            );
-        Some(
-            deferred(
-                anchored().position(point(px(0.), px(0.))).child(
-                    div()
-                        .id("editor-lift")
-                        .w(view.width)
-                        .h(view.height)
-                        .cursor_grabbing()
-                        .children(line)
-                        .child(ghost),
-                ),
-            )
-            .with_priority(gpui_kit::base::POPUP_PRIORITY - 1)
-            .into_any_element(),
-        )
-    }
-
-    /// The groups as tests check them, and what is dragged.
+    /// The groups as tests check them.
     pub(super) fn groups_test_state(&self, monitor: Monitor) -> Value {
         let shelves = self.shelves(monitor);
         json!(
@@ -966,22 +515,6 @@ impl Desktop {
                 }))
                 .collect::<Vec<_>>()
         )
-    }
-
-    pub(super) fn drag_test_state(&self) -> Value {
-        let Some(lifting) = self.dragged() else {
-            return Value::Null;
-        };
-        json!({
-            "name": lifting.name,
-            "says": lifting.says,
-            "line": lifting.line.is_some(),
-            "goes": match lifting.fate {
-                Fate::Stays => "nowhere",
-                Fate::Goes(_) => "there",
-                Fate::Off(_) => "off",
-            },
-        })
     }
 
     /// The readings `monitor` could show as well: whole ones, and the other

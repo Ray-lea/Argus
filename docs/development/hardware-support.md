@@ -24,6 +24,8 @@
 
 **反馈读数异常**使用打开窗口时已有的快照和磁盘详情。表单为 `data_reading.yml`，标题含 `reading:` 特征码。报告的 `disks` 和 `samples` 为空。数值用十进制字符串保存，避免丢失 128 位累计量的精度。磁盘的 `queriedAt` 是发起查询时的 Unix 毫秒时间戳。固件明确省略的计数器标为 `notProvided`，暂缺的读数标为 `unavailable` 或具体的传感器状态。
 
+每核频率由 Windows 补充时，`reading.source` 为 `windows`，`reading.state` 表示该频率是否可用，`reading.sensorState` 单列内核传感器的状态。例如虚拟机可以提供 2,400 MHz 的频率，同时返回 `sensorState: noData`。缺失的封装功耗仍保留空值。
+
 ### SMU 采样数据
 
 每帧的 `table` 是 SMU 表的 Base64，解码后为小端序的 32 位浮点数，长度不超过首个 4 KiB 页面。`readings` 是其他传感器的对照读数，`unverified` 是按候选布局试算的数值。
@@ -38,7 +40,7 @@
 
 ## 核对报告
 
-`scripts/hardware-report.mjs` 逐份检查 Issue 或文件中的报告。遇到格式错误时指出来源，继续核对其他报告，最后以退出码 1 结束并暂停导出。
+`scripts/hardware-report.mjs` 逐份检查 Issue 或文件中的报告。若报告用连续 3 个或更多 `@` 遮住了 `microcode` 的数值，工具将微码版本视为未知。遇到其他格式错误时，工具会指出来源，继续核对其他报告，最后以退出码 1 结束并暂停导出。
 
 ```powershell
 node scripts/hardware-report.mjs 123                   # 读取 Issue 的正文与评论，需登录 gh
@@ -151,7 +153,9 @@ node scripts/drivedb-upstream.mjs --model "<型号>" --firmware "<固件版本>"
 
 ## 增加主板传感器芯片
 
-特征码 `superio:` 后为芯片 ID。未知芯片的原因为 `chipId`。NCT6687 探测还区分固件不匹配（`boardFirmware`）、没有启用的风扇输入（`noFanInputs`）和读取失败（`boardReadFailed`）。报告省略寄存器内容。品牌机可请报告者补充整机型号、机箱规格和原厂工具的风扇分区与转速。
+特征码 `superio:` 后为芯片 ID。未知芯片的原因为 `chipId`。NCT668x 探测还区分固件不匹配（`boardFirmware`）、没有启用的风扇输入（`noFanInputs`）和读取失败（`boardReadFailed`）。已识别的芯片在间隔至少 30 秒的两次采样中连续读取失败也会报 `boardReadFailed`，读取恢复后清除。
+
+NCT668x 适配项的 `ecCustomerId` 是可选的固件客户编号，对应 [Linux nct6683 的编号表](https://github.com/torvalds/linux/blob/ec4bfec84a86f7dc056c3d44d7bf27e394e2c2d7/drivers/hwmon/nct6683.c#L209-L226)。排查时连同芯片 ID 和完整板型一起核对。报告省略寄存器转储。品牌机可请报告者补充整机型号、机箱规格和原厂工具的风扇分区与转速。
 
 增加芯片时，以数据手册或 Linux 内核的 hwmon 驱动为依据，确认进入配置模式的方法、监测基址与寄存器。访问规则见[SMU 与主板传感器](../architecture/privileged-service/sensors.md#smu-与主板传感器)。主板电压的分压与接线因型号而异，未确认的不显示。
 
@@ -160,11 +164,24 @@ node scripts/drivedb-upstream.mjs --model "<型号>" --firmware "<固件版本>"
 | 改动 | 文件 | 需要核对的内容 |
 | --- | --- | --- |
 | 复用现有计数器 | `ite.rs` 或 `nct67xx.rs` | 精确 ID、通道数、启用位、计数换算和停转值 |
-| 读取 NCT6687 系列 | `nct6687.rs` | EC 客户 ID、输入使能位和转速字节序 |
+| 读取 NCT668x 系列 | `nct668x.rs` | EC 客户 ID、输入使能位和转速字节序 |
 | 增加访问协议 | `config.rs` 和独立的芯片模块 | 逻辑设备、基址、端口范围、退出和恢复顺序 |
 | 增加主板接线 | `wiring.rs` 与 `wiring/` 下的板型文件 | 同时匹配芯片、厂商和型号，核对分压及温度来源 |
 
 在芯片模块中用 `MonitorIo` 模拟读数，覆盖停转、未启用通道和读取中断。配置模式的测试放在 `config/tests.rs`，确认失败后仍恢复原状态。核对实机时保留硬件通道编号，分别对照风扇转动与停转时的读数。
+
+## 核对技嘉主板接线
+
+用 `scripts/gigabyte-upstream.mjs` 对照 [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) 的本地仓库。脚本从该仓库的同一次 HEAD 提交读取 `Identification.cs` 与 `SuperIOHardware.cs`，输出提交号以及新增、移除和接线有变化的型号。每行依次列出型号、原配置和上游配置。配置的四列为芯片、+3.3 V 分压电阻比、供电和芯片组温度的通道索引。
+
+```powershell
+node scripts/gigabyte-upstream.mjs <上游仓库目录>
+node scripts/gigabyte-upstream.mjs <上游仓库目录> --output <新文件>
+```
+
+脚本只选取有明确芯片型号、分压和温度来源的接线。同组型号共用接线时，各型号分别核对芯片。B450M S2H 和 B550M AORUS ELITE 的芯片分别见[报告 1128](https://github.com/Ray-lea/Argus/issues/1128) 和[报告 1145](https://github.com/Ray-lea/Argus/issues/1145)，这两个报告只适用于其中的完整型号。
+
+`--output` 只写新文件。复核差异时还须对照 `IT87XX.cs` 的量程和寄存器组。确认后更新 `crates/argus-service/vendor/cpu-layouts/gigabyte-ite.json`、同目录 `manifest.json` 的来源与校验值，运行 `node scripts/notices.mjs` 并补充接线测试。
 
 ## 增加处理器系列
 

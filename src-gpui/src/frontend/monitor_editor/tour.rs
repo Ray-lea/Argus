@@ -20,7 +20,7 @@ pub(super) enum Hint {
     Group,
     /// The gap between two devices can be dragged.
     Gap,
-    /// The other pages.
+    /// The tabs of the other pages.
     More,
 }
 
@@ -54,9 +54,9 @@ impl Desktop {
         }
     }
 
-    /// The hints from the first, on the page they are about.
+    /// The hints from the first.
     pub(super) fn show_hints(&mut self, cx: &mut Context<Self>) {
-        self.show_sheet(Sheet::Home, cx);
+        self.editor.card = None;
         self.editor.tour = Some(Hint::Reading);
         self.notify_editor(cx);
     }
@@ -76,17 +76,8 @@ impl Desktop {
 
     fn next_hint(&mut self) {
         match self.editor.tour.and_then(Hint::next) {
-            Some(next) => {
-                self.editor.tour = Some(next);
-                let anchors = self.nav.anchors.borrow();
-                if let Some(at) = anchors.get("editor-more").filter(|_| next == Hint::More) {
-                    self.editor.scroll_to(*at);
-                }
-            }
-            None => {
-                self.end_hints();
-                self.editor.scroll.set_offset(Point::default());
-            }
+            Some(next) => self.editor.tour = Some(next),
+            None => self.end_hints(),
         }
     }
 
@@ -108,7 +99,7 @@ impl Desktop {
                 first(|laid, shelves| Some(format!("stage-group-{}", shelves[laid.index].id)))
             }
             Hint::Gap => self.has_seams().then(|| "editor-seam-0".to_owned()),
-            Hint::More => Some("editor-more".to_owned()),
+            Hint::More => Some("editor-tabs".to_owned()),
         }
     }
 
@@ -119,10 +110,7 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         // Out of the way of what it told of.
-        if self.editor.card.is_some()
-            || self.editor.spreading.is_some()
-            || self.editor.sheet != Sheet::Home
-        {
+        if self.editor.card.is_some() || self.editor.spreading.is_some() {
             return None;
         }
         let mut hint = self.editor.tour?;
@@ -230,21 +218,8 @@ impl Desktop {
         let width = f32::from(view.width);
         let left = (f32::from(at.center().x) - WIDTH / 2.)
             .clamp(MARGIN, (width - WIDTH - MARGIN).max(MARGIN));
-        let layer = if hint == Hint::More {
-            // At the window's end, it goes over what it is about.
-            let bottom = (view.height - at.top() + px(APART)).min(view.height - px(200.));
-            div().w(view.width).h(view.height).child(
-                div()
-                    .absolute()
-                    .left_at(px(left))
-                    .bottom(bottom)
-                    .w(px(WIDTH))
-                    .child(panel),
-            )
-        } else {
-            let top = f32::from(at.bottom()) + APART;
-            over_window(panel, (left, top), WIDTH, window)
-        };
+        let top = f32::from(at.bottom()) + APART;
+        let layer = over_window(panel, (left, top), WIDTH, window);
         let ring = div()
             .absolute()
             .left_at(at.left() - px(4.))

@@ -28,7 +28,7 @@
     },
     "moved": {
       "title": "Zone de notification et composants",
-      "desc": "L’icône, le panneau rapide, le comportement à la fermeture de la fenêtre et l’actualisation dans la zone de notification.",
+      "desc": "Icône de notification, panneau rapide, action à la fermeture, page à la réouverture et fréquence d’actualisation en arrière-plan.",
       "open": "Ouvrir Composants"
     },
     "show": {
@@ -252,7 +252,8 @@
       "title": "Aspect des groupes",
       "cards": "Cartes",
       "stripes": "Bandes de couleur",
-      "rules": "Séparateurs"
+      "rules": "Séparateurs",
+      "plain": "Aucun"
     },
     "topmost": {
       "title": "Toujours au premier plan"
@@ -298,7 +299,9 @@
       "title": "Graphique",
       "desc": "Ce que les vignettes affichent avec leurs valeurs. Le changement s’applique à tous les groupes ; cliquez sur une vignette de l’aperçu pour lui en choisir un autre.",
       "curve": "Courbe",
+      "side": "Courbe à côté",
       "bar": "Barre",
+      "ring": "Anneau",
       "none": "Aucun"
     },
     "devices": {
@@ -312,7 +315,11 @@
       "title": "Disposition",
       "lead": "Une en avant",
       "side": "Côte à côte",
-      "lines": "Une par ligne"
+      "lines": "Une par ligne",
+      "auto": "Auto"
+    },
+    "corner": {
+      "title": "Arrondi des angles"
     }
   },
   "taskbar": {
@@ -378,7 +385,7 @@
       "title": "Format des valeurs",
       "standard": {
         "title": "Standard",
-        "desc": "Comme sur le moniteur de bureau"
+        "desc": "Décimales selon l’unité"
       },
       "compact": {
         "title": "Compact",
@@ -400,10 +407,11 @@
       },
       "decimals": {
         "title": "Décimales",
-        "desc": "Décimales des pourcentages, températures et débits ; Automatique reprend le moniteur de bureau.",
+        "desc": "Décimales des pourcentages, températures et débits ; Auto dépend de l’unité.",
         "auto": "Automatique",
         "none": "0",
-        "one": "1"
+        "one": "1",
+        "even": "Régulier"
       },
       "percent": {
         "title": "Signe pour cent",
@@ -422,7 +430,12 @@
         "megabytes": "Au moins {unit}",
         "whole": "Nombres entiers",
         "tenths": "1 décimale",
+        "even": "trois chiffres",
         "bare": "Sans signe %"
+      },
+      "even": {
+        "title": "Régulier",
+        "desc": "Débits à trois chiffres, de largeur presque constante"
       }
     },
     "cut": {
@@ -511,6 +524,12 @@
     "card": {
       "title": "Fiche de mesure au survol",
       "desc": "Lorsque le pointeur reste sur une mesure, affiche un aperçu du périphérique et les applications les plus actives ; sur « +N », énumère les mesures non affichées."
+    },
+    "plate": {
+      "title": "Arrière-plan",
+      "none": "Aucun",
+      "card": "Carte",
+      "capsule": "Pastille"
     }
   },
   "planned": {
@@ -566,12 +585,9 @@
     "remove": "Retirer",
     "empty": "Aucun appareil n’est affiché. Ajoutez-en un ci-dessous.",
     "add": "Ajouter un appareil",
-    "back": "Retour",
     "device": {
-      "readings": "Mesures",
       "names": "Noms",
       "hidden": "Non affiché",
-      "graph": "Graphique",
       "device": "Appareil",
       "single": "Standard",
       "double": "Double"
@@ -609,10 +625,6 @@
       "window": "Fenêtre",
       "place": "Position"
     },
-    "more": {
-      "title": "Plus de réglages",
-      "usual": "Par défaut"
-    },
     "set": {
       "title": "Ensembles",
       "daily": "Quotidien",
@@ -626,18 +638,27 @@
       "set": "Ensemble affiché : « {name} »",
       "parted": "Séparé",
       "joined": "Réuni au groupe précédent",
-      "grouped": "Regroupé"
+      "grouped": "Regroupé",
+      "plain": "Style rétabli",
+      "kept": "Enregistré sous « {name} »",
+      "look": "« {name} » utilisé",
+      "dropped": "« {name} » supprimé"
     },
     "card": {
       "earlier": "Avancer",
       "later": "Reculer",
       "name": "Nom",
-      "group": "Dans le groupe : {name}",
       "more": "Plus",
       "less": "Moins",
       "alone": "Mettre dans un groupe séparé",
       "split": "Séparer",
-      "join": "Réunir au groupe précédent"
+      "join": "Réunir au groupe précédent",
+      "color": "Couleur",
+      "own": "Réglage propre",
+      "asRest": "Reprendre le réglage de tout le moniteur",
+      "unit": "Afficher l’unité",
+      "raised": "Afficher dans l’angle supérieur",
+      "whole": "Groupe entier"
     },
     "undo": "Annuler",
     "redo": "Rétablir",
@@ -657,7 +678,7 @@
       },
       "more": {
         "title": "Le reste est ici",
-        "text": "Chaque entrée indique le réglage actuel. Cliquez pour le modifier."
+        "text": "Cliquez sur un onglet pour changer de page. Chaque page reste telle que vous l’avez laissée. Placez le pointeur sur un onglet pour voir les réglages actuels."
       },
       "group": {
         "title": "Faites glisser pour réorganiser et grouper",
@@ -682,6 +703,25 @@
         "device": "Par appareil",
         "use": "Par usage"
       }
+    },
+    "tone": {
+      "usual": "Couleur de l’appareil",
+      "cyan": "Cyan",
+      "violet": "Violet",
+      "pink": "Rose",
+      "amber": "Ambre",
+      "green": "Vert",
+      "blue": "Bleu",
+      "any": "Autre couleur"
+    },
+    "own": {
+      "title": "Mes styles",
+      "name": "Mon style {number}",
+      "made": "Modifié par rapport au style",
+      "plain": "Rétablir",
+      "keep": "Enregistrer comme mon style",
+      "full": "{most} au maximum",
+      "drop": "Supprimer « {name} »"
     }
   },
   "spacing": {

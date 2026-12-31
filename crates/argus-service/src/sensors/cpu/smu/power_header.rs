@@ -125,17 +125,19 @@ mod tests {
     }
 
     #[test]
-    fn hx470_power_header_reproduces_the_idle_and_load_ratios() {
-        // Synthetic words from #1073's HWiNFO screenshots, not a raw dump.
-        // Round the three limits inferred independently in both screenshots.
+    fn hx470_power_header_uses_the_reported_limit_for_each_sample() {
         let layout = layout_for(VERSION, HX470).unwrap();
-        for (watts, tdc, edc, interval, percentages) in [
-            (15.648, 9.648, 92., 1016, [22.4, 13.8, 65.7]),
-            (70.023, 61.271, 75.5, 1250, [100., 87.5, 53.9]),
+        for (limit, watts, tdc, edc, interval, percentages) in [
+            // Synthetic words reproducing the ratios in #1073's screenshots.
+            (70., 15.648, 9.648, 92., 1016, [22.4, 13.8, 65.7]),
+            (70., 70.023, 61.271, 75.5, 1250, [100., 87.5, 53.9]),
+            // The author specified 65 W. Exercise the same current readings
+            // with a different PPT limit, leaving both current limits intact.
+            (65., 15.648, 9.648, 92., 1016, [24.1, 13.8, 65.7]),
         ] {
             let mut table = vec![0.; layout.sample_cells() * 2];
             for (word, value) in [
-                (2, 70.),
+                (2, limit),
                 (7, watts),
                 (14, 70.),
                 (15, tdc),
@@ -164,7 +166,7 @@ mod tests {
             };
             smu.confirm_ppt(&mut frame, at);
             for (kind, expected) in [
-                (Kind::PptLimitWatts, 70.),
+                (Kind::PptLimitWatts, limit),
                 (Kind::PptWatts, watts),
                 (Kind::TdcLimitAmps, 70.),
                 (Kind::TdcAmps, tdc),

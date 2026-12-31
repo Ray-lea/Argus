@@ -45,6 +45,8 @@ fn widths(look: &DesktopMonitor, gap: Gap) -> Option<[u8; 3]> {
             (DeskGrouping::Stripes, Gap::Groups) => [8, 12, 18],
             (DeskGrouping::Rules, Gap::Edge) => [9, 12, 16],
             (DeskGrouping::Rules, Gap::Groups) => [10, 16, 24],
+            (DeskGrouping::Plain, Gap::Edge) => [9, 12, 16],
+            (DeskGrouping::Plain, Gap::Groups) => [8, 12, 18],
             _ => return None,
         },
     })
@@ -141,7 +143,7 @@ impl Spaces {
                 DeskGrouping::Cards => self.inside,
                 // The stripe and the gap after it.
                 DeskGrouping::Stripes => 6.,
-                DeskGrouping::Rules => 4.,
+                DeskGrouping::Rules | DeskGrouping::Plain => 4.,
             }
     }
 }
@@ -183,6 +185,7 @@ mod tests {
                     DeskGrouping::Cards,
                     DeskGrouping::Stripes,
                     DeskGrouping::Rules,
+                    DeskGrouping::Plain,
                 ] {
                     looks.push(DesktopMonitor {
                         style,

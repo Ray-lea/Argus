@@ -21,7 +21,7 @@ The responsibilities of `hardware/disk_details.rs` and the files under `hardware
 | `usb_bridge.rs` | USB bridge model table, Realtek / JMicron / ASMedia vendor command construction and response validation, and per-connection outcome tracking; see [USB bridges](#usb-bridges) |
 | `ata.rs` | Parses ATA IDENTIFY and SMART sectors, preserving vendor raw bytes as-is |
 | `scsi.rs` | Parses length-bounded SCSI INQUIRY and LOG SENSE responses |
-| `ata_health.rs`, `ata_health/hdd.rs` | Interprets existing SMART attributes by drive model, with separate handling for HDDs; see [ATA health data](#ata-health-data) |
+| `ata_health.rs`, `ata_health/` | A shared decoder summarizes SMART attributes. `ssd.rs` selects the SSD layout and `hdd.rs` handles HDDs; see [ATA health data](#ata-health-data) |
 
 ## Call flow
 
@@ -146,25 +146,49 @@ Unrecognized models retain their raw attributes. Remaining life and cumulative r
 
 ### Supported scope and conversion rules
 
-`ata_health.rs`, `ata_health/hdd.rs` and `ata_health/oem.rs` parse readings by vendor family and confirmed attribute layout. Unrecognized models retain their raw attributes without a unit conversion.
+`ata_health/ssd.rs` normalizes spaces and letter case in the model name, then matches vendors and controllers in order. A `Profile` specifies the attribute IDs, the life calculation and the host read and write unit. For each reading, `ata_health.rs` uses the first available attribute in the list and passes its ID to the UI. Raw counts are kept when the unit is unknown.
 
 - **SSD families**: covers Samsung, Crucial/Micron, Intel/Solidigm, Kingston, WD/SanDisk, SMI controllers, Plextor, Toshiba/Kioxia, Seagate, and SK hynix (life only). Models using the SMI mapping (ADATA, HP, and select Crucial drives) must report attributes 160, 161, and 169 together to prevent misidentifying drives that switched controllers under the same product name.
-- `oem.rs` covers [brands sharing controllers](#brands-sharing-controllers) from Maxio and Phison.
-- **Host read/write units and life**: host reads and writes are converted in 512-byte, 32 MiB, or GiB units by vendor/controller family; remaining life is parsed from either the normalized value or raw bytes of confirmed attributes, preserving zero life as 0% and keeping missing or invalid fields as `null`. For exact model and firmware exception mappings, see `crates/argus-core/src/hardware/disk_details/ata_health.rs`.
+- **Brands sharing controllers**: `ssd/oem.rs` recognizes Maxio and Phison, and `ssd/smi.rs` recognizes Silicon Motion (SMI). For the match conditions, see [Brands sharing controllers](#brands-sharing-controllers).
+- **Host read/write units and life**: host reads and writes are converted in 512-byte, 32 MiB or GiB units by vendor or controller. Remaining life uses the normalized value or a specified raw byte. Zero life stays 0%, and missing or invalid fields stay `null`. For the rules of each model, see the [SSD support directory](../../../crates/argus-core/src/hardware/disk_details/ata_health/ssd).
 - **HDD families**: covers Seagate ST, WD/HGST/Ultrastar, Toshiba, and select legacy Samsung/Maxtor/Fujitsu/Hitachi ATA series, displaying runtime and sector counts. Displays "Caution" when reallocated, pending, or offline uncorrectable sectors are present; for model-specific time, temperature, and sector conversions on legacy drives, see `ata_health/hdd.rs`.
 
 ### Brands sharing controllers
 
-Some ZHITAI, Fanxiang, SPCC and PNY models share a controller. Manufacturers can also change controllers without changing the model name. `oem.rs` requires both a model match and matching controller-specific attribute IDs. Generic model names such as “SPCC Solid State Disk” also require a firmware match. The mapping is rejected if either SMI attribute 160 or 161 is present.
+Some ZHITAI, Fanxiang, SPCC and PNY models share a controller. Manufacturers can also change controllers without changing the model name. `ssd/oem.rs` requires both a model match and matching controller-specific attribute IDs. Generic model names such as “SPCC Solid State Disk” also require a firmware match. The Maxio and Phison rules are skipped if either SMI attribute 160 or 161 is present.
 
 | Controller | Remaining life | Host read and write unit |
 | --- | --- | --- |
-| Maxio, ZHITAI SC001 | Normalized attribute 231 | 512 bytes |
+| Maxio, ZHITAI SC001 with attribute 167 | Normalized attribute 231 | 512 bytes |
 | Maxio, most MAS0902 and MAS1102 models | Normalized attribute 231 | GiB |
 | Maxio, Lexar NS100 | Unavailable | 32 MiB |
 | Phison S10 and S11 | Raw attribute 231 | GiB |
+| SMI, rebranded drives with a listed model and firmware | Raw attribute 169, in the range 0–100 | 32 MiB |
 
-When smartmontools and CrystalDiskInfo disagree on units, totals stay unknown. This includes Phison models with firmware starting with `S9`. Other rebranded SMI models remain undecoded because the two sources disagree on units and the meaning of the life attribute.
+When smartmontools and CrystalDiskInfo disagree on units, totals stay unknown. This includes Phison models with firmware starting with `S9`. Rebranded drives that use the SMI attribute layout must match a model and firmware in the table below and provide attributes 160, 161, 163–169, 241 and 242. For the Great Wall GW500 240GB, the order of the first 20 attributes must also match. All other models must also provide attribute 245.
+
+### Model and firmware exceptions
+
+In this table, host writes and reads come from attributes 241 and 242 respectively. The controller determines the meaning of attribute 245. SMI controllers record NAND writes there. SanDisk CloudSpeed drives record remaining life.
+
+| Model | Match conditions | Basis for life and read/write totals |
+| --- | --- | --- |
+| Samsung PM851a mSATA 1 TB | Attributes 177, 241 and 242 | Normalized attribute 177 and 512-byte counts in [report 979](https://github.com/Ray-lea/Argus/issues/979) |
+| SanDisk SSD PLUS 240 GB | Firmware `UF4304RL` and the Marvell attribute set | In [report 1010](https://github.com/Ray-lea/Argus/issues/1010), byte 2 of raw attribute 230 is the percentage used, and counts are in GiB |
+| SanDisk Ultra Plus SDSSDHP128G | Firmware `X2306RL` and the Marvell attribute set | In [report 1093](https://github.com/Ray-lea/Argus/issues/1093), byte 2 of raw attribute 230 is the percentage used. Power-on hours use the low 24 bits of attribute 9. Host reads and writes are in GiB |
+| SanDisk CloudSpeed Gen II SDLF1CRR-019T-1HA1 | Firmware `ZR08RPA1` and the CloudSpeed attribute set | Normalized attribute 245 in [report 1064](https://github.com/Ray-lea/Argus/issues/1064). Reads and writes are in decimal GB |
+| HPE MK0800GCTZB | Firmware `5DV1HPG4` and eight characteristic attributes | In [report 1099](https://github.com/Ray-lea/Argus/issues/1099), normalized attribute 173 matches the remaining life in HWiNFO, and its raw value is 0. This attribute set has no host read or write counts |
+| Phison SSO512GTLC9-SBC-4 | Firmware `SBFM61.3` and the Phison attribute set | In [report 1100](https://github.com/Ray-lea/Argus/issues/1100), raw attribute 231 and the host writes in attribute 241 (GiB) both match CrystalDiskInfo |
+| ZHITAI SC001 XT 2 TB | Firmware `ZTA02001`, no attribute 167, and attributes such as erase counts 206–208 | Normalized attribute 231 in [report 1063](https://github.com/Ray-lea/Argus/issues/1063). Read and write totals keep their raw values |
+| SSD 1TB | Firmware `HPS2227P` and the SMI attribute set | Life and host reads and writes compared with HWiNFO in [report 974](https://github.com/Ray-lea/Argus/issues/974) |
+| ROMSIA A400128G | Firmware `T0910A0` and the SMI attribute set | SMI attribute layout in [report 1007](https://github.com/Ray-lea/Argus/issues/1007) |
+| SATA SSD | Firmware `U0409A0` and the SMI attribute set | SMI attribute layout in [report 1020](https://github.com/Ray-lea/Argus/issues/1020) |
+| tigo SSD 120GB | Firmware `R0724A0` and the SMI attribute set | In [report 1094](https://github.com/Ray-lea/Argus/issues/1094), raw attribute 169 is the remaining life, and host reads and writes are in 32 MiB units |
+| Great Wall GW500 240GB | Firmware `HP3C09B3`, and the first 20 attributes in the [CrystalDiskInfo attribute order](https://github.com/hiyohiyo/CrystalDiskInfo/blob/99f885efb57bd98ccce8c2c24188f93c81383cec/AtaSmart.cpp#L5937-L5956) | Attribute 245 is absent in [report 1121](https://github.com/Ray-lea/Argus/issues/1121). Life uses raw attribute 169, and host reads and writes are in 32 MiB units |
+
+Rebranded SMI drives follow the [controller detection](https://github.com/hiyohiyo/CrystalDiskInfo/blob/99f885efb57bd98ccce8c2c24188f93c81383cec/AtaSmart.cpp#L5933), [life value](https://github.com/hiyohiyo/CrystalDiskInfo/blob/99f885efb57bd98ccce8c2c24188f93c81383cec/AtaSmart.cpp#L4879) and [write conversion](https://github.com/hiyohiyo/CrystalDiskInfo/blob/99f885efb57bd98ccce8c2c24188f93c81383cec/AtaSmart.cpp#L4598) of CrystalDiskInfo. For the SanDisk units, see the [Marvell entry in smartmontools](https://github.com/smartmontools/smartmontools/blob/6771be608a569b939ac1be09d794b16a1f8889e0/drivedb/drivedb.h#L2383).
+
+The [SMART attribute definitions](https://github.com/smartmontools/smartmontools/blob/6771be608a569b939ac1be09d794b16a1f8889e0/drivedb/drivedb.h#L2477-L2505) for CloudSpeed use attribute 13 for uncorrectable errors, and attributes 191 and 192 for normal and unexpected shutdowns respectively. Power-on time uses the low 24 bits of raw attribute 9. The [SMART counts](https://github.com/linuxhw/EnterpriseDrive/blob/66faf203c101ca6b6bb96b5eb84610374b37e7ad/SSD/SanDisk/SDLF1/SDLF1CRR-019T-1HA1/21ACBC18CB6B#L77-L80) and [ATA device statistics](https://github.com/linuxhw/EnterpriseDrive/blob/66faf203c101ca6b6bb96b5eb84610374b37e7ad/SSD/SanDisk/SDLF1/SDLF1CRR-019T-1HA1/21ACBC18CB6B#L233-L238) of a drive of the same model show that host read and write totals increase in steps of 64 GB. The raw value multiplied by 1 billion gives the number of bytes.
 
 ### Mapping references
 

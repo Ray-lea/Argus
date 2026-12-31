@@ -1,4 +1,4 @@
-//! Two-socket Haswell-EP and Broadwell-EP (#1003, #953).
+//! Two-socket Xeons with package-scoped temperature and RAPL MSRs.
 //! Intel package MSRs follow the executing processor. Each socket needs
 //! its own target temperature and RAPL energy baseline.
 use super::{Affinity, Identity, Module, counters::EnergyCounter, energy_unit, intel_temperature};
@@ -6,7 +6,7 @@ use argus_core::hardware::{CpuInfo, CpuSensors};
 use std::time::Instant;
 
 pub(super) fn supported(id: Identity) -> bool {
-    id.intel && id.family == 6 && matches!(id.model, 0x3f | 0x4f)
+    id.intel && id.family == 6 && matches!(id.model, 0x3f | 0x4f | 0x55)
 }
 
 type Processor = (u16, u8);
@@ -130,11 +130,12 @@ mod tests {
 
     #[test]
     fn requires_a_complete_map_and_supported_socket_count_and_model() {
-        for model in [0x3f, 0x4f] {
+        for model in [0x3f, 0x4f, 0x55] {
             let id = Some(Identity { model, ..CPU });
             assert!(module_for(id, 2).is_ok());
             assert!(module_for(id, 4).is_err());
         }
+        assert!(module_for(Some(Identity { model: 0x6a, ..CPU }), 2).is_err());
         assert!(
             module_for(
                 Some(Identity {
@@ -158,6 +159,29 @@ mod tests {
         for invalid in [vec![], vec![0, 0], vec![0, 2], vec![0]] {
             topology.core_sockets = invalid;
             assert!(Dual::new(&topology).is_none());
+        }
+    }
+
+    #[test]
+    fn gold_6242r_selects_one_thread_per_socket_across_processor_groups() {
+        // #1120: 40 cores and 80 threads. The group boundary need not
+        // coincide with the start of the second socket.
+        for (boundary, second) in [(40, (1, 0)), (64, (0, 40))] {
+            let mut topology = CpuInfo::default();
+            topology.sockets = 2;
+            topology.cores = 40;
+            topology.logical = 80;
+            topology.core_sockets = (0..40).map(|core| core / 20).collect();
+            topology.threads = (0..80)
+                .map(|i| CpuThread {
+                    group: u16::from(i / boundary),
+                    processor: i % boundary,
+                    core: u32::from(i / 2),
+                    ..Default::default()
+                })
+                .collect();
+            let dual = Dual::new(&topology).unwrap();
+            assert_eq!(dual.representatives, [(0, 0), second]);
         }
     }
 
