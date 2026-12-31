@@ -59,7 +59,7 @@ After migrating to GPUI Kit 1.0 and the official `gpui` 0.3.0 on 2026-12-18, `in
 
 On December 5, 2026, GPUI Kit 0.12.0 still depended on `instant` and `paste`, and vendored GPUI on `chrono` and `ttf-parser`. The switch to HarfRust in `usvg` 0.49 removed `rustybuzz` ([RUSTSEC-2026-0206](https://rustsec.org/advisories/RUSTSEC-2026-0206.html)). Evaluate migrations alongside the local GPUI patches.
 
-The GPUI Kit 1.1 base library uses `zbus` 6.x through `ashpd` 0.14. With the Windows host [using the component and platform layers directly](gpui/vendor.md#upgrading-upstream), the lockfile now contains only `zbus` 6.9.0, which fixes [RUSTSEC-2026-0724](https://rustsec.org/advisories/RUSTSEC-2026-0724.html). Review the full lockfile audit when restoring the cross-platform launcher or adding a platform.
+The GPUI Kit 1.1 base library uses `zbus` 6.x through `ashpd` 0.14. With the Windows host [using the component and platform layers directly](gpui/vendor.md#upgrading-upstream), the lockfile now contains only `zbus` 6.10.0, which fixes [RUSTSEC-2026-0724](https://rustsec.org/advisories/RUSTSEC-2026-0724.html) and [RUSTSEC-2026-0740](https://rustsec.org/advisories/RUSTSEC-2026-0740.html). Review the full lockfile audit when restoring the cross-platform launcher or adding a platform.
 
 For each release, verify against the latest advisory database and actual target dependency tree with the following commands, where `<package>` is the dependency to inspect:
 
