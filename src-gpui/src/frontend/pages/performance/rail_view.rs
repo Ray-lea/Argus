@@ -1,7 +1,9 @@
 //! Performance device rail layout, drag reorder, hide/restore, and host view shell.
 use super::super::super::*;
 use super::disk::disk_title;
-use super::{battery_state, duration, gb, gb_symbol, ghz, missing, npu_percent, rail};
+use super::{
+    battery_state, cpu_temperature, duration, gb, gb_symbol, ghz, missing, npu_percent, rail,
+};
 use crate::frontend::layout::{PERFORMANCE_DEVICE_PICKER, Side};
 use argus_view_logic::disk_health_sheet::disk_kind;
 use charts::{Line, RateScale, Scale};
@@ -17,6 +19,8 @@ pub(super) const PREVIEW_GAP: f32 = 10.;
 pub(super) const ROW_GAP: f32 = 4.;
 /// The text size of a row's lines under its title.
 const SMALL_TEXT: f32 = 12.;
+/// Space between wrapped CPU subtitle readings.
+const READING_GAP: f32 = 6.;
 pub(super) const SIDE_DEFAULT: f32 = 248.;
 pub(super) const SIDE_MIN: f32 = 200.;
 pub(super) const SIDE_MAX: f32 = 440.;
@@ -40,16 +44,45 @@ const SHORT_CARD: f32 = 640.;
 pub(super) fn row_height(
     title: &str,
     model: Option<&str>,
+    readings: Option<&[String]>,
     width: Pixels,
     window: &Window,
     cx: &App,
 ) -> Pixels {
-    let readings = text_line_height(theme::font(SMALL_TEXT), window);
+    let line = text_line_height(theme::font(SMALL_TEXT), window);
+    let readings = readings.map_or(line, |parts| wrapped_parts_height(parts, width, window, cx));
     let title = wrapped_height(title, 13., theme::LABEL_WEIGHT, width, window, cx);
     let model = model.map_or(px(0.), |model| {
         wrapped_height(model, SMALL_TEXT, FontWeight::NORMAL, width, window, cx)
     });
     px(ROW_HEIGHT).max(title + model + readings + px(2. * ROW_PADDING + 2.))
+}
+
+/// Height of atomic reading tokens wrapped with `READING_GAP` spacing.
+/// Uncached so live telemetry values never grow `HEIGHTS`.
+fn wrapped_parts_height(parts: &[String], width: Pixels, window: &Window, cx: &App) -> Pixels {
+    let size = theme::font(SMALL_TEXT);
+    let line = text_line_height(size, window);
+    let gap = px(READING_GAP);
+    let mut lines = 1usize;
+    let mut used = px(0.);
+    for part in parts {
+        let run = theme::text_run(part, FontWeight::NORMAL, cx);
+        let part_width = window
+            .text_system()
+            .shape_line(SharedString::from(part.clone()), size, &[run], None)
+            .width
+            .ceil();
+        if used > px(0.) && used + gap + part_width > width {
+            lines += 1;
+            used = part_width;
+        } else if used > px(0.) {
+            used += gap + part_width;
+        } else {
+            used = part_width;
+        }
+    }
+    line * lines as f32
 }
 
 fn text_line_height(size: Pixels, window: &Window) -> Pixels {
@@ -890,6 +923,20 @@ impl Desktop {
         (page - side - chrome).max(0.)
     }
 
+    fn cpu_sub_parts(&self) -> Option<Vec<String>> {
+        let snapshot = self.snapshot.as_deref()?;
+        let hw = &snapshot.hardware;
+        let sys = &snapshot.system;
+        let mut parts = vec![format!("{}%", f64::from(sys.cpu).round())];
+        if let Some(mhz) = hw.cpu_mhz.map(f64::from).filter(|v| *v > 0.) {
+            parts.push(ghz(mhz));
+        }
+        if let Some(celsius) = cpu_temperature(hw) {
+            parts.push(format!("{} °C", celsius.round()));
+        }
+        Some(parts)
+    }
+
     fn device_sub(&self, device: &Device) -> String {
         let Some(snapshot) = self.snapshot.as_deref() else {
             return device.model.clone();
@@ -897,13 +944,9 @@ impl Desktop {
         let hw = &snapshot.hardware;
         let sys = &snapshot.system;
         match device.kind {
-            "cpu" => {
-                let load = format!("{}%", f64::from(sys.cpu).round());
-                match hw.cpu_mhz.map(f64::from).filter(|v| *v > 0.) {
-                    Some(mhz) => format!("{load}  {}", ghz(mhz)),
-                    None => load,
-                }
-            }
+            "cpu" => self
+                .cpu_sub_parts()
+                .map_or_else(|| device.model.clone(), |parts| parts.join("  ")),
             "memory" => tr!(
                 "performance.memory.sub",
                 used = gb(sys.mem_used as f64),
@@ -1109,14 +1152,19 @@ impl Desktop {
                 now,
             )
         });
+        let cpu_parts = self.cpu_sub_parts();
         let heights: Vec<_> = devices
             .iter()
             .zip(&presence)
             .map(|(device, presence)| {
                 if *presence > 0. {
+                    let readings = (device.kind == "cpu")
+                        .then_some(cpu_parts.as_deref())
+                        .flatten();
                     row_height(
                         &device.title,
                         Self::shown_model(device, &nameless),
+                        readings,
                         title_width,
                         window,
                         cx,
@@ -1307,17 +1355,35 @@ impl Desktop {
                         .child(model.to_owned())
                 }))
                 .child(
-                    div()
-                        .text_size(theme::font(SMALL_TEXT))
-                        .text_color(p.muted)
-                        .truncate()
-                        // Collapse runs of whitespace in the device subtitle.
-                        .child(
-                            self.device_sub(device)
-                                .split_whitespace()
-                                .collect::<Vec<_>>()
-                                .join(" "),
-                        ),
+                    if device.kind == "cpu"
+                        && let Some(parts) = cpu_parts.as_ref()
+                    {
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .gap_x(px(READING_GAP))
+                            .text_size(theme::font(SMALL_TEXT))
+                            .text_color(p.muted)
+                            .children(
+                                parts
+                                    .iter()
+                                    .map(|part| div().whitespace_nowrap().child(part.clone())),
+                            )
+                            .into_any_element()
+                    } else {
+                        div()
+                            .text_size(theme::font(SMALL_TEXT))
+                            .text_color(p.muted)
+                            .truncate()
+                            // Collapse runs of whitespace in the device subtitle.
+                            .child(
+                                self.device_sub(device)
+                                    .split_whitespace()
+                                    .collect::<Vec<_>>()
+                                    .join(" "),
+                            )
+                            .into_any_element()
+                    },
                 );
             let preview = div()
                 .w(px(PREVIEW_WIDTH))
