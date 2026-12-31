@@ -57,13 +57,18 @@ fn clipped_rect(rect: [i32; 4], region: [i32; 4]) -> [i32; 4] {
 /// before it, which may be about where the monitor narrowed them: taken for
 /// its own narrowing, the buttons' end by the tray would still lie under the
 /// band. Each band's window is a child of the strip, shown by its own style
-/// as `leading` reads the taskbar's own windows. Only the strip's own bands
-/// count: another program's window beside the buttons (as TrafficMonitor's)
-/// moves whenever their length changes, and the room ending before it would
-/// narrow them again and again.
+/// as `leading` reads the taskbar's own windows. Only the shell's bands count,
+/// which run in the strip's process (the language bar's too): TrafficMonitor
+/// makes its window a child of the strip as well, right after the buttons, and
+/// moves it whenever their length changes. The room ending before it would
+/// narrow them again and again, until none is left (issues 784 and 1177).
 pub(super) fn next_band(strip: HWND, buttons: HWND, axis: usize) -> Option<[i32; 4]> {
     let tasks = rect_of(buttons)?;
-    let across = 1 - axis;
+    let mut owner = 0;
+    unsafe { GetWindowThreadProcessId(strip, Some(&mut owner)) };
+    if owner == 0 {
+        return None;
+    }
     let mut first: Option<[i32; 4]> = None;
     let mut next = unsafe { GetWindow(strip, GW_CHILD) }.ok();
     while let Some(window) = next {
@@ -75,16 +80,30 @@ pub(super) fn next_band(strip: HWND, buttons: HWND, axis: usize) -> Option<[i32;
         let Some(rect) = rect_of(window) else {
             continue;
         };
-        if rect[axis] > tasks[axis]
-            && rect[axis + 2] > rect[axis]
-            && rect[across] < tasks[across + 2]
-            && rect[across + 2] > tasks[across]
+        let mut process = 0;
+        unsafe { GetWindowThreadProcessId(window, Some(&mut process)) };
+        if band_after_buttons(tasks, rect, axis, owner == process)
             && first.is_none_or(|first| rect[axis] < first[axis])
         {
             first = Some(rect);
         }
     }
     first
+}
+
+/// Whether a window of the buttons' strip is a band after them in their row:
+/// the shell's own (`owned`), and starting no sooner than they end. While
+/// Explorer lays the strip out anew, a band may still lie within the buttons'
+/// span, where it cannot end the room yet.
+fn band_after_buttons(tasks: [i32; 4], rect: [i32; 4], axis: usize, owned: bool) -> bool {
+    let across = 1 - axis;
+    owned
+        && tasks[axis + 2] > tasks[axis]
+        && rect[axis] >= tasks[axis + 2]
+        && rect[axis + 2] > rect[axis]
+        && rect[across + 2] > rect[across]
+        && rect[across] < tasks[across + 2]
+        && rect[across + 2] > tasks[across]
 }
 
 /// The taskbar's layout, as far as the monitor's place depends on it.
@@ -609,6 +628,19 @@ mod tests {
     use crate::settings::TaskbarPlace;
     use crate::shell::taskbar::parts::Parts;
     use windows::Win32::Foundation::HWND;
+
+    #[test]
+    fn only_a_shell_band_beyond_the_buttons_can_limit_the_room() {
+        use super::band_after_buttons as accept;
+        let tasks = [-1800, 1360, -300, 1440];
+        assert!(!accept(tasks, [-1780, 1360, -320, 1440], 0, true));
+        assert!(!accept(tasks, [-301, 1360, -100, 1440], 0, true));
+        assert!(accept(tasks, [-300, 1360, -100, 1440], 0, true));
+        assert!(!accept(tasks, [-300, 1360, -100, 1440], 0, false));
+        assert!(!accept(tasks, [-300, 1280, -100, 1360], 0, true));
+        assert!(accept([0, 80, 64, 600], [0, 600, 64, 680], 1, true));
+        assert!(!accept([0, 80, 64, 600], [0, 592, 64, 680], 1, true));
+    }
 
     fn geometry() -> Geometry {
         Geometry {
