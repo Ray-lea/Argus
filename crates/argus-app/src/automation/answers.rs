@@ -125,6 +125,9 @@ pub fn answer(query: &Query, sources: &dyn Sources) -> Result<Value, Refused> {
                 })).collect::<Vec<_>>(),
             }))
         }
+        Query::CompareHistoryProcesses { from, to, limit } => {
+            compare_history_processes(sources, *from, *to, *limit)
+        }
         Query::HistorySeries {
             metrics,
             from,
@@ -852,6 +855,68 @@ fn events(sources: &dyn Sources, from: i64, to: i64, limit: usize) -> Result<Val
         "found": told.events.len(),
         "truncated": told.truncated || told.events.len() > shown.len(),
         "events": shown,
+    }))
+}
+
+fn compare_history_processes(
+    sources: &dyn Sources,
+    from: i64,
+    to: i64,
+    limit: usize,
+) -> Result<Value, Refused> {
+    range(from, to)?;
+    if !(1..=100).contains(&limit) {
+        return Err(invalid("`limit` must be between 1 and 100."));
+    }
+    let (before, after) = with_history(sources, |dir| {
+        (history::frame(dir, from), history::frame(dir, to))
+    })?;
+    let before = before.ok_or_else(|| unavailable("Nothing was recorded near `from`."))?;
+    let after = after.ok_or_else(|| unavailable("Nothing was recorded near `to`."))?;
+    let time = |ms| super::format::iso_millis(ms, sources.offset_at(ms));
+    let difference = |frame: &history::HistoryFrame, other: &history::HistoryFrame| {
+        // Use the recorder's identity, including the birth time when a PID was reused.
+        let keys: std::collections::HashSet<_> = other
+            .processes
+            .iter()
+            .map(|p| (p.pid, p.create_time, p.name.as_str()))
+            .collect();
+        let mut rows: Vec<_> = frame
+            .processes
+            .iter()
+            .filter(|p| !keys.contains(&(p.pid, p.create_time, p.name.as_str())))
+            .collect();
+        let count = rows.len();
+        let order = |a: &&history::FrameProcess, b: &&history::FrameProcess| {
+            b.cpu
+                .total_cmp(&a.cpu)
+                .then_with(|| a.pid.cmp(&b.pid))
+                .then_with(|| a.create_time.cmp(&b.create_time))
+                .then_with(|| a.name.cmp(&b.name))
+        };
+        if count > limit {
+            rows.select_nth_unstable_by(limit, order);
+            rows.truncate(limit);
+        }
+        rows.sort_unstable_by(order);
+        json!({
+            "at": time(frame.ts),
+            "spanSeconds": round1(frame.span as f64 / 1000.),
+            "recorded": frame.processes.len(),
+            "count": count,
+            "processes": rows.into_iter().map(|p| json!({
+                "name": p.name,
+                "pid": p.pid,
+                "startedAt": p.create_time.map(time),
+                "cpuPercent": round1(f64::from(p.cpu)),
+                "memoryMiB": mib(p.mem),
+            })).collect::<Vec<_>>(),
+        })
+    };
+    Ok(json!({
+        "onlyAtFrom": difference(&before, &after),
+        "onlyAtTo": difference(&after, &before),
+        "note": "Compares the nearest recorded frames by name, PID and start time. Older frames can summarize an entire minute. Argus may record only busy processes. Missing rows do not prove starts or exits. Without a start time, PID reuse can go undetected.",
     }))
 }
 
