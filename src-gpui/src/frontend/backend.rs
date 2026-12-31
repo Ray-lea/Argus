@@ -1616,12 +1616,12 @@ impl Desktop {
             }
             FrontendAction::Invoke(cmd) => match cmd {
                 UiCommand::SetDesktopMonitor(patch) => self.change_monitor(
-                    crate::frontend::monitors::MonitorPatch::Desktop(patch),
+                    crate::frontend::monitors::MonitorPatch::Desktop(*patch),
                     window,
                     cx,
                 ),
                 UiCommand::SetTaskbarMonitor(patch) => self.change_monitor(
-                    crate::frontend::monitors::MonitorPatch::Taskbar(patch),
+                    crate::frontend::monitors::MonitorPatch::Taskbar(*patch),
                     window,
                     cx,
                 ),
@@ -1635,7 +1635,10 @@ impl Desktop {
                     self.request(cmd, None, meta, window, cx);
                 }
             },
-            FrontendAction::TaskbarFormat(format) => self.choose_format(format, window, cx),
+            FrontendAction::MonitorFormat(monitor, format) => {
+                self.choose_format(monitor, format, window, cx);
+            }
+            FrontendAction::EditMonitor(monitor) => self.turn_editor(monitor, window, cx),
             FrontendAction::Dialog(kind, args) => self.open_dialog(&kind, args, window, cx),
             FrontendAction::Popup(items) => {
                 self.open_popup(items, window, cx);
@@ -1913,8 +1916,8 @@ impl Desktop {
                     FrontendAction::Select(key.clone())
                 };
                 self.act(action, window, cx);
-                // As little as shows the row, as the table's own keys scroll;
-                // a page or an end away it glides there.
+                // As little as shows the row; a page or an end away it glides
+                // there.
                 self.bring_into_view(key, ScrollStrategy::Nearest, glide, cx);
             }
             cx.stop_propagation();

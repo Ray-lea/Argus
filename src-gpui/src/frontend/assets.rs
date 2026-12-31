@@ -156,6 +156,11 @@ product_icons! {
     "SquareDashedIcon" => SquareDashed,
     "FitWidthIcon" => MoveHorizontal,
     "OrderIcon" => ListOrdered,
+    "SpacingIcon" => AlignHorizontalSpaceBetween,
+    "ShapeIcon" => Shapes,
+    "PenIcon" => Pencil,
+    "UndoIcon" => Undo2,
+    "RedoIcon" => Redo2,
     "SortAscendingIcon" => ArrowUpNarrowWide,
     "SortDescendingIcon" => ArrowDownWideNarrow,
     // The catalog keeps GitHub's solid mark under this name, not a line icon.

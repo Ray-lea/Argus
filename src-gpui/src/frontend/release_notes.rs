@@ -34,6 +34,7 @@ pub(super) fn source(locale: Locale) -> &'static str {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Kind {
     Feature,
+    Device,
     Fix,
     Performance,
     Breaking,
@@ -44,8 +45,9 @@ pub(super) enum Kind {
 
 /// The kinds told apart, by their key in `resources/changelog.json`; any
 /// other heading (reverts, included releases...) is `Other`.
-const KINDS: [(&str, Kind); 6] = [
+const KINDS: [(&str, Kind); 7] = [
     ("feature", Kind::Feature),
+    ("device", Kind::Device),
     ("fix", Kind::Fix),
     ("performance", Kind::Performance),
     ("breaking", Kind::Breaking),
@@ -242,6 +244,26 @@ mod tests {
         let note = parse("### 修复\n\n- 修复 **某处** 的问题。\n");
         assert_eq!(note.groups[0].items[0].label, None);
         assert_eq!(note.groups[0].items[0].body, "修复 **某处** 的问题。");
+    }
+
+    #[test]
+    fn device_support_is_counted_separately_in_every_translation() {
+        let conf: serde_json::Value =
+            serde_json::from_str(include_str!("../../../resources/changelog.json")).unwrap();
+        for language in conf["languages"].as_array().unwrap() {
+            let locale = language["locale"].as_str().unwrap();
+            let section = |key: &str| conf["sections"][key][locale][0].as_str().unwrap();
+            let note = parse(&format!(
+                "### {}\n\n- a\n\n### {}\n\n- b\n- c\n\n### {}\n\n- d\n",
+                section("feature"),
+                section("device"),
+                section("fix")
+            ));
+            let kinds: Vec<_> = note.groups.iter().map(|g| g.kind).collect();
+            assert_eq!(kinds, [Kind::Feature, Kind::Device, Kind::Fix], "{locale}");
+            assert_eq!(note.groups[1].items.len(), 2);
+            assert_eq!(note.changes(), 4);
+        }
     }
 
     #[test]

@@ -446,9 +446,8 @@ impl NativeTable {
         } else {
             self.width_glides.clear();
         }
-        // A list's last column spans the room the others leave: it has no
-        // edge to drag, and the others are dragged only as far wider as the
-        // columns can give way (`widths::fill`).
+        // The last column fills the remaining space and has no resize handle.
+        // list_layout sets the drag limits for the other columns.
         let list = fills(page).then(|| {
             let last = self
                 .list_shares
@@ -481,7 +480,7 @@ impl NativeTable {
                 // follow their contents.
                 let column = column
                     .width(width)
-                    .min_width(48.)
+                    .min_width(MIN_COLUMN_WIDTH)
                     .resizable(resizable)
                     .movable(page == Page::Processes && field.key != "name")
                     .paddings(Edges::all(px(0.)))
@@ -563,10 +562,27 @@ impl NativeTable {
     /// The widths of a list's `fields` for the table's room
     /// (`widths::fill`), each column dragged to a width kept at it, and how
     /// far wider each can be dragged. `dragged` is a column being dragged,
-    /// at the width it has reached. A width kept from an earlier drag gives
-    /// way, as text does, when the room is short (a narrower window), down
-    /// to what the column takes before it is dragged.
+    /// at the width it has reached.
     fn list_layout(&self, fields: &[Field], dragged: Option<(&str, f32)>) -> (Vec<f32>, Vec<f32>) {
+        let room = f32::from(self.available) - ROW_INSET * 2. - CELL_PADDING;
+        let minimum = |share: &widths::Share| match *share {
+            widths::Share::Text { min, .. } | widths::Share::Fill { min, .. } => min,
+            widths::Share::Fixed(width) => width,
+        };
+        // Only the automatic widths decide whether Startup needs scrolling.
+        // A saved width or the drag itself must not turn a fitting table into one that scrolls.
+        let overflow =
+            self.page == Page::Startup && self.list_shares.iter().map(minimum).sum::<f32>() > room;
+        let limit = |field: &Field| {
+            if field.kind == CellKind::Name {
+                // Keep at least one minimum-width column beside the pinned name.
+                (room - MIN_COLUMN_WIDTH)
+                    .floor()
+                    .clamp(MIN_COLUMN_WIDTH, MAX_LIST_WIDTH)
+            } else {
+                MAX_LIST_WIDTH
+            }
+        };
         let shares = fields
             .iter()
             .zip(&self.list_shares)
@@ -574,23 +590,25 @@ impl NativeTable {
                 (widths::Share::Fill { .. }, _) => *share,
                 (_, Some((key, width))) if key == field.key => widths::Share::Fixed(width),
                 (share, _) => match self.list_widths.get(field.key) {
+                    Some(&width) if overflow => widths::Share::Fixed(width.min(limit(field))),
                     Some(&width) => widths::Share::Text {
                         natural: widths::Natural::fixed(width),
-                        min: width.min(match share {
-                            widths::Share::Text { min, .. } => min,
-                            widths::Share::Fixed(width) => width,
-                            widths::Share::Fill { min, .. } => min,
-                        }),
+                        min: width.min(minimum(&share)),
                         set: true,
                     },
                     None => share,
                 },
             })
             .collect::<Vec<_>>();
-        widths::fill(
-            &shares,
-            f32::from(self.available) - ROW_INSET * 2. - CELL_PADDING,
-        )
+        let (widths, mut reach) = widths::fill(&shares, room);
+        if overflow {
+            for (index, field) in fields.iter().take(shares.len()).enumerate() {
+                if !matches!(shares[index], widths::Share::Fill { .. }) {
+                    reach[index] = (limit(field) - widths[index]).max(0.);
+                }
+            }
+        }
+        (widths, reach)
     }
     /// A list column's edge being dragged (the table's width for it has
     /// moved off the column's): the columns share the room as they will once
@@ -695,7 +713,9 @@ impl Desktop {
         let mut widths: BTreeMap<String, f32> = self
             .prefs
             .get(&list_widths_preference(page), BTreeMap::new());
-        widths.retain(|_, width| width.is_finite() && (48. ..=1200.).contains(width));
+        widths.retain(|_, width| {
+            width.is_finite() && (MIN_COLUMN_WIDTH..=MAX_LIST_WIDTH).contains(width)
+        });
         widths
     }
     /// List column `key` follows its contents again, as before it was dragged.

@@ -275,6 +275,7 @@ mod tests {
             history_id: String::new(),
             index,
             model: String::new(),
+            reported_model: None,
             size: 100,
             bus: "nvme",
             ssd: Some(true),

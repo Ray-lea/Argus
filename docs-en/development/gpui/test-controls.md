@@ -211,7 +211,19 @@ The test instance emits `tray-flyout` events, where `frames` is the number of fr
 Values and constraints:
 
 - `desktopMonitor`, `taskbarMonitor`: modify settings via `set_desktop_monitor` and `set_taskbar_monitor` used by the Components page, such as `{ "enabled": true }`, `{ "metrics": ["cpu", "network"] }`, or `{ "opacity": 70 }`. Active under mock fixtures as well, affecting only the test instance's own settings and windows.
-- `taskbarMonitor.compactLayout` controls compact layout independently of the number format. The switch anchor in the editor is `editor-taskbarCompactLayout`.
+- `density` on either monitor is `compact`, `standard` or `loose`. It is independent of the number format, and writing it clears gaps that were set separately. `gaps` sets individual gaps, such as `{ "gaps": { "groups": 20, "unit": null } }`. `null` restores the width of the current level. The gap names are `edge`, `groups`, `inside`, `within`, `name`, `unit` and `rows`.
+- Anchors on the **Common settings** page of the editor: styles are `desktopStyle-<style>` and `taskbarStyle-<style>`, and the layout is `seg:editor-layout:<index>`. The three spacing levels are `density-<level>`, and presets are `set-<preset>`.
+- The page tabs of the editor are `editor-tab-<page>` and are always visible. The pages are `home`, `shape`, `spacing`, `text`, `order` and `place`. Sliders on the spacing page are `gap-<gap>`, and their reset buttons are `gap-<gap>-reset`.
+- Anchors in the editor preview: readings are `stage-<reading>`, groups are `stage-group-<group>`, group handles are `stage-grip-<group>`, and “+” is `editor-plus`. The center of a group is usually a reading, so click the handle to select the whole group. Gap handles are `editor-seam-<index>`, numbered in order. Undo on the preview is `editor-said-undo`.
+- When the two parts of a paired rate are drawn apart, the readings are `in:<reading>` and `out:<reading>`, such as `stage-in:network`. When drawn together, the anchor is still `stage-network`.
+- Anchors on the **Order and groups** page: groups are `board-group-<group>`, group names are `board-head-<group>`, readings are `board-<reading>`, and the empty box for a new group is `board-new`. Readings not shown are `board-add-<reading>`. The regrouping buttons are `group-by-device` and `group-by-use`.
+- Buttons in the card of a reading or group are `editor-card-<action>`. The actions are `earlier`, `later`, `remove`, `more`, `close`, `group` (switch to the whole group), `alone`, `split` and `join`. The tab that switches to a reading is `card-reading-<reading>`, and entries in the “+” card are `card-add-<reading>`.
+- Options on the Shape page are `setting-desktop<item>-<value>` and `setting-taskbar<item>-<value>`, such as `setting-desktopGraph-ring` and `setting-taskbarPlate-card`. The desktop items are `Arrange`, `Graph`, `Grouping` and `Align`. The taskbar items are `Graph`, `Plate`, `Align` and `Separator`.
+- The same options in a card add the group or reading after the item, such as `setting-desktopGraph-cpu-ring`. The button that goes back to the setting of the whole monitor is `setting-<item>-<group or reading>-own`. It exists only when there is a separate setting.
+- Colors in a reading's card are `tone-<color>`, `color-swatch-reading` (color picker) and `tone-own` (restore). The unit and top-corner switches are `editor-card-unit` and `editor-card-raised`.
+- Anchors of **My styles**: `editor-look-plain` (restore default), `editor-look-keep` (save), `look-<index>` and `look-<index>-drop`. The name field is `look-name` in `formValues` and exists only while a saved style is selected.
+- Anchors in the editor title bar: `seg:editor-subject:<index>` switches monitors. `editor-hints`, `editor-undo`, `editor-redo` and `editor-shown` are the tips, undo, redo and display switch. The buttons in a tip are `editor-hint-next` and `editor-hint-skip`. Test instances do not show the tips when the window first opens.
+- `align` on `taskbarMonitor` is `auto`, `left`, `center` or `right`, and `separator` is `none`, `line` or `dot`.
 - `format` on `taskbarMonitor` replaces the taskbar monitor's number format as a whole, with omitted fields taking defaults, such as `{ "format": { "brief": true, "average": 3 } }`.
 - `names` on `taskbarMonitor` replaces custom taskbar metric names as a whole, keyed by persisted metric name, such as `{ "names": { "cpuTemperature": "Core" } }`. Names are normalized the same way as in the name input box: leading and trailing whitespace trimmed, maximum 12 characters; empty names and unrecognized metrics are discarded.
 - Set `taskbarMonitor.place` to `tray` for placement beside the tray or `start` for the left edge. By default, the mock taskbar behaves like a centered Windows 11 taskbar and places the monitor on the left. Specify `tray` to check placement beside the tray.
@@ -412,12 +424,26 @@ Under mock fixtures, copy operations (menus, shortcuts, and copy buttons in the 
 | Group | Key fields |
 | --- | --- |
 | `rules` | Open state (`open`), add view (`adding`), displayed rules (`shown`), core selections (`chosen`, `cores`, `map`), and recently deleted rule (`removed`) |
-| `editor` | `open`, monitor being edited (`monitor`), `tab`, expanded device (`device`), `names`, `devices`, and preview area (`stage`) |
-| `editor.settingsScrolls` | Whether settings scroll vertically. Returns `false` while the font list is open (`editor.fonts` is `true`). |
+| `editor` | `open`, monitor being edited (`monitor`), current page (`sheet`), `names`, `devices`, and preview area (`stage`) |
+| `editor.settingsScrolls`, `editor.scrolled` | Whether the current page can scroll vertically, and how many pixels it has scrolled down |
+| `editor.fonts` | Whether the font list is open |
+| `editor.cardMore` | Whether the content under **More** in cards is expanded, shared by all cards |
+| `editor.card`, `editor.said`, `editor.hint` | Open card, change described on the preview, and current tip, or `null` if none. A card is identified by its reading, `group:<group>` or `add` (the “+” card) |
+| `editor.groups` | Groups of the monitor being edited, each with `id`, `title`, `readings` and the `names` of its items |
+| `editor.drag` | Content being dragged (`name`, `says`, `looks`, `shown` and `goes`), or `null` if none |
+| `editor.steps` | Whether undo and redo are available, such as `[true, false]` |
+| `editor.looks` | Whether the look of the monitor being edited has been changed (`adjusted`), the selected saved style (`chosen`) and the names of all saved styles (`saved`) |
+| `monitors.desktopLook`, `monitors.taskbarLook` | Graph, background, alignment and other looks, with the separate settings of groups and readings |
+| `monitors.desktop.density`, `monitors.desktop.gaps` | Spacing level and separately set gaps of the desktop monitor |
+| `monitors.taskbarSpacing` | `density`, `gaps`, `align` and `separator` of the taskbar monitor |
 | `monitors` | Format, readings, overflow, offsets, position adjustment, hover highlighting, names, and `desktop.spots` |
 | `tray` | Flyout state (`adjust` / `cut` / `detail`), glide position (`gliding` / `rect`), and work-area scrolling |
 | `history.pickerState` | Custom-range dialog state: `range`, `column`, `picking`, and `overview` |
 
 `history.tableGroups` lists process names in the History table's group rows. `history.tableInstances` lists the PIDs under expanded groups. Both use display order. `history.heldOrder` indicates that the displayed rows differ from a fresh sort while sorting is paused.
 
-`monitors.taskbarReach` reports placement in pixels at 100% scale. The first read enables calculations for five seconds. One refresh supplies the current value. `monitors.taskbarLit` reports the highlighted region in physical pixels. In the editor, `formValues` keys are `name-<metric>` for readings and `name-<device>-device` for devices. Edits save immediately.
+`monitors.taskbarReach` reports placement in pixels at 100% scale. The first read enables calculations for five seconds. One refresh supplies the current value. `monitors.taskbarLit` reports the highlighted region in physical pixels.
+
+In `editor.drag`, `says` is the text beside the pointer, `shown` lists the readings of each group in the preview, and `goes` is `there`, `nowhere` or `off`. `looks` tells where the picture that follows the pointer comes from: the preview (`stage`), the grouping page (`board`), or a separate drawing for a reading that is not shown (`new`).
+
+In the editor, `formValues` keys are `name-<reading>` for readings and `name-<device>-device` for devices. Edits save immediately, and an empty string hides the name. The anchor of the button that restores the default name is the key of the name field plus `-reset`. It exists only when the name is customized or hidden.

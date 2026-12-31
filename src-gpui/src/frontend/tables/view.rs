@@ -1,19 +1,30 @@
 //! The table's view: the frame around the component's table, the region the
 //! desktop draws it in, and the selection the table mirrors.
 use super::*;
+use gpui_kit::gpui::{KeyBinding, NoAction};
+
+/// The key context of the desktop's lists, around the component's table.
+const LIST_CONTEXT: &str = "DesktopList";
+
+/// Leaves the keys that move through a list to `Desktop::key_down`. A click
+/// gives the component's table the keyboard, and its own bindings would then
+/// take these keys first. They know no category headings, and the row they
+/// select reaches the desktop as a click, which folds a heading, after the
+/// desktop has put its own selection back, which undoes the move. The
+/// component's other tables keep them. Bound after the component's own, which
+/// they outrank.
+pub(in crate::frontend) fn bind_keys(cx: &mut App) {
+    let context = format!("{LIST_CONTEXT} > DataTable");
+    cx.bind_keys(
+        [
+            "up", "down", "left", "right", "home", "end", "pageup", "pagedown",
+        ]
+        .map(|key| KeyBinding::new(key, NoAction, Some(&context))),
+    );
+}
 
 pub(in crate::frontend) struct TableFrame {
     state: Entity<TableState<NativeTable>>,
-}
-impl TableFrame {
-    /// What a key that moves the selected row does (`NativeTable::step`).
-    fn step<A: 'static>(&self, step: body::Step) -> impl Fn(&A, &mut Window, &mut App) + 'static {
-        let state = self.state.clone();
-        move |_, _, cx| {
-            cx.stop_propagation();
-            state.update(cx, |state, cx| NativeTable::step(state, step, cx));
-        }
-    }
 }
 impl Render for TableFrame {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -82,24 +93,13 @@ impl Render for TableFrame {
                 let charts = &owner.read(cx).charts;
                 charts.pane_fade.crossing(&charts.live_motions)
             });
-        use gpui_kit::base::actions::{
-            SelectDown, SelectFirst, SelectLast, SelectPageDown, SelectUp,
-        };
         div()
+            .key_context(LIST_CONTEXT)
             .relative()
             .size_full()
             // Keep the bottom rail clear of both row renderers, the group
             // marks and the vertical scrollbar as columns change width.
             .pb(px(scrollbar::SIZE))
-            // The keys that move the selection among rows the component's
-            // table does not have, taken before it sees them (`body`).
-            .when(own_rows, |d| {
-                d.capture_action::<SelectUp>(self.step(body::Step::Up))
-                    .capture_action::<SelectDown>(self.step(body::Step::Down))
-                    .capture_action::<SelectFirst>(self.step(body::Step::First))
-                    .capture_action::<SelectLast>(self.step(body::Step::Last))
-                    .capture_action::<SelectPageDown>(self.step(body::Step::PageDown))
-            })
             .child(scrollbar::wheel_glide(
                 has_rows.then_some(&rows),
                 &columns,
@@ -420,7 +420,10 @@ impl Desktop {
                         });
                         if let Some((page, key, width)) = dragged {
                             let mut saved = this.list_widths(page);
-                            saved.insert(key.into(), width.round().clamp(48., 1200.));
+                            saved.insert(
+                                key.into(),
+                                width.round().clamp(MIN_COLUMN_WIDTH, MAX_LIST_WIDTH),
+                            );
                             this.prefs.set(&list_widths_preference(page), saved);
                             cx.notify();
                             return;
@@ -898,5 +901,40 @@ impl Desktop {
             ),
             _ => (String::new(), None),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{LIST_CONTEXT, bind_keys};
+    use gpui_kit::gpui::{KeyContext, Keystroke};
+    use gpui_test::TestAppContext;
+
+    #[test]
+    fn the_desktops_lists_leave_moving_keys_to_the_desktop() {
+        TestAppContext::single().update(|cx| {
+            gpui_kit::init(cx);
+            bind_keys(cx);
+            let keymap = cx.key_bindings();
+            let context = |name| KeyContext::parse(name).unwrap();
+            let bound = |key: &'static str, contexts: &[KeyContext]| {
+                let key = Keystroke::parse(key).unwrap();
+                !keymap
+                    .borrow()
+                    .bindings_for_input(&[key], contexts)
+                    .0
+                    .is_empty()
+            };
+            for key in [
+                "up", "down", "left", "right", "home", "end", "pageup", "pagedown",
+            ] {
+                assert!(
+                    !bound(key, &[context(LIST_CONTEXT), context("DataTable")]),
+                    "{key}"
+                );
+                // The process inspector's table keeps the component's keys.
+                assert!(bound(key, &[context("DataTable")]), "{key}");
+            }
+        });
     }
 }

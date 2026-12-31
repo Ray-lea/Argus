@@ -396,6 +396,9 @@ pub fn status() -> Result<Status> {
             status.detail = TaskmgrDetail::UnsafeRecovery;
             return Ok(status);
         }
+        // As if there were none: the next maintenance deletes it
+        // (`follow::settle_record`).
+        Err(error) if nothing_to_restore(&error, &live) => None,
         Err(error) => return Err(error),
     };
     if let Some(journal) = &journal {
@@ -510,6 +513,17 @@ pub(super) fn journal_state(journal: &Journal, live: &Observation) -> TaskmgrSta
     } else {
         TaskmgrState::Disabled
     }
+}
+
+/// Whether the record `load` refused with `error` can be passed over: what it
+/// says is not usable, as opposed to the file not being safe or possible to
+/// read, and taskmgr.exe's entry is empty. Argus enables only over an empty
+/// entry, so there is nothing a usable record could restore either.
+pub(super) fn nothing_to_restore(error: &TaskmgrError, live: &Observation) -> bool {
+    matches!(
+        error,
+        TaskmgrError::RecordTooLong | TaskmgrError::RecordCorrupt | TaskmgrError::RecordMismatch
+    ) && *live == Observation::default()
 }
 
 /// Whether the entry holds a configuration that is not Argus's.

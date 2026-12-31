@@ -263,6 +263,7 @@ impl DiskWorkerOps for NativeDiskOps {
                 };
                 if !path.is_empty() {
                     info.history_id = path.clone();
+                    super::model::complete(&mut info, path);
                 }
                 info.driver = super::controller::shown(controller.as_deref());
                 let phase = Some(handle.phase_watch());
@@ -327,6 +328,9 @@ impl DiskWorkerOps for NativeDiskOps {
             };
         if !disk.info.history_id.is_empty() {
             info.history_id = disk.info.history_id.clone();
+        }
+        if let DiskTarget::Interface { path, .. } = &self.target {
+            super::model::complete(&mut info, path);
         }
         info.driver = super::controller::shown(disk.controller.as_deref());
         disk.info = std::sync::Arc::new(info.clone());

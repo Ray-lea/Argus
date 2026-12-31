@@ -286,7 +286,17 @@
       "batteryVolts": "batterie CMOS",
       "vrmCelsius": "Température VRM",
       "motherboardCelsius": "Température de la carte mère",
-      "chipsetCelsius": "Température du chipset"
+      "chipsetCelsius": "Température du chipset",
+      "avsbVolts": "AVSB",
+      "vcoreVolts": "Vcore",
+      "socVolts": "CPU SoC",
+      "vddioVolts": "CPU VDDIO",
+      "dramVolts": "DRAM",
+      "cpuSocketCelsius": "Température du socket CPU",
+      "probe1Celsius": "Sonde de température 1",
+      "probe2Celsius": "Sonde de température 2",
+      "probe3Celsius": "Sonde de température 3",
+      "chipsetBCelsius": "Température du chipset B"
     }
   },
   "memory": {
@@ -351,6 +361,7 @@
     "title": "Disque {index}",
     "titleVolumes": "Disque {index} ({volumes})",
     "removableMedia": "Amovible",
+    "ramDisk": "Disque RAM",
     "activeTime": "Temps d’activité",
     "transferRate": "Taux de transfert de disque",
     "read": "Lecture",
@@ -534,7 +545,19 @@
       "offlineUncorrectable": "Secteurs non corrigibles hors ligne",
       "crc": "Erreurs d’interface CRC",
       "vendor": "Attribut du fournisseur",
-      "lifeIndicator": "Indicateur de vie"
+      "lifeIndicator": "Indicateur de vie",
+      "totalErase": "Cycles écriture/effacement",
+      "minErase": "Cycles d’effacement min.",
+      "minBadPerDie": "Blocs défectueux min. par puce",
+      "maxErase": "Cycles d’effacement max.",
+      "badBlocks": "Total des blocs défectueux",
+      "programFails": "Échecs de programmation",
+      "eraseFails": "Échecs d’effacement",
+      "avgErase": "Cycles d’effacement moyens",
+      "phyErrors": "Erreurs PHY SATA",
+      "nandWrites": "Écritures NAND",
+      "wearBc": "Taux écriture/effacement (BC)",
+      "throttling": "Bridage thermique"
     },
     "scsi": {
       "sense": "Alerte d’état de l’appareil : ASC {asc}, ASCQ {ascq}",

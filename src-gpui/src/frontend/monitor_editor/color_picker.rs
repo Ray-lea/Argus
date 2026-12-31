@@ -25,11 +25,12 @@ const HUE_STOPS: [(u32, u32); 6] = [
     (0xFF00FF, 0xFF0000),
 ];
 
-fn anchor_id(target: ColorTarget) -> &'static str {
+pub(super) fn anchor_id(target: ColorTarget) -> &'static str {
     match target {
         ColorTarget::DesktopValue => "color-swatch-desktop-value",
         ColorTarget::TaskbarLabel => "color-swatch-taskbar-label",
         ColorTarget::TaskbarValue => "color-swatch-taskbar-value",
+        ColorTarget::Reading => "color-swatch-reading",
     }
 }
 
@@ -103,11 +104,13 @@ impl ColorPickerState {
 }
 
 impl Desktop {
-    fn target_hex(&self, target: ColorTarget) -> &str {
+    fn target_hex(&self, target: ColorTarget) -> String {
+        let settings = &self.held.settings;
         match target {
-            ColorTarget::DesktopValue => &self.held.settings.desktop_monitor.value_color,
-            ColorTarget::TaskbarLabel => &self.held.settings.taskbar_monitor.label_color,
-            ColorTarget::TaskbarValue => &self.held.settings.taskbar_monitor.value_color,
+            ColorTarget::DesktopValue => settings.desktop_monitor.value_color.clone(),
+            ColorTarget::TaskbarLabel => settings.taskbar_monitor.label_color.clone(),
+            ColorTarget::TaskbarValue => settings.taskbar_monitor.value_color.clone(),
+            ColorTarget::Reading => self.card_tone().unwrap_or_default(),
         }
     }
 
@@ -149,6 +152,7 @@ impl Desktop {
                     cx,
                 );
             }
+            ColorTarget::Reading => self.set_card_tone(hex, window, cx),
         }
     }
 
@@ -227,7 +231,7 @@ impl Desktop {
         }
         let raw = input.read(cx).value().to_string();
         let Some(normalized) =
-            picker.submit_hex(&raw, self.target_hex(picker.target), restore_invalid)
+            picker.submit_hex(&raw, &self.target_hex(picker.target), restore_invalid)
         else {
             return;
         };
@@ -352,34 +356,45 @@ impl Desktop {
             .hover(move |style| style.border_color(p.accent))
             .child(anchor_probe(id, self.nav.anchors.clone()))
             .on_click(cx.listener(move |this, _, window, cx| {
-                if this
-                    .overlay
-                    .color_picker
-                    .is_some_and(|open| open.target == target)
-                {
-                    this.close_color_picker(true, window, cx);
-                    return;
-                }
-                let current = this.target_hex(target).to_owned();
-                let (hue, sat, val) = parse_hex_color(&current)
-                    .map(rgb_to_hsv)
-                    .unwrap_or((145., 0.8, 0.62));
-                this.overlay.color_picker = Some(ColorPickerState {
-                    target,
-                    hue,
-                    sat,
-                    val,
-                    drag: None,
-                    hex_dirty: false,
-                });
-                let input = this.hex_input(&current, window, cx);
-                input.update(cx, |state, cx| {
-                    state.set_value(current, window, cx);
-                    state.focus(window, cx);
-                });
-                cx.notify();
+                this.toggle_color_picker(target, window, cx);
             }))
             .into_any_element()
+    }
+
+    /// Opens the picker of `target`'s colour, or closes it.
+    pub(super) fn toggle_color_picker(
+        &mut self,
+        target: ColorTarget,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self
+            .overlay
+            .color_picker
+            .is_some_and(|open| open.target == target)
+        {
+            self.close_color_picker(true, window, cx);
+            return;
+        }
+        let current = self.target_hex(target);
+        let (hue, sat, val) = parse_hex_color(&current)
+            .map(rgb_to_hsv)
+            .unwrap_or((145., 0.8, 0.62));
+        self.overlay.color_picker = Some(ColorPickerState {
+            target,
+            hue,
+            sat,
+            val,
+            drag: None,
+            hex_dirty: false,
+        });
+        let input = self.hex_input(&current, window, cx);
+        input.update(cx, |state, cx| {
+            state.set_value(current, window, cx);
+            state.focus(window, cx);
+        });
+        cx.notify();
+        self.notify_editor(cx);
     }
 
     pub(super) fn color_picker_layer(
@@ -388,11 +403,16 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let picker = self.overlay.color_picker?;
+        if picker.target == ColorTarget::Reading && self.editor.card.is_none() {
+            // It goes with the card it was opened from.
+            self.overlay.color_picker = None;
+            return None;
+        }
         let p = self.nav.palette;
         let current = if picker.drag.is_some() {
             format_hex(hsv_to_rgb(picker.hue, picker.sat, picker.val))
         } else {
-            self.target_hex(picker.target).to_owned()
+            self.target_hex(picker.target)
         };
         let viewport = window.viewport_size();
         let at = self

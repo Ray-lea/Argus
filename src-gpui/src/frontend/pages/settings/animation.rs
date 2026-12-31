@@ -312,6 +312,7 @@ mod tests {
         let (options, choices, selected) = gpu_choices(held, current);
         OpenSelect {
             window: Default::default(),
+            modal_id: None,
             id: id.to_owned().into(),
             options,
             selected,

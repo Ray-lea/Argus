@@ -286,7 +286,17 @@
       "batteryVolts": "Batería CMOS",
       "vrmCelsius": "Temperatura de alimentación",
       "motherboardCelsius": "Temperatura de la placa base",
-      "chipsetCelsius": "Temperatura del chipset"
+      "chipsetCelsius": "Temperatura del chipset",
+      "avsbVolts": "AVSB",
+      "vcoreVolts": "Vcore",
+      "socVolts": "CPU SoC",
+      "vddioVolts": "CPU VDDIO",
+      "dramVolts": "DRAM",
+      "cpuSocketCelsius": "Temperatura del zócalo de CPU",
+      "probe1Celsius": "Sonda de temperatura 1",
+      "probe2Celsius": "Sonda de temperatura 2",
+      "probe3Celsius": "Sonda de temperatura 3",
+      "chipsetBCelsius": "Temperatura del chipset B"
     }
   },
   "memory": {
@@ -351,6 +361,7 @@
     "title": "Disco {index}",
     "titleVolumes": "Disco {index} ({volumes})",
     "removableMedia": "Extraíble",
+    "ramDisk": "Disco RAM",
     "activeTime": "Tiempo de actividad",
     "transferRate": "Tasa de transferencia de disco",
     "read": "Lectura",
@@ -534,7 +545,19 @@
       "offlineUncorrectable": "Sectores incorregibles sin conexión",
       "crc": "Errores de interfaz CRC",
       "vendor": "Atributo del fabricante",
-      "lifeIndicator": "Indicador de vida"
+      "lifeIndicator": "Indicador de vida",
+      "totalErase": "Ciclos de escritura/borrado",
+      "minErase": "Ciclos de borrado mín.",
+      "minBadPerDie": "Bloques dañados mín. por chip",
+      "maxErase": "Ciclos de borrado máx.",
+      "badBlocks": "Total de bloques dañados",
+      "programFails": "Fallos de programación",
+      "eraseFails": "Fallos de borrado",
+      "avgErase": "Promedio de ciclos de borrado",
+      "phyErrors": "Errores PHY SATA",
+      "nandWrites": "Escrituras NAND",
+      "wearBc": "Tasa de escritura/borrado (BC)",
+      "throttling": "Limitación térmica"
     },
     "scsi": {
       "sense": "Alerta de estado del dispositivo: ASC {asc}, ASCQ {ascq}",

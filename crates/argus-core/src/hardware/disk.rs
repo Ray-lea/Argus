@@ -7,6 +7,8 @@ pub(super) mod controller;
 #[cfg(windows)]
 mod discovery;
 #[cfg(windows)]
+pub(super) mod model;
+#[cfg(windows)]
 mod pools;
 #[cfg(all(test, windows))]
 mod tests;
@@ -263,6 +265,9 @@ pub struct DiskInfo {
     pub(crate) history_id: String,
     /// Empty when the drive does not report one.
     pub model: String,
+    /// Storage descriptor kept for saved device keys when PnP completed the model.
+    #[serde(skip)]
+    pub reported_model: Option<String>,
     pub size: u64,
     /// `nvme` | `iscsi` | `sata` | `usb` | `sd` | `other`
     pub bus: &'static str,
@@ -284,6 +289,10 @@ pub struct DiskInfo {
 }
 
 impl DiskInfo {
+    pub fn key_model(&self) -> &str {
+        self.reported_model.as_deref().unwrap_or(&self.model)
+    }
+
     pub fn same_device(&self, other: &Self) -> bool {
         self.index == other.index
             && self.instance == other.instance
@@ -318,6 +327,7 @@ impl<'de> serde::Deserialize<'de> for DiskInfo {
             instance: 0,
             history_id: String::new(),
             model: w.model,
+            reported_model: None,
             size: w.size,
             bus: if w.bus.is_empty() {
                 ""
@@ -1215,6 +1225,7 @@ impl DiskTracker {
                 index,
                 instance: 0,
                 model: String::new(),
+                reported_model: None,
                 history_id: String::new(),
                 size: 0,
                 bus: "other",
@@ -1355,6 +1366,7 @@ fn unknown_disk(index: u32, volumes: Vec<String>) -> DiskInfo {
         index,
         instance: 0,
         model: String::new(),
+        reported_model: None,
         history_id: String::new(),
         size: 0,
         bus: "other",
@@ -1521,6 +1533,7 @@ mod ops {
             index,
             instance: 0,
             model: String::new(),
+            reported_model: None,
             history_id: String::new(),
             size: 0,
             bus: "other",
