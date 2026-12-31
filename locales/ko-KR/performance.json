@@ -125,6 +125,8 @@
     "coreName": "코어 {index}",
     "fan": "메인보드 팬 {index}",
     "boardSensor": "메인보드 센서",
+    "boardSkipped": "지난번 메인보드 센서를 확인하는 도중이나 확인한 직후에 특권 서비스가 예기치 않게 중단되어 확인을 건너뜁니다. Argus를 업데이트하면 다시 시도합니다.",
+    "chipsetSkipped": "지난번 칩셋 온도 센서를 확인하는 도중이나 확인한 직후에 특권 서비스가 예기치 않게 중단되어 확인을 건너뜁니다. Argus를 업데이트하면 다시 시도합니다.",
     "fanCount": "팬 {count}개",
     "thermalThrottle": "온도 스로틀링",
     "throttleActive": "작동 중",
@@ -329,7 +331,8 @@
     "enableSensors": "커널 센서를 켜면 지원되는 메모리 타이밍과 온도를 확인할 수 있습니다.",
     "updateService": "메모리 센서를 읽으려면 권한 서비스를 업데이트하세요.",
     "noTiming": "유효한 메모리 타이밍이 없습니다.",
-    "noTemperature": "읽을 수 있는 메모리 온도 센서가 없습니다."
+    "noTemperature": "읽을 수 있는 메모리 온도 센서가 없습니다.",
+    "temperatureSkipped": "지난번 메모리 온도 센서를 확인하는 도중이나 확인한 직후에 특권 서비스가 예기치 않게 중단되어 확인을 건너뜁니다. Argus를 업데이트하면 다시 시도합니다."
   },
   "disk": {
     "title": "디스크 {index}",
@@ -518,7 +521,19 @@
       "offlineUncorrectable": "오프라인 검사에서 수정할 수 없는 섹터",
       "crc": "인터페이스 CRC 오류",
       "vendor": "제조사 정의 특성",
-      "lifeIndicator": "수명 지표"
+      "lifeIndicator": "수명 지표",
+      "totalErase": "총 쓰기/지우기 횟수",
+      "minErase": "최소 지우기 횟수",
+      "minBadPerDie": "다이당 최소 불량 블록 수",
+      "maxErase": "최대 지우기 횟수",
+      "badBlocks": "총 불량 블록 수",
+      "programFails": "프로그램 실패 횟수",
+      "eraseFails": "지우기 실패 횟수",
+      "avgErase": "평균 지우기 횟수",
+      "phyErrors": "SATA PHY 오류",
+      "nandWrites": "NAND 쓰기량",
+      "wearBc": "쓰기/지우기 비율(BC)",
+      "throttling": "열 제한"
     },
     "scsi": {
       "sense": "장치 상태 경고: ASC {asc}, ASCQ {ascq}",
@@ -685,7 +700,10 @@
   },
   "npu": {
     "utilizationChart": "사용률 %",
-    "utilization": "사용률"
+    "utilization": "사용률",
+    "sharedMemory": "공유 메모리",
+    "totalMemory": "전체 메모리",
+    "physicalLocation": "물리적 위치"
   },
   "battery": {
     "title": "배터리",

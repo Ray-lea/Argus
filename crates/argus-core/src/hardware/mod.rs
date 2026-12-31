@@ -50,13 +50,14 @@ pub use gpu_details::{GpuDetails, GpuPolicy, GpuSlowdown};
 pub use kernel_sensors::{
     BoardMetric, BoardMetricKind, CcdTemperature, CoreTemperature, CpuCoreSensors, CpuFanReading,
     CpuLimitReason, CpuLimitStatus, CpuMetric, CpuMetricKind, CpuSensorSource, CpuSensors,
-    IntegratedGpuLimit, IntegratedGpuLimitReason, IntegratedGpuSensors, SensorState, SmuState,
+    IntegratedGpuLimit, IntegratedGpuLimitReason, IntegratedGpuSensors, SensorState, SkippedProbe,
+    SmuState,
 };
 #[cfg(windows)]
 pub use memory::memory_info;
 pub use memory::{MemoryInfo, MemorySensors, MemorySlot, MemoryTemperature, MemoryTiming};
 pub use net::{NicInfo, NicStats};
-pub use npu::NpuStats;
+pub use npu::{NpuInfo, NpuStats};
 pub use sensors::{CpuIdle, CpuPower, MeterPowerOrigin};
 #[cfg(windows)]
 pub use smooth_motion::smooth_motion_enabled;

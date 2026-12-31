@@ -1,5 +1,5 @@
 {
-  "about": "核对进程检查的详情入口、预载、复制隔离、四页签、确认框覆盖时接收结果、关闭重开及刷新后选中行。用 inspector 查看报告、选择和列宽。hold 到 resolve 之间保留待处理请求，收到结果后再等待空闲。模拟快照不读取其他进程。",
+  "about": "核对进程检查的详情入口、预载、复制隔离、四页签、确认框覆盖时接收结果、关闭重开、句柄筛选及刷新后选中行。用 inspector 查看可见行数、选择和列宽。hold 到 resolve 之间保留待处理请求，收到结果后再等待空闲。模拟快照不读取其他进程。",
   "window": [1024, 768],
   "steps": [
     {"control":{"data":{"inspector":{"request":{"pid":1234,"createTime":123456,"kind":"handles"},"entries":[{"kind":"handle","value":64,"object_type":"Event","name":"PreloadedFixture","access":1}]}},"dialog":"inspector","args":{"pid":1234,"createTime":123456,"name":"Contoso.exe"}},"inspect":"layout","label":"preloaded","expect":{"dialog.kind":"inspector","dialog.ready":true},"capture":"preloaded"},
@@ -44,6 +44,23 @@
     {"control":{"keys":["escape"]},"inspect":"layout","label":"replacement-closed","expect":{"dialog":null}},
     {"control":{"page":"processes","view":"list","details":"open","motion":"off","sample":{"set":{"/processes":[{"pid":1234,"createTime":1792249516547,"name":"Contoso.exe","description":"Contoso","cpu":3,"workingSet":10485760}]}}}},
     {"control":{"selectRow":0,"pointerOutside":true},"capture":"details-actions"},
-    {"control":{"clickAnchor":"process-inspector"},"inspect":"layout","label":"details-entry","expect":{"dialog.kind":"inspector","skippedRequest.args.request.pid":1234,"skippedRequest.args.request.createTime":1792249516547,"skippedRequest.args.request.kind":"handles"}}
+    {"control":{"clickAnchor":"process-inspector"},"inspect":"layout","label":"details-entry","expect":{"dialog.kind":"inspector","skippedRequest.args.request.pid":1234,"skippedRequest.args.request.createTime":1792249516547,"skippedRequest.args.request.kind":"handles"}},
+    {"control":{"data":{"inspector":{"request":{"pid":1234,"createTime":1792249516547,"kind":"handles"},"incomplete":true,"entries":[{"kind":"handle","value":64,"object_type":"Event","name":"","access":1},{"kind":"handle","value":68,"object_type":"EtwRegistration","name":"ContosoTrace","access":1},{"kind":"handle","value":72,"object_type":"File","name":"C:\\Contoso\\etw.log","access":1},{"kind":"handle","value":76,"object_type":"Event","name":"\\BaseNamedObjects\\ContosoReady","access":1},{"kind":"handle","value":80,"object_type":"Event","name":null,"access":1},{"kind":"handle","value":84,"object_type":"File","name":"","access":1}]}}},"inspect":"layout","label":"all-handles","expect":{"inspector.rows":6},"capture":"all-handles"},
+    {"control":{"clickAnchor":"inspector-hide-unnamed"},"inspect":"layout","label":"named-or-unreadable","expect":{"inspector.rows":4},"capture":"hide-unnamed"},
+    {"control":{"clickAnchor":"inspector-hide-etw"},"inspect":"layout","label":"without-etw","expect":{"inspector.rows":3},"capture":"hide-etw"},
+    {"control":{"clickAnchor":"inspector-type"},"capture":"handle-types"},
+    {"control":{"keys":["down","down","enter"],"pointerOutside":true},"inspect":"layout","label":"events-only","expect":{"inspector.rows":2},"capture":"events-only","expectSame":{"inspector.columnWidths":"all-handles"}},
+    {"control":{"hoverAnchor":"inspector-copy"},"wait":600,"capture":"filtered-copy-hint"},
+    {"control":{"clickAnchor":"inspector-refresh"},"inspect":"layout","label":"refresh-filtered","expect":{"inspector.rows":2,"inspector.selectedRow":null},"expectSame":{"inspector.columnWidths":"events-only"}},
+    {"control":{"data":{"inspector":{"request":{"pid":1234,"createTime":1792249516547,"kind":"handles"},"entries":[{"kind":"handle","value":128,"object_type":"File","name":"Contoso.log","access":1}]}}},"inspect":"layout","label":"type-missing","expect":{"inspector.rows":0},"capture":"type-missing"},
+    {"control":{"clickAnchor":"inspector-copy"},"inspect":"layout","label":"copy-empty-filter","expect":{"lastCopy":"{\"request\":{\"pid\":1234,\"createTime\":1792249516547,\"kind\":\"handles\"},\"complete\":true,\"incomplete\":false,\"error\":null}\n句柄值\t类型\t名称\t访问掩码"}},
+    {"control":{"clickAnchor":"inspector-copy-all"},"inspect":"layout","label":"copy-full-report","expect":{"lastCopy":"{\"request\":{\"pid\":1234,\"createTime\":1792249516547,\"kind\":\"handles\"},\"complete\":true,\"incomplete\":false,\"error\":null}\n句柄值\t类型\t名称\t访问掩码\n0x80\tFile\tContoso.log\t0x1"}},
+    {"control":{"data":{"inspector":{"request":{"pid":1234,"createTime":1792249516547,"kind":"handles"},"entries":[{"kind":"handle","value":128,"object_type":"Event","name":"ContosoReady","access":1},{"kind":"handle","value":132,"object_type":"Event","name":"","access":1},{"kind":"handle","value":136,"object_type":"EtwRegistration","name":"ContosoTrace","access":1}]}}},"inspect":"layout","label":"type-returned","expect":{"inspector.rows":1},"capture":"type-returned"},
+    {"control":{"clickAnchor":"seg:inspector-tabs:1"}},
+    {"control":{"clickAnchor":"seg:inspector-tabs:0","data":{"inspector":{"request":{"pid":1234,"createTime":1792249516547,"kind":"handles"},"entries":[{"kind":"handle","value":128,"object_type":"Event","name":"ContosoReady","access":1},{"kind":"handle","value":132,"object_type":"Event","name":"","access":1},{"kind":"handle","value":136,"object_type":"EtwRegistration","name":"ContosoTrace","access":1}]}}},"inspect":"layout","label":"filters-after-tab-switch","expect":{"inspector.rows":1}},
+    {"control":{"clickAnchor":"inspector-type"}},
+    {"control":{"keys":["up","up","enter"]},"inspect":"layout","label":"all-types-filtered","expect":{"inspector.rows":1}},
+    {"control":{"clickAnchor":"inspector-hide-unnamed"},"inspect":"layout","label":"unnamed-restored","expect":{"inspector.rows":2}},
+    {"control":{"clickAnchor":"inspector-hide-etw"},"inspect":"layout","label":"all-restored","expect":{"inspector.rows":3},"capture":"filters-cleared"}
   ]
 }

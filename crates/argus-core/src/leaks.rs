@@ -140,6 +140,8 @@ pub struct LeakTracker {
     last_recorded: Option<i64>,
     instances: HashMap<u32, Instance>,
     findings: Vec<Leak>,
+    /// Oldest-first orphan members beyond `MAX_MEMBERS` for between-record tracking.
+    orphan_overflow: HashMap<String, Vec<LeakMember>>,
 }
 
 impl LeakTracker {
@@ -153,6 +155,7 @@ impl LeakTracker {
             if now_ms < last {
                 self.instances.clear();
                 self.findings.clear();
+                self.orphan_overflow.clear();
             } else if now_ms.abs_diff(last) < RECORD_INTERVAL_MS as u64 {
                 self.follow(processes);
                 return;
@@ -175,6 +178,10 @@ impl LeakTracker {
         let finding_reserve = self.findings.len() + 16;
         if self.findings.capacity() > finding_reserve * 2 {
             self.findings.shrink_to(finding_reserve);
+        }
+        self.orphan_overflow.clear();
+        if self.orphan_overflow.capacity() > 16 {
+            self.orphan_overflow.shrink_to(8);
         }
         let previous_since: HashMap<_, _> = self
             .findings
@@ -230,10 +237,24 @@ impl LeakTracker {
                 self.findings.push(finding);
             }
         }
-        for group in orphans.into_values().filter(|g| g.len() >= MIN_ORPHANS) {
+        for (key, group) in orphans.into_iter().filter(|(_, g)| g.len() >= MIN_ORPHANS) {
             let count = group.len() as u64;
             let span = group.iter().map(|(_, span)| *span).min().unwrap();
-            let members = oldest_members(group.into_iter().map(|(row, _)| row));
+            let mut members: Vec<_> = group
+                .into_iter()
+                .map(|(p, _)| LeakMember {
+                    pid: p.pid,
+                    create_time: p.create_time,
+                })
+                .collect();
+            members.sort_unstable_by_key(|m| (m.create_time, m.pid));
+            if members.len() > MAX_MEMBERS {
+                let extra = members.split_off(MAX_MEMBERS);
+                // Keep the published member list bounded to MAX_MEMBERS while retaining
+                // the rest internally so follow() stays exact between records.
+                members.shrink_to_fit();
+                self.orphan_overflow.insert(key, extra);
+            }
             let row = live[&members[0].pid];
             let mut finding = Leak::new(row, LeakKind::Orphans, LeakEvidence::Idle, count, now_ms);
             finding.span_ms = span;
@@ -247,6 +268,10 @@ impl LeakTracker {
         }
         sort_findings(&mut self.findings);
         size.bytes += self.findings.capacity() * size_of::<Leak>();
+        size.bytes += crate::diagnostics::memory::Estimate::map(&self.orphan_overflow).bytes;
+        for (key, extra) in &self.orphan_overflow {
+            size.bytes += key.capacity() + extra.capacity() * size_of::<LeakMember>();
+        }
         crate::diagnostics::memory::LEAKS.publish(size);
     }
 
@@ -267,6 +292,7 @@ impl LeakTracker {
             .map(|p| ((p.pid, p.create_time), p))
             .collect();
         let alive = |pid: u32, created: ProcessBirthMs| live.contains_key(&(pid, created));
+        let overflow = &mut self.orphan_overflow;
         self.findings.retain_mut(|f| match f.kind {
             LeakKind::Handles => match live.get(&(f.pid, f.create_time)) {
                 Some(row) => {
@@ -292,14 +318,35 @@ impl LeakTracker {
             LeakKind::Orphans => {
                 let listed = f.members.len();
                 f.members.retain(|m| alive(m.pid, m.create_time));
-                let ended = (listed - f.members.len()) as u64;
-                f.count = f.count.saturating_sub(ended);
+                let key = (!overflow.is_empty())
+                    .then(|| f.path.as_ref().map(|p| p.to_lowercase()))
+                    .flatten();
+                if let Some(extra) = key.as_deref().and_then(|k| overflow.get_mut(k)) {
+                    extra.retain(|m| alive(m.pid, m.create_time));
+                    let refill = MAX_MEMBERS.saturating_sub(f.members.len()).min(extra.len());
+                    if refill > 0 {
+                        f.members.extend(extra.drain(..refill));
+                    }
+                    f.count = (f.members.len() + extra.len()) as u64;
+                    if extra.is_empty()
+                        && let Some(k) = key.as_deref()
+                    {
+                        overflow.remove(k);
+                    }
+                } else {
+                    let ended = (listed - f.members.len()) as u64;
+                    f.count = f.count.saturating_sub(ended);
+                }
                 // The oldest instance left stands for the group.
                 if let Some(first) = f.members.first() {
                     f.pid = first.pid;
                     f.create_time = first.create_time;
                 }
-                f.count >= MIN_ORPHANS as u64 && !f.members.is_empty()
+                let keep = f.count >= MIN_ORPHANS as u64 && !f.members.is_empty();
+                if !keep && let Some(k) = key.as_deref() {
+                    overflow.remove(k);
+                }
+                keep
             }
         });
         sort_findings(&mut self.findings);
@@ -871,6 +918,42 @@ mod tests {
     }
 
     #[test]
+    fn orphan_follow_tracks_members_beyond_snapshot_limit() {
+        let mut tracker = LeakTracker::new();
+        let mut group: Vec<_> = (0..75)
+            .map(|i| row(100 + i, START - 100 + i64::from(i)))
+            .collect();
+        tracker.observe(time(0), &group);
+        tracker.observe(time(20), &group);
+        let [f] = tracker.findings() else { panic!() };
+        assert_eq!((f.count, f.members.len(), f.pid), (75, 64, 100));
+
+        // Unlisted members exiting between records must decrement the count.
+        group.truncate(69);
+        tracker.observe(time(20) + 1_000, &group);
+        let [f] = tracker.findings() else { panic!() };
+        assert_eq!((f.count, f.members.len(), f.pid), (69, 64, 100));
+
+        // Removing all 64 listed members while 5 unlisted ones survive must
+        // keep the finding alive and promote those 5 survivors.
+        group.drain(..64);
+        tracker.observe(time(20) + 2_000, &group);
+        let [f] = tracker.findings() else {
+            panic!("finding disappeared despite 5 surviving orphans");
+        };
+        assert_eq!((f.count, f.pid), (5, 164));
+        assert_eq!(
+            f.members.iter().map(|m| m.pid).collect::<Vec<_>>(),
+            [164, 165, 166, 167, 168]
+        );
+
+        // One more exit drops below MIN_ORPHANS and clears the finding.
+        group.remove(0);
+        tracker.observe(time(20) + 3_000, &group);
+        assert!(tracker.findings().is_empty());
+    }
+
+    #[test]
     fn serialization_matches_the_snapshot_contract() {
         let tracker = handles(0..1, |_| 123_456);
         let mut snapshot = crate::Snapshot {
@@ -933,6 +1016,7 @@ mod tests {
         }
     }
 
+    #[cfg(windows)]
     #[test]
     #[ignore = "compares findings with handle counts in a live collector snapshot"]
     fn live_snapshot_reports_extreme_handle_counts() {

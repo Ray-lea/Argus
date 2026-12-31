@@ -351,26 +351,35 @@ fn shared_session(io: &dyn ConfigIo, port: u16, unknown: &mut Option<u16>) -> De
     }
 }
 
-/// An ITE chip on `port`. Its environment controller is logical device 4;
-/// only an activated one is used.
+/// A supported ITE chip on `port`, else its ID in `unknown`.
 fn ite_session(
     io: &dyn ConfigIo,
     port: u16,
     unknown: &mut Option<u16>,
 ) -> Option<(u16, ite::Profile)> {
-    let mut config = if left_in_configuration(io) {
+    let config = if left_in_configuration(io) {
         Config::attach(io, port, Vendor::Ite)?
     } else {
         Config::enter(io, port, Vendor::Ite)?
     };
+    ite_chip(io, config, |id| {
+        let profile = ite::profile(id);
+        if profile.is_none() && ite_id(id) {
+            unknown.get_or_insert(id);
+        }
+        profile
+    })
+}
+
+/// The environment controller is logical device 4; only an activated one
+/// is used.
+fn ite_chip(
+    io: &dyn ConfigIo,
+    mut config: Config<'_>,
+    profile: impl FnOnce(u16) -> Option<ite::Profile>,
+) -> Option<(u16, ite::Profile)> {
     let result = (|| {
-        let id = io.word(0x20)?;
-        let Some(profile) = ite::profile(id) else {
-            if ite_id(id) {
-                unknown.get_or_insert(id);
-            }
-            return None;
-        };
+        let profile = profile(io.word(0x20)?)?;
         if !io.find_bars() || !io.write(0x07, 0x04) {
             return None;
         }

@@ -125,6 +125,8 @@
     "coreName": "核心 {index}",
     "fan": "主板风扇 {index}",
     "boardSensor": "主板传感器",
+    "boardSkipped": "上次检测主板传感器期间或之后不久，特权服务意外停止，当前版本不再检测。更新 Argus 后会重试。",
+    "chipsetSkipped": "上次检测芯片组温度传感器期间或之后不久，特权服务意外停止，当前版本不再检测。更新 Argus 后会重试。",
     "fanCount": "{count} 个风扇",
     "thermalThrottle": "温度节流",
     "throttleActive": "正在节流",
@@ -329,7 +331,8 @@
     "enableSensors": "开启内核传感器后可读取受支持的内存时序和温度。",
     "updateService": "当前特权服务不支持内存传感器，请更新服务。",
     "noTiming": "未取得有效的内存时序。",
-    "noTemperature": "未检测到可读取的内存温度传感器。"
+    "noTemperature": "未检测到可读取的内存温度传感器。",
+    "temperatureSkipped": "上次检测内存温度传感器期间或之后不久，特权服务意外停止，当前版本不再检测。更新 Argus 后会重试。"
   },
   "disk": {
     "title": "磁盘 {index}",
@@ -518,7 +521,19 @@
       "offlineUncorrectable": "离线不可校正扇区",
       "crc": "接口 CRC 错误",
       "vendor": "厂商属性",
-      "lifeIndicator": "寿命指标"
+      "lifeIndicator": "寿命指标",
+      "totalErase": "写入/擦除总次数",
+      "minErase": "最少擦除次数",
+      "minBadPerDie": "单颗芯片最少坏块数",
+      "maxErase": "最多擦除次数",
+      "badBlocks": "坏块总数",
+      "programFails": "编程失败次数",
+      "eraseFails": "擦除失败次数",
+      "avgErase": "平均擦除次数",
+      "phyErrors": "SATA 物理层错误",
+      "nandWrites": "NAND 写入量",
+      "wearBc": "写入/擦除比例（BC）",
+      "throttling": "温度限速"
     },
     "scsi": {
       "sense": "设备健康告警：ASC {asc}，ASCQ {ascq}",
@@ -685,7 +700,10 @@
   },
   "npu": {
     "utilizationChart": "利用率 %",
-    "utilization": "利用率"
+    "utilization": "利用率",
+    "sharedMemory": "共享内存",
+    "totalMemory": "总内存",
+    "physicalLocation": "物理位置"
   },
   "battery": {
     "title": "电池",

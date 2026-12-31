@@ -125,6 +125,8 @@
     "coreName": "核心 {index}",
     "fan": "主機板風扇 {index}",
     "boardSensor": "主機板感測器",
+    "boardSkipped": "上次偵測主機板感測器期間或之後不久，特殊權限服務意外停止，目前版本不再偵測。更新 Argus 後會重試。",
+    "chipsetSkipped": "上次偵測晶片組溫度感測器期間或之後不久，特殊權限服務意外停止，目前版本不再偵測。更新 Argus 後會重試。",
     "fanCount": "{count} 個風扇",
     "thermalThrottle": "溫度節流",
     "throttleActive": "正在節流",
@@ -329,7 +331,8 @@
     "enableSensors": "開啟核心感測器後可讀取支援的記憶體時序和溫度。",
     "updateService": "目前的特權服務不支援記憶體感測器，請更新服務。",
     "noTiming": "未取得有效的記憶體時序。",
-    "noTemperature": "未偵測到可讀取的記憶體溫度感測器。"
+    "noTemperature": "未偵測到可讀取的記憶體溫度感測器。",
+    "temperatureSkipped": "上次偵測記憶體溫度感測器期間或之後不久，特殊權限服務意外停止，目前版本不再偵測。更新 Argus 後會重試。"
   },
   "disk": {
     "title": "磁碟 {index}",
@@ -515,7 +518,19 @@
       "offlineUncorrectable": "離線不可修正磁區",
       "crc": "介面 CRC 錯誤",
       "vendor": "廠商屬性",
-      "lifeIndicator": "壽命指標"
+      "lifeIndicator": "壽命指標",
+      "totalErase": "寫入/抹除總次數",
+      "minErase": "最少抹除次數",
+      "minBadPerDie": "單顆晶粒最少壞區塊數",
+      "maxErase": "最多抹除次數",
+      "badBlocks": "壞區塊總數",
+      "programFails": "程式寫入失敗次數",
+      "eraseFails": "抹除失敗次數",
+      "avgErase": "平均抹除次數",
+      "phyErrors": "SATA 實體層錯誤",
+      "nandWrites": "NAND 寫入量",
+      "wearBc": "寫入/抹除比例（BC）",
+      "throttling": "溫度限速"
     },
     "scsi": {
       "sense": "裝置健康警示：ASC {asc}，ASCQ {ascq}",
@@ -685,7 +700,10 @@
   },
   "npu": {
     "utilizationChart": "使用率 %",
-    "utilization": "使用率"
+    "utilization": "使用率",
+    "sharedMemory": "共用記憶體",
+    "totalMemory": "記憶體總計",
+    "physicalLocation": "實體位置"
   },
   "battery": {
     "title": "電池",

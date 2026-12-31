@@ -1,5 +1,16 @@
 # Argus patches
 
+`ChartComposition::foreground` and `ChartComposition::foreground_overlay` in
+`src/chart_composition.rs` cache their surfaces by `(FrameKey, RECT)` rather
+than `FrameKey` alone (#1090). When a chart tree is detached and reinstalled on
+the same `FrameKey` after `grouped_foreground` turns on (or a software readout
+changes `Foreground::paint_bounds` between tight `ink` and 64-pixel-aligned
+`overlay_bounds`), both caches repaint for the new bounds and discard any
+same-key foreground-sampling backdrop scan instead of placing a tight-origin
+bitmap at the rounded overlay offset. `reinstalling_chart_tree_with_changed_foreground_bounds_repaints_overlay`
+in `src/scene_cache.rs` exercises the cold-start install, flat handoff, and
+same-key reinstall on WARP and verifies the repainted foreground pixels.
+
 `src/flip_check.rs` compares a small patch of a hardware back buffer before
 presentation and on its return after a complete rotation (#842). The two
 copies share one staging texture, mapped without waiting on a later draw.
@@ -15,6 +26,8 @@ For large scenes, `src/prefix_upload.rs` filters the static draws against the re
 Wide R8 masks in `src/atlas_pages.rs` reuse empty pages with the same physical dimensions and format. Strips at most 128 texels tall share a 6 MiB allowance. Taller plots share 5 MiB. Each class requires a live mask of its own and expires empty pages at draw time after 560 ms. The original tile origin and filtering are preserved. Frame trace stages 25–28 separate tile allocation, upload and texture creation.
 
 After a wide repaint, `src/scene_cache.rs` can track up to four disjoint regions of changed ink for `src/retained_frame.rs`. With a matching cached surface, the renderer copies those regions into the prefix and propagates the changes to the rotating buffers. Unknown pixels keep the whole-frame fallback. Frame trace stages 22–24 report the restore decision, the handoff wait in microseconds and the planned base area.
+
+When a returning buffer needs more than four scissored repairs, `src/retained_frame.rs` checks the merged scissor from `src/frame_damage.rs` before skipping the animated suffix. Changes above and below an unchanged chart can span its pixels after merging. The original changes still determine what is reported to the swap chain.
 
 In `src/retained_frame.rs`, a scissored prefix repair overwrites the entire repair rectangle. `Damage::omit_repair` in `src/frame_damage.rs` excludes those pixels from the preceding copy of the old background. The repaired prefix still goes back to the cache and presentation damage includes the full change.
 
@@ -74,6 +87,11 @@ stale before returning to normal presentation. The patch shares the prefix
 comparison with the renderer. When a scroll offset changes, both detail panes
 and wide lists give row copies priority over chart backdrop patches. The first
 complete frame replaces the chart visuals in the same compositor transaction.
+During scrolling, `src/chart_composition.rs` also presents that complete frame
+on the hidden flip chain. DWM can bind the root before it latches the next
+flip even after GPU completion. A busy queue keeps the bitmap visible and
+the next scroll frame retries. `src/chart_output.rs` tracks this per handoff
+so a flat bitmap from an earlier sample cannot skip the first flip.
 Subsequent scrolling frames present their dirty rectangles on the flip chain.
 A frame that shows the swap chain again (the root returns from chart visuals
 or a composition overlay, or a new device's chain is bound) waits, at most
@@ -97,9 +115,28 @@ Both tree replay and background repair in `src/chart_composition.rs` reject
 image and dynamic layers whose atlas slot has been uploaded again. The full
 paint then picks up the new pixels even when the replacement has the same size.
 
-Closing the last composed dialog commits the swap-chain root while the old
+During the process pane crossfade, `src/argus_renderer.rs` uses the dialog
+composition path with a plain boundary. The vitals band and the pane share
+curve batches. In `src/composition_overlay.rs` two complementary scissors
+draw the part above the process card onto the base and the rest onto the
+foreground. This keeps the band's translucent area fills on their opaque
+backdrop throughout the transition. A change to the upper ink invalidates
+the base too, and moving the edge invalidates both surfaces. Only a dialog
+inserts a dim and replaces its draw order. The two BGRA surfaces use a separate transient factory when
+available (`src/chart_surface_pool.rs`). Its pool can release the backing
+storage after the transition while the window remains open.
+
+Ending a composed transition commits the swap-chain root while the old
 overlay is still held. `src/composition_overlay.rs` then drops the overlay
 and commits the surface releases before the window can idle on ordinary flips.
+
+For a plain split, the first successful flip after the transition primes
+the hidden chain. The overlay stays on screen and the existing pending
+presentation path requests the next refresh. That flip can replace the
+overlay even if the compositor shows its predecessor for one refresh:
+the predecessor already contains the post-transition scene. Reversing
+the fade clears the primed state. Dialog dims and bitmap presentation
+retain the single-step handoff.
 
 When a BGRA flip buffer reaches 16 MiB (4,194,304 pixels), both kinds of flip chain
 use two buffers. Smaller clients use three. Damage history follows the same physical

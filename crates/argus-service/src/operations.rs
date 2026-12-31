@@ -93,6 +93,7 @@ pub fn execute(operation: Operation, context: &Context, client_pid: u32) -> Repl
         Operation::SensorSnapshot {} => {
             let mut frame = context.sensors.snapshot();
             frame.memory_snapshot_available = true;
+            frame.skipped_probes = crate::sensors::guard::skipped();
             return Reply::Sensors(Box::new(frame));
         }
         Operation::DiskSnapshot {} => {

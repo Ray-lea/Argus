@@ -274,6 +274,7 @@ mod tests {
                 id: "12".into(),
                 name: "Contoso".into(),
                 util: Some(54.),
+                ..Default::default()
             });
             rec.record(&s);
         }
@@ -316,11 +317,13 @@ mod tests {
                     id: "42".into(),
                     name: "Contoso Neural".into(),
                     util: Some(38.),
+                    ..Default::default()
                 },
                 NpuStats {
                     id: "43".into(),
                     name: "Contoso Neural".into(),
                     util: None,
+                    ..Default::default()
                 },
             ];
             rec.record(&s);

@@ -27,7 +27,7 @@ use windows::Win32::System::LibraryLoader::{
 #[cfg(windows)]
 use windows::core::{PCSTR, PCWSTR};
 
-#[cfg(windows)]
+#[cfg(any(windows, test))]
 pub(super) type Pci = (u32, u32, u32);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -66,6 +66,7 @@ pub(super) struct Reading {
     pub limit: Option<f32>,
     pub source: Option<GpuPowerSource>,
     pub temperature: Option<f32>,
+    pub fan_rpm: Option<u32>,
     pub clock: Option<u32>,
     pub memory_clock: Option<u32>,
     pub voltage: Option<u32>,

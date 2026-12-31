@@ -628,6 +628,7 @@ impl Desktop {
                 search_suggest: search_suggest::SearchSuggestState::default(),
                 composing: None,
                 expanded: HashSet::new(),
+                search_folds: HashSet::new(),
                 tree_expanded: HashSet::new(),
                 sections,
                 user_folds,
@@ -775,7 +776,11 @@ impl Desktop {
         this.subscriptions.push(
             cx.subscribe_in(&search, window, |this, _, event, window, cx| match event {
                 InputEvent::Change => {
-                    this.process.query = this.process.search.read(cx).value().to_string();
+                    let query = this.process.search.read(cx).value().to_string();
+                    if this.nav.page == Page::Processes && this.process.query != query {
+                        this.process.search_folds.clear();
+                    }
+                    this.process.query = query;
                     this.process.search_suggest.dismissed = false;
                     let cursor = this.process.search.read(cx).cursor();
                     let query = this.process.query.clone();
@@ -1114,7 +1119,7 @@ pub(crate) fn run(
                 // state; their tasks and commands stay with this one.
                 cx.keep_in_window(view.entity_id(), window.window_handle().window_id());
                 // The rows carry the counters of the saved columns from the start.
-                view.read(cx).sync_extra_counters(true);
+                view.read(cx).sync_extra_counters();
                 // Apply platform integration after the component root is constructed.
                 window.defer(cx, move |window, cx| {
                     crate::platform::attach_window(&host, &options, window, cx);

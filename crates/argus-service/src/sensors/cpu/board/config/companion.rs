@@ -1,8 +1,8 @@
-//! The second ASRock controller has its own slot, BAR and PawnIO session.
+//! A second controller has its own slot, BAR and PawnIO session.
 //! Both probes run under the same Super I/O guard and ISA bus lock.
 use super::{
     BLOB, Chip, Config, ConfigIo, Module, Monitor, Ports, ProbeStatus, Vendor, answered,
-    base_address, ite_id, nct67xx, nct668x, wiring,
+    base_address, ite, ite_chip, ite_id, nct67xx, nct668x, wiring,
 };
 use argus_core::hardware::BoardProbeFailure;
 use wiring::Pair;
@@ -62,6 +62,31 @@ fn session(io: &dyn ConfigIo, primary: u16, target: Target) -> Option<(u16, u16)
     (base != primary && config.finish()).then_some((id, base))
 }
 
+/// Never sends a key: it can hang the board, or make an IT8883 bridge in
+/// front of the chip hide it. Any other answer leaves the port alone.
+pub(super) fn ite_session(io: &dyn ConfigIo, primary: u16) -> Option<(u16, ite::Profile)> {
+    io.word(0x20).and_then(ite::companion)?;
+    let config = Config::attach(io, PORT, Vendor::Ite)?;
+    ite_chip(io, config, ite::companion).filter(|(base, _)| *base != primary)
+}
+
+fn detect_ite(primary: u16) -> Option<Chip> {
+    if !wiring::gigabyte::is_vendor(&wiring::identity()?.0) {
+        return None;
+    }
+    let module = Module::open(BLOB).ok()?;
+    if !module.call(b"ioctl_select_slot", &[1], &mut []) {
+        return None;
+    }
+    let (base, profile) = ite_session(&module, primary)?;
+    Some(Chip {
+        module,
+        port: PORT,
+        base,
+        monitor: Monitor::Ite(profile),
+    })
+}
+
 pub(in super::super) fn detect_companion(first: &Chip) -> Result<Option<Chip>, ProbeStatus> {
     if first.port != 0x2e {
         return Ok(None);
@@ -69,6 +94,7 @@ pub(in super::super) fn detect_companion(first: &Chip) -> Result<Option<Chip>, P
     let name = match &first.monitor {
         Monitor::Nct67xx(chip) if chip.wiring.is_some() => chip.name,
         Monitor::Nct668x(chip) if chip.has_wiring() => chip.name,
+        Monitor::Ite(_) => return Ok(detect_ite(first.base)),
         _ => return Ok(None),
     };
     if !matches!(

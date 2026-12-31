@@ -21,6 +21,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+use argus_core::hardware::SkippedProbe;
+
 use crate::layout::SENSOR_PROBE_FILES;
 
 /// How long the machine runs on after a probe began before the probe counts
@@ -55,6 +57,14 @@ impl Probe {
             Self::SuperIo => "super-io",
             Self::MemoryBus => "memory-bus",
             Self::ChipsetThermal => "chipset-thermal",
+        }
+    }
+
+    fn told(self) -> SkippedProbe {
+        match self {
+            Self::SuperIo => SkippedProbe::Board,
+            Self::MemoryBus => SkippedProbe::Memory,
+            Self::ChipsetThermal => SkippedProbe::Chipset,
         }
     }
 
@@ -429,6 +439,11 @@ pub(crate) fn begin(probe: Probe) -> bool {
     })
 }
 
+/// The probes left out on this machine, for the interface to say so.
+pub(crate) fn skipped() -> Vec<SkippedProbe> {
+    with(|guard| guard.skipped.iter().map(|probe| probe.told()).collect())
+}
+
 /// The service stops cleanly: what ran in this process did not end it. A read
 /// still under way probes nothing new from here on, also when none asked
 /// before.
@@ -533,6 +548,10 @@ mod tests {
         assert_eq!(
             run(&mut second, Probe::ChipsetThermal, now),
             Admission::First
+        );
+        assert_eq!(
+            second.skipped.iter().map(|p| p.told()).collect::<Vec<_>>(),
+            [SkippedProbe::Board, SkippedProbe::Memory]
         );
         second.stop();
         // Skipped for good by this release; another release tries again.

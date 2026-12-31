@@ -137,6 +137,8 @@
     "coreName": "Core {index}",
     "fan": "Ventola scheda madre {index}",
     "boardSensor": "Sensore scheda madre",
+    "boardSkipped": "I sensori della scheda madre vengono ignorati: il servizio privilegiato si è arrestato in modo imprevisto durante l'ultimo controllo o poco dopo. Argus riproverà dopo un aggiornamento.",
+    "chipsetSkipped": "Il sensore di temperatura del chipset viene ignorato: il servizio privilegiato si è arrestato in modo imprevisto durante l'ultimo controllo o poco dopo. Argus riproverà dopo un aggiornamento.",
     "fanCount": {
       "one": "{count} ventola",
       "many": "{count} di ventole",
@@ -345,7 +347,8 @@
     "enableSensors": "Abilitare i sensori del kernel per leggere timing e temperature.",
     "updateService": "Aggiornare il servizio privilegiato per leggere i sensori della memoria.",
     "noTiming": "Nessun timing della memoria valido disponibile.",
-    "noTemperature": "Nessun sensore di temperatura della memoria leggibile trovato."
+    "noTemperature": "Nessun sensore di temperatura della memoria leggibile trovato.",
+    "temperatureSkipped": "I sensori di temperatura della memoria vengono ignorati: il servizio privilegiato si è arrestato in modo imprevisto durante l'ultimo controllo o poco dopo. Argus riproverà dopo un aggiornamento."
   },
   "disk": {
     "title": "Disco {index}",
@@ -538,7 +541,19 @@
       "offlineUncorrectable": "Settori non correggibili offline",
       "crc": "Errori CRC interfaccia",
       "vendor": "Attributo produttore",
-      "lifeIndicator": "Indicatore di vita"
+      "lifeIndicator": "Indicatore di vita",
+      "totalErase": "Cicli di scrittura/cancellazione",
+      "minErase": "Cicli di cancellazione min.",
+      "minBadPerDie": "Blocchi difettosi min. per chip",
+      "maxErase": "Cicli di cancellazione max.",
+      "badBlocks": "Totale blocchi difettosi",
+      "programFails": "Errori di programmazione",
+      "eraseFails": "Errori di cancellazione",
+      "avgErase": "Cicli di cancellazione medi",
+      "phyErrors": "Errori PHY SATA",
+      "nandWrites": "Scritture NAND",
+      "wearBc": "Rapporto scrittura/cancellazione (BC)",
+      "throttling": "Limitazione termica"
     },
     "scsi": {
       "sense": "Avviso integrità dispositivo: ASC {asc}, ASCQ {ascq}",
@@ -709,7 +724,10 @@
   },
   "npu": {
     "utilizationChart": "% Utilizzo",
-    "utilization": "Utilizzo"
+    "utilization": "Utilizzo",
+    "sharedMemory": "Memoria condivisa",
+    "totalMemory": "Memoria totale",
+    "physicalLocation": "Posizione fisica"
   },
   "battery": {
     "title": "Batteria",

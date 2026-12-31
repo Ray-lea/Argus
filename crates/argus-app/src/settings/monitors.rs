@@ -2,11 +2,11 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use argus_core::monitors::{
     Align, BarGraph, BarPlate, ColorMode, DEFAULT_LABEL_COLOR, DEFAULT_VALUE_COLOR, DESK_ZOOM,
-    Density, DeskArrange, DeskColumns, DeskGraph, DeskGrouping, DeskLayout, DeskStyle, DesktopLook,
-    DesktopMonitor, Gap, Gaps, Limit, MAX_AVERAGE, MAX_CORNER, MONITOR_OPACITIES, Metric,
-    MonitorGroup, Reading, SavedLook, Separator, TASKBAR_FONT_WEIGHTS, TILES_WIDTH, TaskbarLook,
-    TaskbarMonitor, TaskbarPlace, TaskbarSize, TaskbarStyle, Thresholds, ValueFormat,
-    desk_name_key, font_family, normalize_hex_color, taskbar_names, taskbar_swapped,
+    Density, DeskArrange, DeskColorMode, DeskColumns, DeskGraph, DeskGrouping, DeskLayout,
+    DeskStyle, DesktopLook, DesktopMonitor, Gap, Gaps, Limit, MAX_AVERAGE, MAX_CORNER,
+    MONITOR_OPACITIES, Metric, MonitorGroup, Reading, SavedLook, Separator, TASKBAR_FONT_WEIGHTS,
+    TILES_WIDTH, TaskbarLook, TaskbarMonitor, TaskbarPlace, TaskbarSize, TaskbarStyle, Thresholds,
+    ValueFormat, desk_name_key, font_family, normalize_hex_color, taskbar_names, taskbar_swapped,
 };
 use serde::{Deserialize, Serialize};
 
@@ -68,7 +68,7 @@ pub struct DesktopMonitorPatch {
     pub locked: Option<bool>,
     pub click_through: Option<bool>,
     pub card: Option<bool>,
-    pub value_color_mode: Option<ColorMode>,
+    pub value_color_mode: Option<DeskColorMode>,
     pub value_color: Option<String>,
     pub opacity: Option<u8>,
     pub background: Option<u8>,
@@ -1073,7 +1073,7 @@ mod tests {
             locked: !usual.locked,
             click_through: !usual.click_through,
             card: !usual.card,
-            value_color_mode: ColorMode::Custom,
+            value_color_mode: DeskColorMode::Custom,
             value_color: "#112233".into(),
             opacity: MONITOR_OPACITIES[1],
             background: 40,

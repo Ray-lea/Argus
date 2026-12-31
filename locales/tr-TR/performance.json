@@ -134,6 +134,8 @@
     "coreName": "Çekirdek {index}",
     "fan": "Anakart fanı {index}",
     "boardSensor": "Anakart sensörü",
+    "boardSkipped": "Anakart sensörleri atlanıyor: Ayrıcalıklı hizmet son denetim sırasında veya hemen sonrasında beklenmedik şekilde durdu. Argus bir güncellemeden sonra yeniden dener.",
+    "chipsetSkipped": "Yonga seti sıcaklık sensörü atlanıyor: Ayrıcalıklı hizmet son denetim sırasında veya hemen sonrasında beklenmedik şekilde durdu. Argus bir güncellemeden sonra yeniden dener.",
     "fanCount": {
       "one": "{count} fan",
       "other": "{count} fan"
@@ -341,7 +343,8 @@
     "enableSensors": "Desteklenen bellek zamanlamaları ve sıcaklıkları için çekirdek sensörlerini etkinleştirin.",
     "updateService": "Bellek sensörleri için ayrıcalıklı hizmeti güncelleyin.",
     "noTiming": "Geçerli bellek zamanlaması yok.",
-    "noTemperature": "Okunabilir bellek sıcaklık sensörü bulunamadı."
+    "noTemperature": "Okunabilir bellek sıcaklık sensörü bulunamadı.",
+    "temperatureSkipped": "Bellek sıcaklık sensörleri atlanıyor: Ayrıcalıklı hizmet son denetim sırasında veya hemen sonrasında beklenmedik şekilde durdu. Argus bir güncellemeden sonra yeniden dener."
   },
   "disk": {
     "title": "Disk {index}",
@@ -530,7 +533,19 @@
       "offlineUncorrectable": "Çevrim dışı düzeltilemeyen sektörler",
       "crc": "Arabirim CRC hataları",
       "vendor": "Satıcı özniteliği",
-      "lifeIndicator": "Ömür göstergesi"
+      "lifeIndicator": "Ömür göstergesi",
+      "totalErase": "Toplam yazma/silme döngüsü",
+      "minErase": "En az silme döngüsü",
+      "minBadPerDie": "Yonga başına en az bozuk blok",
+      "maxErase": "En fazla silme döngüsü",
+      "badBlocks": "Toplam bozuk blok",
+      "programFails": "Programlama hataları",
+      "eraseFails": "Silme hataları",
+      "avgErase": "Ortalama silme döngüsü",
+      "phyErrors": "SATA PHY hataları",
+      "nandWrites": "NAND yazma miktarı",
+      "wearBc": "Yazma/silme oranı (BC)",
+      "throttling": "Isıl kısıtlama"
     },
     "scsi": {
       "sense": "Cihaz sağlığı uyarısı: ASC {asc}, ASCQ {ascq}",
@@ -700,7 +715,10 @@
   },
   "npu": {
     "utilizationChart": "% Kullanım",
-    "utilization": "Kullanım"
+    "utilization": "Kullanım",
+    "sharedMemory": "Paylaşılan bellek",
+    "totalMemory": "Toplam bellek",
+    "physicalLocation": "Fiziksel konum"
   },
   "battery": {
     "title": "Pil",

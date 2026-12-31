@@ -122,7 +122,12 @@
     "state": "상태 코드",
     "wait": "대기 이유 코드",
     "cpu": "CPU 시간 (ms)",
-    "switches": "컨텍스트 전환"
+    "switches": "컨텍스트 전환",
+    "allTypes": "모든 유형",
+    "hideUnnamed": "이름 없는 핸들 숨기기",
+    "hideEtw": "ETW 핸들 숨기기",
+    "noMatches": "조건에 맞는 핸들이 없습니다",
+    "copyAllHandles": "숨겨진 항목을 포함한 모든 핸들 복사"
   },
   "signature": {
     "verified": "확인됨",

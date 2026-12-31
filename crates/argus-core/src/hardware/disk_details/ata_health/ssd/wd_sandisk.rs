@@ -3,6 +3,20 @@ use super::{Drive, GIB, Profile, raw};
 
 pub(super) fn profile(drive: &Drive<'_>) -> Option<Profile> {
     let model = drive.model;
+    // #1154: Lenovo G1001 (6S), not HP G1006. The normalized E9
+    // is remaining life, while the two host counters are in GiB.
+    if drive.matches(
+        "SANDISK SD7TN6S256G1001",
+        "X3561201",
+        &[173, 174, 178, 180, 233, 234, 241, 242, 249],
+    ) {
+        return Some(Profile {
+            life_ids: &[233],
+            shutdown_ids: &[174],
+            hours_bytes: 3,
+            ..Profile::standard(Some(GIB))
+        });
+    }
     // #1064: CloudSpeed Gen II reports decimal GB in steps of 64 GB.
     // F5 is percent remaining. B2 has a different scale, E9 is NAND writes.
     if drive.matches(
@@ -13,7 +27,7 @@ pub(super) fn profile(drive: &Drive<'_>) -> Option<Profile> {
         return Some(Profile {
             life_ids: &[245],
             hours_bytes: 3,
-            error_id: 13,
+            error_ids: &[13],
             ..Profile::standard(Some(1_000_000_000))
         });
     }
@@ -53,6 +67,7 @@ pub(super) fn profile(drive: &Drive<'_>) -> Option<Profile> {
     {
         let mut profile = Profile {
             life_ids: &[230],
+            sandisk_marvell: plus || ultra_plus,
             // The second raw byte is the integer part of the percentage used.
             life: |a| raw(a, 2).map(|v| 100u8.saturating_sub((v >> 8) as u8)),
             shutdown_ids: &[174],

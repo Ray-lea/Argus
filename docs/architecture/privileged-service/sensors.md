@@ -52,11 +52,22 @@ GT／媒体活动率不覆盖 Windows 引擎利用率。核显 RAPL 功耗优先
 
 客户端独立线程收取结果。每次采样请求的结果在下一次采样时收取，缓存的有效期取 5 秒与三个采样间隔中的较长者；固定为 5 秒时，托盘默认的 5 秒间隔下约一半结果失效。服务端首次请求时创建独立读取线程，1.5 秒内复用快照，65 秒没有请求时才释放模块，与 CPU 传感器相同。因此 30 秒的后台间隔下，服务继续沿用已打开的模块、已找到的传感器和重试间隔，不必每次请求都重新打开模块、扫描总线。时序和测温分别返回状态，接口只接受固定请求，模块、控制器、寄存器和读写方向由服务限定。
 
+### 内存时序
+
 Intel 时序取自 IntelMCHBAR，AMD 时序取自 AMDFamily17 的 SMN 读取。访问 PCI 配置与 AMD 索引时持有 `Global\Access_PCI`。各代布局及来源见[内存控制器](../core/hardware.md#内存控制器)。
 
 在 X99 平台上，至强 E5 v3（Haswell-EP，Family 6 Model 3Fh）的主时序存放在各通道的 PCI 扩展配置空间。[Memtest86+](https://github.com/memtest86plus/memtest86plus/blob/627b565ace0023512776915846e2620b793132dc/system/imc/x86/intel_ep.c#L149-L162) 和 [CoreFreq](https://github.com/cyring/CoreFreq/blob/fb9fdb59616e16fdf1722594035b2d0708a59a03/x86_64/corefreqk.c#L6193-L6198) 选定通道后都读取偏移 `0x200`。[IntelMCHBAR](https://github.com/namazso/PawnIO.Modules/blob/40a95f0c812b09f78e05b2d5aa4614cbcef67b0a/IntelMCHBAR.p#L177-L237) 识别该型号后，尝试通过 `00:00.0` 的 `0x48` 和 `0x4C` 寄存器定位 32 KiB 的内存映射窗口。读命令仅接受窗口内的偏移，无法选择通道对应的 PCI 功能。因此 Argus 将该平台的实时内存时序标记为未适配。
 
 X299 平台的 [Core i9-7940X](https://github.com/Ray-lea/Argus/issues/1124)（Skylake-X，Family 6 Model 55h）也有此限制。[通道配置](https://github.com/torvalds/linux/blob/ec4bfec84a86f7dc056c3d44d7bf27e394e2c2d7/drivers/edac/skx_base.c#L78-L80)与[主时序](https://github.com/memtest86plus/memtest86plus/blob/627b565ace0023512776915846e2620b793132dc/system/imc/x86/intel_ep.c#L71-L74)分属不同的 PCI 功能。处理器封装温度和能量取自 MSR，独立于内存时序。
+
+以下两份 CPU-Z 数据记录了两个平台的 DDR4 实时时序。主时序依次为 tCL、tRCD、tRP、tRAS，单位为时钟周期。
+
+| 处理器 | 通道与容量 | DRAM 频率 | 主时序 | tRFC | 命令率 |
+| --- | --- | --- | --- | --- | --- |
+| [Xeon E5-2660 v3](https://github.com/Ray-lea/Argus/issues/1021#issuecomment-8220922959) | 双通道，64 GB | 1,064.2 MHz | 15-15-15-36 | 278 | 1T |
+| [Core i9-7940X](https://github.com/Ray-lea/Argus/issues/1124#issuecomment-8220916045) | 四通道，64 GB | 1,598.3 MHz | 14-14-14-34 | 561 | 2T |
+
+### 内存条测温
 
 SmbusI801 与 SmbusPIIX4 的传输限于 DDR4、DDR5 传感器的身份、配置和温度寄存器。访问前等待 `Global\Access_SMBUS.HTP.Method` 最多 10 毫秒。AMD 仅读取主端口，其他端口跳过。驱动模块自行管理总线控制器的临时访问状态。服务不切换 SPD 页、不启用传感器、不写入内存条。
 
@@ -112,6 +123,8 @@ Granite Ridge `0x00620205`（双 CCD 16 槽位）、`0x00620105`（单 CCD 8 槽
 
 三项上限均取自当前采样。与 HWiNFO 核对时，分别记录 CPU PPT FAST、CPU PPT SLOW 和 APU STAPM 的项目名与电源模式。这三项的功耗上限可能不同。
 
+[报告 1073 的对照截图](https://github.com/Ray-lea/Argus/issues/1073#issuecomment-8222324019)中，Argus 显示 PPT、TDC、EDC 上限分别为 125 W、70 A、150 A。高负载时 HWiNFO 的 CPU 封装功耗为 80.668 W，CPU PPT FAST 使用率为 64.6%，折算上限约 125 W。TDC 和 EDC 的电流与使用率也分别对应 70 A 和 150 A。
+
 [前一版表的实测记录](https://github.com/dwdcth/mechrevo-xingyao14-linux-tweaks/blob/dd40f0f70a3074da05c37849c033e246f2f64df1/docs/notes/ryzen-smu-5d000b-pm-table.md#L16-L21)中，`0x1C` 处的值始终为 0。服务对本版的 PPT 当前值另作核对。读数须为正数，来自本轮采样，距核对时刻最多 250 ms。同期 MSR 封装能量的计量间隔须为 1 至 1,250 ms，涵盖默认的 1 秒轮询间隔及请求耗时。两者的功耗差在 0.5 W 或封装功耗的 5% 以内（取较大值）时，才显示 PPT 当前值和占比。
 
 ### Dragon Range
@@ -138,6 +151,8 @@ Granite Ridge `0x00620205`（双 CCD 16 槽位）、`0x00620105`（单 CCD 8 槽
 Nuvoton、ITE、Fintek 和 Winbond 共用 `Global\Access_ISABUS.HTP.Method`，等待不超过 20 ms。`board/config.rs` 负责配置模式、芯片识别和监测基址校验。芯片 ID 匹配后，经 PawnIO 的 LpcIO 模块核对 BAR，两次读取的基址须一致。服务退出配置模式前恢复原逻辑设备。接口不提供 PWM、风扇曲线或任意端口写入。
 
 在匹配的华擎主板上，服务先确认 `2Eh` 端口的芯片与接线，再用独立的 LpcIO 会话核对 `4Eh` 端口。第二颗芯片须与[芯片组合表](../../../crates/argus-service/src/sensors/cpu/board/config/companion.rs)相符、监测逻辑设备已启用、基址与第一颗不同。已在配置模式中响应的端口原样保留。两颗芯片分别记录转动状态和读取失败后的 30 秒等待期。第一颗芯片占用通道 ID 0 至 15，第二颗占用 16 至 31。单独在 `4Eh` 检出的芯片仍从 0 编号。
+
+技嘉主板的 `2Eh` 端口上是已适配的 ITE 芯片时，服务同样探测 `4Eh` 端口的 IT87952E，能直接读到芯片 ID 才继续，不发送进入序列。部分主板的这颗芯片接在 IT8883 桥之后，进入序列会使桥[遮住芯片](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/pull/2659)。如果探测前已有其他程序关闭配置模式，则不显示第二颗芯片的风扇。
 
 不同监测芯片的识别条件和风扇读法见下表。
 
@@ -199,7 +214,7 @@ ITE 探测先直接读芯片 ID。固件已让芯片停在配置模式时，服�
 
 IT8638E 与 IT8728F 分别读 2 路和 5 路。IT8686E、IT8688E、IT8689E 与 IT8696E 按 [IT87XX](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/ba9a4df0d5c0395bc993509d8bfc8520e393c3e2/LibreHardwareMonitorLib/Hardware/Motherboard/Lpc/IT87XX.cs#L165-L194) 和 [it87 扩展驱动](https://github.com/frankcrawford/it87/blob/2668ce9cc3f63b970e2348628d037afc0e46e269/it87.c#L920-L979)读取最多 6 路。服务临时选择第 0 组，按 `0Ch` 的启用位筛选第 4 至第 6 路，读完恢复原组。所有型号都保留固件设定的风扇模式。
 
-IT8603E、IT8607E、IT8620E、IT8622E、IT8628E、IT8686E、IT8732F、IT8771E、IT8772E 和 IT8786E 采用 [Linux it87 的引脚选择规则](https://github.com/torvalds/linux/blob/ec4bfec84a86f7dc056c3d44d7bf27e394e2c2d7/drivers/hwmon/it87.c#L3142-L3423)。IT8688E 的引脚与 IT8686E 相同，见 [it87 扩展驱动的引脚定义](https://github.com/frankcrawford/it87/blob/2668ce9cc3f63b970e2348628d037afc0e46e269/it87.c#L6486-L6527)。探测时核对逻辑设备 7 中的引脚用途，采样时再按 `13h` 的第 4–6 位筛选前三路，按 `0Ch` 的第 4、5、2 位分别筛选后三路。
+IT8603E、IT8607E、IT8620E、IT8622E、IT8628E、IT8686E、IT8732F、IT8771E、IT8772E、IT8786E 和 IT87952E 采用 [Linux it87 的引脚选择规则](https://github.com/torvalds/linux/blob/ec4bfec84a86f7dc056c3d44d7bf27e394e2c2d7/drivers/hwmon/it87.c#L3142-L3423)。IT8688E 的引脚与 IT8686E 相同，见 [it87 扩展驱动的引脚定义](https://github.com/frankcrawford/it87/blob/2668ce9cc3f63b970e2348628d037afc0e46e269/it87.c#L6486-L6527)。探测时核对逻辑设备 7 中的引脚用途，采样时再按 `13h` 的第 4–6 位筛选前三路，按 `0Ch` 的第 4、5、2 位分别筛选后三路。
 
 IT8613E 的转速输入从第 2 路开始。按 [Linux it87 的引脚选择规则](https://github.com/torvalds/linux/blob/ec4bfec84a86f7dc056c3d44d7bf27e394e2c2d7/drivers/hwmon/it87.c#L3167-L3198)读取逻辑设备 7 的 `27h`、`29h` 和 `2Ah`，排除另作他用的引脚。采样时按[输入启用位](https://github.com/torvalds/linux/blob/ec4bfec84a86f7dc056c3d44d7bf27e394e2c2d7/drivers/hwmon/it87.c#L3616-L3632)筛选第 2 至第 5 路，保留硬件通道编号。
 
@@ -361,6 +376,6 @@ Super I/O 芯片检测、内存条传感器扫描与芯片组温度读取都访�
 
 3 分钟从取得总线锁、实际开始探测时算起。等待总线锁期间，每次采样重新请求，记录一直保留；不再请求满 3 分钟的记录被清除，之后取得总线锁时须重新写入记录才能探测。探测开始后机器继续运行 3 分钟，或服务正常停止（包括关机），该记录即清除。服务停止时仍在进行的读取不再写入记录，也不再开始新的探测。
 
-服务启动后读到未清除的记录，说明上一个服务进程在探测后不久异常结束。同一版本此后跳过该探测，日志依次记录 `sensor probe preceded an unclean stop` 与 `sensor probe skipped`。等待总线锁期间或探测开始后 3 分钟内断电或系统崩溃，同样会使该探测被跳过。
+服务启动后读到未清除的记录，说明上一个服务进程在探测后不久异常结束。同一版本此后跳过该探测，日志依次记录 `sensor probe preceded an unclean stop` 与 `sensor probe skipped`。`SensorSnapshot` 的回复以 `skippedProbes` 列出被跳过的探测，CPU 与内存详情据此说明原因。等待总线锁期间或探测开始后 3 分钟内断电或系统崩溃，同样会使该探测被跳过。
 
 更新到其他版本，或卸载后重新安装特权服务，都会重新尝试被跳过的探测。记录无法写入时日志记录 `sensor probe record` 与 `sensor probe not recorded`。

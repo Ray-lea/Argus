@@ -1,5 +1,5 @@
 {
-  "about": "CPU 详情用 sample 模拟读数数量不同的传感器。缩窄窗口后，用触控板、Shift+滚轮和横向滚轮分别滚动三张表，通过 inspectLayout 的 performance.sensorScroll 核对各表与页面的偏移。再放宽窗口，核对暂时缺失的读数与表格复位。核对双路封装温度、核心所属插槽和单路缺测，最后检查双芯片主板的风扇接口名、通道编号和停转读数。",
+  "about": "CPU 详情用 sample 模拟读数数量不同的传感器。缩窄窗口后，用触控板、Shift+滚轮和横向滚轮分别滚动三张表，通过 inspectLayout 的 performance.sensorScroll 核对各表与页面的偏移。再放宽窗口，核对暂时缺失的读数与表格复位。核对双路封装温度、核心所属插槽和单路缺测，再检查双芯片主板的风扇接口名、通道编号和停转读数，最后核对因特权服务上次意外停止而跳过的主板探测与芯片组温度探测。",
   "window": [1664, 950],
   "steps": [
     {"control":{"page":"performance","device":"cpu","cpuMode":"details","motion":"off","uiMotion":"off","theme":"dark","pointerOutside":true,
@@ -56,6 +56,11 @@
       "/hardware/cpuSensors/boardMetrics":[{"kind":"plus12Volts","value":12.024},{"kind":"plus5Volts","value":5.03},{"kind":"plus3v3Volts","value":3.296},{"kind":"standby3v3Volts","value":3.36},{"kind":"motherboardCelsius","value":35},{"kind":"vrmCelsius","value":45.5},{"kind":"chipsetCelsius","value":52}],
       "/hardware/cpuSensors/additionalBoardMetrics":[{"kind":"avsbVolts","value":3.36},{"kind":"vcoreVolts","value":1.118},{"kind":"socVolts","value":1.206},{"kind":"dramVolts","value":1.368},{"kind":"chipsetBCelsius","value":50}]
     }}}},
-    {"control":{"wheel":{"x":650,"y":440,"pixels":-3000}},"capture":"board-dual-chipset"}
+    {"control":{"wheel":{"x":650,"y":440,"pixels":-3000}},"capture":"board-dual-chipset"},
+    {"control":{"theme":"dark","preference":{"uiScale":100},"sample":{"set":{"/hardware/cpuSensors":{"state":"ready","packageCelsius":55,"skippedProbes":["board"]}}}}},
+    {"control":{"wheel":{"x":650,"y":440,"pixels":-3000}},"capture":"skipped"},
+    {"control":{"clickAnchor":"board-probe-help"},"wait":300,"inspect":"layout","label":"skipped-help","expect":{"skippedRequest.command":"open_help","skippedRequest.args.help":"skippedProbe"}},
+    {"control":{"sample":{"set":{"/hardware/cpuSensors/skippedProbes":["chipset"],"/hardware/cpuSensors/boardSensor":"NCT6798D","/hardware/cpuSensors/boardFans":[{"channel":1,"rpm":1520}]}}}},
+    {"control":{"wheel":{"x":650,"y":440,"pixels":-3000}},"capture":"skipped-chipset"}
   ]
 }

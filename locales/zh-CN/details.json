@@ -122,7 +122,12 @@
     "state": "状态码",
     "wait": "等待原因码",
     "cpu": "CPU 时间（毫秒）",
-    "switches": "上下文切换"
+    "switches": "上下文切换",
+    "allTypes": "全部类型",
+    "hideUnnamed": "隐藏无名称句柄",
+    "hideEtw": "隐藏 ETW 句柄",
+    "noMatches": "没有符合筛选条件的句柄",
+    "copyAllHandles": "复制全部句柄（含已隐藏的条目）"
   },
   "signature": {
     "verified": "已验证",
