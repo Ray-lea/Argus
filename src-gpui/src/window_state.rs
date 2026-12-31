@@ -357,7 +357,6 @@ unsafe extern "system" fn window_proc(
     }
     let result = unsafe { DefSubclassProc(hwnd, msg, wp, lp) };
     if msg == WM_DISPLAYCHANGE {
-        crate::shell::displays::forget();
         ensure_on_screen(hwnd);
     }
     if msg == WM_SIZE
