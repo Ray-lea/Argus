@@ -549,6 +549,8 @@ pub enum ScrollSource {
     /// apart from wheel notches.
     #[default]
     Pointer,
+    /// Argus patch: a pointer wheel set to scroll one screen per notch.
+    PageWheel,
     /// A pan of a finger on a touchscreen, recognized by GPUI, including the
     /// momentum GPUI synthesizes after the finger lifts.
     Touch,
@@ -577,10 +579,6 @@ pub enum ScrollDelta {
     Pixels(Point<Pixels>),
     /// An inexact scroll delta in lines.
     Lines(Point<f32>),
-    /// Argus patch: an inexact scroll delta in pages of the scroller it
-    /// moves, from a wheel set to scroll one screen at a time (see
-    /// [`ScrollDelta::pixel_delta_in`]).
-    Pages(Point<f32>),
 }
 
 mod argus_pages;
@@ -633,7 +631,7 @@ impl ScrollDelta {
     pub fn precise(&self) -> bool {
         match self {
             ScrollDelta::Pixels(_) => true,
-            ScrollDelta::Lines(_) | ScrollDelta::Pages(_) => false,
+            ScrollDelta::Lines(_) => false,
         }
     }
 
@@ -642,7 +640,6 @@ impl ScrollDelta {
         match self {
             ScrollDelta::Pixels(delta) => *delta,
             ScrollDelta::Lines(delta) => point(line_height * delta.x, line_height * delta.y),
-            ScrollDelta::Pages(pages) => argus_pages::without_extent(*pages, line_height),
         }
     }
 
@@ -682,10 +679,6 @@ impl ScrollDelta {
                 };
 
                 ScrollDelta::Lines(point(x, y))
-            }
-
-            (ScrollDelta::Pages(a), ScrollDelta::Pages(b)) => {
-                ScrollDelta::Pages(argus_pages::coalesce(a, b))
             }
 
             _ => other,

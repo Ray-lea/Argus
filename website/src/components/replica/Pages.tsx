@@ -1593,7 +1593,7 @@ export function Settings({
               ]}
             />
           </Setting>
-          <Setting icon="blocks" title="托盘与组件" desc="包括托盘图标、快捷面板、关闭窗口时的行为与后台常驻时的刷新间隔。"><Button onClick={onComponents}>打开组件页</Button></Setting>
+          <Setting icon="blocks" title="托盘与组件" desc="可设置托盘图标、快捷面板、关闭窗口时的行为、重新打开时显示的页面和后台常驻时的刷新间隔。"><Button onClick={onComponents}>打开组件页</Button></Setting>
         </section>
         <section>
           <h2>快捷键</h2>
@@ -1943,7 +1943,7 @@ export function Settings({
               ]}
             />
           </Setting>
-          <Setting icon="globe" title="下载线路" desc="加速代理由第三方提供，可获知本机的 IP 地址及所下载的文件；安装包须通过签名与版本号校验。">
+          <Setting icon="globe" title="下载线路" desc={values.route === "official" ? "仅从 Argus 官方镜像获取更新。镜像不可用时，请稍后重试或更换线路。" : "加速代理由第三方提供，可获知本机的 IP 地址及所下载的文件；安装包须通过签名与版本号校验。"}>
             <Select
               label="下载线路"
               value={values.route}
@@ -1951,11 +1951,12 @@ export function Settings({
               options={[
                 { value: "auto", label: "自动（GitHub、官方镜像、加速代理）" },
                 { value: "direct", label: "仅连接 GitHub" },
+                { value: "official", label: "仅使用官方镜像" },
                 { value: "proxy", label: "仅使用加速代理" },
               ]}
             />
           </Setting>
-          {values.route !== "direct" && (
+          {(values.route === "auto" || values.route === "proxy") && (
             <Setting
               icon="transfer"
               title="加速代理"
@@ -1969,7 +1970,7 @@ export function Settings({
               />
             </Setting>
           )}
-          {values.route !== "direct" && values.proxy === "custom" && (
+          {(values.route === "auto" || values.route === "proxy") && values.proxy === "custom" && (
             <Setting icon="globe" title="自定义代理" desc="添加在 GitHub 地址之前的前缀，须使用 https，例如 https://example.com/。">
               <input
                 className="a-number"

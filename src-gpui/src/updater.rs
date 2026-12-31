@@ -29,6 +29,7 @@
 
 mod held;
 mod notes;
+mod routing;
 mod sources;
 
 use std::borrow::Cow;
@@ -41,12 +42,13 @@ use crate::native_runtime::{Host, HostEvent};
 use crate::update_signature::{Signatures, TrustedKeys, verify_update};
 use crate::update_state::{Inner, Ready};
 pub use crate::update_state::{InstallError, ReleaseEntry, UpdatePhase, UpdateStatus, Updates};
-use crate::update_transport::Update;
+use crate::update_transport::{Partial, Policy, Update};
 use argus_core::tr;
 use argus_update_signature::{Arch, Artifact};
 use serde::{Deserialize, Serialize};
 
-use crate::settings::UpdateChannel;
+use crate::settings::{UpdateChannel, UpdateRoute};
+use futures_util::future::{Either, select};
 use held::Held;
 #[cfg(test)]
 pub(crate) use notes::fuzz_manifest;
@@ -338,6 +340,10 @@ pub fn reset(app: &Host) {
     }
 }
 
+pub fn reroute(app: &Host) {
+    app.updates().0.lock().unwrap().reroute.send_replace(());
+}
+
 /// Downloads the offered release's notes again in the new interface language
 /// (`crate::catalog::set_locale`). The dialog keeps the notes it has until
 /// those pass, and keeps them when they do not.
@@ -357,10 +363,14 @@ pub fn language_changed(app: &Host) {
 }
 
 async fn relocalize(app: &Host, version: String, listed: Vec<String>) {
+    let mut changed = app.updates().0.lock().unwrap().reroute.subscribe();
     let settings = app.settings().get();
-    let order = sources(settings.update_route, &settings.update_proxy);
-    let Some((signed, releases, locale)) = split_notes_in(listed.clone(), &version, &order).await
-    else {
+    let mut order = sources(settings.update_route, &settings.update_proxy);
+    let history = history_path(app, settings.update_route);
+    routing::History::load(history.as_deref()).prefer(&mut order, false, now_ms());
+    let cancel = std::pin::pin!(changed.changed());
+    let fetch = std::pin::pin!(split_notes_in(listed.clone(), &version, &order));
+    let Either::Right((Some((signed, releases, locale)), _)) = select(cancel, fetch).await else {
         return;
     };
     // Switched again meanwhile: that switch asks for its own language.
@@ -410,7 +420,11 @@ fn renote_in(dir: &Path, version: &str, signed: SignedNotes) {
 /// prerelease the stable channel's manifest names fails the source
 /// (`Error::Prerelease`): the next one is asked, and an installer kept
 /// meanwhile stays.
-async fn find(channel: UpdateChannel, source: &ReleaseSource) -> Result<Option<Update>, Failed> {
+async fn find(
+    channel: UpdateChannel,
+    source: &ReleaseSource,
+    policy: Policy,
+) -> Result<Option<Update>, Failed> {
     let keys = TrustedKeys::embedded();
     let ask = |split: bool| -> Result<_, Failed> {
         Ok(crate::update_transport::check(
@@ -418,6 +432,7 @@ async fn find(channel: UpdateChannel, source: &ReleaseSource) -> Result<Option<U
             &keys,
             MANIFEST_TIMEOUT,
             channel == UpdateChannel::Beta,
+            policy,
         ))
     };
     match ask(true)?.await {
@@ -460,7 +475,29 @@ pub async fn check(app: &Host) {
         return;
     };
     loop {
-        check_once(app, generation).await;
+        let (mut changed, previous) = {
+            let inner = app.updates().0.lock().unwrap();
+            (
+                inner.reroute.subscribe(),
+                inner.ready.as_ref().map(|_| inner.status.clone()),
+            )
+        };
+        let interrupted = {
+            let cancel = std::pin::pin!(changed.changed());
+            let pass = std::pin::pin!(check_once(app, generation));
+            matches!(select(cancel, pass).await, Either::Left(_))
+        };
+        if interrupted {
+            let mut inner = app.updates().0.lock().unwrap();
+            if inner.current(generation) {
+                if let Some(status) = previous
+                    && inner.ready.is_some()
+                {
+                    inner.status = status;
+                }
+                continue;
+            }
+        }
         // Told even when nothing else changed: a check asked for knows by
         // the count that it has ended (`UpdateStatus::checks_ended`).
         let mut again = None;
@@ -506,18 +543,19 @@ async fn check_once(app: &Host, generation: u64) {
     }
 
     let settings = app.settings().get();
-    let sources = sources(settings.update_route, &settings.update_proxy);
+    let mut sources = sources(settings.update_route, &settings.update_proxy);
+    let path = history_path(app, settings.update_route);
+    let mut history = routing::History::load(path.as_deref());
+    history.prefer(&mut sources, false, now_ms());
     // What each source said: for the dialog, and (`causes`) for the log.
     let mut failures = Vec::new();
     let mut causes = Vec::new();
-    let mut found = None;
-    for (index, source) in sources.iter().enumerate() {
-        match find(settings.update_channel, source).await {
-            Ok(update) => {
-                found = Some((index, update));
-                break;
-            }
-            Err(e) => {
+    let found = routing::lookup(settings.update_channel, &sources).await;
+    let now = now_ms();
+    let (index, update, started) = match found {
+        Ok(found) => found,
+        Err(errors) => {
+            for (source, e) in sources.iter().zip(errors) {
                 failures.push(tr!(
                     "updater.sourceFailed",
                     source = source.label(),
@@ -525,23 +563,20 @@ async fn check_once(app: &Host, generation: u64) {
                 ));
                 causes.push(e.logged);
             }
+            log::warn!("update check failed: {}", causes.join("; "));
+            update_found(app, generation, |inner| {
+                inner.next_check = now + RETRY_AFTER_MS;
+                // A downloaded update can still be installed.
+                if inner.ready.is_none() {
+                    inner.status.state = UpdatePhase::Error;
+                    inner.status.error = Some(join(&failures));
+                    inner.status.checked_at = Some(now);
+                }
+            });
+            return;
         }
-    }
-
-    let now = now_ms();
-    let Some((index, update)) = found else {
-        log::warn!("update check failed: {}", causes.join("; "));
-        update_found(app, generation, |inner| {
-            inner.next_check = now + RETRY_AFTER_MS;
-            // A downloaded update can still be installed.
-            if inner.ready.is_none() {
-                inner.status.state = UpdatePhase::Error;
-                inner.status.error = Some(join(&failures));
-                inner.status.checked_at = Some(now);
-            }
-        });
-        return;
     };
+    history.remember(path.as_deref(), &sources[index], started, false);
     let source = sources[index].label();
     let Some(update) = update else {
         // Nothing newer than this version: a kept installer is no longer
@@ -558,6 +593,7 @@ async fn check_once(app: &Host, generation: u64) {
                 ..Default::default()
             };
         });
+        clear_partial(app);
         if had {
             discard(app);
         }
@@ -565,13 +601,10 @@ async fn check_once(app: &Host, generation: u64) {
     };
 
     log::info!("update available");
-    // Start with the source that answered, then try the others.
-    let mut order: Vec<_> = sources[index..]
-        .iter()
-        .chain(&sources[..index])
-        .cloned()
-        .collect();
-    order.dedup();
+    // Keep the first-party pair ahead of proxies. A proxy that had to
+    // answer after both failed is tried first for this offer.
+    let mut order = sources;
+    order[..=index].rotate_right(1);
     let (signed, releases) = match signed_notes(&update.raw_json) {
         Some(signed) => {
             let releases = notes_for(Some(&signed), &TrustedKeys::embedded(), &update.version);
@@ -609,9 +642,17 @@ async fn check_once(app: &Host, generation: u64) {
         discard(app);
     }
     if !download {
+        clear_partial(app);
         return;
     }
 
+    history.prefer(&mut order, true, now_ms());
+    let policy = routing::policy(&order);
+    let mut part = Partial::open(
+        partial_path(app),
+        &update,
+        settings.update_channel == UpdateChannel::Beta,
+    );
     let original = &update.download_url;
     failures.clear();
     causes.clear();
@@ -627,25 +668,24 @@ async fn check_once(app: &Host, generation: u64) {
             }
         };
         attempt.timeout = Some(DOWNLOAD_TIMEOUT);
-        let mut received = 0u64;
-        let mut last = Instant::now();
+        let start = Instant::now();
+        let mut last = None::<Instant>;
+        let label = source.label();
         let result = attempt
-            .download(
-                |chunk, total| {
-                    received += chunk as u64;
-                    if last.elapsed() >= PROGRESS_EVERY {
-                        last = Instant::now();
-                        update_found(app, generation, |inner| {
-                            inner.status.received = received;
-                            inner.status.total = total;
-                        });
-                    }
-                },
-                || {},
-            )
+            .download(&mut part, policy, |received, total| {
+                if last.is_none_or(|at| at.elapsed() >= PROGRESS_EVERY) {
+                    last = Some(Instant::now());
+                    update_found(app, generation, |inner| {
+                        inner.status.source = Some(label.clone());
+                        inner.status.received = received;
+                        inner.status.total = total;
+                    });
+                }
+            })
             .await;
         match result {
             Ok(bytes) => {
+                history.remember(path.as_deref(), &source, start, true);
                 let host = source.label();
                 let pending = Pending {
                     version: update.version.clone(),
@@ -662,6 +702,7 @@ async fn check_once(app: &Host, generation: u64) {
                 };
                 match keep(app, pending, &bytes) {
                     Ok(ready) => {
+                        part.clear();
                         let kept = update_found(app, generation, |inner| {
                             inner.ready = Some(ready);
                             inner.status.state = UpdatePhase::Ready;
@@ -784,6 +825,24 @@ fn updates_dir(app: &Host) -> Option<PathBuf> {
         .map(|dir| dir.join(UPDATES_DIR))
 }
 
+fn history_path(app: &Host, route: UpdateRoute) -> Option<PathBuf> {
+    if route != UpdateRoute::Auto {
+        return None;
+    }
+    updates_dir(app).map(|dir| dir.with_file_name("update-routes.json"))
+}
+
+// Kept apart from pending.json: a partial installer is never an install offer.
+fn partial_path(app: &Host) -> Option<PathBuf> {
+    updates_dir(app).map(|dir| dir.with_file_name("update-download.part"))
+}
+
+fn clear_partial(app: &Host) {
+    if let Some(path) = partial_path(app) {
+        let _ = fs::remove_file(path);
+    }
+}
+
 /// Taken by whatever changes the updates folder. New notes for the record
 /// (`renote`) arrive beside a check that may just then keep or remove an
 /// installer: the record they read must still be the one they replace.
@@ -851,6 +910,7 @@ fn write_new(path: &Path, bytes: &[u8]) -> Result<(), String> {
 /// Removes the kept installer. Right after an update the old installer may
 /// still be running for a moment; the next start tries again.
 fn discard(app: &Host) {
+    clear_partial(app);
     let _folder = updates_folder();
     if let Some(dir) = updates_dir(app)
         && let Err(error) = fs::remove_dir_all(&dir)
@@ -1165,12 +1225,18 @@ pub fn take_relaunch_hidden(app: &Host) -> bool {
 }
 
 /// Opens the release page of `version` (the standalone exe updates by hand).
-pub fn open_release_page(version: &str) -> Result<(), String> {
+pub fn open_release_page(version: &str, mirror_download: bool) -> Result<(), String> {
     if !version
         .chars()
         .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '+'))
     {
         return Err(tr!("updater.invalidVersion"));
+    }
+    if mirror_download {
+        let arch = crate::platform::INSTALLER_ARCH;
+        let file = format!("Argus_{version}_{arch}.exe");
+        let url = ReleaseSource::Official.release_file(version, &file)?;
+        return crate::shell::open_url(url.as_str());
     }
     crate::shell::open_url(&format!("{REPO}/releases/tag/v{version}"))
 }

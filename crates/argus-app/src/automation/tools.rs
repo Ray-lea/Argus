@@ -77,7 +77,7 @@ const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "get_process",
-        description: "Details of one running process by its PID: path, publisher, version and digital signature, parent and children, titles of its taskbar windows, CPU, memory, disk, network GPU and NPU use, threads, handles, and whether it is elevated, suspended or in efficiency mode. null means not known or not measured, as for a process that has just started.",
+        description: "Details of one running process by its PID: path, publisher, version and digital signature, parent and children, titles of its taskbar windows, CPU, memory, disk, network, GPU and NPU use, threads, handles, and whether it is elevated, suspended or in efficiency mode. null means not known or not measured, as for a process that has just started.",
         arguments: || {
             vec![(
                 "pid",
@@ -141,7 +141,7 @@ const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "get_process_history",
-        description: "How one process's CPU, memory, disk, network GPU or NPU use changed over a recorded time range, for example whether its memory keeps growing. Takes the PID from list_processes or get_history_processes, also of a process that has ended. A PID that Windows used again gives one entry for each process.",
+        description: "How one process's CPU, memory, disk, network, GPU or NPU use changed over a recorded time range, for example whether its memory keeps growing. Takes the PID from list_processes or get_history_processes, also of a process that has ended. A PID that Windows used again gives one entry for each process.",
         arguments: || {
             let mut arguments = vec![
                 (

@@ -129,8 +129,8 @@ pub struct ProcessRow {
     /// Detaches from a different-named parent in the apps view without
     /// promoting the process into "Apps": set once the instance has owned a
     /// taskbar window (sticky after minimizing to tray) or while it owns a
-    /// visible, uncloaked, non-zero-area top-level window (such as a tray
-    /// app's auxiliary window).
+    /// qualifying visible top-level window or a hidden main window belonging
+    /// to a separate application.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub window_detached: bool,
     /// PID of the terminal host owning this process's visible

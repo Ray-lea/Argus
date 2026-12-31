@@ -34,7 +34,7 @@
   },
   "update": {
     "title": "Aktuell bleiben",
-    "body": "Argus bezieht neue Versionen aus GitHub Releases. Installationspakete müssen die Signaturprüfung bestehen und werden erst nach Bestätigung installiert.",
+    "body": "Argus sucht über die gewählte Quelle nach Updates. Die Signaturen des Installationsprogramms werden geprüft. Vor der Installation ist eine Bestätigung erforderlich.",
     "checkHint": "Etwa eine Minute nach dem Start, danach einmal täglich.",
     "notifyHint": "Per Windows-Benachrichtigung, wenn Argus im Hintergrund ist.",
     "betaHint": "Beta erhält auch Vorabversionen: neue Funktionen früher, aber möglicherweise weniger stabil.",

@@ -79,15 +79,15 @@ Argus は Rust から Windows のネイティブ API を直接呼び出し、GPU
 
 <table>
 <tr>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-ja-dark.svg"><img src="../docs/images/features/processes-ja-light.svg" width="390" alt="プロセス ページでアプリ別表示からプロセス ツリーに切り替え、code を検索して Visual Studio Code と子プロセスに絞り込む"></picture><br><b>プロセス</b>：アプリ別、プロセス ツリー、一覧、分布で表示。検索、並べ替え、ツリー全体の終了、複数プロセスの一括終了や優先度変更、CPU コアの選択、プロセス検査（ハンドル・モジュール・スレッド）に対応。32 ビット、署名なし、応答なしのプログラムとリソース リークの疑いを名前の横に表示。</td>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/performance-ja-dark.svg"><img src="../docs/images/features/performance-ja-light.svg" width="390" alt="パフォーマンス ページに CPU の使用率、速度、温度、消費電力と、P コア・E コアごとのグラフが表示される"></picture><br><b>パフォーマンス</b>：CPU のコア別負荷、速度、温度、消費電力、ネットワーク通信量に加え、メモリ、ディスク（SMART）、GPU の詳細</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-ja-dark.svg"><img src="../docs/images/features/processes-ja-light.svg" width="390" alt="プロセス ページでアプリ別表示からプロセス ツリーに切り替え、code を検索して Visual Studio Code と子プロセスに絞り込む"></picture><br><b>プロセス</b>：アプリ別、プロセス ツリー、一覧、分布で表示。複数のフィールドを組み合わせた検索、ユーザー名などによる並べ替え、ツリー全体の終了、複数プロセスの一括終了や優先度変更、CPU コアの選択、プロセス検査（ハンドル・モジュール・スレッド）に対応。32 ビット、署名なし、応答なしのプログラムとリソース リークの疑いを名前の横に表示。</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/performance-ja-dark.svg"><img src="../docs/images/features/performance-ja-light.svg" width="390" alt="パフォーマンス ページに CPU の使用率、速度、温度、消費電力と、P コア・E コアごとのグラフが表示される"></picture><br><b>パフォーマンス</b>：CPU のコア別負荷、速度、温度、消費電力、ネットワーク通信量に加え、メモリ、ディスク（SMART）、GPU の詳細と NPU 使用率</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/history-ja-dark.svg"><img src="../docs/images/features/history-ja-light.svg" width="390" alt="履歴ページの期間の一覧で 3 日を選び、グラフ上の 2 つの時間帯を順にクリックすると、それぞれの時間帯で最もビジーなプロセスが下に表示される"></picture><br><b>履歴</b>：期間を選んでグラフ上の時刻をクリックすると、その時点で最もビジーなプロセスを表示</td>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/files-ja-dark.svg"><img src="../docs/images/features/files-ja-light.svg" width="390" alt="スプレッドシートをウィンドウにドロップすると、使用中の Excel とエクスプローラーがダイアログに表示され、その一方を終了する"></picture><br><b>ファイルの使用状況</b>：ファイルやフォルダーをウィンドウにドロップすると、使用中のプロセスを一覧表示</td>
 </tr>
 <tr>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/rules-ja-dark.svg"><img src="../docs/images/features/rules-ja-light.svg" width="390" alt="HandBrake を右クリックして優先度を低に設定し、続けて効率モードを有効にする"></picture><br><b>右クリック メニュー</b>：優先度の設定、効率モードの有効化、起動のたびに適用するルールの追加</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/rules-ja-dark.svg"><img src="../docs/images/features/rules-ja-light.svg" width="390" alt="HandBrake を右クリックして優先度を低に設定し、続けて効率モードを有効にする"></picture><br><b>右クリック メニュー</b>：優先度を設定し、効率モードを有効にできます。<a href="../docs-en/guide/settings/rules.md">プロセスのルール</a>で起動時に CPU コアと CPU、I/O、メモリの優先度を自動設定できます</td>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/ports-ja-dark.svg"><img src="../docs/images/features/ports-ja-light.svg" width="390" alt="接続ページで 8080 を検索し、ポートを待ち受けるプロセスと接続中のプロセスを見つけて接続を閉じる"></picture><br><b>接続とポート</b>：ポート番号で接続と関連プロセスを検索し、切断できます</td>
 </tr>
 <tr>
@@ -98,14 +98,14 @@ Argus は Rust から Windows のネイティブ API を直接呼び出し、GPU
 <table>
 <tr>
 <td width="50%" valign="top"><b>サービスとスタートアップ</b><br>サービスの開始・停止・削除とスタートアップの種類の変更、スタートアップ アプリの有効化・無効化・削除。スタートアップにはシステム以外のスケジュールされたタスクも表示され、場所で絞り込めます。</td>
-<td width="50%" valign="top"><b>通知領域とモニター</b><br>通知領域のアイコンに CPU 使用率をリアルタイム表示。デスクトップ モニターとタスク バー モニターで読み取り値を常時表示。<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> でいつでも表示・非表示</td>
+<td width="50%" valign="top"><b>通知領域とモニター</b><br>通知領域のアイコンに CPU、メモリ、GPU、GPU メモリ、ディスクのアクティブ時間、NPU のいずれかを表示。デスクトップ モニターとタスク バー モニターは、プレビュー上で測定値をドラッグしてグループ化でき、スタイル、グラフ、色、間隔も変更可能。<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> でいつでも表示・非表示</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><b>タスク マネージャーの置き換え</b><br><a href="../docs-en/architecture/task-manager.md">Windows タスク マネージャーを置き換え</a>（説明は英語）、<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd> で開けます。新しいタスクの実行とエクスプローラーの再起動にも対応。「新しいタスクの実行」では「実行する資格情報」を 5 種類から選べます。</td>
-<td width="50%" valign="top"><b>外観と言語</b><br>Mica 背景。アクセント カラーとライト・ダーク テーマは Windows に連動。15 言語に対応</td>
+<td width="50%" valign="top"><b>外観と言語</b><br>Mica 背景と Windows のアクセント カラー、ライト・ダーク テーマに連動。15 言語を内蔵し、ファイルから<a href="../docs-en/guide/settings/language-plugins.md">言語プラグイン</a>を読み込めます。</td>
 </tr>
 <tr>
-<td width="50%" valign="top"><b>アプリ内更新</b><br>安定版とベータ版のチャネル、バックグラウンドでのダウンロード、アプリ内での更新内容の確認</td>
+<td width="50%" valign="top"><b>アプリ内更新</b><br>安定版とベータ版のチャネルで更新内容を確認できます。バックグラウンドでのダウンロードは再開可能で、配布元の自動選択と公式ミラー限定に対応します。</td>
 <td width="50%" valign="top"><b>権限とプライバシー</b><br>標準ユーザー権限で全プロセスを表示。特権サービスと管理者としての起動は任意。利用状況のテレメトリや自動クラッシュ レポートは含まない（<a href="../PRIVACY.md#english">プライバシー ポリシー</a>は英語）</td>
 </tr>
 </table>
@@ -116,7 +116,12 @@ Argus は Rust から Windows のネイティブ API を直接呼び出し、GPU
 
 ## 📦 ダウンロード
 
+> [!IMPORTANT]
+> v0.7.0 以前から更新する場合は、先に [v0.9.2](https://github.com/Ray-lea/Argus/releases/tag/v0.9.2) を手動でダウンロードして実行してから最新版に更新してください。インストール版では v0.9.2 のインストールを完了し、一度起動してください。
+
 最新版は [GitHub Releases](https://github.com/Ray-lea/Argus/releases/latest) または[公式ダウンロード ページ](https://argustask.com/ja/download/)から取得できます。
+
+公式ウェブサイトは [**argustask.com**](https://argustask.com/ja/) のみです。ほかのドメインや提携配布サイトはありません。
 
 インストール版とポータブル版の違い、ダウンロードの検証、更新方法は [インストールと更新](../docs-en/start/install.md)（英語）を参照してください。
 
@@ -143,7 +148,8 @@ Argus はプロセス、ハードウェア、ネットワーク接続、リソ�
 | --- | --- |
 | ページの切り替え | <kbd>Ctrl</kbd>+<kbd>1</kbd> … <kbd>Ctrl</kbd>+<kbd>9</kbd> |
 | 次 / 前のページ | <kbd>Ctrl</kbd>+<kbd>Tab</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Tab</kbd> |
-| 現在のページを検索 | <kbd>Ctrl</kbd>+<kbd>F</kbd> |
+| 検索 | <kbd>Ctrl</kbd>+<kbd>F</kbd> または <kbd>/</kbd> |
+| 新しいタスクの実行 | <kbd>Ctrl</kbd>+<kbd>N</kbd>（テキスト入力中は無効） |
 | 更新の一時停止 | <kbd>Ctrl</kbd> を押している間は停止し、離すと再開（プロセス・パフォーマンス ページ） |
 | 詳細を開く | <kbd>Enter</kbd> |
 | タスクの終了 | <kbd>Alt</kbd>+<kbd>E</kbd> または <kbd>Delete</kbd>。<kbd>Shift</kbd>+<kbd>Delete</kbd> は確認を省略 |
@@ -165,6 +171,7 @@ Argus はプロセス、ハードウェア、ネットワーク接続、リソ�
 | [アーキテクチャ](../docs-en/architecture/README.md) | システム構成、データ フロー、技術構成、各モジュールの役割 |
 | [設計](../docs-en/design/README.md) | 設計方針、グラフのアニメーション、ウィンドウの外観とマテリアル |
 | [既知の問題](../docs-en/known-issues.md) | 現行バージョンの制限事項 |
+| [開発予定に含まれない機能](../docs-en/not-planned.md) | 検討の結果、採用を見送った要望 |
 | [更新履歴](../changelog/ja-JP.md) | 各バージョンの詳細な変更内容 |
 
 <a id="community"></a>
@@ -204,9 +211,9 @@ Issue や Pull Request を歓迎します。[貢献ガイド](../.github/contrib
 
 ## 🧭 ロードマップ
 
-公開済みの変更は[更新履歴](../changelog/ja-JP.md)、今後の計画は[ロードマップ](../docs-en/roadmap.md)（英語）に掲載しています。現在の主な項目は次のとおりです。
+公開済みの変更は[更新履歴](../changelog/ja-JP.md)に掲載しています。今後の計画は[ロードマップ](../docs-en/roadmap.md)（英語）、採用を見送った要望は[開発予定に含まれない機能](../docs-en/not-planned.md)（英語）をご覧ください。現在は次の 2 点に取り組んでいます。
 
-- [ ] **ハードウェア センサーの拡充**：公式 PawnIO ドライバーを利用して、コンシューマー向けハードウェアの対応範囲を拡大。[現在の対応範囲](../docs-en/guide/hardware-data.md)（英語）を参照。
+- [ ] **ハードウェア センサーの拡充** — 公式 PawnIO ドライバーを利用して、一般向け機器の対応範囲を広げます。[対応ハードウェア](../docs-en/guide/hardware-support/supported.md)（英語）をご覧ください。
 - [ ] **ショートカットの拡張**：左右の修飾キーの区別、修飾キーのみの組み合わせ、通常キー 2 つの組み合わせに対応。
 
 <a id="acknowledgements"></a>

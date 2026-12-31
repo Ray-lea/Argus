@@ -21,6 +21,10 @@ impl Desktop {
         })
     }
 
+    fn largest_vitals_height(&self) -> f32 {
+        sizing::largest(f32::from(self.vitals_limit()), maximum())
+    }
+
     pub(in crate::frontend) fn vitals_target(&self) -> Pixels {
         if let Some(height) = self.process.vitals.preview {
             px(height)
@@ -56,9 +60,8 @@ impl Desktop {
             && self.nav.page == Page::Processes
             && self.vitals_limit() >= px(sizing::MIN + GAP)
         {
-            // Rounding up past a fractional limit would immediately hide the band.
-            let max = (f32::from(self.vitals_limit()) - GAP).floor();
-            self.save_vitals_height(sizing::release(total, max), cx);
+            let height = sizing::release(total, self.largest_vitals_height());
+            self.save_vitals_height(height, cx);
         }
     }
 
@@ -136,7 +139,7 @@ impl Desktop {
                     this.process.vitals.preview = None;
                     if event.click_count >= 2 {
                         this.nav.drag = None;
-                        this.save_vitals_height(Some(maximum()), cx);
+                        this.save_vitals_height(Some(this.largest_vitals_height()), cx);
                     } else {
                         this.nav.drag = Some(("vitals".into(), event.position, f32::from(height)));
                         cx.notify();
@@ -147,14 +150,14 @@ impl Desktop {
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
                 let shown = this.show_vitals_band();
                 let height = f32::from(this.vitals_height());
-                let limit = (f32::from(this.vitals_limit()) - GAP).floor();
+                let largest = this.largest_vitals_height();
                 let next = match event.keystroke.key.as_str() {
                     "up" if !shown || height <= sizing::MIN => None,
                     "up" => Some((height - STEP).max(sizing::MIN)),
                     "down" if !shown => Some(sizing::MIN),
-                    "down" => Some((height + STEP).min(limit)),
+                    "down" => Some((height + STEP).min(largest)),
                     "home" => None,
-                    "end" => Some(maximum()),
+                    "end" => Some(largest),
                     _ => return,
                 };
                 this.save_vitals_height(next, cx);

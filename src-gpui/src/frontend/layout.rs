@@ -1890,10 +1890,12 @@ impl Desktop {
             badge_color.opacity(0.4)
         };
         let hint = label(&format!("settings.about.{privilege}"));
+        let startup = self.nav.page == Page::Startup;
         let order_held = self.order_held()
-            && self.table_chrome.pointer_in_table
-            && self.hover_holds_order()
-            && !self.paused;
+            && (startup
+                || (self.table_chrome.pointer_in_table
+                    && self.hover_holds_order()
+                    && !self.paused));
         let room = self.statusbar_room(privilege, order_held, window, cx);
         let (narrow, figures) = self.status_figures(room, window, cx);
         div()
@@ -1930,9 +1932,14 @@ impl Desktop {
                         .when(!narrow, |badge| {
                             badge.child(label("shell.status.orderHeld"))
                         })
-                        .tooltip(|window, cx| {
+                        .tooltip(move |window, cx| {
                             widgets::wrapping_tooltip(
-                                label("shell.status.orderHeldHint").into(),
+                                label(if startup {
+                                    "processes.orderHeld"
+                                } else {
+                                    "shell.status.orderHeldHint"
+                                })
+                                .into(),
                                 px(320.),
                                 window,
                                 cx,

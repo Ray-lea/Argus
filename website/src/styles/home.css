@@ -26,7 +26,8 @@
   }
 }
 @media (prefers-reduced-motion: no-preference) {
-  :root:not([data-language-offer-fold]) .hero {
+  /* Animate a visible tab closing, never a route's initial padding. */
+  :root:not([data-language-offer-fold]) .mast:has(.language-offer-tray) ~ .page .hero {
     transition: padding-top 220ms var(--ease);
   }
 }
@@ -1145,15 +1146,13 @@
    because the copy stands on the plain page. */
 @media (prefers-reduced-motion: no-preference) {
   .hero h1 span,
-  .lead,
-  .hero .button-row,
-  .hero-replace,
+  .hero-copy > :not(h1),
   .hero-sponsors {
     position: relative;
     animation: hero-rise 800ms var(--ease) both;
   }
-  :is(.hero h1 span, .lead, .hero .button-row, .hero-replace, .hero-sponsors)::before,
-  :is(.hero h1 span, .lead, .hero .button-row, .hero-replace, .hero-sponsors)::after {
+  :is(.hero h1 span, .hero-copy > :not(h1), .hero-sponsors)::before,
+  :is(.hero h1 span, .hero-copy > :not(h1), .hero-sponsors)::after {
     content: "";
     position: absolute;
     z-index: 1;
@@ -1163,30 +1162,31 @@
     animation-delay: inherit;
   }
   /* Over the part's ink: the title's descenders reach below its 1.12 lines. */
-  :is(.hero h1 span, .lead, .hero .button-row, .hero-replace, .hero-sponsors)::before {
+  :is(.hero h1 span, .hero-copy > :not(h1), .hero-sponsors)::before {
     inset: 0 -0.06em -0.1em;
     background: var(--bg);
   }
   /* Over most of the blur's spread around the part. A blurred and a sharp
      image cross-faded read sharper than one blur of the same weight, so the
      blur clears over a little longer than the part takes to rise. */
-  :is(.hero h1 span, .lead, .hero .button-row, .hero-replace, .hero-sponsors)::after {
+  :is(.hero h1 span, .hero-copy > :not(h1), .hero-sponsors)::after {
     inset: -12px;
     backdrop-filter: blur(6px);
     animation-duration: 1000ms;
   }
   /* Small text loses its shape to the blur sooner and regains it later than
      the title: its blur holds longer, then clears as fast. */
-  :is(.lead, .hero .button-row, .hero-replace, .hero-sponsors)::after {
+  :is(.hero-copy > :not(h1), .hero-sponsors)::after {
     animation-timing-function: cubic-bezier(0.3, 0.3, 0.2, 1);
   }
   .hero h1 span:nth-child(2) {
     animation-delay: 70ms;
   }
-  .lead {
+  .hero-copy .lead {
     animation-delay: 140ms;
   }
-  .hero .button-row {
+  .hero .button-row,
+  .hero .source-notice {
     animation-delay: 210ms;
   }
   .hero-sponsors {
@@ -1959,6 +1959,9 @@
 }
 .release-points .is-feature::before {
   background: var(--series-net);
+}
+.release-points .is-device::before {
+  background: var(--accent);
 }
 .release-points .is-fix::before {
   background: var(--series-cpu);

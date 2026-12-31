@@ -53,6 +53,8 @@ mod name;
 pub(super) mod power;
 pub use metadata::DirectXInfo;
 #[cfg(windows)]
+pub(super) use metadata::compute_drivers;
+#[cfg(windows)]
 use power::Access;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -336,6 +338,9 @@ pub(crate) struct GpuTracker {
     ignored: HashSet<u64>,
     last: Option<Instant>,
     nvml: Option<Nvml>,
+    /// Once an incompatible driver is seen, a later partial device listing
+    /// cannot make the DLL safe to call in this tracker.
+    nvml_blocked: bool,
     /// NVML is loaded with the first NVIDIA adapter that may be asked:
     /// initializing it wakes every NVIDIA adapter.
     nvml_due: bool,
@@ -350,6 +355,18 @@ pub(crate) struct GpuTracker {
 // Adapter handles are process-wide kernel handles.
 #[cfg(windows)]
 unsafe impl Send for GpuTracker {}
+
+#[cfg(windows)]
+fn nvml_allowed(adapters: &[Adapter]) -> bool {
+    // The System32 DLL can be a forwarder to a different driver-store DLL.
+    // Check even adapters missing a PCI address: NVML initializes every
+    // NVIDIA device, including those we cannot match to a sampler slot.
+    super::nvml::drivers_supported(
+        adapters
+            .iter()
+            .filter_map(|a| a.info.driver_version.as_deref()),
+    )
+}
 
 #[cfg(windows)]
 impl GpuTracker {
@@ -384,12 +401,14 @@ impl GpuTracker {
     ) -> Self {
         let (adapters, ignored) = startup_phase("gpu.enumerate", || enumerate(excluded, direct_x))
             .unwrap_or_else(|| (Vec::new(), excluded.clone()));
+        let nvml_due = vendor_telemetry && nvml_allowed(&adapters);
         Self {
             adapters,
             ignored,
             last: None,
             nvml: None,
-            nvml_due: vendor_telemetry,
+            nvml_blocked: !nvml_due,
+            nvml_due,
             nvml_refresh_due: false,
             vendor: if vendor_telemetry {
                 VendorGpu::spawn()
@@ -421,6 +440,7 @@ impl GpuTracker {
             crate::diagnostics::warn("gpu.enumerate", "adapters could not be enumerated again");
             return;
         };
+        let block_nvml = !self.nvml_blocked && !nvml_allowed(&found);
         let previous = std::mem::take(&mut self.adapters);
         let prev_luids: Vec<u64> = previous.iter().map(|a| luid_key(a.luid)).collect();
         // Drop adapters whose kernel handle stopped answering (e.g. same-LUID TDR)
@@ -447,11 +467,24 @@ impl GpuTracker {
         self.ignored = ignored;
         // Defer NVML re-enumeration to the next `Access::Read` on an NVIDIA
         // adapter so refreshing never wakes a D3-asleep dGPU.
+        if block_nvml {
+            self.nvml_blocked = true;
+            self.nvml = None;
+            self.nvml_due = false;
+            self.nvml_refresh_due = false;
+            for a in &mut self.adapters {
+                if a.nvidia {
+                    a.kept = DriverReadings::default();
+                    a.throughput = Default::default();
+                    a.driver_busy = false;
+                }
+            }
+        }
         if changed || had_dead || had_refresh_trigger {
             if self.nvml.is_some() {
                 self.nvml_refresh_due = true;
             } else {
-                self.nvml_due = self.vendor_telemetry;
+                self.nvml_due = !self.nvml_blocked;
             }
             if self.vendor_telemetry {
                 for a in &mut self.adapters {
@@ -703,6 +736,7 @@ impl GpuTracker {
                     stats.power_source = reading.source;
                 }
                 stats.temperature = stats.temperature.or(reading.temperature);
+                stats.fan_rpm = with_vendor_fan(stats.fan_rpm, reading.fan_rpm, &mut a.has_fan);
                 stats.clock_mhz = stats.clock_mhz.or(reading.clock.map(|v| v as f32));
                 stats.memory_clock_mhz = stats
                     .memory_clock_mhz
@@ -768,7 +802,7 @@ pub(super) fn luid_key(luid: LUID) -> u64 {
 }
 
 #[cfg(windows)]
-fn statistics_query(
+pub(super) fn statistics_query(
     kind: windows::Wdk::Graphics::Direct3D::D3DKMT_QUERYSTATISTICS_TYPE,
     luid: LUID,
 ) -> D3DKMT_QUERYSTATISTICS {
@@ -1002,7 +1036,7 @@ fn describe(
         .then_some(ids.DeviceIds.VendorID);
     let driver = metadata.driver(luid);
     let (name, reported_name) = name::resolve(name, vendor, || driver.names(luid));
-    let has_location = driver.has_location;
+    let has_location = driver.location.is_some();
     let powers_down = power::powers_down(adapter_type);
     // Answers "why are there no sensor readings" for a GPU that was asleep.
     log::info!(target: "argus::gpu", "gpu adapter: vendor=0x{:04X}; type=0x{adapter_type:08X}; powers down when idle: {}; power state: {}", vendor.unwrap_or(0), if powers_down { "yes" } else { "not reported" }, match driver.device.as_ref().map(power::Device::working) {
@@ -1102,6 +1136,35 @@ fn fan_rpm(rpm: u32, has_fan: &mut Option<bool>) -> Option<u32> {
         }
         _ => None,
     }
+}
+
+/// Some Intel drivers return zero to D3DKMT even while IGCL sees rotation.
+/// Only the synchronous reading belongs in the driver cache above.
+#[cfg(any(windows, test))]
+fn with_vendor_fan(
+    native: Option<u32>,
+    vendor: Option<u32>,
+    has_fan: &mut Option<bool>,
+) -> Option<u32> {
+    match (native, vendor) {
+        (None | Some(0), Some(rpm)) => fan_rpm(rpm, has_fan).or(native),
+        _ => native,
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn vendor_tachometer_fills_missing_and_stuck_zero_readings() {
+    let mut known = None;
+    assert_eq!(with_vendor_fan(None, Some(0), &mut known), None);
+    assert_eq!(with_vendor_fan(None, Some(1450), &mut known), Some(1450));
+    assert_eq!(with_vendor_fan(Some(0), Some(1500), &mut known), Some(1500));
+    assert_eq!(
+        with_vendor_fan(Some(1100), Some(1500), &mut known),
+        Some(1100)
+    );
+    assert_eq!(with_vendor_fan(None, Some(0), &mut known), Some(0));
+    assert_eq!(with_vendor_fan(None, None, &mut known), None);
 }
 
 /// Thermal limit in °C from `D3DKMT_ADAPTER_PERFDATACAPS.TemperatureMax`. WDK

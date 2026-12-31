@@ -100,8 +100,22 @@ impl Desktop {
         if paths.is_empty() {
             return;
         }
-        if let Some(modal) = &mut self.overlay.modal
-            && modal.kind == ModalKind::FileLock
+        self.overlay.lock_query += 1;
+        self.scan_locker_paths(paths, window, cx);
+    }
+
+    fn scan_locker_paths(
+        &mut self,
+        paths: Vec<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(modal) = self
+            .overlay
+            .modal
+            .iter_mut()
+            .chain(self.overlay.below.iter_mut().rev())
+            .find(|m| m.kind == ModalKind::FileLock)
         {
             modal.args["paths"] = json!(paths);
             modal.error = None;
@@ -156,21 +170,32 @@ impl Desktop {
         }
     }
 
-    /// Checks the file-lock dialog's paths again, while it is open.
-    pub(super) fn recheck_lockers(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// The operation can finish before its confirmation has faded out.
+    /// In that case the file-lock dialog is already open underneath it.
+    pub(super) fn recheck_lockers(
+        &mut self,
+        query: Option<u64>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if query != Some(self.overlay.lock_query) {
+            return;
+        }
         if let Some(paths) = self
             .overlay
             .modal
-            .as_ref()
-            .filter(|m| m.kind == ModalKind::FileLock)
+            .iter()
+            .chain(self.overlay.below.iter().rev())
+            .find(|m| m.kind == ModalKind::FileLock)
             .map(|m| m.args["paths"].clone())
+            .filter(|paths| !values(paths).is_empty())
         {
             let paths = values(&paths)
                 .iter()
                 .filter_map(Value::as_str)
                 .map(str::to_owned)
                 .collect();
-            self.search_lockers(paths, window, cx);
+            self.scan_locker_paths(paths, window, cx);
         }
     }
 
@@ -695,7 +720,6 @@ impl Desktop {
             label("common.endProcess"),
             true,
             move |this, window, cx| {
-                this.overlay.locker_end_name = Some(label_name.clone());
                 // A fixture never ends anything; a test control (`resolve`)
                 // answers in its place.
                 if this.options.fixture.is_some() {
@@ -711,6 +735,7 @@ impl Desktop {
                     crate::app_command::RequestMeta {
                         target_name: Some(label_name.clone()),
                         locker: true,
+                        generation: Some(this.overlay.lock_query),
                         ..Default::default()
                     },
                     window,

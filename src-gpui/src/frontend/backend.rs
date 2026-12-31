@@ -25,21 +25,27 @@ fn navigation_row<'a>(
     let last = rows.len().checked_sub(1)?;
     let index = match (key, selected) {
         ("up", Some(i)) => i.saturating_sub(1),
-        ("down", Some(i)) => (i + 1).min(last),
+        ("down", Some(i)) => i.saturating_add(1),
         ("pageup", Some(i)) => i.saturating_sub(page()),
-        ("pagedown", Some(i)) => (i + page()).min(last),
+        ("pagedown", Some(i)) => i.saturating_add(page()),
         ("end", _) => last,
         _ => 0,
-    };
-    // Step past category headings in the direction of travel.
-    let index = if matches!(key, "down" | "pagedown" | "home") {
-        (index..rows.len()).find(|&i| rows[i].section.is_none())
-    } else {
-        (0..=index).rev().find(|&i| rows[i].section.is_none())
     }
-    .or_else(|| rows.iter().position(|row| row.section.is_none()))
-    .unwrap_or(index);
-    rows.get(index)
+    .min(last);
+    // At a folded edge, stay at the last selectable row in that direction.
+    // Wrapping to the other end would extend a Shift selection across the list.
+    let selectable = |row: &&Row| row.section.is_none();
+    if matches!(key, "down" | "pagedown" | "home") {
+        rows[index..]
+            .iter()
+            .find(selectable)
+            .or_else(|| rows[..index].iter().rfind(selectable))
+    } else {
+        rows[..=index]
+            .iter()
+            .rfind(selectable)
+            .or_else(|| rows[index + 1..].iter().find(selectable))
+    }
 }
 
 /// The name a service's notices give it: the display name the menu passed
@@ -286,6 +292,16 @@ impl Desktop {
         let Some(pending) = self.pending.remove(&id) else {
             return;
         };
+        // A poll already in flight at write completion cannot confirm the change.
+        // Admission coalesced the post-write poll, so replace that older read now.
+        if pending.cache == Some(Answer::Startup)
+            && !self.table_chrome.startup_order.accept_read(id)
+        {
+            if self.nav.page == Page::Startup {
+                self.poll_page(window, cx);
+            }
+            return;
+        }
         if pending.cache == Some(Answer::SmuSample)
             && pending
                 .meta
@@ -360,7 +376,9 @@ impl Desktop {
                 if !self.set_startup(list) {
                     return;
                 }
-                self.rebuild_rows(self.holds_order(), cx);
+                if self.nav.page == Page::Startup {
+                    self.rebuild_rows(true, cx);
+                }
             }
             Ok(AppReply::Connections(list)) => {
                 // The rows are built off the UI thread from the shared list
@@ -421,6 +439,13 @@ impl Desktop {
                         .apply_monitor_patches(&mut self.held.settings.settings);
                     self.send_queued_monitor_changes(window, cx);
                     self.sync_monitors(Some(window), cx);
+                }
+                if cmd_name == "set_startup_enabled"
+                    && let Some(key) = &pending.meta.startup_id
+                {
+                    self.table_chrome
+                        .startup_order
+                        .written(key, self.next_request);
                 }
                 self.command_completed(&pending.command, &pending.meta, &reply, window, cx);
                 if self.nav.page == Page::Network {
@@ -875,7 +900,7 @@ impl Desktop {
         });
         self.history_learn_kinds();
         // A group gains and loses members, a selected process exits.
-        self.sync_extra_counters(false);
+        self.sync_extra_counters();
         if self.nav.page == Page::Processes {
             // Recheck after the background work. A restore may have occurred
             // since the decision to skip preparation.
@@ -1332,6 +1357,10 @@ impl Desktop {
                 self.process.details_hold = None;
                 self.process.treemap_hovered.take();
                 if self.nav.page != page {
+                    if self.nav.page == Page::Startup {
+                        self.table_chrome.startup_order.reset();
+                        self.table_chrome.held_order = false;
+                    }
                     self.nav.located = None;
                     // The history page's list is another element than the
                     // other pages': the one left never says the pointer left it.
@@ -1595,21 +1624,29 @@ impl Desktop {
             }
             FrontendAction::Invoke(cmd) => match cmd {
                 UiCommand::SetDesktopMonitor(patch) => self.change_monitor(
-                    crate::frontend::monitors::MonitorPatch::Desktop(patch),
+                    crate::frontend::monitors::MonitorPatch::Desktop(*patch),
                     window,
                     cx,
                 ),
                 UiCommand::SetTaskbarMonitor(patch) => self.change_monitor(
-                    crate::frontend::monitors::MonitorPatch::Taskbar(patch),
+                    crate::frontend::monitors::MonitorPatch::Taskbar(*patch),
                     window,
                     cx,
                 ),
                 other => {
+                    if let UiCommand::SetStartupEnabled { id, enabled, .. } = &other
+                        && !self.begin_startup_toggle(id, *enabled, window, cx)
+                    {
+                        return;
+                    }
                     let (cmd, meta) = other.into_request();
                     self.request(cmd, None, meta, window, cx);
                 }
             },
-            FrontendAction::TaskbarFormat(format) => self.choose_format(format, window, cx),
+            FrontendAction::MonitorFormat(monitor, format) => {
+                self.choose_format(monitor, format, window, cx);
+            }
+            FrontendAction::EditMonitor(monitor) => self.turn_editor(monitor, window, cx),
             FrontendAction::Dialog(kind, args) => self.open_dialog(&kind, args, window, cx),
             FrontendAction::Popup(items) => {
                 self.open_popup(items, window, cx);
@@ -1688,7 +1725,7 @@ impl Desktop {
             FrontendAction::Confirm => self.confirm_dialog(window, cx),
         }
         if shows_details {
-            self.sync_extra_counters(true);
+            self.sync_extra_counters();
         }
         cx.notify();
     }
@@ -1737,6 +1774,9 @@ impl Desktop {
             }
             if self.overlay.popup.is_some() || self.overlay.modal.is_some() {
                 self.act(FrontendAction::CloseOverlay, window, cx);
+            } else if self.nav.page == Page::Startup && self.table_chrome.held_order {
+                self.finish_startup_input(cx);
+                cx.stop_propagation();
             } else if let Some(page) = self.section_search_page()
                 && (section_searching || !self.section_search_query(page, cx).is_empty())
             {
@@ -1865,6 +1905,11 @@ impl Desktop {
             let glide = matches!(key, "home" | "end" | "pageup" | "pagedown");
             if let Some(row) = navigation_row(&self.process.rows, key, selected, page) {
                 let key = row.key.clone();
+                if self.nav.page == Page::Startup
+                    && let Some(table) = &self.table_chrome.table
+                {
+                    table.read(cx).focus_handle(cx).focus(window, cx);
+                }
                 // Keyboard moves select; they never toggle the selection off.
                 // With Shift they take the rows from the anchor on the process
                 // list, with Ctrl too besides those picked; in the
@@ -1879,8 +1924,8 @@ impl Desktop {
                     FrontendAction::Select(key.clone())
                 };
                 self.act(action, window, cx);
-                // As little as shows the row, as the table's own keys scroll;
-                // a page or an end away it glides there.
+                // As little as shows the row; a page or an end away it glides
+                // there.
                 self.bring_into_view(key, ScrollStrategy::Nearest, glide, cx);
             }
             cx.stop_propagation();
@@ -1927,10 +1972,22 @@ impl Desktop {
         if matches!(key, "enter" | "space")
             && let Some(index) = selected
         {
+            // Focused switches and header buttons handle their own activation.
+            // Never also toggle the selected row underneath a focused control.
+            if self.nav.page == Page::Startup
+                && (event.is_held
+                    || m.modified()
+                    || !(self.nav.focus.is_focused(window)
+                        || self.table_chrome.table.as_ref().is_some_and(|table| {
+                            table.read(cx).focus_handle(cx).is_focused(window)
+                        })))
+            {
+                return;
+            }
             let row = self.process.rows[index].clone();
             if row.section.is_some() {
                 self.act(FrontendAction::Fold(row.key), window, cx);
-            } else if key == "enter" {
+            } else if key == "enter" || self.nav.page == Page::Startup {
                 self.activate_row(&row, window, cx);
             }
             cx.stop_propagation();
@@ -2157,6 +2214,9 @@ impl Desktop {
         use argus_view_logic::page::SearchTarget;
         match self.nav.page.search_target(self.history_has_search()) {
             SearchTarget::TitleBar => {
+                // The page itself may own the keyboard, outside the table's
+                // focus path. End its hold when handing off to search.
+                self.leave_startup_keyboard(cx);
                 Self::focus_search_input(&self.process.search.clone(), window, cx);
                 cx.notify();
             }
@@ -2366,7 +2426,43 @@ fn startup_failure_kind(scheduled_task: bool, elevated: bool, kind: &'static str
 
 #[cfg(test)]
 mod navigation_tests {
-    use super::navigation_row;
+    use super::{Row, navigation_row};
+
+    #[test]
+    fn arrows_and_pages_never_wrap_a_selection_across_collapsed_groups() {
+        for mask in 0u16..256 {
+            let rows: Vec<_> = (0..8)
+                .map(|i| {
+                    let mut row = Row::service(Default::default(), i.to_string(), String::new());
+                    row.section = (mask & (1 << i) == 0).then_some("folded");
+                    row
+                })
+                .collect();
+            let items: Vec<_> = (0..rows.len())
+                .filter(|&i| rows[i].section.is_none())
+                .collect();
+            let target = |key, pos| navigation_row(&rows, key, pos, || 10).map(|r| r.key.as_str());
+            for key in ["home", "up", "pageup", "end", "down", "pagedown"] {
+                if items.is_empty() {
+                    assert_eq!(target(key, None), None);
+                    continue;
+                }
+                for (n, &i) in items.iter().enumerate() {
+                    let expected = match key {
+                        "up" => items[n.saturating_sub(1)],
+                        "down" => items[(n + 1).min(items.len() - 1)],
+                        "home" | "pageup" => items[0],
+                        _ => *items.last().unwrap(),
+                    };
+                    assert_eq!(
+                        target(key, Some(i)),
+                        Some(rows[expected].key.as_str()),
+                        "{mask} {key} {i}"
+                    );
+                }
+            }
+        }
+    }
 
     #[test]
     fn all_six_navigation_keys_leave_an_empty_list_unselected() {

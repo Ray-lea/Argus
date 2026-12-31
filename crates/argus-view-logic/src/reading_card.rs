@@ -548,10 +548,7 @@ pub fn summary(
     thresholds: &Thresholds,
     gap: Option<SensorGap>,
 ) -> Summary {
-    let at = |metric: Metric| Reading {
-        metric,
-        device: reading.device.clone(),
-    };
+    let at = |metric: Metric| Reading::of(metric, reading.device.clone());
     let missing = || argus_core::i18n::text("format.missing");
     let units = ByteUnit::current();
     let gigabytes = |bytes: u64| units.figure(bytes as f64, GIGA, 1);
@@ -1103,10 +1100,10 @@ mod tests {
                     {"id": "2:0:0", "name": "GPU 1 - 3D", "util": 80}]}),
             ),
         ]);
-        let first = Reading {
-            metric: Metric::Gpu,
-            device: Some(monitor_projection::gpu_key(&snapshot.hardware.gpus[0].info)),
-        };
+        let first = Reading::of(
+            Metric::Gpu,
+            Some(monitor_projection::gpu_key(&snapshot.hardware.gpus[0].info)),
+        );
         let ranked = busiest_of(&snapshot, &first, Device::Gpu, 5);
         assert_eq!(ranked.apps.len(), 1);
         assert_eq!((ranked.apps[0].pid, ranked.apps[0].figures), (1, [20., 0.]));
@@ -1138,10 +1135,7 @@ mod tests {
                       "linkSpeed": 1000000000}, "rx": 1200}
         ]))
         .unwrap();
-        let own = Reading {
-            metric: Metric::Network,
-            device: Some("nic:Contoso USB|Ethernet".into()),
-        };
+        let own = Reading::of(Metric::Network, Some("nic:Contoso USB|Ethernet".into()));
         let all = Reading::from(Metric::Network);
         let card = |snapshot: &Snapshot, reading: &Reading| {
             summary(

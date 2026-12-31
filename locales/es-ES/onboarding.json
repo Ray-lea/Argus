@@ -34,7 +34,7 @@
   },
   "update": {
     "title": "Mantener actualizado",
-    "body": "Argus obtiene las nuevas versiones de GitHub Releases. Los instaladores deben superar la verificación de firma y requieren confirmación antes de instalarse.",
+    "body": "Argus busca actualizaciones en el origen elegido. Verifica las firmas del instalador y solicita confirmación antes de instalar.",
     "checkHint": "Un minuto después de iniciar y, luego, una vez al día.",
     "notifyHint": "Notificación de Windows con Argus en segundo plano.",
     "betaHint": "Beta también recibe prelanzamientos: nuevas funciones antes, pero posiblemente menos estables.",

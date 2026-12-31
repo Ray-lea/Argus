@@ -66,6 +66,7 @@ pub(super) struct Reading {
     pub limit: Option<f32>,
     pub source: Option<GpuPowerSource>,
     pub temperature: Option<f32>,
+    pub fan_rpm: Option<u32>,
     pub clock: Option<u32>,
     pub memory_clock: Option<u32>,
     pub voltage: Option<u32>,

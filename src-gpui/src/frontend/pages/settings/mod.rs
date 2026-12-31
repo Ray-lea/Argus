@@ -27,7 +27,7 @@ mod shortcuts;
 mod startup;
 mod transfer;
 mod update;
-pub(in crate::frontend) use fonts::FontTarget;
+pub(in crate::frontend) use fonts::{FontTarget, monitor_family};
 
 pub(in crate::frontend) use animation::AdapterListing;
 pub(in crate::frontend) use cards::BODY_INDENT;

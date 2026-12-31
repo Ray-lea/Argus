@@ -1,25 +1,29 @@
 # Build and Cache
 
-This page describes the Windows build toolchains and release profile, build scripts, application resources and icons, development profile and compile times, build cache, `quick` builds, and isolated worktrees.
+This page covers Windows toolchains and release settings, build scripts, resources and icons, development settings and compile times, linkers, build caches, quick builds, and isolated worktrees.
 
 ## Toolchain and Release Profile
 
 Windows builds use `stable-x86_64-pc-windows-msvc` or `stable-aarch64-pc-windows-msvc`. On x64 development machines, the former is selected via the repository directory's rustup override.
 
+GitHub Actions pins Rust to the version in [`.rust-version`](../../.rust-version). See [Upgrading Rust](release.md#upgrading-rust).
+
 The release profile enables LTO, statically links the VC runtime, and uses the system Universal CRT. `build-support/windows-runtime.rs` configures the runtime by target architecture (x64 or ARM64) for the application, service, and tests.
 
-`argus-core`, `argus-view-logic`, and `argus-app` separate cross-platform data models and interfaces from `#[cfg(windows)]` implementations. The following commands run Clippy on these three crates targeting macOS to verify platform boundaries:
+`argus-plugin`, `argus-core`, `argus-view-logic`, and `argus-app` separate cross-platform data models and interfaces from `#[cfg(windows)]` implementations. Run Clippy on these four crates targeting macOS to check platform boundaries.
 
 ```powershell
 rustup target add aarch64-apple-darwin   # Only needed once
 pnpm check:portable
 ```
 
-CI's `check.yml` runs the same check; `pnpm verify` runs it whenever any of these three crates change.
+CI runs the same check in `check.yml`. `pnpm verify` runs it whenever any of these four crates changes.
 
 ## Build Scripts
 
 `scripts/build.mjs` builds the Task Manager launcher and recovery helpers first, then embeds them into `argus.exe`. `scripts/bundle.mjs` invokes NSIS to produce the installer and verifies the main binary's PE architecture and that all functions imported from `comctl32.dll` exist in the system's built-in version 5.82 (see [Application Resources and Icons](#application-resources-and-icons)).
+
+At the end of each build, `bundle.mjs` lists the sizes of the app, the installer, and each executable section. It compares them with the architecture's budget in `packaging/size-budget.json`. Exceeding a budget by more than 5% produces a warning and lets the build continue. GitHub Actions includes the results in the job summary. For intentional increases, update the budget in the same commit.
 
 Arguments for both scripts:
 
@@ -27,6 +31,8 @@ Arguments for both scripts:
 | --- | --- | --- |
 | `--arch x64`, `--arch arm64` | `build.mjs`, `bundle.mjs` | Specify the target architecture; defaults to the current Windows architecture |
 | `--skip-helpers` | `build.mjs` | Reuse already-signed helper binaries; used by the signing pipeline |
+| `--helpers-only` | `build.mjs` | Build only the Task Manager launcher and recovery program for the signing pipeline |
+| `--probe` | `build.mjs` | Build only `target/release/argus-window-probe.exe` |
 | `--quick` | `build.mjs` | Build with the `quick` profile; see [Quick Builds](#quick-builds) |
 
 When cross-compiling for another architecture, `build.mjs` outputs to `target/<triple>/release`. `bundle.mjs` generates the installer for the corresponding architecture.
@@ -64,6 +70,18 @@ The development profile compiles dependencies, `argus`, `argus-view-logic`, and 
 
 DirectX shaders in development builds enable optimization while retaining debug info. Performance comparisons use release builds with consistent window size, visual settings, and display conditions.
 
+## Linkers
+
+Development builds and tests on x64 use Rust's bundled `rust-lld`, configured in [`.cargo/config.toml`](../../.cargo/config.toml). Linking `argus.exe` fell from 11–36 seconds with `link.exe` to 5–7 seconds.
+
+Release, quick, and window probe builds use MSVC's `link.exe`. Cargo lacks per-profile linker selection, so `scripts/build.mjs` sets it through an environment variable. `bundle.mjs` stops packaging if the main executable was linked with another linker. ARM64 always uses `link.exe`.
+
+On x64, direct `cargo build --release` and `cargo run --release` commands use `rust-lld` and share `target/release` with `build.mjs`. Alternating between them rebuilds shared dependencies. Worktrees under `target/worktrees/` inherit the main workspace configuration, and older versions of `build.mjs` lack the `link.exe` override. In either case, set the linker in the current terminal first.
+
+```powershell
+$env:CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_LINKER = "link.exe"
+```
+
 ## UI Logic Compile Times
 
 UI logic that does not depend on GPUI lives in `argus-view-logic` (see [Native UI](../architecture/frontend.md)), so its tests do not go through the UI crate. Editing a single function body under the development profile (i5-13500HX) cuts test compilation from about 22 seconds (`argus`) to about 4 seconds (`argus-view-logic`) and development builds from about 68 seconds to about 15 seconds; building `argus-view-logic`'s standalone dependency set takes about 2 minutes the first time and is reused thereafter.
@@ -73,7 +91,20 @@ UI logic that does not depend on GPUI lives in `argus-view-logic` (see [Native U
 The development script launches copies from `target/native-dev/runs` so the compiler can continue updating build outputs. Project checks use a separate `target/rust-analyzer` directory.
 
 > [!IMPORTANT]
-> Changing the linker, `RUSTFLAGS`, or toolchain triggers a dependency recompile.
+> Changing the linker, `RUSTFLAGS`, or toolchain triggers a dependency rebuild. See [Linkers](#linkers).
+
+## Dependency feature alignment
+
+Cargo unifies dependency features across the packages selected by one command. If only other workspace members request extra features, `-p argus` and `--workspace` each build their own copies of the dependency and its dependents, including GPUI.
+
+`node scripts/feature-sharing.mjs` compares these feature sets without compiling. It runs in `pnpm check` and CI. `pnpm verify` runs it when `Cargo.toml` or `Cargo.lock` changes.
+
+If the check fails, add the missing features listed in the report.
+
+- For `windows`, use `workspace.dependencies` in the root `Cargo.toml`.
+- For other dependencies, use `src-gpui/Cargo.toml`. If `argus` has no direct use for a dependency, still declare it there and explain why.
+
+The check excludes individual builds of other workspace members, which may still use different features.
 
 ## Reclaiming Stale Cache
 
@@ -93,6 +124,8 @@ The script compiles a scanner tool with `rustc` in a temporary directory, scanni
 Candidates untouched for 14 days are reclaimed automatically. When a directory exceeds its budget, remaining candidates are also reclaimed oldest-write-first. Budgets act as soft caps measured by file length; hard links and similar filesystem features affect actual freed disk space. Switching back to an older branch or toolchain may require recompiling reclaimed units.
 
 Directories currently in use or missing Cargo markers or lockfiles are skipped. Cleanup acquires Cargo's file lock per directory, re-verifies candidates, and removes only directories whose contents have not changed. Because editors may continue loading proc-macros after compilation finishes, entire build units containing executables or dynamic libraries are preserved. Worktrees, development instance copies, and top-level binaries or packaging artifacts in profile directories are all preserved.
+
+The preview also counts superseded build units from repository crates, including vendored GPUI. It retains the three newest units with matching targets, features, and profiles, plus their dependencies. Age and size limits apply to the rest. Units with dynamic libraries and build scripts are excluded. These estimates are informational. Both `--apply` and automatic cleanup leave these units in place.
 
 ## Quick Builds
 

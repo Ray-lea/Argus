@@ -288,6 +288,39 @@ fn a_file_unread_at_start_is_not_written_in_that_run() {
     std::fs::remove_dir_all(directory).unwrap();
 }
 
+/// An in-place writer allows reads but not renames. What it finishes
+/// writing after startup must survive the next save.
+#[cfg(windows)]
+#[test]
+fn a_failed_backup_protects_settings_still_being_written() {
+    use std::io::Write;
+    use std::os::windows::fs::OpenOptionsExt;
+    use windows::Win32::Storage::FileSystem::FILE_SHARE_READ;
+
+    let directory = scratch();
+    let path = directory.join("settings.json");
+    let mut writer = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .share_mode(FILE_SHARE_READ.0)
+        .open(&path)
+        .unwrap();
+    writer.write_all(br#"{"history":false,"#).unwrap();
+    let store = SettingsStore::load(path.clone());
+    assert!(!path.with_extension("json.bad").exists());
+    writer.write_all(br#""closeToTray":false}"#).unwrap();
+    drop(writer);
+
+    let before = std::fs::read_to_string(&path).unwrap();
+    let result = store.update(|s| s.onboarding = 1);
+    let after = std::fs::read_to_string(&path).unwrap();
+    let restored = on_disk(&path);
+    std::fs::remove_dir_all(directory).unwrap();
+    assert_eq!(after, before);
+    assert!(store.unread() && result.is_err());
+    assert!(!restored.history && !restored.close_to_tray);
+}
+
 /// A file held for a moment at start is read once it is free: the settings
 /// are the saved ones, and saves write as always.
 #[cfg(windows)]

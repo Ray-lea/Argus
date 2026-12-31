@@ -79,15 +79,15 @@ Die Zeiten sind Mediane auf einem PC im Leerlauf, vom Mausklick (beim Kaltstart 
 
 <table>
 <tr>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-de-dark.svg"><img src="../docs/images/features/processes-de-light.svg" width="390" alt="Die Seite Prozesse wechselt von der App-Ansicht zur Prozessstruktur; eine Suche nach code lässt Visual Studio Code und seine untergeordneten Prozesse übrig"></picture><br><b>Prozesse</b>: Ansicht nach App, als Prozessstruktur, Liste oder Verteilung; suchen, sortieren und ganze Strukturen beenden. Mehrere Prozesse gemeinsam beenden oder ihre Priorität ändern, CPU-Kerne wählen sowie Handles, Module und Threads untersuchen. Markierungen neben dem Namen zeigen 32-Bit-Programme, nicht signierte und nicht reagierende Programme sowie mögliche Ressourcenlecks.</td>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/performance-de-dark.svg"><img src="../docs/images/features/performance-de-light.svg" width="390" alt="Die Seite Leistung zeigt Auslastung, Geschwindigkeit, Temperatur und Leistung der CPU mit einem Diagramm je P- und E-Kern"></picture><br><b>Leistung</b>: CPU-Last je Kern, Takt, Temperatur und Leistungsaufnahme, Netzwerkdurchsatz sowie Details zu Arbeitsspeicher, Datenträgern (SMART) und GPU</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/processes-de-dark.svg"><img src="../docs/images/features/processes-de-light.svg" width="390" alt="Die Seite Prozesse wechselt von der App-Ansicht zur Prozessstruktur; eine Suche nach code lässt Visual Studio Code und seine untergeordneten Prozesse übrig"></picture><br><b>Prozesse</b>: Ansicht nach App, als Prozessstruktur, Liste oder Verteilung. Suchfelder kombinieren, nach Benutzername oder anderen Spalten sortieren und ganze Strukturen beenden. Mehrere Prozesse gemeinsam beenden oder ihre Priorität ändern, CPU-Kerne wählen sowie Handles, Module und Threads untersuchen. Markierungen neben dem Namen zeigen 32-Bit-Programme, nicht signierte und nicht reagierende Programme sowie mögliche Ressourcenlecks.</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/performance-de-dark.svg"><img src="../docs/images/features/performance-de-light.svg" width="390" alt="Die Seite Leistung zeigt Auslastung, Geschwindigkeit, Temperatur und Leistung der CPU mit einem Diagramm je P- und E-Kern"></picture><br><b>Leistung</b>: CPU-Last je Kern, Takt, Temperatur und Leistungsaufnahme, Netzwerkdurchsatz, NPU-Auslastung sowie Details zu Arbeitsspeicher, Datenträgern (SMART) und GPU</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/history-de-dark.svg"><img src="../docs/images/features/history-de-light.svg" width="390" alt="Auf der Seite Verlauf wird in der Liste der Zeiträume „3 Tage“ gewählt, dann werden nacheinander zwei Abschnitte im Diagramm angeklickt; darunter erscheinen jeweils die aktivsten Prozesse"></picture><br><b>Verlauf</b>: nach Wahl des Zeitraums zeigt ein Klick auf einen Zeitpunkt im Diagramm die damals aktivsten Prozesse</td>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/files-de-dark.svg"><img src="../docs/images/features/files-de-light.svg" width="390" alt="Nach dem Ziehen einer Tabelle auf das Fenster listet ein Dialog Excel und den Windows-Explorer als verwendende Prozesse auf; einer davon wird beendet"></picture><br><b>Dateisperren</b>: Datei oder Ordner auf das Fenster ziehen, um die verwendenden Prozesse aufzulisten</td>
 </tr>
 <tr>
-<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/rules-de-dark.svg"><img src="../docs/images/features/rules-de-light.svg" width="390" alt="Per Rechtsklick auf HandBrake wird die Priorität auf Niedrig gesetzt und danach der Effizienzmodus aktiviert"></picture><br><b>Kontextmenü</b>: Priorität festlegen, Effizienzmodus aktivieren oder eine Regel für jeden Start hinzufügen</td>
+<td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/rules-de-dark.svg"><img src="../docs/images/features/rules-de-light.svg" width="390" alt="Per Rechtsklick auf HandBrake wird die Priorität auf Niedrig gesetzt und danach der Effizienzmodus aktiviert"></picture><br><b>Kontextmenü</b>: Priorität ändern oder Effizienzmodus einschalten. <a href="../docs-en/guide/settings/rules.md">Prozessregeln</a> legen beim Start CPU-Kerne sowie CPU-, I/O- und Speicherprioritäten fest</td>
 <td width="50%" valign="top"><picture><source media="(prefers-color-scheme: dark)" srcset="../docs/images/features/ports-de-dark.svg"><img src="../docs/images/features/ports-de-light.svg" width="390" alt="Eine Suche nach 8080 auf der Seite Verbindungen findet den Prozess, der den Port abhört, und den damit verbundenen Prozess; die Verbindung wird geschlossen"></picture><br><b>Verbindungen und Ports</b>: Verbindungen und ihre Prozesse nach Port finden und schließen</td>
 </tr>
 <tr>
@@ -98,14 +98,14 @@ Die Zeiten sind Mediane auf einem PC im Leerlauf, vom Mausklick (beim Kaltstart 
 <table>
 <tr>
 <td width="50%" valign="top"><b>Dienste und Autostart-Apps</b><br>Dienste starten, beenden und löschen, den Starttyp ändern, Autostart-Apps aktivieren, deaktivieren oder löschen. Der Autostart zeigt auch geplante Aufgaben außerhalb der Systemaufgaben und lässt sich nach Speicherort filtern.</td>
-<td width="50%" valign="top"><b>Infobereich und Anzeigen</b><br>Das Symbol im Infobereich zeigt die CPU-Auslastung live, Desktop- und Taskleistenanzeige halten Messwerte sichtbar; <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> blendet das Fenster jederzeit ein oder aus</td>
+<td width="50%" valign="top"><b>Infobereich und Anzeigen</b><br>Das Symbol im Infobereich zeigt wahlweise CPU, Arbeitsspeicher, GPU, GPU-Speicher, aktive Datenträgerzeit oder NPU. In der Vorschau der Desktop- und der Taskleistenanzeige lassen sich Messwerte durch Ziehen gruppieren sowie Stil, Grafik, Farben und Abstände ändern. <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> blendet das Fenster jederzeit ein oder aus</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><b>Task-Manager ersetzen</b><br>Kann den <a href="../docs-en/architecture/task-manager.md">Windows-Task-Manager ersetzen</a> —Dokumentation auf Englisch— und auf <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd> öffnen; führt neue Aufgaben aus und startet den Windows-Explorer neu. „Neue Aufgabe ausführen“ bietet unter „Ausführen als“ fünf Optionen.</td>
-<td width="50%" valign="top"><b>Oberfläche und Sprachen</b><br>Mica-Hintergrund, Akzentfarbe sowie helles oder dunkles Design folgen Windows; 15 Oberflächensprachen</td>
+<td width="50%" valign="top"><b>Oberfläche und Sprachen</b><br>Mica-Hintergrund mit Akzentfarbe und hellem oder dunklem Windows-Design. 15 integrierte Sprachen und <a href="../docs-en/guide/settings/language-plugins.md">Sprach-Plug-ins</a> aus lokalen Dateien.</td>
 </tr>
 <tr>
-<td width="50%" valign="top"><b>Updates in der Anwendung</b><br>Stabile und Beta-Versionen, Download im Hintergrund, Änderungen in der Anwendung einsehbar</td>
+<td width="50%" valign="top"><b>Updates in der Anwendung</b><br>Stabile und Beta-Versionen mit Versionshinweisen. Downloads im Hintergrund lassen sich fortsetzen. Die Quelle wird automatisch gewählt oder auf den offiziellen Spiegelserver beschränkt.</td>
 <td width="50%" valign="top"><b>Berechtigungen und Datenschutz</b><br>Alle Prozesse sind mit Standardrechten sichtbar; privilegierter Dienst und Administratorstart sind optional. Keine Nutzungstelemetrie und keine automatischen Absturzberichte (<a href="../PRIVACY.md#english">Datenschutzrichtlinie</a> auf Englisch)</td>
 </tr>
 </table>
@@ -116,7 +116,12 @@ Die Zeiten sind Mediane auf einem PC im Leerlauf, vom Mausklick (beim Kaltstart 
 
 ## 📦 Download
 
+> [!IMPORTANT]
+> Bei v0.7.0 oder älter zuerst [v0.9.2](https://github.com/Ray-lea/Argus/releases/tag/v0.9.2) manuell herunterladen und ausführen, danach auf die aktuelle Version aktualisieren. Bei der installierten Ausgabe die Installation von v0.9.2 abschließen und die Anwendung einmal starten.
+
 Die aktuelle Version steht unter [GitHub Releases](https://github.com/Ray-lea/Argus/releases/latest) oder auf der [offiziellen Downloadseite](https://argustask.com/de/download/) bereit.
+
+[**argustask.com**](https://argustask.com/de/) ist die einzige offizielle Website, ohne weitere Domains oder Vertriebspartner.
 
 Die Unterschiede zwischen installierter und portabler Version, die Prüfung der Downloads und Updates beschreibt [Installation und Updates](../docs-en/start/install.md) auf Englisch.
 
@@ -143,7 +148,8 @@ Geprüfte Windows-Versionen, Funktionsunterschiede und erforderliche Berechtigun
 | --- | --- |
 | Seite wechseln | <kbd>Ctrl</kbd>+<kbd>1</kbd> … <kbd>Ctrl</kbd>+<kbd>9</kbd> |
 | Nächste / vorherige Seite | <kbd>Ctrl</kbd>+<kbd>Tab</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Tab</kbd> |
-| Aktuelle Seite durchsuchen | <kbd>Ctrl</kbd>+<kbd>F</kbd> |
+| Suchen | <kbd>Ctrl</kbd>+<kbd>F</kbd> oder <kbd>/</kbd> |
+| Neue Aufgabe ausführen | <kbd>Ctrl</kbd>+<kbd>N</kbd> (außer bei Texteingabe) |
 | Aktualisierung vorübergehend anhalten | <kbd>Ctrl</kbd> gedrückt halten; zum Fortsetzen loslassen, auf den Seiten Prozesse und Leistung |
 | Details öffnen | <kbd>Enter</kbd> |
 | Task beenden | <kbd>Alt</kbd>+<kbd>E</kbd> oder <kbd>Delete</kbd>; <kbd>Shift</kbd>+<kbd>Delete</kbd> überspringt die Bestätigung |
@@ -165,6 +171,7 @@ Die ausführliche Dokumentation ist auf Englisch verfasst. Die [Online-Dokumenta
 | [Architektur](../docs-en/architecture/README.md) | Systemschichten, Datenfluss, Technologien und Modulaufgaben |
 | [Design](../docs-en/design/README.md) | Gestaltungsprinzipien, Diagrammanimationen, Fenster und Materialien |
 | [Bekannte Probleme](../docs-en/known-issues.md) | Bekannte Einschränkungen der aktuellen Version |
+| [Funktionen außerhalb der Roadmap](../docs-en/not-planned.md) | Geprüfte Vorschläge, die das Team nicht weiterverfolgt |
 | [Änderungsprotokoll](../changelog/de-DE.md) | Detaillierte Änderungen jeder Version |
 
 <a id="community"></a>
@@ -204,9 +211,9 @@ Fehlermeldungen und Pull Requests sind willkommen. Vor einer Mitarbeit bitte die
 
 ## 🧭 Roadmap
 
-Veröffentlichte Änderungen stehen im [Änderungsprotokoll](../changelog/de-DE.md), geplante Arbeiten in der [Roadmap](../docs-en/roadmap.md) (auf Englisch). Zu den aktuellen Vorhaben gehören die folgenden Punkte.
+Veröffentlichte Änderungen stehen im [Änderungsprotokoll](../changelog/de-DE.md). Die [Roadmap](../docs-en/roadmap.md) und die Liste der [nicht geplanten Funktionen](../docs-en/not-planned.md) sind auf Englisch verfügbar. Das Team arbeitet derzeit an zwei Schwerpunkten.
 
-- [ ] **Weitere Hardwaresensoren**: Unterstützung zusätzlicher Consumer-Hardware über den offiziellen PawnIO-Treiber; siehe [Hardwareabdeckung](../docs-en/guide/hardware-data.md) auf Englisch.
+- [ ] **Weitere Hardwaresensoren** über den offiziellen PawnIO-Treiber unterstützen. Siehe [unterstützte Hardware](../docs-en/guide/hardware-support/supported.md) auf Englisch.
 - [ ] **Erweiterte Tastenkombinationen**: linke und rechte Modifikatortasten unterscheiden sowie Kombinationen nur aus Modifikatoren oder aus zwei gewöhnlichen Tasten unterstützen.
 
 <a id="acknowledgements"></a>

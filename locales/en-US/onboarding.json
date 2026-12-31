@@ -34,7 +34,7 @@
   },
   "update": {
     "title": "Stay up to date",
-    "body": "Argus gets new versions from GitHub Releases. Installers must pass a signature check, and nothing is installed without confirmation.",
+    "body": "Argus checks the selected source for updates. It verifies the installer signatures and asks for confirmation before installing.",
     "checkHint": "About a minute after start, then once a day.",
     "notifyHint": "Uses Windows notifications while Argus is hidden or inactive.",
     "betaHint": "Beta also receives pre-releases: new features sooner, but possibly less stable.",

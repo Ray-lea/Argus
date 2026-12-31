@@ -574,11 +574,19 @@ pub(crate) mod tests {
         let lease = POLICY.idle;
         let mut reader = Reader::spawn("snapshot-lease-test", POLICY, move || Counting(0, tx));
         // Requests well within the lease read on from the same source.
-        let deadline = Instant::now() + PATIENCE;
-        while reader.snapshot().is_none_or(|count| *count < 5) {
-            assert!(Instant::now() < deadline);
+        assert_eq!(reader.snapshot().as_deref(), Some(&1));
+        for expected in 2..=5 {
             reader.advance(POLICY.period);
-            std::thread::yield_now();
+            // The warm call requests a refresh. Do not advance the fake clock
+            // past the age limit between its timestamp and publication.
+            let _ = reader.snapshot();
+            let (state, _) = reader
+                .shared
+                .1
+                .wait_timeout_while(reader.shared.0.lock().unwrap(), PATIENCE, |s| s.requested)
+                .unwrap();
+            assert!(!state.requested);
+            assert_eq!(*state.frame.as_ref().unwrap().1, expected);
         }
         reader.advance(lease / 2);
         assert!(reader.snapshot().is_some_and(|count| *count >= 5));

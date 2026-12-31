@@ -34,7 +34,7 @@
   },
   "update": {
     "title": "Rester à jour",
-    "body": "Argus récupère les nouvelles versions sur GitHub Releases. Leur signature est vérifiée et rien n’est installé sans confirmation.",
+    "body": "Argus recherche les mises à jour auprès de la source choisie. Il vérifie les signatures du programme d’installation et demande confirmation avant l’installation.",
     "checkHint": "Environ une minute après le démarrage, puis une fois par jour.",
     "notifyHint": "Par notification Windows quand Argus est en arrière-plan.",
     "betaHint": "Le canal Bêta reçoit aussi les préversions. Il donne accès plus tôt aux nouvelles fonctions, mais peut être moins stable.",
