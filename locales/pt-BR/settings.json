@@ -754,7 +754,14 @@
     "fontMissing": "A fonte “{name}” não foi encontrada. A fonte padrão está em uso.",
     "fontUnsuitable": "A fonte “{name}” não pode exibir o texto da interface. A fonte padrão está em uso.",
     "reset": "Restaurar padrão",
-    "saveFailed": "Não foi possível salvar as preferências da interface. Verifique se a pasta de configuração permite gravação."
+    "saveFailed": "Não foi possível salvar as preferências da interface. Verifique se a pasta de configuração permite gravação.",
+    "aaTitle": "Suavização de texto (experimental)",
+    "aaDesc": "A alteração é imediata e vale apenas para esta sessão.",
+    "aaSystem": "Sistema (ClearType)",
+    "aaSystemGray": "Sistema (tons de cinza)",
+    "aaClear": "Cinza nítido (DirectWrite padrão)",
+    "aaSoft": "Cinza suave (DirectWrite sem hinting)",
+    "aaHybrid": "Cobertura híbrida (DirectWrite + Vello CPU)"
   },
   "leaks": {
     "title": "Alertas de vazamento de recursos",

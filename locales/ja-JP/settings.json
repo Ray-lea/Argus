@@ -726,7 +726,14 @@
     "fontMissing": "フォント「{name}」がインストールされていません。既定のフォントを使用しています。",
     "fontUnsuitable": "フォント「{name}」では画面のテキストを表示できません。既定のフォントを使用しています。",
     "reset": "リセット",
-    "saveFailed": "画面の設定を保存できませんでした。設定フォルダーに書き込み可能か確認してください。"
+    "saveFailed": "画面の設定を保存できませんでした。設定フォルダーに書き込み可能か確認してください。",
+    "aaTitle": "文字のアンチエイリアス（実験）",
+    "aaDesc": "変更はすぐに反映され、今回の起動中のみ有効です。",
+    "aaSystem": "システム（ClearType）",
+    "aaSystemGray": "システム（グレースケール）",
+    "aaClear": "くっきりしたグレースケール（DirectWrite 推奨）",
+    "aaSoft": "滑らかなグレースケール（DirectWrite ヒンティングなし）",
+    "aaHybrid": "ハイブリッド面積被覆（DirectWrite + Vello CPU）"
   },
   "leaks": {
     "title": "リソース リークの通知",

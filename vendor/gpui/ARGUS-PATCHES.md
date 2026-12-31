@@ -1,5 +1,9 @@
 # Argus patches
 
+The host can read `TextSystem::recommended_rendering_mode` to show the current platform recommendation next to the system choice, independently of any explicitly selected grayscale profile.
+
+The optional Windows text comparison uses two extra single-channel `TextRenderingMode` values. The `GrayscaleProfile` in `RenderGlyphParams` distinguishes soft and hybrid masks from native ones throughout raster bounds, the per-window cache and the sprite atlas. Ordinary grayscale, LCD and emoji retain the native profile. Switching refreshes the views, without changing glyph advances or the four horizontal positioning phases.
+
 `src/argus_arena_reclaim.rs` tracks unused trailing chunks for 30 seconds. An outermost arena clear drops all elements before freeing any chunk. It keeps the largest prefix used during the interval, including at least the first two chunks if present. Nested clears still wait for the outer draw. The clock is read only while there are spare chunks beyond this minimum.
 
 Virtual rows can expose cells as they prepaint their contents. `Window::with_a11y_table_cell` in `src/window/a11y/argus_table.rs` keeps each cell on the AccessKit stack while its text and controls are reported. A cell's identity comes from the row and column, and its bounds come from the row's existing pixel grid. `Window::report_a11y_table_row_count` supplies the full count for a table whose header and body have separate renderers. See `src-gpui/tests/a11y_text.rs`.

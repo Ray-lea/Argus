@@ -754,7 +754,14 @@
     "fontMissing": "La fuente {name} no está instalada. Se usa la fuente predeterminada.",
     "fontUnsuitable": "La fuente {name} no puede mostrar el texto de la interfaz. Se usa la fuente predeterminada.",
     "reset": "Restablecer",
-    "saveFailed": "No se pudieron guardar las preferencias de la interfaz. Compruebe que se pueda escribir en la carpeta de configuración."
+    "saveFailed": "No se pudieron guardar las preferencias de la interfaz. Compruebe que se pueda escribir en la carpeta de configuración.",
+    "aaTitle": "Suavizado de texto (experimental)",
+    "aaDesc": "El cambio se aplica de inmediato y solo en esta sesión.",
+    "aaSystem": "Sistema (ClearType)",
+    "aaSystemGray": "Sistema (escala de grises)",
+    "aaClear": "Grises nítidos (DirectWrite predeterminado)",
+    "aaSoft": "Grises suaves (DirectWrite sin hinting)",
+    "aaHybrid": "Cobertura híbrida (DirectWrite + Vello CPU)"
   },
   "leaks": {
     "title": "Avisos de fugas de recursos",

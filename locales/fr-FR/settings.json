@@ -754,7 +754,14 @@
     "fontMissing": "La police {name} n’est pas installée. La police par défaut est utilisée.",
     "fontUnsuitable": "La police {name} ne peut pas afficher le texte de l’interface. La police par défaut est utilisée.",
     "reset": "Réinitialiser",
-    "saveFailed": "Impossible d’enregistrer les préférences d’interface. Vérifiez que le dossier de configuration est accessible en écriture."
+    "saveFailed": "Impossible d’enregistrer les préférences d’interface. Vérifiez que le dossier de configuration est accessible en écriture.",
+    "aaTitle": "Lissage du texte (expérimental)",
+    "aaDesc": "Le changement est immédiat et limité à cette session.",
+    "aaSystem": "Système (ClearType)",
+    "aaSystemGray": "Système (niveaux de gris)",
+    "aaClear": "Gris nets (DirectWrite par défaut)",
+    "aaSoft": "Gris adoucis (DirectWrite sans hinting)",
+    "aaHybrid": "Couverture hybride (DirectWrite + Vello CPU)"
   },
   "leaks": {
     "title": "Alertes de fuites de ressources",

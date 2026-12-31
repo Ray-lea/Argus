@@ -11,6 +11,57 @@ use windows::Win32::Graphics::DirectWrite::{
     DWRITE_TEXT_RANGE, IDWriteTextLayout,
 };
 
+#[test]
+fn experimental_profiles_separate_cache_keys_and_preserve_ink() -> Result<()> {
+    use gpui::GrayscaleProfile::{Hybrid, Native, Soft};
+    let system = DirectWriteTextSystem::new()?;
+    let font_id = system.font_id(&gpui::font("Segoe UI"))?;
+    let glyph_id = system.glyph_for_char(font_id, '8').unwrap();
+    for scale_factor in [1., 1.25, 1.5, 2.5] {
+        for x in 0..gpui::SUBPIXEL_VARIANTS_X {
+            let params = RenderGlyphParams {
+                font_id,
+                glyph_id,
+                font_size: px(13.),
+                subpixel_variant: point(x, 0),
+                scale_factor,
+                is_emoji: false,
+                subpixel_rendering: false,
+                grayscale_profile: Native,
+                dilation: 0,
+            };
+            let mut keys = std::collections::HashSet::new();
+            let mut masks = Vec::new();
+            for profile in [Native, Soft, Hybrid] {
+                let key = RenderGlyphParams {
+                    grayscale_profile: profile,
+                    ..params.clone()
+                };
+                assert!(keys.insert(key.clone()));
+                let bounds = system.glyph_raster_bounds(&key)?;
+                let (size, mask) = system.rasterize_glyph(&key, bounds)?;
+                assert_eq!(mask.len(), (size.width.0 * size.height.0) as usize);
+                assert!(mask.iter().any(|&a| a > 128));
+                masks.push((bounds, mask));
+            }
+            let (native_bounds, native) = &masks[0];
+            let (bounds, hybrid) = &masks[2];
+            assert_eq!(*bounds, native_bounds.dilate(gpui::DevicePixels(1)));
+            let w = bounds.size.width.0 as usize;
+            let inner: Vec<_> = hybrid
+                .chunks_exact(w)
+                .skip(1)
+                .take(native_bounds.size.height.0 as usize)
+                .flat_map(|row| row[1..w - 1].iter().copied())
+                .collect();
+            assert_ne!(&inner, native, "area refinement unexpectedly fell back");
+            let sum = |data: &[u8]| data.iter().map(|&a| u32::from(a)).sum::<u32>() as f32;
+            assert!((0.7..1.3).contains(&(sum(hybrid) / sum(native))));
+        }
+    }
+    Ok(())
+}
+
 /// A glyph blended with one alpha takes DirectWrite's grayscale coverage,
 /// as Direct2D draws grayscale text. The three LCD samples of a pixel
 /// weighted into one value spread every edge over more pixels: the same
@@ -41,6 +92,7 @@ fn grayscale_glyphs_keep_their_edges_sharper_than_weighted_lcd_samples() -> Resu
                     scale_factor: scale,
                     is_emoji: false,
                     subpixel_rendering: false,
+                    grayscale_profile: Default::default(),
                     dilation: 0,
                 };
                 let lcd = RenderGlyphParams {
@@ -52,7 +104,10 @@ fn grayscale_glyphs_keep_their_edges_sharper_than_weighted_lcd_samples() -> Resu
                 assert_eq!(alpha.len(), (size.width.0 * size.height.0) as usize);
                 let lcd_bounds = system.glyph_raster_bounds(&lcd)?;
                 let (lcd_size, rgba) = system.rasterize_glyph(&lcd, lcd_bounds)?;
-                assert_eq!(rgba.len(), 4 * (lcd_size.width.0 * lcd_size.height.0) as usize);
+                assert_eq!(
+                    rgba.len(),
+                    4 * (lcd_size.width.0 * lcd_size.height.0) as usize
+                );
                 // The filter of the LCD samples reaches past the grayscale
                 // ink on either side.
                 assert!(size.width <= lcd_size.width);
@@ -154,6 +209,7 @@ fn hinted_chinese_strokes_keep_their_length() -> Result<()> {
         scale_factor: 1.0,
         is_emoji: false,
         subpixel_rendering: false,
+        grayscale_profile: Default::default(),
         dilation: 0,
     };
     let bounds = system.glyph_raster_bounds(&params)?;

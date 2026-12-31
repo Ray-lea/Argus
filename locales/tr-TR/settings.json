@@ -745,7 +745,14 @@
     "fontMissing": "{name} yazı tipi yüklü değil. Varsayılan yazı tipi kullanılıyor.",
     "fontUnsuitable": "{name} yazı tipi arayüz metnini gösteremiyor. Varsayılan yazı tipi kullanılıyor.",
     "reset": "Sıfırla",
-    "saveFailed": "Arayüz tercihleri kaydedilemedi. Yapılandırma klasörünün yazılabilir olduğunu denetleyin."
+    "saveFailed": "Arayüz tercihleri kaydedilemedi. Yapılandırma klasörünün yazılabilir olduğunu denetleyin.",
+    "aaTitle": "Metin yumuşatma (deneysel)",
+    "aaDesc": "Değişiklik hemen ve yalnızca bu oturumda geçerli olur.",
+    "aaSystem": "Sistem (ClearType)",
+    "aaSystemGray": "Sistem (gri tonları)",
+    "aaClear": "Net gri tonları (DirectWrite varsayılanı)",
+    "aaSoft": "Yumuşak gri tonları (DirectWrite, ipucu yok)",
+    "aaHybrid": "Karma alan kapsamı (DirectWrite + Vello CPU)"
   },
   "leaks": {
     "title": "Kaynak sızıntısı uyarıları",

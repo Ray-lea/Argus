@@ -5951,6 +5951,11 @@ impl Window {
             scale_factor,
             is_emoji: false,
             subpixel_rendering,
+            grayscale_profile: match self.text_rendering_mode.get() {
+                TextRenderingMode::GrayscaleSoft => crate::GrayscaleProfile::Soft,
+                TextRenderingMode::GrayscaleHybrid => crate::GrayscaleProfile::Hybrid,
+                _ => crate::GrayscaleProfile::Native,
+            },
             dilation,
         };
 
@@ -6042,6 +6047,7 @@ impl Window {
             scale_factor,
             is_emoji: true,
             subpixel_rendering: false,
+            grayscale_profile: Default::default(),
             dilation: 0,
         };
 
@@ -10090,6 +10096,7 @@ mod tests {
             scale_factor: 2.0,
             is_emoji: false,
             subpixel_rendering: false,
+            grayscale_profile: Default::default(),
             dilation: 0,
         };
         let empty_glyph = RenderGlyphParams {
@@ -12350,6 +12357,7 @@ mod tests {
             scale_factor: initial_scale,
             is_emoji: false,
             subpixel_rendering: false,
+            grayscale_profile: Default::default(),
             dilation: 0,
         });
         let stale_svg = AtlasKey::Svg(RenderSvgParams {

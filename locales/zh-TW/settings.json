@@ -696,7 +696,14 @@
     "fontMissing": "找不到字型「{name}」，目前使用預設字型。",
     "fontUnsuitable": "字型「{name}」無法顯示介面文字，目前使用預設字型。",
     "reset": "重設為預設值",
-    "saveFailed": "無法儲存介面喜好設定至應用程式設定，請檢查設定目錄是否可寫入。"
+    "saveFailed": "無法儲存介面喜好設定至應用程式設定，請檢查設定目錄是否可寫入。",
+    "aaTitle": "文字反鋸齒（實驗）",
+    "aaDesc": "立即切換算繪方式，僅在本次執行期間生效。",
+    "aaSystem": "跟隨系統（ClearType）",
+    "aaSystemGray": "跟隨系統（灰階）",
+    "aaClear": "清晰灰階（DirectWrite 建議模式）",
+    "aaSoft": "柔和灰階（DirectWrite 雙向無提示）",
+    "aaHybrid": "混合面積覆蓋（DirectWrite + Vello CPU）"
   },
   "vitals": {
     "title": "處理程序概況列",

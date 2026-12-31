@@ -303,6 +303,16 @@ impl Desktop {
                     window,
                     cx,
                 ));
+                #[cfg(target_os = "windows")]
+                if crate::frontend::text_aa::visible(self.options.test) {
+                    cards.push(self.setting_text(
+                        "text-aa",
+                        "FontSizeIcon",
+                        "settings.appearance.aaTitle",
+                        "settings.appearance.aaDesc",
+                        vec![self.text_aa_select(cx)],
+                    ));
+                }
                 cards.push(self.font_setting(FontRole::Interface, cx));
                 cards.push(self.font_setting(FontRole::Mono, cx));
                 cards.push(self.setting_text(

@@ -745,7 +745,14 @@
     "fontMissing": "The font {name} is not installed. The default font is in use.",
     "fontUnsuitable": "The font {name} cannot show interface text. The default font is in use.",
     "reset": "Reset",
-    "saveFailed": "Could not save interface preferences. Check that the configuration folder is writable."
+    "saveFailed": "Could not save interface preferences. Check that the configuration folder is writable.",
+    "aaTitle": "Text smoothing (experimental)",
+    "aaDesc": "Switch rendering immediately for this session only.",
+    "aaSystem": "System (ClearType)",
+    "aaSystemGray": "System (grayscale)",
+    "aaClear": "Crisp grayscale (DirectWrite default)",
+    "aaSoft": "Soft grayscale (DirectWrite unhinted)",
+    "aaHybrid": "Hybrid area coverage (DirectWrite + Vello CPU)"
   },
   "leaks": {
     "title": "Resource leak alerts",

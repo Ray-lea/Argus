@@ -21,6 +21,7 @@ fn render_glyph_params_hash_agrees_with_equality_on_signed_zero() {
         scale_factor: 0.0,
         is_emoji: false,
         subpixel_rendering: false,
+        grayscale_profile: Default::default(),
         dilation: 0,
     };
     let hasher = RandomState::new();

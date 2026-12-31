@@ -754,7 +754,14 @@
     "fontMissing": "Il carattere {name} non è installato. È in uso il carattere predefinito.",
     "fontUnsuitable": "Il carattere {name} non può mostrare il testo dell'interfaccia. È in uso il carattere predefinito.",
     "reset": "Ripristina",
-    "saveFailed": "Impossibile salvare le preferenze dell'interfaccia. Verificare che la cartella di configurazione sia scrivibile."
+    "saveFailed": "Impossibile salvare le preferenze dell'interfaccia. Verificare che la cartella di configurazione sia scrivibile.",
+    "aaTitle": "Smussatura del testo (sperimentale)",
+    "aaDesc": "La modifica è immediata e vale solo per questa sessione.",
+    "aaSystem": "Sistema (ClearType)",
+    "aaSystemGray": "Sistema (scala di grigi)",
+    "aaClear": "Grigi nitidi (DirectWrite predefinito)",
+    "aaSoft": "Grigi morbidi (DirectWrite senza hinting)",
+    "aaHybrid": "Copertura ibrida (DirectWrite + Vello CPU)"
   },
   "leaks": {
     "title": "Avvisi perdite di risorse",

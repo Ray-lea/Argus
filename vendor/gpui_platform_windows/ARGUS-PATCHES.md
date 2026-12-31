@@ -1,5 +1,7 @@
 # Argus patches
 
+The session-only text comparison in `src/direct_write_coverage.rs` uses DirectWrite symmetric grayscale without grid fitting for the soft mode. For hybrid masks it combines the recommended native grayscale with the actual layout face's design outline, collected via a Direct2D geometry sink, finely flattened in device space and filled by Vello CPU. A one-pixel gutter allows for hint displacement. Unsupported or out-of-bounds outlines keep the native mask. Color and LCD glyphs bypass the experiment. Only the CPU path pipeline is enabled; the existing D3D11 atlas consumes the resulting R8 mask.
+
 During continuous animation the frame clock queues one validated `WM_GPUI_FRAME_READY` per demanding window. An earlier paint consumes the pending request. A frame that arrives once the window can no longer be presented is not drawn; its request is put back (`FrameDemand::accept_posted`). The first tick, a tick during painting and failed posts use ordinary invalidation. This keeps the vblank cadence when ordinary messages delay `WM_PAINT` (`src/platform.rs`, `src/events.rs`, `src/frame_clock.rs`).
 
 DirectWrite shares a fallback map across faces and weights with identical ordered fallback lists. Each text system drops its lookup table when replacing its system font collection. Existing faces keep their maps (`src/direct_write.rs`, `src/direct_write_fallbacks.rs`).

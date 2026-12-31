@@ -2,6 +2,8 @@
 
 本页列出窗口探针接受的命令，以及检查界面平台路径、生成界面相关素材的测试与工具。
 
+文字抗锯齿对照使用 [`ARGUS_GPUI_TEXT_AA`](../environment.md) 选择初始模式，窗口内的切换方法见[测试控制](test-controls.md)。比较时保持相同的模拟快照、主题与有效缩放。
+
 在 4K 图表实验中，可设置 `ARGUS_GPUI_CHART_DECISIONS=1`，对照原生 `mark` 与相邻的图层准入和分配事件。字段见[帧跟踪记录](../performance/frame-trace.md#前景与表面回收)。
 
 ## 探针命令

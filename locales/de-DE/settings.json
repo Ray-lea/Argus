@@ -745,7 +745,14 @@
     "fontMissing": "Die Schriftart {name} ist nicht installiert. Die Standardschriftart wird verwendet.",
     "fontUnsuitable": "Die Schriftart {name} kann keinen Oberflächentext darstellen. Die Standardschriftart wird verwendet.",
     "reset": "Zurücksetzen",
-    "saveFailed": "Schnittstelleneinstellungen konnten nicht gespeichert werden. Überprüfen Sie, ob der Konfigurationsordner beschreibbar ist."
+    "saveFailed": "Schnittstelleneinstellungen konnten nicht gespeichert werden. Überprüfen Sie, ob der Konfigurationsordner beschreibbar ist.",
+    "aaTitle": "Kantenglättung für Text (experimentell)",
+    "aaDesc": "Die Änderung gilt sofort und nur für diese Sitzung.",
+    "aaSystem": "System (ClearType)",
+    "aaSystemGray": "System (Graustufen)",
+    "aaClear": "Klare Graustufen (DirectWrite-Standard)",
+    "aaSoft": "Weiche Graustufen (DirectWrite ohne Hinting)",
+    "aaHybrid": "Hybride Flächendeckung (DirectWrite + Vello CPU)"
   },
   "leaks": {
     "title": "Hinweise auf Ressourcenlecks",

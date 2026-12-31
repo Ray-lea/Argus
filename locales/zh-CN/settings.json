@@ -718,7 +718,14 @@
     "fontMissing": "未找到字体“{name}”，正在使用默认字体。",
     "fontUnsuitable": "字体“{name}”无法显示界面文字，正在使用默认字体。",
     "reset": "恢复默认",
-    "saveFailed": "无法保存界面偏好到应用配置，请检查配置目录是否可写。"
+    "saveFailed": "无法保存界面偏好到应用配置，请检查配置目录是否可写。",
+    "aaTitle": "文字抗锯齿（实验）",
+    "aaDesc": "立即切换渲染方式，仅在本次运行中生效。",
+    "aaSystem": "跟随系统（ClearType）",
+    "aaSystemGray": "跟随系统（灰阶）",
+    "aaClear": "清晰灰阶（DirectWrite 推荐模式）",
+    "aaSoft": "柔和灰阶（DirectWrite 双向无提示）",
+    "aaHybrid": "混合面积覆盖（DirectWrite + Vello CPU）"
   },
   "leaks": {
     "title": "资源泄漏提示",

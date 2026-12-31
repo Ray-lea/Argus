@@ -718,7 +718,14 @@
     "fontMissing": "‘{name}’ 글꼴이 설치되어 있지 않습니다. 기본 글꼴을 사용합니다.",
     "fontUnsuitable": "‘{name}’ 글꼴로는 UI 텍스트를 표시할 수 없습니다. 기본 글꼴을 사용합니다.",
     "reset": "기본값 복원",
-    "saveFailed": "UI 설정을 저장하지 못했습니다. 설정 폴더에 쓰기 권한이 있는지 확인하세요."
+    "saveFailed": "UI 설정을 저장하지 못했습니다. 설정 폴더에 쓰기 권한이 있는지 확인하세요.",
+    "aaTitle": "글꼴 다듬기(실험적)",
+    "aaDesc": "이번 세션에만 즉시 적용됩니다.",
+    "aaSystem": "시스템 설정(ClearType)",
+    "aaSystemGray": "시스템 설정(회색조)",
+    "aaClear": "선명한 회색조(DirectWrite 권장)",
+    "aaSoft": "부드러운 회색조(DirectWrite 힌팅 끔)",
+    "aaHybrid": "혼합 면적 커버리지(DirectWrite + Vello CPU)"
   },
   "leaks": {
     "title": "리소스 누수 알림",

@@ -65,6 +65,8 @@
 - `motion`：`balanced`、`pixel`、`off`，其他值为流畅。
 - `contentZoom`：0.5–3，用于复现分数缩放下的布局与滚动。
 
+对照文字抗锯齿时，通过 [`ARGUS_GPUI_TEXT_AA`](../environment.md) 指定初始模式。进入设置页的 `language` 分区后，先用 `reveal` 显示 `settings-text-aa`，再用 `clickAnchor` 和方向键选择，按回车键生效。
+
 ## 列表与表单
 
 | 控制 | 作用 |

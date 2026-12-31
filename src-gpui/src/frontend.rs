@@ -50,6 +50,8 @@ mod rules;
 mod scrollbar;
 mod search_suggest;
 mod sensor_hint;
+#[cfg(target_os = "windows")]
+mod text_aa;
 use mirror::{PlacedAt, left_to_right, physical};
 mod shift;
 mod splitter;
@@ -1010,6 +1012,8 @@ pub(crate) fn run(
         .with_assets(assets::Assets)
         .run(move |cx| {
             gpui_kit::init(cx);
+            #[cfg(target_os = "windows")]
+            text_aa::initialize(cx);
             tables::bind_keys(cx);
             // GPUI Base takes the layout direction from the system's preferred
             // language: on an Arabic or Hebrew system the components laid out
