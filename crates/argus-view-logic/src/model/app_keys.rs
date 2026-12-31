@@ -49,10 +49,7 @@ impl AppKeys {
         Self::of_shown(processes, |_| true)
     }
 
-    pub(crate) fn of_shown(
-        processes: &[ProcessRow],
-        mut shown: impl FnMut(&ProcessRow) -> bool,
-    ) -> Self {
+    pub fn of_shown(processes: &[ProcessRow], mut shown: impl FnMut(&ProcessRow) -> bool) -> Self {
         let visible: Vec<bool> = processes.iter().map(&mut shown).collect();
         let mut stage_keys: Vec<Option<String>> = vec![None; processes.len()];
         let mut families: Vec<Option<String>> = vec![None; processes.len()];

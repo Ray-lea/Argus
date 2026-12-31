@@ -153,7 +153,7 @@ USB 硬盘盒中的 NVMe 硬盘经 USB→PCIe 桥接芯片连接。Windows 的 U
 - **固态硬盘大类**：覆盖 Samsung、Crucial/Micron、Intel/Solidigm、Kingston、WD/SanDisk、SMI 主控、Plextor、东芝/铠侠、Seagate 与 SK hynix（仅解析寿命）。采用 SMI 映射（ADATA、HP 与部分 Crucial）须同时报告 160、161 与 169 号属性，防止同名换主控误判。
 - **共用主控的品牌**：`ssd/oem.rs` 识别联芸（Maxio）和群联（Phison），`ssd/smi.rs` 识别慧荣（SMI）。匹配条件见[共用主控的品牌](#共用主控的品牌)。
 - **主机读写单位与寿命**：按厂商或主控以 512 字节、32 MiB 或 GiB 换算读写。寿命取归一化值或指定的原始字节，零寿命保留为 0%，缺失或无效保持 `null`。各型号的规则见 [SSD 适配目录](../../../crates/argus-core/src/hardware/disk_details/ata_health/ssd)。
-- **机械硬盘大类**：覆盖 Seagate ST、WD/HGST/Ultrastar、东芝及部分旧式 Samsung/Maxtor/Fujitsu/Hitachi ATA 系列，显示运行与扇区计数。存在重映射、待映射或离线不可校正扇区时显示“注意”；特定旧型号的时间、温度与扇区换算见 `ata_health/hdd.rs`。
+- **机械硬盘大类**：覆盖 Seagate ST、WD/HGST/Ultrastar、东芝及部分旧式 Samsung/Maxtor/Fujitsu/Hitachi ATA 系列，显示运行与扇区计数。未匹配系列但报告为机械硬盘的设备只解析 5、197 与 198 号属性的扇区计数。存在重映射、待映射或离线不可校正扇区时显示“注意”；特定旧型号的时间、温度与扇区换算见 `ata_health/hdd.rs`。
 
 ### ATA 设备统计
 

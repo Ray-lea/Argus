@@ -1006,5 +1006,9 @@
     "auto": "Automatique",
     "on": "Toujours grouper",
     "off": "Ne jamais grouper"
+  },
+  "deviceApps": {
+    "title": "Applications les plus actives",
+    "desc": "Survolez un appareil dans Performances pour voir les cinq applications qui utilisent le plus cette ressource."
   }
 }

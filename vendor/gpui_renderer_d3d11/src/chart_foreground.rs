@@ -66,13 +66,13 @@ impl Overlay {
     pub fn new(
         scene: &Scene,
         batches: &[PrimitiveBatch],
-        bitmap: Option<&(FrameKey, IDCompositionSurface)>,
+        bitmap: Option<&(FrameKey, RECT, IDCompositionSurface)>,
         baked: Vec<RECT>,
         readouts: readout::Readouts,
     ) -> Option<Self> {
         Some(Self {
             ink: scene_cache::Snapshot::new(scene, batches)?,
-            bitmap: bitmap?.1.clone(),
+            bitmap: bitmap?.2.clone(),
             baked,
             scratch: None,
             readouts,
@@ -212,7 +212,7 @@ impl D3D11Renderer {
         let scratch = overlay
             .scratch
             .take()
-            .or_else(|| charts.foreground.take().map(|(_, f)| f));
+            .or_else(|| charts.foreground.take().map(|(_, _, f)| f));
         charts.foreground_overlay = None;
         // A moving dot often covers only a few hundred pixels. Upload just
         // the line, dot and other ink that can reach this piece of the overlay.

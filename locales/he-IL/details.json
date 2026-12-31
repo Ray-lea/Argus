@@ -134,7 +134,12 @@
     "state": "קוד מצב",
     "wait": "קוד סיבת המתנה",
     "cpu": "זמן CPU (מילישניות)",
-    "switches": "מעברי הקשר"
+    "switches": "מעברי הקשר",
+    "allTypes": "כל הסוגים",
+    "hideUnnamed": "הסתר ידיות ללא שם",
+    "hideEtw": "הסתר ידיות ETW",
+    "noMatches": "אין ידיות תואמות",
+    "copyAllHandles": "העתקת כל הידיות, כולל רשומות מוסתרות"
   },
   "signature": {
     "verified": "אומתה",

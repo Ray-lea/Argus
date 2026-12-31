@@ -2,7 +2,8 @@
 //!
 //! Status for every service is one `EnumServicesStatusExW` call. Static
 //! configuration (start type, binary path, description) costs three RPCs per
-//! service, so it is cached and refreshed only occasionally.
+//! service, so it is cached and read again only for services whose registry key
+//! was written since.
 //!
 //! Some MSIX services deny startup changes through the SCM. For an
 //! unprotected packaged service, a confirmed registry change can take effect
@@ -108,13 +109,13 @@ mod native {
 
     use windows::Win32::Foundation::{
         ERROR_FILE_NOT_FOUND, ERROR_SERVICE_DOES_NOT_EXIST, ERROR_SERVICE_MARKED_FOR_DELETE,
-        ERROR_SUCCESS,
+        ERROR_SUCCESS, FILETIME,
     };
     use windows::Win32::Storage::FileSystem::{CommitTransaction, CreateTransaction};
     use windows::Win32::System::Registry::{
         HKEY, HKEY_LOCAL_MACHINE, KEY_QUERY_VALUE, KEY_SET_VALUE, REG_DWORD, REG_LINK,
-        REG_OPTION_OPEN_LINK, REG_SAM_FLAGS, RegCloseKey, RegLoadMUIStringW, RegOpenKeyExW,
-        RegOpenKeyTransactedW, RegQueryValueExW, RegSetValueExW,
+        REG_OPTION_OPEN_LINK, REG_SAM_FLAGS, RegCloseKey, RegEnumKeyExW, RegLoadMUIStringW,
+        RegOpenKeyExW, RegOpenKeyTransactedW, RegQueryInfoKeyW, RegQueryValueExW, RegSetValueExW,
     };
     use windows::Win32::System::Services::{
         ChangeServiceConfig2W, ChangeServiceConfigW, CloseServiceHandle, ControlService,
@@ -129,15 +130,19 @@ mod native {
         SERVICE_QUERY_STATUS, SERVICE_START, SERVICE_START_TYPE, SERVICE_STATE_ALL, SERVICE_STATUS,
         SERVICE_STATUS_PROCESS, SERVICE_STOP, SERVICE_WIN32, StartServiceW,
     };
+    use windows::Win32::System::SystemInformation::GetSystemTimeAsFileTime;
     use windows::Win32::System::SystemServices::SERVICE_PKG_SERVICE;
     use windows::core::{PCWSTR, PWSTR};
 
     use super::{ServiceAction, ServiceInfo, StartType};
     use crate::actions::ActionError;
-    use crate::util::{AlignedBuf, OwnedHandle, from_wide, wide};
+    use crate::util::{AlignedBuf, OwnedHandle, filetime_ticks, from_wide, wide};
     pub(super) use windows::Win32::System::Registry::KEY_READ;
 
     const CONFIG_TTL: Duration = Duration::from_secs(60);
+    /// The names and descriptions also come from DLLs, which can change
+    /// without a write to the service's key.
+    const FULL_READ_INTERVAL: Duration = Duration::from_secs(3600);
     const SERVICE_ACCEPT_STOP: u32 = 0x1;
     const SERVICE_WIN32_SHARE_PROCESS: u32 = 0x20;
     const SERVICE_STOPPED: u32 = 1;
@@ -152,15 +157,43 @@ mod native {
         path: Option<Arc<str>>,
         account: Option<Arc<str>>,
         description: Option<Arc<str>>,
+        /// The write time of the service's registry key, if this configuration
+        /// holds until it changes (`settled`).
+        key_written: Option<i64>,
     }
 
     #[derive(Default)]
     struct ConfigCache {
         entries: HashMap<String, Arc<Config>>,
-        loaded_at: Option<Instant>,
+        /// When the entries were last compared with the registry.
+        checked_at: Option<Instant>,
+        /// When the cache was last empty and every configuration was read.
+        filled_at: Option<Instant>,
+        used_at: Option<Instant>,
         /// Counts `invalidate`: a configuration being read when it is called
         /// may be the one from before the change, and is not kept.
         invalidated: u64,
+    }
+
+    impl ConfigCache {
+        /// Drops every configuration that may have changed, given the current
+        /// write times of the service keys.
+        fn keep_unchanged(&mut self, written: &HashMap<String, i64>) {
+            let reserve = self.entries.len() + 32;
+            self.entries.retain(|name, c| {
+                c.key_written.is_some() && c.key_written.as_ref() == written.get(name)
+            });
+            if self.entries.capacity() > reserve * 2 {
+                self.entries.shrink_to(reserve);
+            }
+        }
+    }
+
+    /// The write time of a service's key, unless it is so recent that the
+    /// service manager may have answered from before the change at `read_at`
+    /// (both in FILETIME ticks).
+    pub(super) fn settled(written: i64, read_at: i64) -> Option<i64> {
+        (read_at - written > CONFIG_TTL.as_nanos() as i64 / 100).then_some(written)
     }
 
     static CONFIG_CACHES: LazyLock<Mutex<Vec<Weak<Mutex<ConfigCache>>>>> =
@@ -197,7 +230,7 @@ mod native {
         }
     }
 
-    /// Drops expired service configuration caches so a one-off or startup
+    /// Drops service configuration caches no longer in use so a one-off or startup
     /// prefetch does not pin hundreds of service descriptions indefinitely.
     pub fn sweep_caches() {
         sweep_caches_at(Instant::now());
@@ -213,12 +246,14 @@ mod native {
             };
             if let Ok(mut guard) = cache.try_lock()
                 && guard
-                    .loaded_at
+                    .used_at
                     .is_some_and(|at| now.saturating_duration_since(at) > CONFIG_TTL)
             {
                 guard.entries.clear();
                 guard.entries.shrink_to_fit();
-                guard.loaded_at = None;
+                guard.checked_at = None;
+                guard.filled_at = None;
+                guard.used_at = None;
             }
             true
         });
@@ -271,6 +306,7 @@ mod native {
     impl ServiceCatalog {
         pub fn list(&self) -> Result<Vec<ServiceInfo>, ActionError> {
             let scm = open_scm()?;
+            self.check_configs();
             let mut buf = AlignedBuf::with_capacity(256 * 1024);
             let mut out = Vec::new();
             let mut resume = 0u32;
@@ -341,20 +377,34 @@ mod native {
             }
         }
 
+        /// Drops the configurations that may have changed, once per `CONFIG_TTL`.
+        fn check_configs(&self) {
+            let now = Instant::now();
+            let mut guard = self.configs.lock().unwrap();
+            guard.used_at = Some(now);
+            if guard
+                .checked_at
+                .is_some_and(|at| now.saturating_duration_since(at) <= CONFIG_TTL)
+            {
+                return;
+            }
+            guard.checked_at = Some(now);
+            if guard
+                .filled_at
+                .is_none_or(|at| now.saturating_duration_since(at) > FULL_READ_INTERVAL)
+            {
+                guard.entries.clear();
+                guard.filled_at = Some(now);
+            } else {
+                guard.keep_unchanged(&key_write_times());
+            }
+        }
+
         /// The configuration of `name`, from the cache or read with `query`,
         /// while others may read the cache or invalidate it.
         fn config(&self, name: &str, query: impl FnOnce() -> Option<Config>) -> Arc<Config> {
             let invalidated = {
-                let mut guard = self.configs.lock().unwrap();
-                if guard.loaded_at.is_none_or(|t| t.elapsed() > CONFIG_TTL) {
-                    let prev_len = guard.entries.len();
-                    guard.entries.clear();
-                    let reserve = prev_len + 32;
-                    if prev_len > 0 && guard.entries.capacity() > reserve * 2 {
-                        guard.entries.shrink_to(reserve);
-                    }
-                    guard.loaded_at = Some(Instant::now());
-                }
+                let guard = self.configs.lock().unwrap();
                 if let Some(c) = guard.entries.get(name) {
                     return c.clone();
                 }
@@ -364,6 +414,8 @@ mod native {
             let mut guard = self.configs.lock().unwrap();
             if guard.invalidated == invalidated {
                 guard.entries.insert(name.to_owned(), c.clone());
+                // A sweep during the query may have cleared it.
+                guard.used_at = Some(Instant::now());
             }
             c
         }
@@ -400,8 +452,29 @@ mod native {
             (
                 guard.entries.len(),
                 guard.entries.capacity(),
-                guard.loaded_at.is_some(),
+                guard.checked_at.is_some(),
             )
+        }
+
+        /// Caches a configuration read while its key had the write time `key_written`.
+        #[cfg(test)]
+        pub(super) fn cache_with_key(&self, name: &str, key_written: Option<i64>) {
+            self.config(name, || {
+                Some(Config {
+                    key_written,
+                    ..Default::default()
+                })
+            });
+        }
+
+        /// The names left in the cache once it is compared with `written`.
+        #[cfg(test)]
+        pub(super) fn kept(&self, written: &HashMap<String, i64>) -> Vec<String> {
+            let mut guard = self.configs.lock().unwrap();
+            guard.keep_unchanged(written);
+            let mut names: Vec<_> = guard.entries.keys().cloned().collect();
+            names.sort();
+            names
         }
 
         pub fn control(&self, name: &str, action: ServiceAction) -> Result<(), ActionError> {
@@ -700,6 +773,10 @@ mod native {
     }
 
     fn query_config(scm: &Handle, name: &str) -> Option<Config> {
+        // Before the queries: a change during them gives the key another time.
+        let key = open_registry_key(name, KEY_READ, None).ok();
+        let written = key.as_ref().and_then(key_write_time);
+        let read_at = filetime_ticks(unsafe { GetSystemTimeAsFileTime() });
         let svc = open_service(scm, name, SERVICE_QUERY_CONFIG).ok()?;
         let mut config = Config::default();
 
@@ -715,7 +792,6 @@ mod native {
             let d = unsafe { &*(buf.as_ptr() as *const SERVICE_DESCRIPTIONW) };
             config.description = unsafe { pwstr(d.lpDescription) }.map(Into::into);
         }
-        let key = open_registry_key(name, KEY_READ, None).ok();
         if let Some(key) = &key {
             config.display_name = mui_string(key, "DisplayName");
             if let Some(d) = mui_string(key, "Description") {
@@ -739,7 +815,80 @@ mod native {
             config.pending_start_type = registry_start_name(start, delayed)
                 .filter(|registry| config.start_type.is_some_and(|scm| scm != *registry));
         }
+        // The SCM may take up a pending start type without writing the key.
+        if config.start_type.is_some() && config.pending_start_type.is_none() {
+            config.key_written = written.and_then(|written| settled(written, read_at));
+        }
         Some(config)
+    }
+
+    fn key_write_time(key: &RegKey) -> Option<i64> {
+        let mut written = FILETIME::default();
+        unsafe {
+            RegQueryInfoKeyW(
+                key.0,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                Some(&mut written),
+            )
+        }
+        .ok()
+        .ok()?;
+        Some(filetime_ticks(written))
+    }
+
+    /// When the registry key of each service was last written. The SCM stores
+    /// every configuration change there.
+    pub(super) fn key_write_times() -> HashMap<String, i64> {
+        let mut times = HashMap::new();
+        let mut key = HKEY::default();
+        let opened = unsafe {
+            RegOpenKeyExW(
+                HKEY_LOCAL_MACHINE,
+                windows::core::w!(r"SYSTEM\CurrentControlSet\Services"),
+                None,
+                KEY_READ,
+                &mut key,
+            )
+        };
+        if opened != ERROR_SUCCESS {
+            return times;
+        }
+        let key = RegKey(key);
+        // The longest name a key can have, and its NUL.
+        let mut name = [0u16; 256];
+        for index in 0.. {
+            let mut len = name.len() as u32;
+            let mut written = FILETIME::default();
+            let result = unsafe {
+                RegEnumKeyExW(
+                    key.0,
+                    index,
+                    Some(PWSTR(name.as_mut_ptr())),
+                    &mut len,
+                    None,
+                    None,
+                    None,
+                    Some(&mut written),
+                )
+            };
+            if result != ERROR_SUCCESS {
+                break;
+            }
+            times.insert(
+                String::from_utf16_lossy(&name[..len as usize]),
+                filetime_ticks(written),
+            );
+        }
+        times
     }
 
     /// Closes a registry key on drop.
@@ -840,18 +989,19 @@ impl ServiceCatalog {
 pub fn sweep_caches() {}
 #[cfg(all(test, windows))]
 use native::{
-    Handle, KEY_READ, open_registry_key, read_dword, registry_start_name, start_values,
-    sweep_caches_at, write_registry_start_type,
+    Handle, KEY_READ, key_write_times, open_registry_key, read_dword, registry_start_name, settled,
+    start_values, sweep_caches_at, write_registry_start_type,
 };
 
 #[cfg(all(test, windows))]
 mod tests {
     use super::{
-        Handle, ServiceCatalog, StartType, registry_start_name, remains, start_values,
-        sweep_caches_at,
+        Handle, ServiceCatalog, StartType, key_write_times, registry_start_name, remains, settled,
+        start_values, sweep_caches_at,
     };
     use crate::actions::ActionError;
     use crate::util::wide;
+    use std::sync::{Mutex, PoisonError};
     use windows::Win32::System::Services::{
         CreateServiceW, OpenSCManagerW, SC_MANAGER_CONNECT, SC_MANAGER_CREATE_SERVICE,
         SERVICE_DEMAND_START, SERVICE_ERROR_IGNORE, SERVICE_QUERY_STATUS,
@@ -867,10 +1017,15 @@ mod tests {
         format!("{prefix}{}x{nanos}", std::process::id())
     }
 
+    /// Held by the tests that fill a cache: `sweep_caches_at` clears the caches
+    /// of all of them.
+    static CACHING: Mutex<()> = Mutex::new(());
+
     /// A list being read while the start type is changed may still get the old
     /// one; the next list must not.
     #[test]
     fn a_configuration_read_before_a_change_is_not_kept_after_it() {
+        let _caching = CACHING.lock().unwrap_or_else(PoisonError::into_inner);
         let catalog = ServiceCatalog::default();
         let changed = || catalog.invalidate("Contoso");
         assert_eq!(
@@ -886,6 +1041,36 @@ mod tests {
             catalog.start_type_read("Contoso", "auto", || unreachable!()),
             Some("disabled")
         );
+    }
+
+    /// Changed, deleted and recreated services have another key or none; one
+    /// without a write time is read again at every comparison.
+    #[test]
+    fn only_configurations_with_an_unchanged_key_are_kept() {
+        let _caching = CACHING.lock().unwrap_or_else(PoisonError::into_inner);
+        let catalog = ServiceCatalog::default();
+        for (name, written) in [
+            ("Changed", Some(10)),
+            ("Deleted", Some(10)),
+            ("Unchanged", Some(10)),
+            ("Unsettled", None),
+        ] {
+            catalog.cache_with_key(name, written);
+        }
+        let now = [("Changed", 11), ("Unchanged", 10), ("Unsettled", 10)];
+        let now = now.map(|(name, written)| (name.to_owned(), written));
+        assert_eq!(catalog.kept(&now.into()), ["Unchanged"]);
+        // Every Windows has the RPC service.
+        assert!(key_write_times().contains_key("RpcSs"));
+    }
+
+    #[test]
+    fn a_key_written_just_before_the_read_does_not_settle() {
+        let second = 10_000_000;
+        assert_eq!(settled(second, 62 * second), Some(second));
+        assert_eq!(settled(second, 60 * second), None);
+        // The clock was set back since.
+        assert_eq!(settled(62 * second, second), None);
     }
 
     #[test]
@@ -1001,12 +1186,37 @@ mod tests {
 
     #[test]
     fn thirty_days_idle_sweep_reclaims_service_config_cache() {
+        let _caching = CACHING.lock().unwrap_or_else(PoisonError::into_inner);
         let catalog = ServiceCatalog::default();
         let listed = catalog.list().unwrap();
         assert!(!listed.is_empty());
         assert!(catalog.cached_stats().0 > 0);
 
         sweep_caches_at(std::time::Instant::now() + std::time::Duration::from_secs(61));
+        assert_eq!(catalog.cached_stats(), (0, 0, false));
+    }
+
+    /// The service manager may take over a minute to answer. What it then says
+    /// is cached after a sweep, and the next one must still release it.
+    #[test]
+    fn a_configuration_cached_after_a_sweep_is_reclaimed_by_a_later_one() {
+        let _caching = CACHING.lock().unwrap_or_else(PoisonError::into_inner);
+        let sweep =
+            || sweep_caches_at(std::time::Instant::now() + std::time::Duration::from_secs(61));
+        let catalog = ServiceCatalog::default();
+        catalog.list().unwrap();
+        // A host may already have a service with the test name.
+        catalog.invalidate("Contoso");
+        let mut swept = false;
+        let start = catalog.start_type_read("Contoso", "manual", || {
+            sweep();
+            swept = true;
+        });
+        assert!(swept);
+        assert_eq!(start, Some("manual"));
+        assert_eq!(catalog.cached_stats().0, 1);
+
+        sweep();
         assert_eq!(catalog.cached_stats(), (0, 0, false));
     }
 }

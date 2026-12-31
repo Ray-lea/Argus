@@ -169,14 +169,7 @@ impl Desktop {
                                     })
                                     .rounded(px(8.))
                                     .overflow_hidden()
-                                    // Keep one opaque base under both the list and the pane.
-                                    // On Mica the fading charts and buttons can flash even
-                                    // with a temporary backing just under the pane.
-                                    .bg(if crate::platform::supports_backdrop() {
-                                        self.nav.palette.chart_surface
-                                    } else {
-                                        self.nav.palette.layer
-                                    })
+                                    .bg(self.nav.palette.layer)
                                     .child(list)
                                     .child(
                                         div()
@@ -202,6 +195,21 @@ impl Desktop {
                                             }),
                                     )
                                     .children(edges)
+                                    // On Mica, blending the fading pane into the card
+                                    // in one surface can flash on screen. Keep the
+                                    // original fades and let DWM combine the two.
+                                    .when(under && crate::platform::supports_backdrop(), |card| {
+                                        card.child(
+                                            canvas(
+                                                |_, _, _| {},
+                                                |bounds, _, window, _| {
+                                                    window.separate_composition_layers(bounds);
+                                                },
+                                            )
+                                            .absolute()
+                                            .inset_0(),
+                                        )
+                                    })
                                     .children(pane),
                             ),
                     )
@@ -420,6 +428,9 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.nav.page == Page::Processes {
+            self.process.search_folds.clear();
+        }
         self.process.query.clear();
         self.process
             .search
@@ -567,7 +578,7 @@ impl Desktop {
             | argus_view_logic::name_marks::ELEVATED => {
                 self.prefs.set(key, value.as_bool().unwrap_or(true));
                 // Programs are checked while their mark is shown.
-                self.sync_extra_counters(false);
+                self.sync_extra_counters();
                 self.rebuild_rows(false, cx);
                 cx.notify();
                 return;
@@ -763,7 +774,7 @@ impl Desktop {
         // Columns set as a whole (by a test control) still tell the sampler
         // which counters the rows need.
         if key == columns::PREFERENCE {
-            self.sync_extra_counters(true);
+            self.sync_extra_counters();
         }
         cx.notify();
     }
@@ -800,6 +811,7 @@ impl Desktop {
         {
             self.prefs.set(argus_view_logic::featured::ONLY, false);
         }
+        self.process.search_folds.clear();
         self.process.query.clear();
         self.process
             .search
