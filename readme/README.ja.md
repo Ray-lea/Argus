@@ -150,12 +150,12 @@ Argus はプロセス、ハードウェア、ネットワーク接続、リソ�
 | 次 / 前のページ | <kbd>Ctrl</kbd>+<kbd>Tab</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Tab</kbd> |
 | 検索 | <kbd>Ctrl</kbd>+<kbd>F</kbd> または <kbd>/</kbd> |
 | 新しいタスクの実行 | <kbd>Ctrl</kbd>+<kbd>N</kbd>（テキスト入力中は無効） |
-| 更新の一時停止 | <kbd>Ctrl</kbd> を押している間は停止し、離すと再開（プロセス・パフォーマンス ページ） |
+| 更新の一時停止 | プロセスまたはパフォーマンスのページで <kbd>Ctrl</kbd> を押し続けます。手動で一時停止していない場合は、キーを離すと更新が再開します。 |
 | 詳細を開く | <kbd>Enter</kbd> |
-| タスクの終了 | <kbd>Alt</kbd>+<kbd>E</kbd> または <kbd>Delete</kbd>。<kbd>Shift</kbd>+<kbd>Delete</kbd> は確認を省略 |
-| ウィンドウの表示・非表示（グローバル） | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> |
+| タスクの終了 | プロセスのページで <kbd>Alt</kbd>+<kbd>E</kbd> を押します。一覧にフォーカスがあるときは <kbd>Delete</kbd> も使えます。<kbd>Shift</kbd>+<kbd>Delete</kbd> では確認を省略します。 |
+| ウィンドウの表示・非表示（グローバル） | 既定は <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> です。設定で[変更または無効化](../docs-en/guide/settings/shortcuts.md#global-shortcut)できます。 |
 
-全一覧は **設定 → キーボード ショートカット → ショートカットを表示** から確認できます。詳しい操作は、[利用ガイド](../docs-en/guide/README.md)（英語）を参照してください。
+全一覧は **設定 → キーボード ショートカット → ショートカットを表示** から確認できます。詳しい操作は、[利用ガイド](../docs-en/guide/README.md#keyboard-controls)（英語）を参照してください。
 
 <a id="documentation"></a>
 

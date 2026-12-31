@@ -221,6 +221,7 @@ fn merging_keeps_the_processes_that_lead_only_by_gpu_or_npu() {
                 id: "12".into(),
                 name: "Contoso NPU".into(),
                 util: Some(60.),
+                ..Default::default()
             });
             rec.record(&s);
         }
