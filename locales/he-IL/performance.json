@@ -717,7 +717,10 @@
   },
   "npu": {
     "utilizationChart": "% ניצול",
-    "utilization": "ניצול"
+    "utilization": "ניצול",
+    "sharedMemory": "זיכרון משותף",
+    "totalMemory": "סך הזיכרון",
+    "physicalLocation": "מיקום פיזי"
   },
   "battery": {
     "title": "סוללה",

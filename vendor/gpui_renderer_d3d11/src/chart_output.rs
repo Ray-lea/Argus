@@ -9,6 +9,8 @@ use std::time::{Duration, Instant};
 pub(super) struct Handoff {
     start: Instant,
     frames: u16,
+    /// The hidden flip chain has accepted the bitmap's latest scroll frame.
+    pub(super) primed: bool,
 }
 
 impl Handoff {
@@ -19,11 +21,13 @@ impl Handoff {
         Self {
             start: Instant::now(),
             frames: 0,
+            primed: false,
         }
     }
 
     pub(super) fn committed(&mut self) {
         self.frames = self.frames.saturating_add(1);
+        self.primed = false;
     }
 
     pub(super) fn due(&self, uploaded: bool, software: bool) -> bool {

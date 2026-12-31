@@ -46,6 +46,8 @@ static APPLIED_ALPHA: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8:
 /// were (screen pixels), the edge it took hold of, and whether it has moved
 /// the window or the edge yet.
 static PRESS: Mutex<Option<Press>> = Mutex::new(None);
+// Coalesce topology changes until the current pointer operation finishes.
+static DEFERRED_DISPLAY: AtomicBool = AtomicBool::new(false);
 /// When the last click without a drag ended, for a double click.
 static CLICKED: Mutex<Option<Instant>> = Mutex::new(None);
 /// Wake the view even if neither the readings nor the window size changed.
@@ -234,8 +236,12 @@ unsafe extern "system" fn procedure(
         }
         WM_LBUTTONUP => {
             let press = PRESS.lock().unwrap().take();
+            let defer = DEFERRED_DISPLAY.swap(false, Ordering::Relaxed);
             unsafe {
                 let _ = ReleaseCapture();
+            }
+            if defer && !press.as_ref().is_some_and(|p| p.moved) {
+                displays_changed(hwnd);
             }
             match press {
                 Some(press) if press.moved => released(hwnd, &press),
@@ -258,10 +264,14 @@ unsafe extern "system" fn procedure(
         }
         WM_CAPTURECHANGED => {
             // Lost to another window mid-drag: where it got to stays.
-            if let Some(press) = PRESS.lock().unwrap().take()
-                && press.moved
-            {
-                released(hwnd, &press);
+            let press = PRESS.lock().unwrap().take();
+            let defer = DEFERRED_DISPLAY.swap(false, Ordering::Relaxed);
+            if let Some(press) = press {
+                if press.moved {
+                    released(hwnd, &press);
+                } else if defer {
+                    displays_changed(hwnd);
+                }
             }
         }
         WM_RBUTTONDOWN => {
@@ -283,7 +293,11 @@ unsafe extern "system" fn procedure(
         }
         WM_DISPLAYCHANGE => {
             super::displays::forget();
-            displays_changed(hwnd);
+            if unsafe { GetCapture() } == hwnd {
+                DEFERRED_DISPLAY.store(true, Ordering::Relaxed);
+            } else {
+                displays_changed(hwnd);
+            }
         }
         // The new DPI can arrive after the display layout. Restore the
         // margin once GPUI has applied the suggested rectangle, but never
@@ -294,6 +308,7 @@ unsafe extern "system" fn procedure(
             return result;
         }
         WM_NCDESTROY => {
+            DEFERRED_DISPLAY.store(false, Ordering::Relaxed);
             DISPLAY_CHANGES
                 .lock()
                 .unwrap()
@@ -529,6 +544,10 @@ fn menu(hwnd: HWND) {
 /// keep the live window on the nearest work area without reporting a drag.
 pub(crate) fn reposition(window: super::WindowHandle, saved: Option<[i32; 2]>) -> bool {
     let hwnd = window.0;
+    if unsafe { GetCapture() } == hwnd {
+        DEFERRED_DISPLAY.store(true, Ordering::Relaxed);
+        return false;
+    }
     let (x, y) = position(window);
     let mut client = RECT::default();
     if x <= -16_000
