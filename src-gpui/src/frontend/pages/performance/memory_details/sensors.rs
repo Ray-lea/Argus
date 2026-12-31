@@ -1,6 +1,6 @@
 //! Live register timings and sensor addresses are separate from SMBIOS slot order.
 use super::*;
-use argus_core::hardware::{MemoryTiming, SensorState};
+use argus_core::hardware::{MemoryTiming, SensorState, SkippedProbe};
 use argus_view_logic::sensor_gap::SensorGap;
 
 fn groups(timings: &[MemoryTiming], amd: bool) -> Vec<(String, MemoryTiming)> {
@@ -156,6 +156,11 @@ impl Desktop {
         }
         // Said in place of "no timings": what is missing is support for them.
         let hint = self.support_hint(hardware_support::SupportScope::Memory, cx);
+        let skipped = data.temperature_state == SensorState::Unsupported
+            && hw
+                .cpu_sensors
+                .as_ref()
+                .is_some_and(|c| c.skipped_probes.contains(&SkippedProbe::Memory));
         let mut notes = Vec::new();
         for (state, key) in [
             (data.timing_state, "noTiming"),
@@ -164,6 +169,7 @@ impl Desktop {
             let message = match state {
                 SensorState::Ready => continue,
                 SensorState::Unsupported if key == "noTiming" && hint.is_some() => continue,
+                _ if key == "noTemperature" && skipped => continue,
                 SensorState::NoData | SensorState::Unsupported => {
                     label(&format!("performance.memory.{key}"))
                 }
@@ -181,6 +187,13 @@ impl Desktop {
                     .child(notes.join("  "))
                     .into_any_element(),
             );
+        }
+        if skipped {
+            cards.push(self.skipped_probe_note(
+                "memory-probe",
+                &["performance.memory.temperatureSkipped"],
+                cx,
+            ));
         }
         cards.extend(hint);
         cards
