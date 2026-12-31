@@ -150,12 +150,12 @@ Argus는 프로세스, 하드웨어, 네트워크 연결 및 리소스 사용량
 | 다음 / 이전 페이지 | <kbd>Ctrl</kbd>+<kbd>Tab</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Tab</kbd> |
 | 검색 | <kbd>Ctrl</kbd>+<kbd>F</kbd> 또는 <kbd>/</kbd> |
 | 새 작업 실행 | <kbd>Ctrl</kbd>+<kbd>N</kbd> (텍스트 입력 중에는 사용 불가) |
-| 새로 고침 일시 중지 | <kbd>Ctrl</kbd> 키를 누르는 동안 일시 중지, 떼면 재개(프로세스·성능 페이지) |
+| 새로 고침 일시 중지 | 프로세스 또는 성능 페이지에서 <kbd>Ctrl</kbd> 키를 길게 누릅니다. 수동으로 일시 중지한 경우를 제외하고 키를 떼면 새로 고침이 재개됩니다. |
 | 세부 정보 열기 | <kbd>Enter</kbd> |
-| 작업 끝내기 | <kbd>Alt</kbd>+<kbd>E</kbd> 또는 <kbd>Delete</kbd>(<kbd>Shift</kbd>+<kbd>Delete</kbd>는 확인 생략) |
-| 창 표시 또는 숨기기(전역) | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> |
+| 작업 끝내기 | 프로세스 페이지에서 <kbd>Alt</kbd>+<kbd>E</kbd> 키를 누릅니다. 목록에 포커스가 있으면 <kbd>Delete</kbd> 키도 사용할 수 있습니다. <kbd>Shift</kbd>+<kbd>Delete</kbd> 키를 누르면 확인을 건너뜁니다. |
+| 창 표시 또는 숨기기(전역) | 기본값은 <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd>입니다. 설정에서 [변경하거나 비활성화](../docs-en/guide/settings/shortcuts.md#global-shortcut)할 수 있습니다. |
 
-전체 목록은 **설정 → 바로 가기 키 → 바로 가기 키 보기**에서 확인할 수 있으며, 자세한 조작 방법은 [사용 가이드](../docs-en/guide/README.md)(영어)를 참고하세요.
+전체 목록은 **설정 → 바로 가기 키 → 바로 가기 키 보기**에서 확인할 수 있으며, 자세한 조작 방법은 [사용 가이드](../docs-en/guide/README.md#keyboard-controls)(영어)를 참고하세요.
 
 <a id="documentation"></a>
 
