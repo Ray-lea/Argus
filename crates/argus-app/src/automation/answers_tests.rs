@@ -350,6 +350,7 @@ fn npu_is_independent_from_gpu_and_groups_by_physical_engine() {
         id: "91".into(),
         name: "Contoso".into(),
         util: Some(66.),
+        ..Default::default()
     });
     for (p, (node, load)) in snapshot.processes[1..4]
         .iter_mut()
