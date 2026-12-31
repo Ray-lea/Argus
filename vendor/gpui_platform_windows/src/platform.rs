@@ -51,6 +51,8 @@ struct TrackedWindow {
     frame_demand: Arc<FrameDemand>,
 }
 
+#[path = "platform_font_smoothing.rs"]
+mod font_smoothing;
 #[cfg(test)]
 mod recovery_tests;
 #[path = "window_shutdown.rs"]
@@ -111,6 +113,7 @@ pub struct WindowsPlatform {
 
 pub(crate) struct WindowsPlatformInner {
     state: WindowsPlatformState,
+    direct_write: std::sync::Weak<DirectWriteTextSystem>,
     raw_window_handles: std::sync::Weak<RwLock<SmallVec<[TrackedWindow; 4]>>>,
     // The below members will never change throughout the entire lifecycle of the app.
     validation_number: usize,
@@ -233,8 +236,13 @@ impl WindowsPlatform {
         gpui::register_windows_graphics_enumerator(crate::directx_devices::list_hardware_adapters);
         // A platform that can become windowed needs the real text system from the start: the app
         // keeps the one it's created with.
+        let mut direct_write = std::sync::Weak::new();
         let text_system: Arc<dyn PlatformTextSystem> = if !headless {
-            Arc::new(DirectWriteTextSystem::new().context("Error creating DirectWriteTextSystem")?)
+            let system = Arc::new(
+                DirectWriteTextSystem::new().context("Error creating DirectWriteTextSystem")?,
+            );
+            direct_write = Arc::downgrade(&system);
+            system
         } else {
             Arc::new(gpui::NoopTextSystem::new())
         };
@@ -250,6 +258,7 @@ impl WindowsPlatform {
         register_platform_window_class();
         let mut context = PlatformWindowCreateContext {
             inner: None,
+            direct_write,
             raw_window_handles: Arc::downgrade(&raw_window_handles),
             validation_number,
             main_sender: Some(main_sender),
@@ -1428,6 +1437,7 @@ impl WindowsPlatformInner {
         let state = WindowsPlatformState::new();
         Ok(Rc::new(Self {
             state,
+            direct_write: context.direct_write.clone(),
             raw_window_handles: context.raw_window_handles.clone(),
             dispatcher: context
                 .dispatcher
@@ -1481,6 +1491,8 @@ impl WindowsPlatformInner {
         lparam: LPARAM,
     ) -> LRESULT {
         let handled = match msg {
+            WM_SETTINGCHANGE | WM_FONTCHANGE => self.refresh_font_smoothing(),
+            WM_ACTIVATEAPP if wparam.0 != 0 => self.refresh_font_smoothing(),
             WM_GPUI_TASK_DISPATCHED_ON_MAIN_THREAD
             | WM_GPUI_DOCK_MENU_ACTION
             | WM_GPUI_KEYBOARD_LAYOUT_CHANGED
@@ -1823,6 +1835,7 @@ pub(crate) struct WindowCreationInfo {
 
 struct PlatformWindowCreateContext {
     inner: Option<Result<Rc<WindowsPlatformInner>>>,
+    direct_write: std::sync::Weak<DirectWriteTextSystem>,
     raw_window_handles: std::sync::Weak<RwLock<SmallVec<[TrackedWindow; 4]>>>,
     validation_number: usize,
     main_sender: Option<PriorityQueueSender<RunnableVariant>>,
