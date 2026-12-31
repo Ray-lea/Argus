@@ -150,12 +150,12 @@ Les versions de Windows vérifiées, les différences fonctionnelles et les auto
 | Page suivante / précédente | <kbd>Ctrl</kbd>+<kbd>Tab</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Tab</kbd> |
 | Rechercher | <kbd>Ctrl</kbd>+<kbd>F</kbd> ou <kbd>/</kbd> |
 | Exécuter une nouvelle tâche | <kbd>Ctrl</kbd>+<kbd>N</kbd> (hors saisie de texte) |
-| Suspendre temporairement l’actualisation | Maintenir <kbd>Ctrl</kbd>, puis relâcher pour reprendre, sur les pages Processus et Performances |
+| Suspendre temporairement l’actualisation | Maintenez <kbd>Ctrl</kbd> sur la page Processus ou Performances. L’actualisation reprend au relâchement de la touche, sauf si vous l’avez suspendue manuellement. |
 | Ouvrir les détails | <kbd>Enter</kbd> |
-| Terminer une tâche | <kbd>Alt</kbd>+<kbd>E</kbd> ou <kbd>Delete</kbd> ; <kbd>Shift</kbd>+<kbd>Delete</kbd> ignore la confirmation |
-| Afficher ou masquer la fenêtre, globalement | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> |
+| Terminer une tâche | Sur la page Processus, appuyez sur <kbd>Alt</kbd>+<kbd>E</kbd> ou, si la liste a le focus, sur <kbd>Delete</kbd>. <kbd>Shift</kbd>+<kbd>Delete</kbd> permet de passer l’étape de confirmation. |
+| Afficher ou masquer la fenêtre, globalement | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> par défaut. Vous pouvez [modifier ou désactiver ce raccourci](../docs-en/guide/settings/shortcuts.md#global-shortcut) dans les paramètres. |
 
-La liste complète se trouve dans **Paramètres → Raccourcis clavier → Voir les raccourcis**. Le [guide d’utilisation](../docs-en/guide/README.md), en anglais, fournit d’autres explications.
+La liste complète se trouve dans **Paramètres → Raccourcis clavier → Voir les raccourcis**. Le [guide d’utilisation](../docs-en/guide/README.md#keyboard-controls), en anglais, fournit d’autres explications.
 
 <a id="documentation"></a>
 
