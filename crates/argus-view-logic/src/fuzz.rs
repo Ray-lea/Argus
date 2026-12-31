@@ -618,9 +618,11 @@ fn fuzz_view_monitors() {
                 .flatten()
                 .filter_map(|m| Reading::parse(m.as_str()?))
                 .collect();
-            for metrics in [&taskbar.metrics, &desktop.metrics, &typed] {
-                let readings =
-                    projection::arrange(Some(&snapshot), &taskbar.order, metrics.clone());
+            let arranged = [&taskbar.metrics, &desktop.metrics, &typed].map(|metrics| {
+                projection::arrange(Some(&snapshot), &taskbar.order, metrics.clone())
+            });
+            let by_hand = [taskbar.readings(), desktop.readings()];
+            for readings in arranged.into_iter().chain(by_hand) {
                 let mut gauges = projection::gauges(
                     Some(&snapshot),
                     &readings,
@@ -635,13 +637,9 @@ fn fuzz_view_monitors() {
                     Some(snapshot.seq),
                 );
                 projection::settle(&mut Default::default(), &mut gauges, Instant::now());
-                black_box(projection::usual_names(
-                    &gauges,
-                    taskbar.style,
-                    taskbar.rows,
-                ));
-                let groups = projection::taskbar_groups(&gauges, Some(&timeline));
-                let groups = projection::with_names(groups, &gauges, &taskbar.names);
+                projection::caption(&mut gauges, &desktop.groups);
+                black_box(projection::usual_names(&gauges, &taskbar));
+                let groups = crate::monitor_groups::bar_shown(&gauges, Some(&timeline), &taskbar);
                 let look = Look::from(&taskbar);
                 let laid = lay_out_within(&groups, height, scale, look, &Plain, None, room);
                 assert!(laid.width >= 0 && laid.width < 1 << 20, "{}", laid.width);
@@ -651,7 +649,7 @@ fn fuzz_view_monitors() {
                     Some(&timeline),
                     &desktop,
                 ));
-                projection::groups(&gauges);
+                projection::grouped(&gauges, &desktop.groups);
             }
             for key in ["cpu", "gpu", "disk", "network"] {
                 for percent in [false, true] {

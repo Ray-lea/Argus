@@ -4,16 +4,20 @@
 //! column nor the band changes with what they show, and a monitor larger than
 //! its place scrolls in it.
 //!
-//! What it shows is taken hold of here: a click on a reading opens its card
-//! (`card`) and outlines it, the arrow keys and Delete move and take off the
-//! one with the focus, and the gaps between devices and the tiles' right edge
-//! can be dragged. The outlines lie where the monitor was last laid out: it
-//! is drawn by code that knows nothing of them.
+//! What it shows is taken hold of here: a click on a reading or a group opens
+//! its card (`card`) and outlines it, both are dragged elsewhere (`arrange`)
+//! or moved with the arrow keys and taken off with Delete, and the gaps
+//! between groups and the tiles' right edge can be dragged. The outlines lie
+//! where the monitor was last laid out: it is drawn by code that knows
+//! nothing of them.
+use super::arrange::{Laid, Shelf, Subject};
+use super::glide::plain;
+use super::lift::bar_key;
 use super::spacing::gap_widths;
 use super::*;
 use crate::frontend::layout::anchor_probe;
-use crate::frontend::mirror::{PlacedAt as _, logical_key, logical_x};
-use crate::settings::{DeskStyle, Gap, Separator, TILES_WIDTH, TaskbarPlace};
+use crate::frontend::mirror::{PlacedAt as _, logical_x};
+use crate::settings::{DeskGrouping, DeskStyle, Gap, Separator, TILES_WIDTH, TaskbarPlace};
 use argus_view_logic::monitor_seams::{pull, seams, spread};
 use gpui_kit::gpui::{linear_color_stop, linear_gradient, pattern_slash};
 
@@ -31,12 +35,13 @@ const STEP: f32 = 4.;
 /// The most of an offset the stage shows: it is narrower than a taskbar.
 const MOST_OFFSET: f32 = 160.;
 /// Of the taskbar on the stage: the room at its ends and between its parts,
-/// a program's button, and the tray with the clock.
+/// a program's icon, one of the tray, and how the clock is set.
 const BAR_GAP: f32 = 14.;
 const APP: f32 = 24.;
-const TRAY: f32 = 90.;
-/// The most programs it stands in for.
-const MOST_APPS: f32 = 5.;
+const TRAY: f32 = 16.;
+const CLOCK: f32 = 12.;
+/// The most programs it shows.
+const MOST_APPS: f32 = 7.;
 /// The least room a gap is taken hold of by, and the handle in it.
 const HOLD: f32 = 12.;
 const HANDLE: (f32, f32) = (4., 18.);
@@ -47,13 +52,43 @@ const HOVERED: &str = "editor-monitor";
 /// monitor stays in the middle of the stage.
 const DESK_PULL: f32 = 2.;
 
-/// What the monitor on the stage shows and where: a device by its first
-/// reading, or on the taskbar each reading, from its top left corner.
+/// Where something the monitor on the stage shows is, from its top left
+/// corner: a group of the desktop's by its first reading, or a value.
 pub(super) type Spots = Vec<(String, Bounds<Pixels>)>;
+
+/// The name of a taskbar's group over it: how high it is, how far above the
+/// taskbar its top is, and the least width its name has room in.
+pub(super) const TAG: (f32, f32, f32) = (18., 24., 48.);
+/// ＋ after the taskbar's names, and under or beside the desktop's monitor.
+const PLUS: f32 = 22.;
+/// Before a line of the desktop's lists, where its group is taken hold of.
+const BESIDE: f32 = 11.;
+
+/// How strongly the place is tinted that what is dragged would have.
+pub(super) const SLOT: f32 = 0.16;
+/// How strongly a gap that is pointed out is marked.
+const MARKED: f32 = 0.5;
+
+/// The room `wide` along the inside of `bounds`, or at its `sides` only.
+fn ring(bounds: Bounds<Pixels>, wide: Pixels, sides: bool) -> Vec<Bounds<Pixels>> {
+    let (from, to) = (bounds.origin, bounds.bottom_right());
+    let place =
+        |left, top, right, bottom| Bounds::from_corners(point(left, top), point(right, bottom));
+    let over = if sides { px(0.) } else { wide };
+    let mut places = vec![
+        place(from.x, from.y + over, from.x + wide, to.y - over),
+        place(to.x - wide, from.y + over, to.x, to.y - over),
+    ];
+    if !sides {
+        places.push(place(from.x, from.y, to.x, from.y + wide));
+        places.push(place(from.x, to.y - wide, to.x, to.y));
+    }
+    places
+}
 
 /// Whether `a` and `b` are the same places, but for what rounding makes of
 /// them.
-fn same_spots(a: &Spots, b: &Spots) -> bool {
+pub(super) fn same_spots(a: &Spots, b: &Spots) -> bool {
     let near = |a: Pixels, b: Pixels| (a - b).abs() < px(0.5);
     a.len() == b.len()
         && a.iter().zip(b).all(|((reading, a), (other, b))| {
@@ -83,14 +118,6 @@ pub(super) struct Spreading {
     pull: f32,
 }
 
-/// What is marked on the stage: a device's readings, and the one of them
-/// that was clicked.
-#[derive(Default)]
-struct Marked {
-    reading: Option<String>,
-    device: Vec<String>,
-}
-
 /// What is behind the monitor on the stage: a dark, a pale and a white
 /// desktop, on which a background that lets through can be judged.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -109,6 +136,11 @@ impl Backdrop {
             Self::Day => "day",
             Self::White => "white",
         }
+    }
+
+    /// The colour of a small piece of it, behind a picture of the monitor.
+    pub(super) fn ground(self) -> Hsla {
+        self.colors()[1]
     }
 
     /// The sky's colours from the top down, then the far and the near hill:
@@ -218,32 +250,72 @@ impl Desktop {
         let stretches = !strip && monitor.style == DeskStyle::Tiles;
         let extent = self.editor.strip.clone();
         let was = extent.get();
-        let picture = self.desk_picture(&monitor, extent.clone(), window, cx);
-        let (width, spots) = (picture.width, picture.spots);
-        let shown = self.editor.spots.borrow().clone();
-        let grips = self.desk_grips(&monitor, &shown);
-        let handles = self.stage_handles(Monitor::Desktop, shown, grips, cx);
-        let kept = self.editor.spots.clone();
+        let pointed = self.editor.pointed;
+        let shelves = self.shelves(Monitor::Desktop);
+        let (picture, width, staging) =
+            self.restaged(&monitor, &shelves, extent.clone(), window, cx);
+        let (spots, found) = (picture.spots.clone(), staging.places);
+        let grips = self.desk_grips(&monitor, &self.editor.spots.borrow());
+        let marks = pointed.map(|gap| {
+            let settings = &self.held.settings.settings;
+            let wide = gap_widths(settings, Monitor::Desktop, gap);
+            let wide = px(wide.map_or(0., |(width, _)| f32::from(width)));
+            let seams = grips.iter().map(|grip| {
+                let [left, top, right, bottom] = grip.rect.map(px);
+                Bounds::from_corners(point(left, top), point(right, bottom))
+            });
+            let seams = seams.collect::<Vec<_>>();
+            let groups = spots.clone();
+            // Lines between groups reach the panel's top and its bottom.
+            let sides = monitor.layout == DeskLayout::Panel
+                && !monitor.style.blocks()
+                && monitor.style != DeskStyle::Gauges
+                && monitor.grouping == DeskGrouping::Rules;
+            canvas(
+                |_, _, _| {},
+                move |bounds, _, window, _| {
+                    let places = match gap {
+                        Gap::Edge => ring(bounds, wide, sides),
+                        Gap::Groups => seams
+                            .iter()
+                            .map(|seam| Bounds::new(seam.origin + bounds.origin, seam.size))
+                            .collect(),
+                        Gap::Inside => {
+                            let groups = groups.borrow();
+                            let each = groups.iter().map(|(_, at)| ring(*at, wide, false));
+                            each.flatten().collect()
+                        }
+                        _ => found.borrow().clone(),
+                    };
+                    for place in places {
+                        window.paint_quad(fill(place, p.accent.opacity(MARKED)));
+                    }
+                },
+            )
+            .absolute()
+            .inset_0()
+        });
+        let laid = self.laid(Monitor::Desktop, &shelves);
+        // The lines of a list are taken hold of beside them.
+        let beside = !strip && monitor.style != DeskStyle::Tiles;
+        let mut handles = self.stage_groups(&shelves, &laid, beside, cx);
+        handles.extend(self.stage_values(Monitor::Desktop, laid, cx));
+        handles.extend(self.stage_seams(Monitor::Desktop, grips, cx));
+        if !self.unshown(Monitor::Desktop).is_empty() {
+            let plus = self.plus(cx).size(px(PLUS));
+            let plus = if strip {
+                let left = px(width + (ROOM - PLUS) / 2.);
+                plus.left_at(left).top_0().bottom_0().my_auto()
+            } else {
+                plus.left_at(px((width - PLUS) / 2.)).bottom(px(-PLUS - 6.))
+            };
+            handles.push(plus.into_any_element());
+        }
+        // How large a strip got follows in the next frame.
         let owner = cx.entity().downgrade();
         let settled = canvas(
-            // Laid out, the monitor says where its devices are, and the strip
-            // how large it got: what lies over them follows in the next
-            // frame.
-            move |bounds, window, cx| {
-                let now = spots
-                    .borrow()
-                    .iter()
-                    .map(|(reading, at)| {
-                        let from = at.origin - bounds.origin;
-                        (reading.clone(), Bounds::new(from, at.size))
-                    })
-                    .collect::<Spots>();
-                let moved = !same_spots(&kept.borrow(), &now);
-                if moved {
-                    kept.replace(now);
-                }
-                if moved || (strip && extent.get() != was) {
-                    let owner = owner.clone();
+            move |_, window, cx| {
+                if strip && extent.get() != was {
                     window.defer(cx, move |_, cx| {
                         let _ = owner.update(cx, |this, cx| this.notify_editor(cx));
                     });
@@ -293,13 +365,15 @@ impl Desktop {
             .relative()
             .flex_none()
             .w(px(width))
-            .child(picture.element)
+            .child(picture)
+            .children(marks)
             .child(settled)
             .child(anchor_probe("editor-monitor", self.nav.anchors.clone()))
             .children(handles)
             .children(handle);
         let scroll = self.editor.stage_scroll.clone();
         let foot = if strip { ROOM } else { FOOT };
+        let held = self.lifted_from().map(|top| top - scroll.offset().y);
         let shown = div()
             .id("editor-stage-scroll")
             .absolute()
@@ -314,9 +388,11 @@ impl Desktop {
                     .w_full()
                     .min_h_full()
                     .flex()
-                    .items_center()
                     .justify_center()
-                    .pt(px(if strip { 12. } else { ROOM }))
+                    .map(|room| match held {
+                        Some(top) => room.items_start().pt(top),
+                        None => room.items_center().pt(px(if strip { 12. } else { ROOM })),
+                    })
                     .pb(px(foot))
                     .child(monitor_box),
             );
@@ -468,111 +544,235 @@ impl Desktop {
         }
     }
 
-    /// What is marked on the stage: what the card is of, or the device open
-    /// in the list.
-    fn marked(&self, monitor: Monitor) -> Marked {
-        if let Some(card) = &self.editor.card {
-            return Marked {
-                reading: Some(card.reading.clone()),
-                device: self.readings_beside(monitor, &card.reading),
-            };
-        }
-        let device = self
-            .editor
-            .device
-            .as_ref()
-            .filter(|_| self.editor.sheet == Sheet::Order);
-        Marked {
-            reading: None,
-            device: device
-                .map(|device| self.device_readings(monitor, device))
-                .unwrap_or_default(),
-        }
-    }
-
-    /// What lies over the monitor on the stage: a button on each of `spots`,
-    /// and a handle in each gap of `grips`.
-    fn stage_handles(
-        &self,
-        monitor: Monitor,
-        spots: Spots,
-        grips: Vec<Grip>,
-        cx: &mut Context<Self>,
-    ) -> Vec<AnyElement> {
+    /// How `button` over something on the stage looks: `on` while its card is
+    /// open; while it is `dragged`, the place it would have.
+    fn stage_spot(&self, button: Button, at: Bounds<Pixels>, on: bool, dragged: bool) -> Button {
         let p = self.nav.palette;
-        let marked = self.marked(monitor);
-        let names = self.reading_names(monitor);
-        let mut handles = Vec::with_capacity(spots.len() + grips.len());
-        for (reading, at) in spots {
-            let same_device = marked.device.contains(&reading);
-            // A device of the desktop's is one spot; of the taskbar's each
-            // reading has its own.
-            let on = match (&marked.reading, monitor) {
-                (Some(clicked), Monitor::Taskbar) => *clicked == reading,
-                _ => same_device,
-            };
-            let name = names
-                .iter()
-                .find(|(of, _, _)| *of == reading)
-                .map(|(_, device, text)| match monitor {
-                    Monitor::Desktop => device.clone(),
-                    Monitor::Taskbar => format!("{device} {text}"),
-                })
-                .unwrap_or_default();
-            let id = SharedString::from(format!("stage-{reading}"));
-            let border = if on {
-                p.accent
-            } else if same_device {
-                p.accent.opacity(0.4)
-            } else {
-                p.accent.opacity(0.)
-            };
-            let tint = if on { 0.14 } else { 0. };
-            let (clicked, moved) = (reading.clone(), reading);
-            let button = Button::new(id.clone())
-                .absolute()
-                .left_at(at.left())
-                .top(at.top())
-                .w(at.size.width)
-                .h(at.size.height)
-                .rounded(px(match monitor {
-                    Monitor::Desktop => 7.,
-                    Monitor::Taskbar => 5.,
-                }))
-                .border_1()
-                .border_color(border)
-                .bg(p.accent.opacity(tint))
-                .cursor_pointer()
-                .hover(move |spot| {
+        let (edge, tint) = match (dragged, on) {
+            (true, _) => (0.6, p.accent.opacity(SLOT)),
+            (_, true) => (1., p.accent.opacity(0.14)),
+            _ => (0., p.accent.opacity(0.)),
+        };
+        button
+            .absolute()
+            .left_at(at.left())
+            .top(at.top())
+            .w(at.size.width)
+            .h(at.size.height)
+            .border_1()
+            .border_color(p.accent.opacity(edge))
+            .bg(tint)
+            .cursor_grab()
+            .when(!dragged, |spot| {
+                spot.hover(move |spot| {
                     spot.border_color(p.accent.opacity(if on { 1. } else { 0.7 }))
                         .bg(p.accent.opacity(if on { 0.18 } else { 0.1 }))
                 })
-                .track_focus(&self.focus_for(&id, cx))
-                .focus_visible(move |spot| spot.border_2().border_color(p.accent))
+            })
+            .focus_visible(move |spot| spot.border_2().border_color(p.accent))
+            .aria_expanded(on)
+    }
+
+    /// Whether the card open is of `what`, and whether that is dragged.
+    fn stage_marks(&self, what: &Subject) -> (bool, bool) {
+        let card = self.editor.card.as_ref();
+        (
+            card.is_some_and(|card| card.is_of(what)),
+            self.dragged().is_some_and(|lifting| lifting.what == *what),
+        )
+    }
+
+    /// A button over each group of the desktop's monitor, under those of its
+    /// values: it takes hold of the group by three dots at its top or, where
+    /// the groups are lines (`beside`), before it.
+    fn stage_groups(
+        &self,
+        shelves: &[Shelf],
+        laid: &[Laid],
+        beside: bool,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        let p = self.nav.palette;
+        let mirrored = gpui_kit::gpui::is_right_to_left_interface();
+        let groups = laid.iter().map(|laid| {
+            let shelf = &shelves[laid.index];
+            let what = Subject::Group(shelf.id.clone());
+            let (on, dragged) = self.stage_marks(&what);
+            let anchor = SharedString::from(format!("stage-group-{}", shelf.id));
+            let mut at = laid.at;
+            if beside {
+                at.size.width += px(BESIDE);
+                if !mirrored {
+                    at.origin.x -= px(BESIDE);
+                }
+            }
+            let dot = || div().size(px(3.)).rounded_full().bg(p.accent);
+            let dots = div()
+                .absolute()
+                .flex()
+                .gap(px(3.))
+                .map(|dots| {
+                    if beside {
+                        dots.flex_col().left(px(4.)).top_0().bottom_0()
+                    } else {
+                        dots.top(px(2.)).left_0().right_0()
+                    }
+                })
+                .justify_center()
+                .when(!on && !dragged, |dots| {
+                    dots.opacity(0.)
+                        .group_hover(HOVERED, |dots| dots.opacity(1.))
+                })
+                .children([dot(), dot(), dot()])
+                .child(anchor_probe(
+                    SharedString::from(format!("stage-grip-{}", shelf.id)),
+                    self.nav.anchors.clone(),
+                ));
+            let button = Button::new(anchor.clone()).rounded(px(7.));
+            let button = self.stage_spot(button, at, on, dragged).child(dots);
+            let name = self.titled(Monitor::Desktop, shelf);
+            self.holds(button, what.clone(), what, name, anchor, cx)
+                .into_any_element()
+        });
+        groups.collect()
+    }
+
+    /// The name of each group of the taskbar's monitor over it, by which it
+    /// is taken hold of, and ＋ after them.
+    fn stage_tags(
+        &self,
+        shelves: &[Shelf],
+        laid: &[Laid],
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        let p = self.nav.palette;
+        let (height, above, least) = TAG;
+        let paper = hsla(0., 0., 1., 0.94);
+        let mut tags = Vec::new();
+        let mut last = 0_f32;
+        for (at, group) in laid.iter().enumerate() {
+            let shelf = &shelves[group.index];
+            let [left, right] = [group.at.left(), group.at.right()].map(f32::from);
+            // Each name keeps to its half of the gap beside it.
+            let before = at.checked_sub(1).map(|at| f32::from(laid[at].at.right()));
+            let after = laid.get(at + 1).map(|next| f32::from(next.at.left()));
+            let from = before.map_or(left - PLUS / 2., |before| (before + left) / 2. + 1.);
+            let to = after.map_or(right + PLUS / 2., |after| (after + right) / 2. - 1.);
+            last = to;
+            let what = Subject::Group(shelf.id.clone());
+            let (on, dragged) = self.stage_marks(&what);
+            let anchor = SharedString::from(format!("stage-group-{}", shelf.id));
+            let name = self.titled(Monitor::Taskbar, shelf);
+            let named = to - from >= least;
+            let tip = name.clone();
+            let tag = Button::new(anchor.clone())
+                .absolute()
+                .left(px(from))
+                .top(px(-above))
+                .w(px(to - from))
+                .h(px(height))
+                .px(px(3.))
+                .gap(px(2.))
+                .rounded(px(4.))
+                .bg(if on {
+                    p.accent
+                } else {
+                    hsla(0., 0., 0.05, 0.6)
+                })
+                .hover(move |tag| {
+                    tag.bg(if on {
+                        p.accent
+                    } else {
+                        hsla(0., 0., 0.05, 0.85)
+                    })
+                })
+                .focus_visible(move |tag| tag.border_1().border_color(paper))
                 .aria_expanded(on)
-                .accessibility_label(name)
-                .child(anchor_probe(id, self.nav.anchors.clone()))
-                .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
-                    let keyboard = matches!(event, ClickEvent::Keyboard(_));
-                    this.open_card(&clicked, keyboard, window, cx);
-                }))
-                .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
-                    if event.keystroke.modifiers.modified() {
-                        return;
-                    }
-                    match logical_key(&event.keystroke.key) {
-                        "left" | "up" => this.move_device(&moved, true, window, cx),
-                        "right" | "down" => this.move_device(&moved, false, window, cx),
-                        "delete" => this.take_off(&moved, window, cx),
-                        _ => return,
-                    }
-                    cx.stop_propagation();
-                }));
-            handles.push(button.into_any_element());
+                .cursor_grab()
+                .text_size(theme::font(11.))
+                .text_color(paper)
+                // The name goes with what is dragged; here is its place.
+                .when(dragged, |tag| {
+                    tag.bg(p.accent.opacity(0.4)).text_color(paper.opacity(0.))
+                })
+                .child(
+                    icon("GripIcon", paper.opacity(if dragged { 0. } else { 0.6 }))
+                        .size(px(10.))
+                        .flex_none(),
+                )
+                .when(named, |tag| {
+                    tag.child(div().min_w_0().truncate().child(name.clone()))
+                })
+                .when(!named, |tag| {
+                    tag.tooltip(move |window, cx| widgets::tooltip(tip.clone(), window, cx))
+                });
+            let tag = self.holds(tag, what.clone(), what, name, anchor, cx);
+            tags.push(tag.into_any_element());
+            // What the name is of.
+            tags.push(
+                div()
+                    .absolute()
+                    .left(px(left))
+                    .top(px(height - above + 2.))
+                    .w(px(right - left))
+                    .h(px(2.))
+                    .rounded(px(1.))
+                    .bg(shelf.color(p))
+                    .into_any_element(),
+            );
         }
+        if !self.unshown(Monitor::Taskbar).is_empty() {
+            let plus = self.plus(cx).left(px(last + 4.)).top(px(-above));
+            tags.push(plus.w(px(PLUS)).h(px(height)).into_any_element());
+        }
+        tags
+    }
+
+    /// A button over each value on the stage.
+    fn stage_values(
+        &self,
+        monitor: Monitor,
+        laid: Vec<Laid>,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
+        let units = laid.into_iter().flat_map(|laid| laid.units);
+        let spots = units.map(|unit| {
+            let opens = Subject::Reading(unit.saved.clone());
+            let (on, _) = self.stage_marks(&opens);
+            let dragged = self.drags(&unit.reading);
+            let anchor = SharedString::from(format!("stage-{}", unit.reading.text()));
+            // The desktop's values are as small as their text: the frame
+            // stands a little off it.
+            let at = match monitor {
+                Monitor::Desktop => unit.at.extend(Edges {
+                    left: px(4.),
+                    right: px(4.),
+                    top: px(1.),
+                    bottom: px(1.),
+                }),
+                Monitor::Taskbar => unit.at,
+            };
+            let button = Button::new(anchor.clone()).rounded(px(5.));
+            let button = self.stage_spot(button, at, on, dragged);
+            let name = self.full_name(&unit.reading);
+            let what = Subject::Reading(unit.reading);
+            self.holds(button, what, opens, name, anchor, cx)
+                .into_any_element()
+        });
+        spots.collect()
+    }
+
+    /// A handle in each gap of `grips`.
+    fn stage_seams(
+        &self,
+        monitor: Monitor,
+        grips: Vec<Grip>,
+        cx: &mut Context<Self>,
+    ) -> Vec<AnyElement> {
         let grips = grips.into_iter().enumerate();
-        handles.extend(grips.map(|(index, grip)| self.seam_handle(monitor, index, grip, cx)));
-        handles
+        grips
+            .map(|(index, grip)| self.seam_handle(monitor, index, grip, cx))
+            .collect()
     }
 
     /// The handle of the gap `grip`: dragged, it widens all of them.
@@ -727,7 +927,7 @@ impl Desktop {
 
     /// The taskbar's monitor on the stage, on a taskbar of its display.
     pub(super) fn bar_stage(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let monitor = &self.held.settings.taskbar_monitor;
+        let monitor = &self.held.settings.taskbar_monitor.clone();
         let choices = super::super::pages::components::display_choices(&monitor.display, false);
         let display = choices
             .into_iter()
@@ -735,11 +935,11 @@ impl Desktop {
             .map(|(_, name)| name)
             .unwrap_or_default();
         let mut image = std::mem::take(&mut self.editor.bar);
-        let picture = self.bar_picture(&mut image, window);
+        let picture = self.bar_picture(monitor, &mut image, window);
         let scale = window.scale_factor();
         let down = |rect: &[i32; 4]| rect.map(|at| at as f32 / scale);
-        let spots = image
-            .readings
+        let values = image
+            .values
             .iter()
             .map(|(reading, rect)| {
                 let [left, top, right, bottom] = down(rect);
@@ -748,19 +948,44 @@ impl Desktop {
                 (reading.clone(), Bounds::new(from, size))
             })
             .collect::<Spots>();
-        let width = spots
+        let width = values
             .iter()
             .map(|(_, at)| f32::from(at.right()))
             .fold(0., f32::max);
         let grips = self.bar_grips(image.seams.iter().map(down).collect());
+        let marks = self.editor.pointed.map(|gap| {
+            let places = self.bar_gap_places(monitor, gap, window).into_iter();
+            places
+                .map(|[left, top, right, bottom]| {
+                    div()
+                        .absolute()
+                        .left(px(left))
+                        .top(px(top))
+                        .w(px(right - left))
+                        .h(px(bottom - top))
+                        .bg(self.nav.palette.accent.opacity(MARKED))
+                })
+                .collect::<Vec<_>>()
+        });
+        self.editor.values.replace(values);
+        let shelves = self.shelves(Monitor::Taskbar);
+        let laid = self.laid(Monitor::Taskbar, &shelves);
+        let whole = picture
+            .as_ref()
+            .map_or_else(Size::default, |(_, whole)| whole.map(px));
+        let moving = self.bar_moving(&image, &shelves, &laid, whole, scale);
         self.editor.bar = image;
-        let handles = self.stage_handles(Monitor::Taskbar, spots, grips, cx);
-        let shown = picture.map(|picture| {
+        let mut handles = moving;
+        handles.extend(self.stage_tags(&shelves, &laid, cx));
+        handles.extend(self.stage_values(Monitor::Taskbar, laid, cx));
+        handles.extend(self.stage_seams(Monitor::Taskbar, grips, cx));
+        let shown = picture.map(|(picture, _)| {
             div()
                 .relative()
                 .flex_none()
                 .group(HOVERED)
                 .child(picture)
+                .children(marks.into_iter().flatten())
                 .child(anchor_probe("editor-monitor", self.nav.anchors.clone()))
                 .children(handles)
                 .into_any_element()
@@ -768,7 +993,8 @@ impl Desktop {
         // Fewer programs leave a wide monitor room; with none left the
         // taskbar scrolls.
         let offset = f32::from(self.bar_offset()).min(MOST_OFFSET);
-        let least = width + offset + TRAY + 4. * BAR_GAP;
+        let tray = self.tray_width(window, cx);
+        let least = width + offset + tray + PLUS + 4. * BAR_GAP;
         let room = f32::from(window.viewport_size().width) - least;
         let apps = (room / (APP + BAR_GAP)).floor().clamp(0., MOST_APPS) as usize;
         let scroll = self.editor.stage_scroll.clone();
@@ -792,12 +1018,19 @@ impl Desktop {
                 div()
                     .id("editor-stage-scroll")
                     .absolute()
-                    .left_0()
-                    .right_0()
-                    .bottom_0()
+                    .inset_0()
                     .overflow_x_scroll()
                     .track_scroll(&scroll)
-                    .child(self.taskbar_band(shown, apps).min_w(px(least))),
+                    // As high as the stage, for the names over the taskbar.
+                    .child(
+                        div()
+                            .h(px(BAR_BAND))
+                            .min_w(px(least))
+                            .flex()
+                            .flex_col()
+                            .justify_end()
+                            .child(self.taskbar_band(shown, apps, false, cx)),
+                    ),
             )
             .child(scrollbar::scrollbar("editor-stage-across", &scroll, dark).horizontal())
             .child(
@@ -805,10 +1038,96 @@ impl Desktop {
                     .absolute()
                     .left(px(12.))
                     .right(px(110.))
-                    .top(px(12.)),
+                    .top(px(8.)),
             )
             .child(anchor_probe("editor-stage", self.nav.anchors.clone()))
             .into_any_element()
+    }
+
+    /// The corner of the monitor on the taskbar that stays where it is as it
+    /// gets longer, the monitor lying at `at`.
+    pub(super) fn bar_side_of(&self, at: Bounds<Pixels>) -> Point<Pixels> {
+        match self.bar_side() {
+            TaskbarPlace::Tray => point(at.right(), at.top()),
+            TaskbarPlace::Start => at.origin,
+        }
+    }
+
+    /// What of the taskbar's monitor is not at its place in `image`, which
+    /// is `whole` large: the place of what is dragged, and the values that
+    /// glide to theirs, over the monitor's ground.
+    fn bar_moving(
+        &self,
+        image: &monitors::BarImage,
+        shelves: &[Shelf],
+        laid: &[Laid],
+        whole: Size<Pixels>,
+        scale: f32,
+    ) -> Vec<AnyElement> {
+        let p = self.nav.palette;
+        let now = Instant::now();
+        let glides = &self.editor.glides;
+        let side = self.bar_side_of(Bounds::new(Point::default(), whole));
+        let mut seen = HashMap::new();
+        let parts = image.values.iter().zip(&image.grounds);
+        let parts = parts.map(|((text, rect), ground)| {
+            let nth = seen.entry(text.as_str()).or_insert(0_usize);
+            let key = bar_key(text, *nth);
+            *nth += 1;
+            let [left, top, right, bottom] = rect.map(|at| px(at as f32 / scale));
+            let at = Bounds::from_corners(point(left, top), point(right, bottom));
+            (key, at, *ground)
+        });
+        let parts = parts.collect::<Vec<_>>();
+        let places = parts.iter();
+        let places = places.map(|(key, at, _)| (key.as_str(), plain(at.origin - side)));
+        glides.settle(places, now);
+        // The places of what is dragged: all of a group's, or some values'.
+        let group = |laid: &&Laid| {
+            let of = Subject::Group(shelves[laid.index].id.clone());
+            self.dragged().is_some_and(|lifting| lifting.what == of)
+        };
+        let units = laid
+            .iter()
+            .filter(|laid| !group(laid))
+            .flat_map(|laid| &laid.units);
+        let units = units.filter(|unit| self.drags(&unit.reading));
+        let slots = laid.iter().filter(group).map(|laid| laid.at);
+        let slots = slots.chain(units.map(|unit| unit.at)).collect::<Vec<_>>();
+        let lifted = |at: &Bounds<Pixels>| slots.iter().any(|slot| slot.contains(&at.center()));
+        let place = |at: Bounds<Pixels>| {
+            div()
+                .absolute()
+                .left(at.left())
+                .top(at.top())
+                .w(at.size.width)
+                .h(at.size.height)
+        };
+        let moved = |key: &str| glides.offset(key, now).map(px);
+        let still = |key: &str| moved(key) == Point::default();
+        let mut shown = Vec::new();
+        for (key, at, ground) in &parts {
+            if lifted(at) || !still(key) {
+                shown.push(place(*at).bg(*ground).into_any_element());
+            }
+        }
+        let slots = slots.iter().map(|at| {
+            place(*at)
+                .rounded(px(5.))
+                .border_1()
+                .border_color(p.accent.opacity(0.6))
+                .bg(p.accent.opacity(SLOT))
+                .into_any_element()
+        });
+        shown.extend(slots);
+        for (key, at, _) in &parts {
+            if !lifted(at) && !still(key) {
+                let to = at.origin + moved(key);
+                let part = image.part(*at, scale).absolute().left(to.x).top(to.y);
+                shown.push(part.into_any_element());
+            }
+        }
+        shown
     }
 
     /// The offset the taskbar's monitor has on the side it lies on.
@@ -853,56 +1172,86 @@ impl Desktop {
             .collect()
     }
 
-    /// A taskbar with `picture` of the monitor where it lies: beside the
-    /// tray or at the start, as far off as its offset keeps it. The buttons
-    /// of `apps` programs, the tray and the clock stand for themselves.
+    /// The time and the date of the sample shown, as the taskbar writes them.
+    fn taskbar_clock(&self) -> Option<[String; 2]> {
+        let at = self.snapshot.as_ref()?.timestamp;
+        let at = time::OffsetDateTime::from_unix_timestamp(at.div_euclid(1000)).ok()?;
+        crate::regional::local_time(at).map(crate::regional::clock)
+    }
+
+    /// How much of the taskbar the tray takes with its clock.
+    fn tray_width(&self, window: &Window, cx: &App) -> f32 {
+        let clock = self.taskbar_clock().into_iter().flatten();
+        let widths = clock
+            .map(|line| f32::from(theme::text_width(&line, theme::font(CLOCK), window, cx)).ceil());
+        TRAY + 12. + widths.fold(0., f32::max)
+    }
+
+    /// The icons of the first `count` programs with a window, each once, in
+    /// the order the windows opened.
+    fn taskbar_apps(&self, count: usize, cx: &App) -> Vec<AnyElement> {
+        let Some(snapshot) = self.snapshot.as_deref() else {
+            return Vec::new();
+        };
+        let mut seen = HashSet::new();
+        let programs = snapshot.windows.iter().filter_map(|window| {
+            let process = snapshot.processes.iter().find(|p| p.pid == window.pid)?;
+            let picture = self.process_picture(process, APP);
+            (picture.id.is_some() && seen.insert(process.name.clone())).then_some(process)
+        });
+        programs
+            .take(count)
+            .map(|process| self.process_icon(Some(process), APP, cx))
+            .collect()
+    }
+
+    /// The taskbar with `picture` of the monitor where it lies: beside the
+    /// tray or at the start, as far off as its offset keeps it, and `cut`
+    /// where it is wider than its room; with the icons of up to `apps`
+    /// programs that run, Argus's own in the tray, and the clock.
     pub(in crate::frontend) fn taskbar_band(
         &self,
         picture: Option<AnyElement>,
         apps: usize,
+        cut: bool,
+        cx: &App,
     ) -> Div {
         let light = crate::shell::taskbar_light();
         let side = self.bar_side();
         let offset = f32::from(self.bar_offset()).min(MOST_OFFSET);
-        let stand_in = if light {
-            hsla(0., 0., 0., 0.16)
+        let ink = if light {
+            hsla(0., 0., 0., 0.9)
         } else {
-            hsla(0., 0., 1., 0.17)
-        };
-        let block = |width: f32, height: f32| {
-            div()
-                .flex_none()
-                .w(px(width))
-                .h(px(height))
-                .rounded(px(2.))
-                .bg(stand_in)
+            hsla(0., 0., 1., 1.)
         };
         let apps = (apps > 0).then(|| {
             div()
                 .flex()
                 .flex_none()
                 .gap(px(BAR_GAP))
-                .children((0..apps).map(|_| block(APP, APP).rounded(px(5.))))
+                .children(self.taskbar_apps(apps, cx))
         });
         let tray = div()
             .flex()
             .flex_none()
             .items_center()
             .gap(px(12.))
-            .child(block(9., 9.))
-            .child(block(9., 9.))
-            .child(
+            .child(widgets::logo(TRAY))
+            .children(self.taskbar_clock().map(|lines| {
                 div()
                     .flex()
                     .flex_col()
                     .items_end()
-                    .gap(px(6.))
-                    .child(block(28., 6.))
-                    .child(block(48., 6.)),
-            );
-        // Wider than the room it is given, the monitor is cut at its end on
-        // purpose: the taskbar has more of it.
+                    .text_size(theme::font(CLOCK))
+                    .line_height(theme::font(16.))
+                    .text_color(ink)
+                    .children(lines)
+            }));
         let picture = picture.map(|picture| {
+            if !cut {
+                return div().flex_none().child(picture);
+            }
+            // Cut at its end on purpose: the taskbar has more of it.
             div()
                 .min_w_0()
                 .overflow_hidden()
@@ -918,7 +1267,7 @@ impl Desktop {
             .flex()
             .items_center()
             .gap(px(BAR_GAP))
-            .overflow_hidden()
+            .when(cut, |band| band.overflow_hidden())
             .bg(monitors::taskbar_ground(light));
         match side {
             TaskbarPlace::Tray => band

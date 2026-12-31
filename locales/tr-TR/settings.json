@@ -68,7 +68,7 @@
     },
     "trayPage": {
       "title": "Sistem tepsisinden yeniden açma",
-      "desc": "Sistem tepsisinden veya bir kısayolla yeniden açarken uygulanır.",
+      "desc": "Gizli pencereyi sistem tepsisi simgesi, görev çubuğu izleyicisi veya klavye kısayoluyla yeniden açtığınızda geçerlidir. Simge durumundaki pencere geri yüklendiğinde geçerli sayfa korunur.",
       "current": "Geçerli sayfayı koru",
       "default": "Varsayılan sayfayı aç"
     },
@@ -919,7 +919,24 @@
     "clear": "Örnekleri temizle",
     "kept": "Rapordaki ham örnek sayısı: {groups}. Örnek başına kare sayısı: {frames}.",
     "retryFailed": "Örnekleme başarısız oldu. Önceki ham veriler raporda tutuldu.",
-    "recopy": "Rapor değişti. Kontrol edip yeniden kopyalayın."
+    "recopy": "Rapor değişti. Kontrol edip yeniden kopyalayın.",
+    "feedback": "Hatalı ölçüm bildir",
+    "metric": "Ölçüm",
+    "life": "Kalan ömür",
+    "notProvided": "Cihaz sağlamıyor",
+    "primary": "Ana sorun",
+    "copyOpen": "Kopyala ve formu aç",
+    "paste": "Raporu kontrol edip GitHub’daki “Hardware support report” alanına yapıştırın. Görüntüleri yalnızca ölçümleri gösterecek şekilde kırpıp seri numaralarını gizleyin.",
+    "diskCompare": "Kalan ömrü ve toplam okuma ve yazma miktarlarını aynı anda karşılaştırın. Birimleri belirtin.",
+    "ec": "Fanları yerleşik denetleyici yönetir. Bilgisayar modelini, üreticinin aracını ve fan hızlarını belirtin.",
+    "x99": "Modül X99 zamanlama yazmaçlarına erişemiyor. Tekrar örnekleme yeni veri sağlamaz.",
+    "firmwareMismatch": "Bu fan denetleyicisi donanım yazılımı henüz desteklenmiyor.",
+    "noInputs": "Etkin fan girişi bulunamadı.",
+    "readFailed": "Okuma başarısız. Daha sonra tekrar deneyin.",
+    "sizeUnknown": "Tablo boyutu bilinmiyor. Raporu ham tablo olmadan gönderin. Tekrar örnekleme gerekmez.",
+    "quality": "Grup {groups} · örnek {frames} · güç karşılaştırmasına uygun {usable}",
+    "pasteReading": "Raporu GitHub’daki “Incorrect value” alanına yapıştırıp karşılaştırma değerini ve tanılama günlüklerini ekleyin. Görüntüleri kırpıp seri numaralarını gizleyin.",
+    "busBusy": "Donanım veri yolu meşgul. Diğer izleme araçlarını duraklatın ve 10 saniye sonra tekrar örnek alın."
   },
   "plugins": {
     "title": "Dil eklentileri",

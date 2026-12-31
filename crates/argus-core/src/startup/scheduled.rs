@@ -211,11 +211,45 @@ fn distinguish_tasks(items: &mut [StartupItem]) {
             .map(|item| item.name.clone())
             .collect::<HashSet<_>>()
     };
-    for item in items {
+    for item in items.iter_mut() {
         if repeated.contains(&item.name)
             && let Ok((_, task)) = split_task_path(&item.entry)
         {
             item.name = task.to_owned();
+        }
+    }
+
+    // Different folders may contain identical leaves. Keep full task paths
+    // private and use them only to assign stable, collision-free ordinals.
+    let mut names = HashSet::new();
+    let mut duplicates = HashSet::new();
+    for item in items.iter() {
+        if !names.insert(item.name.clone()) {
+            duplicates.insert(item.name.clone());
+        }
+    }
+    if duplicates.is_empty() {
+        return;
+    }
+    let mut ordered: Vec<_> = items
+        .iter_mut()
+        .filter(|t| duplicates.contains(&t.name))
+        .collect();
+    ordered.sort_unstable_by(|a, b| (&a.name, &a.entry).cmp(&(&b.name, &b.entry)));
+    let mut last = String::new();
+    let mut suffix = 0;
+    for task in ordered {
+        if last != task.name {
+            last.clone_from(&task.name);
+            suffix = 0;
+        }
+        loop {
+            suffix += 1;
+            let candidate = format!("{} ({suffix})", task.name);
+            if names.insert(candidate.clone()) {
+                task.name = candidate;
+                break;
+            }
         }
     }
 }
@@ -1020,6 +1054,16 @@ mod tests {
         assert_eq!(items[2].name, "Daily");
         assert_eq!(items[2].description.as_deref(), Some("Git"));
         assert_eq!(items[2].entry, r"\Git\Daily");
+        let mut aliases = [
+            task(r"\B\Sync", "Agent"),
+            task(r"\A\Sync", "Agent"),
+            task(r"\Single", "Sync (1)"),
+        ];
+        distinguish_tasks(&mut aliases);
+        assert_eq!(aliases[0].name, "Sync (3)");
+        assert_eq!(aliases[1].name, "Sync (2)");
+        assert_eq!(aliases[2].name, "Sync (1)");
+        assert_eq!(aliases[0].entry, r"\B\Sync");
     }
 
     #[test]

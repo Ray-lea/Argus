@@ -1,6 +1,20 @@
-//! Dragon Range header (Argus #1023, ZenTimings #57, zensmu #44).
-//! Only package fields are shared. CCD and per-core offsets are not assumed.
-use super::Kind;
+//! Dragon Range package fields and per-core arrays (Argus #1023, #1033,
+//! #1077, #1086, ZenTimings #57, zensmu #44).
+use super::{CoreSampler, Kind, known_smu, valid};
+use argus_core::hardware::CpuCoreSensors;
+
+/// #1033: the first 8840HX sample repeats the exact Tctl word in every VRM
+/// temperature, and repeats amps as watts on both auxiliary rails. Reject
+/// this snapshot before caching it. Equal temperatures alone are valid.
+pub(in crate::sensors::cpu) fn incomplete_sample(version: u32, words: &[f32]) -> bool {
+    version == 0x540208
+        && words.len() > 61
+        && words[11] > 0.
+        && [51, 56, 61].iter().all(|&i| words[i] == words[11])
+        && words[53] == words[58]
+        && words[54] == words[55]
+        && words[59] == words[60]
+}
 
 // Word indices. The mobile header starts with STAPM, not PPT.
 pub(super) const FIELDS: &[(Kind, usize, f64, f64)] = &[
@@ -17,10 +31,75 @@ pub(super) const FIELDS: &[(Kind, usize, f64, f64)] = &[
     (Kind::EdcAmps, 63, 0., 2000.),
 ];
 
+/// Float arrays starting at word 298. Each spans all physical slots,
+/// including fused-off ones. Array 1 is used only to verify populated slots.
+pub(super) struct CoreBlock<'a> {
+    watts: &'a [f32],
+    temperatures: &'a [f32],
+    residency: [&'a [f32]; 3],
+}
+
+impl<'a> CoreBlock<'a> {
+    pub(super) fn new(version: u32, table: &'a [f32], cores: &[CoreSampler]) -> Option<Self> {
+        let lanes = match version {
+            0x540108 => 8,
+            0x540208 => 16,
+            _ => return None,
+        };
+        let data = table.get(298..298 + 8 * lanes)?;
+        let column = |n: usize| &data[n * lanes..(n + 1) * lanes];
+        let watts = column(0);
+        let volts = column(1);
+        let temperatures = column(2);
+        let residency = [5, 6, 7].map(column);
+        if cores.is_empty() || cores.len() > lanes {
+            return None;
+        }
+        let mut used = [false; 16];
+        for core in cores {
+            let slot = core.smu_slot?;
+            if slot >= lanes || used[slot] {
+                return None;
+            }
+            used[slot] = true;
+        }
+        for (slot, &active) in used[..lanes].iter().enumerate() {
+            if active {
+                if !(0.1..=2.).contains(&volts[slot]) {
+                    return None;
+                }
+            } else if watts[slot] != 0.
+                || volts[slot] != 0.
+                || residency.map(|values| values[slot]) != [0., 0., 100.]
+            {
+                // #1033: disabled 8840HX lanes still have plausible temperatures.
+                // A disagreement with the fuse map invalidates the whole mapping.
+                return None;
+            }
+        }
+        Some(Self {
+            watts,
+            temperatures,
+            residency,
+        })
+    }
+
+    pub(super) fn apply(&self, slot: usize, reading: &mut CpuCoreSensors) {
+        reading.celsius = valid(self.temperatures[slot] as f64, 1., 125.);
+        reading.watts = reading
+            .watts
+            .or_else(|| valid(self.watts[slot] as f64, 0., 300.));
+        known_smu::residency(reading, self.residency.map(|values| Some(values[slot])));
+    }
+}
+
+#[cfg(test)]
+mod core_tests;
+
 #[cfg(test)]
 mod tests {
     use super::super::{CpuSensors, Identity, UnsupportedSmuTable, decode, layout_for};
-    use super::Kind;
+    use super::{Kind, incomplete_sample};
 
     const DRAGON: Identity = Identity {
         intel: false,
@@ -116,6 +195,63 @@ mod tests {
                 assert!((value(watts) - words[index]).abs() < 0.1);
             }
             assert!(frame.core_temperatures.is_empty());
+        }
+    }
+
+    #[test]
+    fn repeated_8840hx_startup_values_are_skipped_but_live_samples_are_retained() {
+        let mut words = [0.; 62];
+        for index in [11, 51, 56, 61] {
+            words[index] = 24.03916;
+        }
+        words[53..56].copy_from_slice(&[0.375612, 3.004895, 3.004895]);
+        words[58..61].copy_from_slice(&[0.375612, 1.502447, 1.502447]);
+        assert!(incomplete_sample(0x540208, &words));
+        assert!(!incomplete_sample(0x540108, &words));
+        assert!(!incomplete_sample(0x540208, &words[..60]));
+        words[55] = 11.197;
+        assert!(!incomplete_sample(0x540208, &words));
+    }
+
+    #[test]
+    fn dual_ccd_reports_agree_on_ddr5_5200_and_the_three_supply_rails() {
+        let layout = layout_for(0x540208, DRAGON).unwrap();
+        // Last frame of #1033 (8840HX), #1077 (8940HX) and #1086 (7945HX).
+        for (ppt, tdc, edc, core, soc, misc) in [
+            (85., 90., 115., 0.94208, 1.1145, 1.1),
+            (72., 108., 160., 0.73503, 1.105, 1.095),
+            (75., 108., 160., 1.184, 1.0951, 1.095),
+        ] {
+            let mut words = vec![f32::NAN; layout.bytes / 4];
+            for (i, value) in [
+                (2, ppt),
+                (8, tdc),
+                (62, edc),
+                (48, core),
+                (53, soc),
+                (58, misc),
+                (71, 1733.333),
+                (75, 2600.),
+                (79, 2600.),
+            ] {
+                words[i] = value;
+            }
+            assert!(!incomplete_sample(layout.version, &words));
+            let mut frame = CpuSensors::default();
+            decode(layout, &words, &mut frame, &[]);
+            for (kind, value) in [
+                (Kind::PptLimitWatts, ppt),
+                (Kind::TdcLimitAmps, tdc),
+                (Kind::EdcLimitAmps, edc),
+                (Kind::CoreVoltage, core),
+                (Kind::SocVoltage, soc),
+                (Kind::MiscVoltage, misc),
+                (Kind::FabricMhz, 1733.333),
+                (Kind::UncoreMhz, 2600.),
+                (Kind::MemoryMhz, 2600.),
+            ] {
+                assert_eq!(frame.value(kind), Some(value));
+            }
         }
     }
 

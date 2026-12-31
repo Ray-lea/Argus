@@ -4,8 +4,8 @@ import { createHash } from "node:crypto";
 import { readFile, readdir, stat } from "node:fs/promises";
 import { dirname, join, posix, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { setTimeout as delay } from "node:timers/promises";
 import { languages, localized } from "../src/lib/languages.ts";
+import { untilLive } from "./live.mjs";
 import {
   assetLimit,
   downloadOrigin,
@@ -345,15 +345,10 @@ async function local() {
 async function online(service) {
   if (service === "api" || (service === "downloads" && process.env.ARGUS_EDGE_ENABLED === "true")) {
     const verify = service === "api" ? verifyApi : verifyEdge;
-    for (let attempt = 0; ; attempt++) {
-      try {
-        return await verify(release);
-      } catch (error) {
-        // Retry metadata while the new version propagates. Full downloads have their own retry budget.
-        if (attempt === 4 || error.message.startsWith("Public verification failed:")) throw error;
-        await delay(2000 * (attempt + 1));
-      }
-    }
+    // Full downloads have their own retry budget.
+    return untilLive(() => verify(release), {
+      final: (error) => error.message.startsWith("Public verification failed:"),
+    });
   }
   if (service === "downloads") return verifyOnlineDownloads(release);
   const targets =
@@ -376,60 +371,57 @@ async function online(service) {
             [origin + "/en/download/index.md", null],
           ];
   for (const [url] of targets) {
-    let last;
-    for (let attempt = 0; attempt < 6; attempt++) {
-      try {
-        const res = await fetch(url, {
-          redirect: service === "www" ? "manual" : "follow",
-          signal: AbortSignal.timeout(20000),
-        });
-        if (service === "www") {
-          assert([301, 308].includes(res.status));
-          assert.equal(res.headers.get("location"), origin + "/download/");
-        } else {
-          assert.equal(res.status, 200, url);
-          if (service === "updates") {
-            const name = new URL(url).pathname.slice(1);
-            assert.deepEqual(
-              await res.json(),
-              JSON.parse(await readFile(join(dist, "updates", name), "utf8")),
-            );
-          } else {
-            if (url.endsWith("/"))
-              assert(
-                res.headers.get("cache-control")?.includes("no-transform"),
-                url + ": missing HTML cache policy",
-              );
-            // Exactly the files local() checked: an older deployment or an edge
-            // rewrite would also break the CSP hashes of the inline scripts.
-            const { pathname } = new URL(url);
-            const built = await readFile(
-              join(
-                dist,
-                "site",
-                decodeURIComponent(pathname) +
-                  (pathname.endsWith("/") ? "index.html" : ""),
-              ),
-            );
-            const body = Buffer.from(await res.arrayBuffer());
-            assert(
-              body.equals(built),
-              `${url}: serves ${body.length} bytes that differ from the ${built.length}-byte build`,
-            );
-          }
-        }
-        console.log(`Verified ${url}`);
-        last = null;
-        break;
-      } catch (error) {
-        last = error;
-        if (attempt < 5) await delay(Math.min(10000, 1200 * 2 ** attempt));
-      }
+    try {
+      await untilLive(() => published(service, url));
+    } catch (cause) {
+      throw Error(`Public verification failed: ${url}`, { cause });
     }
-    if (last)
-      throw Error(`Public verification failed: ${url}`, { cause: last });
+    console.log(`Verified ${url}`);
   }
   if (service === "site") await negotiation();
+}
+
+// One public address against this build.
+async function published(service, url) {
+  const res = await fetch(url, {
+    redirect: service === "www" ? "manual" : "follow",
+    signal: AbortSignal.timeout(20000),
+  });
+  if (service === "www") {
+    assert([301, 308].includes(res.status));
+    assert.equal(res.headers.get("location"), origin + "/download/");
+    return;
+  }
+  assert.equal(res.status, 200, url);
+  if (service === "updates") {
+    const name = new URL(url).pathname.slice(1);
+    assert.deepEqual(
+      await res.json(),
+      JSON.parse(await readFile(join(dist, "updates", name), "utf8")),
+    );
+    return;
+  }
+  if (url.endsWith("/"))
+    assert(
+      res.headers.get("cache-control")?.includes("no-transform"),
+      url + ": missing HTML cache policy",
+    );
+  // Exactly the files local() checked: an older deployment or an edge
+  // rewrite would also break the CSP hashes of the inline scripts.
+  const { pathname } = new URL(url);
+  const built = await readFile(
+    join(
+      dist,
+      "site",
+      decodeURIComponent(pathname) +
+        (pathname.endsWith("/") ? "index.html" : ""),
+    ),
+  );
+  const body = Buffer.from(await res.arrayBuffer());
+  assert(
+    body.equals(built),
+    `${url}: serves ${body.length} bytes that differ from the ${built.length}-byte build`,
+  );
 }
 
 // Accept: text/markdown reaches index.md through a URL Rewrite Rule configured

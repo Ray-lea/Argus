@@ -6,6 +6,8 @@ This page describes the history file format, writing, background maintenance, qu
 
 `history/` aggregates system readings and the top resource-using processes into 5-second frames stored by UTC day. New raw daily files use v5 (`ARGH\x05`), and minute-merged files use v6 (`ARGH\x06`). Argus also reads v3 raw and v4 minute-merged files written by v0.8.0. After an upgrade, it continues appending to the current day's v3 file until midnight UTC, then starts a v5 file. Argus skips daily files with other format versions and leaves their contents intact. By default, history keeps 30 days with a 2 GiB cap, and daily files older than 7 days are merged to one frame per minute.
 
+Each frame calculates average disk read and write rates per process instance. If a process has not started yet or has already exited at the time of a sample, that sample counts as zero. If a process is running but its counters are missing, that sample is left out of the average. A direction with no valid reading in the whole frame stays unknown. The same averages are used to select the processes to keep and to write the history file.
+
 At each 5-second window commit boundary (`flush_window`), each frame also summarizes the top 8 programs by process count and the total program count from the window's last sampled process-name list, avoiding per-second sorting and counting; programs are grouped by name case-insensitively. After minute merging, each minute retains the counts from its last frame. Changes to recorded groups and the process limit take effect on the next sample.
 
 History supports finding the nearest frame by time, computing usage summaries, clearing records, and expiring old data. Sampling gaps appear as breaks in charts. When the first sample of a new frame arrives, the recorder reads the awake clock before writing the previous frame. This keeps disk wait time out of the sampling interval.
@@ -71,6 +73,8 @@ A single history curve query returns at most 100,000 time buckets, and each row 
 AI access queries by process ID (`tables_of_pid`) use the same accumulation logic as the range process table without its 500-row limit. One read produces all trends from the same records, filtering out other processes before accumulation. Each trend uses the requested bucket width. Totals and the final bucket end at the requested interval boundary.
 
 The `npu` channel stores the busiest device's utilization and `npu.<id>.util` stores each device's utilization. The model and its ordinal among devices with that name determine the ID. Per-process NPU readings share the adapter records indexed by channel number. Queries separate GPU, NPU and per-device readings by channel category. Each process record stores details for up to four adapters. Additional adapters can lose process attribution, but device totals are stored separately.
+
+In 5-second frames and merged minute records, GPU and NPU share the same process slots, ranked by the higher of the two utilization values. When several adapters fill all four detail entries, the total GPU and NPU utilization of the process takes priority, and GPU use that cannot be broken down counts as unattributed. Process records already dropped by an earlier merge cannot be recovered.
 
 On the day of an upgrade from v0.8.0, the writer continues appending to the existing v3 file. It records per-process NPU use even while the GPU is idle. A measured zero remains distinct from a missing reading after merging into minutes.
 

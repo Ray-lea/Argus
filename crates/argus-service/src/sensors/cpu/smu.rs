@@ -1,6 +1,8 @@
 //! Fixed SMU telemetry calls only. Table layouts are exact-version matches;
 //! no arbitrary mailbox command, address or physical-memory access is exposed.
 mod dragon_range;
+pub(super) use dragon_range::incomplete_sample;
+mod power_header;
 
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
@@ -28,6 +30,7 @@ pub(super) struct Layout {
     version: u32,
     processor: Option<Processor>,
     bytes: usize,
+    power_header: Option<power_header::PowerHeader>,
     fclk: i32,
     uclk: i32,
     mclk: i32,
@@ -39,6 +42,14 @@ pub(super) struct Layout {
     svi3: i32,
     stride: i32,
     rails: usize,
+}
+
+impl Layout {
+    fn sample_cells(&self) -> usize {
+        // Header-only layouts need no access to the unverified tail.
+        let bytes = self.power_header.as_ref().map_or(self.bytes, |h| h.bytes());
+        bytes.min(self.bytes).min(4096).div_ceil(8)
+    }
 }
 
 fn layouts() -> &'static [Layout] {
@@ -110,7 +121,7 @@ pub(super) struct Smu {
 
 struct CachedTable {
     at: Instant,
-    version: u32,
+    layout: &'static Layout,
     values: Vec<f32>,
 }
 
@@ -167,7 +178,7 @@ impl Smu {
         };
         // The signed module maps at most one page. Large Threadripper tables
         // still have their scalar rail/clock fields within this first page.
-        let cells = layout.bytes.min(4096).div_ceil(8);
+        let cells = layout.sample_cells();
         let mut raw = [0u64; 512];
         if !module.call_retry_prereq(b"ioctl_update_pm_table", &[], &mut [])
             || !module.call(b"ioctl_read_pm_table", &[], &mut raw[..cells])
@@ -176,22 +187,38 @@ impl Smu {
             self.apply_cached(frame, cores);
             return;
         }
+        let at = Instant::now();
         let values: Vec<f32> = raw[..cells]
             .iter()
             .flat_map(|v| [f32::from_bits(*v as u32), f32::from_bits((v >> 32) as u32)])
             .collect();
-        if !values.iter().any(|v| v.is_finite() && *v != 0.0) {
+        if !values.iter().any(|v| v.is_finite() && *v != 0.0)
+            || dragon_range::incomplete_sample(layout.version, &values)
+            || layout
+                .power_header
+                .as_ref()
+                .is_some_and(|h| !h.valid(&values))
+        {
             frame.smu_state = Some(SmuState::Unavailable);
             self.apply_cached(frame, cores);
             return;
         }
         decode(layout, &values, frame, cores);
         frame.smu_state = Some(SmuState::Ready);
-        self.cached = Some(CachedTable {
-            at: Instant::now(),
-            version: layout.version,
-            values,
-        });
+        self.cached = Some(CachedTable { at, layout, values });
+    }
+
+    /// The package energy delta is collected after SMU. Never compare a
+    /// value retained across bus contention with a fresh package sample.
+    pub(super) fn confirm_ppt(&self, frame: &mut CpuSensors, started: Instant) {
+        if let Some(sample) = &self.cached
+            && let Some(header) = &sample.layout.power_header
+            && frame.smu_table_version == Some(sample.layout.version)
+            && sample.at >= started
+            && sample.at.elapsed() <= Duration::from_millis(250)
+        {
+            header.confirm_ppt(&sample.values, frame);
+        }
     }
 
     fn apply_cached(&self, frame: &mut CpuSensors, cores: &[CoreSampler]) -> bool {
@@ -201,11 +228,11 @@ impl Smu {
         if cached.at.elapsed() >= AMD_READING_MAX_AGE {
             return false;
         }
-        let Some(layout) = layouts().iter().find(|l| l.version == cached.version) else {
+        if self.version != Some(cached.layout.version) {
             return false;
-        };
-        decode(layout, &cached.values, frame, cores);
-        frame.smu_table_version = Some(cached.version);
+        }
+        decode(cached.layout, &cached.values, frame, cores);
+        frame.smu_table_version = self.version;
         frame.smu_state = Some(SmuState::Ready);
         true
     }
@@ -221,6 +248,10 @@ fn at(table: &[f32], offset: i32, low: f64, high: f64) -> Option<f32> {
 }
 
 fn decode(layout: &Layout, table: &[f32], frame: &mut CpuSensors, cores: &[CoreSampler]) {
+    if let Some(header) = &layout.power_header {
+        header.decode(table, frame);
+        return;
+    }
     for (kind, offset, low, high) in [
         (Kind::FabricMhz, layout.fclk, 50.0, 10000.0),
         (Kind::UncoreMhz, layout.uclk, 50.0, 10000.0),
@@ -367,12 +398,15 @@ fn decode(layout: &Layout, table: &[f32], frame: &mut CpuSensors, cores: &[CoreS
     }
     known_smu::decode(layout.version, table, frame, cores);
     known_smu::percentages(frame);
+    let dragon = dragon_range::CoreBlock::new(layout.version, table, cores);
     for reading in &mut frame.cores {
         let Some(core) = cores.iter().find(|c| c.core == reading.core) else {
             continue;
         };
         let Some(slot) = core.smu_slot else { continue };
-        if layout.version == 0x621202 && slot < 16 {
+        if let Some(block) = &dragon {
+            block.apply(slot, reading);
+        } else if layout.version == 0x621202 && slot < 16 {
             reading.celsius = at(table, (333 + slot) as i32 * 4, 1.0, 125.0);
             reading.vid = at(table, (317 + slot) as i32 * 4, 0.1, 2.0);
             reading.watts = reading
@@ -422,9 +456,10 @@ mod tests {
         let mut values = vec![f32::NAN; 613];
         values[49] = 1.21;
         let mut smu = Smu {
+            version: Some(0x621202),
             cached: Some(CachedTable {
                 at: Instant::now(),
-                version: 0x621202,
+                layout: layouts().iter().find(|l| l.version == 0x621202).unwrap(),
                 values,
             }),
             ..Default::default()

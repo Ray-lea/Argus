@@ -145,7 +145,10 @@ test("a frontend file runs its step files; one no rule names runs localization",
   assert(stepFilesFor("src-gpui/src/frontend/monitors/desk/tiles.rs").includes("desk-detail"));
   assert(stepFilesFor("crates/argus-view-logic/src/desk_blocks.rs").includes("desk-tiles"));
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/monitor_editor/look.rs"), ["monitor-editor", "monitor-spacing", "desk-looks", "desk-tiles-settings"]);
-  assert.deepEqual(stepFilesFor("src-gpui/src/frontend/monitor_editor/card.rs"), ["monitor-stage"]);
+  assert.deepEqual(stepFilesFor("src-gpui/src/frontend/monitor_editor/card.rs"), ["monitor-stage", "monitor-groups"]);
+  assert.deepEqual(stepFilesFor("src-gpui/src/frontend/monitor_editor/looks.rs"), ["monitor-looks", "desk-tiles-settings", "monitor-spacing"]);
+  assert.deepEqual(stepFilesFor("src-gpui/src/frontend/monitor_editor/board.rs"), ["monitor-groups", "monitor-order", "monitor-stage"]);
+  assert.deepEqual(stepFilesFor("crates/argus-core/src/monitors/groups.rs"), ["monitor-groups", "monitor-order", "monitor-stage"]);
   assert(stepFilesFor("src-gpui/src/shell/taskbar/parts.rs").includes("taskbar-overflow"));
   assert(stepFilesFor("src-gpui/src/shell/taskbar/input.rs").includes("taskbar-detail"));
   assert(stepFilesFor("src-gpui/src/shell/taskbar/flags.rs").includes("monitors"));
@@ -154,7 +157,7 @@ test("a frontend file runs its step files; one no rule names runs localization",
   assert(stepFilesFor("src-gpui/src/shell/pixels.rs").includes("tray-icon"));
   assert.deepEqual(stepFilesFor("src-gpui/src/shell/taskbar/geometry.rs"), stepFilesFor("src-gpui/src/shell/taskbar.rs"));
   assert(stepFilesFor("src-gpui/src/shell/taskbar_draw/masks.rs").includes("taskbar-format"));
-  assert.deepEqual(stepFilesFor("src-gpui/src/frontend/monitor_editor/color_picker.rs"), ["monitors", "desk-looks", "taskbar-font"]);
+  assert.deepEqual(stepFilesFor("src-gpui/src/frontend/monitor_editor/color_picker.rs"), ["monitors", "monitor-looks", "desk-looks", "taskbar-font"]);
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/sensor_hint.rs"), ["cpu-cores", "sensor-metrics", "taskbar-detail", "taskbar-format"]);
   assert.deepEqual(stepFilesFor("crates/argus-view-logic/src/sensor_gap.rs"), ["cpu-cores", "sensor-metrics", "taskbar-detail", "taskbar-format"]);
   assert.deepEqual(stepFilesFor("src-gpui/src/errors.rs"), ["service-damaged", "criticality-unknown", "file-lock-layout", "error-help"]);

@@ -1,9 +1,14 @@
-//! Rembrandt and Strix Point (#1037, #1045). ZenStates-Core uses the
+//! Rembrandt, Phoenix/Hawk Point and Strix Point/Halo. ZenStates-Core uses the
 //! DDR5 timing register set for LPDDR5, with a separate WCK mode and tRPpb.
 use super::bits;
 
 pub(super) fn supported(family: u32, model: u32) -> bool {
-    matches!((family, model), (0x19, 0x44) | (0x1a, 0x24))
+    // #1193 and #1185: still require the channel's own type, WCK mode,
+    // populated ranks and a stable memory P-state before decoding.
+    matches!(
+        (family, model),
+        (0x19, 0x44 | 0x74 | 0x75) | (0x1a, 0x24 | 0x70)
+    )
 }
 
 pub(super) fn matches_channel(config: u32, clock: u32) -> bool {
@@ -18,8 +23,7 @@ pub(super) fn matches_channel(config: u32, clock: u32) -> bool {
 mod tests {
     use super::super::{Dram, channel, sample, supported};
 
-    // Register values from the LPDDR5X decoder example in zensmu #48.
-    // This exercises the layout independently of the processor allowlist.
+    // Strix Halo LPDDR5X-8000, zensmu #48.
     fn registers(addr: u32) -> Option<u32> {
         Some(match addr {
             0xdf0 => 0x0003_00f0,
@@ -91,13 +95,82 @@ mod tests {
     }
 
     #[test]
+    fn phoenix_7840hs_reads_lpddr5_6400_on_umc_zero_and_two() {
+        // ZenTimings #43, comment 1871368776. Replay the two published UMC
+        // banks with a stable P0 selection and the other channels disabled.
+        let channels = sample(Dram::Lp5, |addr| {
+            let offset = addr & 0xfffff;
+            if !matches!(addr >> 20, 0 | 2) {
+                assert_eq!(offset, 0x50df0);
+                return Some(1 << 19);
+            }
+            Some(match offset {
+                0x50df0 | 0x50d6c => 0,
+                0x50000 => 1,
+                0x50004 => 0x101,
+                0x50008 | 0x5000c => 0,
+                0x50100 => 0x8000_0306,
+                0x50200 => 0x4a09_0320,
+                0x50204 => 0x070f_2211,
+                0x50208 => 0x0f11_3133,
+                0x5020c => 0x0600_0303,
+                0x50210 => 12,
+                0x50214 => 0x000a_0509,
+                0x50230 => 0x0030_0c34,
+                0x50260 | 0x50264 => 224,
+                _ => panic!("unexpected SMN address {addr:#x}"),
+            })
+        });
+        assert_eq!(channels.len(), 2);
+        assert_eq!((channels[0].controller, channels[1].controller), (0, 2));
+        for t in channels {
+            assert_eq!(
+                (t.cl, t.rcd, t.rcd_wr, t.rp, t.ras),
+                (17, 15, Some(7), 15, 34)
+            );
+            assert_eq!(
+                (t.rc, t.cwl, t.rfc, t.refi),
+                (Some(51), Some(9), Some(224), Some(3124))
+            );
+        }
+    }
+
+    #[test]
+    fn strix_halo_checks_all_four_umcs_and_hawk_point_requires_lpddr_mode() {
+        assert!(supported(0x1a, 0x70, Dram::Lp5));
+        let channels = sample(Dram::Lp5, |address| {
+            registers((address & 0xfffff) - 0x50000)
+        });
+        assert_eq!(channels.len(), 4);
+        for (i, t) in channels.iter().enumerate() {
+            assert_eq!(usize::from(t.controller), i);
+            assert_eq!((t.rfc, t.refi, t.rp), (Some(280), Some(3906), 18));
+        }
+        assert!(supported(0x19, 0x75, Dram::Lp5));
+        // A nominal 7500 MT/s channel can have a rounded 938 MHz clock.
+        for (clock, expected) in [(938 | (2 << 26), true), (938, false), (0, false)] {
+            let timing = channel(Dram::Lp5, |addr| match addr {
+                0x200 => Some(clock),
+                _ => registers(addr),
+            });
+            assert_eq!(timing.is_some(), expected);
+        }
+    }
+
+    #[test]
     fn only_reported_models_and_confirmed_lpddr5_channels() {
-        for (family, model) in [(0x19, 0x44), (0x1a, 0x24)] {
+        for (family, model) in [
+            (0x19, 0x44),
+            (0x19, 0x74),
+            (0x19, 0x75),
+            (0x1a, 0x24),
+            (0x1a, 0x70),
+        ] {
             assert!(supported(family, model, Dram::Lp5));
             assert!(supported(family, model, Dram::Ddr5));
             assert!(!supported(family, model, Dram::Lp4));
         }
-        for (family, model) in [(0x19, 0x61), (0x1a, 0x25), (0x1a, 0x70)] {
+        for (family, model) in [(0x19, 0x61), (0x19, 0x78), (0x1a, 0x25), (0x1a, 0x71)] {
             assert!(!supported(family, model, Dram::Lp5));
         }
         for (offset, wrong) in [

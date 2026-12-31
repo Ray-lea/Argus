@@ -3,6 +3,7 @@
 //! curves of a block (`desk_blocks`). Colour is left to the bars and the
 //! curves; text is amber or red only past a limit, under a ▲ then.
 use super::*;
+use crate::settings::DeskGrouping;
 use argus_view_logic::desk_blocks::{Block, Cell as Value, STEPS, tiles_width};
 use argus_view_logic::desk_spacing::Spaces;
 use gpui_kit::gpui::ContentMask;
@@ -30,6 +31,9 @@ pub(in crate::frontend) struct Inks {
     critical: Hsla,
     /// Behind the text once little lies under it: dark under light text.
     halo: Option<Hsla>,
+    /// What tiles have behind them, and how far its corners are rounded.
+    plate: DeskGrouping,
+    corner: f32,
 }
 
 /// How wide the panel is, logical pixels: as chosen for the tiles, as wide
@@ -90,6 +94,8 @@ impl Inks {
             high: p.heat,
             critical: p.danger,
             halo: halo(background, p),
+            plate: look.plate,
+            corner: f32::from(look.corner),
         }
     }
 
@@ -109,12 +115,48 @@ impl Inks {
         self.faint
     }
 
-    /// A tile's box.
-    pub fn tiled(&self, tile: Div) -> Div {
-        tile.rounded(px(RADIUS))
-            .bg(self.tile)
-            .border_1()
-            .border_color(self.line)
+    /// A tile's box: a card, a stripe in `color` at its start, or neither;
+    /// each as large.
+    pub fn tiled(&self, tile: Div, color: Hsla) -> Div {
+        let tile = tile.border_1().rounded(px(self.corner));
+        match self.plate {
+            DeskGrouping::Cards => tile.bg(self.tile).border_color(self.line),
+            DeskGrouping::Stripes => tile.border_color(gpui_kit::transparent_black()).child(
+                div()
+                    .absolute()
+                    .left_0()
+                    .top(px(4.))
+                    .bottom(px(4.))
+                    .w(px(3.))
+                    .rounded(px(1.5))
+                    .bg(color),
+            ),
+            DeskGrouping::Rules | DeskGrouping::Plain => {
+                tile.border_color(gpui_kit::transparent_black())
+            }
+        }
+    }
+
+    /// The least a tile keeps clear at its sides: more than its stripe takes.
+    pub fn clear(&self) -> f32 {
+        match self.plate {
+            DeskGrouping::Stripes => 8.,
+            _ => 0.,
+        }
+    }
+
+    /// The line between two rows of tiles, where they have one.
+    pub fn rule(&self) -> Option<Hsla> {
+        (self.plate == DeskGrouping::Rules).then_some(self.track)
+    }
+
+    pub fn corner(&self) -> f32 {
+        self.corner
+    }
+
+    /// The colour of a bar's or a ring's empty part.
+    pub fn track(&self) -> Hsla {
+        self.track
     }
 
     /// `line` cut short with an ellipsis where it does not fit. The box that
@@ -146,8 +188,6 @@ impl Inks {
         haloed(line, text.into(), self.halo)
     }
 }
-
-pub(super) const RADIUS: f32 = 6.;
 
 /// `text` without its unit, where another value beside it writes it.
 pub(super) fn figures(text: &str) -> String {
@@ -184,7 +224,7 @@ pub(super) fn written(text: &str, value: &Value, size: Face, weight: FontWeight,
         level.unwrap_or(i.value)
     };
     let unit = level.unwrap_or(i.muted);
-    let display = (size.display && !value.quiet).then(theme::display_font);
+    let display = (size.display && !value.quiet).then(display_family);
     let shown = div().flex().flex_none().items_baseline().children(
         pieces(text)
             .into_iter()
@@ -294,7 +334,7 @@ pub(super) fn rest(value: &Value, size: Face, i: &Inks) -> Div {
     } else {
         written(&value.text, value, size, FontWeight::NORMAL, i)
     };
-    div()
+    let line = div()
         .flex()
         .flex_none()
         .items_baseline()
@@ -313,7 +353,8 @@ pub(super) fn rest(value: &Value, size: Face, i: &Inks) -> Div {
         .child(shown)
         .when(value.rate_warning, |line| {
             line.children(trailing_warning(value, i))
-        })
+        });
+    noted(line, || value.key.clone())
 }
 
 /// How wide `rest` draws `value` at its widest, including a rate's warning.
@@ -367,12 +408,17 @@ pub(super) fn track(value: &Value, height: f32, color: Hsla, i: &Inks) -> Div {
 
 /// Where a tile's text lies over its curve, from its top left corner: the
 /// lines are fainter there. `side` reaches down the whole tile, `band`
-/// across its top.
+/// across its top. And how far the tile's corners are rounded there.
 #[derive(Clone, Copy)]
 pub(super) struct Behind {
     pub side: f32,
     pub band: f32,
+    pub corner: f32,
 }
+
+/// How far a tile's corners are rounded of themselves: no further, a line
+/// may end in them.
+const USUAL_CORNER: f32 = 6.;
 
 /// How strong a line is behind text, and how far it takes to come back.
 const FAINT: f32 = 0.26;
@@ -390,20 +436,29 @@ pub(super) fn curve(series: Vec<Vec<u16>>, behind: Behind, color: Hsla) -> Canva
             let step = (right - left) / (CURVE_SAMPLES - 1) as f32;
             let place = |series: &[u16]| {
                 let count = series.len();
+                // Corners rounder than the usual would leave the ends of a
+                // line outside the tile.
+                let round = behind.corner;
+                let inside = move |(x, y): &(f32, f32)| {
+                    let across = (left + round - x).max(x - (right - round)).max(0.);
+                    let down = (top + round - y).max(y - (bottom - round)).max(0.);
+                    round <= USUAL_CORNER || across.hypot(down) <= round
+                };
                 series
                     .iter()
                     .enumerate()
-                    .map(|(index, value)| {
+                    .map(move |(index, value)| {
                         let up = f32::from(*value) / f32::from(STEPS);
                         (
                             right - step * (count - 1 - index) as f32,
                             top + 1. + (bottom - top - 2.) * (1. - up),
                         )
                     })
+                    .filter(inside)
                     .collect::<Vec<_>>()
             };
             if let Some(first) = series.first().filter(|series| series.len() > 1)
-                && let Some(path) = area(&place(first), left, bottom)
+                && let Some(path) = area(&place(first), [left, right], bottom, behind.corner)
             {
                 window.paint_path(path, color.opacity(0.11));
             }
@@ -413,6 +468,9 @@ pub(super) fn curve(series: Vec<Vec<u16>>, behind: Behind, color: Hsla) -> Canva
                     continue;
                 }
                 let points = place(series);
+                if points.len() < 2 {
+                    continue;
+                }
                 let (width, strength) = if index == 0 { (1.5, 1.) } else { (1.25, 0.5) };
                 let mut line = PathBuilder::stroke(px(width));
                 for (at, (x, y)) in points.iter().enumerate() {
@@ -457,11 +515,36 @@ pub(super) fn curve(series: Vec<Vec<u16>>, behind: Behind, color: Hsla) -> Canva
 }
 
 /// The area under `points` down to `bottom`, its lower corners round as the
-/// tile's are.
-fn area(points: &[(f32, f32)], left: f32, bottom: f32) -> Option<Path> {
+/// tile's are, `corner` pixels.
+fn area(points: &[(f32, f32)], [left, right]: [f32; 2], bottom: f32, corner: f32) -> Option<Path> {
     let at = |x: f32, y: f32| point(px(x), px(y));
     let (first, last) = (points.first()?, points.last()?);
-    let round = |y: f32| RADIUS.min((bottom - y).max(0.));
+    if corner > USUAL_CORNER {
+        // Down along the corners from where the line ends inside them.
+        let down = |x: f32| {
+            let across = (left + corner - x).max(x - (right - corner)).max(0.);
+            bottom - corner + (corner * corner - across * across).max(0.).sqrt()
+        };
+        let ends = [last.0, first.0].map(|x| x.clamp(left, right));
+        const STEPS: usize = 12;
+        let mut path = PathBuilder::fill();
+        path.move_to(at(first.0, first.1));
+        for (x, y) in &points[1..] {
+            path.line_to(at(*x, *y));
+        }
+        let turn = |from: f32, to: f32, path: &mut PathBuilder| {
+            for step in 0..=STEPS {
+                let x = from + (to - from) * step as f32 / STEPS as f32;
+                path.line_to(at(x, down(x)));
+            }
+        };
+        let (start, end) = (left + corner, right - corner);
+        turn(ends[0], ends[0].min(end), &mut path);
+        turn(ends[1].max(start), ends[1], &mut path);
+        path.close();
+        return path.build().ok();
+    }
+    let round = |y: f32| corner.min((bottom - y).max(0.));
     let mut path = PathBuilder::fill();
     path.move_to(at(first.0, first.1));
     for (x, y) in &points[1..] {

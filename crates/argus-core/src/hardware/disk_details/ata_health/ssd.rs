@@ -16,12 +16,17 @@ pub(super) struct Profile {
     pub life_ids: &'static [u8],
     pub life: fn(&AtaAttribute) -> Option<u8>,
     pub shutdown_ids: &'static [u8],
-    pub error_id: u8,
+    /// Low bytes of attribute 9. Some controllers pack sub-hour data above them.
+    pub hours_bytes: usize,
+    pub error_ids: &'static [u8],
     pub spare_id: Option<u8>,
     pub write_ids: &'static [u8],
     pub read_ids: &'static [u8],
     /// Bytes per host counter increment. Unknown units keep both counts raw.
     pub unit: Option<u64>,
+    /// Read the general statistics page for missing host counters.
+    pub statistics: bool,
+    pub sandisk_marvell: bool,
 }
 
 impl Profile {
@@ -30,11 +35,14 @@ impl Profile {
             life_ids: &[231],
             life: normalized,
             shutdown_ids: &[192],
-            error_id: 187,
+            hours_bytes: 4,
+            error_ids: &[187],
             spare_id: None,
             write_ids: &[241],
             read_ids: &[242],
             unit,
+            statistics: false,
+            sandisk_marvell: false,
         }
     }
 }
@@ -52,6 +60,10 @@ struct Drive<'a> {
 }
 
 impl Drive<'_> {
+    fn matches(&self, model: &str, firmware: &str, ids: &[u8]) -> bool {
+        self.model == model && self.firmware.eq_ignore_ascii_case(firmware) && self.has(ids)
+    }
+
     fn has(&self, ids: &[u8]) -> bool {
         ids.iter()
             .all(|id| self.attributes.iter().any(|a| a.id == *id))
@@ -71,10 +83,10 @@ pub(super) fn profile(model: &str, firmware: &str, attributes: &[AtaAttribute]) 
     };
     samsung::profile(&drive)
         .or_else(|| retail::micron(&model))
-        .or_else(|| retail::intel(&model))
+        .or_else(|| retail::intel(&drive))
         .or_else(|| retail::kingston(&model, firmware))
         .or_else(|| wd_sandisk::profile(&drive))
         .or_else(|| smi::profile(&drive))
-        .or_else(|| retail::other_brands(&model))
+        .or_else(|| retail::other_brands(&drive))
         .or_else(|| oem::profile(&drive))
 }

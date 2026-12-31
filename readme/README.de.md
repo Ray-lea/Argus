@@ -98,7 +98,7 @@ Die Zeiten sind Mediane auf einem PC im Leerlauf, vom Mausklick (beim Kaltstart 
 <table>
 <tr>
 <td width="50%" valign="top"><b>Dienste und Autostart-Apps</b><br>Dienste starten, beenden und löschen, den Starttyp ändern, Autostart-Apps aktivieren, deaktivieren oder löschen. Der Autostart zeigt auch geplante Aufgaben außerhalb der Systemaufgaben und lässt sich nach Speicherort filtern.</td>
-<td width="50%" valign="top"><b>Infobereich und Anzeigen</b><br>Das Symbol im Infobereich zeigt wahlweise CPU, Arbeitsspeicher, GPU, GPU-Speicher, aktive Datenträgerzeit oder NPU. Die Desktopanzeige bietet Kacheln und Matrix, die Taskleistenanzeige ein kompaktes Layout. <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> blendet das Fenster jederzeit ein oder aus</td>
+<td width="50%" valign="top"><b>Infobereich und Anzeigen</b><br>Das Symbol im Infobereich zeigt wahlweise CPU, Arbeitsspeicher, GPU, GPU-Speicher, aktive Datenträgerzeit oder NPU. In der Vorschau der Desktop- und der Taskleistenanzeige lassen sich Messwerte durch Ziehen gruppieren sowie Stil, Grafik, Farben und Abstände ändern. <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> blendet das Fenster jederzeit ein oder aus</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><b>Task-Manager ersetzen</b><br>Kann den <a href="../docs-en/architecture/task-manager.md">Windows-Task-Manager ersetzen</a> —Dokumentation auf Englisch— und auf <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd> öffnen; führt neue Aufgaben aus und startet den Windows-Explorer neu. „Neue Aufgabe ausführen“ bietet unter „Ausführen als“ fünf Optionen.</td>

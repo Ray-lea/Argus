@@ -63,6 +63,8 @@ pub(in crate::frontend) use widths::WidthRow;
 const ROW_HEIGHT: f32 = 30.;
 const ROW_INSET: f32 = 4.;
 const CELL_PADDING: f32 = 10.;
+const MIN_COLUMN_WIDTH: f32 = 48.;
+const MAX_LIST_WIDTH: f32 = 1200.;
 /// How far the rows of a user's group stand in from its heading.
 const USER_INSET: f32 = 20.;
 /// The process table's header band: a total above each label, the interface's

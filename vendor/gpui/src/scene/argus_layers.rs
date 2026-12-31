@@ -1,5 +1,11 @@
 use super::*;
 
+#[derive(Clone, Copy)]
+pub(crate) enum Overlay {
+    Separate,
+    Dim(OverlayFade, Hsla),
+}
+
 /// The identity of a complete paint: a counter shared by every scene.
 pub(super) fn next_revision() -> u64 {
     static REVISION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
@@ -18,11 +24,11 @@ impl Scene {
         *self.paint_operations.last_mut().unwrap() = PaintOperation::ReservedLayer(bounds);
     }
 
-    pub(crate) fn mark_composition_overlay(&mut self, fade: OverlayFade, color: Hsla) {
+    pub(crate) fn mark_composition_overlay(&mut self, overlay: Overlay) {
         if let Some(&index) = self.layer_stack.last() {
-            self.layers[index].overlay = Some((fade, color));
+            self.layers[index].overlay = Some(overlay);
             self.paint_operations
-                .push(PaintOperation::CompositionOverlay(fade, color));
+                .push(PaintOperation::CompositionOverlay(overlay));
         }
     }
 
@@ -30,11 +36,18 @@ impl Scene {
         if layer.reserved {
             // Fence this region before and after the moving ink, even where it is empty today.
             let order = self.primitive_bounds.insert_reserved(layer.bounds);
-            if let Some(fade) = layer.overlay
-                && self.composition_overlay.is_none()
-            {
-                self.composition_overlay = Some(order);
-                self.overlay_fade = Some(fade);
+            // Only one split per frame. A dialog's dim always takes priority.
+            match layer.overlay {
+                Some(Overlay::Dim(fade, color)) if self.overlay_fade.is_none() => {
+                    self.composition_overlay = Some(order);
+                    self.composition_overlay_top = ScaledPixels(0.);
+                    self.overlay_fade = Some((fade, color));
+                }
+                Some(Overlay::Separate) if self.composition_overlay.is_none() => {
+                    self.composition_overlay = Some(order);
+                    self.composition_overlay_top = layer.bounds.top();
+                }
+                _ => {}
             }
             order
         } else {
