@@ -588,7 +588,9 @@
       "ipv4": "IPv4 adresi",
       "ipv6": "IPv6 adresi",
       "mac": "Fiziksel adres"
-    }
+    },
+    "revealPublic": "Genel IPv6 adreslerini göster",
+    "maskPublic": "Genel IPv6 adreslerini gizle"
   },
   "gpu": {
     "utilizationHint": "En yoğun motoru, işlem ve sürücü okumalarıyla birlikte temel alır.",

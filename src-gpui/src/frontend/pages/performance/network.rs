@@ -9,6 +9,14 @@ struct AddressCopy {
     what: &'static str,
 }
 
+fn public_v6(address: &str) -> bool {
+    address
+        .split(['%', '/'])
+        .next()
+        .and_then(|raw| raw.trim().parse::<std::net::Ipv6Addr>().ok())
+        .is_some_and(|ip| ip.segments()[0] & 0xe000 == 0x2000)
+}
+
 fn link_speed(bits: f64) -> String {
     crate::frontend::units::link_speed(bits)
 }
@@ -72,6 +80,10 @@ impl Desktop {
         }
         let state = window.use_keyed_state(SharedString::from(id.clone()), cx, |_, _| false);
         let all = *state.read(cx);
+        let private_by_default = list.iter().any(|address| public_v6(address));
+        let privacy = SharedString::from(format!("{id}-privacy"));
+        let reveal = window.use_keyed_state(privacy.clone(), cx, |_, _| false);
+        let shown = *reveal.read(cx);
         let total = list.len();
         let p = self.nav.palette;
         div()
@@ -83,9 +95,34 @@ impl Desktop {
                     .take(if all { total } else { SHOWN })
                     .enumerate()
                     .map(|(index, address)| {
+                        if !shown && public_v6(&address) {
+                            return div().child("••••:••••:••••:••••").into_any_element();
+                        }
                         self.copyable_address(format!("{id}-copy-{index}"), address, copy, cx)
                     }),
             )
+            .when(private_by_default, |d| {
+                let owner = cx.entity().downgrade();
+                let text = label(if shown {
+                    "performance.network.maskPublic"
+                } else {
+                    "performance.network.revealPublic"
+                });
+                d.child(
+                    Button::new(privacy.clone())
+                        .relative()
+                        .self_start()
+                        .text_size(theme::font(12.))
+                        .text_color(p.accent)
+                        .accessibility_label(text.clone())
+                        .child(text)
+                        .child(self.icon_probe(&privacy))
+                        .on_click(move |_, _, cx| {
+                            reveal.update(cx, |value, _| *value = !*value);
+                            let _ = owner.update(cx, |_, cx| cx.notify());
+                        }),
+                )
+            })
             .when(total > SHOWN, |d| {
                 let owner = cx.entity().downgrade();
                 let toggle = SharedString::from(format!("{id}-toggle"));
@@ -260,5 +297,20 @@ impl Desktop {
             ),
             self.perf_stats(stats, rows, false, window),
         ]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::public_v6;
+
+    #[test]
+    fn protect_global_v6_without_hiding_local_or_ipv4() {
+        for address in ["2001:db8::1", "2001:db8::2/64", "3fff::1%7"] {
+            assert!(public_v6(address));
+        }
+        for address in ["::1", "fe80::123%12", "fd00::1", "192.0.2.1", ""] {
+            assert!(!public_v6(address));
+        }
     }
 }

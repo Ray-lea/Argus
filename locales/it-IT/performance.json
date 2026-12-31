@@ -596,7 +596,9 @@
       "ipv4": "indirizzo IPv4",
       "ipv6": "indirizzo IPv6",
       "mac": "indirizzo fisico"
-    }
+    },
+    "revealPublic": "Mostra indirizzi IPv6 pubblici",
+    "maskPublic": "Nascondi indirizzi IPv6 pubblici"
   },
   "gpu": {
     "utilizationHint": "Utilizza il motore più occupato insieme alle letture di processi e driver.",

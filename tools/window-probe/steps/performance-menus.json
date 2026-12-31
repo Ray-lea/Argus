@@ -119,6 +119,10 @@
     { "control": { "theme": "dark" }, "wait": 600, "capture": "nic-addresses" },
 
     { "note": "Network addresses: each IPv4, IPv6 (including unfolded ones) and MAC address has a copy button beside it." },
+    { "control": { "clickAnchor": "nic-1-ipv6-privacy" }, "capture": "nic-ipv6-unmasked" },
+    { "control": { "clickAnchor": "nic-1-ipv6-copy-0" }, "inspect": "layout", "label": "copied-public-ipv6",
+      "expect": { "lastCopy": "2001:db8::a14" } },
+    { "control": { "clickAnchor": "nic-1-ipv6-privacy" }, "wait": 2500, "capture": "nic-ipv6-remasked" },
     { "control": { "clickAnchor": "nic-1-ipv6-toggle" } },
     { "control": { "pointerOutside": true }, "capture": "nic-ipv6-all" },
     { "control": { "clickAnchor": "nic-1-ipv6-copy-5" }, "inspect": "layout", "label": "copied-ipv6-last",

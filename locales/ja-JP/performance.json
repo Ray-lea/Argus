@@ -586,7 +586,9 @@
       "ipv4": "IPv4アドレス",
       "ipv6": "IPv6アドレス",
       "mac": "物理アドレス"
-    }
+    },
+    "revealPublic": "公開 IPv6 アドレスを表示",
+    "maskPublic": "公開 IPv6 アドレスを隠す"
   },
   "gpu": {
     "utilizationHint": "最も負荷の高いエンジンを基準に、プロセスとドライバーの値を併用しています。",
