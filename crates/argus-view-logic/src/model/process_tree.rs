@@ -259,6 +259,7 @@ mod tests {
                 sort: ProcessColumn::Name,
                 descending: false,
                 expanded: &empty,
+                search_folds: &empty,
                 tree_expanded: &empty,
                 sections: &empty,
                 hosted: &hosted,

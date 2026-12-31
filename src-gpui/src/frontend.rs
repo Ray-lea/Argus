@@ -628,6 +628,7 @@ impl Desktop {
                 search_suggest: search_suggest::SearchSuggestState::default(),
                 composing: None,
                 expanded: HashSet::new(),
+                search_folds: HashSet::new(),
                 tree_expanded: HashSet::new(),
                 sections,
                 user_folds,
@@ -775,7 +776,11 @@ impl Desktop {
         this.subscriptions.push(
             cx.subscribe_in(&search, window, |this, _, event, window, cx| match event {
                 InputEvent::Change => {
-                    this.process.query = this.process.search.read(cx).value().to_string();
+                    let query = this.process.search.read(cx).value().to_string();
+                    if this.nav.page == Page::Processes && this.process.query != query {
+                        this.process.search_folds.clear();
+                    }
+                    this.process.query = query;
                     this.process.search_suggest.dismissed = false;
                     let cursor = this.process.search.read(cx).cursor();
                     let query = this.process.query.clone();
