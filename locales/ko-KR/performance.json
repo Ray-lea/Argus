@@ -697,7 +697,10 @@
   },
   "npu": {
     "utilizationChart": "사용률 %",
-    "utilization": "사용률"
+    "utilization": "사용률",
+    "sharedMemory": "공유 메모리",
+    "totalMemory": "전체 메모리",
+    "physicalLocation": "물리적 위치"
   },
   "battery": {
     "title": "배터리",
