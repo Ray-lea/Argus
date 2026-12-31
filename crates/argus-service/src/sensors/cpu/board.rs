@@ -1,17 +1,19 @@
 //! Super I/O detection, sampling policy and stable hardware channel numbers.
-//! Each controller owns its register map. Only the bank 4 Nuvoton counters
-//! use the temporary monitoring I/O latch.
+//! Each controller owns its register map and its sampling state.
+mod banked;
 mod config;
+mod fintek;
 mod ite;
 mod nct668x;
 mod nct67xx;
+mod winbond;
 mod wiring;
 
 use std::time::{Duration, Instant};
 
-use argus_core::hardware::{BoardMetric, CpuFanReading, CpuSensors};
+use argus_core::hardware::{BoardMetric, BoardProbeFailure as Failure, CpuFanReading, CpuSensors};
 
-use self::config::detect;
+use self::config::{detect, detect_companion};
 use super::{Module, valid};
 use crate::platform::locks::{Bus, BusLock};
 use crate::sensors::guard::Probe;
@@ -35,9 +37,47 @@ fn read_port(module: &Module, port: u16) -> Option<u8> {
 }
 
 enum Monitor {
+    Fintek(fintek::Profile),
     Ite(ite::Profile),
     Nct67xx(nct67xx::Profile),
     Nct668x(nct668x::Profile),
+    Winbond(winbond::Profile),
+}
+
+/// Only identification fields already read by the probe, never raw EC data.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct ProbeStatus {
+    id: Option<u16>,
+    failure: Option<Failure>,
+    customer: Option<u16>,
+}
+
+impl ProbeStatus {
+    fn failed(id: u16, failure: Failure, customer: Option<u16>) -> Self {
+        Self {
+            id: Some(id),
+            failure: Some(failure),
+            customer,
+        }
+    }
+
+    fn publish(self, frame: &mut CpuSensors) {
+        frame.unknown_board_chip = self.id;
+        frame.board_probe_failure = self.failure;
+        frame.board_ec_customer = self.customer;
+    }
+}
+
+impl Monitor {
+    fn failure(&self, reason: Failure) -> ProbeStatus {
+        match self {
+            Self::Fintek(chip) => ProbeStatus::failed(chip.id, reason, None),
+            Self::Ite(chip) => ProbeStatus::failed(chip.id, reason, None),
+            Self::Nct67xx(chip) => ProbeStatus::failed(chip.id, reason, None),
+            Self::Nct668x(chip) => chip.failure(reason),
+            Self::Winbond(chip) => ProbeStatus::failed(chip.id, reason, None),
+        }
+    }
 }
 
 struct Chip {
@@ -100,6 +140,7 @@ impl Chip {
             base: self.base,
         };
         Ok(match &self.monitor {
+            Monitor::Fintek(chip) => (chip.name, chip.read(&io).ok_or(SampleError::Read)?),
             Monitor::Ite(chip) => (chip.name, chip.read(&io).ok_or(SampleError::Read)?),
             Monitor::Nct668x(chip) => (chip.name, chip.read(&io).ok_or(SampleError::Read)?),
             Monitor::Nct67xx(chip) if chip.uses_latch() => (
@@ -107,19 +148,27 @@ impl Chip {
                 config::with_monitor_access(&self.module, self.port, || chip.read(&io))?,
             ),
             Monitor::Nct67xx(chip) => (chip.name, chip.read(&io).ok_or(SampleError::Read)?),
+            Monitor::Winbond(chip) => (chip.name, chip.read(&io).ok_or(SampleError::Read)?),
         })
     }
 }
 
+// A single MSI controller can also have a dedicated counter beyond its
+// sixteen EC inputs. It is never paired with another monitor.
+const FAN_CHANNELS: usize = u16::BITS as usize + 1;
+
 #[derive(Default)]
 struct Readings {
-    fans: [Option<f32>; u16::BITS as usize],
+    fans: [Option<f32>; FAN_CHANNELS],
+    headers: [Option<&'static str>; FAN_CHANNELS],
     metrics: Vec<BoardMetric>,
 }
 
 impl Readings {
-    fn publish(self, frame: &mut CpuSensors, seen: &mut u16) {
-        frame.board_metrics.extend(self.metrics);
+    fn publish(self, frame: &mut CpuSensors, seen: &mut u32, offset: u8) {
+        for metric in self.metrics {
+            frame.add_board_reading(metric);
+        }
         for (index, rpm) in self.fans.into_iter().enumerate() {
             let Some(rpm) = rpm else { continue };
             if rpm > 0.0 {
@@ -127,8 +176,9 @@ impl Readings {
             }
             if *seen & (1 << index) != 0 {
                 frame.board_fans.push(CpuFanReading {
-                    channel: index as u8,
+                    channel: offset + index as u8,
                     rpm,
+                    header: self.headers[index].map(str::to_owned),
                 });
             }
         }
@@ -136,19 +186,82 @@ impl Readings {
 }
 
 #[derive(Default)]
-pub(super) struct Board {
-    chip: Option<Chip>,
-    seen: u16,
-    attempted: bool,
+struct State {
+    seen: u32,
     failed_at: Option<Instant>,
-    /// The ID of a chip that answered and is not supported.
-    unknown: Option<u16>,
-    failure: Option<argus_core::hardware::BoardProbeFailure>,
+    consecutive_failures: u8,
+}
+
+impl State {
+    // A transient selector conflict or one missed read isn't a hardware gap.
+    // A second failed read has already waited through the 30 s backoff.
+    fn persistent_failure(&self) -> bool {
+        self.consecutive_failures >= 2
+    }
+
+    fn sample(
+        &mut self,
+        frame: &mut CpuSensors,
+        offset: u8,
+        read: impl FnOnce() -> Result<(&'static str, Readings), SampleError>,
+    ) {
+        if self
+            .failed_at
+            .is_some_and(|at| at.elapsed() < Duration::from_secs(30))
+        {
+            return;
+        }
+        let (name, readings) = match read() {
+            Ok(sample) => sample,
+            Err(SampleError::Setup) => return,
+            Err(SampleError::Read) => {
+                self.failed_at = Some(Instant::now());
+                self.consecutive_failures = self.consecutive_failures.saturating_add(1);
+                return;
+            }
+        };
+        let label = frame.board_sensor.get_or_insert_with(String::new);
+        if !label.is_empty() {
+            label.push_str(" + ");
+        }
+        label.push_str(name);
+        readings.publish(frame, &mut self.seen, offset);
+        self.failed_at = None;
+        self.consecutive_failures = 0;
+    }
+}
+
+#[derive(Default)]
+pub(super) struct Board {
+    chips: [Option<Chip>; 2],
+    states: [State; 2],
+    attempted: bool,
+    probe: ProbeStatus,
 }
 impl Board {
+    fn status(&self) -> ProbeStatus {
+        if self.probe.id.is_some() {
+            return self.probe;
+        }
+        for (chip, state) in self.chips.iter().zip(&self.states) {
+            if let Some(chip) = chip
+                && state.persistent_failure()
+            {
+                return chip.monitor.failure(Failure::Read);
+            }
+        }
+        self.chips
+            .iter()
+            .flatten()
+            .find_map(|chip| match &chip.monitor {
+                Monitor::Nct668x(profile) => profile.missing_fans(),
+                _ => None,
+            })
+            .unwrap_or_default()
+    }
+
     pub fn sample(&mut self, frame: &mut CpuSensors) {
-        frame.unknown_board_chip = self.unknown;
-        frame.board_probe_failure = self.failure;
+        self.status().publish(frame);
         // Detection is recorded on disk (`guard`) before the bus is waited
         // for; without the record it is not tried in this process.
         if !self.attempted && !crate::sensors::guard::admit(Probe::SuperIo) {
@@ -157,44 +270,35 @@ impl Board {
         let Some(_isa) = IsaGuard::acquire() else {
             return;
         };
-        if self.chip.is_none() && !self.attempted {
+        if !self.attempted {
             // The record was cleared if the bus was waited for too long:
             // recorded again with the next sample.
             if !crate::sensors::guard::begin(Probe::SuperIo) {
                 return;
             }
             self.attempted = true;
-            self.chip = detect(&mut self.unknown, &mut self.failure);
-            if let Some(chip) = &self.chip {
-                self.unknown = match &chip.monitor {
-                    Monitor::Nct668x(profile) => profile.missing_fans(),
-                    _ => None,
-                };
-                self.failure = self
-                    .unknown
-                    .map(|_| argus_core::hardware::BoardProbeFailure::NoInputs);
+            if let Some(first) = detect(&mut self.probe) {
+                let companion = detect_companion(&first);
+                self.chips[0] = Some(first);
+                match companion {
+                    Ok(second) => {
+                        self.chips[1] = second;
+                        // EC fan enables can become available after boot.
+                        // Derive NoInputs from the current mask in status().
+                        self.probe = ProbeStatus::default();
+                    }
+                    Err(problem) => self.probe = problem,
+                }
             }
-            frame.unknown_board_chip = self.unknown;
-            frame.board_probe_failure = self.failure;
         }
-        if self
-            .failed_at
-            .is_some_and(|at| at.elapsed() < Duration::from_secs(30))
-        {
-            return;
-        }
-        let Some(chip) = &self.chip else { return };
-        let (name, readings) = match chip.read() {
-            Ok(sample) => sample,
-            Err(SampleError::Setup) => return,
-            Err(SampleError::Read) => {
-                self.failed_at = Some(Instant::now());
-                return;
+        // Preserve the existing 0..15 IDs, including for a single controller
+        // found on port 0x4e. A companion always has its own block of IDs.
+        for (slot, chip) in self.chips.iter().enumerate() {
+            if let Some(chip) = chip {
+                self.states[slot].sample(frame, slot as u8 * u16::BITS as u8, || chip.read());
             }
-        };
-        frame.board_sensor = Some(name.into());
-        readings.publish(frame, &mut self.seen);
-        self.failed_at = None;
+        }
+        self.status().publish(frame);
     }
 }
 
@@ -252,6 +356,75 @@ mod tests {
     }
 
     #[test]
+    fn persistent_failures_are_reported_until_the_next_valid_read() {
+        let mut state = State::default();
+        let mut frame = CpuSensors::default();
+        let monitor = Monitor::Nct67xx(nct67xx::profile(0xd806).unwrap());
+        state.sample(&mut frame, 0, || Err(SampleError::Setup));
+        state.sample(&mut frame, 0, || Err(SampleError::Read));
+        state.sample(&mut frame, 0, || unreachable!());
+        assert!(!state.persistent_failure());
+        state.failed_at = Instant::now().checked_sub(Duration::from_secs(31));
+        state.sample(&mut frame, 0, || Err(SampleError::Read));
+        assert!(state.persistent_failure());
+        monitor.failure(Failure::Read).publish(&mut frame);
+        assert_eq!(frame.unknown_board_chip, Some(0xd806));
+        assert_eq!(frame.board_probe_failure, Some(Failure::Read));
+        assert_eq!(frame.board_ec_customer, None);
+        state.failed_at = Instant::now().checked_sub(Duration::from_secs(31));
+        state.sample(&mut frame, 0, || Ok(("NCT6701D", Readings::default())));
+        assert!(!state.persistent_failure());
+        ProbeStatus::default().publish(&mut frame);
+        assert_eq!(frame.unknown_board_chip, None);
+        assert_eq!(frame.board_probe_failure, None);
+    }
+
+    #[test]
+    fn independent_slots_keep_history_ids_and_do_not_mask_each_others_errors() {
+        use argus_core::hardware::BoardMetricKind as Kind;
+        let readings = |rpm, value| {
+            let mut sample = Readings::default();
+            sample.fans[0] = Some(rpm);
+            sample.fans[15] = Some(rpm);
+            sample.metrics.push(BoardMetric {
+                kind: Kind::Plus3v3Volts,
+                value,
+            });
+            sample
+        };
+        let mut first = State::default();
+        let mut second = State::default();
+        let mut frame = CpuSensors::default();
+        first.sample(&mut frame, 0, || Ok(("NCT6796DS", readings(900., 3.3))));
+        second.sample(&mut frame, 16, || Ok(("NCT6686D", readings(0., 3.4))));
+        assert_eq!(frame.board_sensor.as_deref(), Some("NCT6796DS + NCT6686D"));
+        assert_eq!(frame.board_metrics.len(), 1);
+        assert_eq!(frame.board_metrics[0].value, 3.3);
+        assert_eq!(frame.board_fans.len(), 2);
+        assert_eq!((first.seen, second.seen), (0x8001, 0));
+        let mut frame = CpuSensors::default();
+        first.sample(&mut frame, 0, || Err(SampleError::Read));
+        second.sample(&mut frame, 16, || Ok(("NCT6686D", readings(1100., 3.4))));
+        assert_eq!(frame.board_fans[0].channel, 16);
+        assert_eq!(frame.board_fans[1].channel, 31);
+        assert_eq!(frame.board_metrics[0].value, 3.4);
+        let mut frame = CpuSensors::default();
+        first.sample(&mut frame, 0, || {
+            panic!("failed monitor read during backoff")
+        });
+        second.sample(&mut frame, 16, || Ok(("NCT6686D", readings(0., 3.4))));
+        assert_eq!(frame.board_fans[0].rpm, 0.);
+        assert_eq!(frame.board_fans[0].channel, 16);
+        first.failed_at = Instant::now().checked_sub(Duration::from_secs(31));
+        let mut frame = CpuSensors::default();
+        first.sample(&mut frame, 0, || Ok(("NCT6796DS", readings(0., 3.3))));
+        second.sample(&mut frame, 16, || Err(SampleError::Setup));
+        assert!(first.failed_at.is_none() && second.failed_at.is_none());
+        assert_eq!(frame.board_fans[1].channel, 15);
+        assert_eq!(frame.board_fans[1].rpm, 0.);
+    }
+
+    #[test]
     fn sparse_fans_keep_their_number_and_only_report_stops_after_spinning() {
         let mut seen = 0;
         for (rpm, expected) in [
@@ -264,7 +437,7 @@ mod tests {
             let mut readings = Readings::default();
             readings.fans[0] = Some(0.);
             readings.fans[15] = rpm;
-            readings.publish(&mut frame, &mut seen);
+            readings.publish(&mut frame, &mut seen, 0);
             assert_eq!(frame.board_fans.len(), usize::from(expected.is_some()));
             assert_eq!(
                 frame.board_fans.first().map(|f| (f.channel, f.rpm)),

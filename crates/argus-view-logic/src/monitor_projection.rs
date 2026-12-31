@@ -55,7 +55,7 @@ pub fn disk_key(info: &argus_core::hardware::DiskInfo) -> String {
     format!(
         "disk:{}|{}|{}",
         disk_key_bus(info.bus),
-        info.model,
+        info.key_model(),
         info.size
     )
 }
@@ -317,6 +317,15 @@ fn fan_title(channel: u8) -> String {
     tr!("performance.cpu.fan", index = u32::from(channel) + 1)
 }
 
+pub fn board_fan_title(fan: &argus_core::hardware::CpuFanReading) -> String {
+    let mut title = fan_title(fan.channel);
+    if let Some(header) = fan.header_name() {
+        title.push_str(" · ");
+        title.push_str(header);
+    }
+    title
+}
+
 /// A GPU's name without its maker's marks, where a model number stays:
 /// "RTX 4060 Laptop GPU", "UHD Graphics 770", "Radeon Graphics".
 pub fn gpu_name(name: &str) -> String {
@@ -468,11 +477,12 @@ pub fn devices<'a>(snapshot: Option<&'a argus_core::Snapshot>, kind: &str) -> Ve
         "fan" => board_fans(hw)
             .iter()
             .map(|sample| {
-                let title = fan_title(sample.channel);
+                let title = board_fan_title(sample);
                 Device {
                     key: fan_key(sample.channel),
                     detail: String::new(),
-                    name: title.clone(),
+                    // Keep the monitor label stable when the device is absent.
+                    name: fan_title(sample.channel),
                     short: tr!(
                         "components.metric.boardFan.numbered",
                         index = u32::from(sample.channel) + 1
@@ -2595,11 +2605,13 @@ mod tests {
                 id: "1".into(),
                 name: "Contoso A".into(),
                 util: Some(0.),
+                ..Default::default()
             },
             NpuStats {
                 id: "2".into(),
                 name: "Contoso B".into(),
                 util: Some(38.),
+                ..Default::default()
             },
         ];
         let list = devices(Some(&s), "npu");
@@ -2682,6 +2694,7 @@ mod tests {
                 id: luid.into(),
                 name: "Neural Adapter".into(),
                 util: None,
+                ..Default::default()
             };
             assert_eq!(npu_key(&npu), "npu:Neural Adapter");
             let battery = BatteryInfo {
@@ -3317,6 +3330,34 @@ mod tests {
     }
 
     #[test]
+    fn a_completed_nvme_model_keeps_saved_keys_even_with_duplicate_descriptors() {
+        let mut snapshot = several();
+        let reported = "NVMe Samsung SSD 970";
+        for (index, disk) in snapshot.hardware.disks.iter_mut().enumerate() {
+            disk.info = disk_info(
+                index as u32,
+                "nvme",
+                reported,
+                1_000_204_886_016,
+                Vec::new(),
+            );
+        }
+        let before = devices(Some(&snapshot), "disk")
+            .into_iter()
+            .map(|disk| disk.key)
+            .collect::<Vec<_>>();
+        let info = Arc::make_mut(&mut snapshot.hardware.disks[0].info);
+        let model = "Samsung SSD 970 EVO Plus 1TB";
+        info.reported_model = Some(std::mem::replace(&mut info.model, model.into()));
+        let after = devices(Some(&snapshot), "disk");
+        assert!(after[0].detail.starts_with(model));
+        assert!(after[1].detail.starts_with(reported));
+        assert_eq!(after[0].key, before[0]);
+        assert_eq!(after[1].key, before[1]);
+        assert_ne!(after[0].key, after[1].key);
+    }
+
+    #[test]
     fn a_resolved_gpu_model_keeps_both_saved_keys_when_the_reported_names_match() {
         let mut snapshot = several();
         let reported = "AMD Radeon(TM) Graphics";
@@ -3494,10 +3535,12 @@ mod tests {
             CpuFanReading {
                 channel: 1,
                 rpm: 812.,
+                header: Some("CPU_FAN".into()),
             },
             CpuFanReading {
                 channel: 4,
                 rpm: 1430.,
+                header: None,
             },
         ];
         sample
@@ -3611,6 +3654,20 @@ mod tests {
             shown(Some(SensorState::NoData), true, SensorGap::Off),
             (word(SensorGap::Off), true)
         );
+    }
+
+    #[test]
+    fn a_fan_header_identifies_the_choice_without_changing_the_device() {
+        crate::catalog::register();
+        let mut sample = sensed();
+        let fan = &mut sample.hardware.cpu_sensors.as_mut().unwrap().board_fans[0];
+        fan.channel = 19;
+        fan.header = Some("MOS_FAN1".into());
+        let rows = devices(Some(&sample), "fan");
+        assert_eq!(rows[0].key, fan_key(19));
+        assert!(rows[0].title.contains("MOS_FAN1"));
+        assert_eq!(rows[0].name, absent_name(&fan_key(19)));
+        assert_eq!(rows[1].title, rows[1].name);
     }
 
     #[test]

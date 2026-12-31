@@ -189,8 +189,8 @@
       "tdcLimitAmps": "TDC-Grenze",
       "edcAmps": "EDC",
       "edcLimitAmps": "EDC-Grenze",
-      "pl1Watts": "Langzeit-Leistungsbegrenzung (PL1)",
-      "pl2Watts": "Kurzzeit-Leistungsbegrenzung (PL2)",
+      "pl1Watts": "Langzeitlimit (PL1)",
+      "pl2Watts": "Kurzzeitlimit (PL2)",
       "pl1Seconds": "PL1 Zeitfenster",
       "pl2Seconds": "PL2 Zeitfenster",
       "tdpWatts": "Nominelle thermische Designleistung",
@@ -275,7 +275,17 @@
       "batteryVolts": "CMOS Batterie",
       "vrmCelsius": "VRM Temperatur",
       "motherboardCelsius": "Motherboard-Temperatur",
-      "chipsetCelsius": "Chipsatztemperatur"
+      "chipsetCelsius": "Chipsatztemperatur",
+      "avsbVolts": "AVSB",
+      "vcoreVolts": "Vcore",
+      "socVolts": "CPU SoC",
+      "vddioVolts": "CPU VDDIO",
+      "dramVolts": "DRAM",
+      "cpuSocketCelsius": "CPU-Sockeltemperatur",
+      "probe1Celsius": "Temperaturfühler 1",
+      "probe2Celsius": "Temperaturfühler 2",
+      "probe3Celsius": "Temperaturfühler 3",
+      "chipsetBCelsius": "Temperatur Chipsatz B"
     }
   },
   "memory": {
@@ -523,7 +533,19 @@
       "offlineUncorrectable": "Offline nicht korrigierbare Sektoren",
       "crc": "Schnittstellen-CRC-Fehler",
       "vendor": "Anbieterattribut",
-      "lifeIndicator": "Lebensdauerindikator"
+      "lifeIndicator": "Lebensdauerindikator",
+      "totalErase": "Schreib-/Löschzyklen gesamt",
+      "minErase": "Minimale Löschzyklen",
+      "minBadPerDie": "Min. defekte Blöcke pro Die",
+      "maxErase": "Maximale Löschzyklen",
+      "badBlocks": "Defekte Blöcke gesamt",
+      "programFails": "Programmierfehler",
+      "eraseFails": "Löschfehler",
+      "avgErase": "Mittlere Löschzyklen",
+      "phyErrors": "SATA-PHY-Fehler",
+      "nandWrites": "NAND-Schreibmenge",
+      "wearBc": "Schreib-/Löschanteil (BC)",
+      "throttling": "Thermische Drosselung"
     },
     "scsi": {
       "sense": "Gerätezustandswarnung: ASC {asc}, ASCQ {ascq}",
@@ -693,7 +715,10 @@
   },
   "npu": {
     "utilizationChart": "% Auslastung",
-    "utilization": "Auslastung"
+    "utilization": "Auslastung",
+    "sharedMemory": "Gemeinsamer Speicher",
+    "totalMemory": "Gesamtspeicher",
+    "physicalLocation": "Physischer Standort"
   },
   "battery": {
     "title": "Akku",

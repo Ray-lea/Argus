@@ -627,6 +627,7 @@ fn finish(mut frame: CpuSensors) -> CpuSensors {
         || !frame.metrics.is_empty()
         || !frame.board_fans.is_empty()
         || !frame.board_metrics.is_empty()
+        || !frame.additional_board_metrics.is_empty()
         || frame.cores.iter().any(|core| {
             core.clock_mhz.is_some() || core.effective_mhz.is_some() || core.watts.is_some()
         }) {

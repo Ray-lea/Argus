@@ -11,6 +11,9 @@ mod ssd;
 pub struct AtaHealth {
     #[serde(default)]
     pub rotational: bool,
+    /// Rebuilt when decoding locally, including after receiving a service reply.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub sandisk_marvell: bool,
     pub remaining_life_percent: Option<u8>,
     pub available_spare_percent: Option<u8>,
     pub spare_threshold_percent: Option<u8>,
@@ -76,13 +79,35 @@ fn normalized(attribute: &AtaAttribute) -> Option<u8> {
 }
 
 impl DiskDetails {
+    #[cfg(any(windows, test))]
+    pub(super) fn wants_ata_statistics(&self) -> bool {
+        let Some((model, health)) = self.drive_model().zip(self.smart_health.as_ref()) else {
+            return false;
+        };
+        self.is_solid_state() != Some(false)
+            && self.nvme_health.is_none()
+            && ssd::profile(
+                model,
+                self.drive_firmware().unwrap_or(""),
+                &health.attributes,
+            )
+            .is_some_and(|p| p.statistics)
+    }
+
     /// An explicit omission in the matched profile, as distinct from a counter
     /// whose unit is unknown or a read that happened to fail.
     pub fn omits_host_counter(&self, metric: AtaMetric) -> bool {
         let Some((model, raw)) = self.drive_model().zip(self.smart_health.as_ref()) else {
             return false;
         };
-        if self.ata_health.as_ref().is_none_or(|h| h.rotational) {
+        if self.ata_health.as_ref().is_none_or(|h| {
+            h.rotational
+                || match metric {
+                    AtaMetric::HostRead => h.host_read_bytes.is_some(),
+                    AtaMetric::HostWritten => h.host_written_bytes.is_some(),
+                    _ => false,
+                }
+        }) {
             return false;
         }
         ssd::profile(model, self.drive_firmware().unwrap_or(""), &raw.attributes).is_some_and(
@@ -112,7 +137,10 @@ pub(super) fn decode(details: &DiskDetails) -> Option<AtaHealth> {
         return None;
     }
     let profile = ssd::profile(model, firmware, &health.attributes)?;
-    let mut result = AtaHealth::default();
+    let mut result = AtaHealth {
+        sandisk_marvell: profile.sandisk_marvell,
+        ..Default::default()
+    };
     let mut find = |ids: &[u8], metric| {
         let attribute = ids
             .iter()
@@ -144,7 +172,7 @@ pub(super) fn decode(details: &DiskDetails) -> Option<AtaHealth> {
     result.unsafe_shutdowns = find(profile.shutdown_ids, AtaMetric::UnsafeShutdowns)
         .and_then(|attribute| raw(attribute, 6))
         .map(DiskCounter);
-    result.uncorrectable_errors = find(&[profile.error_id], AtaMetric::UncorrectableErrors)
+    result.uncorrectable_errors = find(profile.error_ids, AtaMetric::UncorrectableErrors)
         .and_then(|attribute| raw(attribute, 6))
         .map(DiskCounter);
     if let Some(unit) = profile.unit {
@@ -153,6 +181,17 @@ pub(super) fn decode(details: &DiskDetails) -> Option<AtaHealth> {
         };
         result.host_written_bytes = find(profile.write_ids, AtaMetric::HostWritten).and_then(bytes);
         result.host_read_bytes = find(profile.read_ids, AtaMetric::HostRead).and_then(bytes);
+    }
+    if profile.statistics
+        && let Some(stats) = &details.ata_statistics
+        && super::ata_statistics::native_disk(details)
+    {
+        if profile.write_ids.is_empty() {
+            result.host_written_bytes = stats.written_bytes();
+        }
+        if profile.read_ids.is_empty() {
+            result.host_read_bytes = stats.read_bytes();
+        }
     }
     Some(result)
 }

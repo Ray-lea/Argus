@@ -1,3 +1,10 @@
+mod asrock;
+mod asrock_intel;
+mod dual;
+mod inputs;
+mod reports;
+mod variants;
+mod workstations;
 use super::*;
 use crate::sensors::cpu::board::{nct67xx, tests::BankedIo, wiring};
 use std::collections::HashSet;
@@ -15,8 +22,12 @@ fn expect(values: &[BoardMetric], kind: Kind, expected: f32) {
 }
 
 fn profile(id: u16, vendor: &str, product: &str) -> nct67xx::Profile {
+    profile_at(id, 0x2e, vendor, product)
+}
+
+fn profile_at(id: u16, port: u16, vendor: &str, product: &str) -> nct67xx::Profile {
     let mut chip = nct67xx::profile(id).unwrap();
-    wiring::apply(&mut chip, vendor, product);
+    wiring::apply(&mut chip, port, vendor, product);
     chip
 }
 
@@ -30,10 +41,11 @@ fn all_banked_profiles_resolve_through_the_actual_id_and_have_unique_inputs() {
             "NCT6776F" => 0xc333,
             "NCT6779D" => 0xc560,
             "NCT6791D" => 0xc803,
+            "NCT6792D" => 0xc911,
             "NCT6793D" => 0xd121,
             "NCT6795D" => 0xd352,
             "NCT6796D" => 0xd423,
-            "NCT6796DR" => 0xd42a,
+            "NCT5585D" | "NCT6796DR" | "NCT6796DE" => 0xd42a,
             "NCT6797D" => 0xd451,
             "NCT6798D" => 0xd42b,
             "NCT6799D" | "NCT6796DS" => 0xd802,
@@ -41,37 +53,62 @@ fn all_banked_profiles_resolve_through_the_actual_id_and_have_unique_inputs() {
             other => panic!("unmapped chip {other}"),
         };
         assert!(
-            row.rails.valid() && row.temperatures.valid(),
+            row.rails.valid(row.chip) && row.temperatures.valid(),
             "{}",
             row._source
         );
         assert!(!row.models.is_empty());
+        let mut labels = HashSet::new();
+        for name in row.headers.iter().flatten() {
+            let fan = argus_core::hardware::CpuFanReading {
+                header: Some((*name).into()),
+                ..Default::default()
+            };
+            assert_eq!(fan.header_name(), Some(*name));
+            assert!(labels.insert(*name), "{}", row._source);
+        }
         let vendor = match row.vendor {
             Vendor::Asus => "ASUSTeK COMPUTER INC.",
             Vendor::Asrock => "ASRock",
             Vendor::Msi => "Micro-Star International Co., Ltd.",
         };
+        let port = if row.chip == "NCT5585D" { 0x4e } else { 0x2e };
         for name in row.models {
             assert!(!name.is_empty() && name.trim() == name);
+            if let Some(alias) = row.also {
+                assert_eq!(
+                    (row.vendor, row.chip, alias),
+                    (Vendor::Asrock, "NCT6796D", "NCT6796DR")
+                );
+                assert!(keys.insert((vendor, 0xd42a, port, name.to_ascii_uppercase())));
+                let variant = profile_at(0xd42a, port, vendor, name);
+                assert_eq!(variant.name, alias);
+                assert_eq!(variant.wiring.unwrap().headers, row.headers);
+            }
             assert!(
-                keys.insert((vendor, id, name.to_ascii_uppercase())),
+                keys.insert((vendor, id, port, name.to_ascii_uppercase())),
                 "{name}"
             );
             counts[row.vendor as usize] += 1;
-            let chip = profile(id, vendor, name);
+            let chip = profile_at(id, port, vendor, name);
             assert_eq!(chip.name, row.chip);
             let model = chip.wiring.unwrap();
+            assert_eq!(model.headers, row.headers);
             let readings = model.metrics(|reg| match reg {
                 0x5d => Some(1),
-                0x20..=0x26 | 0x550..=0x551 if id == 0xc333 => Some(120),
-                0x480..=0x48e if id != 0xc333 => Some(120),
+                0x20..=0x26 | 0x550..=0x551 if id == 0xc333 => Some(200),
+                0x480..=0x48e if id != 0xc333 => Some(200),
                 0x100 => Some(1),
                 0x73 => Some(35),
                 0x74 => Some(128),
                 0x490..=0x495 | 0x401 => Some(40),
                 _ => None,
             });
-            assert!(!readings.is_empty(), "{name}");
+            if row.chip == "NCT5585D" && name == "Z790 Nova WiFi" {
+                assert!(readings.is_empty() && row.headers.len() == 2);
+            } else {
+                assert!(!readings.is_empty(), "{name}");
+            }
             let mut kinds = HashSet::new();
             for metric in readings {
                 assert!(kinds.insert(metric.kind.as_str()), "{name}");
@@ -81,7 +118,7 @@ fn all_banked_profiles_resolve_through_the_actual_id_and_have_unique_inputs() {
             }
         }
     }
-    assert_eq!(counts, [63, 31, 9]);
+    assert_eq!(counts, [83, 147, 16]);
 }
 
 #[test]
@@ -110,6 +147,69 @@ fn board_and_chip_must_both_match_even_for_shared_ids() {
     assert_eq!(profile(0xd802, "ASRock", nova).name, "NCT6796DS");
     assert_eq!(profile(0xd42a, "ASRock", nova).name, "NCT5585D");
     assert_eq!(profile(0xd42a, "MSI", nova).name, "NCT6796DR");
+}
+
+#[test]
+fn b850_a_uses_the_physically_verified_tachos_instead_of_the_shared_btf_layout() {
+    // LibreHardwareMonitor #2699 and Hush #3. Slots 3 and 5 were not tested.
+    let board = profile(0xd806, "ASUS", "ROG STRIX B850-A GAMING WIFI");
+    let headers = board.wiring.unwrap().headers;
+    assert_eq!(
+        headers,
+        [
+            Some("CHA_FAN1"),
+            Some("CPU_FAN"),
+            Some("CHA_FAN2"),
+            None,
+            Some("CPU_OPT"),
+            None,
+            Some("AIO_PUMP")
+        ]
+    );
+    let btf = profile(0xd806, "ASUS", "TUF GAMING B850-BTF WIFI W");
+    assert_eq!(btf.wiring.unwrap().headers[0], Some("CPU_FAN"));
+}
+
+#[test]
+fn nova_reads_only_the_mos_counter_and_fixed_secondary_temperature() {
+    let chip = profile(0xd42a, "ASRock", "X870E Nova WiFi");
+    assert!(!chip.uses_latch());
+    let io = BankedIo::new(0x4e, 0x81, |reg| {
+        Some(match reg {
+            0x804f => 0x5c,
+            0x4f => 0xa3,
+            0x4b2 => 0x15,
+            0x4b3 => 3,
+            0x482 => 205,
+            0x75 => 57,
+            0x76 => 0x80,
+            _ => panic!("unmapped input {reg:#x}"),
+        })
+    });
+    let data = chip.read(&io).unwrap();
+    assert_eq!(io.bank.get(), 0x81);
+    assert_eq!(data.fans.iter().flatten().count(), 1);
+    assert_eq!(data.fans[1], Some(2000.));
+    assert_eq!(data.headers[1], Some("MOS_FAN1"));
+    expect(&data.metrics, Kind::VrmCelsius, 57.5);
+    expect(&data.metrics, Kind::AvccVolts, 3.28);
+    let metrics = chip.wiring.unwrap().metrics(|r| (r == 0x73).then_some(62));
+    expect(&metrics, Kind::VrmCelsius, 62.);
+    let taichi = profile(0xd42a, "ASRock", "Z790 Taichi Carrara");
+    let data = taichi
+        .read(&BankedIo::new(0x4e, 0, |r| {
+            Some(match r {
+                0x804f => 0x5c,
+                0x4f => 0xa3,
+                0x483 => 210,
+                0x4b0..=0x4b3 | 0x4cc..=0x4cd => 0,
+                _ => panic!("unexpected {r:#x}"),
+            })
+        }))
+        .unwrap();
+    assert_eq!(data.fans.iter().flatten().count(), 3);
+    expect(&data.metrics, Kind::Plus3v3Volts, 3.36);
+    assert_eq!(data.metrics.len(), 1);
 }
 
 #[test]
@@ -231,6 +331,7 @@ fn x870i_report_replays_the_voltage_temperature_and_tachometer_banks() {
             0x480..=0x488 => Some(
                 [0x73, 0x7c, 0xd3, 0xd0, 0x7e, 0x80, 0x42, 0xd4, 0xcd][usize::from(reg - 0x480)],
             ),
+            0x48a => Some(0x56),
             0x490 => Some(0x27),
             0x4b0..=0x4bb => Some(
                 [0x3c, 0x1e, 0x3a, 7, 0xff, 31, 0xff, 31, 0xff, 31, 0xff, 31]
@@ -245,6 +346,9 @@ fn x870i_report_replays_the_voltage_temperature_and_tachometer_banks() {
             assert!((data.fans[index].unwrap() - direct as f32).abs() < 1.);
         }
         expect(&data.metrics, Kind::Plus12Volts, 12.07584);
+        expect(&data.metrics, Kind::VcoreVolts, 0.920);
+        expect(&data.metrics, Kind::VddioVolts, 1.376);
+        expect(&data.metrics, Kind::AvsbVolts, 3.376);
         expect(&data.metrics, Kind::Plus3v3Volts, 3.328);
         expect(&data.metrics, Kind::Standby3v3Volts, 3.392);
         expect(&data.metrics, Kind::BatteryVolts, 3.28);

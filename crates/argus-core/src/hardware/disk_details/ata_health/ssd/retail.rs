@@ -39,23 +39,29 @@ pub(super) fn micron(model: &str) -> Option<Profile> {
 }
 
 pub(super) fn intel(drive: &Drive<'_>) -> Option<Profile> {
-    // #1099: HPE's S3700 firmware puts life in normalized AD. Its eight
-    // SMART attributes omit the retail drive's host and spare counters.
-    if drive.matches(
-        "MK0800GCTZB",
-        "5DV1HPG4",
-        &[1, 5, 9, 173, 175, 180, 194, 196],
-    ) {
+    // #1099, #1215: HPE's eight-attribute layout puts life in normalized
+    // AD. Host totals come from Device Statistics when available.
+    let hpe = &[1, 5, 9, 173, 175, 180, 194, 196];
+    if drive.matches("MK0800GCTZB", "5DV1HPG4", hpe)
+        || drive.matches("VK0480GDJXV", "4IWVHPG1", hpe)
+    {
         return Some(Profile {
             life_ids: &[173],
             shutdown_ids: &[],
             write_ids: &[],
             read_ids: &[],
+            statistics: true,
             ..Profile::standard(None)
         });
     }
     let model = drive.model;
-    if model
+    // #1191: Intel OEM. Restrict the BF family to the reported
+    // firmware and layout. The upper bytes of 09 contain milliseconds.
+    if drive.matches(
+        "INTEL SSDSC2BF180A4H",
+        "LH6I",
+        &[174, 190, 225, 232, 233, 241, 242, 249],
+    ) || model
         .strip_prefix("INTEL ")
         .or_else(|| model.strip_prefix("SOLIDIGM "))
         .is_some_and(|part| {
@@ -93,7 +99,7 @@ pub(super) fn kingston(model: &str, firmware: &str) -> Option<Profile> {
     }
     if part.starts_with("SKC600") {
         return Some(Profile {
-            error_id: 160,
+            error_ids: &[160],
             ..Profile::standard(Some(MIB_32))
         });
     }
@@ -112,7 +118,23 @@ pub(super) fn kingston(model: &str, firmware: &str) -> Option<Profile> {
     None
 }
 
-pub(super) fn other_brands(model: &str) -> Option<Profile> {
+pub(super) fn other_brands(drive: &Drive<'_>) -> Option<Profile> {
+    let model = drive.model;
+    // #996: CrystalDiskInfo's Realtek signature, distinct from SMI's A0/A1.
+    if drive.matches("CF500 256GB TLC", "VG110018", &[169, 174, 241, 242, 250])
+        && drive
+            .attributes
+            .iter()
+            .take(10)
+            .map(|a| a.id)
+            .eq([1, 5, 9, 12, 161, 162, 163, 164, 166, 167])
+    {
+        return Some(Profile {
+            life_ids: &[169],
+            shutdown_ids: &[174],
+            ..Profile::standard(Some(GIB))
+        });
+    }
     if model.strip_prefix("PLEXTOR PX-").is_some_and(|part| {
         let series = part.trim_start_matches(|c: char| c.is_ascii_digit());
         ["M3", "M5", "M6", "M7VC", "M8VC", "S2G"]
@@ -125,7 +147,12 @@ pub(super) fn other_brands(model: &str) -> Option<Profile> {
             ..Profile::standard(Some(MIB_32))
         });
     }
-    if [
+    // #1189: HK4R, host I/O in 32 MiB, not sectors.
+    if drive.matches(
+        "TOSHIBA THNSN8960PCSE",
+        "8EET6101",
+        &[167, 168, 169, 173, 174, 241, 242, 243, 249],
+    ) || [
         "TOSHIBA-TR150",
         "TOSHIBA-TR200",
         "TOSHIBA TR150",
@@ -148,6 +175,19 @@ pub(super) fn other_brands(model: &str) -> Option<Profile> {
         });
     }
     // Hynix generations use different host-counter units.
+    // #1042: HPG0 F1/F2 match whole GiB in the ATA device statistics.
+    // The available samples agree on both representations of E7.
+    if drive.matches(
+        "VK1920GFLKL",
+        "HPG0",
+        &[173, 174, 175, 180, 204, 231, 234, 241, 242, 250],
+    ) {
+        return Some(Profile {
+            life: |a| normalized(a).filter(|&v| raw_life(a) == Some(v)),
+            shutdown_ids: &[174],
+            ..Profile::standard(Some(GIB))
+        });
+    }
     let hynix = || Profile {
         life_ids: &[233, 231],
         shutdown_ids: &[174],

@@ -23,6 +23,7 @@ pub use argus_primitives::{OverlayFade, ScrollRegion};
 pub use argus_transform::{LiveTransform, LiveTransformValue, OpacityBand, VisualTransform};
 
 mod argus_layers;
+pub(crate) use argus_layers::Overlay as CompositionOverlay;
 use argus_layers::next_revision;
 
 #[expect(missing_docs)]
@@ -57,7 +58,7 @@ struct Layer {
     /// Whether a native view was painted in the layer, which then can't be
     /// drawn as one: what was painted after the view has to cover it.
     has_native_view: bool,
-    overlay: Option<(OverlayFade, Hsla)>,
+    overlay: Option<CompositionOverlay>,
     reserved: bool,
 }
 
@@ -72,8 +73,10 @@ pub struct Scene {
     pub animated_order: Option<DrawOrder>,
     /// Live charts advance on samples only, with no motion between them.
     pub sample_only_charts: bool,
-    /// Draw order of a full-window translucent overlay to composite separately.
+    /// Draw order separating two surfaces, optionally with a dim between them.
     pub composition_overlay: Option<DrawOrder>,
+    /// Rows above this device coordinate stay together on the base surface.
+    pub composition_overlay_top: ScaledPixels,
     /// The solid fill of that overlay, which the compositor can animate.
     pub overlay_fade: Option<(OverlayFade, Hsla)>,
     pub scroll_regions: Vec<ScrollRegion>,
@@ -105,6 +108,7 @@ impl Scene {
         self.animated_order = None;
         self.sample_only_charts = false;
         self.composition_overlay = None;
+        self.composition_overlay_top = ScaledPixels(0.);
         self.overlay_fade = None;
         self.hover_quads.clear();
         self.transform_stack.clear();
@@ -395,8 +399,8 @@ impl Scene {
                 PaintOperation::FadingQuad(fade, quad) => self.insert_fading_quad(*fade, *quad),
                 PaintOperation::StartLayer => self.push_layer(),
                 PaintOperation::ReservedLayer(bounds) => self.push_reserved_layer(*bounds),
-                PaintOperation::CompositionOverlay(fade, color) => {
-                    self.mark_composition_overlay(*fade, *color)
+                PaintOperation::CompositionOverlay(overlay) => {
+                    self.mark_composition_overlay(*overlay)
                 }
                 PaintOperation::EndLayer => self.pop_layer(),
                 PaintOperation::PushTransform(transform) => self.push_transform(*transform),
@@ -601,7 +605,7 @@ pub(crate) enum PaintOperation {
     FadingQuad(OverlayFade, Quad),
     StartLayer,
     ReservedLayer(Bounds<ScaledPixels>),
-    CompositionOverlay(OverlayFade, Hsla),
+    CompositionOverlay(CompositionOverlay),
     EndLayer,
     PushTransform(VisualTransform),
     /// A [`LiveTransform`] about `anchor` (device pixels), read again on every replay.
