@@ -99,9 +99,28 @@ Both tree replay and background repair in `src/chart_composition.rs` reject
 image and dynamic layers whose atlas slot has been uploaded again. The full
 paint then picks up the new pixels even when the replacement has the same size.
 
-Closing the last composed dialog commits the swap-chain root while the old
+During the process pane crossfade, `src/argus_renderer.rs` uses the dialog
+composition path with a plain boundary. The vitals band and the pane share
+curve batches. In `src/composition_overlay.rs` two complementary scissors
+draw the part above the process card onto the base and the rest onto the
+foreground. This keeps the band's translucent area fills on their opaque
+backdrop throughout the transition. A change to the upper ink invalidates
+the base too, and moving the edge invalidates both surfaces. Only a dialog
+inserts a dim and replaces its draw order. The two BGRA surfaces use a separate transient factory when
+available (`src/chart_surface_pool.rs`). Its pool can release the backing
+storage after the transition while the window remains open.
+
+Ending a composed transition commits the swap-chain root while the old
 overlay is still held. `src/composition_overlay.rs` then drops the overlay
 and commits the surface releases before the window can idle on ordinary flips.
+
+For a plain split, the first successful flip after the transition primes
+the hidden chain. The overlay stays on screen and the existing pending
+presentation path requests the next refresh. That flip can replace the
+overlay even if the compositor shows its predecessor for one refresh:
+the predecessor already contains the post-transition scene. Reversing
+the fade clears the primed state. Dialog dims and bitmap presentation
+retain the single-step handoff.
 
 When a BGRA flip buffer reaches 16 MiB (4,194,304 pixels), both kinds of flip chain
 use two buffers. Smaller clients use three. Damage history follows the same physical
