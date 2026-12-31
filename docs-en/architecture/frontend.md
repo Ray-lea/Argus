@@ -201,7 +201,9 @@ The Services and Startup tables measure their full loaded list the same way (`Au
 
 The last column (Description, Command) is not draggable and takes the remaining width (`widths::fill`). If that width is less than one third of the table and narrower than its longest content, text columns shrink proportionally down to their lower bounds; if still below the last column's lower bound, manually dragged columns yield space too before horizontal overflow appears. When extra width exceeds the last column's longest content, text columns expand up to full fit.
 
-While dragging a column edge, `TableFrame` reallocates live so the last column flexes accordingly, capping drag expansion at what the last column and other text columns can yield. On release, the width is saved to `tableWidths.<tableName>`, and double-clicking the edge clears it.
+While dragging a column edge, `TableFrame` reallocates live so the last column flexes accordingly. A column can usually be widened only until the last column and the other text columns have yielded all the width they can. On release, the width is saved to `tableWidths.<tableName>`, and double-clicking the edge clears it.
+
+When the lower bounds of the automatic column widths in the Startup table add up to more than the available width, `list_layout` keeps the manual widths and lets columns be widened further, which extends the horizontal scroll range. The last column still cannot be dragged, and the pinned first column leaves at least 48 px for the scrolling area.
 
 ### Row Rendering
 
@@ -217,7 +219,9 @@ Each row keeps identical row semantics—background, hover, selection and contex
 
 Non-interactive boxes inside the Name cell and badge cells are built with `plain` (`frontend/plain.rs`): styled through a slim `PlainStyled` trait with the same layout, clipping, and fill as `div`, without interaction state or full reflection overhead. Single-line text boxes (name, image name, group headers) collapse box and text into one layout node (`PlainText`), and the Name cell merges its outer and padding frames. Expand buttons, switches, icons, and images remain individual elements.
 
-`TableFrame` handles keyboard navigation before the component. The component draws rows during column drags and reorder animations. When assistive technology reads the process table, Argus keeps the current renderer while reporting rows and cells. Other tables use component-drawn rows during accessibility reads.
+After a row is clicked, keyboard focus is on the component's table. `tables::bind_keys` removes the component's bindings for the arrow keys, PageUp, PageDown, Home and End in each list, so `Desktop::key_down` handles these keys as it does when focus is on the page. Moving the selection skips category headers. The left and right arrow keys expand or collapse rows on the Processes page and in the app view of the Network page. The table in the process inspection dialog keeps the component's keys.
+
+The component draws rows during column drags and reorder animations. When assistive technology reads the process table, Argus keeps the current renderer while reporting rows and cells. Other tables use component-drawn rows during accessibility reads.
 
 ### Cell Text
 
@@ -287,10 +291,32 @@ Menus and submenus vanish immediately on close without an exit animation; while 
 `frontend/monitor_editor.rs` manages the shared desktop and taskbar monitor editor. It follows the rules window's handling of commands, redraw requests and closure. `Desktop` stores state in `editor`. The components live under `monitor_editor/`.
 
 - `stage` draws the preview with the same functions as the monitors (`monitors/desk` and `shell::taskbar_preview`). Only the window determines preview size and position. The simulated backdrop requires no desktop access.
-- `content` groups options from `option_rows` into devices by `desk_blocks::block_key`, matching desktop monitor blocks. `names` prepares name fields for expanded devices and synchronizes them with saved names outside active edits.
-- `look` and `bar` cover desktop and taskbar appearance, windows and placement. Larger controls live in `font`, `offset`, `value_format` and `color_picker`.
+- Actions on `stage` use the positions of readings and groups that the monitor reports while painting. For the taskbar monitor, `Layout.seams` in `taskbar_layout` gives the gaps. For the desktop monitor, `monitor_seams` derives them from the group positions.
+- `arrange` handles the order and grouping of readings. The grouping rules are in the `monitor_groups` module of `argus-view-logic`. `monitor_drop` finds the drop position from the rectangles of groups and values. Groups in the taskbar monitor and the strip always form one row, so only the horizontal position counts there.
+- `board` is the **Order and groups** page, with one box per group. It shares its dragging and cards with the preview.
+- `card` is the card that opens when a reading or group is clicked. `content` provides its names, and `dress` provides its graph, color and similar options. The tabs at the top switch between the whole group and each reading. All cards share the expanded state of **More**, stored in `card_more`.
+- `dress` holds the options for graphs, backgrounds, alignment, arrangement and color on the Shape page and in the cards. Choosing the option that the whole monitor uses removes the separate setting.
+- `shots` draws the pictures on the options. Each one is the monitor with that option applied and current readings, not a sketch. It contains only the groups or readings that the option affects.
+- `lift` handles dragging on the preview and the grouping page. The dragged content follows the pointer as it looks. The preview and the grouping page show the monitor as it would be after the drop, and nothing is saved until release. The drop position is judged from the layout at the start of the drag, so parts that make room do not change what the pointer is over.
+- `glide` and `restage` slide each part from its old place to its new one after a rearrangement. Wider values and changed settings take effect at once.
+- `looks` is **My styles**: saving, applying, naming and deleting styles, and restoring the look that comes with the style. `shots` also draws the picture of each style.
+- `tabs` holds the tabs above the settings. Pages switch directly, with no entering or going back. Each page remembers its scroll position when left (`left_at`), and switching monitors stays on the same page. `sheet_says` writes the tooltip of each tab from the current settings.
+- `home` is the **Common settings** page: styles, presets, readings shown, the three spacing levels and My styles. The presets are defined in the `reading_sets` module of `argus-view-logic`.
+- `history` handles undo and redo. It compares the monitor settings at every paint and records a step when they differ from the last paint, so new settings need no extra registration.
+- `tour` shows the four tips. The `monitorHints` preference stores whether they have been seen.
+- `content` holds the devices and readings to choose from, and the names in the cards. It groups options from `option_rows` into devices by `desk_blocks::block_key`, as the monitors do for automatic groups.
+- `names` prepares name fields for the open card and synchronizes them with saved names outside active edits.
+- `look`, `bar` and `spacing` cover the shape, text and color, window, position and spacing of the two monitors. Larger controls live in `font`, `offset`, `value_format` and `color_picker`.
 
-Monitor cards on the Components page (`pages/components/monitors.rs`) draw part of the same preview. The `DESKTOP` and `TASKBAR` tables in that file map settings to tabs for search. Add a corresponding entry there for each new editor setting.
+Monitor cards on the Components page (`pages/components/monitors.rs`) draw part of the same preview. The `DESKTOP` and `TASKBAR` tables in that file map settings to pages (`Sheet`) for search. Add a corresponding entry there for each new editor setting.
+
+Monitor groups are stored in `groups` (`monitors::groups` in `argus-core`). When this field is empty, readings are grouped automatically from `metrics` and `order`, one group per device. If automatic grouping can produce a manual arrangement, it is still saved as `metrics` and `order`, so readings added later join the group of their device.
+
+`monitors::look` in `argus-core` defines the look of the monitors:
+
+- When `graph` and `plate` of the taskbar monitor are empty, the graph and background of the style apply. Choosing another style clears both.
+- Separate settings are stored by reading or group, for example in `tones` and `graphs`. If one direction of a paired rate has no setting of its own, it uses the setting of the pair (`own_of`).
+- `TaskbarLook` and `DesktopLook` list the fields saved with **My styles**. Register new appearance settings there. Otherwise they are neither saved with a style nor reset by **Restore default**.
 
 ## Region Painting and Curves
 
@@ -392,6 +418,8 @@ Forms keep their top edge fixed when asynchronous queries return or explanations
 The Update and What's New dialogs stay centered while loading, expanding, and transitioning height. When a release entry expands or collapses, the content itself animates height using the website changelog's timing and curve: 1.6 ms per pixel clamped to 240–420 ms on `cubic-bezier(0.2, 0.8, 0.2, 1)`. The window follows content height directly during that transition without stacking its own transition; hover highlights and entrance animations use the same curve.
 
 Once content reaches the available window height, the body switches to a native scroll container with a persistent scroll handle and smooth wheel animation while the footer stays pinned. Resizing the window recenters the dialog.
+
+While a dialog is open, notifications appear above the backdrop and the panel. `dialogs/toasts.rs` uses the dialog position, the footer area and the total notification height in the current frame, and keeps the position used on the page when possible. When space is tight, notifications move above the dialog. When the dialog is tall, they avoid the pinned footer. If there are too many notifications to fit, earlier ones can be reached by scrolling.
 
 Dialog body/footer measurement, desktop monitor, tray panel, column widths, and layout feedback share `measurement_changed` in `state.rs` (a `1/64` physical-pixel deadband `MEASUREMENT_DEADBAND_PX`). The deadband ignores floating-point jitter under fractional scaling to avoid repeated layout and transition triggers, while real content or window size changes update normally.
 

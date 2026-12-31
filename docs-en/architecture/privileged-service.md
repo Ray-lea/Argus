@@ -104,6 +104,8 @@ Uninstallation proceeds in this order:
 
 Uninstallation never deletes directories recursively. If a file cannot be deleted, cleanup continues with the remaining files and reports the error.
 
+Cleanup opens directory handles level by level from the volume root, checks for reparse points, and looks up each item relative to its open parent directory. No handle allows shared deletion, so a directory cannot be renamed or moved during cleanup. Parent directories allow shared writes, so cleanup can continue while other programs create or rename files next to them. The directory being cleaned allows only shared reads, and the install lock is still opened exclusively.
+
 If another program still holds a handle to the service, registration stays marked for deletion: SCM sets `DeleteFlag`, refuses future starts, and removes the registration once handles close or Windows restarts. Files are still deleted, and status queries return `deletePending`.
 
 If installation finds no service registration yet sees a leftover authorization record or service binary, those files come from an incomplete uninstall or install: the authorization record is rewritten for the installing account and leftover binaries are cleaned up.

@@ -201,7 +201,7 @@ pub(in crate::frontend) struct DialogFrame {
     /// height leaves it. `None` once its content is taller than the dialog
     /// can grow and the height has settled; then the body scrolls.
     clip: Option<Pixels>,
-    scroll: ScrollHandle,
+    pub(super) scroll: ScrollHandle,
 }
 
 #[derive(Clone, Copy)]
@@ -534,10 +534,18 @@ impl Desktop {
     /// Wraps a dialog's footer (slot 1) to measure it.
     pub(in crate::frontend) fn measure(&self, id: u64, slot: u8) -> Div {
         let parts = self.overlay.dialog_parts.clone();
+        let anchors = self.nav.anchors.clone();
         div()
             .flex()
             .flex_col()
             .on_prepaint(move |bounds, window, cx| {
+                // The higher-priority toast layer can read this frame's footer,
+                // including wrapped rows and a dialog still changing height.
+                if slot == 1 {
+                    anchors
+                        .borrow_mut()
+                        .insert(format!("modal-{id}-footer").into(), bounds);
+                }
                 note_part(
                     &parts,
                     (id, slot),
@@ -1030,7 +1038,7 @@ impl Desktop {
                 self.portable_cleanup_dialog(dialog, &modal, window, cx)
             }
             ModalKind::HardwareSupport => {
-                let dialog = self.surface(dialog, id, 640., 16., window, cx);
+                let dialog = self.surface(dialog, id, 720., 16., window, cx);
                 self.support_report_dialog(dialog, &modal, cx)
             }
             _ => {

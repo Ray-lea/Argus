@@ -4,7 +4,7 @@ use argus_view_logic::regional::{NumberFormat, RegionalFormatProvider};
 use windows::Win32::Foundation::SYSTEMTIME;
 use windows::Win32::Globalization::{
     DATE_SHORTDATE, GetDateFormatEx, GetLocaleInfoEx, GetTimeFormatEx, LOCALE_NOUSEROVERRIDE,
-    LOCALE_SDECIMAL, LOCALE_SGROUPING, LOCALE_STHOUSAND, TIME_FORMAT_FLAGS,
+    LOCALE_SDECIMAL, LOCALE_SGROUPING, LOCALE_STHOUSAND, TIME_FORMAT_FLAGS, TIME_NOSECONDS,
 };
 use windows::core::PCWSTR;
 
@@ -49,43 +49,53 @@ impl RegionalFormatProvider for Win32RegionalProvider {
     }
 
     fn format_date_time(&self, value: time::OffsetDateTime) -> Option<String> {
-        let local = SYSTEMTIME {
-            wYear: value.year() as u16,
-            wMonth: value.month() as u16,
-            wDay: value.day() as u16,
-            wHour: value.hour() as u16,
-            wMinute: value.minute() as u16,
-            wSecond: value.second() as u16,
-            ..Default::default()
-        };
-        let (mut date, mut clock) = ([0u16; 128], [0u16; 128]);
-        let (d, t) = unsafe {
-            (
-                GetDateFormatEx(
-                    PCWSTR::null(),
-                    DATE_SHORTDATE,
-                    Some(&local),
-                    PCWSTR::null(),
-                    Some(&mut date),
-                    PCWSTR::null(),
-                ),
-                GetTimeFormatEx(
-                    PCWSTR::null(),
-                    TIME_FORMAT_FLAGS(0),
-                    Some(&local),
-                    PCWSTR::null(),
-                    Some(&mut clock),
-                ),
-            )
-        };
-        (d > 0 && t > 0).then(|| {
-            format!(
-                "{} {}",
-                String::from_utf16_lossy(&date[..d as usize - 1]),
-                String::from_utf16_lossy(&clock[..t as usize - 1])
-            )
-        })
+        let [clock, date] = written(value, TIME_FORMAT_FLAGS(0))?;
+        Some(format!("{date} {clock}"))
     }
+
+    fn format_clock(&self, value: time::OffsetDateTime) -> Option<[String; 2]> {
+        written(value, TIME_NOSECONDS)
+    }
+}
+
+/// The time of `value`, written as `how` says, and its date, both as the
+/// user has them in Windows.
+fn written(value: time::OffsetDateTime, how: TIME_FORMAT_FLAGS) -> Option<[String; 2]> {
+    let local = SYSTEMTIME {
+        wYear: value.year() as u16,
+        wMonth: value.month() as u16,
+        wDay: value.day() as u16,
+        wHour: value.hour() as u16,
+        wMinute: value.minute() as u16,
+        wSecond: value.second() as u16,
+        ..Default::default()
+    };
+    let (mut date, mut clock) = ([0u16; 128], [0u16; 128]);
+    let (d, t) = unsafe {
+        (
+            GetDateFormatEx(
+                PCWSTR::null(),
+                DATE_SHORTDATE,
+                Some(&local),
+                PCWSTR::null(),
+                Some(&mut date),
+                PCWSTR::null(),
+            ),
+            GetTimeFormatEx(
+                PCWSTR::null(),
+                how,
+                Some(&local),
+                PCWSTR::null(),
+                Some(&mut clock),
+            ),
+        )
+    };
+    (d > 0 && t > 0).then(|| {
+        [
+            String::from_utf16_lossy(&clock[..t as usize - 1]),
+            String::from_utf16_lossy(&date[..d as usize - 1]),
+        ]
+    })
 }
 
 #[cfg(test)]

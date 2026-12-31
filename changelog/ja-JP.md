@@ -4,6 +4,60 @@
 
 Argus の各バージョンにおける、利用者向けの変更内容です。バージョン番号は[セマンティック バージョニング](https://semver.org/lang/ja/)に従います。このファイルは[簡体字中国語の更新履歴](zh-CN.md)を翻訳したもので、各項目が原文に対応しています。
 
+## [0.10.1](https://github.com/Ray-lea/Argus/compare/v0.10.0...v0.10.1) - 2026-12-29
+
+v0.10.1 では、デスクトップ モニターとタスク バー モニターをプレビュー上で直接編集できます。測定値をドラッグして自由にグループ化し、グラフ、色、間隔を個別に変更して、自分のスタイルとして保存できます。ファン回転数、温度、メモリ タイミング、健康状態を表示できるプロセッサ、マザーボード、メモリ、SSD も増えました。
+
+初回セットアップの一覧が選択できない問題、通知がダイアログに隠れる問題、一部の PC で特権サービスをインストールまたは削除できない問題を修正しました。新しいハードウェアの測定値を確認する前に、「アップデート時の注意」をお読みください。
+
+### 新機能
+
+- **プレビュー上でモニターを編集**：モニターの編集ウィンドウでプレビューの測定値をクリックすると、名前の変更、移動、削除ができます。設定は 6 ページに分かれ、上部のタブで直接切り替えられます。「元に戻す」と「やり直し」（Ctrl+Z、Ctrl+Y）は直近 60 回の変更に対応し、「セット」では測定値をまとめて入れ替えられます。
+- **測定値のグループ化**：測定値をドラッグして、別のグループに入れたり、単独のグループにしたりできます。異なるデバイスの測定値も同じグループにできます。ディスクの読み取りと書き込み、ネットワークの受信と送信は 2 項目に分けて個別に並べられます。「順序とグループ」ページの「デバイス別」または「用途別」で、すべての測定値を並べ直せます。
+- **グラフ、色とマイ スタイル**：グラフ、背景、配置、色を個別に変更できます。1 つのグループや測定値だけに設定することもできます。デスクトップ モニターのタイルに「横の曲線」と「リング」を追加しました。変更した外観は「マイ スタイル」に、モニターごとに最大 12 個保存できます。（[#1056](https://github.com/Ray-lea/Argus/issues/1056)）
+- **フォントと数値の書式**：デスクトップ モニターでもフォントと数値の書式を変更できます。両モニターの数値の書式に「等幅」を追加しました。速度を有効数字 3 桁で表示し、幅の変化を抑えます。
+- **間隔と区切り**：両モニターの間隔を「コンパクト」「標準」「ゆったり」から選択でき、項目ごとの調整もできます。タスク バー モニターでは、グループの間に線または点を表示できます。（[#986](https://github.com/Ray-lea/Argus/issues/986)、[#993](https://github.com/Ray-lea/Argus/issues/993)、[#1074](https://github.com/Ray-lea/Argus/issues/1074)）
+- **モニターの名前**：名前を空にすると、モニターに名前が表示されなくなります。「既定に戻す」をクリックすると元に戻ります。タスク バー モニターでは、ネットワークの受信と送信、ディスクの読み取りと書き込みに、それぞれ名前を付けられます。（[#1054](https://github.com/Ray-lea/Argus/issues/1054)）
+- **異常な測定値を報告**：ハードウェアの測定値が誤っている、または表示されない場合は、「バージョン情報 → ハードウェア対応」で「異常な測定値を報告」をクリックすると、その測定値に関するレポートを作成できます。ハードウェア対応レポートでは「主な問題」を選択し、「コピーしてフォームを開く」をクリックして GitHub に貼り付けます。
+
+### デバイス対応
+
+- **2 ソケットの Xeon**：Xeon E5-2600 v3、v4、Gold 6242R などの 2 ソケット環境で、ソケットごとのパッケージ温度とコアごとの測定値、2 基のプロセッサの合計パッケージ消費電力を表示します。（[#953](https://github.com/Ray-lea/Argus/issues/953)、[#1003](https://github.com/Ray-lea/Argus/issues/1003)、[#1120](https://github.com/Ray-lea/Argus/issues/1120)）
+- **Ryzen モバイル プロセッサ**：Ryzen 7045HX、8040HX シリーズの一部で、電力制限、電源電圧、メモリ周波数と、コアごとの温度、消費電力、C ステート滞在率を表示します。（[#1023](https://github.com/Ray-lea/Argus/issues/1023)、[#1033](https://github.com/Ray-lea/Argus/issues/1033)、[#1077](https://github.com/Ray-lea/Argus/issues/1077)、[#1086](https://github.com/Ray-lea/Argus/issues/1086)）
+- **Ryzen AI 9 HX 470**：一部のファームウェアで、PPT、TDC、EDC の上限と使用率を表示します。PPT の現在値と使用率は、同時に測定したパッケージ消費電力と一致する場合のみ表示します。（[#1073](https://github.com/Ray-lea/Argus/issues/1073)）
+- **メモリ タイミング**：Ryzen 7 6800HS と Ryzen AI 9 HX 370 で LPDDR5 の、Core i7-8550U、i7-10710U などのモバイル プロセッサで LPDDR3 のリアルタイム タイミングを表示します。（[#1037](https://github.com/Ray-lea/Argus/issues/1037)、[#1045](https://github.com/Ray-lea/Argus/issues/1045)、[#1052](https://github.com/Ray-lea/Argus/issues/1052)、[#1062](https://github.com/Ray-lea/Argus/issues/1062)、[#1113](https://github.com/Ray-lea/Argus/issues/1113)）
+- **MSI マザーボードのファン**：NCT6687D、NCT6687D-R チップを搭載した一部の MSI マザーボードで、ファン回転数を表示します。ファームウェアで有効なチャネルを最大 16 個まで読み取ります。（[#866](https://github.com/Ray-lea/Argus/issues/866)、[#976](https://github.com/Ray-lea/Argus/issues/976)）
+- **その他のマザーボードのファン**：NCT6701D、IT8613E、IT8638E、IT8689E、IT8696E チップを搭載したマザーボードで、ファン回転数を表示します。ファンはハードウェアのチャネル番号で示します。（[#1015](https://github.com/Ray-lea/Argus/issues/1015)、[#1017](https://github.com/Ray-lea/Argus/issues/1017)、[#1018](https://github.com/Ray-lea/Argus/issues/1018)、[#1022](https://github.com/Ray-lea/Argus/issues/1022)、[#1052](https://github.com/Ray-lea/Argus/issues/1052)）
+- **Samsung と SanDisk の SSD**：Samsung PM851a mSATA 1 TB と、SanDisk SSD PLUS 240 GB、Ultra Plus 128 GB、CloudSpeed Gen II の一部で、残り寿命と総読み書き量を表示します。（[#979](https://github.com/Ray-lea/Argus/issues/979)、[#1010](https://github.com/Ray-lea/Argus/issues/1010)、[#1064](https://github.com/Ray-lea/Argus/issues/1064)、[#1093](https://github.com/Ray-lea/Argus/issues/1093)）
+- **Silicon Motion コントローラーの SSD**：Kingtiger tigo SSD 120GB、ROMSIA A400128G と、「SSD 1TB」または「SATA SSD」と表示される一部のドライブで、残り寿命と総読み書き量を表示します。表示項目はファームウェアのバージョンによって異なります。（[#974](https://github.com/Ray-lea/Argus/issues/974)、[#1007](https://github.com/Ray-lea/Argus/issues/1007)、[#1020](https://github.com/Ray-lea/Argus/issues/1020)、[#1094](https://github.com/Ray-lea/Argus/issues/1094)）
+- **その他の SATA SSD**：ZhiTai SC001 XT 2 TB、HPE MK0800GCTZB、Phison SSO512GTLC9-SBC-4、Great Wall GW500 240GB の一部のファームウェアで、残り寿命、温度、電源投入時間を表示します。Phison のドライブでは総書き込み量、Great Wall のドライブでは総読み書き量も表示します。（[#1063](https://github.com/Ray-lea/Argus/issues/1063)、[#1099](https://github.com/Ray-lea/Argus/issues/1099)、[#1100](https://github.com/Ray-lea/Argus/issues/1100)、[#1121](https://github.com/Ray-lea/Argus/issues/1121)）
+
+### 修正
+
+- **ドロップダウン リスト**：初回セットアップと「新しいタスクの実行」のリストを正常に開いて選択できます。（[@purusfons](https://github.com/purusfons) [#1006](https://github.com/Ray-lea/Argus/pull/1006)、[#1025](https://github.com/Ray-lea/Argus/issues/1025)）
+- **通知**：ダイアログが開いているとき、通知がダイアログの上に表示され、通知のボタンもクリックできます。（[@BassemZouari](https://github.com/BassemZouari) [#1026](https://github.com/Ray-lea/Argus/pull/1026)、[#1024](https://github.com/Ray-lea/Argus/issues/1024)）
+- **一覧のキー操作**：プロセス、サービス、スタートアップ、接続ページの行をクリックした後も、方向キー、Home、End、PageUp、PageDown が機能し、カテゴリを誤って折りたたまなくなりました。（[@qetqet910](https://github.com/qetqet910) [#1083](https://github.com/Ray-lea/Argus/pull/1083)、[#995](https://github.com/Ray-lea/Argus/issues/995)）
+- **特権サービスとアンインストール**：0.5 以前のバージョンでタスク マネージャーの置き換えを有効にした PC でも、特権サービスのインストールと更新、管理者としての起動の有効化ができます。ほかのプログラムが上位フォルダーを使用していても、アンインストールは失敗しなくなりました。（[#1030](https://github.com/Ray-lea/Argus/issues/1030)）
+- **設定ファイル**：起動時に設定ファイルを解析できず、バックアップにも失敗した場合は元のファイルを残し、既定の設定で上書きしなくなりました。（[@kiko-love](https://github.com/kiko-love) [#997](https://github.com/Ray-lea/Argus/pull/997)）
+- **履歴のディスク読み書き量**：プロセスが途中で終了したときに、履歴のディスク読み書き量が多く記録される問題を修正しました。（[@kiko-love](https://github.com/kiko-love) [#1001](https://github.com/Ray-lea/Argus/pull/1001)）
+- **履歴の NPU 使用率**：古い履歴を 1 分ごとの記録にまとめる際、NPU 使用率の高いプロセスを残すようになりました。複数の GPU を同時に使うプロセスでも、NPU 使用率が欠けなくなりました。（[@thejesh23](https://github.com/thejesh23) [#1091](https://github.com/Ray-lea/Argus/pull/1091)）
+- **スタートアップ ページの列幅**：横スクロール バーが表示されていても、区切り線をドラッグして列を広げられます。（[@LDH1103](https://github.com/LDH1103) [#1065](https://github.com/Ray-lea/Argus/pull/1065)、[#1058](https://github.com/Ray-lea/Argus/issues/1058)）
+- **接続ページ**：同じプロセスが同じエンドポイントに複数の接続を持つ場合も、1 行ずつ選択できます。（[@Plastic-time](https://github.com/Plastic-time) [#888](https://github.com/Ray-lea/Argus/pull/888)）
+- **残留プロセスの通知**：Git のバックグラウンドのファイル監視が、残留プロセスとして誤って報告されなくなりました。（[@MTamas831](https://github.com/MTamas831) [#1105](https://github.com/Ray-lea/Argus/pull/1105)、[#1080](https://github.com/Ray-lea/Argus/issues/1080)）
+- **RAM ディスク**：パフォーマンス ページで、Romex の RAM ディスクの種類を「RAM ディスク」と表示します。（[@Renakoni](https://github.com/Renakoni) [#961](https://github.com/Ray-lea/Argus/pull/961)、[#955](https://github.com/Ray-lea/Argus/issues/955)）
+- **ロシア語の表示**：設定とコンポーネントの検索で、е と入力しても ё を含む項目が見つかります。デスクトップ モニターで、「Выкл.」などの略語のピリオドが単語から離れなくなりました。（[@hayxe1](https://github.com/hayxe1) [#932](https://github.com/Ray-lea/Argus/pull/932)）
+- **タスク バー モニター**：同じデバイスの隣り合う測定値を新しい列から並べるため、GPU 使用率と温度などが上下に揃います。これに伴い、モニターの幅が変わることがあります。「大きな数字」では名前を数値の上に中央揃えで表示します。速度の矢印は数値のすぐ隣に表示され、曲線がカードの角丸からはみ出さなくなりました。（[@DearVa](https://github.com/DearVa) [#1048](https://github.com/Ray-lea/Argus/pull/1048)）
+- **デスクトップ モニター**：「マトリックス」では、各グループの 2 番目以降の測定値を列ごとに右揃えにします。「タイル」では編集ウィンドウの順序どおりに並べ、温度を先頭に移動しなくなりました。読み書きや送受信の入れ替えは、すべてのスタイルに反映されます。
+
+### その他
+
+- **通知領域から開くページ**：タスク バー モニターをクリックして非表示のウィンドウを開く場合にも適用されることを、設定の説明に追記しました。（[@Renakoni](https://github.com/Renakoni) [#963](https://github.com/Ray-lea/Argus/pull/963)、[#690](https://github.com/Ray-lea/Argus/issues/690)）
+
+### アップデート時の注意
+
+- **特権サービス**：プロセッサ、マザーボード、メモリの新しい測定値は特権サービスが提供するため、サービスもこのバージョンに更新し、「設定 → 権限 → カーネル センサー」をオンにしてください。インストール版の更新時には、既存のサービスも更新します。ポータブル版を使用している場合や、サービスが同時に更新されなかった場合は、「設定 → 権限 → 特権サービス」で「サービスを更新」をクリックしてください。
+- **モニターの設定**：スタイル、測定値、その順序は引き継がれ、「コンパクト表示」は「間隔」の「コンパクト」になります。0.10.0 以前に戻すと、グループ、個別の設定、「マイ スタイル」などの新しい設定は適用されず、旧バージョンで設定を 1 つでも変更すると失われます。
+
 ## [0.10.0](https://github.com/Ray-lea/Argus/compare/v0.9.2...v0.10.0) - 2026-12-27
 
 v0.10.0 では、コアの図でプロセスごとに CPU コアを選び、プログラムの起動時にルールで自動適用できます。プロセス、サービス、スタートアップ、接続の各ページにフィールド検索を追加しました。デスクトップ モニターには「タイル」と「マトリックス」、タスク バー モニターにはコンパクト表示を追加し、どちらも別ウィンドウでプレビューを見ながら編集できます。

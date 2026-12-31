@@ -68,7 +68,7 @@
     },
     "trayPage": {
       "title": "Aus dem Infobereich öffnen",
-      "desc": "Gilt beim erneuten Öffnen über den Infobereich oder eine Tastenkombination.",
+      "desc": "Gilt beim Öffnen des ausgeblendeten Fensters über das Symbol im Infobereich, die Taskleistenanzeige oder ein Tastenkürzel. Minimierte Fenster behalten beim Wiederherstellen die aktuelle Seite.",
       "current": "Aktuelle Seite beibehalten",
       "default": "Standardseite öffnen"
     },
@@ -919,7 +919,24 @@
     "clear": "Messungen löschen",
     "kept": "Rohdatensätze im Bericht: {groups}. Frames je Satz: {frames}.",
     "retryFailed": "Messung fehlgeschlagen. Die bisherigen Rohdaten sind weiter im Bericht enthalten.",
-    "recopy": "Der Bericht hat sich geändert. Prüfen und kopieren Sie ihn erneut."
+    "recopy": "Der Bericht hat sich geändert. Prüfen und kopieren Sie ihn erneut.",
+    "feedback": "Falsche Messwerte melden",
+    "metric": "Messwert",
+    "life": "Restlebensdauer",
+    "notProvided": "Vom Gerät nicht geliefert",
+    "primary": "Hauptproblem",
+    "copyOpen": "Kopieren und Formular öffnen",
+    "paste": "Bericht prüfen und auf GitHub unter „Hardware support report“ einfügen. Screenshots auf Messwerte zuschneiden und Seriennummern verdecken.",
+    "diskCompare": "Restlebensdauer und gesamte Lese- und Schreibmengen zum selben Zeitpunkt mit Einheiten vergleichen.",
+    "ec": "Ein eingebetteter Controller steuert die Lüfter. Im Formular Gerätemodell, Herstellerprogramm und Drehzahlen angeben.",
+    "x99": "Das Modul erreicht die X99-Timingregister nicht. Erneutes Erfassen liefert keine weiteren Daten.",
+    "firmwareMismatch": "Die Firmware dieser Lüftersteuerung wird noch nicht unterstützt.",
+    "noInputs": "Keine aktivierten Lüftereingänge erkannt.",
+    "readFailed": "Lesefehler. Später erneut versuchen.",
+    "sizeUnknown": "Tabellengröße unbekannt. Bericht ohne Rohdaten senden. Erneutes Erfassen ist unnötig.",
+    "quality": "Gruppen {groups} · Messungen {frames} · für Leistungsvergleich geeignet {usable}",
+    "pasteReading": "Bericht auf GitHub unter „Incorrect value“ einfügen und Vergleichswert sowie Diagnoseprotokolle beifügen. Screenshots zuschneiden und Seriennummern verdecken.",
+    "busBusy": "Der Hardwarebus ist belegt. Andere Überwachungsprogramme anhalten und nach 10 Sekunden erneut messen."
   },
   "plugins": {
     "title": "Sprach-Plug-ins",

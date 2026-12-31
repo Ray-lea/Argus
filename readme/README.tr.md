@@ -98,7 +98,7 @@ Süreler, boşta çalışan bir bilgisayarda fare tıklamasından (soğuk başla
 <table>
 <tr>
 <td width="50%" valign="top"><b>Hizmetler ve başlangıç uygulamaları</b><br>Hizmetleri başlatın, durdurun ve silin, başlangıç türlerini değiştirin ve başlangıç uygulamalarını etkinleştirin, devre dışı bırakın veya silin. Başlangıç sayfası sistem dışı zamanlanmış görevleri içerir ve “Konum” sütununa göre filtrelemeyi destekler.</td>
-<td width="50%" valign="top"><b>Sistem tepsisi ve izleyiciler</b><br>Tepsi simgesinde CPU, bellek, GPU, GPU belleği, disk etkinlik süresi veya NPU görüntülenebilir. Masaüstü izleyicisi kutucuk ve matris, görev çubuğu izleyicisi kompakt düzen sunar. <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> pencereyi her zaman gösterir veya gizler.</td>
+<td width="50%" valign="top"><b>Sistem tepsisi ve izleyiciler</b><br>Tepsi simgesinde CPU, bellek, GPU, GPU belleği, disk etkinlik süresi veya NPU görüntülenebilir. Masaüstü ve görev çubuğu izleyicilerinde ölçümler önizlemede sürüklenerek gruplanır; stil, grafik, renk ve aralık değiştirilebilir. <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Esc</kbd> pencereyi her zaman gösterir veya gizler.</td>
 </tr>
 <tr>
 <td width="50%" valign="top"><b>Görev Yöneticisi değiştirme</b><br><a href="../docs-en/architecture/task-manager.md">Windows Görev Yöneticisi'nin yerini alabilir</a> (İngilizce) ve <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Esc</kbd> ile açılabilir; yeni görevler çalıştırır ve Windows Gezgini'ni yeniden başlatır. Yeni görev çalıştır, “Şu kimlikle çalıştır” altında beş seçenek sunar.</td>

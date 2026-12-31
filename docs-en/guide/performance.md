@@ -101,6 +101,8 @@ Hover over “Committed” to see physical memory and page file contributions, r
 
 **Overview** and **Details** next to a disk's heading switch between two subpages (preserved across restarts). The Details page shows health status, device information, and SMART attributes.
 
+When the device model is Romex RAMDISK and Windows reports no media type, the disk list and **Overview** show the type as “RAM disk”.
+
 ### Reading Disk Information
 
 The Details page reads disk information once each time it is opened. Click **Read again** to refresh manually; temperature updates live while other values remain as of the last read.
