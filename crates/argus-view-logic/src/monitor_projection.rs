@@ -3537,6 +3537,9 @@ mod tests {
 
     #[test]
     fn a_device_s_readings_keep_to_it() {
+        // Build both device labels and gauges from the same catalog even
+        // when another test registers desktop translations concurrently.
+        crate::catalog::register();
         let snapshot = several();
         let (disks, gpus, nics) = (
             devices(Some(&snapshot), "disk"),
