@@ -36,7 +36,9 @@
     },
     "view": {
       "overall": "Genel kullanım",
-      "logical": "Mantıksal işlemciler"
+      "logical": "Mantıksal işlemciler",
+      "numa": "NUMA düğümleri",
+      "numaLogical": "NUMA mantıksal işlemcileri"
     },
     "filter": {
       "all": "Tüm çekirdekler",
@@ -63,6 +65,11 @@
     "kernelTime": "Çekirdek süresi",
     "showCoreMetrics": "Çekirdek başına ölçümleri göster",
     "showKernelTime": "Çekirdek süresini göster",
+    "numaNode": "NUMA düğümü {node}",
+    "numaProcessors": {
+      "one": "{count} mantıksal işlemci",
+      "other": "{count} mantıksal işlemci"
+    },
     "coreTip": "Mantıksal işlemci {index}, fiziksel çekirdek {core}",
     "coreTipP": "Mantıksal işlemci {index}, fiziksel çekirdek {core} (P çekirdeği)",
     "coreTipE": "Mantıksal işlemci {index}, fiziksel çekirdek {core} (E çekirdeği)",

@@ -38,7 +38,9 @@
     },
     "view": {
       "overall": "Vista total",
-      "logical": "Vista multinúcleo"
+      "logical": "Vista multinúcleo",
+      "numa": "Nodos NUMA",
+      "numaLogical": "Procesadores lógicos NUMA"
     },
     "filter": {
       "all": "Todos los núcleos",
@@ -65,6 +67,12 @@
     "kernelTime": "Tiempo del núcleo",
     "showCoreMetrics": "Mostrar métricas por núcleo",
     "showKernelTime": "Mostrar tiempo del núcleo",
+    "numaNode": "Nodo NUMA {node}",
+    "numaProcessors": {
+      "one": "{count} procesador lógico",
+      "many": "{count} procesadores lógicos",
+      "other": "{count} procesadores lógicos"
+    },
     "coreTip": "Procesador lógico {index}, núcleo físico {core}",
     "coreTipP": "Procesador lógico {index}, núcleo físico {core} (rendimiento)",
     "coreTipE": "Procesador lógico {index}, núcleo físico {core} (eficiencia)",

@@ -44,7 +44,9 @@
     },
     "view": {
       "overall": "الاستخدام الإجمالي",
-      "logical": "المعالجات المنطقية"
+      "logical": "المعالجات المنطقية",
+      "numa": "عقد NUMA",
+      "numaLogical": "معالجات NUMA المنطقية"
     },
     "filter": {
       "all": "كل الأنوية",
@@ -71,6 +73,15 @@
     "kernelTime": "وقت النواة",
     "showCoreMetrics": "إظهار مؤشرات كل نواة",
     "showKernelTime": "إظهار وقت النواة",
+    "numaNode": "عقدة NUMA {node}",
+    "numaProcessors": {
+      "zero": "لا معالجات منطقية",
+      "one": "معالج منطقي واحد",
+      "two": "معالجا منطقيًا",
+      "few": "{count} معالجات منطقية",
+      "many": "{count} معالجًا منطقيًا",
+      "other": "{count} معالج منطقي"
+    },
     "coreTip": "المعالج المنطقي {index}، النواة الفعلية {core}",
     "coreTipP": "المعالج المنطقي {index}، النواة الفعلية {core} (نواة P)",
     "coreTipE": "المعالج المنطقي {index}، النواة الفعلية {core} (نواة E)",

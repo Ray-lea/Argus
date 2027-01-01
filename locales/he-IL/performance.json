@@ -38,7 +38,9 @@
     },
     "view": {
       "overall": "ניצול כולל",
-      "logical": "מעבדים לוגיים"
+      "logical": "מעבדים לוגיים",
+      "numa": "צמתי NUMA",
+      "numaLogical": "מעבדים לוגיים של NUMA"
     },
     "filter": {
       "all": "כל הליבות",
@@ -65,6 +67,12 @@
     "kernelTime": "זמן ליבת מערכת",
     "showCoreMetrics": "הצג מדדים לכל ליבה",
     "showKernelTime": "הצג זמן ליבת מערכת",
+    "numaNode": "צומת NUMA {node}",
+    "numaProcessors": {
+      "one": "{count} מעבד לוגי",
+      "two": "{count} מעבדים לוגיים",
+      "other": "{count} מעבדים לוגיים"
+    },
     "coreTip": "מעבד לוגי {index}, ליבה פיזית {core}",
     "coreTipP": "מעבד לוגי {index}, ליבה פיזית {core} (ליבת P)",
     "coreTipE": "מעבד לוגי {index}, ליבה פיזית {core} (ליבת E)",

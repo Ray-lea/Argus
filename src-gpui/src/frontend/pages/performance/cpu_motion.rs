@@ -126,6 +126,14 @@ impl ViewSwitch {
         self.waiting |= self.leaving.is_some();
     }
 
+    /// The area shows neither graph (a NUMA view): nothing is leaving, and
+    /// the next overall or logical view shows at once rather than cross-fading
+    /// from a graph that is no longer drawn.
+    pub(super) fn hide(&mut self, motions: &LiveMotions) {
+        motions.stop(VIEW_KEY);
+        *self = Self::default();
+    }
+
     /// The incoming graph can be drawn: a switch that waited for it begins
     /// again, from the frame after the one that first draws it.
     pub(super) fn ready(&mut self, motions: &LiveMotions, done: impl FnOnce(&mut App) + 'static) {
@@ -905,6 +913,30 @@ mod tests {
         let before = switch.area.get();
         switch.ready(&motions, |_| {});
         assert_eq!(switch.area.get(), before);
+    }
+
+    #[test]
+    fn a_view_of_neither_graph_leaves_nothing_to_fade() {
+        let motions = LiveMotions::default();
+        let mut frames = Frames::new();
+        let mut switch = ViewSwitch::default();
+        switch.update(false, true, &motions, nothing, |_| {});
+        // Overall to logical: a switch is under way.
+        assert_eq!(
+            switch.update(true, true, &motions, nothing, |_| {}),
+            Some(false)
+        );
+        frames.run(&motions, 30);
+        assert!(switch.area.get().opacity > 0.);
+        // A NUMA view takes the area: the switch ends, nothing is left over.
+        switch.hide(&motions);
+        assert_eq!(switch.area.get(), LiveTransformValue::default());
+        assert_eq!(switch.ghost.get().opacity, 0.);
+        assert!(!motions.active());
+        // Back to the overall graph: it shows at once, with nothing leaving.
+        assert_eq!(switch.update(false, true, &motions, nothing, |_| {}), None);
+        assert_eq!(switch.update(false, true, &motions, nothing, |_| {}), None);
+        assert!(!motions.active());
     }
 
     #[test]

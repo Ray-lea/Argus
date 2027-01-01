@@ -32,6 +32,7 @@ pub mod monitor_groups;
 pub mod monitor_projection;
 pub mod monitor_seams;
 pub mod name_marks;
+pub mod numa;
 pub mod page;
 pub mod plugins;
 pub mod prefs;
