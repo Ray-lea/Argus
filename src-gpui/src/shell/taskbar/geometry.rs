@@ -397,13 +397,18 @@ pub(super) fn child_classes(host: HWND) -> String {
     let mut next = unsafe { GetWindow(host, GW_CHILD) }.ok();
     while let Some(window) = next.filter(|_| classes.len() < 16) {
         next = unsafe { GetWindow(window, GW_HWNDNEXT) }.ok();
-        let mut name = [0u16; 96];
-        let len = unsafe { GetClassNameW(window, &mut name) };
-        if len > 0 {
-            classes.push(String::from_utf16_lossy(&name[..len as usize]));
+        let name = class_of(window);
+        if !name.is_empty() {
+            classes.push(name);
         }
     }
     classes.join(",")
+}
+
+pub(super) fn class_of(window: HWND) -> String {
+    let mut name = [0u16; 96];
+    let len = unsafe { GetClassNameW(window, &mut name) };
+    String::from_utf16_lossy(&name[..len.max(0) as usize])
 }
 
 fn classic_task_buttons(host: HWND, primary: bool) -> Option<(HWND, HWND)> {

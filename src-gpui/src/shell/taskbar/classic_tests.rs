@@ -307,6 +307,33 @@ fn classic_bar_fits_whole_readings_and_restores_after_translation_on_either_axis
     }
 }
 
+/// The buttons' strip also covers the room the monitor lies in: raised, it
+/// hides the monitor, which neither moves nor becomes invisible (#1194).
+#[test]
+fn classic_bar_comes_back_at_once_when_the_shells_strip_is_raised_over_it() {
+    let mut bar = Fixture::new(false);
+    bar.refresh();
+    let monitor = bar.worker.window.unwrap();
+    let strip = unsafe { GetParent(bar.buttons) }.unwrap();
+    let _ = unsafe { ShowWindow(strip, SW_SHOWNA) };
+    let raise = || unsafe {
+        let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+        SetWindowPos(strip, Some(HWND_TOP), 0, 0, 0, 0, flags).unwrap();
+    };
+    assert!(order::covering(monitor).is_none());
+    raise();
+    assert_eq!(order::covering(monitor), Some(strip));
+    bar.refresh();
+    assert!(order::covering(monitor).is_none());
+    // From here on without waiting for the check.
+    let now = Instant::now();
+    raise();
+    bar.worker.children_reordered(strip, now);
+    assert!(order::covering(monitor).is_some());
+    bar.worker.children_reordered(bar.host, now);
+    assert!(order::covering(monitor).is_none());
+}
+
 #[test]
 fn classic_bar_remembers_the_minimum_and_refits_when_the_shell_changes_the_band() {
     let mut bar = Fixture::new(false);

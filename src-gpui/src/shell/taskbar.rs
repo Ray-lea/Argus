@@ -48,6 +48,7 @@ mod flags;
 mod geometry;
 mod input;
 mod offset;
+mod order;
 mod parts;
 mod surface;
 
@@ -586,6 +587,8 @@ struct Worker {
     last_shown: Option<ShownState>,
     sought: Sought,
     failed: bool,
+    /// What keeps the monitor above the taskbar's other windows.
+    order: order::Order,
 }
 
 /// What a refresh of the monitor answers (`Worker::refresh`).
@@ -993,6 +996,7 @@ impl Worker {
             last_shown: None,
             sought: Sought::default(),
             failed: false,
+            order: order::Order::default(),
         }
     }
 
@@ -1342,6 +1346,7 @@ impl Worker {
             }
         }
         self.surface.release();
+        self.order.rest();
         self.scratch.clear();
         self.candidate = Vec::new();
         self.image = Vec::new();
@@ -1568,6 +1573,7 @@ impl Worker {
             unsafe {
                 let _ = KillTimer(Some(control), TIMER);
             }
+            self.order.rest();
             self.parts.rest();
         } else {
             unsafe {
@@ -1643,7 +1649,11 @@ impl Worker {
                     && !self.image.is_empty()
                 {
                     let on_top = unsafe { GetWindow(host_hwnd, GW_CHILD) }.ok() == Some(window);
+                    self.order.settle(now);
                     if !on_top && let Some((x, y, width, height)) = self.placed {
+                        if let Some(by) = order::covering(window) {
+                            self.order.covered(by, now);
+                        }
                         unsafe {
                             let _ = SetWindowPos(
                                 window,
@@ -1893,6 +1903,13 @@ impl Worker {
         let (x, y) = (x + client[0], y + client[1]);
         let placed = (x, y, width, height);
         let on_top = unsafe { GetWindow(host, GW_CHILD) }.ok() == Some(window);
+        self.order.settle(now);
+        if !on_top
+            && self.placed.is_some()
+            && let Some(by) = order::covering(window)
+        {
+            self.order.covered(by, now);
+        }
         let moved = self.band != band;
         self.band = band;
         let changed = layout != self.layout || self.image.is_empty() || moved;
