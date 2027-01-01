@@ -42,6 +42,11 @@ pub(crate) use probe::{cached_running_device_version, device_version};
 /// just `MIDR_EL1`, the CPU identity the registry already provides.
 pub const SUPPORTED: bool = cfg!(target_arch = "x86_64");
 
+/// Whether the privileged service can supply CPU sensor frames on this
+/// target: PawnIO modules on x86_64, or the fixed ACPI thermal-zone reader on
+/// ARM64. The PawnIO driver itself is still x86_64 only.
+pub const SENSORS_SUPPORTED: bool = cfg!(any(target_arch = "x86_64", target_arch = "aarch64"));
+
 pub(crate) const MANAGE_ARG: &str = "--argus-sensor-driver-manage";
 /// As `MANAGE_ARG`, after the user agreed to replace a PawnIO registration
 /// other software made outside the official folders (`ensure_ready`).
@@ -687,10 +692,15 @@ fn preparation_plan(replace: bool) -> Result<Plan> {
 /// `replace` only after the user agreed to replace the registration that
 /// `DriverError::replaceable` reported; the official setup then takes it over.
 pub fn ensure_ready(replace: bool) -> std::result::Result<(), DriverError> {
-    if !SUPPORTED {
+    if !SENSORS_SUPPORTED {
         return Err(DriverError::Unsupported);
     }
     require_service()?;
+    if !SUPPORTED {
+        // ARM64 reads verified ACPI thermal zones through the service only.
+        let _ = replace;
+        return Ok(());
+    }
     let install_dir = crate::layout::root().ok();
     let map_code = |code| error_from_code(code, install_dir.as_deref());
     if preparation_plan(replace).map_err(map_code)? == Plan::Ready {

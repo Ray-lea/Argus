@@ -700,6 +700,7 @@
   "sensors": {
     "title": "Kernelsensoren",
     "desc": "Liest CPU-Temperatur, Takt und Spannung je Kern, Leistungsgrenzen und Mainboard-Lüfter aus (erfordert den PawnIO-Treiber; beim Deaktivieren bleibt der Treiber erhalten).",
+    "descAcpi": "Liest die Temperatur der Prozessor-Thermalzone (erfordert den privilegierten Dienst; keine Treiberinstallation nötig).",
     "off": "Aus; Windows-Sensoren bleiben verfügbar.",
     "resume": "Die Installation von PawnIO ist unvollständig. Auch anderen Apps können Sensorwerte fehlen. Nach dem Neustart von Windows die Kernelsensoren erneut aktivieren.",
     "driver": "PawnIO-Website",

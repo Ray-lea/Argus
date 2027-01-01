@@ -128,7 +128,8 @@ pub struct AppInfo {
     /// tells what it lacks beside the installed version. Not a development
     /// build: it is no download either.
     pub portable: bool,
-    /// Whether embedded PawnIO CPU/board sensor modules support this target.
+    /// Whether kernel sensor readings (PawnIO on x64, Qualcomm ACPI thermal
+    /// zones on ARM64) are supported on this target.
     pub kernel_sensors_supported: bool,
     pub board: argus_core::hardware::BoardIdentity,
 }

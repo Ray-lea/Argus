@@ -700,6 +700,7 @@
   "sensors": {
     "title": "Çekirdek sensörleri",
     "desc": "CPU sıcaklığını, çekirdek başına frekans ve voltajı, güç sınırlarını ve anakart fan hızlarını okur (PawnIO sürücüsü gerekir; kapatmak sürücüyü kaldırmaz).",
+    "descAcpi": "İşlemci termal bölgesi sıcaklığını okur (ayrıcalıklı hizmet gerekir; sürücü yüklemesi gerekmez).",
     "off": "Kapalı; Windows sensörleri kullanılabilir olmaya devam eder.",
     "resume": "PawnIO kurulumu tamamlanmadı. Diğer uygulamalar da sensör verilerini alamayabilir. Windows yeniden başladıktan sonra çekirdek sensörlerini tekrar açın.",
     "driver": "PawnIO web sitesi",

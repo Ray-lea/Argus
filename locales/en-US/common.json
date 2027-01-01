@@ -91,6 +91,7 @@
     "offReason": "Turn them on in Settings → Permissions; they need the privileged service.",
     "offTitle": "Turn on kernel sensors to show the CPU temperature",
     "offBody": "Read from sensors inside the processor, which also add per-core temperatures, voltages and power limits. Requires the privileged service and a one-time approval to install the PawnIO driver.",
+    "offBodyAcpi": "Reads the processor thermal-zone temperature. Requires the privileged service; no driver installation is needed.",
     "failingTitle": "Kernel sensors are unavailable",
     "unsupportedTitle": "CPU temperature cannot be read on this processor",
     "chosenOff": "Readings with this mark show “{word}” until kernel sensors are turned on.",

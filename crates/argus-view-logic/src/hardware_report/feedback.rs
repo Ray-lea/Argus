@@ -1,7 +1,9 @@
 //! A fixed reading selected by the user. No polling, raw tables or device identifiers.
 use super::one_line;
 use argus_core::hardware::disk_details::{AtaMetric, DiskDetails};
-use argus_core::hardware::{CpuMetricKind as Kind, Hardware, SensorState, model_code};
+use argus_core::hardware::{
+    CpuMetricKind as Kind, CpuSensorSource, Hardware, SensorState, model_code,
+};
 use serde_json::{Value, json};
 use std::sync::OnceLock;
 
@@ -221,7 +223,9 @@ fn add_cpu(hardware: &Hardware, identity: &str, out: &mut Vec<Reading>) {
             "packageCelsius",
             "performance.cpu.columnTemperature",
             "°C",
-            if cpu.vendor == "AuthenticAMD" {
+            if s.package_source == Some(CpuSensorSource::Acpi) {
+                "acpi"
+            } else if cpu.vendor == "AuthenticAMD" {
                 "smn"
             } else {
                 "msr"
@@ -431,6 +435,48 @@ pub fn choices(hardware: &Hardware, disks: &[&DiskDetails]) -> Vec<Reading> {
 mod tests {
     use super::*;
     use argus_core::hardware::{BoardMetric, BoardMetricKind as Board, CpuFanReading, CpuSensors};
+
+    #[test]
+    fn arm64_acpi_temperature_reports_its_source_and_keeps_missing_core_temperature() {
+        use argus_core::hardware::{CpuCoreSensors, CpuMetric};
+        use std::sync::Arc;
+        let mut hardware = Hardware::default();
+        let cpu = Arc::make_mut(&mut hardware.cpu);
+        cpu.vendor = "Qualcomm Technologies Inc".into();
+        cpu.name = "Contoso ARM CPU".into();
+        hardware.cpu_sensors = Some(CpuSensors {
+            state: SensorState::Ready,
+            package_celsius: Some(55.5),
+            package_source: Some(CpuSensorSource::Acpi),
+            metrics: vec![
+                CpuMetric {
+                    kind: Kind::SocCelsius,
+                    value: 55.5,
+                    source: CpuSensorSource::Acpi,
+                },
+                CpuMetric {
+                    kind: Kind::ThermalLimitCelsius,
+                    value: 115.0,
+                    source: CpuSensorSource::Acpi,
+                },
+            ],
+            cores: vec![CpuCoreSensors {
+                core: 0,
+                clock_mhz: Some(2400.0),
+                clock_from_windows: true,
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+        let readings = super::choices(&hardware, &[]);
+        let pick = |key: &str| readings.iter().find(|r| r.metric == key).unwrap();
+        assert_eq!(pick("packageCelsius").value.as_deref(), Some("55.5"));
+        assert_eq!(pick("packageCelsius").source, "acpi");
+        assert_eq!(pick("socCelsius").source, "acpi");
+        assert_eq!(pick("thermalLimitCelsius").source, "acpi");
+        assert_eq!(pick("core0.clock").source, "windows");
+        assert!(readings.iter().all(|r| r.metric != "core0.temperature"));
+    }
 
     #[test]
     fn board_input_choices_keep_their_units_channel_keys_and_distinct_labels() {

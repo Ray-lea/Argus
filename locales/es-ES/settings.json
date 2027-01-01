@@ -709,6 +709,7 @@
   "sensors": {
     "title": "Sensores del kernel",
     "desc": "Lee la temperatura de la CPU, frecuencias y voltaje por núcleo, límites de potencia y ventiladores de la placa base (requiere el controlador PawnIO; desactivarlo no lo desinstala).",
+    "descAcpi": "Lee la temperatura de la zona térmica del procesador (requiere el servicio con privilegios; no hace falta instalar controladores).",
     "off": "Desactivados; se siguen utilizando los sensores de Windows.",
     "resume": "La instalación de PawnIO está incompleta. Otras aplicaciones también pueden perder lecturas. Tras reiniciar Windows, vuelva a activar los sensores del kernel.",
     "driver": "Sitio web de PawnIO",

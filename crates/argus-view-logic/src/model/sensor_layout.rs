@@ -59,6 +59,7 @@ pub struct PresentedLimit {
 pub struct PresentedCpuSensors {
     pub state: SensorState,
     pub package_celsius: Option<f32>,
+    pub package_source: Option<CpuSensorSource>,
     pub socket_celsius: Vec<Option<f32>>,
     pub control_celsius: Option<f32>,
     pub core_temperatures: Vec<CoreTemperature>,
@@ -263,6 +264,7 @@ impl SensorFieldMask {
         Some(PresentedCpuSensors {
             state: current.state,
             package_celsius: current.package_celsius,
+            package_source: current.package_source,
             socket_celsius: if self.has_field("socketCelsius") {
                 (0..2)
                     .map(|i| current.socket_celsius.get(i).copied().flatten())

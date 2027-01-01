@@ -50,6 +50,8 @@ Intel 混合架构处理器收到就绪的内核传感器帧后，`sensors/hybri
 
 `clock.rs` 在标准权限下通过 Windows PCW 读取 CPU 整体和各逻辑处理器的原始频率计数。它按实例配对连续样本，并处理 32 位基数回绕及实例替换。`sensors.rs` 合并这些频率读数，PCW 与 PDH 查询相互独立。已启用内核传感器时，可用物理核心时钟补齐对应线程。通过任务管理器入口冷启动时，首份快照照常使用 PCW 频率。若后台的 PDH 查询尚未就绪，依赖该查询的频率、空闲驻留时间和功耗读数在后续采样中补齐。
 
+ARM64 上 Windows 的 `Processor Information` 第 33、34 号原始计数器基本停留在标称频率附近。`sensors.rs` 在该架构不打开 PCW 原始查询，改为通过 PDH 读取 `\Processor Information(*)\Actual Frequency`。缺失的逻辑处理器再由 `\Processor Information(*)\Processor Frequency` 补齐；两项都没有时才回退到标称频率与 `% Processor Performance`。
+
 Windows 10 22H2 的 `Processor Information` 提供第 33、34 号计数器，其英文名称目录缺少 `Actual Frequency`。该版本的任务管理器按编号查询 PCW，取两次采样的 `Δ33 / Δ34` 得到 MHz。Argus 使用相同的来源和算法，优先采用 `_Total` 的整体读数。
 
 逻辑处理器实例名中的两个数字分别为 NUMA 节点编号和节点内序号，通过缓存的节点亲和掩码映射到核心拓扑。机制见 [Windows PCW 机制](https://learn.microsoft.com/en-us/windows-hardware/drivers/devtest/kernel-mode-performance-monitoring)与 [Windows NUMA 拓扑接口](https://learn.microsoft.com/en-us/windows/win32/api/sysinfoapi/nf-sysinfoapi-getlogicalprocessorinformationex)。
@@ -67,6 +69,8 @@ CPU 基准速度经 `NtPowerInformation` 读取各活跃处理器组的 `MaxMhz`
 ## 温度与功耗
 
 `sensors.rs` 使用 PDH 采集空闲驻留时间和功耗，不查询 `\Thermal Zone Information(*)`。部分笔记本固件在默认不轮询的 ACPI 热区中保留了较低的参考阈值（如 `_PSV = 323K`、`_CRT = 363K`）；用户态读取会触发 `_TMP` 求值，唤醒内核被动限频循环直至重启。CPU 温度仅由[内核传感器](#内核传感器)提供。功耗按域合计多个封装的有效读数，保留有效零值，过滤缺失、负数和非有限值。
+
+ARM64 上特权服务只读取白名单（当前 `QCOM0C5A`）内的 Qualcomm ACPI 热区。服务只枚举匹配白名单的 PnP 设备，按 `MSAcpi_ThermalZoneTemperature` 的精确对象路径逐项读取，不枚举该类，也不触碰 `ACPI\ThermalZone`（可能有低 `_PSV` 热区）。读数换算校验后，最高有效值作为封装温度，最低有效临界阈值作为温度上限，来源标为 `acpi`；每核温度、电压、有效频率等缺测。
 
 能量计量的 PDH 查询在后台线程执行，每次采样至多等候 50 ms，未及时返回的读数留给下一次采样取走。提供程序迟缓期间，界面沿用最近一次读数，自读数取得起最长 10 秒。历史按请求发起时刻确定所属的 5 秒帧，只接纳在该帧首次交付的读数。跨帧晚到或重复显示的 CPU 功耗和计量器核显功耗在历史中记为缺测。内核传感器补上的功耗照常记录。
 
@@ -91,6 +95,8 @@ CPU 基准速度经 `NtPowerInformation` 读取各活跃处理器组的 `MaxMhz`
 - SMU 状态
 - 主板风扇、电源轨和温度
 - 可选的核显温度、频率与 VID
+
+ARM64 的快照包含封装温度、SoC 温度、临界温度上限与物理核心占位（供宿主填入 Windows 频率与空闲类别）；不包含每核温度、电压、有效频率或内部频率读数。
 
 核显字段与 PP1 功耗仅在 `SnapshotBuilder::seal` 封口阶段执行一次合并，映射到单插槽 Intel 系统中 PCI `0:2:0` 上唯一的 Intel 适配器，并与显卡驱动提供的读数按来源合并。
 

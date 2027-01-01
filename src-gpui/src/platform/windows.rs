@@ -217,7 +217,9 @@ pub(crate) fn double_click_distance() -> (i32, i32) {
         )
     }
 }
-pub(crate) const KERNEL_SENSORS_SUPPORTED: bool = argus_service::driver::SUPPORTED;
+pub(crate) const KERNEL_SENSORS_SUPPORTED: bool = argus_service::driver::SENSORS_SUPPORTED;
+/// Whether kernel sensors go through PawnIO modules (x86_64 only).
+pub(crate) const PAWNIO_SENSOR_DRIVER_SUPPORTED: bool = argus_service::driver::SUPPORTED;
 pub(crate) const INSTALLER_ARCH: &str = if cfg!(target_arch = "aarch64") {
     "arm64"
 } else {

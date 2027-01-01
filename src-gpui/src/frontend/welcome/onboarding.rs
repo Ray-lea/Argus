@@ -957,7 +957,9 @@ impl Desktop {
                 };
                 body = body
                     .child(self.onboarding_heading("BoltIcon", "sensors"))
-                    .child(self.onboarding_note(label("onboarding.sensors.install"), false))
+                    .when(crate::platform::PAWNIO_SENSOR_DRIVER_SUPPORTED, |d| {
+                        d.child(self.onboarding_note(label("onboarding.sensors.install"), false))
+                    })
                     .child(
                         self.state_row(self.onboarding_state(state, busy, enabled, hint), control),
                     )

@@ -110,6 +110,7 @@
     "thermalSource": "مصدر درجة الحرارة",
     "thermalNone": "غير متاح",
     "driverSource": "مستشعرات المعالج (PawnIO)",
+    "acpiSource": "المنطقة الحرارية للمعالج (ACPI)",
     "driverStatus": "مستشعرات النواة",
     "controlTemperature": "درجة حرارة التحكم (Tctl)",
     "coreVoltage": "جهد تغذية النواة",

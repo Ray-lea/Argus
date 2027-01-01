@@ -96,6 +96,7 @@
     "thermalSource": "온도 측정 소스",
     "thermalNone": "읽을 수 없음",
     "driverSource": "프로세서 내부 센서(PawnIO)",
+    "acpiSource": "프로세서 열 영역(ACPI)",
     "driverStatus": "커널 센서",
     "controlTemperature": "제어 온도(Tctl)",
     "coreVoltage": "코어 공급 전압",

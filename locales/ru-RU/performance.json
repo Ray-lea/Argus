@@ -106,6 +106,7 @@
     "thermalSource": "Источник температуры",
     "thermalNone": "Недоступно",
     "driverSource": "Датчики процессора (PawnIO)",
+    "acpiSource": "Тепловая зона процессора (ACPI)",
     "driverStatus": "Датчики ядра",
     "controlTemperature": "Управляющая температура (Tctl)",
     "coreVoltage": "Напряжение питания ядра",

@@ -91,6 +91,7 @@
     "offReason": "Ayarlar → İzinler'den etkinleştirin; ayrıcalıklı hizmet gerekir.",
     "offTitle": "CPU sıcaklığını göstermek için çekirdek sensörlerini etkinleştirin",
     "offBody": "İşlemcinin iç sensörlerinden okunur; bunlar ayrıca çekirdek başına sıcaklıkları, voltajları ve güç sınırlarını ekler. Ayrıcalıklı hizmet ve PawnIO sürücüsünün yüklenmesi için bir kez izin gerekir.",
+    "offBodyAcpi": "İşlemci termal bölgesi sıcaklığını okur. Ayrıcalıklı hizmet gerekir; sürücü yüklemesi gerekmez.",
     "failingTitle": "Çekirdek sensörleri kullanılamıyor",
     "unsupportedTitle": "Bu işlemcide CPU sıcaklığı okunamıyor",
     "chosenOff": "Bu işareti taşıyan değerler, çekirdek sensörleri etkinleştirilene kadar “{word}” olarak gösterilir.",

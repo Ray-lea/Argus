@@ -706,6 +706,8 @@ mod tests {
             .collect(),
         };
         let reply = Reply::Sensors(Box::new(CpuSensors {
+            package_celsius: Some(55.0),
+            package_source: Some(CpuSensorSource::Acpi),
             cores: vec![value; 256],
             core_temperatures: vec![
                 CoreTemperature {
@@ -728,7 +730,13 @@ mod tests {
         let bytes = serde_json::to_vec(&reply).unwrap();
         assert!(bytes.len() < 256 * 1024);
         assert!(bytes.len() < MAX_REPLY);
-        assert!(serde_json::from_slice::<Reply>(&bytes).is_ok());
+        let decoded = serde_json::from_slice::<Reply>(&bytes).unwrap();
+        assert!(matches!(
+            decoded,
+            Reply::Sensors(frame)
+                if frame.package_source == Some(CpuSensorSource::Acpi)
+                    && frame.package_celsius == Some(55.0)
+        ));
         // Boxing affects in-process layout only; older wire snapshots still decode.
         assert!(matches!(
             serde_json::from_str::<Reply>(r#"{"kind":"sensors","value":{"state":"ready"}}"#).unwrap(),

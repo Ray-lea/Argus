@@ -104,6 +104,7 @@
     "thermalSource": "Origine temperatura",
     "thermalNone": "Non disponibile",
     "driverSource": "Sensori del processore (PawnIO)",
+    "acpiSource": "Zona termica del processore (ACPI)",
     "driverStatus": "Sensori del kernel",
     "controlTemperature": "Temperatura di controllo (Tctl)",
     "coreVoltage": "Tensione di alimentazione core",

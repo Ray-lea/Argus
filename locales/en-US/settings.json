@@ -700,6 +700,7 @@
   "sensors": {
     "title": "Kernel sensors",
     "desc": "Reads CPU temperature, per-core clocks and voltage, power limits and motherboard fan speeds (requires the PawnIO driver; turning off keeps the driver installed).",
+    "descAcpi": "Reads the processor thermal-zone temperature (requires the privileged service; no driver installation needed).",
     "off": "Off; Windows sensors remain available.",
     "resume": "PawnIO setup is incomplete. Other apps may also lose sensor readings. After restarting Windows, turn on kernel sensors again.",
     "driver": "PawnIO website",

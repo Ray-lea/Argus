@@ -91,6 +91,7 @@
     "offReason": "Unter Einstellungen → Berechtigungen aktivieren; erfordert den privilegierten Dienst.",
     "offTitle": "Kernelsensoren aktivieren, um die CPU-Temperatur anzuzeigen",
     "offBody": "Wird von den Sensoren im Prozessor gelesen, die außerdem Temperaturen je Kern, Spannungen und Leistungsgrenzen liefern. Erfordert den privilegierten Dienst und eine einmalige Freigabe zur Installation des PawnIO-Treibers.",
+    "offBodyAcpi": "Liest die Temperatur der Prozessor-Thermalzone. Erfordert den privilegierten Dienst; keine Treiberinstallation nötig.",
     "failingTitle": "Kernelsensoren sind nicht verfügbar",
     "unsupportedTitle": "Die CPU-Temperatur kann auf diesem Prozessor nicht gelesen werden",
     "chosenOff": "Messwerte mit diesem Zeichen zeigen „{word}“, bis die Kernelsensoren aktiviert sind.",

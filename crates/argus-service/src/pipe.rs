@@ -225,9 +225,9 @@ pub(crate) fn request_with_timeout_pinned(
             );
             return Err(INCOMPATIBLE);
         }
-        // The existing discovery envelope works with earlier builds of
-        // protocol 15 too. An equal protocol means a client image refusal,
-        // even for Ping (whose request envelope is version 1).
+        // The existing discovery envelope works with earlier builds too. An
+        // equal protocol means a client image refusal, even for Ping (whose
+        // request envelope is version 1).
         Reply::ProtocolMismatch { protocol } if *protocol == crate::PROTOCOL => {
             argus_core::diagnostics::warn(
                 "service client image mismatch",

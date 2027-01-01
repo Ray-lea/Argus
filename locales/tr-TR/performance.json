@@ -102,6 +102,7 @@
     "thermalSource": "Sıcaklık kaynağı",
     "thermalNone": "Kullanılamıyor",
     "driverSource": "İşlemci sensörleri (PawnIO)",
+    "acpiSource": "İşlemci termal bölgesi (ACPI)",
     "driverStatus": "Çekirdek sensörleri",
     "controlTemperature": "Denetim sıcaklığı (Tctl)",
     "coreVoltage": "Çekirdek besleme voltajı",

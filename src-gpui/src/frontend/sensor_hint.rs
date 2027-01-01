@@ -125,7 +125,11 @@ impl Desktop {
             return None;
         }
         let body = match gap {
-            SensorGap::Off => label("common.sensorGap.offBody"),
+            SensorGap::Off => label(if crate::platform::PAWNIO_SENSOR_DRIVER_SUPPORTED {
+                "common.sensorGap.offBody"
+            } else {
+                "common.sensorGap.offBodyAcpi"
+            }),
             _ => gap.reason(),
         };
         Some(

@@ -27,7 +27,7 @@ Argus 的目标是快速、现代、信息丰富：多数页面切换与排序�
 
 ## 工作方式
 
-Argus 由 Rust 编写，直接调用 Windows 的 NT 原生接口与 Win32 API 采集数据，不使用 WMI。界面基于 GPUI Kit 的原生组件绘制。
+Argus 由 Rust 编写，直接调用 Windows 的 NT 原生接口与 Win32 API 采集数据；除 ARM64 上由特权服务按精确对象路径读取处理器热区温度外，不使用 WMI。界面基于 GPUI Kit 的原生组件绘制。
 
 Argus 以标准权限即可查看全部进程。需要管理员权限的操作有两种执行方式：
 

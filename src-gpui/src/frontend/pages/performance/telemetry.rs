@@ -276,10 +276,14 @@ impl Desktop {
         }
         rows.push((
             label("performance.cpu.thermalSource"),
-            plain(if has_die_temperature(hw) {
-                label("performance.cpu.driverSource")
-            } else {
+            plain(if !has_die_temperature(hw) {
                 label("performance.cpu.thermalNone")
+            } else if hw.cpu_sensors.as_ref().and_then(|s| s.package_source)
+                == Some(argus_core::hardware::CpuSensorSource::Acpi)
+            {
+                label("performance.cpu.acpiSource")
+            } else {
+                label("performance.cpu.driverSource")
             }),
         ));
         if let Some(sensors) = sensors {
@@ -764,6 +768,7 @@ impl Desktop {
                         argus_core::hardware::CpuSensorSource::Svi2 => "SVI2",
                         argus_core::hardware::CpuSensorSource::Svi3 => "SVI3",
                         argus_core::hardware::CpuSensorSource::Msr => "MSR",
+                        argus_core::hardware::CpuSensorSource::Acpi => "ACPI",
                     };
                     let tip = tr!("performance.cpu.source", source = source);
                     readings.push(

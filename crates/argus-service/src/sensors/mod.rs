@@ -1,9 +1,12 @@
 //! Leased sensor reader in the SYSTEM service, and a nonblocking GUI client.
 //! IPC accepts only a snapshot request, never an address, module, or write.
 
+#[cfg_attr(not(target_arch = "x86_64"), allow(dead_code))]
 mod cpu;
 pub(crate) mod guard;
 mod memory;
+#[cfg(any(target_arch = "aarch64", test))]
+mod soc;
 
 pub(crate) use cpu::smu_sample::{sample as sample_smu_table, with_candidates};
 
@@ -56,12 +59,23 @@ impl SensorMonitor {
                 POLICY,
                 NativeSource::default,
             ),
-            package: cpu::CpuReader::supports_package_reader().then(|| {
-                crate::snapshot::Reader::spawn("argus-service-package", POLICY, || NativeSource {
-                    package_only: true,
-                    ..Default::default()
-                })
-            }),
+            package: {
+                #[cfg(target_arch = "x86_64")]
+                {
+                    cpu::CpuReader::supports_package_reader().then(|| {
+                        crate::snapshot::Reader::spawn("argus-service-package", POLICY, || {
+                            NativeSource {
+                                package_only: true,
+                                ..Default::default()
+                            }
+                        })
+                    })
+                }
+                #[cfg(not(target_arch = "x86_64"))]
+                {
+                    None
+                }
+            },
         }
     }
 
@@ -190,14 +204,21 @@ fn combine_package(
 
 #[derive(Default)]
 struct NativeSource {
-    reader: Option<cpu::CpuReader>,
     attempt: Option<Instant>,
-    driver_version: Option<u32>,
     closed: cpu::Closed,
+    #[cfg(target_arch = "x86_64")]
+    reader: Option<cpu::CpuReader>,
+    #[cfg(target_arch = "x86_64")]
+    driver_version: Option<u32>,
+    #[cfg(target_arch = "x86_64")]
     package_only: bool,
+    #[cfg(target_arch = "x86_64")]
     affinity: Option<cpu::Affinity>,
+    #[cfg(not(target_arch = "x86_64"))]
+    reader: Option<soc::QcomReader>,
 }
 
+#[cfg(target_arch = "x86_64")]
 impl crate::snapshot::Source for NativeSource {
     type Value = CpuSensors;
     fn read(&mut self) -> CpuSensors {
@@ -244,8 +265,42 @@ impl crate::snapshot::Source for NativeSource {
     fn idle(&mut self) {
         self.reader = None;
         self.attempt = None;
+        self.driver_version = None;
         self.closed = cpu::Closed::default();
         self.affinity = None;
+    }
+}
+
+/// ARM64 processors have no PawnIO module. The service reads the verified
+/// Qualcomm ACPI thermal zones instead; missing per-core and voltage fields
+/// stay absent rather than being filled with defaults.
+#[cfg(not(target_arch = "x86_64"))]
+impl crate::snapshot::Source for NativeSource {
+    type Value = CpuSensors;
+    fn read(&mut self) -> CpuSensors {
+        if self.reader.is_none()
+            && self
+                .attempt
+                .is_none_or(|at| at.elapsed() >= Duration::from_secs(30))
+        {
+            self.attempt = Some(Instant::now());
+            match soc::QcomReader::open() {
+                Ok(reader) => {
+                    self.reader = Some(reader);
+                    self.closed = cpu::Closed::default();
+                }
+                Err(state) => self.closed = state.into(),
+            }
+        }
+        self.reader
+            .as_mut()
+            .map(soc::QcomReader::sample)
+            .unwrap_or_else(|| self.closed.frame())
+    }
+    fn idle(&mut self) {
+        self.reader = None;
+        self.attempt = None;
+        self.closed = cpu::Closed::default();
     }
 }
 

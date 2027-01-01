@@ -96,6 +96,7 @@
     "thermalSource": "溫度來源",
     "thermalNone": "無法使用",
     "driverSource": "處理器內部感測器（PawnIO）",
+    "acpiSource": "處理器熱區（ACPI）",
     "driverStatus": "核心感測器",
     "controlTemperature": "控制溫度（Tctl）",
     "coreVoltage": "核心供電電壓",

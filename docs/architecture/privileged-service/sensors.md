@@ -1,8 +1,16 @@
 # 内核传感器的读取
 
-本页说明特权服务如何通过固定的 PawnIO 模块读取处理器、核显、内存与主板传感器，包括模块的范围、缓存与计数基线，以及对硬件探测的保护。已适配的型号见[支持的硬件](../../guide/hardware-support/supported.md)。
+本页说明特权服务如何通过固定的 PawnIO 模块读取处理器、核显、内存与主板传感器，以及 ARM64 上通过精确 ACPI 热区对象读取处理器温度，包括模块的范围、缓存与计数基线，以及对硬件探测的保护。已适配的型号见[支持的硬件](../../guide/hardware-support/supported.md)。
 
 `SensorSnapshot {}` 使用相同的协议版本与令牌校验，拒绝额外字段。服务返回固定类型的温度、电压、电流、功耗、频率、限制状态、每核读数、风扇转速及主板传感器读数。模块、寄存器和 IOCTL 均由服务端固定。
+
+## ARM64 处理器温度
+
+ARM64 上没有内嵌的 PawnIO 处理器模块。特权服务通过精确的 WMI 对象路径读取 ACPI 热区类 `MSAcpi_ThermalZoneTemperature`，只接受 PnP 硬件 ID 在产品白名单（当前为 `QCOM0C5A`）中的设备。实例从当前在位的 PnP 设备动态发现，不硬编码实例编号。
+
+服务不枚举该 WMI 类，不查询 `ACPI\ThermalZone` 设备，也不查询 PDH 的 `\Thermal Zone Information(*)`。部分固件在通用 ACPI 热区保留了低 `_PSV` 阈值，读取 `_TMP` 会触发内置被动限频循环（issue #218）。
+
+白名单中的每个实例以 `InstanceName` 路径单独读取，换算并校验温度与临界阈值。最高有效读数作为封装/SoC 温度，最低有效临界阈值作为温度上限。每核温度、电压、有效频率等没有数据源的字段保持缺测。物理核心条目只作为占位，让宿主填入 Windows 频率与空闲类别。`CpuSensorSource` 的 `acpi` 标明该来源与 x64 的 MSR／SMU／SVI 区分。
 
 ## PawnIO 模块
 

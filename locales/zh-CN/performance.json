@@ -96,6 +96,7 @@
     "thermalSource": "温度来源",
     "thermalNone": "不可用",
     "driverSource": "处理器内部传感器（PawnIO）",
+    "acpiSource": "处理器热区（ACPI）",
     "driverStatus": "内核传感器",
     "controlTemperature": "控制温度（Tctl）",
     "coreVoltage": "核心供电电压",

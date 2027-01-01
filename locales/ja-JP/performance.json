@@ -100,6 +100,7 @@
     "thermalSource": "温度源",
     "thermalNone": "利用不可",
     "driverSource": "プロセッサーセンサー（PawnIO）",
+    "acpiSource": "プロセッサーのサーマルゾーン（ACPI）",
     "driverStatus": "カーネル センサー",
     "controlTemperature": "制御温度（Tctl）",
     "coreVoltage": "コア電源電圧",

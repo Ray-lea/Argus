@@ -601,26 +601,6 @@ impl Desktop {
             view.runtime_error
                 .map(|(key, help)| CardError::new(label(key), Some(help)))
         });
-        // Open while the driver is prepared too: the page is where to turn
-        // when preparing it takes long or fails, and opening it waits on
-        // nothing being prepared.
-        let driver = self
-            .btn(
-                "sensor-driver",
-                label("settings.sensors.driver"),
-                Some("ExternalIcon"),
-                Tone::Plain,
-            )
-            .on_click(cx.listener(|this, _, window, cx| {
-                this.request(
-                    crate::app_command::AppCommand::OpenSensorDriverPage,
-                    None,
-                    crate::app_command::RequestMeta::default(),
-                    window,
-                    cx,
-                );
-            }))
-            .into_any_element();
         let switch = self.toggle(
             "kernel-sensors",
             label("settings.sensors.title"),
@@ -656,7 +636,30 @@ impl Desktop {
                 button.into_any_element()
             });
         }
-        controls.push(driver);
+        // Open while the driver is prepared too: the page is where to turn
+        // when preparing it takes long or fails, and opening it waits on
+        // nothing being prepared. ARM64 sensors use ACPI thermal zones and do
+        // not install PawnIO.
+        if crate::platform::PAWNIO_SENSOR_DRIVER_SUPPORTED {
+            let driver = self
+                .btn(
+                    "sensor-driver",
+                    label("settings.sensors.driver"),
+                    Some("ExternalIcon"),
+                    Tone::Plain,
+                )
+                .on_click(cx.listener(|this, _, window, cx| {
+                    this.request(
+                        crate::app_command::AppCommand::OpenSensorDriverPage,
+                        None,
+                        crate::app_command::RequestMeta::default(),
+                        window,
+                        cx,
+                    );
+                }))
+                .into_any_element();
+            controls.push(driver);
+        }
         controls.push(switch);
         // The sensors read through the privileged service: while it is not
         // installed, the step before the switch, where "turn on" leads.
@@ -691,6 +694,11 @@ impl Desktop {
             .clone()
             .or_else(|| view.runtime_error.map(|(key, _)| label(key)))
             .unwrap_or_default();
+        let desc = if crate::platform::PAWNIO_SENSOR_DRIVER_SUPPORTED {
+            "settings.sensors.desc"
+        } else {
+            "settings.sensors.descAcpi"
+        };
         let element = self.setting_card(
             "kernelSensors",
             self.glyph("BoltIcon"),
@@ -699,7 +707,7 @@ impl Desktop {
                 div()
                     .flex()
                     .flex_col()
-                    .child(label("settings.sensors.desc"))
+                    .child(label(desc))
                     .when_some(status, |d, status| {
                         d.child(div().text_color(p.muted).child(status))
                     })
@@ -713,9 +721,13 @@ impl Desktop {
             element,
             [
                 label("settings.sensors.title"),
-                label("settings.sensors.desc"),
+                label(desc),
                 detail,
-                "PawnIO".to_owned(),
+                if crate::platform::PAWNIO_SENSOR_DRIVER_SUPPORTED {
+                    "PawnIO".to_owned()
+                } else {
+                    "ACPI".to_owned()
+                },
             ],
         )
     }
@@ -726,7 +738,11 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.portable() && enabled && !self.held.settings.kernel_sensors {
+        if self.portable()
+            && enabled
+            && !self.held.settings.kernel_sensors
+            && crate::platform::PAWNIO_SENSOR_DRIVER_SUPPORTED
+        {
             let alt = self.portable_installer_alt();
             self.ask_with_alt(
                 label("settings.sensors.portableConfirm.title"),

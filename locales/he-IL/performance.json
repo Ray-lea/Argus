@@ -104,6 +104,7 @@
     "thermalSource": "מקור הטמפרטורה",
     "thermalNone": "לא זמין",
     "driverSource": "חיישני מעבד (PawnIO)",
+    "acpiSource": "אזור תרמי של המעבד (ACPI)",
     "driverStatus": "חיישני ליבת המערכת",
     "controlTemperature": "טמפרטורת בקרה (Tctl)",
     "coreVoltage": "מתח אספקת הליבה",
