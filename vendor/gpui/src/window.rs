@@ -7113,8 +7113,9 @@ impl Window {
         // keyboard visibility there, inside the user gesture). Input handlers
         // are registered during draw, so draw now to make them reflect any
         // focus change the tap just caused.
-        if tapped && self.invalidator.is_dirty() {
-            self.draw(cx).clear(cx);
+        // Argus patch: once the events the tap emitted have arrived.
+        if tapped {
+            self.draw_after_tap(cx);
         }
         if self.touch_gestures.has_momentum() {
             self.schedule_touch_momentum_tick();
