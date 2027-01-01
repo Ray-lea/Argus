@@ -413,7 +413,8 @@ fn fuzz_view_layout() {
                     Scale::Percent,
                     Scale::Of(range),
                     Scale::Peak(range),
-                    Scale::Span,
+                    Scale::Span(0.),
+                    Scale::Span(range),
                 ] {
                     if let Some(bounds) = span(&values, scale) {
                         black_box(scaled(&values, bounds));

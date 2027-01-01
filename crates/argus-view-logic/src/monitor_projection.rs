@@ -29,6 +29,11 @@ pub const MARGIN: f32 = 24.;
 pub const AWAY: i32 = -32000;
 /// An idle disk's or adapter's curve stays low below this rate, 1 MB/s.
 pub const RATE_FLOOR: f64 = 1_048_576.;
+/// The least a power's curve spans from bottom to top, in watts: an idle
+/// processor's or adapter's fraction of a watt stays small.
+const POWER_SPAN: f64 = 30.;
+/// The least a clock's curve spans from bottom to top, in MHz.
+const CLOCK_SPAN: f64 = 500.;
 /// How many samples a taskbar curve shows.
 const CURVE: usize = 40;
 /// How many samples a desktop monitor curve shows.
@@ -1277,14 +1282,14 @@ pub fn gauges(
                 Metric::CpuTemperature => {
                     Some(Trend::one(SeriesKey::CpuTemperature, Scale::Percent))
                 }
-                Metric::CpuClock => Some(Trend::one(SeriesKey::CpuMhz, Scale::Span)),
+                Metric::CpuClock => Some(Trend::one(SeriesKey::CpuMhz, Scale::Span(CLOCK_SPAN))),
                 Metric::CpuPower => Some(Trend::one(
                     if hardware.is_some_and(|h| h.power.package.is_some()) {
                         SeriesKey::PowerPackage
                     } else {
                         SeriesKey::PowerCores
                     },
-                    Scale::Span,
+                    Scale::Span(POWER_SPAN),
                 )),
                 Metric::Memory | Metric::MemoryUsed => Some(Trend::one(
                     SeriesKey::SystemMemUsed,
@@ -1316,9 +1321,12 @@ pub fn gauges(
                         Scale::Of(g.info.dedicated_total as f64),
                     )
                 }),
-                Metric::GpuClock => {
-                    gpu.map(|g| Trend::one(SeriesKey::GpuClockMhz(g.info.id.clone()), Scale::Span))
-                }
+                Metric::GpuClock => gpu.map(|g| {
+                    Trend::one(
+                        SeriesKey::GpuClockMhz(g.info.id.clone()),
+                        Scale::Span(CLOCK_SPAN),
+                    )
+                }),
                 Metric::GpuPower => match gpu {
                     Some(g) if g.board_power.is_none() => Some(Trend::one(
                         SeriesKey::GpuPower(g.info.id.clone()),
@@ -1326,13 +1334,12 @@ pub fn gauges(
                     )),
                     Some(g) => Some(Trend::one(
                         SeriesKey::GpuBoardPower(g.info.id.clone()),
-                        Scale::Span,
+                        Scale::Span(POWER_SPAN),
                     )),
                     None => None,
                 },
-                Metric::GpuFan => {
-                    gpu.map(|g| Trend::one(SeriesKey::GpuFanRpm(g.info.id.clone()), Scale::Span))
-                }
+                Metric::GpuFan => gpu
+                    .map(|g| Trend::one(SeriesKey::GpuFanRpm(g.info.id.clone()), Scale::Span(0.))),
                 Metric::Disk => Some(match &device {
                     None => Trend::one(SeriesKey::TotalsDisk, Scale::Peak(RATE_FLOOR)),
                     Some(_) => Trend::new(
@@ -1391,7 +1398,7 @@ pub fn gauges(
                             .collect(),
                     },
                     Combine::Max,
-                    Scale::Span,
+                    Scale::Span(0.),
                 )),
                 Metric::Battery => hardware.and_then(|h| h.batteries.first()).map(|battery| {
                     Trend::one(
@@ -1401,7 +1408,7 @@ pub fn gauges(
                 }),
                 Metric::BatteryPower => hardware
                     .is_some_and(|h| !h.batteries.is_empty())
-                    .then(|| Trend::one(SeriesKey::TotalsBatteryPower, Scale::Span)),
+                    .then(|| Trend::one(SeriesKey::TotalsBatteryPower, Scale::Span(0.))),
                 Metric::Uptime => None,
             };
             let pair = match metric {
@@ -1759,13 +1766,14 @@ pub enum Combine {
 /// degrees), a total, the largest value it shows but no less than a floor
 /// (so that an idle rate stays low), or the span between its lowest and
 /// highest values (a clock, a power or a fan, which seldom drop to nothing:
-/// measured from zero their curves would lie flat along the top).
+/// measured from zero their curves would lie flat along the top), but no
+/// less than a floor (so that the noise of an idle one stays small).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Scale {
     Percent,
     Of(f64),
     Peak(f64),
-    Span,
+    Span(f64),
 }
 
 /// Where the timeline keeps a reading's recent values, for its curve on the
@@ -1879,12 +1887,17 @@ fn span_of(known: impl Iterator<Item = f64>, scale: Scale) -> Option<(f64, f64)>
         Scale::Percent => (0., 100.),
         Scale::Of(total) => (0., total),
         Scale::Peak(floor) => (0., floor.max(high)),
-        // A span too small to see (a fixed clock) lies flat in the middle.
-        Scale::Span if high - low > high.abs() * 0.01 => {
+        // Below its floor, the floor around the values, none of it under zero.
+        Scale::Span(floor) if low <= high && (high - low) * 1.5 < floor => {
+            let bottom = ((low + high - floor) / 2.).max(0.);
+            (bottom, bottom + floor)
+        }
+        // A span too small to see (a fixed fan) lies flat in the middle.
+        Scale::Span(_) if high - low > high.abs() * 0.01 => {
             let margin = (high - low) * 0.25;
             (low - margin, high + margin)
         }
-        Scale::Span => (low - 1., low + 1.),
+        Scale::Span(_) => (low - 1., low + 1.),
     };
     (!top.is_nan() && !bottom.is_nan() && top > bottom).then_some((bottom, top))
 }
@@ -3850,7 +3863,7 @@ mod tests {
         let clock = Trend {
             keys: vec![model::SeriesKey::CpuMhz],
             combine: Combine::Sum,
-            scale: Scale::Span,
+            scale: Scale::Span(CLOCK_SPAN),
         };
         let curve = history(&timeline, &clock);
         assert!((curve[0] - 1. / 6.).abs() < 1e-6 && (curve[1] - 5. / 6.).abs() < 1e-6);
@@ -3870,6 +3883,46 @@ mod tests {
             );
         }
         assert_eq!(history(&steady, &clock), [0.5, 0.5]);
+    }
+
+    #[test]
+    fn a_small_change_stays_small_on_a_span_with_a_floor() {
+        let bounds = |values: &[f64], floor| {
+            let values = values.iter().copied().map(Some).collect::<Vec<_>>();
+            span(&values, Scale::Span(floor))
+        };
+        // Half a watt at idle: the floor, around the values.
+        assert_eq!(bounds(&[22.75, 23.25], 30.), Some((8., 38.)));
+        // Never below zero.
+        assert_eq!(bounds(&[13., 14.], 30.), Some((0., 30.)));
+        assert_eq!(bounds(&[0., 0.], 30.), Some((0., 30.)));
+        // A change that fills the floor is spanned as it would be without.
+        assert_eq!(bounds(&[24., 74.], 30.), Some((11.5, 86.5)));
+        assert_eq!(bounds(&[40., 60.], 30.), Some((35., 65.)));
+        assert_eq!(bounds(&[24., 74.], 0.), Some((11.5, 86.5)));
+        // No floor: a fan's or a battery's own range, whatever its sign.
+        assert_eq!(bounds(&[640., 660.], 0.), Some((635., 665.)));
+        assert_eq!(bounds(&[-12., -8.], 0.), Some((-13., -7.)));
+        assert_eq!(bounds(&[], 30.), None);
+        assert_eq!(bounds(&[], 0.), None);
+    }
+
+    #[test]
+    fn only_powers_and_clocks_have_a_least_span() {
+        let sample = snapshot();
+        let scale = |metric| {
+            gauges(Some(&sample), &plain(&[metric]), false)[0]
+                .trend
+                .as_ref()
+                .map(|trend| trend.scale)
+        };
+        for metric in [Metric::CpuClock, Metric::GpuClock] {
+            assert_eq!(scale(metric), Some(Scale::Span(CLOCK_SPAN)));
+        }
+        assert_eq!(scale(Metric::CpuPower), Some(Scale::Span(POWER_SPAN)));
+        for metric in [Metric::GpuFan, Metric::BoardFan] {
+            assert_eq!(scale(metric), Some(Scale::Span(0.)));
+        }
     }
 
     #[test]
