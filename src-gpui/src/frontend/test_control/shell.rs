@@ -196,6 +196,7 @@ impl Desktop {
             let action = match item {
                 "topmost" => Some(DeskMenuAction::Topmost),
                 "locked" => Some(DeskMenuAction::Locked),
+                "resetPosition" => Some(DeskMenuAction::ResetPosition),
                 "hide" => Some(DeskMenuAction::Hide),
                 "settings" => Some(DeskMenuAction::Settings),
                 "look:strip" => Some(DeskMenuAction::LookStrip),

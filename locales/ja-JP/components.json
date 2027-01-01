@@ -278,6 +278,7 @@
       "open": "Argus を開く",
       "topmost": "常に手前に表示",
       "locked": "位置を固定",
+      "resetPosition": "既定の位置に戻す",
       "settings": "デスクトップ モニターを編集…",
       "hide": "デスクトップ モニターをオフにする",
       "look": "表示方法",
@@ -326,6 +327,10 @@
     },
     "corner": {
       "title": "角の丸み"
+    },
+    "position": {
+      "manual": "手動で配置",
+      "automatic": "メイン ディスプレイの右上に自動配置"
     }
   },
   "taskbar": {

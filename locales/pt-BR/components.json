@@ -278,6 +278,7 @@
       "open": "Abrir Argus",
       "topmost": "Sempre no topo",
       "locked": "Bloquear posição",
+      "resetPosition": "Restaurar posição padrão",
       "settings": "Editar monitor da área de trabalho…",
       "hide": "Desativar monitor da área de trabalho",
       "look": "Disposição",
@@ -326,6 +327,10 @@
     },
     "corner": {
       "title": "Cantos arredondados"
+    },
+    "position": {
+      "manual": "Posição manual",
+      "automatic": "Canto superior direito da tela principal"
     }
   },
   "taskbar": {

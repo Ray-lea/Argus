@@ -233,7 +233,7 @@
 - `thresholds`：如同在组件页的阈值表中修改，经 `set_thresholds` 保存，表中的输入框随之显示新值。值如 `{ "limits": { "cpu": { "high": 30, "critical": 60, "hold": 3 } } }`；某项读数的值为 `null` 时恢复其默认值，`{ "reset": true }` 恢复全部默认值。`hold` 只能取 0、3、5 或 10，读数名称或取值无效时测试实例中止。模拟快照下同样执行。
 - `desktopMonitor` 的 `graphs`、`widen`、`retitle` 逐个设备组修改磁贴的图形、双倍宽度与标题，不影响未写出的组。键为 `cpu`、`memory` 等，指定设备时如 `gpu@<设备>`；`graphs` 与 `retitle` 的值为 `null` 时恢复默认。
 - `desktopMonitor` 的 `rename`、`swap` 逐项修改读数的名称与一对速率的先后，键为读数的保存写法。一对速率的第二项前加 `+`，如 `{ "rename": { "network": "收", "+network": "发" } }`；`rename` 的值为 `null` 时恢复默认。
-- `desktopMonitorMenu`：`topmost`、`locked`、`hide` 或 `look:tiles`、`look:matrix`、`look:list`、`look:curves`、`look:gauges`、`look:strip`。
+- `desktopMonitorMenu`：`topmost`、`locked`、`resetPosition` 或 `hide`。`resetPosition` 清除手动位置，让小窗口重新跟随主显示器。切换显示方式可用 `look:tiles`、`look:matrix`、`look:list`、`look:curves`、`look:gauges`、`look:strip`。
 - `desktopMonitorStretch`：`{ "edge": "left" | "right", "width", "done" }`，如同把小窗口的左或右边缘拖到使其宽 `width` 物理像素处；`done` 为 `true` 时如同松开，宽度贴合后保存。
 - `desktopCard`：组的第一项读数的保存写法（如 `cpu`、`memory`），如同指针停在桌面监控的该组上，在小窗口旁打开其设备的读数卡片。其余与 `taskbarCard` 相同：不取得前台，已有监控的卡片时就地换为新的，没有卡片的组使卡片关闭。`false` 如同在小窗口上按下鼠标按键，关闭卡片。`desktopMonitor` 的 `card` 为 `false` 时各组均按没有卡片处理。监控未显示该组时测试实例中止。
 - `taskbarPanelDrag`：`[[列表, 部分, 项], [列表, 部分, 项], 比例]`。从第一项的中心按下，分八步移到第二项高度的该比例处后松开；面板须已打开。

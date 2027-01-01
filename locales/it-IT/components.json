@@ -278,6 +278,7 @@
       "open": "Apri Argus",
       "topmost": "Sempre in primo piano",
       "locked": "Blocca posizione",
+      "resetPosition": "Ripristina posizione predefinita",
       "settings": "Modifica monitor desktop…",
       "hide": "Disattiva monitor desktop",
       "look": "Disposizione",
@@ -326,6 +327,10 @@
     },
     "corner": {
       "title": "Angoli arrotondati"
+    },
+    "position": {
+      "manual": "Posizione manuale",
+      "automatic": "In alto a destra sullo schermo principale"
     }
   },
   "taskbar": {

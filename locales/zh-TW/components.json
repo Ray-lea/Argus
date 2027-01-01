@@ -278,6 +278,7 @@
       "open": "開啟 Argus",
       "topmost": "置頂顯示",
       "locked": "鎖定位置",
+      "resetPosition": "還原預設位置",
       "settings": "編輯桌面監控…",
       "hide": "關閉桌面監控",
       "look": "顯示方式",
@@ -326,6 +327,10 @@
     },
     "corner": {
       "title": "圓角"
+    },
+    "position": {
+      "manual": "手動定位",
+      "automatic": "跟隨主顯示器右上角"
     }
   },
   "taskbar": {

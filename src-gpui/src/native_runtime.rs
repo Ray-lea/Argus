@@ -73,6 +73,7 @@ impl Paths {
 pub enum DeskMenuAction {
     Topmost,
     Locked,
+    ResetPosition,
     Hide,
     Settings,
     LookStrip,
