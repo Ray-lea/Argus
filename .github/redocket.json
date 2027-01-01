@@ -12,6 +12,7 @@
     "upstream": 30,
     "recheck": 14
   },
+  "planned": ["planned"],
   "interface": ["src-gpui/src/frontend/", "website/src/", "crates/argus-view-logic/"],
   "modules": [
     { "name": "采集层", "paths": ["crates/argus-core/"] },
