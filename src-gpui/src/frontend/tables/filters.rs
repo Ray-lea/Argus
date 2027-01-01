@@ -28,17 +28,32 @@ const SERVICE_FILTERS: &[ColumnFilter] = &[ColumnFilter {
         ("stopped", "services.filter.stopped"),
     ],
 }];
-const STARTUP_FILTERS: &[ColumnFilter] = &[ColumnFilter {
-    column: "location",
-    preference: "startup.locationFilter",
-    choices: &[
-        ("all", "startup.locationFilter.all"),
-        ("registry", "startup.locationFilter.registry"),
-        ("folder", "startup.locationFilter.folder"),
-        ("package", "startup.locationFilter.package"),
-        ("task", "startup.locationFilter.task"),
-    ],
-}];
+/// The choices besides "all" are those of `startup_place::source` and
+/// `startup_place::user`.
+const STARTUP_FILTERS: &[ColumnFilter] = &[
+    ColumnFilter {
+        column: "location",
+        preference: "startup.locationFilter",
+        choices: &[
+            ("all", "startup.locationFilter.all"),
+            ("registry", "startup.locationFilter.registry"),
+            ("folder", "startup.locationFilter.folder"),
+            ("package", "startup.locationFilter.package"),
+            ("task", "startup.locationFilter.task"),
+        ],
+    },
+    ColumnFilter {
+        column: "user",
+        preference: "startup.userFilter",
+        choices: &[
+            ("all", "startup.locationFilter.all"),
+            ("current", "startup.user.current"),
+            ("everyone", "startup.user.everyone"),
+            ("system", "startup.user.system"),
+            ("other", "startup.user.other"),
+        ],
+    },
+];
 /// Protocols as the table names them: "tcp6" is TCP over IPv6.
 const CONNECTION_FILTERS: &[ColumnFilter] = &[
     ColumnFilter {

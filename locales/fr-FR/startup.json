@@ -35,6 +35,7 @@
   "column": {
     "publisher": "Éditeur",
     "location": "Emplacement",
+    "user": "Utilisateur",
     "trigger": "Déclencheur"
   },
   "missing": {
@@ -67,6 +68,7 @@
     "package": "Package d’application",
     "task": "Tâche planifiée"
   },
+  "registry32": "Registre (32 bits)",
   "trigger": {
     "boot": "Démarrage",
     "logon": "Connexion",
@@ -74,5 +76,11 @@
     "daily": "Quotidien",
     "weekly": "Hebdomadaire",
     "monthly": "Mensuel"
+  },
+  "user": {
+    "current": "Utilisateur actuel",
+    "everyone": "Tous les utilisateurs",
+    "system": "SYSTEM",
+    "other": "Autre utilisateur"
   }
 }

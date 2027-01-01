@@ -349,6 +349,13 @@ const STARTUP_LOCATION_VALUES: &[ValueSpec] = &[
     val("task", Some("startup.locationFilter.task")),
 ];
 
+const STARTUP_USER_VALUES: &[ValueSpec] = &[
+    val("current", Some("startup.user.current")),
+    val("everyone", Some("startup.user.everyone")),
+    val("system", Some("startup.user.system")),
+    val("other", Some("startup.user.other")),
+];
+
 const STARTUP_ENABLED_VALUES: &[ValueSpec] = &[
     val("true", Some("common.enabled")),
     val("false", Some("common.disabled")),
@@ -399,6 +406,12 @@ const STARTUP_FIELDS: &[FieldSpec] = &[
         aliases: &[],
         label_key: "startup.column.location",
         values: STARTUP_LOCATION_VALUES,
+    },
+    FieldSpec {
+        name: "user",
+        aliases: &[],
+        label_key: "startup.column.user",
+        values: STARTUP_USER_VALUES,
     },
     FieldSpec {
         name: "enabled",

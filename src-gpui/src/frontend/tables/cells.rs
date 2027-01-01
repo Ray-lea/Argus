@@ -272,6 +272,7 @@ impl CellSpec {
             CellKind::Text
             | CellKind::ServicePid
             | CellKind::StartupLocation
+            | CellKind::StartupUser
             | CellKind::StartupTrigger
             | CellKind::ProcessText
             | CellKind::Pid
@@ -2222,7 +2223,7 @@ mod tests {
                 "item".into(),
                 String::new(),
             );
-            for key in ["publisher", "enabled", "location", "trigger"] {
+            for key in ["publisher", "enabled", "location", "user", "trigger"] {
                 assert_eq!(spec(&item, Page::Startup, key).color, None);
             }
             let command = spec(&item, Page::Startup, "command");

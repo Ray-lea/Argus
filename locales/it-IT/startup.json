@@ -35,6 +35,7 @@
   "column": {
     "publisher": "Autore",
     "location": "Posizione",
+    "user": "Utente",
     "trigger": "Attivazione"
   },
   "missing": {
@@ -67,6 +68,7 @@
     "package": "Pacchetto app",
     "task": "Attività pianificata"
   },
+  "registry32": "Registro (32 bit)",
   "trigger": {
     "boot": "All'avvio",
     "logon": "All'accesso",
@@ -74,5 +76,11 @@
     "daily": "Giornaliera",
     "weekly": "Settimanale",
     "monthly": "Mensile"
+  },
+  "user": {
+    "current": "Utente corrente",
+    "everyone": "Tutti gli utenti",
+    "system": "SYSTEM",
+    "other": "Altro utente"
   }
 }

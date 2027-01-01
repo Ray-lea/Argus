@@ -162,6 +162,8 @@ export const STEP_RULES = [
   // The startup page's failure notices: the reason chosen in the backend and
   // its wording.
   [/^src-gpui\/src\/frontend\/backend\.rs$|^locales\/[^/]+\/startup\.json$/, ["startup-tasks", "delete-entries"]],
+  // The startup page's location and user columns and their filters.
+  [/^crates\/argus-view-logic\/src\/startup_place\.rs$/, ["startup-tasks", "table-csv"]],
   [/^crates\/argus-view-logic\/src\/model\/core_grid\.rs$/, ["cpu-cores"]],
   [/^crates\/argus-view-logic\/src\/model\/process_tree\.rs$/, ["process-tree"]],
   [/^crates\/argus-view-logic\/src\/model\/user_groups\.rs$/, ["process-users"]],

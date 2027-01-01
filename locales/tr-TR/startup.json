@@ -35,6 +35,7 @@
   "column": {
     "publisher": "Yayımcı",
     "location": "Konum",
+    "user": "Kullanıcı",
     "trigger": "Tetikleyici"
   },
   "missing": {
@@ -67,6 +68,7 @@
     "package": "Uygulama paketi",
     "task": "Zamanlanmış görev"
   },
+  "registry32": "Kayıt defteri (32 bit)",
   "trigger": {
     "boot": "Önyükleme",
     "logon": "Oturum açma",
@@ -74,5 +76,11 @@
     "daily": "Günlük",
     "weekly": "Haftalık",
     "monthly": "Aylık"
+  },
+  "user": {
+    "current": "Geçerli kullanıcı",
+    "everyone": "Tüm kullanıcılar",
+    "system": "SYSTEM",
+    "other": "Diğer kullanıcı"
   }
 }

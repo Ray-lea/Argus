@@ -76,6 +76,7 @@ sort_columns! {
         Publisher = "publisher", "publisher";
         Enabled = "enabled", "state";
         Location = "location", "location";
+        User = "user", "user";
         Trigger = "trigger", "trigger";
     }
 }

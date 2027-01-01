@@ -13,6 +13,7 @@ use argus_core::ProcessRow;
 use argus_core::connections::Connection;
 use argus_core::services::ServiceInfo;
 use argus_core::startup::StartupItem;
+use argus_view_logic::startup_place;
 use std::cmp::Ordering;
 
 /// What a connection row shows of the process that owns it.
@@ -205,11 +206,11 @@ impl Language {
         Self::Shown(argus_core::i18n::revision())
     }
     /// How the text for `key` compares.
-    fn order(self, texts: &[String]) -> Order {
-        let text = |key: &String| match self {
-            Self::Shown(_) => argus_core::i18n::text(key),
+    fn order<K: AsRef<str>>(self, texts: &[K]) -> Order {
+        let text = |key: &K| match self {
+            Self::Shown(_) => argus_core::i18n::text(key.as_ref()),
             #[cfg(test)]
-            Self::Named(locale) => argus_core::i18n::text_in(locale, key),
+            Self::Named(locale) => argus_core::i18n::text_in(locale, key.as_ref()),
         };
         let shown = texts.iter().map(text).collect::<Vec<_>>().join(" · ");
         Order::Key(match self {
@@ -227,7 +228,8 @@ fn startup_order(s: &StartupItem, column: tables::StartupSort, language: Languag
         By::Name => Order::Key(collation::key(&s.name)),
         By::Publisher => Order::Key(collation::key(s.publisher.as_deref().unwrap_or(""))),
         By::Enabled => Order::Bool(s.enabled),
-        By::Location => language.order(&[format!("startup.location.{}", s.location)]),
+        By::Location => language.order(startup_place::source_label(s.location).as_slice()),
+        By::User => language.order(startup_place::user_label(s.location).as_slice()),
         By::Trigger => {
             let triggers = s.triggers.iter();
             let keys = triggers.map(|trigger| format!("startup.trigger.{trigger}"));
@@ -356,7 +358,8 @@ pub(super) fn list_rows(spec: &ListSpec, source: ListSource<'_>, owners: &Owners
                 .iter()
                 .filter(|s| {
                     spec.filters.iter().all(|(col, choice)| match *col {
-                        "location" => startup_location_group(s.location) == choice,
+                        "location" => startup_place::source(s.location) == choice,
+                        "user" => startup_place::user(s.location) == choice,
                         "enabled" => {
                             (choice == "true" && s.enabled) || (choice == "false" && !s.enabled)
                         }
@@ -382,12 +385,18 @@ pub(super) fn list_rows(spec: &ListSpec, source: ListSource<'_>, owners: &Owners
                                     .as_deref()
                                     .is_some_and(|p| model::contains_folded(p, value)),
                                 "location" => {
-                                    let group = startup_location_group(s.location);
-                                    let loc = label(&format!("startup.location.{}", s.location));
-                                    let group_loc = (!group.is_empty())
-                                        .then(|| label(&format!("startup.locationFilter.{group}")));
-                                    matches_enum(group, group_loc.as_deref(), value)
-                                        || matches_enum(s.location, Some(&loc), value)
+                                    let source = startup_place::source(s.location);
+                                    let shown = startup_place::source_label(s.location).map(label);
+                                    // The place with whom it is for, as the
+                                    // delete dialog names it.
+                                    let full = label(&format!("startup.location.{}", s.location));
+                                    matches_enum(source, shown.as_deref(), value)
+                                        || matches_enum(s.location, Some(&full), value)
+                                }
+                                "user" => {
+                                    let user = startup_place::user(s.location);
+                                    let shown = startup_place::user_label(s.location).map(label);
+                                    matches_enum(user, shown.as_deref(), value)
                                 }
                                 "enabled" => {
                                     s.blocked != Some("unavailable")
@@ -594,18 +603,6 @@ pub(super) fn list_rows(spec: &ListSpec, source: ListSource<'_>, owners: &Owners
 
 /// The key of a connection row's group heading.
 pub(super) const APP_PREFIX: &str = "c:";
-
-/// Maps a user-scoped startup `location` key to its user-agnostic source kind
-/// for the `location` column filter.
-fn startup_location_group(location: &str) -> &'static str {
-    match location {
-        "hkcuRun" | "hklmRun" | "hklmRun32" => "registry",
-        "userFolder" | "commonFolder" => "folder",
-        "package" => "package",
-        "userTask" | "commonTask" | "systemTask" | "otherTask" => "task",
-        _ => "",
-    }
-}
 
 /// Unknown owners keep their fold state across interface languages.
 fn app_key<'a>(row: &Row, owners: &'a Owners) -> &'a str {
@@ -1385,7 +1382,7 @@ mod tests {
     }
 
     #[test]
-    fn startup_location_filter_groups_sources_without_splitting_by_user() {
+    fn startup_filters_narrow_by_place_and_by_user() {
         let source: Vec<Arc<StartupItem>> = [
             json!({"id":"hkcuRun|OneDrive","name":"OneDrive","location":"hkcuRun"}),
             json!({"id":"hklmRun|Driver","name":"Driver","location":"hklmRun"}),
@@ -1401,14 +1398,14 @@ mod tests {
         .into_iter()
         .map(|v| Arc::new(serde_json::from_value(v).unwrap()))
         .collect();
-        let shown = |choice: &str| {
+        let shown = |filters: &[(&'static str, &str)]| {
             let mut list_spec = spec("name", false, "", json!({}));
             list_spec.page = Page::Startup;
             list_spec.sort = Some(Sort {
                 key: SortColumn::Startup(StartupSort::Name),
                 descending: false,
             });
-            list_spec.filters = vec![("location", choice.into())];
+            list_spec.filters = filters.iter().map(|(c, v)| (*c, (*v).to_owned())).collect();
             list_rows(
                 &list_spec,
                 ListSource::Startup(&source),
@@ -1418,22 +1415,62 @@ mod tests {
             .map(|row| row.title)
             .collect::<Vec<_>>()
         };
-        assert_eq!(shown("registry"), ["Driver", "OneDrive", "Updater"]);
-        assert_eq!(shown("folder"), ["Kiosk", "Note"]);
-        assert_eq!(shown("package"), ["Contoso"]);
-        assert_eq!(shown("task"), ["Agent", "AllLogon", "Guest", "Sync"]);
+        let place = |choice| shown(&[("location", choice)]);
+        assert_eq!(place("registry"), ["Driver", "OneDrive", "Updater"]);
+        assert_eq!(place("folder"), ["Kiosk", "Note"]);
+        assert_eq!(place("package"), ["Contoso"]);
+        assert_eq!(place("task"), ["Agent", "AllLogon", "Guest", "Sync"]);
+        let user = |choice| shown(&[("user", choice)]);
+        assert_eq!(user("current"), ["Contoso", "Note", "OneDrive", "Sync"]);
+        assert_eq!(user("everyone"), ["AllLogon", "Driver", "Kiosk", "Updater"]);
+        assert_eq!(user("system"), ["Agent"]);
+        assert_eq!(user("other"), ["Guest"]);
+        assert_eq!(
+            shown(&[("location", "task"), ("user", "current")]),
+            ["Sync"]
+        );
+        assert!(shown(&[("location", "package"), ("user", "system")]).is_empty());
     }
 
     #[test]
-    fn startup_location_sort_uses_the_displayed_source_in_the_list_locale() {
+    fn every_choice_of_the_startup_filters_names_a_value_of_its_column() {
+        use argus_view_logic::startup_place;
+        let locations = [
+            "hkcuRun",
+            "hklmRun",
+            "hklmRun32",
+            "userFolder",
+            "commonFolder",
+            "package",
+            "userTask",
+            "commonTask",
+            "systemTask",
+            "otherTask",
+        ];
+        for filter in super::tables::column_filters(Page::Startup) {
+            let value: fn(&str) -> &'static str = match filter.column {
+                "location" => startup_place::source,
+                "user" => startup_place::user,
+                other => panic!("no values known for {other}"),
+            };
+            // "all" leaves the list whole, so no entry may have it as a value.
+            assert!(locations.iter().all(|location| value(location) != "all"));
+            for (choice, _) in &filter.choices[1..] {
+                assert!(locations.iter().any(|location| value(location) == *choice));
+            }
+            for location in locations {
+                assert!(filter.offers(value(location)), "{location}");
+            }
+        }
+    }
+
+    #[test]
+    fn startup_place_and_user_sort_as_shown_in_the_list_locale() {
         use argus_core::i18n::Locale;
+        use argus_view_logic::startup_place;
         crate::catalog::register();
         let mut list_spec = spec("name", false, "", json!({}));
         list_spec.page = Page::Startup;
-        list_spec.sort = Some(Sort {
-            key: SortColumn::Startup(StartupSort::Location),
-            descending: false,
-        });
         let locations = [
             "hkcuRun",
             "hklmRun",
@@ -1454,35 +1491,43 @@ mod tests {
                 Arc::new(serde_json::from_value(value).unwrap())
             })
             .collect();
-        let mut orders = Vec::new();
-        for locale in Locale::ALL {
-            list_spec.language = Language::Named(locale);
-            let rows = list_rows(
-                &list_spec,
-                ListSource::Startup(&source),
-                &Default::default(),
-            );
-            let keys: Vec<_> = rows.iter().map(|row| row.key.to_string()).collect();
-            // As the column shows the source in the list's language, whatever
-            // the process's.
-            let mut expected = locations.map(|location| {
-                let shown =
-                    argus_core::i18n::text_in(locale, &format!("startup.location.{location}"));
-                (
-                    collation::key_for(locale.tag(), &shown),
-                    format!("{location}|Contoso"),
-                )
+        type Shown = fn(&str) -> Option<&'static str>;
+        let columns: [(StartupSort, Shown); 2] = [
+            (StartupSort::Location, startup_place::source_label),
+            (StartupSort::User, startup_place::user_label),
+        ];
+        for (column, text) in columns {
+            list_spec.sort = Some(Sort {
+                key: SortColumn::Startup(column),
+                descending: false,
             });
-            expected.sort_by(|(a, _), (b, _)| a.cmp(b));
-            assert_eq!(keys, expected.map(|(_, key)| key), "{locale:?}");
-            orders.push(keys);
-        }
-        // Not the internal names' order everywhere.
-        assert!(
-            orders.iter().any(|keys| {
+            let mut orders = Vec::new();
+            for locale in Locale::ALL {
+                list_spec.language = Language::Named(locale);
+                let rows = list_rows(
+                    &list_spec,
+                    ListSource::Startup(&source),
+                    &Default::default(),
+                );
+                let keys: Vec<_> = rows.iter().map(|row| row.key.to_string()).collect();
+                // As the column shows it in the list's language, whatever the
+                // process's; entries that show the same keep the source's order.
+                let mut expected = locations.map(|location| {
+                    let shown = argus_core::i18n::text_in(locale, text(location).unwrap());
+                    (
+                        collation::key_for(locale.tag(), &shown),
+                        format!("{location}|Contoso"),
+                    )
+                });
+                expected.sort_by(|(a, _), (b, _)| a.cmp(b));
+                assert_eq!(keys, expected.map(|(_, key)| key), "{column:?} {locale:?}");
+                orders.push(keys);
+            }
+            // Not the internal names' order everywhere.
+            assert!(orders.iter().any(|keys| {
                 !keys.is_sorted_by(|a, b| a.split('|').next() <= b.split('|').next())
-            })
-        );
+            }));
+        }
     }
 
     #[test]
@@ -1617,11 +1662,12 @@ mod tests {
             ["Dnscache", "Spooler"]
         );
 
-        // Startup: `location:`, `enabled:`, `trigger:`, `publisher:`.
+        // Startup: `location:`, `user:`, `enabled:`, `trigger:`, `publisher:`.
         let startup: Vec<Arc<StartupItem>> = [
             json!({"id": "hkcuRun|One", "name": "One", "entry": "OneEntry", "command": "one.exe", "location": "hkcuRun", "enabled": true, "publisher": "Contoso"}),
             json!({"id": "userTask|\\Two", "name": "Two", "entry": "TwoTask", "command": "two.exe", "location": "userTask", "enabled": false, "triggers": ["logon"]}),
             json!({"id": "package|Three", "name": "Three", "location": "package", "enabled": false, "blocked": "unavailable"}),
+            json!({"id": "systemTask|\\Four", "name": "Four", "location": "systemTask", "enabled": true, "triggers": ["boot"]}),
         ]
         .into_iter()
         .map(|value| Arc::new(serde_json::from_value(value).unwrap()))
@@ -1637,6 +1683,9 @@ mod tests {
         assert_eq!(st_names("location:registry enabled:true"), ["One"]);
         assert_eq!(st_names("enabled:false"), ["Two"]);
         assert_eq!(st_names("location:package"), ["Three"]);
+        assert_eq!(st_names("user:current"), ["One", "Two", "Three"]);
+        assert_eq!(st_names("location:task user:system"), ["Four"]);
+        assert!(st_names("user:everyone").is_empty());
         assert_eq!(st_names("trigger:logon enabled:false"), ["Two"]);
         assert_eq!(
             st_names("publisher:contoso | entry:twotask"),
