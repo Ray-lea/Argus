@@ -930,8 +930,10 @@ mod tests {
         assert!(switch.area.get().opacity > 0.);
         // A NUMA view takes the area: the switch ends, nothing is left over.
         switch.hide(&motions);
+        // Fresh transforms draw as laid out: it is the cleared transition
+        // state, not a faded ghost, that leaves nothing behind.
         assert_eq!(switch.area.get(), LiveTransformValue::default());
-        assert_eq!(switch.ghost.get().opacity, 0.);
+        assert_eq!(switch.ghost.get(), LiveTransformValue::default());
         assert!(!motions.active());
         // Back to the overall graph: it shows at once, with nothing leaving.
         assert_eq!(switch.update(false, true, &motions, nothing, |_| {}), None);

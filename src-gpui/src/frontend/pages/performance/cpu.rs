@@ -1347,14 +1347,13 @@ impl Desktop {
         let cell = if interactive {
             // Twenty and more cards draw their captions with every sample: the
             // boxes are plain (nothing in them listens), and the tooltip text
-            // is written only while it shows (`CoreHint`).
-            core_tooltip(
-                cell.id(("core-cell", index)),
-                index,
-                caption_kind(caption),
-                cx.weak_entity(),
-            )
-            .into_any_element()
+            // is written only while it shows (`CoreHint`). What this card
+            // shows now is kept for a tooltip that stays open over it.
+            self.perf
+                .card_captions
+                .borrow_mut()
+                .insert(index, caption_kind(caption));
+            core_tooltip(cell.id(("core-cell", index)), index, cx.weak_entity()).into_any_element()
         } else {
             cell.into_any_element()
         };
@@ -1385,9 +1384,10 @@ impl Desktop {
 struct CoreTip {
     snapshot: Option<Arc<argus_core::Snapshot>>,
     index: usize,
-    /// What the card's caption shows; the tooltip tells what it leaves out.
-    /// Each card brings its own: another view (a NUMA node's grid, say) may
-    /// caption the same processor differently.
+    /// What the card's caption shows now, as the grid drew it in its latest
+    /// frame; the tooltip tells what it leaves out. Each card has its own:
+    /// another view (a NUMA node's grid, say) may caption the same processor
+    /// differently.
     caption: model::CoreCaption,
     /// The kernel time layer is shown.
     kernel: bool,
@@ -1488,7 +1488,7 @@ impl CoreTip {
 
 /// What a card's caption shows as its tooltip reads it: the tooltip tells what
 /// its own card's caption leaves out, which another view's grid may not.
-pub(super) fn caption_kind(caption: CardCaption) -> model::CoreCaption {
+fn caption_kind(caption: CardCaption) -> model::CoreCaption {
     if !caption.shown {
         model::CoreCaption::Hidden
     } else if caption.detail {
@@ -1500,9 +1500,9 @@ pub(super) fn caption_kind(caption: CardCaption) -> model::CoreCaption {
 
 /// Where the tooltip of a processor's card reads what it tells.
 trait CoreSource: Clone + 'static {
-    /// Processor `index`'s tooltip by what the page shows now and what the
-    /// card's caption says; none once the page has gone.
-    fn read(&self, index: usize, caption: model::CoreCaption, cx: &App) -> Option<CoreTip>;
+    /// Processor `index`'s tooltip by what the page shows now; none once the
+    /// page has gone.
+    fn read(&self, index: usize, cx: &App) -> Option<CoreTip>;
 
     /// Hears of each hint built over it (the tests find them so).
     #[cfg(test)]
@@ -1510,27 +1510,39 @@ trait CoreSource: Clone + 'static {
 }
 
 impl CoreSource for WeakEntity<Desktop> {
-    fn read(&self, index: usize, caption: model::CoreCaption, cx: &App) -> Option<CoreTip> {
+    fn read(&self, index: usize, cx: &App) -> Option<CoreTip> {
         let desktop = self.upgrade()?;
         let desktop = desktop.read(cx);
         Some(CoreTip {
             snapshot: desktop.snapshot.clone(),
             index,
-            caption,
+            // What the card shows now, as each grid drew it at its latest
+            // frame: an open tooltip outlives a caption that hides.
+            caption: live_caption(
+                &desktop.perf.card_captions.borrow(),
+                desktop.perf.core_caption.get(),
+                index,
+            ),
             kernel: desktop.prefs.get(KERNEL_TIME, true),
         })
     }
 }
 
+/// What the tooltip of processor `index` reads of its caption: what the card
+/// shows in the grid's latest frame, or the grid's own caption for a card that
+/// frame did not draw.
+fn live_caption(
+    cards: &HashMap<usize, model::CoreCaption>,
+    grid: model::CoreCaption,
+    index: usize,
+) -> model::CoreCaption {
+    cards.get(&index).copied().unwrap_or(grid)
+}
+
 /// `cell`, processor `index`'s card, with its tooltip (`CoreHint`), which
 /// reads from `source` once it shows.
-fn core_tooltip(
-    cell: Stateful<Div>,
-    index: usize,
-    caption: model::CoreCaption,
-    source: impl CoreSource,
-) -> Stateful<Div> {
-    cell.tooltip(move |_, cx| CoreHint::view(index, caption, source.clone(), cx))
+fn core_tooltip(cell: Stateful<Div>, index: usize, source: impl CoreSource) -> Stateful<Div> {
+    cell.tooltip(move |_, cx| CoreHint::view(index, source.clone(), cx))
 }
 
 /// A logical processor's tooltip as it shows. GPUI builds a tooltip once, when
@@ -1542,19 +1554,15 @@ fn core_tooltip(
 /// hint again only when the text did.
 struct CoreHint<S> {
     index: usize,
-    /// What this card's caption shows; the caption of the card the hint was
-    /// built for, which another view's grid may show differently.
-    caption: model::CoreCaption,
     source: S,
     /// What the text was written from, the text and the hint drawing it.
     shown: Option<(CoreTip, String, AnyView)>,
 }
 
 impl<S: CoreSource> CoreHint<S> {
-    fn view(index: usize, caption: model::CoreCaption, source: S, cx: &mut App) -> AnyView {
+    fn view(index: usize, source: S, cx: &mut App) -> AnyView {
         let hint = cx.new(|_| Self {
             index,
-            caption,
             source,
             shown: None,
         });
@@ -1571,7 +1579,7 @@ impl<S: CoreSource> CoreHint<S> {
 
 impl<S: CoreSource> Render for CoreHint<S> {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let now = self.source.read(self.index, self.caption, cx);
+        let now = self.source.read(self.index, cx);
         // Frames between samples (the curves move on) draw the hint as it
         // is, as do those after the page has gone.
         if let Some((from, _, view)) = &self.shown
@@ -1594,13 +1602,16 @@ impl<S: CoreSource> Render for CoreHint<S> {
 
 #[cfg(test)]
 mod tests {
-    use super::{CoreHint, CoreSource, CoreTip, core_tooltip, model::CoreCaption};
+    use super::{
+        CardCaption, CoreHint, CoreSource, CoreTip, caption_kind, core_tooltip, live_caption,
+        model::CoreCaption,
+    };
     use gpui_test::{
         AnyView, App, AppContext as _, Context, EntityId, InteractiveElement as _, IntoElement,
         Modifiers, ParentElement as _, Render, Styled as _, TestAppContext, VisualTestContext,
         Window, WindowHandle, div, point, px,
     };
-    use std::{cell::RefCell, rc::Rc, sync::Arc, time::Duration};
+    use std::{cell::RefCell, collections::HashMap, rc::Rc, sync::Arc, time::Duration};
 
     fn with_load(load: f32) -> Arc<argus_core::Snapshot> {
         let mut snapshot = argus_core::Snapshot::default();
@@ -1654,7 +1665,9 @@ mod tests {
     }
 
     impl CoreSource for Page {
-        fn read(&self, index: usize, _: CoreCaption, _: &App) -> Option<CoreTip> {
+        // What the page shows now: an open tooltip follows the caption as the
+        // grid last drew it, not what it showed when the tooltip appeared.
+        fn read(&self, index: usize, _: &App) -> Option<CoreTip> {
             Some(CoreTip {
                 index,
                 ..self.tip()
@@ -1674,7 +1687,7 @@ mod tests {
             let cell = div().id(("core-cell", 0usize)).w(px(120.)).h(px(90.));
             div()
                 .size_full()
-                .child(core_tooltip(cell, 0, CoreCaption::Short, self.0.clone()))
+                .child(core_tooltip(cell, 0, self.0.clone()))
         }
     }
 
@@ -1751,12 +1764,18 @@ mod tests {
         assert_eq!(short, page.tip().text());
 
         // The grid lays its cards out without captions (more processors, a
-        // smaller window): the tooltip tells the load they no longer show.
+        // smaller window) while the tooltip stays open: it reads the caption
+        // the grid shows now, and tells the load the cards no longer show.
         page.show(sample.clone(), CoreCaption::Hidden);
         draw(&mut cx, window);
         let hidden = drawn(&mut cx, &page).0;
         assert_eq!(hidden, page.tip().text());
         assert_eq!(hidden.lines().count(), short.lines().count() + 1);
+        assert_eq!(
+            page.hints.borrow().len(),
+            1,
+            "the open tooltip is read again, not built again"
+        );
 
         // The captions come back: the tooltip leaves the load to them.
         page.show(sample, CoreCaption::Short);
@@ -1769,5 +1788,46 @@ mod tests {
         let typed = drawn(&mut cx, &page).0;
         assert_eq!(typed, page.tip().text());
         assert_ne!(typed.lines().next(), short.lines().next());
+    }
+
+    #[test]
+    fn an_open_tooltip_reads_the_caption_the_card_shows_now() {
+        // The card shows a short caption when its tooltip appears...
+        assert_eq!(
+            caption_kind(CardCaption {
+                row: px(22.),
+                shown: true,
+                detail: false,
+            }),
+            CoreCaption::Short
+        );
+        let mut cards = HashMap::from([(7usize, CoreCaption::Short)]);
+        assert_eq!(
+            live_caption(&cards, CoreCaption::Full, 7),
+            CoreCaption::Short
+        );
+
+        // ...and a hidden one once the grid has laid its cards out again with
+        // no room for captions: the tooltip follows the card, not the caption
+        // it was built with. The grid's own caption is left as it was.
+        assert_eq!(
+            caption_kind(CardCaption {
+                row: px(0.),
+                shown: false,
+                detail: false,
+            }),
+            CoreCaption::Hidden
+        );
+        cards.insert(7, CoreCaption::Hidden);
+        assert_eq!(
+            live_caption(&cards, CoreCaption::Full, 7),
+            CoreCaption::Hidden
+        );
+        // A card the latest frame did not draw (its node's section gone) reads
+        // the grid's caption.
+        assert_eq!(
+            live_caption(&cards, CoreCaption::Full, 8),
+            CoreCaption::Full
+        );
     }
 }
