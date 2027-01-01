@@ -323,8 +323,11 @@ impl Desktop {
         let table = self.table_chrome.table.as_ref()?.read(cx);
         let scroll = table.vertical_scroll_handle.0.borrow();
         let size = scroll.last_item_size?;
-        let rows = self.process.rows.len() as f32;
-        let height = size.contents.height / rows;
+        let rows = table.delegate().laid_rows;
+        if rows == 0 {
+            return None;
+        }
+        let height = size.contents.height / rows as f32;
         let top = height * index as f32;
         let scrolled = -scroll.base_handle.offset().y;
         // Half a pixel either way for the sums' rounding.
@@ -338,10 +341,15 @@ impl Desktop {
         let table = self.table_chrome.table.as_ref()?.read(cx);
         let list = table.delegate().list.clone()?;
         let viewport = list.bounds();
-        let rows = self.process.rows.len();
         let laid_out = table.vertical_scroll_handle.0.borrow().last_item_size;
-        (index < rows).then(|| {
-            let height = laid_out.map_or(px(ROW_HEIGHT), |size| size.contents.height / rows as f32);
+        // A sample can change the row count between layout and a click.
+        let laid_rows = table.delegate().laid_rows;
+        (index < self.process.rows.len()).then(|| {
+            let height = laid_out
+                .filter(|_| laid_rows != 0)
+                .map_or(px(ROW_HEIGHT), |size| {
+                    size.contents.height / laid_rows as f32
+                });
             let top = viewport.top() + list.offset().y + height * index as f32;
             Bounds::new(
                 point(viewport.left(), top),

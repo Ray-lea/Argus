@@ -387,7 +387,11 @@ impl Desktop {
         cx.notify();
     }
 
-    fn restore_after_last_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn restore_after_last_dialog(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if self.overlay.modal.is_none() {
             self.overlay
                 .scrim

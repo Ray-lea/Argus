@@ -467,6 +467,7 @@ impl Desktop {
                 }
                 return;
             }
+            let replaced_dialog = self.overlay.modal.is_some();
             self.close_all_modals(window, cx);
             self.overlay.forms.clear();
             match modal_kind {
@@ -498,6 +499,9 @@ impl Desktop {
                 ModalKind::Task => self.init_task_forms(&mut args, window, cx),
                 ModalKind::CorePicker => {
                     if !self.init_core_picker(&args, window, cx) {
+                        if replaced_dialog {
+                            self.restore_after_last_dialog(window, cx);
+                        }
                         return;
                     }
                 }

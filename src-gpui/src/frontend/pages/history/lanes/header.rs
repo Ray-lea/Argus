@@ -462,6 +462,9 @@ impl Desktop {
                     })
                     .on_click(cx.listener(move |this, _, window, cx| {
                         cx.stop_propagation();
+                        if window.last_input_was_keyboard() {
+                            focus.focus(window, cx);
+                        }
                         this.history_command(Command::Overlay(id, None), window, cx)
                     }))
                     .map(|d| self.pressable(d, label("history.overlay.remove"))),
