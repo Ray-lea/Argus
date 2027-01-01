@@ -336,14 +336,17 @@ impl CpuInfo {
 const CPU_KEY: PCWSTR = w!(r"HARDWARE\DESCRIPTION\System\CentralProcessor\0");
 
 #[cfg(any(windows, test))]
-fn is_hyperv_root_partition(present: bool, leaf: impl Fn(u32) -> [u32; 4]) -> bool {
+fn is_hyperv_root_details(present: bool, leaf: impl Fn(u32) -> [u32; 4]) -> bool {
     // Hyper-V consumes the extensions in its root partition, where Windows
     // can report PF_VIRT_FIRMWARE_ENABLED as false. The Hv#1 interface's
     // CreatePartitions privilege distinguishes that host from ordinary guests.
-    present
-        && leaf(0x4000_0000)[0] >= 0x4000_0003
-        && leaf(0x4000_0001)[0] == u32::from_le_bytes(*b"Hv#1")
-        && leaf(0x4000_0003)[1] & 1 != 0
+    present && leaf(0x4000_0001)[0] == u32::from_le_bytes(*b"Hv#1") && leaf(0x4000_0003)[1] & 1 != 0
+}
+
+#[cfg(any(all(windows, target_arch = "x86_64"), test))]
+fn is_hyperv_root_partition(present: bool, leaf: impl Fn(u32) -> [u32; 4]) -> bool {
+    // CPUID returns the highest supported leaf for queries past the maximum.
+    present && leaf(0x4000_0000)[0] >= 0x4000_0003 && is_hyperv_root_details(present, leaf)
 }
 
 #[cfg(test)]
@@ -379,8 +382,10 @@ pub(super) fn is_hyperv_root() -> bool {
                 &mut returned,
             )
         };
+        // A full reply already carries every leaf. ARM64 leaves the max-function
+        // word in the first leaf zero, so the CPUID range check does not apply.
         let present = status.0 >= 0 && returned == size_of_val(&details) as u32;
-        is_hyperv_root_partition(present, |id| {
+        is_hyperv_root_details(present, |id| {
             details
                 .get(id.wrapping_sub(0x4000_0000) as usize)
                 .copied()
@@ -818,9 +823,10 @@ fn arm64_instructions(mut has_feature: impl FnMut(u32) -> bool) -> Vec<&'static 
         (62, &["LSE2"]),          // PF_ARM_LSE2_AVAILABLE
         (64, &["SHA3"]),          // PF_ARM_SHA3_INSTRUCTIONS_AVAILABLE
         (65, &["SHA512"]),        // PF_ARM_SHA512_INSTRUCTIONS_AVAILABLE
+        (66, &["I8MM"]),          // PF_ARM_V82_I8MM_INSTRUCTIONS_AVAILABLE
         (67, &["FP16"]),          // PF_ARM_V82_FP16_INSTRUCTIONS_AVAILABLE
         (68, &["BF16"]),          // PF_ARM_V86_BF16_INSTRUCTIONS_AVAILABLE
-        (69, &["I8MM"]),          // PF_ARM_V86_I8MM_INSTRUCTIONS_AVAILABLE
+        (69, &["EBF16"]),         // PF_ARM_V86_EBF16_INSTRUCTIONS_AVAILABLE
     ];
     let mut out = Vec::new();
     for &(feature, names) in FEATURES {
@@ -1199,6 +1205,34 @@ mod tests {
     }
 
     #[test]
+    fn arm64_hypervisor_details_identify_the_root_partition() {
+        // Windows on ARM64 fills all seven leaves but leaves the first leaf's
+        // max-function word zero, even in a VBS-enabled root partition.
+        let details = |id| match id {
+            0x4000_0000 => [0; 4],
+            0x4000_0001 => [u32::from_le_bytes(*b"Hv#1"), 0, 0, 0],
+            0x4000_0003 => [0, 1, 0, 0],
+            _ => [0; 4],
+        };
+        assert!(is_hyperv_root_details(true, details));
+        assert!(!is_hyperv_root_details(false, details));
+        assert!(!is_hyperv_root_details(true, |id| {
+            if id == 0x4000_0003 {
+                [0, 0, 0, 0]
+            } else {
+                details(id)
+            }
+        }));
+        assert!(!is_hyperv_root_details(true, |id| {
+            if id == 0x4000_0001 {
+                [0; 4]
+            } else {
+                details(id)
+            }
+        }));
+    }
+
+    #[test]
     fn parses_arm64_registry_identifiers_and_feature_sets() {
         assert_eq!(
             parse_arm64_identifier("ARMv8 (64-bit) Family 8 Model 001 Revision 100"),
@@ -1209,11 +1243,17 @@ mod tests {
             Some((8, 0xd4b, 0))
         );
         assert_eq!(parse_arm64_identifier("GenuineIntel Family 6"), None);
-        let features = arm64_instructions(|id| matches!(id, 29 | 30 | 34 | 43 | 68));
+        // I8MM is 66, EBF16 is 69; 68 is BF16. Windows does not report every
+        // extension on every core, so each must map to its own name.
+        let features = arm64_instructions(|id| matches!(id, 29 | 30 | 34 | 43 | 66 | 68 | 69));
         assert_eq!(
             features,
-            vec!["ARMv8", "NEON", "AES", "SHA", "LSE", "DotProd", "BF16"]
+            vec![
+                "ARMv8", "NEON", "AES", "SHA", "LSE", "DotProd", "I8MM", "BF16", "EBF16"
+            ]
         );
+        assert_eq!(arm64_instructions(|id| id == 66), vec!["I8MM"]);
+        assert_eq!(arm64_instructions(|id| id == 69), vec!["EBF16"]);
     }
 
     #[test]

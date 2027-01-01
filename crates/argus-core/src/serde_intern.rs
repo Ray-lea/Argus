@@ -72,6 +72,7 @@ pub(crate) const CPU_INSTRUCTIONS: &[&str] = &[
     "SHA512",
     "FP16",
     "BF16",
+    "EBF16",
     "I8MM",
 ];
 pub(crate) const CPU_BASE_SOURCES: &[&str] = &["windows", "cpuid"];
