@@ -996,5 +996,9 @@
     "auto": "Otomatik",
     "on": "Her zaman grupla",
     "off": "Hiçbir zaman gruplama"
+  },
+  "deviceApps": {
+    "title": "En çok kaynak kullanan uygulamalar",
+    "desc": "Performans sayfasında bir aygıtın üzerine gelerek o kaynağı en çok kullanan beş uygulamayı görüntüleyin."
   }
 }

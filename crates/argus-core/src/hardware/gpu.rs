@@ -53,6 +53,8 @@ mod name;
 pub(super) mod power;
 pub use metadata::DirectXInfo;
 #[cfg(windows)]
+pub(super) use metadata::compute_drivers;
+#[cfg(windows)]
 use power::Access;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -800,7 +802,7 @@ pub(super) fn luid_key(luid: LUID) -> u64 {
 }
 
 #[cfg(windows)]
-fn statistics_query(
+pub(super) fn statistics_query(
     kind: windows::Wdk::Graphics::Direct3D::D3DKMT_QUERYSTATISTICS_TYPE,
     luid: LUID,
 ) -> D3DKMT_QUERYSTATISTICS {
@@ -1034,7 +1036,7 @@ fn describe(
         .then_some(ids.DeviceIds.VendorID);
     let driver = metadata.driver(luid);
     let (name, reported_name) = name::resolve(name, vendor, || driver.names(luid));
-    let has_location = driver.has_location;
+    let has_location = driver.location.is_some();
     let powers_down = power::powers_down(adapter_type);
     // Answers "why are there no sensor readings" for a GPU that was asleep.
     log::info!(target: "argus::gpu", "gpu adapter: vendor=0x{:04X}; type=0x{adapter_type:08X}; powers down when idle: {}; power state: {}", vendor.unwrap_or(0), if powers_down { "yes" } else { "not reported" }, match driver.device.as_ref().map(power::Device::working) {

@@ -1,0 +1,31 @@
+{
+  "about": "检查窗口从最小化或后台常驻恢复时刷新间隔提示的去重与更新。用 `restored` 在提示仍在显示时先连续注入同值的同类恢复，再改为新的间隔，核对 `toasts` 只有一条并显示最新数值；分别触发最小化和后台常驻提示，确认互不影响且保留其他通知；用 `clickAnchor` 单击“不再提醒”，核对同类提示消失、其他提示保留且之后不再出现；用通知关闭按钮、移开指针后的再次恢复，以及等待 10.6 秒后消失再恢复，核对提示会重新出现。模拟快照实例，简体中文。",
+  "window": [1000, 680],
+  "steps": [
+    {"note": "提示仍在显示时连续恢复三次：先同值重复，再改为新的间隔；只留一条最小化提示并显示最新数值。"},
+    {"control": {"restored": {"from": "minimized", "firstShow": false, "awayMs": 12000, "backgroundIntervalMs": 10000}}, "inspect": "layout", "label": "minimized-first", "capture": "minimized-first", "expect": {"toasts": ["最小化期间，刷新间隔由 1 秒放宽至 10 秒，以降低后台开销。"]}},
+    {"control": {"restored": {"from": "minimized", "firstShow": false, "awayMs": 12000, "backgroundIntervalMs": 10000}}, "inspect": "layout", "label": "minimized-same", "capture": "minimized-same", "expect": {"toasts": ["最小化期间，刷新间隔由 1 秒放宽至 10 秒，以降低后台开销。"]}},
+    {"control": {"restored": {"from": "minimized", "firstShow": false, "awayMs": 12000, "backgroundIntervalMs": 30000}}, "inspect": "layout", "label": "minimized-coalesced", "capture": "minimized-coalesced", "expect": {"toasts": ["最小化期间，刷新间隔由 1 秒放宽至 30 秒，以降低后台开销。"]}},
+    {"note": "后台常驻提示与最小化提示各自独立，并在再次恢复时更新数值。"},
+    {"control": {"restored": {"from": "tray", "firstShow": false, "awayMs": 12000, "backgroundIntervalMs": 10000}}, "inspect": "layout", "label": "tray-independent", "capture": "tray-independent", "expect": {"toasts": ["最小化期间，刷新间隔由 1 秒放宽至 30 秒，以降低后台开销。", "后台常驻期间，刷新间隔由 1 秒放宽至 10 秒，以降低后台开销。"]}},
+    {"control": {"restored": {"from": "tray", "firstShow": false, "awayMs": 12000, "backgroundIntervalMs": 15000}}, "inspect": "layout", "label": "tray-updated", "capture": "tray-updated", "expect": {"toasts": ["最小化期间，刷新间隔由 1 秒放宽至 30 秒，以降低后台开销。", "后台常驻期间，刷新间隔由 1 秒放宽至 15 秒，以降低后台开销。"]}},
+    {"note": "通用通知与两类提示并存；依次点两类提示的“不再提醒”，通用通知保留，随后立即关闭它。"},
+    {"control": {"toast": "保留其他通知"}, "inspect": "layout", "label": "other-notice", "expect": {"toasts": ["最小化期间，刷新间隔由 1 秒放宽至 30 秒，以降低后台开销。", "后台常驻期间，刷新间隔由 1 秒放宽至 15 秒，以降低后台开销。", "保留其他通知"]}},
+    {"control": {"clickAnchor": "toast-action-1-1"}, "inspect": "layout", "label": "quiet-minimized", "capture": "quiet-minimized", "expect": {"toasts": ["后台常驻期间，刷新间隔由 1 秒放宽至 15 秒，以降低后台开销。", "保留其他通知"]}},
+    {"control": {"clickAnchor": "toast-action-2-1"}, "inspect": "layout", "label": "quiet-tray", "expect": {"toasts": ["保留其他通知"]}},
+    {"control": {"clickAnchor": "toast-close-3"}, "inspect": "layout", "label": "other-closed", "expect": {"toasts": []}},
+    {"note": "已点“不再提醒”的来源恢复后也不再出现。"},
+    {"control": {"restored": {"from": "minimized", "firstShow": false, "awayMs": 12000, "backgroundIntervalMs": 20000}}, "inspect": "layout", "label": "quiet-minimized-restore", "expect": {"toasts": []}},
+    {"control": {"restored": {"from": "tray", "firstShow": false, "awayMs": 12000, "backgroundIntervalMs": 20000}}, "inspect": "layout", "label": "quiet-tray-restore", "expect": {"toasts": []}},
+    {"note": "移开指针并重置两类提示：手动关闭后再次恢复仍会提示；等待 10.6 秒后提示消失，再次恢复仍会提示。"},
+    {"control": {"pointerOutside": true}},
+    {"control": {"preference": {"notice.minimizedRate": false, "notice.trayRate": false}}},
+    {"control": {"restored": {"from": "minimized", "firstShow": false, "awayMs": 12000, "backgroundIntervalMs": 12000}}, "inspect": "layout", "label": "manual-before-close", "capture": "manual-before-close", "expect": {"toasts": ["最小化期间，刷新间隔由 1 秒放宽至 12 秒，以降低后台开销。"]}},
+    {"control": {"clickAnchor": "toast-close-4"}, "inspect": "layout", "label": "manual-closed", "expect": {"toasts": []}},
+    {"control": {"pointerOutside": true}},
+    {"control": {"restored": {"from": "minimized", "firstShow": false, "awayMs": 12000, "backgroundIntervalMs": 12000}}, "inspect": "layout", "label": "manual-after-close", "expect": {"toasts": ["最小化期间，刷新间隔由 1 秒放宽至 12 秒，以降低后台开销。"]}},
+    {"note": "等待 10.6 秒，核对提示已消失后再次恢复仍会提示。"},
+    {"wait": 10600, "inspect": "layout", "label": "expired", "expect": {"toasts": []}},
+    {"control": {"restored": {"from": "minimized", "firstShow": false, "awayMs": 12000, "backgroundIntervalMs": 12000}}, "inspect": "layout", "label": "expired-restore", "capture": "expired-restore", "expect": {"toasts": ["最小化期间，刷新间隔由 1 秒放宽至 12 秒，以降低后台开销。"]}}
+  ]
+}

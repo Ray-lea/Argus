@@ -13,12 +13,14 @@ fn radeon_pro_model(value: &str) -> bool {
     }
     let key = normalized(value);
     let key = key.strip_prefix("amd").unwrap_or(&key);
-    let Some(model) = key.strip_prefix("radeonprow") else {
+    let Some(model) = key.strip_prefix("radeonpro") else {
         return false;
     };
-    // W6600, W 6600, W6600M, WX 7100. Preserve the driver's spelling.
-    let model = model.strip_prefix('x').unwrap_or(model);
-    model.bytes().take_while(u8::is_ascii_digit).count() == 4
+    model.starts_with(|c: char| c.is_ascii_alphanumeric())
+        && !matches!(model, "graphics" | "series")
+        && value
+            .split_whitespace()
+            .any(|s| s.eq_ignore_ascii_case("pro"))
 }
 
 /// Keep the original spelling for preferences only when the display name changes.
@@ -47,6 +49,9 @@ mod tests {
     fn generic_adapter_uses_a_specific_model_from_the_same_device() {
         for (reported, model) in [
             (GENERIC, "AMD Radeon PRO W6600"),
+            (GENERIC, "AMD Radeon Pro SSG"),
+            (GENERIC, "Radeon Pro WX Vega M GL"),
+            (GENERIC, "Radeon PRO W7800 48GB"),
             ("AMD Radeon Graphics", "AMD Radeon PRO W 6600"),
             ("AMD Radeon™ Graphics", "AMD Radeon(TM) Pro W6600M"),
             (" amd radeon(tm) GRAPHICS ", "Radeon Pro WX 7100"),
@@ -100,8 +105,10 @@ mod tests {
             "NVIDIA RTX A6000",
             "GPU 0",
             "",
-            "AMD Radeon PRO W",
-            "AMD Radeon PRO W66",
+            "AMD Radeon PRO",
+            "AMD Radeon PRO Graphics",
+            "AMD Radeon PRO Series",
+            "AMD Radeon Professional",
             "AMD Radeon PRO W6600\nGPU 1",
         ];
         assert_eq!(

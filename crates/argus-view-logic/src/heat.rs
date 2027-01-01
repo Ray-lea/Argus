@@ -43,6 +43,8 @@ pub struct Bounds {
     pub hold: u8,
     /// The value is high going down (a battery's charge), not up.
     pub falling: bool,
+    /// Percentage readings cannot move beyond 0 or 100 to clear a held level.
+    pub percentage: bool,
     /// The limits are rates, whose margin is a share of the limit.
     pub rate: bool,
 }
@@ -59,6 +61,16 @@ impl Bounds {
             critical: limit.critical,
             hold: limit.hold,
             falling: limited == Metric::Battery,
+            percentage: matches!(
+                limited,
+                Metric::Cpu
+                    | Metric::Gpu
+                    | Metric::Npu
+                    | Metric::Memory
+                    | Metric::GpuMemory
+                    | Metric::DiskActive
+                    | Metric::Battery
+            ),
             rate: matches!(
                 limited,
                 Metric::Network
@@ -114,6 +126,16 @@ impl Bounds {
     /// only once the value is a margin inside its limit.
     fn kept(&self, value: f64, shown: Level) -> Level {
         let at_once = self.level(value);
+        // At the safe end of the scale the full margin may be unreachable.
+        // Still respect a limit explicitly set at that endpoint.
+        let at_endpoint = if self.falling {
+            value >= 100.
+        } else {
+            value <= 0.
+        };
+        if self.percentage && at_endpoint {
+            return at_once;
+        }
         let kept = match shown {
             Level::Critical if self.near(value, self.critical) => Level::Critical,
             Level::Critical | Level::High if self.near(value, self.high) => Level::High,
@@ -310,6 +332,61 @@ mod tests {
             Level::Normal
         );
         assert_eq!(heat.settle("cpu", Some(85.), &bounds, at(17)), Level::High);
+    }
+
+    #[test]
+    fn held_percentages_can_clear_at_the_end_of_the_scale() {
+        let start = Instant::now();
+        for (metric, limit, near, end) in [
+            (Metric::Cpu, 3., 1., 0.),
+            (Metric::Cpu, 0.5, 0.1, 0.),
+            (Metric::Gpu, 1., 0.5, 0.),
+            (Metric::Npu, 3., 1., 0.),
+            (Metric::MemoryUsed, 2., 1., 0.),
+            (Metric::GpuMemory, 2., 1., 0.),
+            (Metric::DiskActive, 3., 1., 0.),
+            (Metric::Battery, 97., 99., 100.),
+        ] {
+            let mut heat = Heat::default();
+            let set = thresholds(
+                metric.limited_by().unwrap(),
+                Limit {
+                    high: Some(limit),
+                    hold: 3,
+                    ..Default::default()
+                },
+            );
+            let bounds = Bounds::of(metric, &set, None).unwrap();
+            let mut sample = |seconds, value| {
+                heat.settle(
+                    &metric.name(),
+                    Some(value),
+                    &bounds,
+                    start + Duration::from_secs(seconds),
+                )
+            };
+            assert_eq!(sample(0, limit), Level::Normal);
+            assert_eq!(sample(3, limit), Level::High);
+            assert_eq!(sample(4, near), Level::High);
+            assert_eq!(sample(5, end), Level::Normal);
+            assert_eq!(sample(6, limit), Level::Normal);
+        }
+    }
+
+    #[test]
+    fn only_the_safe_percentage_endpoint_shortens_the_margin() {
+        let held = |metric, limit, value| {
+            let bounds = Bounds::of(metric, &Thresholds::default(), Some(limit)).unwrap();
+            bounds.kept(value, Level::High)
+        };
+        assert_eq!(held(Metric::Cpu, 80., 77.), Level::High);
+        assert_eq!(held(Metric::Cpu, 0., 0.), Level::High);
+        assert_eq!(held(Metric::Battery, 100., 100.), Level::High);
+        assert_eq!(held(Metric::CpuTemperature, 3., 0.), Level::High);
+
+        let mut cpu = Bounds::of(Metric::Cpu, &Thresholds::default(), Some(0.)).unwrap();
+        cpu.critical = Some(3.);
+        assert_eq!(cpu.kept(0., Level::Critical), Level::High);
     }
 
     #[test]
