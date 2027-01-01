@@ -176,16 +176,14 @@ impl Desktop {
         }
     }
 
-    /// The dialog opens with an empty text box, focused.
+    /// The dialog opens with an empty text box, which takes the focus once the
+    /// dialog is up.
     pub(in crate::frontend) fn featured_forms(
         &mut self,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
         self.form(NEW_ENTRY, "", window, cx);
-        if let Some(input) = self.overlay.forms.get(NEW_ENTRY).cloned() {
-            input.update(cx, |state, cx| state.focus(window, cx));
-        }
     }
 
     /// Adds the text box's entries (Enter, or "Add"); `a|b` or a list pasted

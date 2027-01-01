@@ -332,24 +332,20 @@ impl Desktop {
         Some(top + slack >= scrolled && top + height <= scrolled + size.item.height + slack)
     }
     /// Where the list draws the row at `index`, scrolled as it is: where a
-    /// test presses on it (see `Tips::row_under` for the same measure).
+    /// test presses on it, and a key opens its menu. Rows are laid out to the
+    /// device pixel, as `selected_row_in_view` measures them too.
     pub(in crate::frontend) fn row_bounds(&self, index: usize, cx: &App) -> Option<Bounds<Pixels>> {
-        let list = self
-            .table_chrome
-            .table
-            .as_ref()?
-            .read(cx)
-            .delegate()
-            .list
-            .clone()?;
+        let table = self.table_chrome.table.as_ref()?.read(cx);
+        let list = table.delegate().list.clone()?;
         let viewport = list.bounds();
-        (index < self.process.rows.len()).then(|| {
+        let rows = self.process.rows.len();
+        let laid_out = table.vertical_scroll_handle.0.borrow().last_item_size;
+        (index < rows).then(|| {
+            let height = laid_out.map_or(px(ROW_HEIGHT), |size| size.contents.height / rows as f32);
+            let top = viewport.top() + list.offset().y + height * index as f32;
             Bounds::new(
-                point(
-                    viewport.left(),
-                    viewport.top() + list.offset().y + px(ROW_HEIGHT * index as f32),
-                ),
-                size(viewport.size.width, px(ROW_HEIGHT)),
+                point(viewport.left(), top),
+                size(viewport.size.width, height),
             )
         })
     }

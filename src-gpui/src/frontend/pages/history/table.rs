@@ -1853,6 +1853,7 @@ impl Desktop {
                     .overflow_x_scroll()
                     .restrict_scroll_to_axis()
                     .track_scroll(&column_scroll)
+                    .map(|view| scrollbar::follows_focus(view, &column_scroll, Axis::Horizontal))
                     .flex()
                     .flex_col()
                     .child(head)

@@ -329,6 +329,8 @@ impl Desktop {
         let primary = lane.reading.clone();
         let anchor = format!("history-overlay-{id}");
         let probe = layout::anchor_probe(anchor.clone(), self.nav.anchors.clone());
+        // One for both forms: choosing an overlay keeps the keyboard here.
+        let focus = self.focus_for(&anchor, cx).tab_stop(true);
         let Some(overlay) = lane
             .overlay
             .as_deref()
@@ -336,6 +338,7 @@ impl Desktop {
         else {
             return div()
                 .id(("history-overlay-add", id))
+                .track_focus(&focus)
                 .relative()
                 .flex_shrink_0()
                 .flex()
@@ -424,6 +427,7 @@ impl Desktop {
         let current = overlay.id.clone();
         div()
             .id(("history-overlay", id))
+            .track_focus(&focus)
             .relative()
             .flex_shrink_0()
             .flex()

@@ -583,6 +583,11 @@ impl Desktop {
         if let Some(input) = self.overlay.forms.get("value").filter(|_| !stacking) {
             input.update(cx, |state, cx| state.focus(window, cx));
         }
+        if kind == "featured"
+            && let Some(input) = self.overlay.forms.get(featured::NEW_ENTRY)
+        {
+            input.update(cx, |state, cx| state.focus(window, cx));
+        }
         if kind == "columns"
             && let Some(input) = self.overlay.forms.get("columnsSearch")
         {

@@ -291,9 +291,12 @@ impl Desktop {
         match self.overlay.modal.take() {
             Some(top) => self.overlay.below.push(top),
             None => {
-                self.overlay.dialog_back = window
+                let opener = window
                     .focused(cx)
                     .filter(|_| window.last_input_was_keyboard());
+                // A dialog in the place of another (`close_all_modals`) goes
+                // back to what opened that one.
+                self.overlay.dialog_back = self.overlay.dialog_back.take().or(opener);
             }
         }
         let owner = cx.entity().downgrade();
@@ -406,7 +409,6 @@ impl Desktop {
             return;
         }
         self.overlay.dialog_leaving = None;
-        self.overlay.dialog_back = None;
         window.close_all_dialogs(cx);
         let closed = self
             .overlay
