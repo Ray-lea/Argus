@@ -202,8 +202,7 @@ mod tests {
                 let msr = reference["readings"]["coreWatts"][i].as_f64().unwrap() as f32;
                 assert!((c.watts.unwrap() - msr).abs() < 1.);
                 assert!((25.0..=50.0).contains(&c.celsius.unwrap()));
-                let sum =
-                    c.smu_c0_percent.unwrap() + c.c1_percent.unwrap() + c.c6_percent.unwrap();
+                let sum = c.smu_c0_percent.unwrap() + c.c1_percent.unwrap() + c.c6_percent.unwrap();
                 assert!((sum - 100.).abs() < 0.5);
                 assert_eq!(frame.core_temperatures[i].processor, (i * 2) as u8);
             }
