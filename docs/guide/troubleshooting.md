@@ -221,7 +221,7 @@ NVIDIA 显示驱动预置的应用配置“GOM - Optical Measuring Techniques”
 
 ## 开启 RTX 动态鲜艳度后窗口闪烁或偏橙
 
-在 NVIDIA App 中开启**RTX 动态鲜艳度**，且 Argus 由 NVIDIA 显卡绘制时，0.10.0 之前的版本可能每隔约一秒闪烁一次，颜色逐渐偏橙、偏黄。该滤镜直接改写窗口已绘制的像素，Argus 复用这些像素时，滤镜的效果随之叠加。
+在 NVIDIA App 中开启 **RTX 动态鲜艳度**，且 Argus 由 NVIDIA 显卡绘制时，0.10.0 之前的版本可能每隔约一秒闪烁一次，颜色逐渐偏橙、偏黄。该滤镜直接改写窗口已绘制的像素，Argus 复用这些像素时，滤镜的效果随之叠加。
 
 0.10.0 及之后的版本检测到像素被改写时，改用不经过该滤镜的方式显示画面，Argus 窗口因此不呈现动态鲜艳度的效果。[诊断日志](README.md#日志)中的 `argus.log` 会出现 `Back buffer changed during presentation`。
 

@@ -35,6 +35,12 @@ exclude = [
   # Intel's CDN answers requests from cloud addresses, such as GitHub's
   # runners, with 403; the documents open from other networks.
   '^https://www\.intel\.com/',
+  # MSI's CDN (Akamai) answers clients other than browsers with 403, from any
+  # network; the specification pages open in a browser.
+  '^https://www\.msi\.com/',
+  # Refuses the check with 403, wherever it runs; this one review page is
+  # opened by hand instead.
+  '^https://tweakers\.net/productreview/301200/',
   # Behind a Cloudflare challenge ("cf-mitigated: challenge") that answers
   # clients other than browsers with 403, from any network.
   '^https://linux\.do/',

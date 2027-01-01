@@ -128,7 +128,7 @@ AMD 的 LPDDR5 时序限定在 Family 19h Model 44h、74h、75h 与 Family 1Ah M
 
 DDR4 的 TSE2004 类器件按大端温度字和 1/16 °C 步长解码。DDR5 SPD5118 按 MR49、MR50 和 1/4 °C 步长解码。设备类型、能力和工作状态检查参照 [STTS2004 手册](https://www.st.com/resource/en/datasheet/stts2004.pdf)及 Linux 的 [JC42](https://github.com/torvalds/linux/blob/master/drivers/hwmon/jc42.c) 和 [SPD5118](https://github.com/torvalds/linux/blob/master/drivers/hwmon/spd5118.c) 驱动。
 
-DDR5 CUDIMM、CSODIMM 和 CAMM 沿用 DIMM 与 SODIMM 的 SPD5118 探测，模组类型见[澜起科技 M88SPD5118 说明](https://www.montage-tech.com/sites/default/files/2025-02/M88SPD5118_Flyer_Ch.pdf)。设备 ID、厂商、测温能力与修订号均须通过校验。LPDDR 和板载内存跳过探测。
+DDR5 CUDIMM、CSODIMM 和 CAMM 沿用 DIMM 与 SODIMM 的 SPD5118 探测，模组类型见[澜起科技 M88SPD5118 说明](https://www.montage-tech.com/Memory_Interface/DDR5_Server/M88SPD5118)。设备 ID、厂商、测温能力与修订号均须通过校验。LPDDR 和板载内存跳过探测。
 
 ## 磁盘的计数与温度
 
@@ -276,6 +276,8 @@ PCIe 收发查询会等待驱动的观测窗口。每块显卡按需建立独立
 NVML 的初始化会唤醒全部 NVIDIA 适配器，因此推迟到首个 NVIDIA 适配器允许查询时加载。核心利用率用于覆盖部分驱动原生节点计时遗漏的 CUDA 等负载，不替代单独的 Windows 引擎曲线，首次读到后在引擎列表末尾追加 `NVIDIA_CORE`。此后某次查询失败时，该引擎的读数缺失（`GpuStats::engines` 中为 `None`），曲线随之中断，不以 0 代替；显卡断电期间记为 0。
 
 核心利用率不为零时，再查询各进程的核心占用（`nvml/compute.rs`）。NVML 按采样时刻正在运行的程序分摊占用：在同时驱动桌面的 RTX 4060 Laptop 上，约 40% 的恒定 CUDA 负载读作 8%–35%，其余记到只绘制画面的程序上。因此只采用不在图形进程列表中的进程，图形列表查询失败时全部放弃。采集器把结果并入已有的进程计数，节点编号为 `NVIDIA_CORE_NODE`，不参与整卡占用的汇总。
+
+### NVML 的停用条件与内存占用
 
 为避开唤醒时的访问冲突，枚举和重新枚举适配器时检查 NVIDIA 驱动版本 32.0.15.6624，首次加载前另查 System32 中 NVML 的文件版本 8.17.15.6624。任一命中时保留 Windows 原生读数，跳过 NVML 初始化和后续查询。驱动版本检查也包括缺少 PCI 地址的适配器。采集器一旦识别到该驱动，就保持停用 NVML，以免设备暂时消失时重新初始化。
 
