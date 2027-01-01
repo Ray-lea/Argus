@@ -231,8 +231,8 @@ pub struct TrayPatch {
 pub use argus_core::monitors::{
     Align, BarGraph, BarPlate, ColorMode, DEFAULT_CORNER, DEFAULT_LABEL_COLOR, DEFAULT_TILES_WIDTH,
     DEFAULT_VALUE_COLOR, DESK_ZOOM, Decimals, Density, DeskArrange, DeskColorMode, DeskColumns,
-    DeskGraph, DeskGrouping, DeskLayout, DeskStyle, DesktopLook, DesktopMonitor, Gap, Gaps,
-    LIMIT_HOLDS, Limit, MAX_AVERAGE, MAX_CORNER, MAX_LOOK_NAME, MAX_LOOKS, MAX_TASKBAR_NAME,
+    DeskGraph, DeskGrouping, DeskLayout, DeskPairs, DeskStyle, DesktopLook, DesktopMonitor, Gap,
+    Gaps, LIMIT_HOLDS, Limit, MAX_AVERAGE, MAX_CORNER, MAX_LOOK_NAME, MAX_LOOKS, MAX_TASKBAR_NAME,
     MAX_TASKBAR_OFFSET, MONITOR_OPACITIES, Metric, MonitorGroup, Rate, Reading, SavedLook,
     Separator, TASKBAR_FONT_WEIGHTS, TILES_WIDTH, TaskbarLook, TaskbarMonitor, TaskbarOffsets,
     TaskbarPlace, TaskbarSize, TaskbarStyle, Thresholds, ValueFormat, desk_name_of, font_family,
@@ -1208,6 +1208,7 @@ mod tests {
                 zoom: 120,
                 tiles_width: 500,
                 columns: DeskColumns::Double,
+                pairs: DeskPairs::Beside,
                 density: Density::Loose,
                 gaps: gaps([(Gap::Edge, 0), (Gap::Inside, 16)]),
                 graph: DeskGraph::Bar,

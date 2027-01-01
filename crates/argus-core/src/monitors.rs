@@ -485,7 +485,8 @@ named! {
 }
 
 named! {
-    /// How the desktop monitor's panel shows a group.
+    /// How the desktop monitor shows a group: a panel in any style but the
+    /// last, a strip as `DeskStyle::STRIP` has it.
     DeskStyle {
         /// Names, bars and values.
         #[default]
@@ -499,23 +500,40 @@ named! {
         Tiles = "tiles",
         /// A line a group without curves or bars, as wide as its readings.
         Matrix = "matrix",
+        /// Names and values alone, all in one low line: of the strip only
+        /// (`DesktopMonitor::shown_style`).
+        Plain = "plain",
     }
 }
 
 impl DeskStyle {
-    /// Every style, in the order they are offered.
-    pub const ALL: [Self; 5] = [
+    /// The styles of a panel, in the order they are offered.
+    pub const PANEL: [Self; 5] = [
         Self::Tiles,
         Self::Matrix,
         Self::List,
         Self::Curves,
         Self::Gauges,
     ];
+    /// Those of a strip: the list stands for the styles it shows alike.
+    pub const STRIP: [Self; 4] = [Self::Tiles, Self::Matrix, Self::List, Self::Plain];
 
     /// It shows a block a device (`desk_blocks`), in the strip too; in the
     /// other styles the strip looks one way.
     pub fn blocks(self) -> bool {
-        matches!(self, Self::Tiles | Self::Matrix)
+        matches!(self, Self::Tiles | Self::Matrix | Self::Plain)
+    }
+}
+
+named! {
+    /// How the strip sets out the two rates of a pair.
+    DeskPairs {
+        /// One over the other, what they start with, end with and count in
+        /// each in a column.
+        #[default]
+        Stacked = "stacked",
+        /// After one another.
+        Beside = "beside",
     }
 }
 
@@ -661,6 +679,9 @@ pub struct DesktopMonitor {
     #[serde(deserialize_with = "lenient_tiles_width")]
     pub tiles_width: u16,
     pub columns: DeskColumns,
+    /// How a strip sets out pairs of rates; the plain one always has them
+    /// over one another.
+    pub pairs: DeskPairs,
     /// How dense the tiles and the matrix are, and the gaps set by hand
     /// over that.
     #[serde(deserialize_with = "lenient_monitor")]
@@ -752,6 +773,7 @@ impl Default for DesktopMonitor {
             zoom: 100,
             tiles_width: DEFAULT_TILES_WIDTH,
             columns: DeskColumns::default(),
+            pairs: DeskPairs::default(),
             density: Density::default(),
             gaps: Gaps::default(),
             graph: DeskGraph::default(),
@@ -799,10 +821,24 @@ impl DesktopMonitor {
         self.set_groups(groups);
     }
 
+    /// The style it is drawn in: a panel shows the strip's own as a list.
+    pub fn shown_style(&self) -> DeskStyle {
+        match (self.layout, self.style) {
+            (DeskLayout::Panel, DeskStyle::Plain) => DeskStyle::List,
+            (_, style) => style,
+        }
+    }
+
+    /// Whether it sets the two rates of a pair over one another.
+    pub fn stacks(&self) -> bool {
+        self.layout == DeskLayout::Strip
+            && (self.pairs == DeskPairs::Stacked || self.style == DeskStyle::Plain)
+    }
+
     /// Whether dragging its left or right edge changes its width: the
     /// tiles take any, the matrix the one of its forms (`DeskColumns`).
     pub fn stretches(&self) -> bool {
-        !self.locked && self.layout == DeskLayout::Panel && self.style.blocks()
+        !self.locked && self.layout == DeskLayout::Panel && self.shown_style().blocks()
     }
 
     /// What the tile of `group` shows beside its values.
@@ -1572,9 +1608,9 @@ where
 #[cfg(test)]
 mod tests {
     use super::{
-        ColorMode, Decimals, DeskColorMode, DeskGraph, DeskStyle, DesktopMonitor, Limit, Metric,
-        TaskbarMonitor, TaskbarStyle, Thresholds, ValueFormat, font_family, taskbar_name,
-        taskbar_names, taskbar_swapped,
+        ColorMode, Decimals, DeskColorMode, DeskGraph, DeskLayout, DeskPairs, DeskStyle,
+        DesktopMonitor, Limit, Metric, TaskbarMonitor, TaskbarStyle, Thresholds, ValueFormat,
+        font_family, taskbar_name, taskbar_names, taskbar_swapped,
     };
     use std::collections::{BTreeMap, BTreeSet};
 
@@ -1672,6 +1708,43 @@ mod tests {
         assert_eq!(odd.style, DeskStyle::Matrix);
         assert_eq!((odd.background, odd.zoom, odd.tiles_width), (100, 100, 336));
         assert!(odd.wide.is_empty());
+    }
+
+    #[test]
+    fn a_style_of_the_strip_alone_is_a_list_as_a_panel_and_comes_back() {
+        let mut monitor: DesktopMonitor =
+            serde_json::from_value(serde_json::json!({ "style": "plain", "layout": "strip" }))
+                .unwrap();
+        assert_eq!(monitor.shown_style(), DeskStyle::Plain);
+        monitor.layout = DeskLayout::Panel;
+        assert_eq!(monitor.shown_style(), DeskStyle::List);
+        assert!(!monitor.stretches());
+        monitor.layout = DeskLayout::Strip;
+        assert_eq!(monitor.shown_style(), DeskStyle::Plain);
+        for style in DeskStyle::PANEL {
+            let panel = DesktopMonitor {
+                style,
+                ..DesktopMonitor::default()
+            };
+            assert_eq!(panel.shown_style(), style);
+        }
+    }
+
+    #[test]
+    fn a_strip_has_pairs_over_one_another_unless_set_beside() {
+        // One saved before there was a choice says nothing of it.
+        let mut monitor: DesktopMonitor =
+            serde_json::from_value(serde_json::json!({ "style": "matrix", "layout": "strip" }))
+                .unwrap();
+        assert!(monitor.stacks());
+        monitor.pairs = DeskPairs::Beside;
+        assert!(!monitor.stacks());
+        // The plain one has one line and no room beside.
+        monitor.style = DeskStyle::Plain;
+        assert!(monitor.stacks());
+        monitor.layout = DeskLayout::Panel;
+        monitor.pairs = DeskPairs::Stacked;
+        assert!(!monitor.stacks());
     }
 
     #[test]

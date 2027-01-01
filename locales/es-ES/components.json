@@ -252,7 +252,8 @@
       "list": "Lista",
       "curves": "Curvas",
       "gauges": "Indicadores",
-      "classic": "Clásico"
+      "classic": "Clásico",
+      "plain": "Sencillo"
     },
     "grouping": {
       "title": "Aspecto de los grupos",
@@ -326,6 +327,13 @@
     },
     "corner": {
       "title": "Esquinas redondeadas"
+    },
+    "pairs": {
+      "title": "Velocidades en pareja",
+      "desc": "Cómo se disponen en la franja la lectura y escritura de los discos y la recepción y el envío de la red.",
+      "stacked": "En dos líneas",
+      "beside": "En paralelo",
+      "plain": "El estilo Sencillo usa siempre dos líneas."
     }
   },
   "taskbar": {

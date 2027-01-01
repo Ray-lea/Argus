@@ -169,13 +169,13 @@ impl Slide {
     }
 }
 
-/// The styles offered: every one for the panel; for the strip, which looks
-/// one way in all but the tiles and the matrix, those and that one.
+/// The styles offered: the panel's, or the strip's, which looks one way in
+/// those of the panel that show no blocks.
 fn styles(strip: bool) -> &'static [DeskStyle] {
     if strip {
-        &[DeskStyle::Tiles, DeskStyle::Matrix, DeskStyle::List]
+        &DeskStyle::STRIP
     } else {
-        &DeskStyle::ALL
+        &DeskStyle::PANEL
     }
 }
 
@@ -196,6 +196,7 @@ fn style_key(style: DeskStyle) -> &'static str {
         DeskStyle::List => "list",
         DeskStyle::Curves => "curves",
         DeskStyle::Gauges => "gauges",
+        DeskStyle::Plain => "plain",
     }
 }
 
@@ -222,7 +223,7 @@ impl Desktop {
         let dress = self.desk_dress_rows(&monitor, room, window, cx);
         let dress = (!dress.is_empty()).then(|| {
             let strip = monitor.layout == DeskLayout::Strip;
-            self.editor_card(Some(style_name(monitor.style, strip)), dress)
+            self.editor_card(Some(style_name(monitor.shown_style(), strip)), dress)
         });
         dress.into_iter().chain([size]).collect()
     }
@@ -258,7 +259,7 @@ impl Desktop {
     ) -> AnyElement {
         let monitor = self.held.settings.desktop_monitor.clone();
         let strip = monitor.layout == DeskLayout::Strip;
-        let chosen = monitor.style;
+        let chosen = monitor.shown_style();
         let choices = styles(strip)
             .iter()
             .map(|&style| Pick {
@@ -274,10 +275,17 @@ impl Desktop {
             })
             .collect();
         let frame = Frame {
-            least: if strip { 300. } else { 230. },
+            least: if strip { 226. } else { 230. },
             ..Frame::new(room, if strip { 64. } else { 112. })
         };
-        let view = View::First(2, 2);
+        // A strip's styles differ most in how they set out two rates.
+        let view = match strip {
+            true => View::Rates {
+                first: true,
+                each: 1,
+            },
+            false => View::First(2, 2),
+        };
         let choices = self.editor_picks("desktopStyle", choices, &view, frame, window, cx);
         let layouts = self.monitor_segments(
             "editor-layout",

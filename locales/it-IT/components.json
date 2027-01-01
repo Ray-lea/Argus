@@ -252,7 +252,8 @@
       "list": "Elenco",
       "curves": "Curve",
       "gauges": "Indicatori",
-      "classic": "Classico"
+      "classic": "Classico",
+      "plain": "Essenziale"
     },
     "grouping": {
       "title": "Aspetto dei gruppi",
@@ -326,6 +327,13 @@
     },
     "corner": {
       "title": "Angoli arrotondati"
+    },
+    "pairs": {
+      "title": "Velocità in coppia",
+      "desc": "Come la striscia dispone lettura e scrittura dei dischi e ricezione e invio della rete.",
+      "stacked": "Su due righe",
+      "beside": "Affiancate",
+      "plain": "Lo stile Essenziale usa sempre due righe."
     }
   },
   "taskbar": {

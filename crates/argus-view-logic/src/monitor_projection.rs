@@ -1797,6 +1797,18 @@ pub fn write_values(
     }
 }
 
+/// Keeps no more room for the rates of `gauges`, written as `format` says,
+/// than one under a hundred gigabytes takes: a strip has none to spare. One
+/// over that is shown whole, and the strip is wider for it.
+pub fn tighten(gauges: &mut [Gauge], format: &ValueFormat) {
+    let units = ByteUnit::current();
+    for part in gauges.iter_mut().flat_map(|gauge| &mut gauge.parts) {
+        if let Some(unit @ Unit::Rate { .. }) = part.unit {
+            part.widest = value_format::widest_seen(unit, format, units);
+        }
+    }
+}
+
 /// The processor, memory and the network's rates at made-up values,
 /// written as by default (rates in bits when `bits`).
 #[cfg(test)]
@@ -2381,7 +2393,7 @@ pub fn pair_level(gauge: &Gauge, index: usize) -> Level {
 /// The panel's width in each style, logical pixels.
 pub fn panel_width(style: DeskStyle) -> f32 {
     match style {
-        DeskStyle::List => 264.,
+        DeskStyle::List | DeskStyle::Plain => 264.,
         DeskStyle::Curves => 280.,
         // Two tiles a row, each with room beside its ring for a name of
         // six characters ("磁盘活动时间").

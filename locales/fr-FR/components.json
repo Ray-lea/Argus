@@ -252,7 +252,8 @@
       "list": "Liste",
       "curves": "Courbes",
       "gauges": "Jauges",
-      "classic": "Classique"
+      "classic": "Classique",
+      "plain": "Épuré"
     },
     "grouping": {
       "title": "Aspect des groupes",
@@ -326,6 +327,13 @@
     },
     "corner": {
       "title": "Arrondi des angles"
+    },
+    "pairs": {
+      "title": "Débits par paire",
+      "desc": "Disposition, dans la bande, des lectures et écritures des disques ainsi que de la réception et de l’envoi sur le réseau.",
+      "stacked": "Sur deux lignes",
+      "beside": "Côte à côte",
+      "plain": "Le style « Épuré » les affiche toujours sur deux lignes."
     }
   },
   "taskbar": {

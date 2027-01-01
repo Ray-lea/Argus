@@ -252,7 +252,8 @@
       "list": "List",
       "curves": "Curves",
       "gauges": "Gauges",
-      "classic": "Classic"
+      "classic": "Classic",
+      "plain": "Minimal"
     },
     "grouping": {
       "title": "Group look",
@@ -326,6 +327,13 @@
     },
     "corner": {
       "title": "Rounded corners"
+    },
+    "pairs": {
+      "title": "Paired rates",
+      "desc": "How the strip sets out disk reads and writes, and network downloads and uploads.",
+      "stacked": "Two lines",
+      "beside": "Side by side",
+      "plain": "The Minimal style always uses two lines."
     }
   },
   "taskbar": {

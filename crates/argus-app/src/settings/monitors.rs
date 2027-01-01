@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use argus_core::monitors::{
     Align, BarGraph, BarPlate, ColorMode, DEFAULT_LABEL_COLOR, DEFAULT_VALUE_COLOR, DESK_ZOOM,
     Density, DeskArrange, DeskColorMode, DeskColumns, DeskGraph, DeskGrouping, DeskLayout,
-    DeskStyle, DesktopLook, DesktopMonitor, Gap, Gaps, Limit, MAX_AVERAGE, MAX_CORNER,
+    DeskPairs, DeskStyle, DesktopLook, DesktopMonitor, Gap, Gaps, Limit, MAX_AVERAGE, MAX_CORNER,
     MONITOR_OPACITIES, Metric, MonitorGroup, Reading, SavedLook, Separator, TASKBAR_FONT_WEIGHTS,
     TILES_WIDTH, TaskbarLook, TaskbarMonitor, TaskbarPlace, TaskbarSize, TaskbarStyle, Thresholds,
     ValueFormat, desk_name_key, font_family, normalize_hex_color, taskbar_names, taskbar_swapped,
@@ -75,6 +75,7 @@ pub struct DesktopMonitorPatch {
     pub zoom: Option<u8>,
     pub tiles_width: Option<u16>,
     pub columns: Option<DeskColumns>,
+    pub pairs: Option<DeskPairs>,
     /// How dense it is, its gaps going back to those of that density; and
     /// gaps changed over it.
     pub density: Option<Density>,
@@ -235,6 +236,7 @@ impl DesktopMonitorPatch {
             graph: Some(look.graph),
             arrange: Some(look.arrange),
             columns: Some(look.columns),
+            pairs: Some(look.pairs),
             density: Some(look.density),
             gaps: gaps_as(&look.gaps),
             tiles_width: Some(look.tiles_width),
@@ -334,6 +336,9 @@ impl DesktopMonitorPatch {
         }
         if newer.columns.is_some() {
             self.columns = newer.columns;
+        }
+        if newer.pairs.is_some() {
+            self.pairs = newer.pairs;
         }
         if newer.density.is_some() {
             self.density = newer.density;
@@ -443,6 +448,9 @@ impl DesktopMonitorPatch {
         }
         if let Some(columns) = self.columns {
             monitor.columns = columns;
+        }
+        if let Some(pairs) = self.pairs {
+            monitor.pairs = pairs;
         }
         space(self.density, self.gaps, &mut monitor.gaps, |density| {
             monitor.density = density;
@@ -1080,6 +1088,7 @@ mod tests {
             zoom: 120,
             tiles_width: 400,
             columns: DeskColumns::Double,
+            pairs: DeskPairs::Beside,
             density: Density::Loose,
             gaps,
             graph: DeskGraph::Bar,

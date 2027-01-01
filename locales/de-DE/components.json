@@ -252,7 +252,8 @@
       "list": "Liste",
       "curves": "Kurven",
       "gauges": "Anzeigen",
-      "classic": "Klassisch"
+      "classic": "Klassisch",
+      "plain": "Schlicht"
     },
     "grouping": {
       "title": "Aussehen der Gruppen",
@@ -326,6 +327,13 @@
     },
     "corner": {
       "title": "Eckenrundung"
+    },
+    "pairs": {
+      "title": "Ratenpaare",
+      "desc": "Wie die Leiste Lesen und Schreiben von Datenträgern sowie Empfangen und Senden im Netzwerk anordnet.",
+      "stacked": "Zwei Zeilen",
+      "beside": "Nebeneinander",
+      "plain": "Im Stil „Schlicht“ immer in zwei Zeilen."
     }
   },
   "taskbar": {

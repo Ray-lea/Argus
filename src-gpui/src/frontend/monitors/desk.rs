@@ -2,8 +2,8 @@
 //! style previews on the components page: a panel of groups, one device's
 //! readings to a group, as tiles, a matrix, a list, curves or gauges; or a
 //! strip along a screen edge, wrapping between groups where the display is
-//! too narrow. The tiles and the matrix draw blocks (`blocks`), the others
-//! the readings themselves, here.
+//! too narrow. The tiles, the matrix and the strip's plain style draw blocks
+//! (`blocks`), the others the readings themselves, here.
 use super::*;
 use crate::frontend::theme::Chosen;
 use crate::settings::{DeskColorMode, DeskGrouping, DeskLayout, DeskStyle, Gap};
@@ -14,7 +14,9 @@ use std::rc::Rc;
 
 mod blocks;
 mod matrix;
+mod plain;
 mod ring;
+mod stack;
 mod staging;
 mod tiles;
 
@@ -47,6 +49,8 @@ pub(in crate::frontend) struct Drawn<'a> {
     pub value_color: Option<[u8; 3]>,
     /// How opaque the background is, 0–1.
     pub background: f32,
+    /// A strip sets the two rates of a pair over one another.
+    pub stacked: bool,
     pub spots: Option<Spots>,
 }
 
@@ -432,6 +436,15 @@ fn group_name(text: impl Into<SharedString>, size: f32, gauge: &Gauge, p: &Palet
         }
         _ => name,
     }
+}
+
+/// `name` where its column is as wide as it is, as in the strip: not cut at
+/// its box, past which what lies under it over a clear background reaches.
+fn uncut(mut name: Div) -> Div {
+    let overflow = &mut name.style().overflow;
+    overflow.x = Some(Overflow::Visible);
+    overflow.y = Some(Overflow::Visible);
+    name
 }
 
 /// A bar of `height` px filled to the gauge's fraction; an empty dashed
@@ -1033,10 +1046,78 @@ fn tile(gauges: &[Gauge], wide: bool, spaces: &Spaces, p: &Palette) -> Div {
 /// them and its size.
 pub(in crate::frontend) type Placed = Rc<RefCell<Vec<Option<Bounds<Pixels>>>>>;
 
+/// Rates over one another in the strip.
+const STRIP_RATES: stack::Lettering = stack::Lettering {
+    face: Face {
+        figure: 15.,
+        unit: 11.5,
+        display: true,
+    },
+    weights: [FontWeight::SEMIBOLD, FontWeight::MEDIUM],
+    mark: (12., FontWeight::SEMIBOLD),
+};
+/// The two lines of a reading in the strip: its name and its value.
+const STRIP_LINES: [f32; 2] = [16., 22.];
+
+/// The rates of `gauge`, a pair, over one another: as high together as a
+/// name over its value.
+fn strip_rates(gauge: &Gauge, p: &Palette, window: &Window, cx: &App) -> Div {
+    let texts = [0, 1].map(|at| {
+        let part = &gauge.parts[at];
+        stack::Texts {
+            mark: &part.mark,
+            value: &part.text,
+            widest: &part.widest,
+        }
+    });
+    let limited =
+        (gauge.bounds).is_some_and(|bounds| bounds.high.is_some() || bounds.critical.is_some());
+    let columns = stack::Columns::of(texts, STRIP_RATES, limited, window, cx);
+    let stack::Lettering {
+        face,
+        weights: [figures, units],
+        mark: (size, heavy),
+    } = STRIP_RATES;
+    let write = |text: String, size: f32, weight: FontWeight, color: Hsla| {
+        let line = div()
+            .flex_none()
+            .whitespace_nowrap()
+            .text_size(theme::font(size))
+            .font_weight(weight)
+            .text_color(color);
+        haloed(line, text.into(), HALO.get())
+    };
+    let row = |at: usize| {
+        let part = &gauge.parts[at];
+        let level = pair_level(gauge, at);
+        let past = level_color(level, p);
+        let (color, plain) = match part.text == argus_core::i18n::text("format.missing") {
+            true => (p.muted, p.muted),
+            false => value_colors(gauge, level, p),
+        };
+        let (figure, unit) = stack::parted(&part.text);
+        let mark = past.unwrap_or_else(|| gauge_color(gauge, p));
+        let line = stack::Line {
+            mark: write(part.mark.clone(), size, heavy, mark),
+            figure: write(figure, face.figure, figures, color).font_family(display_family()),
+            unit: write(unit, face.unit, units, plain),
+            warning: past.map(|color| blocks::triangle(stack::WARNING, color)),
+        };
+        let high = (STRIP_LINES[0] + STRIP_LINES[1]) / 2.;
+        noted_part(columns.line(high, line), gauge, at)
+    };
+    div()
+        .flex()
+        .flex_col()
+        .flex_none()
+        .children([row(0), row(1)])
+}
+
 /// The strip: each group a meter for its first reading when that has a
-/// scale, then a name over a value for each reading; a line between groups
-/// in a row. It wraps between groups at `room` pixels; `extent` learns the
-/// width and height it takes, and `spots` where each group is.
+/// scale, then a name over a value for each reading, or the name and the
+/// two rates of a pair over one another; a line between groups in a row. It
+/// wraps between groups at `room` pixels; `extent` learns the width and
+/// height it takes, and `spots` where each group is.
 pub(in crate::frontend) fn strip(
     shown: &Drawn<'_>,
     room: f32,
@@ -1056,14 +1137,16 @@ pub(in crate::frontend) fn strip(
     let ranges = shown.groups.clone();
     let placed: Placed = Rc::new(RefCell::new(vec![None; ranges.len()]));
     let line = p.stroke_strong;
+    // A reading's own name shows in blocks only.
+    let usual = std::collections::BTreeMap::new();
     let cell = |label: Div, value: Div, width: f32| {
         div()
             .flex()
             .flex_col()
-            .child(label.h(theme::font(16.)).flex().items_center())
+            .child(label.h(theme::font(STRIP_LINES[0])).flex().items_center())
             .child(
                 div()
-                    .h(theme::font(22.))
+                    .h(theme::font(STRIP_LINES[1]))
                     .min_w(px(width))
                     .flex()
                     .items_center()
@@ -1077,6 +1160,7 @@ pub(in crate::frontend) fn strip(
         .map(|(index, range)| {
             let gauges = &gauges[range];
             let first = &gauges[0];
+            let under = |at: usize| shown.stacked && goes_unnamed(gauges, at, &usual);
             let cells = gauges.iter().enumerate().flat_map(|(at, gauge)| {
                 let title = if at == 0 {
                     gauge.name.clone()
@@ -1084,11 +1168,40 @@ pub(in crate::frontend) fn strip(
                     gauge.caption.clone()
                 };
                 match gauge.parts.as_slice() {
+                    // It stands under the name of the rates before it.
+                    [_] if under(at) => Vec::new(),
+                    [_, _] if shown.stacked => {
+                        let label = match at {
+                            0 => uncut(group_name(title, 12., gauge, p)),
+                            _ => uncut(name(title, 12., p)),
+                        };
+                        let warm = gauges.get(at + 1).filter(|_| under(at + 1));
+                        let warm = warm.map(|gauge| {
+                            let room = reserve(gauge, TALL, window, cx);
+                            let value = reading(gauge, TALL, p);
+                            // Without its unit it says what is missing.
+                            let value = match gauge.parts[0].value {
+                                Some(_) => value,
+                                None => div()
+                                    .flex()
+                                    .items_baseline()
+                                    .gap(px(4.))
+                                    .child(uncut(name(gauge.caption.clone(), 12., p)))
+                                    .child(value),
+                            };
+                            (noted_part(value, gauge, 0), room)
+                        });
+                        let (value, room) = warm.unwrap_or((div(), 0.));
+                        vec![
+                            cell(label, value, room),
+                            strip_rates(gauge, p, window, cx).ml(px(2.)),
+                        ]
+                    }
                     [_] => vec![noted_part(
                         cell(
                             match at {
-                                0 => group_name(title, 12., gauge, p),
-                                _ => name(title, 12., p),
+                                0 => uncut(group_name(title, 12., gauge, p)),
+                                _ => uncut(name(title, 12., p)),
                             },
                             reading(gauge, TALL, p),
                             reserve(gauge, TALL, window, cx),
@@ -1117,7 +1230,7 @@ pub(in crate::frontend) fn strip(
                                     .text_size(theme::font(12.))
                                     .text_color(p.muted)
                                     .when(which == 0, |row| {
-                                        row.child(group_name(title.clone(), 12., gauge, p))
+                                        row.child(uncut(group_name(title.clone(), 12., gauge, p)))
                                     })
                                     .child(mark),
                                 leveled(&part.text, gauge, pair_level(gauge, which), TALL, p),

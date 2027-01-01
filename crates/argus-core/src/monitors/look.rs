@@ -7,8 +7,8 @@ use serde::{Deserialize, Deserializer, Serialize};
 
 use super::{
     Align, ColorMode, Density, DeskArrange, DeskColorMode, DeskColumns, DeskGraph, DeskGrouping,
-    DeskLayout, DeskStyle, DesktopMonitor, Gaps, Reading, Separator, TaskbarMonitor, TaskbarSize,
-    TaskbarStyle, ValueFormat, normalize_hex_color,
+    DeskLayout, DeskPairs, DeskStyle, DesktopMonitor, Gaps, Reading, Separator, TaskbarMonitor,
+    TaskbarSize, TaskbarStyle, ValueFormat, normalize_hex_color,
 };
 
 /// What the taskbar monitor draws of a reading's value. One this version
@@ -228,6 +228,7 @@ look! {
         graph: DeskGraph,
         arrange: DeskArrange,
         columns: DeskColumns,
+        pairs: DeskPairs,
         density: Density,
         gaps: Gaps,
         tiles_width: u16,

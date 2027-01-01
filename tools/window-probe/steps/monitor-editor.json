@@ -68,7 +68,7 @@
     {"control":{"in":"editor","clickAnchor":"seg:editor-subject:0","pointerOutside":true},"wait":700,"inspect":"layout","label":"turned-back","expect":{"editor.monitor":"desktop","editor.sheet":"spacing"}},
     {"note":"A search on the page finds a setting that is in the editor and opens it there."},
     {"control":{"formValues":{"componentsSearch":"背景不透明度"},"pointerOutside":true},"wait":500,"inspect":"layout","label":"found","expect":{"sections.search.components.sections":["desktop"],"sections.search.components.cards":1},"capture":"search-dark"},
-    {"control":{"clickAnchor":"desktop-moved-12-open","pointerOutside":true},"wait":900,"inspect":"layout","label":"found-opened","expect":{"editor.monitor":"desktop","editor.sheet":"text"}},
+    {"control":{"clickAnchor":"desktop-moved-13-open","pointerOutside":true},"wait":900,"inspect":"layout","label":"found-opened","expect":{"editor.monitor":"desktop","editor.sheet":"text"}},
     {"control":{"formValues":{"componentsSearch":""},"pointerOutside":true},"wait":500},
     {"note":"Light."},
     {"control":{"theme":"light","pointerOutside":true},"wait":900,"capture":"page-light"},

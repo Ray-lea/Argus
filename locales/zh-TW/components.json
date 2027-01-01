@@ -252,7 +252,8 @@
       "list": "清單",
       "curves": "曲線",
       "gauges": "儀表",
-      "classic": "經典"
+      "classic": "經典",
+      "plain": "簡約"
     },
     "grouping": {
       "title": "組的外觀",
@@ -326,6 +327,13 @@
     },
     "corner": {
       "title": "圓角"
+    },
+    "pairs": {
+      "title": "成對速率",
+      "desc": "橫條中磁碟讀寫與網路收發的排列方式。",
+      "stacked": "上下兩行",
+      "beside": "左右並排",
+      "plain": "簡約樣式固定為上下兩行。"
     }
   },
   "taskbar": {

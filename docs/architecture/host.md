@@ -237,6 +237,10 @@ Shell 报告 `NIN_POPUPOPEN` 后，主窗口的原生计时器（`SetTimer`）�
 
 磁贴与矩阵由 `argus-view-logic` 的 `desk_blocks` 给出内容：每个设备一个 `Block`，含标题、首项数值（或一对数值）、其余读数、图形与曲线。名称、图形与宽度的取舍、磁贴的分行和拖动边缘后的贴合都在该模块中，不依赖界面。`monitors/desk/tiles.rs` 与 `matrix.rs` 按实测字宽决定一块磁贴或一行能否放下带名称的列；数值按其最宽的写法留出位置，读数变化时宽度不变。
 
+横条另有简约样式（`monitors/desk/plain.rs`）。该样式仅用于横条，`DesktopMonitor::shown_style` 在面板布局下以列表代替它，保存的选择不变。
+
+上下两行的成对速率由 `monitors/desk/stack.rs` 排版，四种横条共用：标记、数值与单位各成一列，列宽取两项速率中最宽的写法。横条的速率按实际能够出现的最长文字预留宽度（`monitor_projection::tighten`），面板的预留宽度不变。紧随成对速率的同一设备的温度放到组名一侧，判断在 `desk_blocks::goes_unnamed` 中。
+
 曲线与条的长度量化为 512 级（`STEPS`），小于一级的变化不触发重绘。
 
 读数的偏高与严重等级按设置中的阈值判定（`argus-view-logic` 的 `heat`）。`monitor_projection::gauges` 给出每项读数的数值与即时等级，`frontend/monitors.rs` 的 `Heat` 再按持续时间逐次采样结算，桌面监控与任务栏监控共用结算结果。
