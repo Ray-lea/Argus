@@ -17,7 +17,10 @@ copies share one staging texture, mapped without waiting on a later draw.
 If the RGB pixels changed, `src/argus_renderer.rs` invalidates the retained
 scene and uses `src/composed_present.rs` to show clean frames on the same GPU.
 An HWND chain or a failed bitmap update requires restoring the entire back
-buffer after each flip. A device replacement starts a new check.
+buffer after each flip. A device replacement starts a new check. While
+NVIDIA's RTX Dynamic Vibrance module is loaded in the process and the device is
+an NVIDIA one, `src/driver_filter.rs` starts a passed check over once a second
+(#819): nothing tells when that filter begins to change frames.
 
 `src/retained_frame.rs` can defer a large prefix repair's copy back to the cache during a hardware animation on the composition swap chain. The current buffer is fully drawn. Only the cached texture is missing the recorded rectangle, and its key stays invalid. `src/prefix_upload.rs` unions that rectangle with the next repair, including an unchanged or reverted scene. A partial frame, active chart tree, scrolling frame or suffix sampling the background requires an up-to-date prefix. Hardware readback tests compare two and three rotating buffers, a declined flip, reversal and idle frames with full paints. A hidden composition chain separately exercises interval-zero recovery with two simulated busy results.
 

@@ -219,6 +219,14 @@ NVIDIA 显示驱动预置的应用配置“GOM - Optical Measuring Techniques”
 
 仍使用 0.9.0 之前的版本时，更新到最新版本。暂时无法更新时，在 NVIDIA App 中关闭 Smooth Motion 后再启动 Argus。更新后仍出现同样的崩溃时，记下崩溃时间，提交缺陷报告并附上[诊断日志](README.md#日志)中的 `argus.log`。
 
+## 开启 RTX 动态鲜艳度后窗口闪烁或偏橙
+
+在 NVIDIA App 中开启**RTX 动态鲜艳度**，且 Argus 由 NVIDIA 显卡绘制时，0.10.0 之前的版本可能每隔约一秒闪烁一次，颜色逐渐偏橙、偏黄。该滤镜直接改写窗口已绘制的像素，Argus 复用这些像素时，滤镜的效果随之叠加。
+
+0.10.0 及之后的版本检测到像素被改写时，改用不经过该滤镜的方式显示画面，Argus 窗口因此不呈现动态鲜艳度的效果。[诊断日志](README.md#日志)中的 `argus.log` 会出现 `Back buffer changed during presentation`。
+
+更新后仍出现闪烁或偏色时，在 NVIDIA App 中关闭 RTX 动态鲜艳度，或在 Argus 的**设置** > **动画**中把**渲染 GPU** 改为核显，并提交缺陷报告，附上 `argus.log`。
+
 ## 其他页面中的报错
 
 以下报错的处理方法写在各功能的页面中：
