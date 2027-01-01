@@ -624,6 +624,80 @@ fn classic_bar_leaves_buttons_another_program_narrowed_beside_it() {
     assert_eq!(bar.button_length(), 196);
 }
 
+/// Only the strip's own bands bound the room: an external floating window
+/// that happens to lie past the buttons' end moves whenever their length
+/// changes, so capping the room by it would narrow them again and again.
+/// The system language bar lies in the strip and truly must be yielded to:
+/// the room by the tray ends before it, and the monitor stops there.
+#[test]
+fn classic_bar_leaves_room_for_a_band_past_the_buttons_but_ignores_an_external_window_there() {
+    unsafe extern "system" fn default_proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+        unsafe { DefWindowProcW(hwnd, msg, w, l) }
+    }
+    let external = w!("ArgusTestExternalWindow");
+    register(external, Some(default_proc), None);
+    let tray_class = w!("TrayNotifyWnd");
+    register(tray_class, Some(default_proc), None);
+    let mut bar = Fixture::with_readings(false);
+    // One reading: the monitor keeps a small footprint, so a band further
+    // down leaves it a room wide enough for the cut reading to still show.
+    {
+        let mut state = bar.worker.shared.state.lock().unwrap();
+        Arc::make_mut(&mut state.groups).truncate(1);
+    }
+    let scale = unsafe { GetDpiForWindow(bar.host) }.max(96) as f32 / 96.;
+    let thickness = (48. * scale).round() as i32;
+    let width = (120. * scale).round() as i32;
+    // The notification area at the taskbar's end, so the room by the tray
+    // is read from a tray edge at all.
+    let length = rect_of(bar.host).unwrap()[2];
+    let _tray = window(
+        w!("TrayNotifyWnd"),
+        Some(bar.host),
+        [
+            length - (160. * scale).round() as i32,
+            0,
+            (160. * scale).round() as i32,
+            thickness,
+        ],
+    );
+    bar.refresh();
+    let alone = rect_of(bar.worker.window.unwrap()).unwrap();
+    // A place between the monitor and the tray, where a band would bound
+    // the room short of it: past the buttons' end by two gaps, so the room
+    // it bounds still holds a cut reading.
+    let at = rect_of(bar.buttons).unwrap()[2]
+        + 2 * bar.gap()
+        + (((alone[2] - alone[0]) / 2).max((20. * scale).round() as i32));
+    // TrafficMonitor's kind: a top-level window over the taskbar, no child
+    // of the strip, right past the buttons' end. It bounds nothing.
+    let outside = window(external, None, [at, 0, width, thickness]);
+    let _ = unsafe { ShowWindow(outside, SW_SHOWNA) };
+    bar.refresh();
+    assert_eq!(
+        rect_of(bar.worker.window.unwrap()).unwrap(),
+        alone,
+        "an external window past the buttons' end does not bound the room"
+    );
+    // The system language bar's kind: a band the strip owns, at the same
+    // place. It bounds the room short of itself; the monitor yields,
+    // stopping before the band even when a reading must be cut.
+    let _ = unsafe { DestroyWindow(outside) };
+    let strip = unsafe { GetParent(bar.buttons) }.unwrap();
+    let band = window(w!("WorkerW"), Some(strip), [at, 0, width, thickness]);
+    let _ = unsafe { ShowWindow(band, SW_SHOWNA) };
+    bar.refresh();
+    let yielded = rect_of(bar.worker.window.unwrap()).unwrap();
+    assert!(
+        yielded[2] <= at - bar.gap(),
+        "the monitor stops before the band, gap kept"
+    );
+    assert_ne!(yielded, alone, "the monitor yielded to the band");
+    assert!(rect_of(bar.buttons).unwrap()[2] < yielded[0]);
+    bar.worker.detach();
+    assert_eq!(bar.button_length(), (196. * scale).round() as i32);
+}
+
 #[test]
 fn classic_bar_at_the_start_narrows_the_buttons_from_theirs_and_restores_them_on_either_axis() {
     for vertical in [false, true] {
