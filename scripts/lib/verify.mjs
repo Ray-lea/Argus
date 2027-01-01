@@ -39,7 +39,10 @@ export const STEP_RULES = [
   [/^src-gpui\/src\/frontend\/pages\/performance\/disk_details|^crates\/argus-view-logic\/src\/disk_health_sheet\.rs$/, ["disk-details-layout", "disk-details-held", "disk-counters-unavailable"]],
   [/^(src-gpui\/src\/frontend\/pages\/performance\/disk_details|crates\/argus-core\/src\/hardware\/disk_details)(?:\.rs$|\/)/, ["hardware-support-disks"]],
   [/^src-gpui\/src\/disk_reads\.rs$|^crates\/argus-app\/src\/read_marker\.rs$/, ["disk-details-held"]],
-  [/^src-gpui\/src\/frontend\/pages\/performance/, ["performance-menus", "cpu-cores", "device-order", "device-drag-scroll", "gpu-low-power"]],
+  [/^src-gpui\/src\/frontend\/pages\/performance/, ["performance-menus", "cpu-cores", "cpu-numa", "device-order", "device-drag-scroll", "gpu-low-power"]],
+  // The processors' NUMA nodes: the view groups them, and the pages that draw
+  // them.
+  [/^crates\/argus-view-logic\/src\/numa\.rs$/, ["cpu-numa"]],
   [/^src-gpui\/src\/frontend\/(pages\/performance\/(app_card|rail_view)|tray\/detail)\.rs$|^crates\/argus-view-logic\/src\/reading_card\.rs$/, ["device-apps"]],
   [/^src-gpui\/src\/frontend\/pages\/performance\/app_card\.rs$/, ["touch-input"]],
   [/^src-gpui\/src\/frontend\/(charts|gpu_usage|hundred)|^crates\/argus-view-logic\/src\/(gpu_usage|rate_scale)\.rs$/, ["performance-menus", "cpu-cores", "gpu-low-power", "desk-live"]],
