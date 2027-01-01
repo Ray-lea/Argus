@@ -2,7 +2,9 @@
 //! accounting gives over the same seconds: the legacy idle time of
 //! `SystemProcessorPerformanceInformation`, PDH's `% Processor Time` (which
 //! Task Manager's standard metrics match since Windows 11 24H2) and
-//! `% Processor Utility` (its older, frequency-scaled figure).
+//! `% Processor Utility` (its older, frequency-scaled figure). The
+//! `idle-cycles` column compares native idle cycles with the invariant cycle
+//! counter and is only available on x64; other architectures print `-`.
 //! `cargo run -p argus-core --example cpu_idle --release -- [seconds]`
 
 use std::ffi::c_void;
@@ -46,6 +48,7 @@ struct Times {
 
 /// Idle cycles (`SystemProcessorIdleCycleTimeInformation`) summed over every
 /// logical processor, and the number of processors.
+#[cfg(target_arch = "x86_64")]
 fn idle_cycles() -> (u64, u64) {
     let mut sum = (0, 0);
     for group in 0..unsafe { GetActiveProcessorGroupCount() } {
@@ -148,37 +151,32 @@ fn main() {
     let _ = collector.sample();
     unsafe { PdhCollectQueryData(query) };
     let mut before = legacy();
-    let read_cycles = || -> u64 {
-        #[cfg(target_arch = "x86_64")]
-        unsafe {
-            core::arch::x86_64::_rdtsc()
-        }
-        #[cfg(target_arch = "aarch64")]
-        unsafe {
-            let cycles: u64;
-            core::arch::asm!(
-                "isb sy",
-                "mrs {}, cntvct_el0",
-                out(reg) cycles,
-                options(nomem, nostack, preserves_flags),
-            );
-            cycles
-        }
-    };
     // The idle thread's cycles against every processor's invariant cycle ticks:
     // precise, and the idle loop counts as idle, as Windows' time accounting.
+    // Only x64 exposes a cycle clock in these units; ARM64's CNTVCT ticks are
+    // not processor cycles, so that column stays unavailable there.
+    #[cfg(target_arch = "x86_64")]
+    let read_cycles = || -> u64 { unsafe { core::arch::x86_64::_rdtsc() } };
+    #[cfg(target_arch = "x86_64")]
     let mut cycles_before = (idle_cycles(), read_cycles());
     println!(" s  argus  legacy-idle  pdh-time  pdh-utility  processes  int+dpc  idle-cycles");
-    let mut sums = [0f64; 7];
+    let mut sums = [0f64; 6];
+    let mut cycle_sum = 0f64;
+    let mut cycle_count = 0u32;
     for second in 1..=seconds {
         std::thread::sleep(Duration::from_secs(1));
         let snapshot = collector.sample();
         unsafe { PdhCollectQueryData(query) };
-        let cycles_now = (idle_cycles(), read_cycles());
-        let capacity = (cycles_now.1 - cycles_before.1) as f64 * cycles_now.0.1 as f64;
-        let idle_cycles_used = (cycles_now.0.0 - cycles_before.0.0) as f64;
-        cycles_before = cycles_now;
-        let cycle_usage = (1. - idle_cycles_used / capacity) * 100.;
+        #[cfg(target_arch = "x86_64")]
+        let cycle_usage = {
+            let cycles_now = (idle_cycles(), read_cycles());
+            let capacity = (cycles_now.1 - cycles_before.1) as f64 * cycles_now.0.1 as f64;
+            let idle_cycles_used = (cycles_now.0.0 - cycles_before.0.0) as f64;
+            cycles_before = cycles_now;
+            (1. - idle_cycles_used / capacity) * 100.
+        };
+        #[cfg(not(target_arch = "x86_64"))]
+        let cycle_usage = f64::NAN;
         let now = legacy();
         let idle = (now.0 - before.0) as f64;
         let total = ((now.1 - before.1) + (now.2 - before.2)) as f64;
@@ -202,25 +200,35 @@ fn main() {
             value(utility),
             processes,
             value(interrupt) + value(dpc),
-            cycle_usage,
         ];
         for (sum, v) in sums.iter_mut().zip(row) {
             *sum += v;
         }
+        let cycles = if cycle_usage.is_finite() {
+            cycle_sum += cycle_usage;
+            cycle_count += 1;
+            format!("{cycle_usage:>11.1}")
+        } else {
+            format!("{:>11}", "-")
+        };
         println!(
-            "{second:>2}  {:>5.1}  {:>11.1}  {:>8.1}  {:>11.1}  {:>9.1}  {:>7.1}  {:>11.1}",
-            row[0], row[1], row[2], row[3], row[4], row[5], row[6]
+            "{second:>2}  {:>5.1}  {:>11.1}  {:>8.1}  {:>11.1}  {:>9.1}  {:>7.1}  {cycles}",
+            row[0], row[1], row[2], row[3], row[4], row[5]
         );
     }
     let n = f64::from(seconds.max(1));
+    let cycles = if cycle_count > 0 {
+        format!("{:>11.1}", cycle_sum / f64::from(cycle_count))
+    } else {
+        format!("{:>11}", "-")
+    };
     println!(
-        "avg {:>5.1}  {:>11.1}  {:>8.1}  {:>11.1}  {:>9.1}  {:>7.1}  {:>11.1}",
+        "avg {:>5.1}  {:>11.1}  {:>8.1}  {:>11.1}  {:>9.1}  {:>7.1}  {cycles}",
         sums[0] / n,
         sums[1] / n,
         sums[2] / n,
         sums[3] / n,
         sums[4] / n,
-        sums[5] / n,
-        sums[6] / n
+        sums[5] / n
     );
 }
