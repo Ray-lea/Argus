@@ -837,7 +837,7 @@ impl Desktop {
         // from the members the list shows (as `process_rows` files the row).
         let section = match self.snapshot.as_deref() {
             Some(snapshot) if self.process.view == ProcessView::Apps => {
-                let keys = model::AppKeys::of(&snapshot.processes);
+                let keys = self.shown_app_keys(&snapshot.processes);
                 let (key, _) = model::split_scope(&app);
                 let rules = self.visibility_rules(Page::Processes);
                 let featured = self.featured_filter();

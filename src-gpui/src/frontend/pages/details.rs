@@ -315,16 +315,34 @@ impl Desktop {
             // An app row inside a user's group stands for that user's processes.
             let (app, group) = model::split_scope(key);
             let users = group.map(|_| model::UserGroups::new(&snapshot.sessions));
-            let keys = model::AppKeys::of(processes);
-            let mut members: Vec<&argus_core::ProcessRow> = keys
+            let rules = self.visibility_rules(Page::Processes);
+            let featured = self.featured_filter();
+            let shown_keys = self.shown_app_keys(processes);
+            let mut members: Vec<&argus_core::ProcessRow> = shown_keys
                 .members(processes, app)
                 .filter(|p| {
-                    users
-                        .as_ref()
-                        .zip(group)
-                        .is_none_or(|(users, group)| users.id_of(p) == group)
+                    rules.as_ref().is_none_or(|rules| !rules.hides_process(p))
+                        && featured
+                            .as_ref()
+                            .is_none_or(|featured| featured.features(p))
+                        && users
+                            .as_ref()
+                            .zip(group)
+                            .is_none_or(|(users, group)| users.id_of(p) == group)
                 })
                 .collect();
+            if members.is_empty() {
+                let keys = model::AppKeys::of(processes);
+                members = keys
+                    .members(processes, app)
+                    .filter(|p| {
+                        users
+                            .as_ref()
+                            .zip(group)
+                            .is_none_or(|(users, group)| users.id_of(p) == group)
+                    })
+                    .collect();
+            }
             // The member the row shows first (`lead_order`).
             members.sort_by_key(|p| model::lead_order(p));
             return Some(Picked {
