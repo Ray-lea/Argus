@@ -73,6 +73,16 @@ fn disk_info_serializes_pool_fields_in_camel_case() {
     assert_eq!(value["poolId"], POOL_A);
     let roundtrip: DiskInfo = serde_json::from_value(value).unwrap();
     assert_eq!(roundtrip, info);
+
+    // Non-pool disks omit the empty pool id to keep snapshots compact.
+    let plain = DiskInfo {
+        index: 8,
+        ..Default::default()
+    };
+    let plain_value = serde_json::to_value(&plain).unwrap();
+    assert!(plain_value.get("poolId").is_none());
+    let plain_roundtrip: DiskInfo = serde_json::from_value(plain_value).unwrap();
+    assert_eq!(plain_roundtrip, plain);
 }
 
 /// In a folder of its own: programs that hold the temporary folder open keep

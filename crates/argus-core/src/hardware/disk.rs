@@ -281,6 +281,7 @@ pub struct DiskInfo {
     pub storage_pool: bool,
     /// The Storage Spaces pool this disk belongs to. Set on both member
     /// disks and the virtual disks created from the pool; empty otherwise.
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub pool_id: String,
     /// Service name of the storage driver that serves the disk, in the
     /// characters of a driver name; None when PnP does not name it.

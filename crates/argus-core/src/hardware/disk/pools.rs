@@ -49,9 +49,11 @@ const MAX_GUIDS: usize = (MAX_REPLY - 4) / GUID_BYTES;
 const MAX_ATTEMPTS: usize = 3;
 
 /// Upper bound on one synchronous Spaceport query before it is abandoned.
-const QUERY_TIMEOUT: Duration = Duration::from_secs(5);
-/// `ERROR_SEM_TIMEOUT`, reported when a query is still in flight or timed out.
+const QUERY_TIMEOUT: Duration = Duration::from_secs(1);
+/// `ERROR_SEM_TIMEOUT`, reported when a query timed out.
 const ERROR_QUERY_TIMEOUT: u32 = 121;
+/// Internal sentinel: another query is already in flight; keep the cache as is.
+const QUERY_BUSY: u32 = 0xffff_fffe;
 static QUERY_IN_FLIGHT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// How long a successful map is reused before the next periodic refresh.
@@ -124,7 +126,7 @@ fn query_members_bounded() -> Result<HashMap<u32, String>, u32> {
         .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
         .is_err()
     {
-        return Err(ERROR_QUERY_TIMEOUT);
+        return Err(QUERY_BUSY);
     }
     let (tx, rx) = std::sync::mpsc::channel();
     if std::thread::Builder::new()
@@ -175,6 +177,9 @@ pub(super) fn pool_map(force: bool) -> Arc<HashMap<u32, String>> {
     let now = Instant::now();
     let result = query_members_bounded();
     let mut state = cache.lock().unwrap_or_else(|error| error.into_inner());
+    if result.as_ref().err() == Some(&QUERY_BUSY) {
+        return state.map.clone();
+    }
     match state.apply(now, result) {
         Ok(map) => map,
         Err(code) => {
@@ -184,10 +189,21 @@ pub(super) fn pool_map(force: bool) -> Arc<HashMap<u32, String>> {
     }
 }
 
+fn log_spaceport_missing(code: u32) {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static LOGGED: AtomicBool = AtomicBool::new(false);
+    if !LOGGED.swap(true, Ordering::AcqRel) {
+        log::info!(
+            target: "argus::disk",
+            "disk.pools: Spaceport device unavailable (code={code}); storage pool grouping disabled"
+        );
+    }
+}
+
 /// Runs `\\.\Spaceport` queries for all non-primordial pools and returns
 /// physical device number to pool GUID.
 fn query_members() -> Result<HashMap<u32, String>, u32> {
-    let handle = unsafe {
+    let handle = match unsafe {
         CreateFileW(
             PCWSTR(wide(r"\\.\Spaceport").as_ptr()),
             0,
@@ -197,9 +213,19 @@ fn query_members() -> Result<HashMap<u32, String>, u32> {
             FILE_FLAGS_AND_ATTRIBUTES(0),
             None,
         )
-    }
-    .map(OwnedHandle)
-    .map_err(super::native_code)?;
+    } {
+        Ok(handle) => OwnedHandle(handle),
+        Err(error) => {
+            let code = super::native_code(error);
+            // A system without the Spaceport device has no Storage Spaces
+            // pools to group: treat it as an empty map, not a retrying error.
+            if matches!(code, 2 | 3) {
+                log_spaceport_missing(code);
+                return Ok(HashMap::new());
+            }
+            return Err(code);
+        }
+    };
     let raw = handle.0;
     let pools = call_guid_list(raw, IOCTL_SPACEPORT_ENUM_POOLS, &[])?;
     collect_members(
@@ -287,8 +313,15 @@ fn collect_members(
             return Err(code);
         }
         if non_primordial > 0 {
-            // No GUIDs in diagnostics: only aggregate counts.
-            crate::diagnostics::warn("disk.pools", format!("pools={non_primordial}; members=0"));
+            use std::sync::atomic::{AtomicBool, Ordering};
+            static LOGGED: AtomicBool = AtomicBool::new(false);
+            if !LOGGED.swap(true, Ordering::AcqRel) {
+                // No GUIDs in diagnostics: only aggregate counts.
+                crate::diagnostics::warn(
+                    "disk.pools",
+                    format!("pools={non_primordial}; members=0"),
+                );
+            }
         }
     } else if let Some(code) = last_error {
         crate::diagnostics::warn(
