@@ -7,6 +7,8 @@ pub(super) mod controller;
 #[cfg(windows)]
 mod discovery;
 #[cfg(windows)]
+mod folder_mounts;
+#[cfg(windows)]
 pub(super) mod model;
 #[cfg(all(test, windows))]
 mod tests;
@@ -274,6 +276,10 @@ pub struct DiskInfo {
     pub removable: bool,
     /// Drive letters on this disk, e.g. `["C:", "D:"]`.
     pub volumes: Vec<String>,
+    /// Folders in which volumes of this disk without a drive letter are
+    /// mounted, one for each volume, e.g. `["C:\\Mounts\\Data"]`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub folders: Vec<String>,
     /// Service name of the storage driver that serves the disk, in the
     /// characters of a driver name; None when PnP does not name it.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -306,6 +312,7 @@ struct DiskInfoWire {
     ssd: Option<bool>,
     removable: bool,
     volumes: Vec<String>,
+    folders: Vec<String>,
     driver: Option<String>,
 }
 
@@ -327,6 +334,7 @@ impl<'de> serde::Deserialize<'de> for DiskInfo {
             ssd: w.ssd,
             removable: w.removable,
             volumes: w.volumes,
+            folders: w.folders,
             driver: w.driver,
         })
     }
@@ -634,6 +642,7 @@ impl Disk {
 #[cfg(windows)]
 enum DiskEvent {
     Volume(volume_probe::VolumeReply),
+    Folders(folder_mounts::Folders),
     Worker {
         slot_id: u64,
         message: worker::WorkerMessage,
@@ -677,6 +686,8 @@ pub(crate) struct DiskTracker {
     slots: Vec<worker::DiskSlot>,
     next_slot_id: u64,
     volumes: volume_probe::VolumeMapper,
+    /// Volumes mounted only in folders; None where a test maps its own.
+    folders: Option<folder_mounts::FolderMounts>,
     watcher: Option<discovery::InterfaceWatcher>,
     topology: Box<dyn TopologySource>,
     created_at: Instant,
@@ -691,13 +702,15 @@ pub(crate) struct DiskTracker {
 #[cfg(windows)]
 impl DiskTracker {
     pub fn new() -> Self {
-        Self::with_sources(
+        let mut tracker = Self::with_sources(
             Box::new(NativeTopology),
             volume_probe::VolumeMapper::new(),
             Some(discovery::InterfaceWatcher::new()),
             INIT_WAIT_BUDGET,
             SAMPLE_WAIT_BUDGET,
-        )
+        );
+        tracker.folders = Some(folder_mounts::FolderMounts::new());
+        tracker
     }
 
     fn with_sources(
@@ -715,6 +728,7 @@ impl DiskTracker {
             slots: Vec::new(),
             next_slot_id: 1,
             volumes,
+            folders: None,
             watcher,
             topology,
             created_at: now,
@@ -760,6 +774,12 @@ impl DiskTracker {
         match event {
             DiskEvent::Volume(reply) => {
                 self.volumes.apply(reply);
+                None
+            }
+            DiskEvent::Folders(folders) => {
+                if let Some(mounts) = &mut self.folders {
+                    mounts.apply(folders);
+                }
                 None
             }
             DiskEvent::Worker { slot_id, message } => {
@@ -911,7 +931,8 @@ impl DiskTracker {
         for slot in &mut self.slots {
             if let Some(index) = slot.index {
                 let vols = vol_map.get(&index).map_or(&[][..], Vec::as_slice);
-                slot.sync_volumes(vols);
+                let folders = self.folders.as_ref().map_or(&[][..], |f| f.on(index));
+                slot.sync_volumes(vols, folders);
             }
             if !slot.logged
                 && let Some(info) = slot.info.as_deref()
@@ -978,6 +999,14 @@ impl DiskTracker {
                 &self.event_tx,
                 DiskEvent::Volume,
             );
+            if let Some(folders) = &mut self.folders {
+                folders.sync(
+                    poll_started,
+                    pnp_changed,
+                    &self.event_tx,
+                    DiskEvent::Folders,
+                );
+            }
             let reconcile_due = pnp_changed
                 || std::mem::take(&mut self.recheck_topology)
                 || poll_started.saturating_duration_since(self.reconciled_at)
@@ -1183,6 +1212,7 @@ impl DiskTracker {
                 ssd: None,
                 removable: false,
                 volumes: vols.clone(),
+                folders: Vec::new(),
                 driver: None,
             });
             by_index.insert(index, (false, worker::empty_stats(info)));
@@ -1322,6 +1352,7 @@ fn unknown_disk(index: u32, volumes: Vec<String>) -> DiskInfo {
         ssd: None,
         removable: false,
         volumes,
+        folders: Vec::new(),
         driver: None,
     }
 }
@@ -1487,6 +1518,7 @@ mod ops {
             ssd: None,
             removable: false,
             volumes,
+            folders: Vec::new(),
             driver: None,
         };
 

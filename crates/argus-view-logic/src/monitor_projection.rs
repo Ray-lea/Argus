@@ -857,9 +857,11 @@ pub fn gauges(
     gauges_with_disk_details(snapshot, readings, bits, thresholds, None)
 }
 
-// Details are fetched only on explicit request. The host discards a cached
-// answer when a different physical disk takes over the same index.
-fn monitor_disk_temperature(
+/// A disk's temperature: the sampled one, or that of its details while they
+/// are less than a minute old. Details are fetched only on explicit request.
+/// The host discards a cached answer when a different physical disk takes over
+/// the same index.
+pub fn recent_disk_temperature(
     live: Option<f32>,
     index: u32,
     timestamp: i64,
@@ -1151,7 +1153,7 @@ pub fn gauges_with_disk_details(
                     .iter()
                     .copied()
                     .filter_map(|disk| {
-                        monitor_disk_temperature(
+                        recent_disk_temperature(
                             disk.temperature,
                             disk.info.index,
                             snapshot?.timestamp,
@@ -2493,7 +2495,7 @@ mod tests {
             .get_or_insert_default()
             .temperature_celsius = Some(22.);
         let mut cache = HashMap::from([(3, detail)]);
-        let read = |live, index, at| monitor_disk_temperature(live, index, at, Some(&cache));
+        let read = |live, index, at| recent_disk_temperature(live, index, at, Some(&cache));
         assert_eq!(read(Some(42.), 3, 55_000), Some(42.));
         assert_eq!(read(None, 3, 50_000), Some(22.));
         assert_eq!(read(Some(0.), 3, 110_000), Some(22.));
@@ -2502,7 +2504,7 @@ mod tests {
         assert_eq!(read(None, 2, 55_000), None);
         cache.get_mut(&3).unwrap().index = 4;
         assert_eq!(
-            monitor_disk_temperature(None, 3, 55_000, Some(&cache)),
+            recent_disk_temperature(None, 3, 55_000, Some(&cache)),
             None
         );
     }
