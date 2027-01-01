@@ -1,11 +1,64 @@
 //! AI access: the switch, the pipe's state with the last question answered,
 //! and what an AI client is set up with. The host tells the state
 //! (`AccessStatus`); the page asks again on every poll while it shows.
+//! Whoever turned it on before the answers came to hold more is asked once
+//! after every start whether to go on (`announce_ai_scope`).
 use super::super::section_rail::SectionCard;
 use super::*;
 use crate::frontend::widgets::ButtonExt;
 
 impl Desktop {
+    /// Asks the user to agree to what AI clients are told now, where they
+    /// agreed to an earlier scope: once after a start, when nothing else is
+    /// open. Until they do, clients are answered nothing.
+    pub(in crate::frontend) fn announce_ai_scope(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if self.overlay.ai_scope_asked
+            || !self.held.settings.ai_access_unconfirmed()
+            || !self.past_start()
+            || self.overlay.modal.is_some()
+            || !self.overlay.queued.is_empty()
+        {
+            return false;
+        }
+        self.ask_ai_scope(window, cx);
+        true
+    }
+
+    /// Cancelling leaves it to the settings page and the next start.
+    fn ask_ai_scope(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.overlay.ai_scope_asked = true;
+        let answer = |enabled| -> widgets::Handler {
+            Rc::new(move |this, window, cx| {
+                this.request(
+                    crate::app_command::AppCommand::SetAiAccess { enabled },
+                    Some(Answer::Settings),
+                    crate::app_command::RequestMeta::default(),
+                    window,
+                    cx,
+                );
+            })
+        };
+        let agree = answer(true);
+        self.ask_with_alt(
+            label("settings.ai.confirm.title"),
+            label("settings.ai.confirm.body"),
+            label("settings.ai.confirm.continue"),
+            false,
+            move |this, window, cx| agree(this, window, cx),
+            Some(dialogs::Alt {
+                label: label("settings.ai.confirm.turnOff"),
+                icon: None,
+                then: answer(false),
+            }),
+            window,
+            cx,
+        );
+    }
+
     pub(super) fn ai_cards(
         &mut self,
         cards: &mut Vec<SectionCard>,
@@ -66,7 +119,7 @@ impl Desktop {
             ],
         ));
         // How it stands and how a client is set up matter only while it is on.
-        cards.push(self.ai_status_card(on).folded("aiAccessStatus", on));
+        cards.push(self.ai_status_card(on, cx).folded("aiAccessStatus", on));
         cards.push(self.ai_prompt_card(cx).folded("aiAccessPrompt", on));
         cards.push(self.ai_client_card(cx).folded("aiAccessClient", on));
     }
@@ -158,7 +211,8 @@ impl Desktop {
         )
     }
 
-    fn ai_status_card(&self, on: bool) -> SectionCard {
+    fn ai_status_card(&self, on: bool, cx: &mut Context<Self>) -> SectionCard {
+        let unconfirmed = self.held.settings.ai_access_unconfirmed();
         let status = self.held.ai_access.get();
         let failure = status.and_then(|s| s.failure).filter(|_| on);
         let listening = status.is_some_and(|s| s.listening);
@@ -166,6 +220,8 @@ impl Desktop {
             ("settings.ai.state.checking", "busy")
         } else if !on {
             ("settings.ai.state.off", "off")
+        } else if unconfirmed {
+            ("settings.ai.state.unconfirmed", "warn")
         } else if listening {
             ("settings.ai.state.on", "ok")
         } else if failure.is_some() {
@@ -176,6 +232,7 @@ impl Desktop {
         // The last question is told while the switch is off too: it says
         // whether anything asked since Argus started.
         let said = match status.and_then(|s| s.last.as_ref()) {
+            _ if unconfirmed => label("settings.ai.status.unconfirmed"),
             Some(last) => tr!(
                 "settings.ai.status.last",
                 client = last
@@ -187,6 +244,25 @@ impl Desktop {
             None if on => label("settings.ai.status.waiting"),
             None => label("settings.ai.status.off"),
         };
+        let mut controls = Vec::new();
+        if unconfirmed {
+            controls.push(
+                self.anchored(
+                    "ai-confirm",
+                    self.btn(
+                        "ai-confirm",
+                        label("settings.ai.confirm.open"),
+                        None,
+                        Tone::Accent,
+                    )
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.ask_ai_scope(window, cx);
+                        cx.notify();
+                    })),
+                ),
+            );
+        }
+        controls.push(self.state_pill(label(state), tone));
         SectionCard::new(
             self.setting(
                 "aiAccessStatus",
@@ -196,7 +272,7 @@ impl Desktop {
                 failure.map(|code| {
                     tr!("settings.ai.status.failed", code = code.to_string()).into_any_element()
                 }),
-                vec![self.state_pill(label(state), tone)],
+                controls,
             ),
             [label("settings.ai.status.title"), said, label(state)],
         )

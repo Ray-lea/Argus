@@ -781,18 +781,20 @@
   "ai": {
     "title": "Permitir clientes de IA",
     "desc": "Clientes de IA neste computador podem consultar processos, desempenho, histórico, serviços e itens de inicialização em modo somente leitura via MCP. Eles não podem encerrar processos nem alterar configurações.",
-    "scope": "Linhas de comando, nomes de conta, conexões de rede e endereços não são fornecidos; pastas de usuário nos caminhos aparecem como variáveis de ambiente.",
+    "scope": "As respostas também incluem linhas de comando e contas dos processos, arquivos abertos, conexões de rede e endereços e números de série do hardware. As linhas de comando podem conter senhas ou tokens, e um cliente pode enviá-las ao serviço de modelos que usa.",
     "guide": "Guia",
     "error": "Não foi possível salvar a configuração: {error}",
     "state": {
       "on": "Ativado",
       "off": "Desativado",
+      "unconfirmed": "A confirmar",
       "failed": "Falhou",
       "checking": "Verificando"
     },
     "status": {
       "title": "Status de acesso",
       "off": "Desativado; clientes de IA não podem se conectar.",
+      "unconfirmed": "Os clientes agora podem consultar mais dados. Até você confirmar, eles não recebem respostas.",
       "waiting": "Aguardando conexão de um cliente de IA.",
       "last": "Último acesso: {client}, {time}",
       "unknownClient": "Cliente de IA",
@@ -812,6 +814,13 @@
       "copy": "Copiar instrução",
       "what": "instrução",
       "text": "Adicione o Argus como servidor MCP local (nome argus, transporte stdio, comando `{program}`, argumentos `{args}`) à configuração MCP deste cliente de IA e explique como recarregá-la para que a alteração entre em vigor."
+    },
+    "confirm": {
+      "title": "Confirmar o que os clientes de IA podem ler",
+      "body": "Você já havia permitido o acesso de clientes de IA. Agora eles também podem ler linhas de comando e contas dos processos, arquivos abertos, conexões de rede e endereços e números de série do hardware. O acesso continua somente leitura. As linhas de comando podem conter senhas ou tokens, e um cliente pode enviá-las ao serviço de modelos que usa. Até você confirmar, o Argus não responde aos clientes de IA.",
+      "continue": "Continuar permitindo",
+      "turnOff": "Desativar",
+      "open": "Revisar"
     }
   },
   "fonts": {

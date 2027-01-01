@@ -1861,7 +1861,7 @@ export function Settings({
             icon="bot"
             title="允许 AI 客户端访问"
             desc="本机的 AI 客户端可通过 MCP 只读查询进程、性能、历史记录、服务与启动项，不能结束进程或更改设置。"
-            note={<span className="a-faint">不提供命令行、账户名、网络连接与地址；路径中的用户文件夹以环境变量代替。</span>}
+            note={<span className="a-faint">回答还包括进程的命令行与运行账户、打开的文件、网络连接与地址、硬件序列号。命令行可能含有密码或令牌，客户端可能将其发送给所用的模型服务。</span>}
           >
             <Button icon="external">使用说明</Button>
             <Switch state label="允许 AI 客户端访问" checked={values.aiAccess} onChange={(v) => set("aiAccess", v)} />

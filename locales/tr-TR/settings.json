@@ -771,18 +771,20 @@
   "ai": {
     "title": "Yapay zekâ istemcilerine izin ver",
     "desc": "Bu bilgisayardaki yapay zekâ istemcileri MCP üzerinden işlemleri, performansı, geçmişi, hizmetleri ve başlangıç öğelerini okuyabilir. İşlemleri sonlandıramaz veya ayarları değiştiremezler.",
-    "scope": "Komut satırları, hesap adları, ağ bağlantıları ve adresleri dışarıda bırakılır; yollardaki kullanıcı klasörleri ortam değişkeni olarak görünür.",
+    "scope": "Yanıtlar işlemlerin komut satırlarını ve hesaplarını, açık dosyaları, ağ bağlantılarını ve adreslerini, donanım seri numaralarını da içerir. Komut satırlarında parola veya belirteç bulunabilir ve bir istemci bunları kullandığı model hizmetine gönderebilir.",
     "guide": "Kılavuz",
     "error": "Ayar kaydedilemedi: {error}",
     "state": {
       "on": "Açık",
       "off": "Kapalı",
+      "unconfirmed": "Onay bekliyor",
       "failed": "Başarısız",
       "checking": "Denetleniyor"
     },
     "status": {
       "title": "Erişim durumu",
       "off": "Kapalı; yapay zekâ istemcileri bağlanamaz.",
+      "unconfirmed": "İstemciler artık daha fazla veri okuyabiliyor. Siz onaylayana kadar yanıt almazlar.",
       "waiting": "Bir yapay zekâ istemcisinin bağlanması bekleniyor.",
       "last": "Son erişim: {client}, {time}",
       "unknownClient": "Yapay zekâ istemcisi",
@@ -802,6 +804,13 @@
       "copy": "Talimatı kopyala",
       "what": "Talimat",
       "text": "Argus'u yerel bir MCP sunucusu olarak (ad argus, aktarım stdio, komut `{program}`, bağımsız değişkenler `{args}`) bu yapay zekâ istemcisinin MCP yapılandırmasına ekle ve değişikliğin geçerli olması için nasıl yeniden yükleneceğini açıkla."
+    },
+    "confirm": {
+      "title": "Yapay zekâ istemcilerinin okuyabileceklerini onaylayın",
+      "body": "Yapay zekâ istemcilerinin erişimine daha önce izin verdiniz. Artık işlemlerin komut satırlarını ve hesaplarını, açık dosyaları, ağ bağlantılarını ve adreslerini, donanım seri numaralarını da okuyabilirler. Erişim hâlâ salt okunurdur. Komut satırlarında parola veya belirteç bulunabilir ve bir istemci bunları kullandığı model hizmetine gönderebilir. Siz onaylayana kadar Argus yapay zekâ istemcilerine yanıt vermez.",
+      "continue": "İzin vermeye devam et",
+      "turnOff": "Kapat",
+      "open": "Gözden geçir"
     }
   },
   "fonts": {

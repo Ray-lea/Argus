@@ -781,18 +781,20 @@
   "ai": {
     "title": "Consenti client IA",
     "desc": "I client IA su questo computer possono leggere processi, prestazioni, cronologia, servizi ed elementi di avvio tramite MCP. Non possono terminare processi né modificare impostazioni.",
-    "scope": "Righe di comando, nomi account, connessioni di rete e indirizzi vengono omessi; le cartelle utente nei percorsi appaiono come variabili d'ambiente.",
+    "scope": "Le risposte comprendono anche righe di comando e account dei processi, file aperti, connessioni di rete e indirizzi e numeri di serie dell'hardware. Le righe di comando possono contenere password o token e un client può inviarle al proprio servizio di modelli.",
     "guide": "Guida",
     "error": "Impossibile salvare l'impostazione: {error}",
     "state": {
       "on": "Attivo",
       "off": "Disattivo",
+      "unconfirmed": "Da confermare",
       "failed": "Non riuscito",
       "checking": "Verifica"
     },
     "status": {
       "title": "Stato accesso",
       "off": "Disattivo; i client IA non possono connettersi.",
+      "unconfirmed": "I client possono ora leggere più dati. Fino alla conferma non ricevono risposte.",
       "waiting": "In attesa della connessione di un client IA.",
       "last": "Ultimo accesso: {client}, {time}",
       "unknownClient": "client IA",
@@ -812,6 +814,13 @@
       "copy": "Copia istruzione",
       "what": "istruzione",
       "text": "Aggiungi Argus come server MCP locale (nome argus, trasporto stdio, comando `{program}`, argomenti `{args}`) alla configurazione MCP di questo client IA e spiega come ricaricarla affinché la modifica abbia effetto."
+    },
+    "confirm": {
+      "title": "Conferma cosa possono leggere i client IA",
+      "body": "L'accesso ai client IA è già stato consentito. Ora possono leggere anche righe di comando e account dei processi, file aperti, connessioni di rete e indirizzi e numeri di serie dell'hardware. L'accesso resta in sola lettura. Le righe di comando possono contenere password o token e un client può inviarle al proprio servizio di modelli. Fino alla conferma Argus non risponde ai client IA.",
+      "continue": "Continua a consentire",
+      "turnOff": "Disattiva",
+      "open": "Rivedi"
     }
   },
   "fonts": {

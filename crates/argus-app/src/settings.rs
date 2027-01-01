@@ -366,6 +366,10 @@ pub struct Settings {
     /// Answer AI clients' read-only questions (`argus --mcp`) over the
     /// user's local pipe; off, the pipe does not exist.
     pub ai_access: bool,
+    /// Which scope of AI access the user agreed to
+    /// (`automation::SCOPE`); an earlier one answers nothing until they
+    /// agree again. 0 in the files of versions before there were scopes.
+    pub ai_access_scope: u32,
     /// Check for updates in the background.
     pub update_check: bool,
     /// Say in a Windows notification that an update waits while the window
@@ -420,6 +424,7 @@ impl Default for Settings {
             kernel_sensors: false,
             sensor_setup_pending: false,
             ai_access: false,
+            ai_access_scope: 0,
             update_check: true,
             update_notify: true,
             update_channel: UpdateChannel::default(),
@@ -549,6 +554,12 @@ impl HistoryOptionsPatch {
 }
 
 impl Settings {
+    /// AI access is on, by an agreement to an earlier scope: clients are
+    /// answered again once the user agrees to the current one.
+    pub fn ai_access_unconfirmed(&self) -> bool {
+        self.ai_access && self.ai_access_scope < crate::automation::SCOPE
+    }
+
     pub fn history_options(&self) -> HistoryOptions {
         HistoryOptions {
             limit: HistoryLimit {

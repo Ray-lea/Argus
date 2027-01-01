@@ -771,18 +771,20 @@
   "ai": {
     "title": "KI-Clients zulassen",
     "desc": "KI-Clients auf diesem Computer können über MCP Prozesse, Leistung, Verlauf, Dienste und Autostartelemente lesen. Sie können keine Prozesse beenden und keine Einstellungen ändern.",
-    "scope": "Befehlszeilen, Kontonamen, Netzwerkverbindungen und Adressen werden nicht weitergegeben; Benutzerordner in Pfaden erscheinen als Umgebungsvariablen.",
+    "scope": "Antworten enthalten auch Befehlszeilen und Konten von Prozessen, geöffnete Dateien, Netzwerkverbindungen und Adressen sowie Seriennummern der Hardware. Befehlszeilen können Kennwörter oder Token enthalten, und ein Client kann sie an seinen Modelldienst senden.",
     "guide": "Anleitung",
     "error": "Die Einstellung konnte nicht gespeichert werden: {error}",
     "state": {
       "on": "Ein",
       "off": "Aus",
+      "unconfirmed": "Bestätigung nötig",
       "failed": "Fehlgeschlagen",
       "checking": "Wird geprüft"
     },
     "status": {
       "title": "Zugriffsstatus",
       "off": "Aus; KI-Clients können keine Verbindung herstellen.",
+      "unconfirmed": "Clients können jetzt mehr Daten lesen. Bis zur Bestätigung erhalten sie keine Antworten.",
       "waiting": "Warten auf die Verbindung eines KI-Clients.",
       "last": "Letzter Zugriff: {client}, {time}",
       "unknownClient": "KI-Client",
@@ -802,6 +804,13 @@
       "copy": "Anweisung kopieren",
       "what": "Anweisung",
       "text": "Fügen Sie Argus als lokalen MCP-Server (Name argus, Transport stdio, Befehl `{program}`, Argumente `{args}`) zur MCP-Konfiguration dieses KI-Clients hinzu und erklären Sie, wie sie neu geladen wird, damit die Änderung wirksam wird."
+    },
+    "confirm": {
+      "title": "Umfang des KI-Zugriffs bestätigen",
+      "body": "Der Zugriff für KI-Clients wurde bereits erlaubt. Sie können jetzt auch Befehlszeilen und Konten von Prozessen, geöffnete Dateien, Netzwerkverbindungen und Adressen sowie Seriennummern der Hardware lesen. Der Zugriff bleibt schreibgeschützt. Befehlszeilen können Kennwörter oder Token enthalten, und ein Client kann sie an seinen Modelldienst senden. Bis zur Bestätigung antwortet Argus KI-Clients nicht.",
+      "continue": "Weiter erlauben",
+      "turnOff": "Ausschalten",
+      "open": "Überprüfen"
     }
   },
   "fonts": {

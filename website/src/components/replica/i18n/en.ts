@@ -1668,7 +1668,7 @@ export const exact: Record<string, string> = {
   "AI 访问": "AI access",
   "允许 AI 客户端访问": "Allow AI clients",
   "本机的 AI 客户端可通过 MCP 只读查询进程、性能、历史记录、服务与启动项，不能结束进程或更改设置。": "AI clients on this computer can read processes, performance, history, services and startup items through MCP. They cannot end processes or change settings.",
-  "不提供命令行、账户名、网络连接与地址；路径中的用户文件夹以环境变量代替。": "Command lines, account names, network connections and addresses are left out; user folders in paths appear as environment variables.",
+  "回答还包括进程的命令行与运行账户、打开的文件、网络连接与地址、硬件序列号。命令行可能含有密码或令牌，客户端可能将其发送给所用的模型服务。": "Answers also include command lines and accounts of processes, open files, network connections and addresses, and hardware serial numbers. Command lines can hold passwords or tokens, and a client may send them to its model service.",
   "使用说明": "Guide",
   "访问状态": "Access status",
   "未开启，AI 客户端无法连接。": "Off; AI clients cannot connect.",

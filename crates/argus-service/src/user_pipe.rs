@@ -5,10 +5,12 @@
 //! owner's processes that are not sandboxed and run at medium integrity or
 //! above; the asking end checks the listening process the same way.
 //!
-//! One instance, reused: the name stays claimed between connections, and a
-//! second client waits while the first is answered.
+//! As many instances as clients are answered at once, all made on opening
+//! and reused: the name stays claimed between connections, no further
+//! instance of it can be made by anyone, and one client more waits until
+//! another has been answered.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::{ERROR_PIPE_CONNECTED, GetLastError, HANDLE, WAIT_OBJECT_0};
@@ -63,7 +65,7 @@ fn session(pid: u32) -> Result<u32> {
 
 /// The listening end.
 pub struct Listener {
-    pipe: Handle,
+    pipes: Vec<Handle>,
     owner: String,
     stop: Arc<Handle>,
 }
@@ -102,33 +104,45 @@ impl Stopper {
 }
 
 impl Listener {
-    /// Claims the name. Fails with the system's error code: 5 or 231 when
-    /// another process holds it.
-    pub fn open(name: &str) -> Result<Self> {
+    /// Claims the name, to answer `clients` at once. Fails with the system's
+    /// error code: 5 or 231 when another process holds it.
+    pub fn open(name: &str, clients: u32) -> Result<Self> {
         let owner = security::current_sid()?;
         security::validate_sid(&owner)?;
-        // The owner alone, and only to read and write (FILE_WRITE_DATA, not
-        // GENERIC_WRITE, which grants creating instances); the label keeps
-        // out writers below medium integrity.
+        // The owner alone, to read, write and create instances
+        // (FILE_GENERIC_READ | FILE_GENERIC_WRITE: Windows asks for both, by
+        // this very list, when the instances after the first are made). With
+        // all of them made here, there is none left for another process to
+        // create. The label keeps out writers below medium integrity.
         let descriptor =
-            security::Descriptor::new(&format!("D:P(A;;0x00100083;;;{owner})S:(ML;;NW;;;ME)"))?;
-        let pipe = unsafe {
-            CreateNamedPipeW(
-                PCWSTR(wide(name).as_ptr()),
-                PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED | FILE_FLAG_FIRST_PIPE_INSTANCE,
-                PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
-                1,
-                BUFFER,
-                BUFFER,
-                0,
-                Some(&descriptor.attributes()),
-            )
+            security::Descriptor::new(&format!("D:P(A;;0x0012019F;;;{owner})S:(ML;;NW;;;ME)"))?;
+        let create = |first: bool| {
+            let mut mode = PIPE_ACCESS_DUPLEX | FILE_FLAG_OVERLAPPED;
+            if first {
+                mode |= FILE_FLAG_FIRST_PIPE_INSTANCE;
+            }
+            let pipe = unsafe {
+                CreateNamedPipeW(
+                    PCWSTR(wide(name).as_ptr()),
+                    mode,
+                    PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS,
+                    clients,
+                    BUFFER,
+                    BUFFER,
+                    0,
+                    Some(&descriptor.attributes()),
+                )
+            };
+            if pipe.is_invalid() {
+                Err(unsafe { GetLastError() }.0)
+            } else {
+                Ok(Handle(pipe))
+            }
         };
-        if pipe.is_invalid() {
-            return Err(unsafe { GetLastError() }.0);
-        }
         Ok(Self {
-            pipe: Handle(pipe),
+            pipes: (0..clients)
+                .map(|n| create(n == 0))
+                .collect::<Result<_>>()?,
             owner,
             stop: Arc::new(event()?),
         })
@@ -138,16 +152,56 @@ impl Listener {
         Stopper(self.stop.clone())
     }
 
-    /// Answers one client at a time until stopped: `answer` is given the
-    /// request and the asking process. A client that is refused, sends too
-    /// much or too slowly is disconnected unanswered. Fails only when the
-    /// pipe does.
+    /// Answers clients until stopped, each instance of the pipe on a thread
+    /// of its own: `answer` is given the request and the asking process. A
+    /// client that is refused, sends too much or too slowly is disconnected
+    /// unanswered. Fails only when an instance does, once the others have
+    /// stopped as well.
     pub fn serve(
         &self,
         max_request: usize,
-        mut answer: impl FnMut(&[u8], Client) -> Vec<u8>,
+        answer: impl Fn(&[u8], Client) -> Vec<u8> + Sync,
     ) -> Result<()> {
-        let (pipe, stop) = (self.pipe.0, self.stop.0);
+        let failed = Mutex::new(None);
+        std::thread::scope(|scope| {
+            for pipe in &self.pipes {
+                let (answer, failed) = (&answer, &failed);
+                let serve = move || {
+                    if let Err(code) = self.serve_instance(pipe, max_request, answer) {
+                        failed
+                            .lock()
+                            .unwrap_or_else(PoisonError::into_inner)
+                            .get_or_insert(code);
+                        self.stopper().stop();
+                    }
+                };
+                if std::thread::Builder::new()
+                    .name("argus-user-pipe".into())
+                    .spawn_scoped(scope, serve)
+                    .is_err()
+                {
+                    // ERROR_NOT_ENOUGH_MEMORY
+                    failed
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .get_or_insert(8);
+                    self.stopper().stop();
+                }
+            }
+        });
+        failed
+            .into_inner()
+            .unwrap_or_else(PoisonError::into_inner)
+            .map_or(Ok(()), Err)
+    }
+
+    fn serve_instance(
+        &self,
+        pipe: &Handle,
+        max_request: usize,
+        answer: &(impl Fn(&[u8], Client) -> Vec<u8> + Sync),
+    ) -> Result<()> {
+        let (pipe, stop) = (pipe.0, self.stop.0);
         loop {
             if unsafe { WaitForSingleObject(stop, 0) } == WAIT_OBJECT_0 {
                 return Ok(());
@@ -180,17 +234,18 @@ impl Listener {
                     Ok(_) => {}
                 }
             }
-            let _ = self.exchange(max_request, &mut answer);
+            let _ = self.exchange(pipe, max_request, answer);
             disconnect(pipe)?;
         }
     }
 
     fn exchange(
         &self,
+        pipe: HANDLE,
         max_request: usize,
-        answer: &mut impl FnMut(&[u8], Client) -> Vec<u8>,
+        answer: &impl Fn(&[u8], Client) -> Vec<u8>,
     ) -> Result<()> {
-        let (pipe, stop) = (self.pipe.0, Some(self.stop.0));
+        let stop = Some(self.stop.0);
         let pid = security::authenticate(pipe, &self.owner)?;
         // Read while the client waits for its answer, before its PID can pass
         // on to another process.
@@ -223,7 +278,7 @@ fn disconnect(pipe: HANDLE) -> Result<()> {
 }
 
 /// Asks the Argus listening on `name`, waiting up to `wait` while it answers
-/// another client and up to `timeout` for the reply. Fails with the system's
+/// as many others as it can and up to `timeout` for the reply. Fails with the system's
 /// error code: 2 when nothing listens, 1460 or 121 when it stays busy, 5 when
 /// either end refuses the other, 109 when the instance hangs up unanswered.
 pub fn ask(
@@ -301,7 +356,7 @@ mod tests {
     #[test]
     fn the_owner_is_answered_one_request_per_connection() {
         let name = test_name("answer");
-        let listener = Listener::open(&name).unwrap();
+        let listener = Listener::open(&name, 1).unwrap();
         let stopper = listener.stopper();
         let server = std::thread::spawn(move || {
             listener.serve(1024, |request, client| {
@@ -350,10 +405,64 @@ mod tests {
     }
 
     #[test]
+    fn clients_are_answered_side_by_side_up_to_the_number_opened_for() {
+        let name = test_name("several");
+        let listener = Listener::open(&name, 2).unwrap();
+        let stopper = listener.stopper();
+        // Each answer waits for the other: one at a time, neither would come.
+        let both = Arc::new(std::sync::Barrier::new(2));
+        let server = std::thread::spawn(move || {
+            listener.serve(1024, |request, _| {
+                if request != b"alone" {
+                    both.wait();
+                }
+                request.to_vec()
+            })
+        });
+        let question = |request: &'static [u8]| {
+            let name = name.clone();
+            std::thread::spawn(move || {
+                ask(
+                    &name,
+                    request,
+                    1024,
+                    Duration::from_secs(20),
+                    Duration::from_secs(20),
+                )
+            })
+        };
+        let asked = [question(b"one"), question(b"two")];
+        for (asked, reply) in asked.into_iter().zip([&b"one"[..], b"two"]) {
+            assert_eq!(asked.join().unwrap().unwrap(), reply);
+        }
+        // One more than there are instances waits its turn.
+        let asked = [b"alone", b"alone", b"alone"].map(|request| question(request));
+        for asked in asked {
+            assert_eq!(asked.join().unwrap().unwrap(), b"alone");
+        }
+        stopper.stop();
+        server.join().unwrap().unwrap();
+    }
+
+    #[test]
     fn the_name_is_claimed_once_and_nothing_answers_without_it() {
         let name = test_name("claim");
-        let listener = Listener::open(&name).unwrap();
-        assert!(Listener::open(&name).is_err());
+        let listener = Listener::open(&name, 2).unwrap();
+        assert!(Listener::open(&name, 2).is_err());
+        // Nor can another instance be added to those there are.
+        let added = unsafe {
+            CreateNamedPipeW(
+                PCWSTR(wide(&name).as_ptr()),
+                PIPE_ACCESS_DUPLEX,
+                PIPE_TYPE_BYTE,
+                2,
+                BUFFER,
+                BUFFER,
+                0,
+                None,
+            )
+        };
+        assert!(added.is_invalid());
         drop(listener);
         assert_eq!(
             ask(

@@ -68,7 +68,7 @@ const copy = {
         ["Read-only", "Processes, performance, history, services and startup items can be read; clients cannot end processes or change services, startup items or settings."],
         ["This computer only", "Clients reach Argus through a named pipe that answers only unsandboxed programs of the same Windows user; no network port is opened."],
         ["Off by default", "Turn it on in Settings → AI access; the status card shows the client and time of the latest query."],
-        ["Left out", "Command lines, account names, network connections and addresses, serial numbers, disk details and SMART data. User folders in paths appear as environment variables."],
+        ["Sensitive data", "Command lines and accounts of processes, open files, network connections and addresses, and serial numbers. Command lines can contain passwords or tokens."],
       ],
       privacy: "An AI client may send query results to the model service it uses; check its privacy terms before turning this on.",
     },
@@ -126,7 +126,7 @@ const copy = {
         ["只读", "可查询进程、性能、历史记录、服务与启动项；不能结束进程，也不能更改服务、启动项或设置。"],
         ["仅限本机", "经命名管道通信，只回答同一 Windows 用户、未在沙盒中运行的程序；不开放网络端口。"],
         ["默认关闭", "在“设置 → AI 访问”中开启；访问状态卡片显示最近一次查询的客户端与时间。"],
-        ["不提供", "命令行、账户名、网络连接与地址、序列号、磁盘详情与 SMART 数据。路径中的用户文件夹以环境变量代替。"],
+        ["敏感数据", "包括进程的命令行与运行账户、打开的文件、网络连接与地址、序列号。命令行可能含有密码或令牌。"],
       ],
       privacy: "AI 客户端可能把查询结果发送给其使用的模型服务，开启前请确认该客户端的隐私规则。",
     },
@@ -165,7 +165,7 @@ const askCalls: [string, string, string?][][] = [
   [["list_startup_items", "{}"]],
 ];
 const askFigures: AskChat["figure"][] = ["curve", "bars", "rows"];
-const guardIcons: IconName[] = ["lock", "monitor", "toggle", "hidden"];
+const guardIcons: IconName[] = ["lock", "monitor", "toggle", "terminal"];
 
 export const homeMetadata = (lang: Language) =>
   pageMetadata({ lang, path: "/", title: about[lang].title, description: about[lang].description });
