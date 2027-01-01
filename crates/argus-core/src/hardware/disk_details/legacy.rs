@@ -410,14 +410,14 @@ fn scsi_health(details: &mut DiskDetails, handle: HANDLE, start: Instant) {
     }
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, test))]
 fn unsupported() -> Failure {
     Failure {
         state: DiskQueryState::Unsupported,
         code: None,
     }
 }
-#[cfg(windows)]
+#[cfg(any(windows, test))]
 fn unavailable() -> Failure {
     Failure {
         state: DiskQueryState::Unavailable,
@@ -684,7 +684,7 @@ pub(super) fn scsi(handle: HANDLE, cdb: &[u8], data: Data, sat: bool) -> Result<
     })
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, test))]
 fn scsi_status(status: u8, sense: &[u8], sat: bool) -> DiskResult<Option<[u8; 8]>> {
     if status == 0 {
         return Ok(None);

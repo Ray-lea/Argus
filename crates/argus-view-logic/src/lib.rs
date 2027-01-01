@@ -50,6 +50,7 @@ pub mod sensor_gap;
 pub mod side_nav;
 pub mod signatures;
 pub mod status;
+pub mod task_identity;
 pub mod taskbar_layout;
 pub mod treemap;
 pub mod type_ahead;

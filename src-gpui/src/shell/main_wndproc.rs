@@ -438,6 +438,9 @@ pub(super) unsafe extern "system" fn procedure(
     _id: usize,
     _data: usize,
 ) -> LRESULT {
+    if message == WM_DISPLAYCHANGE {
+        super::displays::forget();
+    }
     let _work = gpui_windows::ui_activity::subclass_dispatch(message);
     let transition = crate::memory_report::message(hwnd, message, w, l);
     if let Some(app) = RUNTIME.host.get() {

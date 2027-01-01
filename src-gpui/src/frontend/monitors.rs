@@ -441,9 +441,10 @@ fn drawn<'a>(
         curves,
         style: look.style,
         grouping: look.grouping,
+        value_mode: look.value_color_mode,
         corner: f32::from(look.corner),
         spaces: Spaces::of(look),
-        value_color: (look.value_color_mode == crate::settings::ColorMode::Custom)
+        value_color: (look.value_color_mode == crate::settings::DeskColorMode::Custom)
             .then(|| crate::settings::parse_hex_color(&look.value_color))
             .flatten(),
         background,

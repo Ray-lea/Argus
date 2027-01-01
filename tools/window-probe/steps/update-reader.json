@@ -1,5 +1,5 @@
 {
-  "about": "检查新版本通知、更新说明的滚动与关闭、测量期间关闭后的页面操作，以及运行新任务表单。用 150% 系统缩放与 101%、112% 软件缩放的合成比例，核对更新日志和快捷键说明的正文滚动位置 dialog.scrollY。",
+  "about": "检查新版本通知、更新说明的滚动与关闭、测量期间关闭后的页面操作，以及运行新任务表单。用 150% 系统缩放与 101%、112% 软件缩放的合成比例核对 dialog.scrollY。关闭界面动画后，分时检查更新说明打开前后流畅曲线的主窗口帧需求 frameDemand。",
   "window": [1240, 900],
   "steps": [
     {"note":"The update notice uses the normal action handler, with fixture data."},
@@ -24,6 +24,13 @@
     {"control":{"contentZoom":1.68}},
     {"control":{"dialog":"shortcuts"},"inspect":"layout","label":"fractional-shortcuts-open","expect":{"dialog.ready":true,"dialog.scrollY":0}},
     {"control":{"wheel":{"x":350,"y":180,"lines":-4}},"inspect":"layout","label":"fractional-shortcuts-scrolled","expect":{"dialog.kind":"shortcuts"},"expectNot":{"dialog.scrollY":0}},
-    {"control":{"wheel":{"x":350,"y":180,"lines":600}},"inspect":"layout","label":"fractional-shortcuts-top","expect":{"dialog.scrollY":0}}
+    {"control":{"wheel":{"x":350,"y":180,"lines":600}},"inspect":"layout","label":"fractional-shortcuts-top","expect":{"dialog.scrollY":0}},
+    {"control":{"keys":["escape"],"contentZoom":1}},
+    {"note":"With UI motion off, only the chart clock keeps a live Performance page drawing. Opening a dialog must not stop those frames.","control":{"page":"performance","device":"cpu","motion":"fluid","uiMotion":"off","pointerOutside":true,"sample":{"at":0,"set":{}}},"wait":250,"settle":false},
+    {"inspect":"layout","label":"charts-animate-before-notes","expect":{"page":"performance","animations.ui":false,"animations.charts":"Fluid","frameDemand":true},"settle":false},
+    {"note":"A fresh sample restarts the chart clock, so this check does not depend on how long the earlier steps took.","control":{"dialog":"whatsnew","sample":{"at":0,"set":{}}},"wait":300,"settle":false},
+    {"inspect":"layout","label":"charts-animate-under-notes","expect":{"dialog.kind":"whatsnew","animations.ui":false,"animations.charts":"Fluid","frameDemand":true},"settle":false},
+    {"wait":185,"inspect":"layout","label":"charts-continue-under-notes","expect":{"dialog.kind":"whatsnew","frameDemand":true},"settle":false},
+    {"control":{"keys":["escape"],"motion":"off","pointerOutside":true},"wait":200}
   ]
 }

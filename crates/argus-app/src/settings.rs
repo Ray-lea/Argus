@@ -221,19 +221,20 @@ pub struct TrayPatch {
     pub icon: Option<TrayIcon>,
     pub metric: Option<TrayMetric>,
     pub card: Option<bool>,
+    pub card_hints: Option<bool>,
     pub menu: Option<TrayMenu>,
 }
 
 pub use argus_core::monitors::{
     Align, BarGraph, BarPlate, ColorMode, DEFAULT_CORNER, DEFAULT_LABEL_COLOR, DEFAULT_TILES_WIDTH,
-    DEFAULT_VALUE_COLOR, DESK_ZOOM, Decimals, Density, DeskArrange, DeskColumns, DeskGraph,
-    DeskGrouping, DeskLayout, DeskStyle, DesktopLook, DesktopMonitor, Gap, Gaps, LIMIT_HOLDS,
-    Limit, MAX_AVERAGE, MAX_CORNER, MAX_LOOK_NAME, MAX_LOOKS, MAX_TASKBAR_NAME, MAX_TASKBAR_OFFSET,
-    MONITOR_OPACITIES, Metric, MonitorGroup, Rate, Reading, SavedLook, Separator,
-    TASKBAR_FONT_WEIGHTS, TILES_WIDTH, TaskbarLook, TaskbarMonitor, TaskbarOffsets, TaskbarPlace,
-    TaskbarSize, TaskbarStyle, Thresholds, ValueFormat, desk_name_of, font_family, lenient_metrics,
-    lenient_monitor, lenient_order, look_name, normalize_hex_color, own_of, parse_hex_color,
-    taskbar_name, taskbar_names, taskbar_swapped,
+    DEFAULT_VALUE_COLOR, DESK_ZOOM, Decimals, Density, DeskArrange, DeskColorMode, DeskColumns,
+    DeskGraph, DeskGrouping, DeskLayout, DeskStyle, DesktopLook, DesktopMonitor, Gap, Gaps,
+    LIMIT_HOLDS, Limit, MAX_AVERAGE, MAX_CORNER, MAX_LOOK_NAME, MAX_LOOKS, MAX_TASKBAR_NAME,
+    MAX_TASKBAR_OFFSET, MONITOR_OPACITIES, Metric, MonitorGroup, Rate, Reading, SavedLook,
+    Separator, TASKBAR_FONT_WEIGHTS, TILES_WIDTH, TaskbarLook, TaskbarMonitor, TaskbarOffsets,
+    TaskbarPlace, TaskbarSize, TaskbarStyle, Thresholds, ValueFormat, desk_name_of, font_family,
+    lenient_metrics, lenient_monitor, lenient_order, look_name, normalize_hex_color, own_of,
+    parse_hex_color, taskbar_name, taskbar_names, taskbar_swapped,
 };
 
 /// Which releases count as updates.
@@ -315,6 +316,8 @@ pub struct Settings {
     /// Hovering the tray icon shows a card of live readings; off, the
     /// system tooltip shows them.
     pub tray_card: bool,
+    /// Show the click and right-click hints at the bottom of the hover card.
+    pub tray_card_hints: bool,
     /// What a right click on the tray icon opens.
     pub tray_menu: TrayMenu,
     /// How often to sample while the window is minimized, ms; one of
@@ -391,6 +394,7 @@ impl Default for Settings {
             tray_icon: TrayIcon::default(),
             tray_metric: TrayMetric::default(),
             tray_card: true,
+            tray_card_hints: true,
             tray_menu: TrayMenu::default(),
             minimized_interval: DEFAULT_BACKGROUND_INTERVAL,
             tray_interval: DEFAULT_BACKGROUND_INTERVAL,
@@ -728,6 +732,7 @@ mod tests {
         assert_eq!(settings.tray_icon, TrayIcon::Logo);
         assert_eq!(settings.tray_metric, TrayMetric::Cpu);
         assert!(settings.tray_card);
+        assert!(settings.tray_card_hints);
         assert_eq!(settings.tray_menu, TrayMenu::Panel);
         let hidden = Settings {
             tray_visible: false,
@@ -770,14 +775,20 @@ mod tests {
                 let saved = Settings {
                     tray_icon: icon,
                     tray_card: false,
+                    tray_card_hints: false,
                     tray_menu: menu,
                     ..Settings::default()
                 };
                 let read: Settings =
                     serde_json::from_str(&serde_json::to_string(&saved).unwrap()).unwrap();
                 assert_eq!(
-                    (read.tray_icon, read.tray_card, read.tray_menu),
-                    (icon, false, menu)
+                    (
+                        read.tray_icon,
+                        read.tray_card,
+                        read.tray_card_hints,
+                        read.tray_menu
+                    ),
+                    (icon, false, false, menu)
                 );
             }
         }
@@ -1169,7 +1180,7 @@ mod tests {
                 locked: true,
                 click_through: true,
                 card: false,
-                value_color_mode: ColorMode::Custom,
+                value_color_mode: DeskColorMode::Custom,
                 value_color: "#46CFF4".into(),
                 opacity: 70,
                 background: 45,

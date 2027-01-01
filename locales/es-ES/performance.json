@@ -137,6 +137,8 @@
     "coreName": "Núcleo {index}",
     "fan": "Ventilador de la placa base {index}",
     "boardSensor": "Sensor de placa base",
+    "boardSkipped": "Se omiten los sensores de la placa base: el servicio privilegiado se detuvo de forma inesperada durante la última comprobación o poco después. Argus lo intentará de nuevo tras una actualización.",
+    "chipsetSkipped": "Se omite el sensor de temperatura del chipset: el servicio privilegiado se detuvo de forma inesperada durante la última comprobación o poco después. Argus lo intentará de nuevo tras una actualización.",
     "fanCount": {
       "one": "{count} ventilador",
       "many": "{count} ventiladores",
@@ -345,7 +347,8 @@
     "enableSensors": "Active los sensores del kernel para ver las temporizaciones y temperaturas compatibles.",
     "updateService": "Actualice el servicio privilegiado para leer los sensores de memoria.",
     "noTiming": "No hay temporizaciones válidas.",
-    "noTemperature": "No se encontraron sensores de temperatura de memoria accesibles."
+    "noTemperature": "No se encontraron sensores de temperatura de memoria accesibles.",
+    "temperatureSkipped": "Se omiten los sensores de temperatura de la memoria: el servicio privilegiado se detuvo de forma inesperada durante la última comprobación o poco después. Argus lo intentará de nuevo tras una actualización."
   },
   "disk": {
     "performanceUnavailable": "Los contadores de rendimiento del disco no están disponibles temporalmente.",

@@ -59,6 +59,7 @@ fn listed(snapshot: &Arc<Snapshot>, mode: ProcessView, view: &View<'_>) -> Vec<R
             sort: ProcessColumn::Name,
             descending: false,
             expanded: &none,
+            search_folds: &none,
             tree_expanded: &none,
             sections: &folded,
             hosted: &HashMap::new(),

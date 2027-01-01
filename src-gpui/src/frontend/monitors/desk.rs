@@ -6,7 +6,7 @@
 //! the readings themselves, here.
 use super::*;
 use crate::frontend::theme::Chosen;
-use crate::settings::{DeskGrouping, DeskLayout, DeskStyle, Gap};
+use crate::settings::{DeskColorMode, DeskGrouping, DeskLayout, DeskStyle, Gap};
 use gpui_kit::component::{ActiveTheme, ThemeMode};
 use gpui_kit::gpui::{Text, ceil_to_device_pixel};
 use std::cell::{Cell, RefCell};
@@ -39,6 +39,8 @@ pub(in crate::frontend) struct Drawn<'a> {
     pub curves: &'a [Curve],
     pub style: DeskStyle,
     pub grouping: DeskGrouping,
+    /// How a normal value is colored; `value_color` is its custom color.
+    pub value_mode: DeskColorMode,
     /// How far the corners of its cards are rounded, pixels.
     pub corner: f32,
     pub spaces: Spaces,
@@ -48,8 +50,21 @@ pub(in crate::frontend) struct Drawn<'a> {
     pub spots: Option<Spots>,
 }
 
+/// How a normal value is drawn: the mode in force, and the custom color
+/// when the mode is custom.
+#[derive(Clone, Copy)]
+struct ValuePaint {
+    mode: DeskColorMode,
+    custom: Option<[u8; 3]>,
+}
+
 thread_local! {
-    static VALUE_COLOR: Cell<Option<[u8; 3]>> = const { Cell::new(None) };
+    static VALUE_PAINT: Cell<ValuePaint> = const {
+        Cell::new(ValuePaint {
+            mode: DeskColorMode::Monochrome,
+            custom: None,
+        })
+    };
     /// Behind the text of the list, the curves, the gauges and their strip.
     static HALO: Cell<Option<Hsla>> = const { Cell::new(None) };
     /// The family of one's own everything is set in, if any.
@@ -331,12 +346,38 @@ fn level_color(level: Level, p: &Palette) -> Option<Hsla> {
     }
 }
 
-/// A value at `level`: figures and units in its colour when it has one.
-fn leveled(text: &str, level: Level, size: Face, p: &Palette) -> Div {
-    match level_color(level, p).or_else(|| VALUE_COLOR.get().map(custom_hsla)) {
-        Some(color) => value(text, size, color, color),
-        None => value(text, size, p.ink, p.muted),
+/// The colours of a normal value in `gauge`'s device: figures, then units.
+fn normal_colors(gauge: &Gauge, p: &Palette) -> (Hsla, Hsla) {
+    let paint = VALUE_PAINT.get();
+    match paint.mode {
+        DeskColorMode::Monochrome => (p.ink, p.muted),
+        DeskColorMode::Device => {
+            let device = metric_color(gauge.reading.metric, *p);
+            (device, device)
+        }
+        DeskColorMode::Level => (p.ok, p.ok),
+        DeskColorMode::Custom => paint.custom.map_or((p.ink, p.muted), |rgb| {
+            let custom = custom_hsla(rgb);
+            (custom, custom)
+        }),
     }
+}
+
+/// The colours of a value: its level's when it has one, otherwise its
+/// device's under the mode in force.
+fn value_colors(gauge: &Gauge, level: Level, p: &Palette) -> (Hsla, Hsla) {
+    level_color(level, p).map_or_else(|| normal_colors(gauge, p), |color| (color, color))
+}
+
+/// A value at `level` in `gauge`'s device's colour.
+fn leveled(text: &str, gauge: &Gauge, level: Level, size: Face, p: &Palette) -> Div {
+    // A reading with no sample shows the dash whatever the mode: it is not
+    // a normal value, so it keeps the muted tone instead of the mode's.
+    if text == argus_core::i18n::text("format.missing") {
+        return value(text, size, p.muted, p.muted);
+    }
+    let (color, unit) = value_colors(gauge, level, p);
+    value(text, size, color, unit)
 }
 
 /// A gauge's single value, amber when high, red when critical.
@@ -347,7 +388,7 @@ fn reading(gauge: &Gauge, size: Face, p: &Palette) -> Div {
         return value(&part.text, size, p.muted, p.muted);
     }
     let text = gauge.parts.first().map_or("", |part| part.text.as_str());
-    leveled(text, gauge.level, size, p)
+    leveled(text, gauge, gauge.level, size, p)
 }
 
 /// The width a gauge's single value keeps: its widest text's.
@@ -379,6 +420,18 @@ fn name(text: impl Into<SharedString>, size: f32, p: &Palette) -> Div {
         .text_size(theme::font(size))
         .text_color(p.muted);
     haloed(line, text.into(), HALO.get())
+}
+
+/// A group's own name, in its device's colour once the panel colors by
+/// device or by state: the line a group is read by.
+fn group_name(text: impl Into<SharedString>, size: f32, gauge: &Gauge, p: &Palette) -> Div {
+    let name = name(text, size, p);
+    match VALUE_PAINT.get().mode {
+        DeskColorMode::Device | DeskColorMode::Level => {
+            name.text_color(metric_color(gauge.reading.metric, *p))
+        }
+        _ => name,
+    }
 }
 
 /// A bar of `height` px filled to the gauge's fraction; an empty dashed
@@ -427,7 +480,7 @@ fn rate(gauge: &Gauge, at: usize, size: Face, p: &Palette) -> Div {
             part.mark.clone().into(),
             HALO.get(),
         ))
-        .child(leveled(&part.text, pair_level(gauge, at), size, p));
+        .child(leveled(&part.text, gauge, pair_level(gauge, at), size, p));
     noted_part(line, gauge, at)
 }
 
@@ -515,7 +568,10 @@ pub(in crate::frontend) fn panel(
     window: &Window,
     cx: &App,
 ) -> Div {
-    VALUE_COLOR.set(shown.value_color);
+    VALUE_PAINT.set(ValuePaint {
+        mode: shown.value_mode,
+        custom: shown.value_color,
+    });
     HALO.set(halo(shown.background, p));
     let p = &faded(p, shown.background);
     let spaces = &shown.spaces;
@@ -650,7 +706,7 @@ fn list_group(
                 .items_center()
                 .gap(px(gap))
                 .h(theme::font(28. + more))
-                .child(name(first.name.clone(), 13., p).flex_1())
+                .child(group_name(first.name.clone(), 13., first, p).flex_1())
                 .children(rate_columns(first, room, p, window, cx)),
         );
     }
@@ -696,7 +752,7 @@ fn list_group(
     };
     if single {
         group = group.child(line(
-            name(first.name.clone(), 13., p),
+            group_name(first.name.clone(), 13., first, p),
             first,
             28.,
             reading(first, BIG, p),
@@ -722,14 +778,14 @@ fn list_group(
 fn curves_text(gauges: &[Gauge], spaces: &Spaces, p: &Palette, window: &Window, cx: &App) -> Div {
     let first = &gauges[0];
     let more = spaces.more();
-    let pair = |gauge: &Gauge, title: String| {
+    let pair = |label: Div, gauge: &Gauge| {
         let [one, two] = rate_columns(gauge, 90., p, window, cx);
         div()
             .flex()
             .items_start()
             .gap(px(8.))
             .child(
-                name(title, 13., p)
+                label
                     .flex_1()
                     .mt(theme::font(4.))
                     .line_height(theme::font(20.))
@@ -751,7 +807,7 @@ fn curves_text(gauges: &[Gauge], spaces: &Spaces, p: &Palette, window: &Window, 
             )
     };
     let head = match first.parts.as_slice() {
-        [_, _] => pair(first, first.name.clone()),
+        [_, _] => pair(group_name(first.name.clone(), 13., first, p), first),
         _ => {
             let head = div()
                 .flex()
@@ -761,7 +817,7 @@ fn curves_text(gauges: &[Gauge], spaces: &Spaces, p: &Palette, window: &Window, 
                 // The value leaves it little room: a long name goes on to a
                 // second line rather than being cut short.
                 .child(
-                    name(first.name.clone(), 13., p)
+                    group_name(first.name.clone(), 13., first, p)
                         .flex_1()
                         .whitespace_normal()
                         .line_clamp(2),
@@ -779,7 +835,7 @@ fn curves_text(gauges: &[Gauge], spaces: &Spaces, p: &Palette, window: &Window, 
         .child(head)
         .children(gauges[1..].iter().map(|gauge| {
             if gauge.parts.len() == 2 {
-                return pair(gauge, gauge.caption.clone());
+                return pair(name(gauge.caption.clone(), 13., p), gauge);
             }
             let line = div()
                 .flex()
@@ -893,7 +949,7 @@ fn tile(gauges: &[Gauge], wide: bool, spaces: &Spaces, p: &Palette) -> Div {
             .flex()
             .flex_col()
             .min_w_0()
-            .child(name(first.name.clone(), 13., p))
+            .child(group_name(first.name.clone(), 13., first, p))
             .child(
                 div()
                     .flex()
@@ -930,7 +986,7 @@ fn tile(gauges: &[Gauge], wide: bool, spaces: &Spaces, p: &Palette) -> Div {
                         // Beside the ring, a name too long for its line goes
                         // on to a second rather than being cut short.
                         .child(
-                            name(first.name.clone(), 13., p)
+                            group_name(first.name.clone(), 13., first, p)
                                 .whitespace_normal()
                                 .line_clamp(2),
                         )
@@ -981,7 +1037,10 @@ pub(in crate::frontend) fn strip(
     window: &Window,
     cx: &App,
 ) -> Div {
-    VALUE_COLOR.set(shown.value_color);
+    VALUE_PAINT.set(ValuePaint {
+        mode: shown.value_mode,
+        custom: shown.value_color,
+    });
     HALO.set(halo(shown.background, p));
     let p = &faded(p, shown.background);
     let gauges = shown.gauges;
@@ -1019,7 +1078,10 @@ pub(in crate::frontend) fn strip(
                 match gauge.parts.as_slice() {
                     [_] => vec![noted_part(
                         cell(
-                            name(title, 12., p),
+                            match at {
+                                0 => group_name(title, 12., gauge, p),
+                                _ => name(title, 12., p),
+                            },
                             reading(gauge, TALL, p),
                             reserve(gauge, TALL, window, cx),
                         ),
@@ -1038,16 +1100,19 @@ pub(in crate::frontend) fn strip(
                                 HALO.get(),
                             );
                             let shown = cell(
+                                // The group's own cell carries its device's colour in
+                                // every layout, paired rates included; the secondary
+                                // label keeps the muted tone.
                                 div()
                                     .flex()
                                     .gap(px(4.))
                                     .text_size(theme::font(12.))
                                     .text_color(p.muted)
-                                    .when(which == 0, |label| {
-                                        label.child(haloed(div(), title.clone().into(), HALO.get()))
+                                    .when(which == 0, |row| {
+                                        row.child(group_name(title.clone(), 12., gauge, p))
                                     })
                                     .child(mark),
-                                leveled(&part.text, pair_level(gauge, which), TALL, p),
+                                leveled(&part.text, gauge, pair_level(gauge, which), TALL, p),
                                 value_width(&part.widest, TALL, window, cx)
                                     .max(value_width(&part.text, TALL, window, cx)),
                             );

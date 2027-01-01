@@ -7,7 +7,7 @@ use super::*;
 use crate::frontend::state::ColorTarget;
 use crate::frontend::widgets::Handler;
 use crate::settings::{
-    ColorMode, DEFAULT_CORNER, DEFAULT_TILES_WIDTH, DESK_ZOOM, DeskColumns, DeskStyle,
+    DEFAULT_CORNER, DEFAULT_TILES_WIDTH, DESK_ZOOM, DeskColorMode, DeskColumns, DeskStyle,
     DesktopMonitor, Gap, MAX_CORNER, MONITOR_OPACITIES, TILES_WIDTH,
 };
 use argus_view_logic::desk_spacing::desk_gap_range;
@@ -333,8 +333,10 @@ impl Desktop {
         let modes = self.monitor_segments(
             "setting-desktopColor",
             [
-                (ColorMode::Monochrome, "default"),
-                (ColorMode::Custom, "custom"),
+                (DeskColorMode::Monochrome, "default"),
+                (DeskColorMode::Device, "device"),
+                (DeskColorMode::Level, "level"),
+                (DeskColorMode::Custom, "custom"),
             ]
             .into_iter()
             .map(|(mode, name)| {
@@ -350,7 +352,7 @@ impl Desktop {
             .collect(),
             cx,
         );
-        let pick = (monitor.value_color_mode == ColorMode::Custom).then(|| {
+        let pick = (monitor.value_color_mode == DeskColorMode::Custom).then(|| {
             self.color_swatch_button(
                 ColorTarget::DesktopValue,
                 label("components.desktop.color.pick"),

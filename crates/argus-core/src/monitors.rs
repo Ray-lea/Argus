@@ -640,9 +640,10 @@ pub struct DesktopMonitor {
     /// The pointer resting on a group of readings opens the card of its
     /// device beside the window.
     pub card: bool,
-    /// Normal value color mode (`system` or `custom`).
+    /// How its normal values are colored: `monochrome`, `colored` (every
+    /// reading takes its device's color), `level` or `custom`.
     #[serde(deserialize_with = "lenient_monitor")]
-    pub value_color_mode: ColorMode,
+    pub value_color_mode: DeskColorMode,
     /// Custom `#RRGGBB` color for normal values when `value_color_mode` is `custom`.
     #[serde(deserialize_with = "lenient_monitor")]
     pub value_color: String,
@@ -744,7 +745,7 @@ impl Default for DesktopMonitor {
             locked: false,
             click_through: false,
             card: true,
-            value_color_mode: ColorMode::Monochrome,
+            value_color_mode: DeskColorMode::Monochrome,
             value_color: DEFAULT_VALUE_COLOR.to_owned(),
             opacity: 100,
             background: 100,
@@ -1167,7 +1168,7 @@ impl ValueFormat {
     }
 }
 
-/// How a monitor colors its labels or normal values.
+/// How the taskbar colors its labels or normal values.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 #[serde(from = "String", into = "String")]
 pub enum ColorMode {
@@ -1193,6 +1194,48 @@ impl From<ColorMode> for String {
             ColorMode::Monochrome => "monochrome",
             ColorMode::Colored => "colored",
             ColorMode::Custom => "custom",
+        }
+        .into()
+    }
+}
+
+/// How the desktop monitor colors its normal values. A name this version
+/// does not know leaves the text's own color.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(from = "String", into = "String")]
+pub enum DeskColorMode {
+    #[default]
+    Monochrome,
+    /// Every reading takes the color of its own device.
+    Device,
+    /// A calm success color while a value is past no limit, so a column
+    /// reads by state.
+    Level,
+    /// The color in `DesktopMonitor::value_color`.
+    Custom,
+}
+
+impl From<String> for DeskColorMode {
+    fn from(name: String) -> Self {
+        match name.as_str() {
+            // `colored` is what a saved setting calls this, and `device`
+            // what the editor does.
+            "device" | "colored" => DeskColorMode::Device,
+            "level" => DeskColorMode::Level,
+            "custom" => DeskColorMode::Custom,
+            _ => DeskColorMode::Monochrome,
+        }
+    }
+}
+
+impl From<DeskColorMode> for String {
+    fn from(mode: DeskColorMode) -> Self {
+        match mode {
+            DeskColorMode::Monochrome => "monochrome",
+            // Kept as `colored` so a saved setting reads the same as before.
+            DeskColorMode::Device => "colored",
+            DeskColorMode::Level => "level",
+            DeskColorMode::Custom => "custom",
         }
         .into()
     }
@@ -1529,11 +1572,59 @@ where
 #[cfg(test)]
 mod tests {
     use super::{
-        Decimals, DeskGraph, DeskStyle, DesktopMonitor, Limit, Metric, TaskbarMonitor,
-        TaskbarStyle, Thresholds, ValueFormat, font_family, taskbar_name, taskbar_names,
-        taskbar_swapped,
+        ColorMode, Decimals, DeskColorMode, DeskGraph, DeskStyle, DesktopMonitor, Limit, Metric,
+        TaskbarMonitor, TaskbarStyle, Thresholds, ValueFormat, font_family, taskbar_name,
+        taskbar_names, taskbar_swapped,
     };
     use std::collections::{BTreeMap, BTreeSet};
+
+    #[test]
+    fn a_color_mode_round_trips_and_a_name_from_another_version_is_monochrome() {
+        for mode in [ColorMode::Monochrome, ColorMode::Colored, ColorMode::Custom] {
+            let stored: String = mode.into();
+            assert_eq!(ColorMode::from(stored), mode);
+        }
+        // The name the taskbar used before it had a separate label mode.
+        assert_eq!(ColorMode::from("device".to_owned()), ColorMode::Colored);
+        assert_eq!(ColorMode::from("colored".to_owned()), ColorMode::Colored);
+        assert_eq!(ColorMode::from("contoso".to_owned()), ColorMode::Monochrome);
+    }
+
+    #[test]
+    fn the_desk_color_mode_round_trips_and_reads_the_older_names() {
+        for mode in [
+            DeskColorMode::Monochrome,
+            DeskColorMode::Device,
+            DeskColorMode::Level,
+            DeskColorMode::Custom,
+        ] {
+            let stored: String = mode.into();
+            assert_eq!(DeskColorMode::from(stored), mode);
+        }
+        // The desktop kept the taskbar's names until it had its own.
+        assert_eq!(
+            DeskColorMode::from("device".to_owned()),
+            DeskColorMode::Device
+        );
+        assert_eq!(
+            DeskColorMode::from("colored".to_owned()),
+            DeskColorMode::Device
+        );
+        assert_eq!(
+            DeskColorMode::from("level".to_owned()),
+            DeskColorMode::Level
+        );
+        assert_eq!(
+            DeskColorMode::from("custom".to_owned()),
+            DeskColorMode::Custom
+        );
+        assert_eq!(
+            DeskColorMode::from("contoso".to_owned()),
+            DeskColorMode::Monochrome
+        );
+        // The name a saved device choice goes back out as.
+        assert_eq!(String::from(DeskColorMode::Device), "colored");
+    }
 
     #[test]
     fn the_desktop_monitors_sizes_and_names_are_kept_within_what_is_offered() {

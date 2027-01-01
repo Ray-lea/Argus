@@ -18,7 +18,11 @@
     },
     "card": {
       "title": "Scheda al passaggio",
-      "desc": "Mostra le letture in tempo reale di CPU, memoria, GPU, NPU e rete mentre il puntatore sosta sull'icona dell'area di notifica. Quando è disattivata, viene mostrato il suggerimento di sistema."
+      "desc": "Mostra le letture in tempo reale di CPU, memoria, GPU, NPU e rete mentre il puntatore sosta sull'icona dell'area di notifica. Quando è disattivata, viene mostrato il suggerimento di sistema.",
+      "hints": {
+        "title": "Indicazioni della scheda al passaggio",
+        "desc": "Mostra in fondo alla scheda le indicazioni per il clic e il clic destro."
+      }
     },
     "menu": {
       "title": "Clic destro sull'icona",
@@ -231,6 +235,8 @@
       "title": "Colore valori",
       "desc": "Colore dei valori in stato normale; cambia in base alle soglie quando vengono superate.",
       "default": "Monocromatico",
+      "device": "Per dispositivo",
+      "level": "Per livello",
       "custom": "Personalizzato",
       "pick": "Colore"
     },

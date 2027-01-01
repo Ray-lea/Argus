@@ -333,6 +333,24 @@ impl Desktop {
                     "settings.typeGroups.desc",
                     vec![self.type_grouping_setting(cx)],
                 ));
+                let device_apps = self.toggle(
+                    "deviceAppsOnHover",
+                    label("settings.deviceApps.title"),
+                    self.prefs.get("deviceAppsOnHover", false),
+                    false,
+                    |this, on, window, cx| {
+                        this.preference("deviceAppsOnHover", json!(on), window, cx);
+                    },
+                    window,
+                    cx,
+                );
+                cards.push(self.setting_text(
+                    "deviceAppsOnHover",
+                    "ListIcon",
+                    "settings.deviceApps.title",
+                    "settings.deviceApps.desc",
+                    vec![device_apps],
+                ));
                 let hold = self.toggle(
                     "holdOrder",
                     label("settings.holdOrder.title"),

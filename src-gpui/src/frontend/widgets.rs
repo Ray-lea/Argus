@@ -27,6 +27,8 @@ pub(in crate::frontend) enum ToastKind {
 pub(in crate::frontend) struct Toast {
     pub id: u64,
     pub kind: ToastKind,
+    /// A stable key for a notice that updates in place instead of stacking.
+    pub tag: Option<&'static str>,
     /// A heading over the text, for a notice that says more than a line.
     pub title: Option<String>,
     pub text: String,

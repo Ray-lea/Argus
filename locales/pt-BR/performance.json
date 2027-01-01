@@ -137,6 +137,8 @@
     "coreName": "Núcleo {index}",
     "fan": "Ventoinha da placa-mãe {index}",
     "boardSensor": "Sensor da placa-mãe",
+    "boardSkipped": "Os sensores da placa-mãe são ignorados: o serviço privilegiado parou inesperadamente durante a última verificação ou logo depois. O Argus tentará novamente após uma atualização.",
+    "chipsetSkipped": "O sensor de temperatura do chipset é ignorado: o serviço privilegiado parou inesperadamente durante a última verificação ou logo depois. O Argus tentará novamente após uma atualização.",
     "fanCount": {
       "one": "{count} ventoinha",
       "many": "{count} ventoinhas",
@@ -345,7 +347,8 @@
     "enableSensors": "Ative os sensores do kernel para ler as temporizações e temperaturas disponíveis.",
     "updateService": "Atualize o serviço privilegiado para ler os sensores de memória.",
     "noTiming": "Nenhuma temporização válida.",
-    "noTemperature": "Nenhum sensor de temperatura da memória acessível."
+    "noTemperature": "Nenhum sensor de temperatura da memória acessível.",
+    "temperatureSkipped": "Os sensores de temperatura da memória são ignorados: o serviço privilegiado parou inesperadamente durante a última verificação ou logo depois. O Argus tentará novamente após uma atualização."
   },
   "disk": {
     "title": "Disco {index}",

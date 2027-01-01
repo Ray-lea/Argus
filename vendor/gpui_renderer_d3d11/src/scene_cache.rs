@@ -4713,4 +4713,162 @@ mod tests {
         assert!(tested.renderer.work.copies >= 2);
         Ok(())
     }
+
+    #[::core::prelude::v1::test]
+    fn reinstalling_chart_tree_with_changed_foreground_bounds_repaints_overlay() -> Result<()> {
+        let devices = DirectXDevices::create(true)?;
+        let mut tested = hidden_renderer(&devices, 320, 180)?;
+        let renderer = &mut tested.renderer;
+        let pixels: Vec<u8> = (0..(560 * 240))
+            .flat_map(|p| {
+                let alpha = ((p / 560) % 120 + 40) as u8;
+                [alpha / 3, alpha, alpha / 2, alpha]
+            })
+            .collect();
+        let tile = renderer
+            .atlas
+            .get_or_insert_with(
+                AtlasKey::Image(RenderImageParams {
+                    image_id: ImageId(938_201),
+                    frame_index: 0,
+                }),
+                &mut || {
+                    Ok(Some((
+                        size(DevicePixels(560), DevicePixels(240)),
+                        std::borrow::Cow::Borrowed(&pixels),
+                    )))
+                },
+            )?
+            .context("foreground bounds test tile")?;
+
+        let mask = ContentMask {
+            bounds: Bounds::new(
+                point(ScaledPixels(0.), ScaledPixels(0.)),
+                size(ScaledPixels(320.), ScaledPixels(180.)),
+            ),
+        };
+        let mut scene = Scene::default();
+        scene.paint_revision = 77;
+        scene.animated_order = Some(2);
+        scene.quads.push(Quad {
+            order: 1,
+            bounds: mask.bounds,
+            content_mask: mask,
+            background: gpui::rgb(0x181a20).into(),
+            ..Default::default()
+        });
+        scene.polychrome_sprites.push(PolychromeSprite {
+            order: 2,
+            pad: PolychromeSprite::IN_SCENE_AREA_FILTER,
+            grayscale: false.into(),
+            coverage_tint: 0,
+            opacity: 1.,
+            bounds: Bounds::new(
+                point(ScaledPixels(20.), ScaledPixels(30.)),
+                size(ScaledPixels(280.), ScaledPixels(120.)),
+            ),
+            content_mask: ContentMask {
+                bounds: Bounds::new(
+                    point(ScaledPixels(20.), ScaledPixels(30.)),
+                    size(ScaledPixels(280.), ScaledPixels(120.)),
+                ),
+            },
+            corner_radii: Corners::default(),
+            tile,
+        });
+        // Non-64px-aligned foreground ink (`ink.left = 51, ink.top = 46`) with
+        // dense column edges over the chart so inline 8x phase strips cost >4 MiB
+        // more than a grouped overlay and the hardware planner promotes one.
+        for i in 0..55 {
+            scene.quads.push(Quad {
+                order: 3,
+                bounds: Bounds::new(
+                    point(ScaledPixels(51. + i as f32 * 4.), ScaledPixels(46.)),
+                    size(ScaledPixels(2.), ScaledPixels(24.)),
+                ),
+                content_mask: mask,
+                background: gpui::rgb(0xff4020).into(),
+                ..Default::default()
+            });
+        }
+
+        let appearance = WindowBackgroundAppearance::Opaque;
+        renderer.render(&scene, appearance, false, None)?;
+        renderer.prepare_hardware_chart_test();
+
+        let install = |renderer: &mut D3D11Renderer| -> Result<()> {
+            for _ in 0..100 {
+                if renderer.install_chart_tree(&scene, appearance)? {
+                    return Ok(());
+                }
+                unsafe {
+                    devices.device_context.Flush();
+                }
+                std::thread::sleep(std::time::Duration::from_millis(1));
+            }
+            anyhow::bail!("chart tree did not install")
+        };
+
+        // First promotion (`grouped_foreground == false`): paints tight `ink`
+        // bounds `(51, 46, 269, 70)` and switches `grouped_foreground = true`.
+        install(renderer)?;
+        let tight = RECT {
+            left: 51,
+            top: 46,
+            right: 269,
+            bottom: 70,
+        };
+        let (fg_rect, fg_origin, _, overlay_rect, tree_bounds) = renderer
+            .foreground_cache_test()
+            .context("first install foreground cache")?;
+        assert_eq!(fg_rect, tight);
+        assert_eq!((fg_origin.x, fg_origin.y), (51, 46));
+        assert_eq!(overlay_rect, Some(tight));
+        assert_eq!(tree_bounds, Some(tight));
+
+        // Detach the chart tree within the same `FrameKey` (keeping
+        // `grouped_foreground == true` and cached surfaces) and reinstall.
+        renderer.render(&scene, appearance, false, None)?;
+        assert!(renderer.present_chart_frame(&scene, false)?);
+        install(renderer)?;
+
+        // Second promotion (`grouped_foreground == true`): `paint_bounds` now
+        // rounds outward to 64px cells `(0, 0, 320, 128)`. Both caches must
+        // repaint for the new bounds instead of reusing the `(51, 46)` bitmap.
+        let padded = RECT {
+            left: 0,
+            top: 0,
+            right: 320,
+            bottom: 128,
+        };
+        let (fg_rect, fg_origin, fg_texture, overlay_rect, tree_bounds) = renderer
+            .foreground_cache_test()
+            .context("reinstall foreground cache")?;
+        assert_eq!(fg_rect, padded);
+        assert_eq!((fg_origin.x, fg_origin.y), (0, 0));
+        assert_eq!(overlay_rect, Some(padded));
+        assert_eq!(tree_bounds, Some(padded));
+
+        // Read back the repainted foreground texture: the first quad must sit
+        // at its true screen coordinates `(51, 46)`, not shifted up-left to `(0, 0)`.
+        let previous = renderer
+            .resources
+            .as_mut()
+            .unwrap()
+            .render_target
+            .replace(fg_texture);
+        let fg_image = renderer.read_render_target()?;
+        renderer.resources.as_mut().unwrap().render_target = previous;
+        assert_eq!(
+            fg_image.get_pixel(0, 0).0,
+            [0, 0, 0, 0],
+            "stale tight-origin foreground leaked to top-left corner"
+        );
+        assert_eq!(
+            fg_image.get_pixel(51, 46).0,
+            [0xff, 0x40, 0x20, 0xff],
+            "foreground ink missing at true coordinates"
+        );
+        Ok(())
+    }
 }

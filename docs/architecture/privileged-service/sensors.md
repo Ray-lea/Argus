@@ -152,6 +152,8 @@ Nuvoton、ITE、Fintek 和 Winbond 共用 `Global\Access_ISABUS.HTP.Method`，�
 
 在匹配的华擎主板上，服务先确认 `2Eh` 端口的芯片与接线，再用独立的 LpcIO 会话核对 `4Eh` 端口。第二颗芯片须与[芯片组合表](../../../crates/argus-service/src/sensors/cpu/board/config/companion.rs)相符、监测逻辑设备已启用、基址与第一颗不同。已在配置模式中响应的端口原样保留。两颗芯片分别记录转动状态和读取失败后的 30 秒等待期。第一颗芯片占用通道 ID 0 至 15，第二颗占用 16 至 31。单独在 `4Eh` 检出的芯片仍从 0 编号。
 
+技嘉主板的 `2Eh` 端口上是已适配的 ITE 芯片时，服务同样探测 `4Eh` 端口的 IT87952E，能直接读到芯片 ID 才继续，不发送进入序列。部分主板的这颗芯片接在 IT8883 桥之后，进入序列会使桥[遮住芯片](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/pull/2659)。如果探测前已有其他程序关闭配置模式，则不显示第二颗芯片的风扇。
+
 不同监测芯片的识别条件和风扇读法见下表。
 
 | 文件 | 识别条件 | 读取方法 |
@@ -212,7 +214,7 @@ ITE 探测先直接读芯片 ID。固件已让芯片停在配置模式时，服�
 
 IT8638E 与 IT8728F 分别读 2 路和 5 路。IT8686E、IT8688E、IT8689E 与 IT8696E 按 [IT87XX](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor/blob/ba9a4df0d5c0395bc993509d8bfc8520e393c3e2/LibreHardwareMonitorLib/Hardware/Motherboard/Lpc/IT87XX.cs#L165-L194) 和 [it87 扩展驱动](https://github.com/frankcrawford/it87/blob/2668ce9cc3f63b970e2348628d037afc0e46e269/it87.c#L920-L979)读取最多 6 路。服务临时选择第 0 组，按 `0Ch` 的启用位筛选第 4 至第 6 路，读完恢复原组。所有型号都保留固件设定的风扇模式。
 
-IT8603E、IT8607E、IT8620E、IT8622E、IT8628E、IT8686E、IT8732F、IT8771E、IT8772E 和 IT8786E 采用 [Linux it87 的引脚选择规则](https://github.com/torvalds/linux/blob/ec4bfec84a86f7dc056c3d44d7bf27e394e2c2d7/drivers/hwmon/it87.c#L3142-L3423)。IT8688E 的引脚与 IT8686E 相同，见 [it87 扩展驱动的引脚定义](https://github.com/frankcrawford/it87/blob/2668ce9cc3f63b970e2348628d037afc0e46e269/it87.c#L6486-L6527)。探测时核对逻辑设备 7 中的引脚用途，采样时再按 `13h` 的第 4–6 位筛选前三路，按 `0Ch` 的第 4、5、2 位分别筛选后三路。
+IT8603E、IT8607E、IT8620E、IT8622E、IT8628E、IT8686E、IT8732F、IT8771E、IT8772E、IT8786E 和 IT87952E 采用 [Linux it87 的引脚选择规则](https://github.com/torvalds/linux/blob/ec4bfec84a86f7dc056c3d44d7bf27e394e2c2d7/drivers/hwmon/it87.c#L3142-L3423)。IT8688E 的引脚与 IT8686E 相同，见 [it87 扩展驱动的引脚定义](https://github.com/frankcrawford/it87/blob/2668ce9cc3f63b970e2348628d037afc0e46e269/it87.c#L6486-L6527)。探测时核对逻辑设备 7 中的引脚用途，采样时再按 `13h` 的第 4–6 位筛选前三路，按 `0Ch` 的第 4、5、2 位分别筛选后三路。
 
 IT8613E 的转速输入从第 2 路开始。按 [Linux it87 的引脚选择规则](https://github.com/torvalds/linux/blob/ec4bfec84a86f7dc056c3d44d7bf27e394e2c2d7/drivers/hwmon/it87.c#L3167-L3198)读取逻辑设备 7 的 `27h`、`29h` 和 `2Ah`，排除另作他用的引脚。采样时按[输入启用位](https://github.com/torvalds/linux/blob/ec4bfec84a86f7dc056c3d44d7bf27e394e2c2d7/drivers/hwmon/it87.c#L3616-L3632)筛选第 2 至第 5 路，保留硬件通道编号。
 
@@ -374,6 +376,6 @@ Super I/O 芯片检测、内存条传感器扫描与芯片组温度读取都访�
 
 3 分钟从取得总线锁、实际开始探测时算起。等待总线锁期间，每次采样重新请求，记录一直保留；不再请求满 3 分钟的记录被清除，之后取得总线锁时须重新写入记录才能探测。探测开始后机器继续运行 3 分钟，或服务正常停止（包括关机），该记录即清除。服务停止时仍在进行的读取不再写入记录，也不再开始新的探测。
 
-服务启动后读到未清除的记录，说明上一个服务进程在探测后不久异常结束。同一版本此后跳过该探测，日志依次记录 `sensor probe preceded an unclean stop` 与 `sensor probe skipped`。等待总线锁期间或探测开始后 3 分钟内断电或系统崩溃，同样会使该探测被跳过。
+服务启动后读到未清除的记录，说明上一个服务进程在探测后不久异常结束。同一版本此后跳过该探测，日志依次记录 `sensor probe preceded an unclean stop` 与 `sensor probe skipped`。`SensorSnapshot` 的回复以 `skippedProbes` 列出被跳过的探测，CPU 与内存详情据此说明原因。等待总线锁期间或探测开始后 3 分钟内断电或系统崩溃，同样会使该探测被跳过。
 
 更新到其他版本，或卸载后重新安装特权服务，都会重新尝试被跳过的探测。记录无法写入时日志记录 `sensor probe record` 与 `sensor probe not recorded`。

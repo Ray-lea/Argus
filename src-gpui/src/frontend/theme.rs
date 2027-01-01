@@ -45,6 +45,8 @@ pub struct Palette {
     pub battery: Hsla,
     /// Temperatures on the history page.
     pub temperature: Hsla,
+    /// A calm success color: a normal reading in the level mode.
+    pub ok: Hsla,
     pub danger: Hsla,
     /// The process list's categories (`processes.section.*`): apps,
     /// background processes and Windows processes. Apart from the heat of
@@ -189,6 +191,7 @@ impl Palette {
             npu: token("npu", dark),
             battery: colors.chart_bullish,
             temperature: token("temp", dark),
+            ok: token("ok", dark),
             danger: role(cx, "danger"),
             group_apps: token("group-apps", dark),
             group_background: token("group-background", dark),
