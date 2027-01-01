@@ -181,6 +181,7 @@ NCT668x 系列按固件启用的通道读取。已识别的固件来自微星、
 | Intel 第 2 代至第 5 代 Core | DDR3 |
 | Intel 第 6 代至第 9 代 Core、第 10 代 Core（Comet Lake） | DDR3、DDR4 |
 | Intel Core 移动版 Kaby Lake-U（如 i7-8550U）、Comet Lake-U（如 i7-10710U） | LPDDR3 |
+| Intel 第 10 代 Core 移动版中的 Ice Lake（如 i5-1035G1、i7-1065G7） | DDR4、LPDDR4 |
 | Intel 第 11 代 Core | DDR4；Tiger Lake 另支持 LPDDR4 |
 | Intel 第 12 代至第 14 代 Core | DDR4、DDR5、LPDDR4、LPDDR5 |
 | Intel Core Ultra 100、200 系列 | DDR5、LPDDR5 |
@@ -188,7 +189,7 @@ NCT668x 系列按固件启用的通道读取。已识别的固件来自微星、
 | AMD Ryzen 6000 至 9000 系列、Ryzen AI 300 系列 | DDR5 |
 | AMD Ryzen 7 6800HS、Ryzen 7 7840HS、Ryzen 7 H 260、Ryzen AI 9 HX 370、Ryzen AI Max+ 395 同型号的控制器 | LPDDR5 |
 
-第 10 代 Core 中的 Ice Lake、Intel HEDT（如 X99、X299）与服务器平台、Threadripper 3000 及之后的型号，以及表外的 AMD LPDDR 组合尚未适配。寄存器布局与依据见[内存控制器](../../architecture/core/hardware.md#内存控制器)。
+Intel Core Ultra 300 系列、Intel HEDT（如 X99、X299）与服务器平台、Threadripper 3000 及之后的型号，以及表外的 AMD LPDDR 组合尚未适配。寄存器布局与依据见[内存控制器](../../architecture/core/hardware.md#内存控制器)。
 
 内存温度支持装有温度传感器的 DDR4 和 DDR5 DIMM、SODIMM。DDR5 还支持带 SPD5118 温度传感器的 CUDIMM、CSODIMM 和 CAMM。板载内存、Intel 服务器与 HEDT 平台不提供内存温度，原因见[内存条参数](../hardware-data.md#内存条参数)。
 
@@ -308,8 +309,10 @@ Intel HD、UHD、Iris 与 Arc 以 D3DKMT 为基础；支持 IGCL 的设备按各
 
 核显与 CPU 核心同在处理器封装内，IGCL 报告的 GPU 芯片能量包含 CPU 核心在内的整个封装（第 13 代 Core 上与 RAPL 封装读数一致），电源域也未标明范围，因此核显不采用 IGCL 功耗。单插槽 Intel 处理器的核显功耗取自 RAPL PP1：开启内核传感器时优先直接读取，否则使用 Windows 能量计量；两者均不可用时缺测。
 
-### Comet Lake 核显
+### 第 10 代 Core 的核显
 
 单插槽第 10 代 Intel Core（Comet Lake S/H，如 UHD 630）开启内核传感器后，通过 IntelMCHBAR 模块读取 GT 温度、频率、请求电压 VID、GT／媒体活动率与性能限制状态。核显功耗按 RAPL PP1 显示，缺失时回退 Windows 计数器。
 
 RC6 休眠或切片关闭时，当前频率可显示为有效的 0 MHz；最低／最高工作频率为硬件能力范围，共享内存频率对应 DDR 传输率约两倍。寄存器定义与换算细节见[Comet Lake 核显的寄存器](../../architecture/privileged-service/sensors.md#comet-lake-核显的寄存器)。
+
+第 10 代 Core 移动版中的 Ice Lake（如 i7-1065G7 的 Iris Plus）开启内核传感器后，同样显示 GT 温度、当前频率与最低／最高工作频率。Intel 未公开其余寄存器在该平台上的含义，因此不显示请求电压、共享内存频率、活动率与性能限制状态，见 [Ice Lake 核显的寄存器](../../architecture/privileged-service/sensors.md#ice-lake-核显的寄存器)。
