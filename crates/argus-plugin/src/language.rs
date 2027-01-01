@@ -1,7 +1,7 @@
 //! A language plugin's texts, checked one by one against the host's.
 use crate::file::{Entry, Texts, parse};
-use crate::rules::{Source, check};
-use crate::{Catalog, Field, KeyClass, Manifest, PluginError, PluralRule, Reason, Script};
+use crate::rules::{Source, check, notes};
+use crate::{Catalog, Field, Manifest, Note, PluginError, PluralRule, Reason};
 use sha2::{Digest, Sha256};
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
@@ -38,11 +38,11 @@ pub struct Report {
     pub used: usize,
     /// Left empty by the plugin.
     pub empty: usize,
-    /// For texts the host keeps in its own words.
-    pub protected: usize,
     /// For keys this version of the host does not have.
     pub unknown: usize,
     pub refused: Vec<(String, Reason)>,
+    /// Used, and worth another look; a text may have several notes.
+    pub noted: Vec<(String, Note)>,
     /// Used, though the English text has changed since.
     pub stale: Vec<String>,
     /// Texts the plugin may translate and does not, by message.
@@ -59,15 +59,18 @@ impl std::fmt::Display for Report {
         writeln!(f, "translated: {translated} of {total} ({percent}%)")?;
         writeln!(
             f,
-            "refused: {}; stale: {}; missing: {}; protected: {}; unknown: {}",
+            "refused: {}; to check: {}; stale: {}; missing: {}; unknown: {}",
             self.refused.len(),
+            self.noted.len(),
             self.stale.len(),
             self.missing.len(),
-            self.protected,
             self.unknown
         )?;
         for (key, reason) in &self.refused {
             writeln!(f, "refused {key}: {}", reason.code())?;
+        }
+        for (key, note) in &self.noted {
+            writeln!(f, "to check {key}: {}", note.code())?;
         }
         for key in &self.stale {
             writeln!(f, "stale {key}")?;
@@ -148,7 +151,6 @@ pub fn load_language(
 ) -> Result<(LanguageTexts, Report), PluginError> {
     let (manifest, entries) = read(bytes, host)?;
     let plural = PluralRule::of(manifest.tag.language());
-    let script = manifest.tag.script();
     let mut report = Report::default();
     let mut texts = HashMap::with_capacity(entries.len());
     for (key, entry) in entries {
@@ -156,18 +158,18 @@ pub fn load_language(
             report.unknown += 1;
             continue;
         };
-        if host.class(known.root) != KeyClass::Open {
-            report.protected += 1;
-            continue;
-        }
         if entry.text.trim().is_empty() {
             report.empty += 1;
             continue;
         }
         let english = english(host, &known);
-        if let Err(reason) = check_one(host, &known, english, &entry.text, script) {
+        let source = source(host, &known, english);
+        if let Err(reason) = check(&entry.text, &source) {
             report.refused.push((key.into_owned(), reason));
             continue;
+        }
+        for note in notes(&entry.text, &source) {
+            report.noted.push((key.to_string(), note));
         }
         if !entry.fingerprint.is_empty() && entry.fingerprint != fingerprint(english) {
             report.stale.push(key.to_string());
@@ -176,6 +178,7 @@ pub fn load_language(
     }
     report.used = texts.len();
     report.refused.sort_unstable();
+    report.noted.sort_unstable();
     report.stale.sort_unstable();
     for root in roots(host) {
         report.coverage.total += 1;
@@ -217,13 +220,8 @@ pub(crate) fn read<'a>(
     Ok((manifest, entries))
 }
 
-fn check_one(
-    host: &dyn Catalog,
-    known: &Known,
-    english: &str,
-    text: &str,
-    script: Script,
-) -> Result<(), Reason> {
+/// What a text for this key is checked against.
+fn source<'h>(host: &'h dyn Catalog, known: &Known, english: &'h str) -> Source<'h> {
     let forms = if known.plural {
         FORMS
             .iter()
@@ -232,22 +230,17 @@ fn check_one(
     } else {
         Vec::new()
     };
-    check(
-        text,
-        &Source {
-            english,
-            forms,
-            may_spell_count: matches!(known.form, Some("zero" | "one" | "two")),
-            word_list: host.is_word_list(known.root),
-        },
-        script,
-    )
+    Source {
+        english,
+        forms,
+        may_spell_count: matches!(known.form, Some("zero" | "one" | "two")),
+        word_list: host.is_word_list(known.root),
+    }
 }
 
 /// The messages a plugin may translate, each once.
 pub(crate) fn roots(host: &dyn Catalog) -> HashSet<&str> {
     host.keys()
         .filter_map(|key| known(host, key).map(|known| known.root))
-        .filter(|root| host.class(root) == KeyClass::Open)
         .collect()
 }
