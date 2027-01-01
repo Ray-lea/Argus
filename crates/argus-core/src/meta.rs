@@ -51,6 +51,7 @@ pub struct FileMeta {
     /// Stable icon ID, served to the UI as a PNG.
     pub icon: Option<u32>,
     /// `icon` is the one Windows shows for a program without its own.
+    #[cfg_attr(not(windows), allow(dead_code))]
     pub(crate) generic_icon: bool,
     pub artwork: Option<Arc<crate::artwork::Artwork>>,
     #[cfg(windows)]
