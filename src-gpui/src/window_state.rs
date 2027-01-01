@@ -6,16 +6,19 @@ use argus_app::preferences::WindowPlacement;
 use std::{
     path::PathBuf,
     sync::{
-        OnceLock,
+        Mutex, OnceLock, PoisonError,
         atomic::{AtomicBool, AtomicIsize, Ordering},
     },
 };
 use windows::{
     Win32::{
         Foundation::{HWND, LPARAM, LRESULT, RECT, TRUE, WPARAM},
-        Graphics::Gdi::{EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITORINFO},
+        Graphics::Gdi::{
+            EnumDisplayMonitors, GetMonitorInfoW, HDC, HMONITOR, MONITOR_DEFAULTTONEAREST,
+            MONITORINFO, MonitorFromRect,
+        },
         UI::{
-            HiDpi::GetDpiForWindow,
+            HiDpi::{GetDpiForMonitor, GetDpiForWindow, MDT_EFFECTIVE_DPI},
             Shell::{DefSubclassProc, SetWindowSubclass},
             WindowsAndMessaging::*,
         },
@@ -33,6 +36,64 @@ static MAXIMIZE_ON_SHOW: AtomicBool = AtomicBool::new(false);
 static CHECK_ON_RESTORE: AtomicBool = AtomicBool::new(false);
 static SUPPRESSED: AtomicBool = AtomicBool::new(false);
 static FILE: OnceLock<PathBuf> = OnceLock::new();
+/// The normal frame as last seen with the window on the screen, or as read
+/// from the file before its first showing. Nobody moves a hidden window: a
+/// frame it takes meanwhile is Windows clipping it to a display that fell
+/// back to a small mode, and it must neither replace the saved one nor stay
+/// once the display is back (issue 644).
+static CHOSEN: Mutex<Option<Chosen>> = Mutex::new(None);
+
+#[derive(Clone, Copy)]
+struct Chosen {
+    rect: RECT,
+    /// The DPI of the display it was on.
+    dpi: u32,
+}
+
+impl Chosen {
+    /// The frame for a display now at `dpi`: as large to the eye as it was
+    /// when the scale changed while the window was hidden.
+    fn at(self, dpi: u32) -> RECT {
+        if dpi == self.dpi || dpi == 0 || self.dpi == 0 {
+            return self.rect;
+        }
+        let scale = |px: i32| (f64::from(px) * f64::from(dpi) / f64::from(self.dpi)).round() as i32;
+        let RECT {
+            left,
+            top,
+            right,
+            bottom,
+        } = self.rect;
+        RECT {
+            left,
+            top,
+            right: left + scale(right - left),
+            bottom: top + scale(bottom - top),
+        }
+    }
+}
+
+fn chosen() -> Option<Chosen> {
+    *CHOSEN.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn choose(rect: RECT) {
+    let chosen = Chosen {
+        rect,
+        dpi: display_dpi(rect),
+    };
+    *CHOSEN.lock().unwrap_or_else(PoisonError::into_inner) = Some(chosen);
+}
+
+/// The DPI of the display `rect` is on or nearest to.
+fn display_dpi(rect: RECT) -> u32 {
+    let (mut x, mut y) = (0, 0);
+    unsafe {
+        let monitor = MonitorFromRect(&rect, MONITOR_DEFAULTTONEAREST);
+        let _ = GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut x, &mut y);
+    }
+    x
+}
 
 /// Stops persisting window placement (used when portable cleanup removes app
 /// data right before exit).
@@ -191,16 +252,14 @@ fn restore<T>(saved: &T, dpi: impl Fn() -> u32, mut apply: impl FnMut(&T) -> boo
 pub fn install(hwnd: HWND, file: PathBuf) {
     if let Some(saved) = argus_app::preferences::window(&file) {
         let [left, top, right, bottom] = saved.rect;
-        let works = work_areas(Coordinates::Placement);
-        let rect = fit_to_work_areas(
-            RECT {
-                left,
-                top,
-                right,
-                bottom,
-            },
-            &works,
-        );
+        let frame = RECT {
+            left,
+            top,
+            right,
+            bottom,
+        };
+        choose(frame);
+        let rect = fit_to_work_areas(frame, &work_areas(Coordinates::Placement));
         let visible = unsafe { IsWindowVisible(hwnd).as_bool() };
         let restored = WINDOWPLACEMENT {
             length: size_of::<WINDOWPLACEMENT>() as u32,
@@ -251,7 +310,8 @@ fn ensure_on_screen(hwnd: HWND) {
         let Some(mut saved) = placement(hwnd) else {
             return;
         };
-        let fitted = fit_to_work_areas(saved.rcNormalPosition, &work_areas(Coordinates::Placement));
+        let wanted = chosen().map_or(saved.rcNormalPosition, |c| c.at(display_dpi(c.rect)));
+        let fitted = fit_to_work_areas(wanted, &work_areas(Coordinates::Placement));
         if fitted != saved.rcNormalPosition {
             saved.rcNormalPosition = fitted;
             saved.showCmd = SW_HIDE.0 as u32;
@@ -320,7 +380,10 @@ pub fn flush() {
         return;
     };
     if let Some(p) = placement(hwnd) {
-        let r = p.rcNormalPosition;
+        let hidden = !unsafe { IsWindowVisible(hwnd).as_bool() };
+        let r = chosen()
+            .filter(|_| hidden)
+            .map_or(p.rcNormalPosition, |c| c.rect);
         let maximized = MAXIMIZE_ON_SHOW.load(Ordering::Relaxed)
             || unsafe { IsZoomed(hwnd).as_bool() }
             || (unsafe { IsIconic(hwnd).as_bool() } && p.flags.contains(WPF_RESTORETOMAXIMIZED));
@@ -361,6 +424,9 @@ unsafe extern "system" fn window_proc(
     if msg == WM_WINDOWPOSCHANGED && !crate::window_motion::changing_visibility() {
         if unsafe { IsWindowVisible(hwnd).as_bool() } {
             apply_maximize_on_show(hwnd);
+            if let Some(p) = placement(hwnd) {
+                choose(p.rcNormalPosition);
+            }
         }
         unsafe {
             SetTimer(Some(hwnd), TIMER, 500, Some(settled));
@@ -417,6 +483,17 @@ mod tests {
             }
         ));
         assert_eq!(calls, vec![rect(0, 538, 2560, 1368); 2]);
+    }
+
+    #[test]
+    fn a_frame_kept_while_hidden_follows_a_changed_scale() {
+        let kept = super::Chosen {
+            rect: rect(608, 208, 1952, 1191),
+            dpi: 96,
+        };
+        assert_eq!(kept.at(96), kept.rect);
+        assert_eq!(kept.at(144), rect(608, 208, 608 + 2016, 208 + 1475));
+        assert_eq!(kept.at(0), kept.rect, "unread");
     }
 
     #[test]
