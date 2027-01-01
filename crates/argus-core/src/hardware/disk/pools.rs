@@ -167,22 +167,27 @@ fn collect_members(
 ) -> Result<HashMap<u32, String>, u32> {
     let mut out = HashMap::new();
     let mut last_error = None;
+    let mut skipped = 0usize;
+    let mut non_primordial = 0usize;
     for pool in pools {
         let pool_id = guid_string(&pool);
         let info = match pool_info(&pool) {
             Ok(info) => info,
             Err(code) => {
                 last_error = Some(code);
+                skipped += 1;
                 continue;
             }
         };
         if is_primordial(&info) {
             continue;
         }
+        non_primordial += 1;
         let drives = match drive_list(&pool) {
             Ok(drives) => drives,
             Err(code) => {
                 last_error = Some(code);
+                skipped += 1;
                 continue;
             }
         };
@@ -191,10 +196,12 @@ fn collect_members(
                 Ok(info) => info,
                 Err(code) => {
                     last_error = Some(code);
+                    skipped += 1;
                     continue;
                 }
             };
             if let Some((member_pool, device_number)) = drive_info(&info)
+                && !member_pool.is_empty()
                 && member_pool == pool_id
             {
                 // A physical disk belongs to one real pool; keep the first
@@ -208,8 +215,15 @@ fn collect_members(
         if let Some(code) = last_error {
             return Err(code);
         }
+        if non_primordial > 0 {
+            // No GUIDs in diagnostics: only aggregate counts.
+            crate::diagnostics::warn("disk.pools", format!("pools={non_primordial}; members=0"));
+        }
     } else if let Some(code) = last_error {
-        crate::diagnostics::warn("disk.pools", format!("code={code}; partial=true"));
+        crate::diagnostics::warn(
+            "disk.pools",
+            format!("code={code}; skipped={skipped}; partial=true"),
+        );
     }
     Ok(out)
 }

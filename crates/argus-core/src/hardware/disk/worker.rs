@@ -803,6 +803,7 @@ impl DiskSlot {
         if current.bus == "spaces" {
             return;
         }
+        let pool = pool.filter(|id| !id.is_empty());
         let is_member = pool.is_some();
         let pool_id = pool.unwrap_or("");
         if current.storage_pool != is_member || current.pool_id != pool_id {

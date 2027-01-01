@@ -59,6 +59,22 @@ fn disk_info_deserializes_without_pool_fields() {
     assert!(info.pool_id.is_empty());
 }
 
+#[test]
+fn disk_info_serializes_pool_fields_in_camel_case() {
+    const POOL_A: &str = "11111111-2222-4333-8444-555555555555";
+    let info = DiskInfo {
+        index: 7,
+        storage_pool: true,
+        pool_id: POOL_A.to_owned(),
+        ..Default::default()
+    };
+    let value = serde_json::to_value(&info).unwrap();
+    assert_eq!(value["storagePool"], serde_json::json!(true));
+    assert_eq!(value["poolId"], POOL_A);
+    let roundtrip: DiskInfo = serde_json::from_value(value).unwrap();
+    assert_eq!(roundtrip, info);
+}
+
 /// In a folder of its own: programs that hold the temporary folder open keep
 /// others from renaming directly in it.
 pub(super) struct FileFixture {
@@ -1198,6 +1214,12 @@ fn pool_membership_sync_updates_published_snapshots() {
     let ungrouped = slot.snapshot(Instant::now()).unwrap();
     assert!(!ungrouped.info.storage_pool);
     assert!(ungrouped.info.pool_id.is_empty());
+    // An empty pool id is treated the same as no pool at all.
+    slot.sync_pool(Some(second_pool));
+    slot.sync_pool(Some(""));
+    let empty_id = slot.snapshot(Instant::now()).unwrap();
+    assert!(!empty_id.info.storage_pool);
+    assert!(empty_id.info.pool_id.is_empty());
     drop(slot);
 
     // A Storage Spaces virtual disk keeps the pool GUID from its own descriptor.
