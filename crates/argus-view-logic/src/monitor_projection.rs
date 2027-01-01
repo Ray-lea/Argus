@@ -783,6 +783,14 @@ pub struct Gauge {
     pub tone: Option<[u8; 3]>,
 }
 
+impl Gauge {
+    /// Whether both show the same samples on the same scale, so that the bar
+    /// of one repeats the other's: the memory's share and amount.
+    pub fn same_bar_as(&self, other: &Self) -> bool {
+        self.bar && other.bar && self.trend.is_some() && self.trend == other.trend
+    }
+}
+
 /// The graphics card the GPU readings without a device follow: the one
 /// with the most dedicated memory, the discrete card beside a processor's
 /// graphics, so that the readings keep to one card.
@@ -2883,6 +2891,9 @@ mod tests {
         );
         assert!(texts(by(Metric::MemoryUsed))[0].ends_with(" GB"));
         assert_eq!(by(Metric::MemoryUsed).fraction, Some(0.25));
+        assert!(by(Metric::MemoryUsed).same_bar_as(by(Metric::Memory)));
+        assert!(!by(Metric::MemoryUsed).same_bar_as(by(Metric::Cpu)));
+        assert!(!by(Metric::CpuClock).same_bar_as(by(Metric::CpuClock)));
         assert_eq!(texts(by(Metric::DiskActive)), ["63%"]);
         assert!(high(by(Metric::DiskTemperature)));
         assert_eq!(texts(by(Metric::Battery)), ["18%"]);

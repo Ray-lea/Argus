@@ -728,6 +728,14 @@ fn list_group(
         .map(|gauge| reserve(gauge, SMALL, window, cx))
         .chain(single.then(|| reserve(first, BIG, window, cx)))
         .fold(64., f32::max);
+    // The memory's amount under its share: the figure says more, a second bar
+    // would not.
+    let repeated = |gauge: &Gauge| {
+        gauges
+            .iter()
+            .take_while(|before| !std::ptr::eq(*before, gauge))
+            .any(|before| gauge.same_bar_as(before))
+    };
     let line = |label: Div, gauge: &Gauge, height: f32, value: Div, bar_height: f32| {
         let line = div()
             .flex()
@@ -735,7 +743,7 @@ fn list_group(
             .gap(px(10.))
             .h(theme::font(height + more))
             .child(label.w(px(names)).flex_none())
-            .child(if gauge.bar {
+            .child(if gauge.bar && !repeated(gauge) {
                 bar(gauge, bar_height, p)
             } else {
                 div().flex_1()
