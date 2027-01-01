@@ -1,0 +1,15 @@
+# What the audit of the Rust dependencies covers (scripts/cargo-deny.mjs,
+# docs/development/release.md). Only its `advisories` check is used.
+
+[graph]
+# The systems Argus is built for. Cargo.lock also holds what GPUI needs on
+# Linux and macOS, which no build of Argus compiles.
+targets = ["x86_64-pc-windows-msvc", "aarch64-pc-windows-msvc"]
+all-features = true
+
+[advisories]
+# Indirect dependencies too. The script reports these two kinds as warnings:
+# they name no vulnerability, and there is often no release to move to.
+unmaintained = "all"
+unsound = "all"
+yanked = "warn"
