@@ -380,21 +380,6 @@ impl TableDelegate for NativeTable {
                     .settle_header_drag(animate, Instant::now());
                 cx.notify();
             }))
-            .when(self.page == Page::Processes, |d| {
-                let owner = self.owner.clone();
-                d.on_mouse_down(MouseButton::Right, move |event, window, cx| {
-                    cx.stop_propagation();
-                    let owner = owner.clone();
-                    let at = event.position;
-                    window.defer(cx, move |window, cx| {
-                        let _ = owner.update(cx, |this, cx| {
-                            // The column under the pointer, for its own items.
-                            let column = this.header_column_at(at);
-                            this.process_header_menu(column, None, window, cx)
-                        });
-                    });
-                })
-            })
             // The process columns' edges in the header are the rows' own:
             // the rows have no inset, so neither does the header (the line
             // on an edge and a dragged column's strip are drawn by them).
