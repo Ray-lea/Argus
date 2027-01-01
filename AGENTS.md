@@ -66,7 +66,10 @@ Argus 是 Windows 任务管理器：Rust 采集层 `argus-core`（NT 原生接�
 
 ## Issue 与 PR 审核
 
-- 审核、复核或跟进 Issue 与 PR 前先运行 `redocket next`，指定条目用 `redocket show <编号>`；沿用其中仍有效的结论与维护者决定，完成后用 `redocket submit` 写回，执行后用 `redocket done` 记录，不另建清单、审阅页或导出文件（全部命令见 `redocket help`，规则在 `.github/redocket.json`）。审核结论不等于许可：发布回复、合并与关闭须有维护者的决定。没有该命令的环境（如贡献者的电脑）跳过本条。
+- 审核、复核或跟进 Issue 与 PR 前先运行 `redocket next`，指定条目用 `redocket show <编号>`；沿用其中仍有效的结论与维护者决定，完成后用 `redocket submit` 写回，执行后用 `redocket done` 记录，不另建清单、审阅页或导出文件（全部命令见 `redocket help`，规则在 `.github/redocket.json`）。审核结论不等于许可：发布回复、合并与关闭须有维护者的决定。没有该命令的环境（如贡献者的电脑）跳过本节。
+- 硬件适配与读数异常的 Issue（范围见 `.github/redocket.json` 的 `direct`）直接修复并提交，无须维护者逐项决定，也不经二次复核；确有必要复核时，以 `redocket submit` 提交维护者决定。
+- 登记修复用 `redocket done --kind fix`，不填写下一步；发布后才能核对的内容登记为 `waitsFor` 为 `release` 的处理要点。多个条目用 `redocket done --file` 一次登记。无须修改代码的条目同样写回结论，不得仅在对话中说明。
+- 完成的标准：命令输出的环节与预期一致，且处理范围内没有仍在“待 AI 审核”的条目（硬件适配与读数异常用 `redocket list --direct --stage review` 核对）。
 
 ## 提交
 
