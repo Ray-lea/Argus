@@ -6,6 +6,7 @@ compile_error!("Argus's Windows platform needs the `d3d11` feature");
 
 mod clipboard;
 mod destination_list;
+mod device_change;
 mod dialog;
 mod direct_manipulation;
 mod direct_write;
