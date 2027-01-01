@@ -272,6 +272,7 @@ struct CpuPdhState {
     query: Query,
     buf: AlignedBuf,
     core_freq: Option<PDH_HCOUNTER>,
+    core_freq_processor: Option<PDH_HCOUNTER>,
     core_perf: Option<PDH_HCOUNTER>,
     idle: [Option<PDH_HCOUNTER>; 3],
 }
@@ -280,10 +281,13 @@ struct CpuPdhState {
 impl CpuPdhState {
     fn open(cpu: Arc<CpuInfo>, need_direct_freq: bool) -> Option<Self> {
         let query = Query::open()?;
-        let core_freq = if need_direct_freq {
-            query.add(w!(r"\Processor Information(*)\Actual Frequency"))
+        let (core_freq, core_freq_processor) = if need_direct_freq {
+            (
+                query.add(w!(r"\Processor Information(*)\Actual Frequency")),
+                query.add(w!(r"\Processor Information(*)\Processor Frequency")),
+            )
         } else {
-            None
+            (None, None)
         };
         let core_perf = query.add(w!(r"\Processor Information(*)\% Processor Performance"));
         let idle = [
@@ -291,7 +295,11 @@ impl CpuPdhState {
             query.add(w!(r"\Processor Information(*)\% C2 Time")),
             query.add(w!(r"\Processor Information(*)\% C3 Time")),
         ];
-        if core_freq.is_none() && core_perf.is_none() && idle.iter().all(Option::is_none) {
+        if core_freq.is_none()
+            && core_freq_processor.is_none()
+            && core_perf.is_none()
+            && idle.iter().all(Option::is_none)
+        {
             return None;
         }
         // Rate counters need a first collection to have something to diff against.
@@ -301,6 +309,7 @@ impl CpuPdhState {
             query,
             buf: AlignedBuf::with_capacity(16 * 1024),
             core_freq,
+            core_freq_processor,
             core_perf,
             idle,
         })
@@ -310,18 +319,23 @@ impl CpuPdhState {
         if !self.query.collect() {
             return SampleOutcome::keep(None);
         }
-        let direct_clocks = self.core_freq.map(|c| {
-            let mut cores = vec![0; self.cpu.threads.len()];
-            let mut total = None;
-            pdh::each_uncapped(c, &mut self.buf, |name, value| {
-                if name == "_Total" {
-                    total = valid_mhz(value);
-                } else if let Some(index) = self.cpu.counter_index(name) {
-                    cores[index] = valid_mhz(value).unwrap_or(0);
-                }
-            });
-            (clock_total(total, &cores, self.cpu.logical), cores)
-        });
+        let direct_clocks = if self.core_freq.is_some() || self.core_freq_processor.is_some() {
+            let mut actual = Vec::new();
+            let mut processor = Vec::new();
+            if let Some(c) = self.core_freq {
+                pdh::each_uncapped(c, &mut self.buf, |name, value| {
+                    actual.push((name.to_owned(), value));
+                });
+            }
+            if let Some(c) = self.core_freq_processor {
+                pdh::each_uncapped(c, &mut self.buf, |name, value| {
+                    processor.push((name.to_owned(), value));
+                });
+            }
+            Some(direct_clocks(&self.cpu, &actual, &processor))
+        } else {
+            None
+        };
         let mut perf = Vec::new();
         if req.need_perf
             && let Some(c) = self.core_perf
@@ -600,7 +614,14 @@ pub(crate) struct Sensors {
 impl Sensors {
     pub fn new(cpu: Arc<CpuInfo>) -> Self {
         let hv_clocks = hv_clock::spawn(cpu.clone());
-        let raw_clocks = clock::Query::open(&cpu);
+        // ARM64's raw Processor Information numerator/base stays near the
+        // nominal clock; the named Actual/Processor Frequency counters follow
+        // load. Use those direct PDH readings there instead.
+        let raw_clocks = if cfg!(target_arch = "x86_64") {
+            clock::Query::open(&cpu)
+        } else {
+            None
+        };
         let need_direct_freq = raw_clocks.is_none();
         let cpu_for_pdh = cpu.clone();
         let cpu_pdh = BoundedWorker::spawn(
@@ -782,17 +803,32 @@ fn clock_total(total: Option<u32>, cores: &[u32], logical: u32) -> Option<u32> {
     Some(((sum + cores.len() as u64 / 2) / cores.len() as u64) as u32)
 }
 
-#[cfg(test)]
-fn pdh_clocks(cpu: &CpuInfo, actual: &[(String, f64)]) -> (Option<u32>, Vec<u32>) {
+#[cfg(any(windows, test))]
+fn direct_clocks(
+    cpu: &CpuInfo,
+    actual: &[(String, f64)],
+    processor: &[(String, f64)],
+) -> (Option<u32>, Vec<u32>) {
     let mut cores = vec![0; cpu.threads.len()];
-    let mut total = None;
+    let mut actual_total = None;
+    let mut processor_total = None;
     for (name, value) in actual {
         if name == "_Total" {
-            total = valid_mhz(*value);
+            actual_total = valid_mhz(*value);
         } else if let Some(index) = cpu.counter_index(name) {
             cores[index] = valid_mhz(*value).unwrap_or(0);
         }
     }
+    for (name, value) in processor {
+        if name == "_Total" {
+            processor_total = valid_mhz(*value);
+        } else if let Some(index) = cpu.counter_index(name)
+            && cores[index] == 0
+        {
+            cores[index] = valid_mhz(*value).unwrap_or(0);
+        }
+    }
+    let total = actual_total.or(processor_total);
     (clock_total(total, &cores, cpu.logical), cores)
 }
 
@@ -925,7 +961,12 @@ mod tests {
         nominal: &[Option<u32>],
         performance: impl FnOnce() -> Vec<(String, f64)>,
     ) -> (Option<u32>, Vec<u32>) {
-        finish_clocks(cpu, pdh_clocks(cpu, actual), || nominal, performance)
+        finish_clocks(
+            cpu,
+            direct_clocks(cpu, actual, &[]),
+            || nominal,
+            performance,
+        )
     }
 
     fn cpu(threads: u8) -> CpuInfo {
@@ -1028,6 +1069,17 @@ mod tests {
     #[test]
     fn homogeneous_fallback_preserves_turbo_and_fills_only_missing_readings() {
         let cpu = cpu(2);
+        let processor = values(&[("0,0", 1100.0), ("0,1", 900.0), ("_Total", 1000.0)]);
+        let actual = values(&[("0,0", 3800.0), ("0,1", 0.0), ("_Total", 3300.0)]);
+        assert_eq!(
+            direct_clocks(&cpu, &actual, &processor),
+            (Some(3300), vec![3800, 900])
+        );
+        assert_eq!(
+            direct_clocks(&cpu, &[], &processor),
+            (Some(1000), vec![1100, 900])
+        );
+        assert_eq!(direct_clocks(&cpu, &[], &[]), (None, vec![0, 0]));
         let performance = values(&[("0,0", 160.0), ("0,1", 120.0), ("_Total", 140.0)]);
         assert_eq!(performance_reference(&cpu), Some(2500));
         let references = [performance_reference(&cpu); 2];
@@ -1278,14 +1330,18 @@ mod tests {
                 cpu.logical
             );
             if path != "performance percentage" {
-                let [(n0, b0), (n1, b1)] =
-                    sensors.raw_clocks.as_ref().unwrap().total_pair().unwrap();
-                let delta = u128::from(n1.checked_sub(n0).unwrap());
-                let base = u128::from(b1.wrapping_sub(b0));
-                assert_ne!(base, 0);
-                let mhz = ((delta + base / 2) / base) as u32;
-                println!("_Total: delta33={delta} delta34={base} rounded_mhz={mhz}");
-                assert_eq!(sample.cpu_mhz, Some(mhz));
+                if let Some(raw) = sensors.raw_clocks.as_ref()
+                    && let Some([(n0, b0), (n1, b1)]) = raw.total_pair()
+                {
+                    let delta = u128::from(n1.checked_sub(n0).unwrap());
+                    let base = u128::from(b1.wrapping_sub(b0));
+                    assert_ne!(base, 0);
+                    let mhz = ((delta + base / 2) / base) as u32;
+                    println!("_Total: delta33={delta} delta34={base} rounded_mhz={mhz}");
+                    assert_eq!(sample.cpu_mhz, Some(mhz));
+                } else {
+                    println!("direct clocks: selected={:?}", sample.cpu_mhz);
+                }
             } else {
                 // The percentages of the collection the sample used: another
                 // query collected at another time averages another interval.
