@@ -55,6 +55,97 @@ impl Desktop {
             self.process.details_peek = Some(key.to_owned());
         }
     }
+
+    /// Locates the row currently shown in the details pane inside the process
+    /// list: clears search and blocking filters, expands any enclosing user
+    /// group, category, app group or tree ancestors, and scrolls it into view.
+    pub(in crate::frontend) fn locate_details_row(
+        &mut self,
+        key: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.nav.page != Page::Processes {
+            self.act(FrontendAction::Page(Page::Processes), window, cx);
+        }
+        let Some((lead, members, group)) = self.details_pick(key).and_then(|picked| {
+            let lead = picked.process?.clone();
+            let members: Vec<argus_core::ProcessRow> =
+                picked.members.into_iter().cloned().collect();
+            Some((lead, members, picked.group))
+        }) else {
+            return;
+        };
+        if !group || self.process.view != ProcessView::Apps {
+            self.reveal(&lead, window, cx);
+            self.nav.focus.focus(window, cx);
+            return;
+        }
+        // Keep an app group selected in Apps view rather than splitting into
+        // one member, unless it collapsed back to a single process row.
+        if self
+            .visibility_rules(Page::Processes)
+            .is_some_and(|rules| members.iter().all(|member| rules.hides_process(member)))
+        {
+            self.prefs
+                .set(visibility::preference(Page::Processes), false);
+        }
+        if self
+            .featured_filter()
+            .is_some_and(|featured| members.iter().all(|member| !featured.features(member)))
+        {
+            self.prefs.set(argus_view_logic::featured::ONLY, false);
+        }
+        self.process.search_folds.clear();
+        self.process.query.clear();
+        self.process
+            .search
+            .update(cx, |s, cx| s.set_value("", window, cx));
+        if let Some(users) = self.user_groups() {
+            let group_id = model::split_scope(key)
+                .1
+                .map(str::to_owned)
+                .unwrap_or_else(|| users.id_of(&lead).to_owned());
+            self.fold_user(&group_id, false);
+        }
+        let rules = self.visibility_rules(Page::Processes);
+        let featured = self.featured_filter();
+        let shown: Vec<&argus_core::ProcessRow> = members
+            .iter()
+            .filter(|member| {
+                rules
+                    .as_ref()
+                    .is_none_or(|rules| !rules.hides_process(member))
+                    && featured
+                        .as_ref()
+                        .is_none_or(|featured| featured.features(member))
+            })
+            .collect();
+        let section = if shown.is_empty() {
+            model::SectionKind::of([&lead])
+        } else {
+            model::SectionKind::of(shown)
+        };
+        self.process.sections.remove(section.key());
+        self.prefs.set(
+            "collapsedSections",
+            self.process.sections.iter().collect::<Vec<_>>(),
+        );
+        self.rebuild_rows(false, cx);
+        if self
+            .process
+            .rows
+            .iter()
+            .any(|row| row.section.is_none() && row.key == key)
+        {
+            self.reveal_details(key);
+            self.act(FrontendAction::Select(key.to_owned()), window, cx);
+            self.bring_into_view(key.to_owned(), ScrollStrategy::Center, false, cx);
+        } else {
+            self.reveal(&lead, window, cx);
+        }
+        self.nav.focus.focus(window, cx);
+    }
 }
 
 /// The selected row resolved against the latest processes, so filtering or
@@ -632,6 +723,35 @@ impl Desktop {
                 self.nav.anchors.clone(),
             ))
         });
+        let locate = self
+            .details_icon_button(
+                "details-locate",
+                "MapPinIcon",
+                label("details.locate"),
+                FrontendAction::LocateDetails(key.to_owned()),
+                px(14.),
+                cx,
+            )
+            .child(crate::frontend::layout::anchor_probe(
+                "details-locate",
+                self.nav.anchors.clone(),
+            ));
+        let watch = watch_target.map(|target| {
+            self.details_icon_button(
+                "details-watch",
+                "EyeIcon",
+                label("history.watch.start"),
+                FrontendAction::WatchProcess(json!({
+                    "op": "start",
+                    "pid": target.pid,
+                    "createTime": target.create_time.0,
+                    "name": target.name,
+                })),
+                px(14.),
+                cx,
+            )
+            .child(self.watch_anchor("details-watch"))
+        });
         let controls = div()
             .flex()
             .flex_col()
@@ -658,24 +778,14 @@ impl Desktop {
                         cx,
                     )),
             )
-            .children(watch_target.map(|target| {
-                let watch = self
-                    .details_icon_button(
-                        "details-watch",
-                        "EyeIcon",
-                        label("history.watch.start"),
-                        FrontendAction::WatchProcess(json!({
-                            "op": "start",
-                            "pid": target.pid,
-                            "createTime": target.create_time.0,
-                            "name": target.name,
-                        })),
-                        px(14.),
-                        cx,
-                    )
-                    .child(self.watch_anchor("details-watch"));
-                div().flex().gap(px(2.)).children(inspector).child(watch)
-            }));
+            .child(
+                div()
+                    .flex()
+                    .gap(px(2.))
+                    .child(locate)
+                    .children(inspector)
+                    .children(watch),
+            );
         let head = self.details_head(
             self.details_process_icon(process, window, cx),
             selectable_ordered("details-title", model::title(process), 1),

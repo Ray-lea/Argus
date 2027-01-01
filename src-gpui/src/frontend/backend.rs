@@ -1777,6 +1777,7 @@ impl Desktop {
             FrontendAction::Feature(names, keep) => self.set_featured_names(&names, keep, cx),
             FrontendAction::FeaturedOnly(only) => self.set_featured_only(only, window, cx),
             FrontendAction::RevealProcess(value) => self.reveal_process_payload(value, window, cx),
+            FrontendAction::LocateDetails(key) => self.locate_details_row(&key, window, cx),
             FrontendAction::RuleToggle(id) => self.update_rule_enabled(id, false, window, cx),
             FrontendAction::RuleDelete(id) => self.update_rule_enabled(id, true, window, cx),
             FrontendAction::OpenDetails(key) => {
