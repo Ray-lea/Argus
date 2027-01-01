@@ -105,5 +105,6 @@ Argus 是 Windows 任务管理器：Rust 采集层 `argus-core`（NT 原生接�
 - `target/` 只放构建与测试产物（会被 `start.bat clean all` 清空）；进行中的设计稿放 `design.local/<主题>/`，已结束的调查、原始数据与交付物放 `archives.local/<日期>/` 并记入其 `README.txt`（均被 `*.local` 忽略）。
 - Cargo 按文件时间戳判断重编：还原文件时用写入方式或更新时间戳，不要保留旧时间戳覆盖。
 - Windows PowerShell 5.1 会剥掉传给原生程序参数的双引号（JS 写成文件再传路径）；含中文的 `.ps1` 须存为 UTF-8 with BOM。
-- 改源文件用编辑工具（大文件先搜行号分段读取再改），不要写 node 或 shell 脚本按锚点替换（易因引号/空白不匹配导致半截写入；仅跨多文件机械替换且要求每锚点恰好匹配一次时才用脚本）。在 Git Bash 中不要用 `node -e`、`sed` 或 heredoc 写入含反引号、`$`、反斜杠的文本或长文本（先写文件再运行），传给 node 的路径写成 `C:/…`（不要用 `/c/…`），也不要运行 `python -`（会阻塞等标准输入）。
+- 改源文件用编辑工具（大文件先搜行号分段读取再改），不要写 node 或 shell 脚本按锚点替换（易因引号/空白不匹配导致半截写入；仅跨多文件机械替换且要求每锚点恰好匹配一次时才用脚本）。在 Git Bash 中不要用 `node -e`、`sed` 或 heredoc 写入含反引号、`$`、反斜杠的文本或长文本（先写文件再运行），传给 node 的路径写成 `C:/…`（不要用 `/c/…`），也不要运行没有输入内容的 `python -`（包括 `</dev/null` 与空 heredoc）：Python 3.14 会反复输出异常，直到超时。
+- 在仓库中搜索用 `git grep -n --untracked` 或 Grep 工具，二者均遵守 `.gitignore`。不要在仓库根目录运行 `grep -r`：它会遍历 `archives.local/`、`target/` 与 `node_modules/`，耗时长，且命中多份源码副本。需要查找归档时，把具体目录写作搜索路径。
 - Git Bash 会把以 `/` 开头的参数改写成路径（如 NSIS `/S`、`taskkill /PID`）：运行这类 Windows 程序用 PowerShell `Start-Process` 或设 `MSYS_NO_PATHCONV=1`。

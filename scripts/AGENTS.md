@@ -8,4 +8,5 @@
 - 会改动机器的脚本（如 `upgrade-smoke`、`privileged-smoke`、`live-tests`）开头调用 `scripts/lib/machine-smoke.mjs` 的 `requireDisposable()`，仅在一次性环境运行（见 `docs/development/environment.md`）；开发机上只运行其脚本测试。
 - 修改 `scripts/release.mjs` 的发布行为后先用 `pnpm release --dry-run` 看结果，再在临时克隆里走一遍完整发布（把克隆的推送地址设成无效值）；不要在真实仓库里打测试标签。测试签名流程用 scratchpad 里临时生成的密钥。
 - 增删或升级 npm 依赖时，pnpm 对发布不足 24 小时的版本会往 `pnpm-workspace.yaml` 追加 `minimumReleaseAgeExclude`：不要保留这项改动，退回上一个版本并从原锁文件重新解析。
+- `search-guard.mjs` 是 Claude Code 的钩子，由 `.claude/settings.json` 登记，拒绝会遍历 `archives.local/`、`target/` 或 `node_modules/` 的 `grep -r`；无法判断的命令一律放行。钩子须用 `if` 限定触发的命令：每次启动约需 0.3 秒，对全部命令触发时，总耗时超过节省的时间。同一文件中的 `PYTHON_BASIC_REPL` 使没有输入内容的 `python -` 立即退出，`CLAUDE_CODE_GLOB_NO_IGNORE=false` 使 Glob 遵守 `.gitignore`。
 - 反复用到的检查或生成脚本收进这里（或 `tools/`），并在 `docs/development` 的对应页面写明用法，不留在临时目录里。
