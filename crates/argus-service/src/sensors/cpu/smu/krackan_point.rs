@@ -17,7 +17,8 @@ pub(super) const FIELDS: &[(Kind, usize, f64, f64)] = &[
     (Kind::CoreCurrent, 171, 0., 2000.),
     (Kind::CoreRailWatts, 172, 0., 2000.),
     (Kind::CoreVrmCelsius, 173, 1., 150.),
-    (Kind::SocVoltage, 174, 0.1, 2.5),
+    (Kind::SocVid, 174, 0.1, 2.5),
+    (Kind::SocVoltage, 175, 0.1, 2.5),
     (Kind::SocCurrent, 176, 0., 2000.),
     (Kind::SocRailWatts, 177, 0., 500.),
     (Kind::SocVrmCelsius, 178, 1., 150.),
@@ -193,8 +194,14 @@ mod tests {
                     .abs()
                     < 1.
             );
-            assert!((0.5..=1.5).contains(&value(Kind::CoreVoltage)));
-            assert!((0.5..=1.2).contains(&value(Kind::SocVoltage)));
+            assert_eq!(value(Kind::CoreVoltage), words[170]);
+            assert_eq!(value(Kind::SocVid), words[174]);
+            assert_eq!(value(Kind::SocVoltage), words[175]);
+            assert!(
+                (value(Kind::SocVoltage) * value(Kind::SocCurrent) - value(Kind::SocRailWatts))
+                    .abs()
+                    < 0.05
+            );
             assert!(value(Kind::CoreRailWatts) > 0.);
             assert!(value(Kind::SocRailWatts) > 0.);
             assert_eq!(frame.core_temperatures.len(), 8);
