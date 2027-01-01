@@ -30,13 +30,18 @@ impl Desktop {
     /// The window was closed while that exits Argus and takes `monitors`
     /// with it: asks first, over whatever dialog is open, in the window
     /// brought back if it was minimized or hidden. Asked already, closing
-    /// again changes nothing; told not to ask, Argus exits.
+    /// again changes nothing; told not to ask, Argus exits. On its way out
+    /// already (`quit_when_settled`), it asks nothing: the window hidden for
+    /// the exit would come back in front.
     pub(in crate::frontend) fn close_quits(
         &mut self,
         monitors: ShownMonitors,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.host.exit_code().is_some() {
+            return;
+        }
         if self.prefs.get::<bool>(QUIET, false) {
             self.request(AppCommand::Quit, None, RequestMeta::default(), window, cx);
             return;
