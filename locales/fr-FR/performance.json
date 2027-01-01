@@ -547,6 +547,7 @@
       "minBadPerDie": "Blocs défectueux min. par puce",
       "maxErase": "Cycles d’effacement max.",
       "badBlocks": "Total des blocs défectueux",
+      "grownBadBlocks": "Blocs défectueux apparus",
       "programFails": "Échecs de programmation",
       "eraseFails": "Échecs d’effacement",
       "avgErase": "Cycles d’effacement moyens",

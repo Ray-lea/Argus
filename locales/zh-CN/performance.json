@@ -527,6 +527,7 @@
       "minBadPerDie": "单颗芯片最少坏块数",
       "maxErase": "最多擦除次数",
       "badBlocks": "坏块总数",
+      "grownBadBlocks": "新增坏块数",
       "programFails": "编程失败次数",
       "eraseFails": "擦除失败次数",
       "avgErase": "平均擦除次数",

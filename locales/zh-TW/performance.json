@@ -524,6 +524,7 @@
       "minBadPerDie": "單顆晶粒最少壞區塊數",
       "maxErase": "最多抹除次數",
       "badBlocks": "壞區塊總數",
+      "grownBadBlocks": "新增壞區塊數",
       "programFails": "程式寫入失敗次數",
       "eraseFails": "抹除失敗次數",
       "avgErase": "平均抹除次數",

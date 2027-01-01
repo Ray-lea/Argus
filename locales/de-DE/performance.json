@@ -542,6 +542,7 @@
       "minBadPerDie": "Min. defekte Blöcke pro Die",
       "maxErase": "Maximale Löschzyklen",
       "badBlocks": "Defekte Blöcke gesamt",
+      "grownBadBlocks": "Neu entstandene defekte Blöcke",
       "programFails": "Programmierfehler",
       "eraseFails": "Löschfehler",
       "avgErase": "Mittlere Löschzyklen",

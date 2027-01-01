@@ -539,6 +539,7 @@
       "minBadPerDie": "Min. bad blocks per die",
       "maxErase": "Maximum erase cycles",
       "badBlocks": "Total bad blocks",
+      "grownBadBlocks": "Grown bad blocks",
       "programFails": "Program failures",
       "eraseFails": "Erase failures",
       "avgErase": "Average erase cycles",

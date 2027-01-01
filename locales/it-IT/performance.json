@@ -547,6 +547,7 @@
       "minBadPerDie": "Blocchi difettosi min. per chip",
       "maxErase": "Cicli di cancellazione max.",
       "badBlocks": "Totale blocchi difettosi",
+      "grownBadBlocks": "Blocchi difettosi sopravvenuti",
       "programFails": "Errori di programmazione",
       "eraseFails": "Errori di cancellazione",
       "avgErase": "Cicli di cancellazione medi",

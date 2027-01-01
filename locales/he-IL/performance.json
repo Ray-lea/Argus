@@ -543,6 +543,7 @@
       "minBadPerDie": "מינימום בלוקים פגומים לשבב",
       "maxErase": "מקסימום מחזורי מחיקה",
       "badBlocks": "סך הבלוקים הפגומים",
+      "grownBadBlocks": "בלוקים פגומים שנוספו",
       "programFails": "כשלי תכנות",
       "eraseFails": "כשלי מחיקה",
       "avgErase": "ממוצע מחזורי מחיקה",

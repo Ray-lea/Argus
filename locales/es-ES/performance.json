@@ -547,6 +547,7 @@
       "minBadPerDie": "Bloques dañados mín. por chip",
       "maxErase": "Ciclos de borrado máx.",
       "badBlocks": "Total de bloques dañados",
+      "grownBadBlocks": "Bloques dañados surgidos",
       "programFails": "Fallos de programación",
       "eraseFails": "Fallos de borrado",
       "avgErase": "Promedio de ciclos de borrado",

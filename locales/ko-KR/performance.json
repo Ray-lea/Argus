@@ -527,6 +527,7 @@
       "minBadPerDie": "다이당 최소 불량 블록 수",
       "maxErase": "최대 지우기 횟수",
       "badBlocks": "총 불량 블록 수",
+      "grownBadBlocks": "추가 발생한 불량 블록 수",
       "programFails": "프로그램 실패 횟수",
       "eraseFails": "지우기 실패 횟수",
       "avgErase": "평균 지우기 횟수",

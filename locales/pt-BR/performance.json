@@ -547,6 +547,7 @@
       "minBadPerDie": "Mín. de blocos ruins por chip",
       "maxErase": "Máx. de ciclos de apagamento",
       "badBlocks": "Total de blocos ruins",
+      "grownBadBlocks": "Blocos ruins surgidos",
       "programFails": "Falhas de programação",
       "eraseFails": "Falhas de apagamento",
       "avgErase": "Média de ciclos de apagamento",

@@ -539,6 +539,7 @@
       "minBadPerDie": "Yonga başına en az bozuk blok",
       "maxErase": "En fazla silme döngüsü",
       "badBlocks": "Toplam bozuk blok",
+      "grownBadBlocks": "Sonradan oluşan bozuk bloklar",
       "programFails": "Programlama hataları",
       "eraseFails": "Silme hataları",
       "avgErase": "Ortalama silme döngüsü",
