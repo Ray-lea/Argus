@@ -10,7 +10,7 @@
     {"control":{"wheel":{"x":800,"y":400,"lines":-10}},"inspect":"layout","label":"wheel-down","expect":{"sections.components":"tray"},"capture":"components-scrolled-dark"},
     {"control":{"formValues":{"componentsSearch":"托盘图标 显存"},"pointerOutside":true},"inspect":"layout","label":"tray-metric-search","expect":{"sections.search.components.sections":["tray","thresholds"],"sections.search.components.cards":3},"capture":"tray-metric-search-dark"},
     {"control":{"clickSelect":"setting-trayMetric"}},
-    {"control":{"keys":["end","up","enter"]},"inspect":"layout","label":"tray-metric-search-choice","expect":{"skippedRequest.command":"set_tray","skippedRequest.args.metric":"gpuMemory"}},
+    {"control":{"keys":["end","up","up","enter"]},"inspect":"layout","label":"tray-metric-search-choice","expect":{"skippedRequest.command":"set_tray","skippedRequest.args.metric":"gpuMemory"}},
     {"control":{"keys":["escape"],"pointerOutside":true},"inspect":"layout","label":"tray-metric-search-cleared","expect":{"keyboardFocus":"page","sections.search.components.sections":["desktop","taskbar","tray","thresholds","planned"]}},
     {"control":{"formValues":{"componentsSearch":"桌面 透明"},"pointerOutside":true},"inspect":"layout","label":"components-search","expect":{"sections.components":"desktop","sections.search.components.sections":["desktop"],"sections.search.components.cards":2},"capture":"components-search-dark"},
     {"control":{"formValues":{"componentsSearch":"没有这个组件设置"},"pointerOutside":true},"inspect":"layout","label":"components-search-empty","expect":{"sections.components":null,"sections.search.components.cards":0},"capture":"components-search-empty-dark"},

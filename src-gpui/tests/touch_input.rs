@@ -9,10 +9,10 @@ mod touch;
 mod native_hit_test;
 
 use gpui::{
-    Context, DispatchPhase, GestureTuning, InteractiveElement, IntoElement, LongPressEvent,
-    MouseButton, ParentElement, PlatformInput, Render, ScrollHandle, StatefulInteractiveElement,
-    Styled, TestAppContext, TouchEvent, TouchId, TouchPhase, VisualTestContext, Window, canvas,
-    div, point, px,
+    AppContext, Context, DispatchPhase, Entity, EventEmitter, GestureTuning, InteractiveElement,
+    IntoElement, LongPressEvent, MouseButton, ParentElement, PlatformInput, Render, ScrollHandle,
+    StatefulInteractiveElement, Styled, Subscription, TestAppContext, TouchEvent, TouchId,
+    TouchPhase, VisualTestContext, Window, canvas, div, point, px,
 };
 use std::{cell::RefCell, rc::Rc, time::Duration};
 
@@ -121,6 +121,81 @@ fn taps_commit_on_release_and_accumulate_double_taps() {
     send(&mut cx, 2, TouchPhase::Ended, 100.);
     assert_eq!(observed.borrow().clicks, [1, 2]);
     assert_eq!(observed.borrow().activations, [1, 2]);
+}
+
+/// What a table of Argus does with a click: the child takes it and tells its
+/// owner, and the owner's state is what the child shows from the next render.
+struct Child(Option<usize>);
+
+impl EventEmitter<usize> for Child {}
+
+struct Owner {
+    child: Entity<Child>,
+    selected: Option<usize>,
+    _taken: Subscription,
+}
+
+impl Owner {
+    fn new(cx: &mut Context<Self>) -> Self {
+        let child = cx.new(|_| Child(None));
+        let taken = cx.subscribe(&child, |owner: &mut Self, _, row: &usize, cx| {
+            owner.selected = Some(*row);
+            cx.notify();
+        });
+        Self {
+            child,
+            selected: None,
+            _taken: taken,
+        }
+    }
+}
+
+impl Render for Owner {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let selected = self.selected;
+        self.child.update(cx, |child, cx| {
+            // A selection taken back tells the owner, as a table's does.
+            if child.0 != selected {
+                child.0 = selected;
+                if let Some(row) = selected {
+                    cx.emit(row);
+                }
+            }
+        });
+        let child = self.child.clone();
+        div().size(px(200.)).children((0..2).map(|row| {
+            let child = child.clone();
+            div()
+                .id(row)
+                .h(px(100.))
+                .on_click(cx.listener(move |_, _, _, cx| {
+                    child.update(cx, |child, cx| {
+                        child.0 = Some(row);
+                        cx.emit(row);
+                    });
+                    cx.notify();
+                }))
+        }))
+    }
+}
+
+#[test]
+fn a_tap_is_drawn_after_the_events_it_emitted_arrive() {
+    let mut cx = TestAppContext::single();
+    let window = cx.add_window(|_, cx| Owner::new(cx));
+    let owner = window.root(&mut cx).unwrap();
+    let mut cx = VisualTestContext::from_window(window.into(), &cx);
+    cx.run_until_parked();
+    for (id, row) in [(1, 0), (2, 1), (3, 0)] {
+        let y = 50. + 100. * row as f32;
+        send(&mut cx, id, TouchPhase::Started, y);
+        send(&mut cx, id, TouchPhase::Ended, y);
+        cx.executor().advance_clock(Duration::from_secs(1));
+        let shown = owner.update(&mut cx, |owner, cx| {
+            (owner.selected, owner.child.read(cx).0)
+        });
+        assert_eq!(shown, (Some(row), Some(row)));
+    }
 }
 
 #[test]

@@ -134,6 +134,8 @@
     "coreName": "Kern {index}",
     "fan": "Motherboard-Lüfter {index}",
     "boardSensor": "Motherboard-Sensor",
+    "boardSkipped": "Motherboard-Sensoren werden übersprungen: Der privilegierte Dienst wurde während oder kurz nach der letzten Prüfung unerwartet beendet. Nach einem Update versucht Argus es erneut.",
+    "chipsetSkipped": "Der Chipsatz-Temperatursensor wird übersprungen: Der privilegierte Dienst wurde während oder kurz nach der letzten Prüfung unerwartet beendet. Nach einem Update versucht Argus es erneut.",
     "fanCount": {
       "one": "{count} Lüfter",
       "other": "{count} Lüfter"
@@ -341,7 +343,8 @@
     "enableSensors": "Kernelsensoren für verfügbare RAM-Timings und Temperaturen aktivieren.",
     "updateService": "Für RAM-Sensoren den privilegierten Dienst aktualisieren.",
     "noTiming": "Keine gültigen RAM-Timings verfügbar.",
-    "noTemperature": "Keine auslesbaren RAM-Temperatursensoren gefunden."
+    "noTemperature": "Keine auslesbaren RAM-Temperatursensoren gefunden.",
+    "temperatureSkipped": "RAM-Temperatursensoren werden übersprungen: Der privilegierte Dienst wurde während oder kurz nach der letzten Prüfung unerwartet beendet. Nach einem Update versucht Argus es erneut."
   },
   "disk": {
     "performanceUnavailable": "Festplattenleistungsindikatoren sind vorübergehend nicht verfügbar.",
@@ -539,6 +542,7 @@
       "minBadPerDie": "Min. defekte Blöcke pro Die",
       "maxErase": "Maximale Löschzyklen",
       "badBlocks": "Defekte Blöcke gesamt",
+      "grownBadBlocks": "Neu entstandene defekte Blöcke",
       "programFails": "Programmierfehler",
       "eraseFails": "Löschfehler",
       "avgErase": "Mittlere Löschzyklen",
@@ -588,7 +592,9 @@
       "ipv4": "IPv4-Adresse",
       "ipv6": "IPv6-Adresse",
       "mac": "Physikalische Adresse"
-    }
+    },
+    "revealPublic": "Öffentliche IPv6-Adressen anzeigen",
+    "maskPublic": "Öffentliche IPv6-Adressen ausblenden"
   },
   "gpu": {
     "utilizationHint": "Basiert auf der am stärksten ausgelasteten Engine sowie Prozess- und Treiberwerten.",
@@ -715,7 +721,10 @@
   },
   "npu": {
     "utilizationChart": "% Auslastung",
-    "utilization": "Auslastung"
+    "utilization": "Auslastung",
+    "sharedMemory": "Gemeinsamer Speicher",
+    "totalMemory": "Gesamtspeicher",
+    "physicalLocation": "Physischer Standort"
   },
   "battery": {
     "title": "Akku",

@@ -1,5 +1,5 @@
 //! What a translation has to share with the English text it stands for.
-use crate::{Reason, Script, chars};
+use crate::{Note, Reason, chars};
 
 /// The longest a text may be, whatever its English one is.
 const MAX_TEXT: usize = 4096;
@@ -15,12 +15,14 @@ pub(crate) struct Source<'a> {
     pub(crate) word_list: bool,
 }
 
-pub(crate) fn check(text: &str, source: &Source, script: Script) -> Result<(), Reason> {
+/// Whether a text can be shown: one that cannot would lose what the host puts
+/// into it, or show the marks that are to style it.
+pub(crate) fn check(text: &str, source: &Source) -> Result<(), Reason> {
     let english = source.english;
-    if text.len() > MAX_TEXT || text.len() > english.len() * 4 + 64 {
+    if text.len() > MAX_TEXT {
         return Err(Reason::TooLong);
     }
-    if !chars::allowed(text, script) {
+    if !chars::allowed(text, english) {
         return Err(Reason::Character);
     }
     if !placeholders_match(text, source) {
@@ -29,20 +31,23 @@ pub(crate) fn check(text: &str, source: &Source, script: Script) -> Result<(), R
     if !paired(text) || !same(tags(text), tags(english)) {
         return Err(Reason::Markup);
     }
-    let breaks = |text: &str| text.bytes().filter(|b| *b == b'\n').count();
-    if breaks(text) > breaks(english) {
-        return Err(Reason::LineBreaks);
-    }
-    if adds_address(text, english) {
-        return Err(Reason::Address);
-    }
-    if identifiers(english).any(|identifier| !text.contains(identifier)) {
-        return Err(Reason::Identifier);
-    }
-    if source.word_list && text.split_whitespace().count() != english.split_whitespace().count() {
-        return Err(Reason::WordCount);
-    }
     Ok(())
+}
+
+/// What a translator may want to look at again in a text that is shown.
+pub(crate) fn notes(text: &str, source: &Source) -> impl Iterator<Item = Note> {
+    let english = source.english;
+    let breaks = |text: &str| text.bytes().filter(|b| *b == b'\n').count();
+    let words = |text: &str| text.split_whitespace().count();
+    [
+        (breaks(text) > breaks(english)).then_some(Note::LineBreaks),
+        identifiers(english)
+            .any(|identifier| !text.contains(identifier))
+            .then_some(Note::Identifier),
+        (source.word_list && words(text) != words(english)).then_some(Note::WordCount),
+    ]
+    .into_iter()
+    .flatten()
 }
 
 fn same<'a>(a: impl Iterator<Item = &'a str>, b: impl Iterator<Item = &'a str>) -> bool {
@@ -105,97 +110,6 @@ fn paired(text: &str) -> bool {
     open.is_empty()
 }
 
-/// Top-level domains that make `name.tld` read as an address. Not all there
-/// are: a translation holds no link, so this only keeps it from naming a
-/// site a reader might go to.
-const DOMAINS: &[&str] = &[
-    "com", "net", "org", "io", "dev", "app", "info", "biz", "xyz", "top", "site", "online",
-    "store", "shop", "club", "pro", "live", "link", "click", "win", "tech", "cloud", "page", "me",
-    "gg", "cc", "ai", "tv", "sh", "ly", "gl", "co", "us", "uk", "eu", "de", "fr", "nl", "be", "ch",
-    "at", "it", "es", "pt", "pl", "cz", "sk", "se", "no", "fi", "dk", "ru", "su", "ua", "by", "kz",
-    "tr", "ir", "il", "in", "cn", "hk", "tw", "jp", "kr", "vn", "th", "id", "my", "sg", "ph", "br",
-    "ar", "mx", "au", "nz", "za", "ws", "pw", "рф", "中国", "公司",
-];
-
-fn has_scheme(text: &str) -> bool {
-    text.contains("://")
-        || text.contains('.')
-            && text
-                .as_bytes()
-                .windows(4)
-                .any(|window| window.eq_ignore_ascii_case(b"www."))
-}
-
-pub(crate) fn has_address(text: &str) -> bool {
-    has_scheme(text) || mails(text) > 0 || domains(text).next().is_some()
-}
-
-fn adds_address(text: &str, english: &str) -> bool {
-    has_scheme(text) && !has_scheme(english)
-        || mails(text) > mails(english)
-        || domains(text).any(|domain| !domains(english).any(|known| known == domain))
-}
-
-/// `someone@somewhere`.
-fn mails(text: &str) -> usize {
-    text.match_indices('@')
-        .filter(|(at, _)| {
-            text[..*at]
-                .chars()
-                .next_back()
-                .is_some_and(char::is_alphanumeric)
-                && text[at + 1..]
-                    .chars()
-                    .next()
-                    .is_some_and(char::is_alphanumeric)
-        })
-        .count()
-}
-
-/// Every `name.tld` in lower case. In a language written without spaces the
-/// words before an address run into it, so a name is taken as far back as
-/// its ASCII letters go, and as `?` where there are none.
-fn domains(text: &str) -> impl Iterator<Item = String> {
-    text.char_indices()
-        .filter(|(_, c)| matches!(c, '.' | '\u{ff0e}'))
-        .filter_map(|(at, dot)| {
-            let after = &text[at + dot.len_utf8()..];
-            // The words after an address run into it as well.
-            let ascii = after.starts_with(|c: char| c.is_ascii());
-            let end = after
-                .find(|c: char| !c.is_alphanumeric() && c != '-' || ascii && !c.is_ascii())
-                .unwrap_or(after.len());
-            let tld = &after[..end];
-            // A sentence that starts right after a full stop has a capital.
-            let cased = tld.chars().all(char::is_lowercase)
-                || tld.chars().all(char::is_uppercase)
-                || !tld.is_ascii() && tld.chars().all(char::is_alphabetic);
-            let lower = tld.to_lowercase();
-            if !(lower.starts_with("xn--") || cased && DOMAINS.contains(&lower.as_str())) {
-                return None;
-            }
-            let before = &text[..at];
-            let start = before
-                .char_indices()
-                .rev()
-                .take_while(|(_, c)| c.is_ascii_alphanumeric() || matches!(c, '-' | '.'))
-                .last()
-                .map_or(at, |(start, _)| start);
-            let name = before[start..]
-                .trim_start_matches(['-', '.'])
-                .to_lowercase();
-            if name.is_empty() {
-                // ".NET" stands for itself; "例.com" is a name.
-                return before
-                    .chars()
-                    .next_back()
-                    .is_some_and(char::is_alphanumeric)
-                    .then(|| format!("?.{lower}"));
-            }
-            Some(format!("{name}.{lower}"))
-        })
-}
-
 /// Names in the English text that are code, not words, and stay as they are:
 /// the rule of `technicalLiterals` in scripts/lib/locale-validation.mjs.
 fn identifiers(english: &str) -> impl Iterator<Item = &str> {
@@ -245,7 +159,12 @@ mod tests {
     }
 
     fn refused(english: &str, text: &str) -> Option<Reason> {
-        check(text, &plain(english), Script::Latin).err()
+        check(text, &plain(english)).err()
+    }
+
+    fn noted(english: &str, text: &str) -> Vec<Note> {
+        assert_eq!(refused(english, text), None, "{text}");
+        notes(text, &plain(english)).collect()
     }
 
     #[test]
@@ -273,7 +192,7 @@ mod tests {
             may_spell_count,
             word_list: false,
         };
-        let check = |text, may| check(text, &forms(may), Script::Latin).err();
+        let check = |text, may| check(text, &forms(may)).err();
         assert_eq!(check("één proces van {name}", true), None);
         assert_eq!(check("{count} processen van {name}", false), None);
         assert_eq!(
@@ -305,82 +224,34 @@ mod tests {
     }
 
     #[test]
-    fn size_and_lines_follow_the_english_text() {
-        assert_eq!(refused("CPU", &"x".repeat(3 * 4 + 64)), None);
+    fn a_text_has_a_largest_size_of_its_own() {
+        assert_eq!(refused("CPU", &"x".repeat(MAX_TEXT)), None);
         assert_eq!(
-            refused("CPU", &"x".repeat(3 * 4 + 65)),
+            refused("CPU", &"x".repeat(MAX_TEXT + 1)),
             Some(Reason::TooLong)
-        );
-        assert_eq!(
-            refused(&"y ".repeat(3000), &"x ".repeat(2049)),
-            Some(Reason::TooLong)
-        );
-        assert_eq!(refused("a\nb", "x\ny"), None);
-        assert_eq!(refused("a\nb", "x\n\ny"), Some(Reason::LineBreaks));
-    }
-
-    #[test]
-    fn no_address_is_added() {
-        for text in [
-            "Zie https://contoso.example",
-            "Zie WWW.contoso",
-            "Zie contoso.com",
-            "Zie contoso.COM!",
-            "Zie sub.contoso.co.uk",
-            "请打开contoso.com",
-            "Zie contoso\u{ff0e}com",
-            "Zie компания.рф",
-            "Zie 例.com",
-            "Zie xn--fsq.xn--0zwm56d",
-            "Mail iemand@contoso",
-        ] {
-            assert_eq!(
-                refused("See the website of Argus", text),
-                Some(Reason::Address),
-                "{text}"
-            );
-        }
-        for text in [
-            "Klaar.De rest volgt",
-            "Bijv. dit, enz.",
-            "Versie 1.2.3",
-            "Voor .NET",
-            "a.b.c",
-            "12 @ 3 GHz",
-        ] {
-            assert_eq!(refused("See the website of Argus", text), None, "{text}");
-        }
-        let english = "Get it from argustask.com";
-        assert_eq!(refused(english, "从argustask.com获取"), None);
-        assert_eq!(
-            refused(english, "从argus-task.com获取"),
-            Some(Reason::Address)
-        );
-        assert_eq!(
-            refused(english, "从argustask.com.cn获取"),
-            Some(Reason::Address)
         );
     }
 
     #[test]
-    fn identifiers_stay_in_the_text() {
+    fn a_translator_decides_what_a_text_names() {
+        for text in ["Zie https://contoso.example", "Mail iemand@contoso"] {
+            assert_eq!(noted("See the website of Argus", text), [], "{text}");
+        }
+    }
+
+    #[test]
+    fn line_breaks_and_lost_identifiers_are_noted() {
+        assert_eq!(noted("a\nb", "x\ny"), []);
+        assert_eq!(noted("a\nb", "x\n\ny"), [Note::LineBreaks]);
+        let path = "explorer.exe or a path";
+        assert_eq!(noted(path, "explorer.exe of een pad"), []);
+        assert_eq!(noted(path, "verkenner of een pad"), [Note::Identifier]);
         assert_eq!(
-            refused("explorer.exe or a path", "explorer.exe of een pad"),
-            None
+            noted("Start with --after-exit.", "Start\nmet --na"),
+            [Note::LineBreaks, Note::Identifier]
         );
-        assert_eq!(
-            refused("explorer.exe or a path", "verkenner of een pad"),
-            Some(Reason::Identifier)
-        );
-        assert_eq!(
-            refused("Start with --after-exit.", "Start met --na"),
-            Some(Reason::Identifier)
-        );
-        assert_eq!(refused("The Debugger value", "De waarde Debugger"), None);
-        assert_eq!(
-            refused("The Debugger value", "De waarde"),
-            Some(Reason::Identifier)
-        );
+        assert_eq!(noted("The Debugger value", "De waarde Debugger"), []);
+        assert_eq!(noted("The Debugger value", "De waarde"), [Note::Identifier]);
         assert_eq!(
             identifiers("See argus.log, --x-y; Foo.DLL. -- a.b null nullable").collect::<Vec<_>>(),
             ["argus.log", "--x-y", "Foo.DLL", "null"]
@@ -388,15 +259,13 @@ mod tests {
     }
 
     #[test]
-    fn a_word_list_keeps_its_length() {
+    fn a_word_list_of_another_length_is_noted() {
         let months = Source {
             word_list: true,
             ..plain("Jan Feb Mar")
         };
-        assert_eq!(check("jan. feb. mrt.", &months, Script::Latin), Ok(()));
-        assert_eq!(
-            check("jan. feb.", &months, Script::Latin),
-            Err(Reason::WordCount)
-        );
+        assert_eq!(notes("jan. feb. mrt.", &months).next(), None);
+        assert_eq!(check("jan. feb.", &months), Ok(()));
+        assert_eq!(notes("jan. feb.", &months).next(), Some(Note::WordCount));
     }
 }

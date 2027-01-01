@@ -75,18 +75,22 @@ impl Field {
 /// One text is refused; the host shows its own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Reason {
-    /// Much longer than the English text.
+    /// Longer than any text has to be.
     TooLong,
     /// The `{placeholders}` differ from the English text's.
     Placeholders,
     /// The `<tags>` differ from the English text's or do not pair up.
     Markup,
+    /// A control character, or the one the interface puts its icons in
+    /// place of.
+    Character,
+}
+
+/// One text is shown, and its translator may want to look at it again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Note {
     /// More line breaks than the English text.
     LineBreaks,
-    /// A web or mail address the English text does not have.
-    Address,
-    /// A character that is invisible, turns text around, or is not for text.
-    Character,
     /// A file name, option or registry value the English text has is gone.
     Identifier,
     /// A list with another number of words than the English one.
@@ -94,26 +98,22 @@ pub enum Reason {
 }
 
 impl Reason {
-    pub const ALL: [Self; 8] = [
-        Self::TooLong,
-        Self::Placeholders,
-        Self::Markup,
-        Self::LineBreaks,
-        Self::Address,
-        Self::Character,
-        Self::Identifier,
-        Self::WordCount,
-    ];
-
-    /// A name for logs and catalog keys.
+    /// A name for reports.
     pub fn code(self) -> &'static str {
         match self {
             Self::TooLong => "tooLong",
             Self::Placeholders => "placeholders",
             Self::Markup => "markup",
-            Self::LineBreaks => "lineBreaks",
-            Self::Address => "address",
             Self::Character => "character",
+        }
+    }
+}
+
+impl Note {
+    /// A name for reports.
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::LineBreaks => "lineBreaks",
             Self::Identifier => "identifier",
             Self::WordCount => "wordCount",
         }

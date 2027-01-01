@@ -54,6 +54,7 @@
   "column": {
     "display": "Hizmet",
     "startType": "Başlangıç türü",
+    "account": "Oturum açma hesabı",
     "description": "Açıklama"
   },
   "loading": "Hizmetler okunuyor…",

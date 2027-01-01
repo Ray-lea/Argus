@@ -1,10 +1,9 @@
-//! How answers write times, quantities and paths: in a form a language model
-//! reads without converting, and without the user's own folder names.
+//! How answers write times and quantities: in a form a language model reads
+//! without converting.
 
-use std::borrow::Cow;
-use std::path::Path;
-
-const MIB: f64 = 1024. * 1024.;
+const KIB: f64 = 1024.;
+const MIB: f64 = 1024. * KIB;
+const GIB: f64 = 1024. * MIB;
 
 /// One decimal place: what a reading is worth to a model, at a third of the
 /// digits.
@@ -16,13 +15,30 @@ pub fn round1(value: f64) -> f64 {
     }
 }
 
+/// Three decimal places, for voltages.
+pub fn round3(value: f64) -> f64 {
+    if value.is_finite() {
+        (value * 1000.).round() / 1000.
+    } else {
+        0.
+    }
+}
+
+pub fn kib(bytes: u64) -> f64 {
+    round1(bytes as f64 / KIB)
+}
+
 pub fn mib(bytes: u64) -> f64 {
     round1(bytes as f64 / MIB)
 }
 
+pub fn gib(bytes: u64) -> f64 {
+    round1(bytes as f64 / GIB)
+}
+
 /// Bytes per second as kibibytes per second.
 pub fn kibps(bytes_per_second: f64) -> f64 {
-    round1(bytes_per_second / 1024.)
+    round1(bytes_per_second / KIB)
 }
 
 /// Unix milliseconds as an ISO 8601 local time with its UTC offset (seconds
@@ -117,50 +133,6 @@ pub fn parse_time(text: &str, now: i64, offset_at: impl Fn(i64) -> i32) -> Optio
     }
 }
 
-/// Compare extended drive and UNC paths in the same spelling as known folders.
-fn dos_spelling(path: &str) -> Cow<'_, str> {
-    if let Some(rest) = path.strip_prefix(r"\\?\") {
-        if let Some((prefix, share)) = rest.split_at_checked(4)
-            && prefix.eq_ignore_ascii_case(r"UNC\")
-        {
-            return Cow::Owned(format!(r"\\{share}"));
-        }
-        if rest.as_bytes().get(1) == Some(&b':') {
-            return Cow::Borrowed(rest);
-        }
-    }
-    Cow::Borrowed(path)
-}
-
-/// A path with a known folder at its start written as its environment
-/// variable (`%USERPROFILE%\…`): the folder names the user's account.
-/// `folders` pairs each folder with its variable, longest folder first.
-pub fn path(path: &str, folders: &[(String, &'static str)]) -> String {
-    let path = dos_spelling(path);
-    for (folder, variable) in folders {
-        let folder = dos_spelling(folder);
-        let folder = folder.trim_end_matches('\\');
-        let Some((head, tail)) = path.split_at_checked(folder.len()) else {
-            continue;
-        };
-        if !folder.is_empty()
-            && head.eq_ignore_ascii_case(folder)
-            && (tail.is_empty() || tail.starts_with('\\'))
-        {
-            return format!("%{variable}%{tail}");
-        }
-    }
-    let redacted = argus_core::diagnostics::without_account(Path::new(path.as_ref()), None);
-    let text = redacted.to_string_lossy();
-    if let Some(unc) = text.strip_prefix(r"\\").or_else(|| text.strip_prefix("//"))
-        && let Some((server, tail)) = unc.split_once(['\\', '/'])
-        && !matches!(server, "?" | ".")
-    {
-        return format!(r"\\<host>\{tail}");
-    }
-    text.into_owned()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -196,79 +168,14 @@ mod tests {
     }
 
     #[test]
-    fn known_folders_match_only_at_character_boundaries() {
-        let folders = [(r"C:\Users\张三".to_owned(), "USERPROFILE")];
-        assert_eq!(
-            path(r"C:\Users\张三\工具.exe", &folders),
-            r"%USERPROFILE%\工具.exe"
-        );
-        let outside = r"C:\软件\工具\a.exe";
-        assert_eq!(path(outside, &folders), outside);
-        let ascii = [(r"C:\Users\ABC".to_owned(), "USERPROFILE")];
-        assert_eq!(path(outside, &ascii), outside);
-    }
-
-    #[test]
-    fn known_folders_hide_the_account_in_paths() {
-        let folders = vec![
-            (r"C:\Users\Contoso\AppData\Local".to_owned(), "LOCALAPPDATA"),
-            (r"C:\Users\Contoso".to_owned(), "USERPROFILE"),
-        ];
-        assert_eq!(
-            path(r"c:\users\contoso\AppData\Local\Programs\app.exe", &folders),
-            r"%LOCALAPPDATA%\Programs\app.exe"
-        );
-        assert_eq!(
-            path(r"C:\Users\Contoso\Desktop\tool.exe", &folders),
-            r"%USERPROFILE%\Desktop\tool.exe"
-        );
-        assert_eq!(
-            path(r"C:\Users\Contoso2\tool.exe", &folders),
-            r"C:\Users\<user>\tool.exe"
-        );
-        // Only whole folder names qualify for an environment variable.
-        assert_eq!(
-            path(
-                r"D:\Data\Contoso2\x",
-                &[(r"D:\Data\Contoso".into(), "LOCALAPPDATA")]
-            ),
-            r"D:\Data\Contoso2\x"
-        );
-        assert_eq!(
-            path(r"\\?\C:\Users\Contoso\tool.exe", &folders),
-            r"%USERPROFILE%\tool.exe"
-        );
-        assert_eq!(
-            path(r"C:\Windows\explorer.exe", &folders),
-            r"C:\Windows\explorer.exe"
-        );
-    }
-
-    #[test]
-    fn shared_paths_keep_the_share_and_hide_private_profile_names() {
-        for (input, expected) in [
-            (r"\\192.0.2.10\Apps\tool.exe", r"\\<host>\Apps\tool.exe"),
-            (
-                r"\\?\UNC\Contoso\Apps\Users\Contoso2\tool.exe",
-                r"\\<host>\Apps\Users\<user>\tool.exe",
-            ),
-            (
-                r"\\Contoso\Apps\Users\Public\tool.exe",
-                r"\\<host>\Apps\Users\Public\tool.exe",
-            ),
-            (
-                r"\\?\D:\Users\Contoso2\tool.exe",
-                r"D:\Users\<user>\tool.exe",
-            ),
-        ] {
-            assert_eq!(path(input, &[]), expected);
-        }
-    }
-
-    #[test]
     fn quantities_keep_one_decimal() {
         assert_eq!(mib(3 * 1024 * 1024 + 512 * 1024), 3.5);
+        assert_eq!(kib(1536), 1.5);
+        assert_eq!(gib(1 << 40), 1024.);
         assert_eq!(kibps(1536.), 1.5);
         assert_eq!(round1(f64::NAN), 0.);
+        // A voltage's millivolts count.
+        assert_eq!(round3(f64::from(1.2345_f32)), 1.235);
+        assert_eq!(round3(f64::INFINITY), 0.);
     }
 }

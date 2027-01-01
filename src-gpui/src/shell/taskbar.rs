@@ -1619,8 +1619,9 @@ impl Worker {
                     .as_ref()
                     .filter(|host| !host.fallback && alive(host.window))
                     .map(|host| (host.window, host.stand_in, host.primary))
-                && let Some(bar) = rect_of(host_hwnd)
+                && let Some(rect) = rect_of(host_hwnd)
             {
+                let bar = geometry::visible_rect(host_hwnd, rect);
                 let scale = unsafe { GetDpiForWindow(host_hwnd) }.max(96) as f32 / 96.;
                 let geometry = self.geometry(host_hwnd, bar, scale, stand_in, primary);
                 let reserve_settled = match self.reserve_dirty_until {
@@ -1676,9 +1677,15 @@ impl Worker {
     }
 
     fn refresh_on(&mut self, host: HWND, state: &State, now: Instant, locale_tag: &str) {
-        let Some(bar) = rect_of(host) else {
+        let Some(rect) = rect_of(host) else {
             return;
         };
+        let bar = geometry::visible_rect(host, rect);
+        // A child's pixels count from the taskbar's own top left, while the
+        // rooms lie in the part the shell clips it to (`visible_rect`): a
+        // Windows 11 taskbar at 150% or 200% scaling is cut above (before,
+        // on a vertical one) its readings' strip (GitHub issue 1169).
+        let client = [bar[0] - rect[0], bar[1] - rect[1]];
         let (width, height) = (bar[2] - bar[0], bar[3] - bar[1]);
         if state.groups.is_empty() || width <= 0 || height <= 0 {
             self.detach();
@@ -1880,6 +1887,10 @@ impl Worker {
             None if vertical => (0, at, layout.width, layout.height),
             None => (at, 0, layout.width, layout.height),
         };
+        // The rooms' places are the taskbar's clipped pixels; its child's
+        // are its whole window's: the two differ by where the shell clips
+        // it (a buffer above, on a vertical one before, the strip).
+        let (x, y) = (x + client[0], y + client[1]);
         let placed = (x, y, width, height);
         let on_top = unsafe { GetWindow(host, GW_CHILD) }.ok() == Some(window);
         let moved = self.band != band;

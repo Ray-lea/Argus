@@ -54,6 +54,7 @@
   "column": {
     "display": "الخدمة",
     "startType": "نوع بدء التشغيل",
+    "account": "تسجيل الدخول باسم",
     "description": "الوصف"
   },
   "loading": "جارٍ قراءة الخدمات…",

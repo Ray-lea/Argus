@@ -23,6 +23,7 @@
 | `ARGUS_GPUI_GPU_TIMING` | 设置即开启 | 启用 D3D11 GPU 时间戳抽样，输出 `gpu-timing` |
 | `ARGUS_GPUI_OPAQUE_WINDOW` | `1` 或 `true` | 与启动参数 `--opaque-window` 相同：窗口使用不透明的交换链，不经 DirectComposition，背景为实色 |
 | `ARGUS_GPUI_DISABLE_MICA_CLEARTYPE` | 设置即开启 | 云母窗口的文字退回灰阶抗锯齿，不按主题的窗口底色预先合成 RGB 子像素的笔画边缘，用于对照，见[窗口外观](../design/window.md#云母窗口的-cleartype) |
+| `ARGUS_GPUI_TEXT_AA` | `system`、`clear`、`soft` 或 `hybrid` | Windows 文字抗锯齿实验的初始模式，依次为跟随系统、清晰灰阶、柔和灰阶和混合面积覆盖。设置有效值后，可在**设置**中随时切换，见[文字渲染](../architecture/frontend.md#文字渲染) |
 | `ARGUS_GPUI_COMPOSED_PRESENT` | 设置即开启 | 每帧复制到 DirectComposition 位图后提交，不翻转交换链，见[窗口外观](../design/window.md) |
 | `ARGUS_GPUI_FULL_PRESENT` | 设置即开启 | 交换链每次翻转都向系统报告整个窗口，不报告脏矩形；仍只重画变化的区域。用于判断屏幕上的残影是否来自局部呈现，见[曲线与时间轴](../design/charts.md#根节点与背景位图) |
 | `ARGUS_GPUI_USE_DWM_FLUSH` | 设置即开启 | 显示同步改用 `DwmFlush`，不使用合成器时钟 |
@@ -45,6 +46,8 @@
 - `ARGUS_GPUI_VIEW_TRACE`：除 `ui-render-cost` 外，`inspectLayout` 时另输出最慢的绘制与视图（`ui-draw-phases`、`ui-view-phases`）。
 
 ## 窗口探针
+
+`inspectLayout.frameDemand` 记录主窗口自身的帧需求。等待静置时，探针还检查其他可见窗口和待处理请求，连续三次空闲才报告已静置。
 
 本节的变量作用于窗口探针及其启动的测试实例，读取方各不相同：探针的 `run` 子命令、截图子命令，或注入测试实例的时钟钩子。
 
@@ -98,9 +101,9 @@
 > [!IMPORTANT]
 > 与旧构建对照时，不要设置 `ARGUS_TEST_DATA_ROOT`：引入这个变量之前的构建不认它。
 
-模拟快照下，`inspectLayout.tableCsv` 提供表格导出结果，`inspectLayout.editor.settingsScrolls` 报告监控编辑窗口的设置区是否可滚动，见[布局检查的字段](gpui/test-controls.md#布局检查的字段)。
-
-在 CPU 详情页，`inspectLayout.performance.sensorScroll` 报告三张传感器表格的横向偏移和页面的纵向偏移。
+- 模拟快照下，`inspectLayout.tableCsv` 提供表格导出结果，`inspectLayout.editor.settingsScrolls` 报告监控编辑窗口的设置区是否可滚动，见[布局检查的字段](gpui/test-controls.md#布局检查的字段)。
+- 在 CPU 详情页，`inspectLayout.performance.sensorScroll` 报告三张传感器表格的横向偏移和页面的纵向偏移。
+- 模拟快照下，`inspectLayout.performance.appCard` 提供性能页当前显示的设备悬停卡片的内容。使用实时数据时，该字段始终为 `null`，不能据此判断卡片是否显示。
 
 ## 语言
 

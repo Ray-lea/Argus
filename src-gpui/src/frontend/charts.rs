@@ -900,6 +900,12 @@ impl ChartLayer {
 /// painted.
 fn layered_text<R>(cx: &mut App, paint: impl FnOnce(&mut App) -> R) -> R {
     let mode = cx.text_rendering_mode();
+    if matches!(
+        mode,
+        TextRenderingMode::GrayscaleSoft | TextRenderingMode::GrayscaleHybrid
+    ) {
+        return paint(cx);
+    }
     cx.set_text_rendering_mode(TextRenderingMode::Grayscale);
     let result = paint(cx);
     cx.set_text_rendering_mode(mode);
@@ -2161,7 +2167,6 @@ impl Desktop {
         // The history page's curves glide on a tick of their own.
         self.schedule_history_glide(window, cx);
         let active = matches!(self.nav.page, Page::Processes | Page::Performance)
-            && self.overlay.modal.is_none()
             && (self.options.fixture.is_none() || self.fixture_samples)
             && self.host.get_window("main").is_some_and(|w| {
                 w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(false)

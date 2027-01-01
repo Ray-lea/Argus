@@ -463,7 +463,7 @@ fn recording_profile_changes_split_the_pending_frame_and_preserve_old_readings()
             p
         })
         .collect();
-    rec.record(&snapshot(BASE, 1., rows.clone()));
+    rec.record(&snap_with_procs(BASE, 1., rows.clone()));
     let groups = RecordGroups {
         cpu_extra: false,
         sensors: false,

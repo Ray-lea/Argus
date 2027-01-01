@@ -50,13 +50,14 @@ pub use gpu_details::{GpuDetails, GpuPolicy, GpuSlowdown};
 pub use kernel_sensors::{
     BoardMetric, BoardMetricKind, CcdTemperature, CoreTemperature, CpuCoreSensors, CpuFanReading,
     CpuLimitReason, CpuLimitStatus, CpuMetric, CpuMetricKind, CpuSensorSource, CpuSensors,
-    IntegratedGpuLimit, IntegratedGpuLimitReason, IntegratedGpuSensors, SensorState, SmuState,
+    IntegratedGpuLimit, IntegratedGpuLimitReason, IntegratedGpuSensors, SensorState, SkippedProbe,
+    SmuState,
 };
 #[cfg(windows)]
 pub use memory::memory_info;
 pub use memory::{MemoryInfo, MemorySensors, MemorySlot, MemoryTemperature, MemoryTiming};
 pub use net::{NicInfo, NicStats};
-pub use npu::NpuStats;
+pub use npu::{NpuInfo, NpuStats};
 pub use sensors::{CpuIdle, CpuPower, MeterPowerOrigin};
 #[cfg(windows)]
 pub use smooth_motion::smooth_motion_enabled;
@@ -104,9 +105,13 @@ pub struct Hardware {
     pub batteries: Vec<BatteryStats>,
 }
 
-/// Comet Lake S/H: the Gen9 GT register layout, not the newer Xe layout.
+/// Comet Lake S/H (Gen9) and Ice Lake U/Y (Gen11), whose graphics registers
+/// Intel documents. Xe and later graphics have other layouts.
 pub fn intel_mchbar_supported(cpu: &CpuInfo) -> bool {
-    cpu.vendor == "GenuineIntel" && cpu.family == 6 && cpu.model == 0xa5 && cpu.sockets == 1
+    cpu.vendor == "GenuineIntel"
+        && cpu.family == 6
+        && matches!(cpu.model, 0xa5 | 0x7d | 0x7e)
+        && cpu.sockets == 1
 }
 
 impl Hardware {

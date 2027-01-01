@@ -1,8 +1,11 @@
 use std::{
     borrow::Cow,
-    ffi::{c_uint, c_void},
+    ffi::c_void,
     mem::ManuallyDrop,
-    sync::OnceLock,
+    sync::{
+        OnceLock,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 use anyhow::{Context, Result};
@@ -23,6 +26,8 @@ use windows_numerics::Vector2;
 
 use gpui::*;
 
+#[path = "direct_write_coverage.rs"]
+mod coverage;
 #[path = "direct_write_fallbacks.rs"]
 mod direct_write_fallbacks;
 #[path = "direct_write_fonts.rs"]
@@ -30,6 +35,8 @@ mod direct_write_fonts;
 use direct_write_fonts::{rasterizing_mode, variable_weight, weight_axis};
 #[path = "direct_write_rtl.rs"]
 mod direct_write_rtl;
+#[path = "direct_write_smoothing.rs"]
+mod smoothing;
 use direct_write_rtl::{
     clusters_in_visual_order, design_advances, latin_digit, make_right_to_left, place_glyph,
 };
@@ -105,7 +112,7 @@ struct DirectWriteComponents {
     builder: IDWriteFontSetBuilder1,
     text_renderer: TextRendererWrapper,
     system_ui_font_name: SharedString,
-    system_subpixel_rendering: bool,
+    system_subpixel_rendering: AtomicBool,
 }
 
 impl Drop for DirectWriteComponents {
@@ -145,7 +152,7 @@ impl DirectWriteTextSystem {
         let locale = HSTRING::from_wide(&locale);
         let text_renderer = TextRendererWrapper::new(locale.clone());
 
-        let system_subpixel_rendering = get_system_subpixel_rendering();
+        let system_subpixel_rendering = AtomicBool::new(smoothing::read(&factory));
         let system_ui_font_name = get_system_ui_font_name();
         let components = DirectWriteComponents {
             locale,
@@ -262,7 +269,11 @@ impl PlatformTextSystem for DirectWriteTextSystem {
         _font_id: FontId,
         _font_size: Pixels,
     ) -> TextRenderingMode {
-        if self.components.system_subpixel_rendering {
+        if self
+            .components
+            .system_subpixel_rendering
+            .load(Ordering::Relaxed)
+        {
             TextRenderingMode::Subpixel
         } else {
             TextRenderingMode::Grayscale
@@ -848,7 +859,11 @@ impl DirectWriteState {
                 &mut grid_fit_mode,
             )?;
         }
-        Ok((rasterizing_mode(rendering_mode), grid_fit_mode))
+        Ok(coverage::raster_mode(
+            params,
+            rasterizing_mode(rendering_mode),
+            grid_fit_mode,
+        ))
     }
 
     fn glyph_analysis(
@@ -981,7 +996,7 @@ impl DirectWriteState {
                 union = Some(union.map_or(bounds, |union| union.union(&bounds)));
             }
         }
-        Ok(union.unwrap_or_default())
+        Ok(coverage::bounds(params, union.unwrap_or_default()))
     }
 
     fn glyph_for_char(&self, font_id: FontId, ch: char) -> Option<GlyphId> {
@@ -1064,6 +1079,11 @@ impl DirectWriteState {
                 };
                 bitmap_data[i * 4..i * 4 + 4].copy_from_slice(&[r, g, b, 0]);
             }
+        } else if coverage::hybrid(params) {
+            let (mode, grid) = self.rendering_mode(params)?;
+            self.with_glyph_run(params, |run, origin| {
+                coverage::refine(run, origin, mode, grid, glyph_bounds, &mut bitmap_data)
+            });
         }
 
         Ok(bitmap_data)
@@ -1986,23 +2006,6 @@ fn get_name(string: IDWriteLocalizedStrings, locale: &HSTRING) -> Result<String>
     }
 
     Ok(String::from_utf16_lossy(&name_vec[..name_length]))
-}
-
-fn get_system_subpixel_rendering() -> bool {
-    let mut value = c_uint::default();
-    let result = unsafe {
-        SystemParametersInfoW(
-            SPI_GETFONTSMOOTHINGTYPE,
-            0,
-            Some((&mut value) as *mut c_uint as *mut c_void),
-            SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS::default(),
-        )
-    };
-    if result.log_err().is_some() {
-        value == FE_FONTSMOOTHINGCLEARTYPE
-    } else {
-        true
-    }
 }
 
 fn get_system_ui_font_name() -> SharedString {

@@ -54,6 +54,7 @@
   "column": {
     "display": "サービス",
     "startType": "スタートアップの種類",
+    "account": "ログオン アカウント",
     "description": "説明"
   },
   "loading": "サービスを読み込み中…",

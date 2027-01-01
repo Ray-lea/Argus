@@ -740,7 +740,14 @@ impl Desktop {
                 )
             })
             .unwrap_or_else(missing);
-        let volumes = details.volumes.join(" ");
+        let folders = self
+            .snapshot
+            .as_deref()
+            .and_then(|snap| {
+                let disks = &snap.hardware.disks;
+                disks.iter().find(|disk| disk.info.index == details.index)
+            })
+            .map_or(&[][..], |disk| &disk.info.folders);
         let identity_rows = vec![
             (
                 label("performance.disk.model"),
@@ -762,11 +769,7 @@ impl Desktop {
             (label("performance.disk.capacity"), plain(capacity)),
             (
                 label("performance.disk.volumes"),
-                plain(if volumes.is_empty() {
-                    label("common.none")
-                } else {
-                    volumes
-                }),
+                super::disk::disk_volumes(&details.volumes, folders),
             ),
         ];
         let bus = details

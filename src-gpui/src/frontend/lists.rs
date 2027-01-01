@@ -180,6 +180,7 @@ fn service_order(s: &ServiceInfo, column: tables::ServiceSort) -> Order {
         // The first column: the row's title.
         By::DisplayName => Order::Key(collation::key(&s.display_name)),
         By::Name => Order::Key(collation::key(&s.name)),
+        By::Account => Order::Key(collation::key(s.account.as_deref().unwrap_or_default())),
         By::State => Order::Key(collation::key(s.state)),
         By::StartType => {
             // A start type pending a restart sorts as what the row shows.

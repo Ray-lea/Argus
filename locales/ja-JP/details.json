@@ -128,7 +128,12 @@
     "state": "状態コード",
     "wait": "待機理由コード",
     "cpu": "CPU 時間（ms）",
-    "switches": "コンテキスト切り替え"
+    "switches": "コンテキスト切り替え",
+    "allTypes": "すべての種類",
+    "hideUnnamed": "名前のないハンドルを非表示",
+    "hideEtw": "ETW ハンドルを非表示",
+    "noMatches": "条件に一致するハンドルはありません",
+    "copyAllHandles": "非表示の項目を含むすべてのハンドルをコピー"
   },
   "signature": {
     "verified": "検証済み",

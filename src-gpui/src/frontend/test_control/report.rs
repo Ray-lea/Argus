@@ -221,7 +221,7 @@ impl Desktop {
                 "diagnosticCopy":if self.options.fixture.is_some() { self.trace.diagnostic_copy.as_deref() } else { None },
                 "diagnosticCopyReady":self.options.fixture.is_some() && self.trace.diagnostic_copy.is_some(),
                 "skippedRequest":self.trace.skipped_request,
-                "performance":self.performance_test_state(),
+                "performance":self.performance_test_state(cx),
                 "star":self.star_test_state(),
                 "history":self.history_inspect(window, cx),
                 "sequence":self.sequence,"timestamp":self.snapshot.as_deref().map(|s| s.timestamp),"processIcons":self.process.icons.borrow().len(),
@@ -234,6 +234,7 @@ impl Desktop {
                 "aboutScroll":{"max":about_max,"offset":about_offset,"canScroll":about_max > 0.5,
                     "atEnd":about_max > 0.5 && (about_offset-about_max).abs() < 0.5},
                 "settingsScrollY":f32::from(self.nav.settings_rail.scroll.max_offset().y),"settingsTop":self.nav.settings_rail.scroll.top_item(),"sections":self.section_rail_state()});
+            layout["frameDemand"] = json!(window.has_frame_demand());
             layout["rules"] = self.rules_state();
             layout["editor"] = self.editor_state(cx);
             layout["keyboardFocus"] = json!(self.keyboard_focus_state(window, cx));

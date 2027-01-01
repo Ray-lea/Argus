@@ -4,6 +4,81 @@ use crate::hardware::disk_details::{AtaAttribute, DiskDetails};
 use serde_json::json;
 
 mod firmware;
+mod layouts;
+
+#[test]
+fn sandisk_plus_1tb_uses_packed_wear_and_host_counters_on_uh4400rl() {
+    // #1257: replay the original report and the later CDI health reading.
+    let ids = [
+        165, 166, 167, 168, 169, 173, 174, 230, 232, 233, 234, 241, 242, 244,
+    ];
+    let mut disk = details(
+        "SanDisk SSD PLUS 1000GB",
+        ids.map(|id| {
+            let raw = match id {
+                230 => 0x1034_0350_1034,
+                233 => 20198,
+                241 => 31924,
+                242 => 61154,
+                _ => 0,
+            };
+            attribute(id, 100, raw)
+        })
+        .into(),
+    );
+    disk.identity.as_mut().unwrap().firmware_revision = Some("UH4400RL".into());
+    let health = decode(&disk).unwrap();
+    assert_eq!(health.remaining_life_percent, Some(84));
+    assert_eq!(health.host_written_bytes.unwrap().0, 31924_u128 << 30);
+    assert_eq!(health.host_read_bytes.unwrap().0, 61154_u128 << 30);
+    let attributes = &mut disk.smart_health.as_mut().unwrap().attributes;
+    for attr in attributes {
+        match attr.id {
+            230 => *attr = attribute(230, 100, 0x1039_0350_1039),
+            242 => *attr = attribute(242, 100, 0xeef3),
+            _ => {}
+        }
+    }
+    let later = decode(&disk).unwrap();
+    assert_eq!(later.remaining_life_percent, Some(84));
+    assert_eq!(later.host_read_bytes.unwrap().0, 61171_u128 << 30);
+    disk.identity.as_mut().unwrap().firmware_revision = Some("UF4304RL".into());
+    assert!(decode(&disk).is_none());
+    disk.identity.as_mut().unwrap().firmware_revision = Some("UH4400RL".into());
+    disk.smart_health
+        .as_mut()
+        .unwrap()
+        .attributes
+        .retain(|a| a.id != 230);
+    assert!(decode(&disk).is_none());
+}
+
+#[test]
+fn sp900_uses_normalized_life_and_ignores_the_sub_hour_word() {
+    let mut disk = details(
+        "ADATA SP900",
+        [9, 12, 171, 172, 174, 177, 187, 230, 231, 233, 234, 241, 242]
+            .map(|id| match id {
+                9 => attribute(id, 56, 0x7e7c_0000_97ff),
+                12 => attribute(id, 99, 2046),
+                174 => attribute(id, 0, 310),
+                231 => attribute(id, 97, 0),
+                241 => attribute(id, 0, 27087),
+                242 => attribute(id, 0, 59996),
+                _ => attribute(id, 100, 0),
+            })
+            .into(),
+    );
+    disk.identity.as_mut().unwrap().firmware_revision = Some("5.0.7b".into());
+    let h = decode(&disk).unwrap();
+    assert_eq!(h.power_on_hours.unwrap().0, 38911);
+    assert_eq!(h.remaining_life_percent, Some(97));
+    assert_eq!(h.unsafe_shutdowns.unwrap().0, 310);
+    assert_eq!(h.host_written_bytes.unwrap().0, 27087_u128 << 30);
+    assert_eq!(h.host_read_bytes.unwrap().0, 59996_u128 << 30);
+    disk.identity.as_mut().unwrap().firmware_revision = Some("5.0.7c".into());
+    assert!(decode(&disk).is_none());
+}
 
 #[test]
 fn cloudspeed_uses_decimal_gb_and_the_normalized_life_not_nand_writes() {
@@ -45,6 +120,42 @@ fn cloudspeed_uses_decimal_gb_and_the_normalized_life_not_nand_writes() {
     assert!(decode(&disk).is_none());
     disk.identity.as_mut().unwrap().firmware_revision = Some("ZR08RPA1".into());
     disk.smart_health.as_mut().unwrap().attributes.pop();
+    assert!(decode(&disk).is_none());
+}
+
+#[test]
+fn sc001_active_without_a7_uses_normalized_e7_and_counts_sectors() {
+    // #1311: 7.5 TiB of host writes fit an average of 44 erases.
+    let mut attributes = [168, 169, 170, 173, 206, 207, 208, 233, 234]
+        .map(|id| attribute(id, 100, 0))
+        .to_vec();
+    attributes.extend([
+        attribute(9, 100, 13657),
+        attribute(12, 100, 820),
+        attribute(190, 37, 0x0029_0020_0025),
+        attribute(192, 100, 107),
+        attribute(231, 98, 2),
+        attribute(241, 100, 16_185_837_888),
+        attribute(242, 100, 9_938_295_433),
+    ]);
+    let mut disk = details("ZHITAI SC001 Active 1TB SSD", attributes);
+    disk.identity.as_mut().unwrap().firmware_revision = Some("ZT014200".into());
+    let h = decode(&disk).unwrap();
+    assert_eq!(h.remaining_life_percent, Some(98));
+    assert_eq!(h.temperature_celsius, Some(37.));
+    assert_eq!(h.power_on_hours.unwrap().0, 13657);
+    assert_eq!(h.power_cycles.unwrap().0, 820);
+    assert_eq!(h.unsafe_shutdowns.unwrap().0, 107);
+    assert_eq!(h.host_written_bytes.unwrap().0, 16_185_837_888 * 512);
+    assert_eq!(h.host_read_bytes.unwrap().0, 9_938_295_433 * 512);
+    disk.identity.as_mut().unwrap().firmware_revision = Some("ZTA02001".into());
+    assert!(decode(&disk).is_none());
+    disk.identity.as_mut().unwrap().firmware_revision = Some("ZT014200".into());
+    disk.smart_health
+        .as_mut()
+        .unwrap()
+        .attributes
+        .retain(|a| a.id != 231);
     assert!(decode(&disk).is_none());
 }
 
@@ -426,6 +537,10 @@ fn smi_oem_uses_raw_life_and_counts_host_io_separately_from_nand() {
             1_181_733,
             1_121_274,
         ), // #1094
+        ("Netac SSD 256GB", "U0430A0", 99, 258_377, 136_511, 197_686), // #1258
+        ("M.2 SSD 1TB", "V1021B0", 100, 173_528, 190_037, 144_576), // #1289
+        ("KINGBANK KP330", "X0806A0", 100, 115_198, 218_932, 145_366), // #1304
+        ("Q600S 512GB", "X0122A0", 99, 418_997, 824_861, 398_884), // #1339
     ] {
         let mut disk = smi_drive(model, firmware, life, writes, reads, nand);
         let health = decode(&disk).unwrap();

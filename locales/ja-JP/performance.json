@@ -131,6 +131,8 @@
     "coreName": "コア{index}",
     "fan": "マザーボードファン {index}",
     "boardSensor": "マザーボードセンサー",
+    "boardSkipped": "前回マザーボードのセンサーの確認中またはその直後に特権サービスが予期せず停止したため、確認を省略しています。Argus の更新後に再試行します。",
+    "chipsetSkipped": "前回チップセット温度センサーの確認中またはその直後に特権サービスが予期せず停止したため、確認を省略しています。Argus の更新後に再試行します。",
     "fanCount": {
       "other": "{count} ファン"
     },
@@ -337,7 +339,8 @@
     "enableSensors": "カーネルセンサーを有効にすると対応するメモリタイミングと温度を取得できます。",
     "updateService": "メモリセンサーを読み取るには特権サービスを更新してください。",
     "noTiming": "有効なメモリタイミングがありません。",
-    "noTemperature": "読み取り可能なメモリ温度センサーがありません。"
+    "noTemperature": "読み取り可能なメモリ温度センサーがありません。",
+    "temperatureSkipped": "前回メモリ温度センサーの確認中またはその直後に特権サービスが予期せず停止したため、確認を省略しています。Argus の更新後に再試行します。"
   },
   "disk": {
     "performanceUnavailable": "ディスク パフォーマンス カウンターは一時的に利用できません。",
@@ -534,6 +537,7 @@
       "minBadPerDie": "ダイあたりの最小不良ブロック数",
       "maxErase": "最大消去回数",
       "badBlocks": "不良ブロック総数",
+      "grownBadBlocks": "後発不良ブロック数",
       "programFails": "書き込み失敗回数",
       "eraseFails": "消去失敗回数",
       "avgErase": "平均消去回数",
@@ -583,7 +587,9 @@
       "ipv4": "IPv4アドレス",
       "ipv6": "IPv6アドレス",
       "mac": "物理アドレス"
-    }
+    },
+    "revealPublic": "公開 IPv6 アドレスを表示",
+    "maskPublic": "公開 IPv6 アドレスを隠す"
   },
   "gpu": {
     "utilizationHint": "最も負荷の高いエンジンを基準に、プロセスとドライバーの値を併用しています。",
@@ -709,7 +715,10 @@
   },
   "npu": {
     "utilizationChart": "使用率（%）",
-    "utilization": "使用率"
+    "utilization": "使用率",
+    "sharedMemory": "共有メモリ",
+    "totalMemory": "合計メモリ",
+    "physicalLocation": "物理的な場所"
   },
   "battery": {
     "title": "バッテリー",

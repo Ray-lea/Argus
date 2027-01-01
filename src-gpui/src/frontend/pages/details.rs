@@ -260,10 +260,8 @@ impl Desktop {
     /// Tells the sampler what the lists and this pane need beyond the usual
     /// readings: the programs' signatures, and the counters only some
     /// optional columns and this pane show: every row's for such a column,
-    /// else those of the processes the pane shows. With `fill`, rows that
-    /// join are sampled at once; not for the pane while paused, as that
-    /// would move the list held still.
-    pub(in crate::frontend) fn sync_extra_counters(&self, fill: bool) {
+    /// else those of the processes the pane shows.
+    pub(in crate::frontend) fn sync_extra_counters(&self) {
         let shown = columns::Preferences::load(&self.prefs);
         // Every program is checked while the lists show what that tells; the
         // pane has the selected one checked itself (`details_track`).
@@ -300,7 +298,10 @@ impl Desktop {
         if *self.extra_counters.borrow() == rows {
             return;
         }
-        let fill = fill && (rows == ExtraCounters::All || !(self.paused || self.control_paused));
+        // Only a newly enabled column needs an immediate sample. The pane
+        // fills in missing counters on the next tick so selecting a row
+        // never refreshes the whole list between ticks.
+        let fill = rows == ExtraCounters::All;
         self.extra_counters.replace(rows.clone());
         crate::commands::set_extra_counters(self.host.app(), rows, fill);
     }
@@ -1217,6 +1218,10 @@ impl Desktop {
         if picked.process.is_none() {
             return div().into_any_element();
         }
+        let shell = crate::frontend::menus::desktop_shell_member(
+            &picked.members,
+            self.held.desktop_shell.get(),
+        );
         let danger = p.danger;
         let on_danger = cx.theme().danger_foreground;
         let control_hover = design_color("control-hover", cx);
@@ -1245,27 +1250,42 @@ impl Desktop {
             .py(px(12.))
             .border_t_1()
             .border_color(p.stroke)
-            .child(
-                action_button(
-                    "details-end",
-                    label(if picked.group {
-                        "actions.endAll"
-                    } else {
-                        "common.endProcess"
-                    }),
-                    end,
+            .when_some(shell, |row, shell| {
+                row.child(
+                    action_button(
+                        "details-restart-explorer",
+                        label("tasks.explorer.restart"),
+                        FrontendAction::Dialog("restartExplorer".into(), json!(shell)),
+                    )
+                    .border_color(p.stroke)
+                    .bg(p.control)
+                    .text_color(p.ink)
+                    .hover(move |style| style.bg(control_hover)),
                 )
-                .border_color(danger.opacity(0.))
-                .bg(danger)
-                .text_color(on_danger)
-                .hover(move |style| {
-                    style.bg(Hsla {
-                        l: (danger.l * 1.08).min(1.),
-                        ..danger
-                    })
-                }),
-            );
-        if let Some(tree) = tree {
+            })
+            .when(shell.is_none(), |row| {
+                row.child(
+                    action_button(
+                        "details-end",
+                        label(if picked.group {
+                            "actions.endAll"
+                        } else {
+                            "common.endProcess"
+                        }),
+                        end,
+                    )
+                    .border_color(danger.opacity(0.))
+                    .bg(danger)
+                    .text_color(on_danger)
+                    .hover(move |style| {
+                        style.bg(Hsla {
+                            l: (danger.l * 1.08).min(1.),
+                            ..danger
+                        })
+                    }),
+                )
+            });
+        if let Some(tree) = tree.filter(|_| shell.is_none()) {
             row = row.child(
                 action_button("details-end-tree", label("common.endProcessTree"), tree)
                     .border_color(p.stroke)

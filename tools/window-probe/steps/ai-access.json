@@ -1,5 +1,5 @@
 {
-  "about": "检查设置页“AI 访问”分组的四张卡片：开关关闭、开启后等待访问、显示上次访问的客户端与时间、本机管道创建失败四种状态，单击开关发出 `set_ai_access`，“使用说明”打开 `aiAccess` 使用说明页，三个复制按钮把交给 AI 客户端的指令、MCP 配置与启动命令写入 `inspectLayout.lastCopy`（指令随界面语言变化，只核对它不同于此前复制的命令）。宿主回答以 `data` 的 `aiAccess` 注入；管道、桥接与回答内容由 argus-app 与 argus-service 的单元测试覆盖。",
+  "about": "检查设置页“AI 访问”分组的四张卡片：开关关闭、开启后等待访问、显示上次访问的客户端与时间、本机管道创建失败四种状态；此前开启而尚未确认新范围时，启动后询问一次，状态为“待确认”，单击“确认范围”再次询问，“继续使用”与“关闭 AI 访问”分别发出 `set_ai_access`；单击开关发出 `set_ai_access`，“使用说明”打开 `aiAccess` 使用说明页，三个复制按钮把交给 AI 客户端的指令、MCP 配置与启动命令写入 `inspectLayout.lastCopy`（指令随界面语言变化，只核对它不同于此前复制的命令）。宿主回答以 `data` 的 `aiAccess` 注入；管道、桥接与回答内容由 argus-app 与 argus-service 的单元测试覆盖。",
   "window": [1240, 900],
   "steps": [
     {"control": {"page": "settings", "settingsSection": "ai", "pointerOutside": true, "data": {
@@ -10,8 +10,22 @@
       "expect": {"skippedRequest.command": "set_ai_access", "skippedRequest.args.enabled": true}},
     {"control": {"clickAnchor": "ai-guide"}, "wait": 300, "inspect": "layout", "label": "guide",
       "expect": {"skippedRequest.command": "open_project_page", "skippedRequest.args.page": "aiAccess"}},
+    {"note": "Turned on by a version that told clients less: asked once without being called, then again from the status card."},
     {"control": {"pointerOutside": true, "data": {
-      "settings": {"aiAccess": true},
+      "settings": {"aiAccess": true, "aiAccessScope": 0},
+      "aiAccess": {"listening": true, "failure": null, "program": "C:\\Program Files\\Argus\\argus.exe", "args": ["--mcp"], "last": null}
+    }}, "wait": 900, "inspect": "layout", "label": "scope-asked", "expect": {"dialog.kind": "confirm"}, "capture": "scope-asked"},
+    {"control": {"keys": ["escape"], "pointerOutside": true}, "wait": 700, "inspect": "layout", "label": "scope-later",
+      "expect": {"dialog": null}, "capture": "scope-later"},
+    {"control": {"clickAnchor": "ai-confirm"}, "wait": 500, "inspect": "layout", "label": "scope-again", "expect": {"dialog.kind": "confirm"}},
+    {"note": "The leading button turns it off; the focus goes back to it past the two others."},
+    {"control": {"keys": ["tab", "tab", "enter"], "pointerOutside": true}, "wait": 500, "inspect": "layout", "label": "scope-refused",
+      "expect": {"dialog": null, "skippedRequest.command": "set_ai_access", "skippedRequest.args.enabled": false}},
+    {"control": {"clickAnchor": "ai-confirm"}, "wait": 500, "inspect": "layout", "label": "scope-once-more", "expect": {"dialog.kind": "confirm"}},
+    {"control": {"keys": ["enter"], "pointerOutside": true}, "wait": 500, "inspect": "layout", "label": "scope-agreed",
+      "expect": {"dialog": null, "skippedRequest.command": "set_ai_access", "skippedRequest.args.enabled": true}},
+    {"control": {"pointerOutside": true, "data": {
+      "settings": {"aiAccess": true, "aiAccessScope": 1},
       "aiAccess": {"listening": true, "failure": null, "program": "C:\\Program Files\\Argus\\argus.exe", "args": ["--mcp"], "last": null}
     }}, "wait": 500, "capture": "waiting"},
     {"control": {"pointerOutside": true, "data": {

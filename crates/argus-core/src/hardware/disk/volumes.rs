@@ -281,8 +281,7 @@ mod tests {
             ssd: Some(true),
             removable: false,
             volumes: vec![letter.into()],
-            storage_pool: false,
-            pool_id: String::new(),
+            folders: vec![],
             driver: None,
         };
         let disks = [disk(0, "E:"), disk(1, "E:"), disk(2, "F:")];

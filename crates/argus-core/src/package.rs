@@ -130,6 +130,13 @@ fn full_name_like(name: &str) -> bool {
         && publisher.bytes().all(|b| b.is_ascii_alphanumeric())
 }
 
+/// `Name_PublisherId`, which the package's versions share.
+fn family_name(full_name: &str) -> Option<String> {
+    let (package, _) = full_name.split_once('_')?;
+    let (_, publisher) = full_name.rsplit_once('_')?;
+    Some(format!("{package}_{publisher}"))
+}
+
 /// What the shell calls a packaged app, and which of its processes go by it.
 #[derive(Debug, Default, Clone)]
 pub struct AppMeta {
@@ -158,6 +165,18 @@ impl AppMeta {
     /// artwork. Helpers can inherit its AUMID but have their own identity.
     pub(crate) fn for_executable(&self, path: Option<&str>) -> Option<&Self> {
         self.owns(path).then_some(self)
+    }
+
+    /// The app's artwork for an executable of its package that has no icon of
+    /// its own, such as the program a packaged launcher starts.
+    pub(crate) fn artwork_within(
+        &self,
+        full_name: &str,
+        path: Option<&str>,
+    ) -> Option<Arc<crate::artwork::Artwork>> {
+        installed_in(path?)
+            .filter(|package| package.eq_ignore_ascii_case(full_name))
+            .and(self.artwork.clone())
     }
 
     fn owns(&self, path: Option<&str>) -> bool {
@@ -190,18 +209,27 @@ pub(crate) fn resolve_with(
             .map(|(_, app)| app)
     });
     let manifest_info = manifest(&identity.full_name).and_then(|xml| manifest_apps(&xml, app));
-    let (package_apps, entry) = match manifest_info {
-        Some(info) => (Some(info.listed_count), info.entry.unwrap_or_default()),
-        None => (None, Application::default()),
+    let (package_apps, only, entry) = match manifest_info {
+        Some(info) => (
+            Some(info.listed_count),
+            info.only,
+            info.entry.unwrap_or_default(),
+        ),
+        None => (None, None, Application::default()),
+    };
+    // A process outside any app belongs to the package's only one, if it has
+    // just one; its name stays its own.
+    let shown = if identity.aumid.is_none() {
+        family_name(&identity.full_name)
+            .zip(only)
+            .and_then(|(family, app)| shell_item(&format!("{family}!{app}")))
+    } else {
+        item.filter(|_| entry.executable.is_some())
     };
     AppMeta {
         retry_at: None,
         retries: 0,
-        artwork: entry
-            .executable
-            .as_ref()
-            .and(item.as_ref())
-            .and_then(artwork),
+        artwork: shown.as_ref().and_then(artwork),
         executable: entry.executable,
         listed: entry.listed,
         name: name.map(Into::into),
@@ -385,6 +413,8 @@ struct ManifestApps {
     /// Count of `<Application>` entries with `VisualElements` and
     /// `AppListEntry != "none"`.
     listed_count: u16,
+    /// The `Id` of the listed app, when there is just one.
+    only: Option<Box<str>>,
     /// Details of the requested `Id`, when asked for and present.
     entry: Option<Application>,
 }
@@ -410,6 +440,7 @@ fn manifest_apps(xml: &str, app: Option<&str>) -> Option<ManifestApps> {
         ))
         .ok()?;
     let mut listed_count: u16 = 0;
+    let mut only = None;
     let mut entry = None;
     for node in apps {
         // `uap:VisualElements` in today's manifests, `VisualElements` in older ones.
@@ -423,6 +454,7 @@ fn manifest_apps(xml: &str, app: Option<&str>) -> Option<ManifestApps> {
             });
         if listed {
             listed_count = listed_count.saturating_add(1);
+            only = (listed_count == 1).then(|| attribute(&node, "Id").into());
         }
         if entry.is_none()
             && let Some(target) = app
@@ -440,6 +472,7 @@ fn manifest_apps(xml: &str, app: Option<&str>) -> Option<ManifestApps> {
     }
     Some(ManifestApps {
         listed_count,
+        only,
         entry,
     })
 }
@@ -483,6 +516,28 @@ mod tests {
         let own = unnamed.for_executable(Some(r"C:\main.exe")).unwrap();
         assert!(own.name.is_none());
         assert!(unnamed.for_executable(Some(r"C:\helper.exe")).is_none());
+    }
+
+    #[test]
+    fn only_executables_inside_the_package_may_take_the_apps_artwork() {
+        let full = "Contoso.Notes_1.2.30.0_x64__8wekyb3d8bbwe";
+        let app = AppMeta {
+            artwork: Some(Default::default()),
+            ..Default::default()
+        };
+        let takes = |path: &str| app.artwork_within(full, Some(path)).is_some();
+        let root = r"C:\Program Files\WindowsApps";
+        assert!(takes(&format!(r"{root}\{full}\app\root.exe")));
+        assert!(takes(&format!(r"{root}\{}\root.exe", full.to_uppercase())));
+        assert!(!takes(r"C:\Windows\System32\RuntimeBroker.exe"));
+        assert!(!takes(&format!(
+            r"{root}\Contoso.Other_1.0.0.0_x64__8wekyb3d8bbwe\root.exe"
+        )));
+        assert!(app.artwork_within(full, None).is_none());
+        assert_eq!(
+            family_name(full).as_deref(),
+            Some("Contoso.Notes_8wekyb3d8bbwe")
+        );
     }
 
     #[test]
@@ -580,6 +635,13 @@ mod tests {
         };
         let entry = |app| manifest_apps(xml, Some(app)).and_then(|m| m.entry);
         assert_eq!(manifest_apps(xml, None).map(|m| m.listed_count), Some(2));
+        // Two apps to choose from; one, once the other is not listed.
+        let only = |xml: &str| manifest_apps(xml, None).and_then(|m| m.only);
+        assert_eq!(only(xml), None);
+        assert_eq!(
+            only(&xml.replace("\"default\"", "\"none\"")).as_deref(),
+            Some("App")
+        );
         assert_eq!(
             entry("App"),
             Some(Application {

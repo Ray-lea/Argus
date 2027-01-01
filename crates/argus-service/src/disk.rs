@@ -80,6 +80,8 @@ impl crate::snapshot::Source for NativeSource {
 /// log: nothing about a process, a path or the user.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DiskUnavailable {
+    /// The OS policy disables accounting and no live process has a counter.
+    CountersDisabled,
     /// Elevated, the query in this process failed.
     Local(DiskFailure),
     /// The privileged service's query failed.
@@ -96,6 +98,9 @@ pub enum DiskUnavailable {
 impl std::fmt::Display for DiskUnavailable {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            Self::CountersDisabled => {
+                f.write_str("process disk counters unavailable: DisableDiskCounters=1")
+            }
             Self::Local(failure) => write!(f, "local query: {failure}"),
             Self::Service(failure) => write!(f, "privileged service query: {failure}"),
             Self::ServiceEmpty => f.write_str("the privileged service returned no snapshot"),
@@ -113,6 +118,18 @@ impl std::fmt::Display for DiskUnavailable {
 /// What a read gives: a snapshot, or why not. `Err(None)`: no source at all
 /// (standard user, no privileged service running), which is no failure.
 type Read = Result<DiskSnapshot, Option<DiskUnavailable>>;
+
+fn checked_sample(sample: DiskSnapshot, disabled: bool) -> Read {
+    if disabled
+        && !sample.counters.is_empty()
+        && sample.counters.iter().all(|&(_, _, r, w)| r == 0 && w == 0)
+        && sample.operations.iter().all(|&(r, w)| r == 0 && w == 0)
+    {
+        Err(Some(DiskUnavailable::CountersDisabled))
+    } else {
+        Ok(sample)
+    }
+}
 
 /// A read through the privileged service.
 fn from_service(reply: crate::util::Result<crate::Reply>) -> Read {
@@ -141,15 +158,20 @@ impl DiskClient {
     pub fn spawn() -> Self {
         let mut local = argus_core::privilege::is_elevated().then(DiskQuery::default);
         Self::with_reader(move || {
-            if let Some(query) = &mut local {
-                return query.read().map_err(|e| Some(DiskUnavailable::Local(e)));
-            }
-            match crate::service().call(crate::PIPE_NAME, crate::protocol::DiskSnapshotOp, TIMEOUT)
-            {
-                Ok(Some(reply)) => from_service(Ok(reply)),
-                Ok(None) => Err(None),
-                Err(code) => from_service(Err(code)),
-            }
+            let sample = if let Some(query) = &mut local {
+                query.read().map_err(|e| Some(DiskUnavailable::Local(e)))
+            } else {
+                match crate::service().call(
+                    crate::PIPE_NAME,
+                    crate::protocol::DiskSnapshotOp,
+                    TIMEOUT,
+                ) {
+                    Ok(Some(reply)) => from_service(Ok(reply)),
+                    Ok(None) => Err(None),
+                    Err(code) => from_service(Err(code)),
+                }
+            }?;
+            checked_sample(sample, argus_core::disk_process::accounting_disabled())
         })
     }
 
@@ -210,6 +232,22 @@ impl DiskClient {
 mod tests {
     use super::*;
     use crate::snapshot::tests::PATIENCE;
+
+    #[test]
+    fn disk_policy_distinguishes_unavailable_from_idle_and_live_counters() {
+        let sample = |bytes, operations| DiskSnapshot {
+            sampled_at_ms: 1000,
+            counters: vec![(1, argus_core::ProcessBirthMs(2), bytes, 0)],
+            operations: vec![(0, operations)],
+        };
+        assert!(checked_sample(sample(0, 0), false).is_ok());
+        assert!(matches!(
+            checked_sample(sample(0, 0), true),
+            Err(Some(DiskUnavailable::CountersDisabled))
+        ));
+        assert!(checked_sample(sample(17, 0), true).is_ok());
+        assert!(checked_sample(sample(0, 1), true).is_ok());
+    }
 
     #[test]
     fn missing_source_is_unavailable_and_worker_never_blocks_sampler() {

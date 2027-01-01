@@ -54,6 +54,7 @@
   "column": {
     "display": "Servicio",
     "startType": "Tipo de inicio",
+    "account": "Iniciar sesión como",
     "description": "Descripción"
   },
   "loading": "Leyendo servicios…",

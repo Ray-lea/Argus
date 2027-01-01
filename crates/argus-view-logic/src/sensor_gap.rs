@@ -3,7 +3,7 @@
 //! for the CPU's temperature reads as a fault of Argus's own, when the
 //! sensors are only off, as they are until turned on (#448).
 
-use argus_core::hardware::{CpuSensors, SensorState};
+use argus_core::hardware::{BoardMetricKind, CpuSensors, SensorState, SkippedProbe};
 
 /// Why the kernel sensors give no reading.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -108,12 +108,56 @@ impl SensorGap {
     }
 }
 
+/// What the CPU page says of the probes the service leaves out. The board's
+/// own chip can still give the chipset temperature.
+pub fn skipped_probes(sensors: &CpuSensors) -> Vec<&'static str> {
+    let skipped = |probe| sensors.skipped_probes.contains(&probe);
+    let chipset = sensors
+        .board_metrics
+        .iter()
+        .any(|m| m.kind == BoardMetricKind::ChipsetCelsius);
+    let mut texts = Vec::new();
+    if skipped(SkippedProbe::Board) {
+        texts.push("performance.cpu.boardSkipped");
+    }
+    if skipped(SkippedProbe::Chipset) && !chipset {
+        texts.push("performance.cpu.chipsetSkipped");
+    }
+    texts
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use argus_core::hardware::BoardMetric;
 
     fn read(state: SensorState) -> CpuSensors {
         CpuSensors::unavailable(state)
+    }
+
+    #[test]
+    fn a_skipped_chipset_probe_does_not_speak_for_the_whole_board() {
+        use SkippedProbe::{Board, Chipset, Memory};
+        let board = "performance.cpu.boardSkipped";
+        let chipset = "performance.cpu.chipsetSkipped";
+        let mut sensors = CpuSensors::default();
+        for (skipped, texts) in [
+            (vec![], vec![]),
+            (vec![Memory], vec![]),
+            (vec![Board, Memory], vec![board]),
+            (vec![Chipset], vec![chipset]),
+            (vec![Board, Chipset], vec![board, chipset]),
+        ] {
+            sensors.skipped_probes = skipped;
+            assert_eq!(skipped_probes(&sensors), texts);
+        }
+        // The board's own chip still reads it.
+        sensors.skipped_probes = vec![Chipset];
+        sensors.board_metrics.push(BoardMetric {
+            kind: BoardMetricKind::ChipsetCelsius,
+            value: 48.,
+        });
+        assert!(skipped_probes(&sensors).is_empty());
     }
 
     #[test]

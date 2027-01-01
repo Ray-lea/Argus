@@ -22,6 +22,9 @@ impl Layout {
             (0x4e | 0x5e | 0x8e | 0x9e | 0xa5 | 0xa6, Ddr3 | Ddr4) => Self::Skylake,
             (0x8e | 0xa6, Lp3) => Self::Skylake, // Kaby Lake-U and Comet Lake-U
             (0xa7, Ddr4) => Self::Rocket,
+            // Ice Lake U/Y (341078-004): the fields of Rocket Lake, which is
+            // derived from it. Ice Lake-SP (0x6a, 0x6c) has no MCHBAR.
+            (0x7d | 0x7e, Ddr4 | Lp4) => Self::Rocket,
             (0x8c | 0x8d, Ddr4 | Lp4) => Self::Tiger,
             (0x97 | 0x9a | 0xb7 | 0xba | 0xbf, Ddr4 | Ddr5 | Lp4 | Lp5) => Self::Alder,
             (0xaa | 0xac | 0xc5 | 0xc6 | 0xb5 | 0xbd, Ddr5 | Lp5) => Self::Meteor,
@@ -99,8 +102,8 @@ fn decode(
     let (faw, rrd_s, rrd_l) = match layout {
         Sandy => (a(16, 8), None, None),
         Haswell => (a(4, 8), None, None),
-        // LPDDR3 has one tRRD, stored in the same-group field.
-        Skylake if dram == Dram::Lp3 => (a(0, 7), None, a(8, 5)),
+        // LPDDR has one tRRD, stored in the same-group field.
+        Skylake | Rocket if matches!(dram, Dram::Lp3 | Dram::Lp4) => (a(0, 7), None, a(8, 5)),
         Skylake | Rocket => (a(0, 7), a(13, 5), a(8, 5)),
         Tiger => (a(0, 8), a(14, 6), a(8, 6)),
         Alder | Meteor => (a(0, 9), a(15, 7), a(9, 6)),
@@ -264,6 +267,47 @@ mod tests {
             (t.cwl, t.faw, t.rfc, t.refi),
             (Some(8), Some(24), Some(180), Some(4160))
         );
+    }
+
+    #[test]
+    fn ice_lake_reads_six_bit_cas_latency_and_both_memory_types() {
+        // #1341: Core i5-1035G1 with DDR4-3200. #1360 has LPDDR4.
+        for (kind, mode, cl) in [(Dram::Ddr4, 0, 22), (Dram::Lp4, 3, 36)] {
+            let layout = Layout::detect(0x7e, kind).unwrap();
+            assert_eq!(Layout::detect(0x7d, kind), Some(layout));
+            let sample_at = |mode| {
+                sample(layout, kind, |offset, wide| {
+                    assert!(!wide);
+                    match offset {
+                        0x5000 => Some(mode),
+                        0x500c => Some(0),
+                        0x5010 => Some(16),
+                        0x4400 => Some((24 << 24) | (52 << 9) | (3 << 6) | 22),
+                        0x4404 => Some((22 << 21) | (4 << 13) | (8 << 8) | 34),
+                        0x4470 => Some((16 << 22) | (cl << 16) | 0x8500),
+                        0x463c => Some((560 << 16) | 12480),
+                        _ => panic!("unexpected offset {offset:#x}"),
+                    }
+                })
+            };
+            for other in [1, 2, 3 - mode, u32::MAX as u64] {
+                assert!(sample_at(other).is_empty());
+            }
+            let rows = sample_at(mode);
+            assert_eq!(rows.len(), 1);
+            let t = &rows[0];
+            assert_eq!((t.controller, t.channel), (0, 1));
+            assert_eq!((u64::from(t.cl), t.rcd, t.rp, t.ras), (cl, 22, 22, 52));
+            assert_eq!(
+                (t.cwl, t.faw, t.rfc, t.refi),
+                (Some(16), Some(34), Some(560), Some(12480))
+            );
+            let rrd = if kind == Dram::Ddr4 { Some(4) } else { None };
+            assert_eq!((t.rrd_s, t.rrd_l), (rrd, Some(8)));
+        }
+        for (model, kind) in [(0x7e, Dram::Ddr5), (0x7e, Dram::Lp3), (0x6a, Dram::Ddr4)] {
+            assert_eq!(Layout::detect(model, kind), None);
+        }
     }
 
     #[test]

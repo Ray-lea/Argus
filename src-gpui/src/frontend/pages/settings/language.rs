@@ -65,7 +65,7 @@ impl Desktop {
                     }
                     return;
                 }
-                this.drop_followed_plugin();
+                this.language_chosen();
                 this.request(
                     crate::app_command::AppCommand::SetLanguage {
                         language: languages[index],

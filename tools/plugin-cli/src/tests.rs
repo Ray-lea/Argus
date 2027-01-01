@@ -52,17 +52,18 @@ fn a_refused_text_and_a_refused_file_fail_the_check() {
     let file = folder.file("nl-NL.argusplugin");
     assert_eq!(command(&["new"], &file).0, 0);
     let text = std::fs::read_to_string(&file).unwrap();
-    // The first text without a placeholder, given an address.
+    // The first text without a placeholder, given a mark to style it that
+    // the English text lacks.
     let line = text
         .lines()
-        .find(|line| line.contains(": [\"\", ") && !line.contains('{'))
+        .find(|line| line.contains(": [\"\", ") && !line.contains(['{', '<']))
         .unwrap();
-    let filled = line.replacen("[\"\"", "[\"https://example.com\"", 1);
+    let filled = line.replacen("[\"\"", "[\"<b>Voorbeeld</b>\"", 1);
     std::fs::write(&file, text.replacen(line, &filled, 1)).unwrap();
     let (code, out) = command(&["check"], &file);
     assert_eq!(code, 1);
     assert!(out.contains("refused "), "{out}");
-    assert!(!out.contains("example.com"), "{out}");
+    assert!(!out.contains("Voorbeeld"), "{out}");
 
     std::fs::write(&file, "{").unwrap();
     assert_eq!(command(&["check"], &file).0, 1);

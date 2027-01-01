@@ -8,14 +8,27 @@
 //! once between releases), and an instance refuses a request of another
 //! protocol before reading it, so that neither side misreads the other.
 
+use argus_core::inspector::Kind;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-pub const PROTOCOL: u32 = 3;
+pub const PROTOCOL: u32 = 4;
 /// The longest request the instance reads.
 pub const MAX_REQUEST: usize = 64 * 1024;
 /// The longest reply the bridge reads.
-pub const MAX_REPLY: usize = 1024 * 1024;
+pub const MAX_REPLY: usize = 8 * 1024 * 1024;
+/// The most AI clients answered at the same time; a further one waits.
+pub const CLIENTS: u32 = 4;
+/// What the user agrees to on turning AI access on, counted up whenever the
+/// answers come to hold more kinds of data than before: an agreement to an
+/// earlier scope answers nothing until the user agrees to this one.
+/// 1: command lines, accounts, connections and addresses, open files, and
+/// serial numbers.
+pub const SCOPE: u32 = 1;
+/// The most metric keys one series query names, and the most points a
+/// series holds.
+pub const MAX_KEYS: usize = 32;
+pub const MAX_POINTS: usize = 2000;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -38,10 +51,15 @@ pub enum Query {
     Processes {
         sort: ProcessSort,
         limit: usize,
-        /// Only processes whose name contains this, ignoring case.
+        /// Only processes whose name or description contains this, ignoring
+        /// case.
         name: Option<String>,
+        /// Only processes whose command line contains this, ignoring case.
+        command_line: Option<String>,
         /// One row per executable name, adding up its processes.
         by_name: bool,
+        /// What each process is told with besides its use of resources.
+        include: Vec<ProcessField>,
     },
     Process {
         pid: u32,
@@ -83,9 +101,54 @@ pub enum Query {
         /// `running` or `stopped`; every state without it.
         state: Option<String>,
         name: Option<String>,
+        /// With each one's command, account and description.
+        details: bool,
         limit: usize,
     },
     Startup,
+    Connections {
+        filter: ConnectionFilter,
+        limit: usize,
+    },
+    /// What a process holds.
+    Inspect {
+        pid: u32,
+        what: Kind,
+        /// Only entries whose name, path or type contains this, ignoring case.
+        name: Option<String>,
+        limit: usize,
+    },
+    /// The processes that hold files open, or files in folders.
+    FileUsers {
+        paths: Vec<String>,
+    },
+    Hardware,
+    DiskHealth {
+        index: u32,
+    },
+    Rules,
+}
+
+/// What the process list tells only when asked, as it makes the answer long.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ProcessField {
+    Path,
+    CommandLine,
+    Account,
+}
+
+/// Which connections are wanted; every one without any of these.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConnectionFilter {
+    pub pid: Option<u32>,
+    /// Part of the process's name, ignoring case.
+    pub name: Option<String>,
+    /// The port at either end.
+    pub port: Option<u16>,
+    /// A TCP state by `argus_core::connections::Connection::state`'s names.
+    pub state: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -99,8 +162,8 @@ impl SeriesMetrics {
     // Both the bridge and the instance validate the selection before reading history.
     pub(super) fn validate(&self) -> Result<(), &'static str> {
         match self {
-            Self::Keys(keys) if !(1..=8).contains(&keys.len()) => {
-                Err("Ask for one to eight metric keys.")
+            Self::Keys(keys) if !(1..=MAX_KEYS).contains(&keys.len()) => {
+                Err("Ask for 1 to 32 metric keys.")
             }
             Self::Adapter(name) if name.trim().is_empty() => Err("Provide an adapter name."),
             _ => Ok(()),
@@ -141,6 +204,8 @@ pub enum Refusal {
     Unavailable,
     /// The bridge speaks another protocol: the two are different versions.
     Protocol,
+    /// The user has not agreed to the current `SCOPE` yet.
+    Scope,
 }
 
 impl Reply {
@@ -252,7 +317,9 @@ mod tests {
                 sort: ProcessSort::Memory,
                 limit: 5,
                 name: Some("chrome".into()),
-                by_name: true,
+                command_line: None,
+                by_name: false,
+                include: vec![ProcessField::CommandLine],
             },
         };
         let bytes = serde_json::to_vec(&request).unwrap();

@@ -26,7 +26,7 @@
 [`check.yml`](../../.github/workflows/check.yml) 在拉取请求时运行，nightly 与发布时分别由 `nightly.yml`、`release.yml` 调用；也可在 Actions 页面手动运行，或运行 `gh workflow run check.yml`。检查的内容：
 
 - 提交信息的格式，仅在拉取请求中检查，包括拉取请求的标题
-- 依赖的安全审计：`pnpm audit --audit-level low` 与 `cargo audit`，后者见[Rust 依赖审计](#rust-依赖审计)
+- 依赖的安全审计：`pnpm audit --audit-level low` 与 `cargo deny check advisories`，后者见[Rust 依赖审计](#rust-依赖审计)
 - Biome、文档检查（`pnpm docs:lint`）、文案检查与脚本测试
 - rustfmt、x64 与 ARM64 的 Clippy，以及 Rust 测试
 - `argus-plugin`、`argus-core`、`argus-view-logic` 与 `argus-app` 在 macOS 目标下的 Clippy，见[工具链与发行配置](build.md#工具链与发行配置)
@@ -45,9 +45,13 @@ Rust 测试带 `--no-fail-fast` 运行，一次列出全部失败的测试程序
 
 #### Rust 依赖审计
 
-工作流中的 `cargo audit` 由 `node scripts/cargo-audit.mjs` 运行。脚本下载 RustSec 项目发布的 x64 Linux 版 cargo-audit，核对 SHA-256 后再执行；摘要不符时审计失败。
+`node scripts/cargo-deny.mjs` 用 cargo-deny 将依赖与 RustSec 公告数据库比对，工作流与 `pnpm check:security` 均运行此脚本，无需预先安装 cargo-deny。脚本下载该项目发布的 x64 Linux 或 x64 Windows 版程序，核对 SHA-256 后再执行；摘要不符时审计失败。
 
-升级 cargo-audit 时，在 `scripts/lib/cargo-audit.mjs` 中同时修改版本号与摘要，两个工作流不需要改动。在开发机上，用 `cargo install cargo-audit --locked` 安装后运行 `cargo audit`。
+审计范围由根目录的 `deny.toml` 限定为 Argus 发布的两个目标：x64 与 ARM64 Windows。`Cargo.lock` 还记录 GPUI 在 Linux 与 macOS 上的依赖，它们不进入 Argus 的任何构建，其公告不影响检查结果。增加发布目标时，须同时修改 `deny.toml`，否则脚本测试失败。
+
+存在漏洞的依赖使审计失败。停止维护（unmaintained）、不健全（unsound）与已撤回（yanked）的依赖只显示警告，处理方向见[停维护依赖的后续迁移](security.md#停维护依赖的后续迁移)。
+
+升级 cargo-deny 时，在 `scripts/lib/cargo-deny.mjs` 中同时修改版本号与两个摘要，两个工作流不需要改动。
 
 ### package
 
@@ -66,7 +70,7 @@ nightly 的任务如下：
 | 任务 | 运行器 | 内容 |
 | --- | --- | --- |
 | 检查 | `windows-latest`、`ubuntu-latest` | 调用 `check.yml`，与拉取请求的检查相同，提交信息的检查除外 |
-| 安全审计 | `ubuntu-latest` | `main` 没有变化时单独运行 `pnpm audit` 与 `cargo audit` |
+| 安全审计 | `ubuntu-latest` | `main` 没有变化时单独运行 `pnpm audit` 与 `cargo deny check advisories` |
 | 外部链接 | `ubuntu-latest` | 每晚用 lychee 检查文档中的外部网址，配置见 `lychee.toml` |
 | [issue 整理](#issue-triage) | `ubuntu-latest` | 每晚处理超时提醒与关闭、旧项锁定，每周一发表维护周报 |
 | 打包 | `windows-latest`、`windows-11-arm` | 调用 `package.yml` 构建两种架构的未签名安装包与免安装程序，并做安装冒烟 |

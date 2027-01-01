@@ -7,9 +7,9 @@ pub(super) mod controller;
 #[cfg(windows)]
 mod discovery;
 #[cfg(windows)]
-pub(super) mod model;
+mod folder_mounts;
 #[cfg(windows)]
-mod pools;
+pub(super) mod model;
 #[cfg(all(test, windows))]
 mod tests;
 #[cfg(windows)]
@@ -276,13 +276,10 @@ pub struct DiskInfo {
     pub removable: bool,
     /// Drive letters on this disk, e.g. `["C:", "D:"]`.
     pub volumes: Vec<String>,
-    /// Whether the physical disk is a member of a non-primordial Storage
-    /// Spaces pool.
-    pub storage_pool: bool,
-    /// The Storage Spaces pool this disk belongs to. Set on both member
-    /// disks and the virtual disks created from the pool; empty otherwise.
-    #[serde(skip_serializing_if = "String::is_empty")]
-    pub pool_id: String,
+    /// Folders in which volumes of this disk without a drive letter are
+    /// mounted, one for each volume, e.g. `["C:\\Mounts\\Data"]`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub folders: Vec<String>,
     /// Service name of the storage driver that serves the disk, in the
     /// characters of a driver name; None when PnP does not name it.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -315,8 +312,7 @@ struct DiskInfoWire {
     ssd: Option<bool>,
     removable: bool,
     volumes: Vec<String>,
-    storage_pool: bool,
-    pool_id: String,
+    folders: Vec<String>,
     driver: Option<String>,
 }
 
@@ -338,8 +334,7 @@ impl<'de> serde::Deserialize<'de> for DiskInfo {
             ssd: w.ssd,
             removable: w.removable,
             volumes: w.volumes,
-            storage_pool: w.storage_pool,
-            pool_id: w.pool_id,
+            folders: w.folders,
             driver: w.driver,
         })
     }
@@ -647,6 +642,7 @@ impl Disk {
 #[cfg(windows)]
 enum DiskEvent {
     Volume(volume_probe::VolumeReply),
+    Folders(folder_mounts::Folders),
     Worker {
         slot_id: u64,
         message: worker::WorkerMessage,
@@ -690,14 +686,10 @@ pub(crate) struct DiskTracker {
     slots: Vec<worker::DiskSlot>,
     next_slot_id: u64,
     volumes: volume_probe::VolumeMapper,
+    /// Volumes mounted only in folders; None where a test maps its own.
+    folders: Option<folder_mounts::FolderMounts>,
     watcher: Option<discovery::InterfaceWatcher>,
     topology: Box<dyn TopologySource>,
-    /// Pool map refresher; `force` refreshes on a topology change.
-    pool_source: Box<dyn FnMut(bool) -> Arc<HashMap<u32, String>> + Send>,
-    pool_map: Arc<HashMap<u32, String>>,
-    /// Set when slots were added, removed or replaced without PnP so the next
-    /// pool refresh bypasses the TTL before publishing membership.
-    pool_map_dirty: bool,
     created_at: Instant,
     reconciled_at: Instant,
     recheck_topology: bool,
@@ -707,30 +699,18 @@ pub(crate) struct DiskTracker {
     sample_budget: Duration,
 }
 
-/// Pool refresh for one `sample` (`force` flag): PnP changes and slot changes
-/// force once (with `pool_map_dirty` already consumed by the caller), a due
-/// periodic reconciliation refreshes via cache TTL, and nothing else does.
-#[cfg(windows)]
-fn pool_refresh_mode(pnp_changed: bool, dirty: bool, reconcile_due: bool) -> Option<bool> {
-    if pnp_changed || dirty {
-        Some(true)
-    } else if reconcile_due {
-        Some(false)
-    } else {
-        None
-    }
-}
-
 #[cfg(windows)]
 impl DiskTracker {
     pub fn new() -> Self {
-        Self::with_sources(
+        let mut tracker = Self::with_sources(
             Box::new(NativeTopology),
             volume_probe::VolumeMapper::new(),
             Some(discovery::InterfaceWatcher::new()),
             INIT_WAIT_BUDGET,
             SAMPLE_WAIT_BUDGET,
-        )
+        );
+        tracker.folders = Some(folder_mounts::FolderMounts::new());
+        tracker
     }
 
     fn with_sources(
@@ -748,11 +728,9 @@ impl DiskTracker {
             slots: Vec::new(),
             next_slot_id: 1,
             volumes,
+            folders: None,
             watcher,
             topology,
-            pool_source: Box::new(pools::pool_map),
-            pool_map: Arc::new(HashMap::new()),
-            pool_map_dirty: false,
             created_at: now,
             reconciled_at: now,
             recheck_topology: false,
@@ -768,7 +746,7 @@ impl DiskTracker {
         tracker
     }
 
-    fn spawn_slot(&mut self, target: worker::DiskTarget) -> bool {
+    fn spawn_slot(&mut self, target: worker::DiskTarget) {
         let id = self.next_slot_id;
         self.next_slot_id = self.next_slot_id.wrapping_add(1);
         let ops = self.topology.make_worker(&target);
@@ -779,13 +757,9 @@ impl DiskTracker {
             self.event_tx.clone(),
             |slot_id, message| DiskEvent::Worker { slot_id, message },
         ) {
-            Ok(slot) => {
-                self.slots.push(slot);
-                true
-            }
+            Ok(slot) => self.slots.push(slot),
             Err(error) => {
                 crate::diagnostics::warn("disk.worker", crate::diagnostics::io(&error));
-                false
             }
         }
     }
@@ -800,6 +774,12 @@ impl DiskTracker {
         match event {
             DiskEvent::Volume(reply) => {
                 self.volumes.apply(reply);
+                None
+            }
+            DiskEvent::Folders(folders) => {
+                if let Some(mounts) = &mut self.folders {
+                    mounts.apply(folders);
+                }
                 None
             }
             DiskEvent::Worker { slot_id, message } => {
@@ -834,7 +814,6 @@ impl DiskTracker {
             // Finish removal before the next regular zero-I/O reconciliation,
             // unless a PnP event arrived while this slot was blocked in I/O.
             self.reconciled_at = now;
-            self.pool_map_dirty = true;
             if recheck {
                 self.recheck_topology = true;
             }
@@ -846,16 +825,12 @@ impl DiskTracker {
     fn reconcile_interfaces(&mut self, now: Instant, pnp_changed: bool) {
         if let Some(entries) = self.topology.interfaces() {
             let live_keys: HashSet<&str> = entries.iter().map(|e| e.key.as_str()).collect();
-            let before = self.slots.len();
             self.slots.retain(|slot| match &slot.target {
                 worker::DiskTarget::Interface { key, .. } => {
                     live_keys.contains(key.as_str()) || slot.suspended()
                 }
                 worker::DiskTarget::Legacy { .. } => true,
             });
-            if self.slots.len() != before {
-                self.pool_map_dirty = true;
-            }
             for entry in entries {
                 if let Some(existing) = self.slots.iter_mut().find(|s| s.key == entry.key) {
                     if pnp_changed {
@@ -869,13 +844,11 @@ impl DiskTracker {
                     }
                     continue;
                 }
-                if self.spawn_slot(worker::DiskTarget::Interface {
+                self.spawn_slot(worker::DiskTarget::Interface {
                     key: entry.key,
                     path: entry.path,
                     controller: entry.controller,
-                }) {
-                    self.pool_map_dirty = true;
-                }
+                });
             }
         }
         // During cold-start priming, defer legacy probing until SetupDi workers
@@ -903,7 +876,6 @@ impl DiskTracker {
             .filter_map(|s| s.index)
             .collect();
         let mut replaced_legacy = Vec::new();
-        let before_legacy = self.slots.len();
         self.slots.retain(|slot| match &slot.target {
             worker::DiskTarget::Legacy { index, dos_target } => {
                 if setupdi_indices.contains(index) {
@@ -923,9 +895,6 @@ impl DiskTracker {
             }
             worker::DiskTarget::Interface { .. } => true,
         });
-        if self.slots.len() != before_legacy {
-            self.pool_map_dirty = true;
-        }
         for slot in &mut self.slots {
             if pnp_changed && matches!(slot.target, worker::DiskTarget::Legacy { .. }) {
                 slot.reset_cooldown();
@@ -938,9 +907,7 @@ impl DiskTracker {
             }
         }
         for (index, dos_target) in replaced_legacy {
-            if self.spawn_slot(worker::DiskTarget::Legacy { index, dos_target }) {
-                self.pool_map_dirty = true;
-            }
+            self.spawn_slot(worker::DiskTarget::Legacy { index, dos_target });
         }
         let claimed: HashSet<u32> = self.slots.iter().filter_map(|s| s.index).collect();
         let unresolved_interfaces = self
@@ -954,21 +921,18 @@ impl DiskTracker {
             .collect();
         if unclaimed.len() > unresolved_interfaces {
             for (index, dos_target) in unclaimed {
-                if self.spawn_slot(worker::DiskTarget::Legacy { index, dos_target }) {
-                    self.pool_map_dirty = true;
-                }
+                self.spawn_slot(worker::DiskTarget::Legacy { index, dos_target });
             }
         }
     }
 
     fn sync_volumes_and_log(&mut self) {
         let vol_map = self.volumes.volumes().clone();
-        let pool_map = self.pool_map.clone();
         for slot in &mut self.slots {
             if let Some(index) = slot.index {
                 let vols = vol_map.get(&index).map_or(&[][..], Vec::as_slice);
-                slot.sync_volumes(vols);
-                slot.sync_pool(pool_map.get(&index).map(String::as_str));
+                let folders = self.folders.as_ref().map_or(&[][..], |f| f.on(index));
+                slot.sync_volumes(vols, folders);
             }
             if !slot.logged
                 && let Some(info) = slot.info.as_deref()
@@ -1027,7 +991,6 @@ impl DiskTracker {
                 .watcher
                 .as_ref()
                 .is_some_and(discovery::InterfaceWatcher::take_changed);
-        let mut reconcile_due = false;
         if !paused {
             self.volumes.sync(
                 poll_started,
@@ -1036,7 +999,15 @@ impl DiskTracker {
                 &self.event_tx,
                 DiskEvent::Volume,
             );
-            reconcile_due = pnp_changed
+            if let Some(folders) = &mut self.folders {
+                folders.sync(
+                    poll_started,
+                    pnp_changed,
+                    &self.event_tx,
+                    DiskEvent::Folders,
+                );
+            }
+            let reconcile_due = pnp_changed
                 || std::mem::take(&mut self.recheck_topology)
                 || poll_started.saturating_duration_since(self.reconciled_at)
                     >= TOPOLOGY_RECONCILE_EVERY;
@@ -1111,14 +1082,6 @@ impl DiskTracker {
 
         self.retire_removed(Instant::now());
         let paused = self.slots.iter().any(worker::DiskSlot::suspended);
-        // Refresh pool membership at most once per sample, before publishing
-        // it to slots: `reconcile_interfaces`, priming legacy probes, and
-        // removals all record slot changes in `pool_map_dirty`. Consume the
-        // flag unconditionally so a PnP refresh also clears slot dirtiness.
-        let dirty = std::mem::take(&mut self.pool_map_dirty);
-        if let Some(force) = pool_refresh_mode(pnp_changed, dirty, reconcile_due) {
-            self.pool_map = (self.pool_source)(force);
-        }
         self.sync_volumes_and_log();
 
         let exclusive =
@@ -1238,10 +1201,6 @@ impl DiskTracker {
             if by_index.contains_key(&index) || index > 4095 || vols.is_empty() {
                 continue;
             }
-            let (storage_pool, pool_id) = self
-                .pool_map
-                .get(&index)
-                .map_or((false, String::new()), |id| (true, id.clone()));
             let info = Arc::new(DiskInfo {
                 index,
                 instance: 0,
@@ -1253,8 +1212,7 @@ impl DiskTracker {
                 ssd: None,
                 removable: false,
                 volumes: vols.clone(),
-                storage_pool,
-                pool_id,
+                folders: Vec::new(),
                 driver: None,
             });
             by_index.insert(index, (false, worker::empty_stats(info)));
@@ -1394,8 +1352,7 @@ fn unknown_disk(index: u32, volumes: Vec<String>) -> DiskInfo {
         ssd: None,
         removable: false,
         volumes,
-        storage_pool: false,
-        pool_id: String::new(),
+        folders: Vec::new(),
         driver: None,
     }
 }
@@ -1561,8 +1518,7 @@ mod ops {
             ssd: None,
             removable: false,
             volumes,
-            storage_pool: false,
-            pool_id: String::new(),
+            folders: Vec::new(),
             driver: None,
         };
 
@@ -1603,16 +1559,6 @@ mod ops {
             }
             info.removable = desc.RemovableMedia != 0;
             info.bus = bus_name(desc.BusType.0 as u32);
-            if info.bus == "spaces" {
-                // A Storage Spaces virtual disk reports its pool GUID as the
-                // first identifier in the raw device properties. Member pool
-                // membership is synced later from the tracker's single
-                // refreshed pool map, so workers never query Spaceport.
-                let at = std::mem::offset_of!(STORAGE_DEVICE_DESCRIPTOR, RawDeviceProperties);
-                if desc.RawPropertiesLength as usize >= 16 && returned >= at + 16 {
-                    info.pool_id = pools::guid_string(&raw[at..at + 16]);
-                }
-            }
         }
 
         if let Ok((buf, returned)) = query_property(handle, StorageDeviceSeekPenaltyProperty)

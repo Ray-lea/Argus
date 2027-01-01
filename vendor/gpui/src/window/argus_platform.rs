@@ -58,6 +58,19 @@ impl Window {
         true
     }
 
+    /// Draws what a tap changed before the update that dispatched it returns,
+    /// after the events its listeners emitted have arrived. A draw ahead of
+    /// them shows the state from before the tap, and a view that passes its
+    /// state on as it renders then takes back what the tap has just set: a
+    /// table's row stayed unselected (#1029).
+    pub(super) fn draw_after_tap(&self, cx: &mut App) {
+        self.defer(cx, |window, cx| {
+            if window.invalidator.is_dirty() {
+                window.draw(cx).clear(cx);
+            }
+        });
+    }
+
     pub(super) fn try_display_changed(handle: AnyWindowHandle, cx: &crate::AsyncApp) -> bool {
         let Some(app) = cx.app.upgrade() else {
             return true;

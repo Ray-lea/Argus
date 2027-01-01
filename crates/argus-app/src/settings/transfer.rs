@@ -45,6 +45,7 @@ pub fn keep_local(target: &mut Settings, local: &Settings) {
     target.kernel_sensors = local.kernel_sensors;
     target.sensor_setup_pending = local.sensor_setup_pending;
     target.ai_access = local.ai_access;
+    target.ai_access_scope = local.ai_access_scope;
     target.desktop_monitor.position = local.desktop_monitor.position;
 }
 
@@ -405,6 +406,7 @@ mod tests {
             kernel_sensors: true,
             sensor_setup_pending: true,
             ai_access: true,
+            ai_access_scope: 1,
             ..Settings::default()
         };
         settings.desktop_monitor.position = Some([-1440, 64]);
@@ -490,6 +492,7 @@ mod tests {
                 "graphicsAdapter": "auto",
                 "kernelSensors": false,
                 "aiAccess": false,
+                "aiAccessScope": 99,
                 "desktopMonitor": {
                     "layout": "strip",
                     "position": [500, 600]
@@ -523,6 +526,7 @@ mod tests {
         assert_eq!(merged.kernel_sensors, local.kernel_sensors);
         assert_eq!(merged.sensor_setup_pending, local.sensor_setup_pending);
         assert_eq!(merged.ai_access, local.ai_access);
+        assert_eq!(merged.ai_access_scope, local.ai_access_scope);
         assert_eq!(
             merged.desktop_monitor.position,
             local.desktop_monitor.position

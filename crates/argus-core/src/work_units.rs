@@ -523,7 +523,7 @@ fn split_command_line(line: &str) -> Vec<String> {
                 in_quotes = !in_quotes;
                 started = true;
             }
-            '\\' if in_quotes => {
+            '\\' if !args.is_empty() => {
                 let mut slashes = 1usize;
                 while chars.peek() == Some(&'\\') {
                     chars.next();
@@ -544,7 +544,7 @@ fn split_command_line(line: &str) -> Vec<String> {
                 }
                 started = true;
             }
-            c if c.is_whitespace() && !in_quotes => {
+            c if matches!(c, ' ' | '\t') && !in_quotes => {
                 if started {
                     args.push(std::mem::take(&mut cur));
                     started = false;
@@ -924,6 +924,37 @@ mod tests {
         assert_eq!(
             parse_role(r#"firefox.exe -contentproc -parentBuildID 123 rdd"#),
             Some(SubprocessRole::Media)
+        );
+    }
+
+    #[test]
+    fn parses_escaped_quotes_and_unicode_spaces_like_windows() {
+        // Escaped literal quotes outside quotes do not open a quoted string.
+        assert_eq!(
+            parse_role(r#"chrome.exe --label=a\"b --type=renderer"#),
+            Some(SubprocessRole::Renderer)
+        );
+        // Backslashes in argv[0] are literal (matching CommandLineToArgvW).
+        assert_eq!(
+            parse_image_role(
+                Some("chrome.exe"),
+                r#""C:\Program Files\Browser\" --type=renderer"#
+            ),
+            Some(SubprocessRole::Renderer)
+        );
+        // Non-ASCII whitespace (NBSP, ideographic space) is not a Windows arg separator.
+        assert_eq!(
+            parse_role("chrome.exe --label=x\u{00A0}--type=renderer"),
+            None
+        );
+        assert_eq!(
+            parse_role("chrome.exe --label=x\u{3000}--type=renderer"),
+            None
+        );
+        // Even backslashes before a quote outside quotes open a quoted string.
+        assert_eq!(
+            parse_role(r#"chrome.exe --label=a\\" --type=renderer""#),
+            None
         );
     }
 }

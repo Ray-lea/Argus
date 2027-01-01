@@ -131,7 +131,12 @@
     "state": "State code",
     "wait": "Wait reason code",
     "cpu": "CPU time (ms)",
-    "switches": "Context switches"
+    "switches": "Context switches",
+    "allTypes": "All types",
+    "hideUnnamed": "Hide unnamed handles",
+    "hideEtw": "Hide ETW handles",
+    "noMatches": "No matching handles",
+    "copyAllHandles": "Copy all handles, including hidden entries"
   },
   "signature": {
     "verified": "Verified",

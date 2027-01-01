@@ -97,13 +97,45 @@ fn channel(kind: Dram, mut read: impl FnMut(u32) -> Option<u32>) -> Option<Memor
     )
 }
 
-pub(super) fn sample(kind: Dram, mut read: impl FnMut(u32) -> Option<u32>) -> Vec<MemoryTiming> {
+fn controllers(kind: Dram) -> std::ops::Range<u8> {
     // The mobile LPDDR layout can have four 32-bit UMC channels.
-    let controllers = if kind == Dram::Lp5 { 4 } else { 2 };
-    (0u8..controllers)
+    0..if kind == Dram::Lp5 { 4 } else { 2 }
+}
+
+fn base(controller: u8) -> u32 {
+    0x50000 + (u32::from(controller) << 20)
+}
+
+/// What each controller answers where `channel` decides, for the log when
+/// none gives timings: whether it is enabled, its ranks, the active bank and
+/// that bank's first registers.
+pub(super) fn answers(kind: Dram, mut read: impl FnMut(u32) -> Option<u32>) -> String {
+    let mut lines = Vec::new();
+    for controller in controllers(kind) {
+        let mut reg = |offset| {
+            read(base(controller) + offset).map_or_else(|| "none".into(), |v| format!("{v:x}"))
+        };
+        let ranks = [0, 4, 8, 12].map(&mut reg).join("/");
+        lines.push(format!(
+            "umc{controller} df0={} cs={ranks} d6c={}",
+            reg(0xdf0),
+            reg(0xd6c)
+        ));
+        for bank in 0..4 {
+            lines.push(format!(
+                "bank{bank}={}/{}",
+                reg(bank * 0x100 + 0x200),
+                reg(bank * 0x100 + 0x204)
+            ));
+        }
+    }
+    lines.join("; ")
+}
+
+pub(super) fn sample(kind: Dram, mut read: impl FnMut(u32) -> Option<u32>) -> Vec<MemoryTiming> {
+    controllers(kind)
         .filter_map(|controller| {
-            let base = 0x50000 + (u32::from(controller) << 20);
-            let t = channel(kind, |addr| read(base + addr))?;
+            let t = channel(kind, |addr| read(base(controller) + addr))?;
             Some(MemoryTiming { controller, ..t })
         })
         .collect()
@@ -112,6 +144,63 @@ pub(super) fn sample(kind: Dram, mut read: impl FnMut(u32) -> Option<u32>) -> Ve
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn answers_name_what_each_controller_said() {
+        let said = answers(Dram::Ddr5, |addr| match addr {
+            0x50df0 => Some(0x30),
+            0x50000 => Some(1),
+            0x50d6c => Some(u32::MAX),
+            0x50300 => Some(0x1930),
+            _ => None,
+        });
+        assert!(said.starts_with(
+            "umc0 df0=30 cs=1/none/none/none d6c=ffffffff; bank0=none/none; bank1=1930/none;"
+        ));
+        assert_eq!(said.matches("umc").count(), 2);
+    }
+
+    #[test]
+    fn wrx80_replay_keeps_the_active_bank_unknown_until_confirmed() {
+        // #1234: populated UMCs 0, 1 and 3 agree with the reference on bank
+        // zero, but the live state register returned all ones on each UMC.
+        let read = |offset: u32| {
+            Some(match offset {
+                0xdf0 => 0x30,
+                0 => 1,
+                4 => 0x201,
+                8 | 12 => 0,
+                0xd6c => u32::MAX,
+                0x200 => 0x1930,
+                0x204 => 0x16163416,
+                0x208 => 0x0016004a,
+                0x20c => 0x0c000804,
+                0x210 => 0x22,
+                0x214 => 0x000c0412,
+                0x230 => 0x30c0,
+                0x260 => 0x400d0230,
+                0x264 => 0x21060138,
+                _ => return None,
+            })
+        };
+        assert!(channel(Dram::Ddr4, read).is_none());
+        // Explicitly select the reference bank only in this offline replay.
+        let t = channel(Dram::Ddr4, |offset| {
+            if offset == 0xd6c {
+                Some(0)
+            } else {
+                read(offset)
+            }
+        })
+        .unwrap();
+        assert_eq!((t.cl, t.rcd, t.rp, t.ras, t.rc), (22, 22, 22, 52, Some(74)));
+        assert_eq!(
+            (t.rrd_s, t.rrd_l, t.faw, t.cwl),
+            (Some(4), Some(8), Some(34), Some(18))
+        );
+        assert_eq!((t.refi, t.rfc), (Some(12480), Some(560)));
+    }
+
     fn register(offset: u32) -> Option<u32> {
         Some(match offset {
             0xdf0 => 0,

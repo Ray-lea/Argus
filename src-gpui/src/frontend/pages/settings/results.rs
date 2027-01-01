@@ -15,6 +15,11 @@ impl Desktop {
         cx: &mut Context<Self>,
     ) {
         use crate::app_command::{AppCommand, AppReply, RequestMeta};
+        if matches!(command, "set_history_enabled" | "set_history_options")
+            && matches!(reply, AppReply::Settings(_))
+        {
+            crate::shell::sync_history_power();
+        }
         match command {
             "manage_privileged_service" => {
                 self.overlay.busy.remove("privilege");

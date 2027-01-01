@@ -104,6 +104,7 @@ pub(super) fn fields(page: Page, sources: columns::Sources, _available: f32) -> 
                 StartType,
                 Fixed(0.),
             ),
+            ("account", "services.column.account", Text, Fit(100., 240.)),
             (
                 "description",
                 "services.column.description",

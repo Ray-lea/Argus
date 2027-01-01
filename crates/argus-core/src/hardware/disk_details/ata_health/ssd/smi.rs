@@ -11,21 +11,76 @@ const OEM: &[(&str, &str)] = &[
     ("TIGO SSD 120GB", "R0724A0"),   // #1094
     ("TEAM T253X6002T", "U0817A0"),  // #1186
     ("NETAC SSD 512GB", "HCS2426H"), // #1214
+    ("NETAC SSD 256GB", "U0430A0"),  // #1258
+    ("M.2 SSD 1TB", "V1021B0"),      // #1289
+    ("KINGBANK KP330", "X0806A0"),   // #1304
+    ("Q600S 512GB", "X0122A0"),      // #1339
 ];
 
-// #1121 omits NAND writes (F5). Match CrystalDiskInfo's ordered signature
-// and both host counters on this firmware only.
-fn gw500(drive: &Drive<'_>) -> bool {
-    const PREFIX: [u8; 20] = [
-        1, 5, 9, 12, 160, 161, 163, 164, 165, 166, 167, 168, 169, 175, 176, 177, 178, 181, 182, 192,
-    ];
-    drive.matches("GREAT WALL GW500 240GB", "HP3C09B3", &[241, 242])
-        && drive
-            .attributes
-            .iter()
-            .take(PREFIX.len())
-            .map(|a| a.id)
-            .eq(PREFIX)
+/// Drives in CrystalDiskInfo's attribute order without NAND writes (F5).
+struct WithoutNand {
+    model: &'static str,
+    firmware: &'static str,
+    prefix: &'static [u8],
+    life_ids: &'static [u8],
+}
+
+const ORDERED: &[u8] = &[
+    1, 5, 9, 12, 160, 161, 163, 164, 165, 166, 167, 168, 169, 175, 176, 177, 178, 181, 182, 192,
+];
+
+const WITHOUT_NAND: &[WithoutNand] = &[
+    // #1121
+    WithoutNand {
+        model: "GREAT WALL GW500 240GB",
+        firmware: "HP3C09B3",
+        prefix: ORDERED,
+        life_ids: &[169],
+    },
+    // #1335
+    WithoutNand {
+        model: "GREAT WALL T30 512GB",
+        firmware: "HP3C09B8",
+        prefix: ORDERED,
+        life_ids: &[169],
+    },
+    // #1332: A9 is still 100 after an average of 137 erases, and the rated
+    // count (A8) is zero, so A9 does not follow wear on this firmware.
+    WithoutNand {
+        model: "TECLAST 512GB SSD",
+        firmware: "HT3414B2",
+        prefix: ORDERED,
+        life_ids: &[],
+    },
+    // #1287: no A9 at all. CrystalDiskInfo shows no life either.
+    WithoutNand {
+        model: "FASPEED K5-240G",
+        firmware: "02000007",
+        prefix: &[
+            1, 5, 9, 12, 160, 161, 163, 164, 165, 166, 167, 172, 173, 192,
+        ],
+        life_ids: &[],
+    },
+];
+
+fn without_nand(drive: &Drive<'_>) -> Option<Profile> {
+    WITHOUT_NAND
+        .iter()
+        .find(|known| {
+            drive.matches(known.model, known.firmware, &[241, 242])
+                && drive
+                    .attributes
+                    .iter()
+                    .take(known.prefix.len())
+                    .map(|a| a.id)
+                    .eq(known.prefix.iter().copied())
+        })
+        .map(|known| Profile {
+            life_ids: known.life_ids,
+            life: oem_life,
+            error_ids: &[160],
+            ..Profile::standard(Some(MIB_32))
+        })
 }
 
 fn oem_life(attribute: &AtaAttribute) -> Option<u8> {
@@ -62,6 +117,9 @@ pub(super) fn profile(drive: &Drive<'_>) -> Option<Profile> {
             ..Profile::standard(Some(MIB_32))
         });
     }
+    if let Some(profile) = without_nand(drive) {
+        return Some(profile);
+    }
     let model = drive.model;
     let crucial = model.strip_prefix("CRUCIAL_").unwrap_or(model);
     let retail = [
@@ -79,10 +137,9 @@ pub(super) fn profile(drive: &Drive<'_>) -> Option<Profile> {
             let series = part.trim_start_matches(|c: char| c.is_ascii_digit());
             series.starts_with("BX100SSD") || series.starts_with("BX200SSD")
         });
-    let oem = gw500(drive)
-        || OEM.iter().any(|&(name, rev)| {
-            drive.matches(name, rev, &[163, 164, 165, 166, 167, 168, 241, 242, 245])
-        });
+    let oem = OEM.iter().any(|&(name, rev)| {
+        drive.matches(name, rev, &[163, 164, 165, 166, 167, 168, 241, 242, 245])
+    });
     if !(retail || oem) || !drive.has(&[160, 161, 169]) {
         return None;
     }

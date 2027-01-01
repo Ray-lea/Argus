@@ -129,7 +129,7 @@ impl Desktop {
         &self,
         id: &str,
         help: crate::help::Help,
-        cx: &mut Context<Self>,
+        cx: &Context<Self>,
     ) -> AnyElement {
         let anchor = format!("{id}-help");
         let link = self

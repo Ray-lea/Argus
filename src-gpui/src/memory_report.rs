@@ -8,7 +8,7 @@ mod state;
 use argus_core::diagnostics::memory::{self, Estimate};
 use gpui_windows::memory_stats::{self, DeviceEvent};
 use policy::{Batch, MINUTE, Periodic, Policy, Reading};
-pub(crate) use state::{follow, message, monitors, page, window};
+pub(crate) use state::{follow, message, monitors, page, recording_changed, window};
 use std::{
     sync::{
         Arc, Condvar, Mutex, OnceLock,

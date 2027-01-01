@@ -12,9 +12,7 @@
     { "control": { "page": "settings", "settingsSection": "language", "pointerOutside": true }, "wait": 600,
       "inspect": "layout", "label": "left-out",
       "expect": { "languagePlugins.shown": null, "languagePlugins.problem": "interrupted" }, "capture": "left-out" },
-    { "control": { "clickAnchor": "plugin-0-use", "pointerOutside": true }, "wait": 500 },
-    { "control": { "keys": ["enter"] }, "wait": 500, "settle": false },
-    { "control": { "keys": ["enter"] }, "wait": 800, "inspect": "layout", "label": "used-again",
+    { "control": { "clickAnchor": "plugin-0-use", "pointerOutside": true }, "wait": 800, "inspect": "layout", "label": "used-again",
       "expect": { "dialog": null, "languagePlugins.shown.id": "contoso.sample", "languagePlugins.problem": null }, "capture": "used-again" },
     { "control": { "language": "en-US" }, "wait": 800, "inspect": "layout", "label": "built-in",
       "expect": { "languagePlugins.shown": null, "languagePlugins.problem": null } }

@@ -111,22 +111,30 @@ pub(super) fn profile(drive: &Drive<'_>) -> Option<Profile> {
     if has(&[160]) || has(&[161]) {
         return None;
     }
-    // #1063: the 2 TB sample lacks A7. Sector units would imply less than
-    // 7 MiB written in 6015 hours. Keep F1/F2 raw pending an independent total.
-    if model == "ZHITAI SC001 XT 2000GB"
-        && firmware == "ZTA02001"
+    // #1063 and #1311 lack A7. E7 reports remaining life. Nobody has
+    // confirmed the F1/F2 unit of the XT release. The Active release counts
+    // sectors: its D0 (average erases) rules out 32 MiB and GiB.
+    let unit = match (model, firmware.as_str()) {
+        ("ZHITAI SC001 XT 2000GB", "ZTA02001") => Some(None),
+        ("ZHITAI SC001 ACTIVE 1TB SSD", "ZT014200") => Some(Some(512)),
+        _ => None,
+    };
+    if let Some(unit) = unit
         && !has(&[167])
         && has(&[168, 169, 170, 173, 190, 206, 207, 208, 231, 233, 234])
     {
-        return Some(Profile::standard(None));
+        return Some(Profile::standard(unit));
     }
     if has(&[167, 168, 169, 231]) {
         // #1198: both the S100Pro and the SN15628 S101 count whole GiB.
-        if drive.matches(
-            "FANXIANG S100PRO 1TB",
-            "SN15628",
-            &[173, 177, 192, 206, 207, 208, 241, 242, 245],
-        ) {
+        // #1336: smartmontools' variant 2, which has no NAND sectors (E9/EA).
+        if [
+            ("FANXIANG S100PRO 1TB", "SN15628"),
+            ("ACER SSD RE100 2.5 512GB", "SN21803"),
+        ]
+        .iter()
+        .any(|(name, rev)| drive.matches(name, rev, &[173, 177, 192, 206, 207, 208, 241, 242, 245]))
+        {
             return Some(Profile::standard(Some(GIB)));
         }
         // #1131: Maxio variant 1. E9/EA count NAND sectors, F1/F2 host

@@ -4,19 +4,32 @@
 //! answers and MCP itself are `argus_app::automation`'s; the pipe is
 //! `argus_service::user_pipe`.
 //!
-//! The pipe exists only while AI access is on. Answering reads the latest
-//! sample and the history files: it never samples again, wakes the interface
-//! or touches a disk's details.
+//! The pipe exists only while AI access is on, and answers nothing until the
+//! user has agreed to the current scope (`argus_app::automation::SCOPE`).
+//! Answering never samples again or wakes the interface: it reads the latest
+//! sample, the history files and, when asked for them, what the interface's
+//! own pages read on demand.
 
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex, MutexGuard, mpsc};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use argus_app::automation::answers::{self, Sources};
+use argus_app::automation::answers::{self, NotRead, Sources};
 use argus_app::automation::format::{local_offset, now_ms};
 use argus_app::automation::protocol::{self, PROTOCOL, Query, Request};
 use argus_app::automation::{AccessStatus, LastAccess, Refusal, Reply, mcp};
+use argus_app::commands as app_commands;
+use argus_core::actions::ActionError;
+use argus_core::connections::Connection;
+use argus_core::details::ProcessDetails;
+use argus_core::filelock::LockReport;
+use argus_core::hardware::BoardIdentity;
+use argus_core::hardware::disk_details::DiskDetails;
+use argus_core::inspector;
+use argus_core::process::{ProcessRow, find_by, users};
+use argus_core::rules::{ProcessRule, RuleStats};
 use argus_core::services::ServiceInfo;
 use argus_core::startup::StartupItem;
 use argus_core::{BirthTime, ProcessBirthMs, Snapshot};
@@ -24,8 +37,13 @@ use argus_service::user_pipe;
 use serde_json::Value;
 
 use crate::native_runtime::Host;
+use crate::privilege_router::ServicePrivilegeRouter;
 
-/// How long a bridge waits while the instance answers another client.
+/// How long a client waits for a disk's driver; a sound one takes
+/// milliseconds, or seconds where a drive has to spin up.
+const DISK_TIMEOUT: Duration = Duration::from_secs(30);
+/// How long a bridge waits while the instance answers as many others as it
+/// can.
 const BUSY_WAIT: Duration = Duration::from_secs(10);
 /// How long a bridge waits for an answer: a year of history takes seconds.
 const ANSWER_TIMEOUT: Duration = Duration::from_secs(60);
@@ -167,11 +185,10 @@ fn program(
 
 fn start(host: &Host) -> Result<Server, u32> {
     let name = user_pipe::name(&host.config().identifier)?;
-    let listener = user_pipe::Listener::open(&name)?;
+    let listener = user_pipe::Listener::open(&name, protocol::CLIENTS)?;
     let stopper = listener.stopper();
     let sources = HostSources {
         host: host.clone(),
-        folders: user_folders(),
         client: Mutex::new(None),
     };
     let thread = std::thread::Builder::new()
@@ -192,6 +209,10 @@ fn start(host: &Host) -> Result<Server, u32> {
 fn respond(sources: &HostSources, request: &[u8], bridge: user_pipe::Client) -> Vec<u8> {
     let reply = match protocol::read_request(request) {
         Err(reply) => reply,
+        Ok(_) if !sources.agreed() => Reply::refused(
+            Refusal::Scope,
+            "Argus now tells AI clients more than the user agreed to when turning AI access on, and answers nothing until they have confirmed it. Ask the user to open Argus and confirm under Settings > AI access, then try again.",
+        ),
         Ok(request) => {
             let reply = match answers::answer(&request.query, sources) {
                 Ok(answer) => Reply::Answer(answer),
@@ -215,27 +236,18 @@ fn respond(sources: &HostSources, request: &[u8], bridge: user_pipe::Client) -> 
     }
 }
 
-/// The folders whose names give the user's account away, longest first.
-fn user_folders() -> Vec<(String, &'static str)> {
-    let mut folders: Vec<(String, &'static str)> = ["LOCALAPPDATA", "APPDATA", "USERPROFILE"]
-        .into_iter()
-        .filter_map(|variable| {
-            let folder = std::env::var(variable).ok()?;
-            (!folder.trim().is_empty()).then_some((folder, variable))
-        })
-        .collect();
-    folders.sort_by_key(|(folder, _)| std::cmp::Reverse(folder.len()));
-    folders
-}
-
 struct HostSources {
     host: Host,
-    folders: Vec<(String, &'static str)>,
     /// The bridge last asking and the client that started it.
     client: Mutex<Option<(u32, ProcessBirthMs, String)>>,
 }
 
 impl HostSources {
+    /// Whether the user has agreed to what the answers hold now.
+    fn agreed(&self) -> bool {
+        !self.host.settings().get().ai_access_unconfirmed()
+    }
+
     fn client(&self, bridge: user_pipe::Client) -> Option<String> {
         let snapshot = self.snapshot()?;
         let mut known = self.client.lock().unwrap_or_else(|e| e.into_inner());
@@ -268,6 +280,77 @@ fn cached_client(
     Some(name)
 }
 
+/// The accounts of `processes` by process ID: what this account may read,
+/// the rest by the privileged service where there is one, as the user name
+/// column reads them.
+fn accounts(processes: &[&ProcessRow]) -> HashMap<u32, String> {
+    let mut keys: Vec<users::Key> = processes.iter().map(|p| (p.pid, p.session_id)).collect();
+    keys.sort_unstable();
+    keys.dedup();
+    let mut entries = users::query(&keys).unwrap_or_default();
+    let known: HashSet<users::Key> = entries.iter().map(|(key, _)| *key).collect();
+    keys.retain(|key| !known.contains(key));
+    if !keys.is_empty() {
+        entries.extend(argus_service::process_user_names(&keys));
+    }
+    // Those still running now have not passed their ID on before the read.
+    let running: HashSet<(u32, ProcessBirthMs)> = find_by(|_| true)
+        .into_iter()
+        .map(|found| (found.pid, found.create_time))
+        .collect();
+    let same: HashSet<users::Key> = processes
+        .iter()
+        .filter(|p| running.contains(&(p.pid, p.create_time)))
+        .map(|p| (p.pid, p.session_id))
+        .collect();
+    entries
+        .into_iter()
+        .filter(|(key, _)| same.contains(key))
+        .map(|((pid, _), account)| {
+            let name = if account.domain.is_empty() {
+                account.name.clone()
+            } else {
+                format!(r"{}\{}", account.domain, account.name)
+            };
+            (pid, name)
+        })
+        .collect()
+}
+
+/// Reads a disk's details on a thread of its own, which a driver that never
+/// answers keeps: the client is told so in time, and asking again waits for
+/// no second one.
+fn read_disk(index: u32) -> Result<DiskDetails, NotRead> {
+    static READING: Mutex<Vec<u32>> = Mutex::new(Vec::new());
+    let reading = || READING.lock().unwrap_or_else(|e| e.into_inner());
+    if crate::disk_reads::held() {
+        return Err(NotRead::Held);
+    }
+    {
+        let mut reading = reading();
+        if reading.contains(&index) {
+            return Err(NotRead::Unanswered);
+        }
+        reading.push(index);
+    }
+    let (tell, told) = mpsc::channel();
+    let read = move || {
+        let details = crate::disk_reads::read(index, || argus_service::disk_details(index));
+        reading().retain(|disk| *disk != index);
+        let _ = tell.send(details);
+    };
+    if std::thread::Builder::new()
+        .name("argus-ai-disk".into())
+        .spawn(read)
+        .is_err()
+    {
+        reading().retain(|disk| *disk != index);
+        return Err(NotRead::Unanswered);
+    }
+    told.recv_timeout(DISK_TIMEOUT)
+        .map_err(|_| NotRead::Unanswered)
+}
+
 impl Sources for HostSources {
     fn snapshot(&self) -> Option<Arc<Snapshot>> {
         self.host
@@ -291,12 +374,51 @@ impl Sources for HostSources {
     }
 
     fn services(&self) -> Result<Vec<ServiceInfo>, String> {
-        argus_app::commands::list_services(&self.host.app().services)
+        app_commands::list_services(&self.host.app().services)
             .map_err(|_| "The list of Windows services could not be read.".to_owned())
     }
 
     fn startup(&self) -> Vec<StartupItem> {
-        argus_app::commands::list_startup(&self.host.app().meta)
+        app_commands::list_startup(&self.host.app().meta)
+    }
+
+    fn details(&self, process: &ProcessRow) -> ProcessDetails {
+        // Without the path: its version information is in the sample.
+        app_commands::process_details_instance(process.pid, process.create_time, None)
+    }
+
+    fn accounts(&self, processes: &[&ProcessRow]) -> HashMap<u32, String> {
+        accounts(processes)
+    }
+
+    fn connections(&self) -> Vec<Connection> {
+        app_commands::list_connections()
+    }
+
+    fn inspect(&self, request: inspector::Request) -> inspector::Report {
+        argus_service::inspector::query(request)
+    }
+
+    fn lockers(&self, paths: Vec<String>) -> Result<LockReport, Option<ActionError>> {
+        app_commands::find_lockers(&ServicePrivilegeRouter, paths).map_err(|error| match error {
+            app_commands::AppActionError::Action(error) => Some(error),
+            _ => None,
+        })
+    }
+
+    fn board(&self) -> BoardIdentity {
+        argus_core::hardware::board_identity()
+    }
+
+    fn disk(&self, index: u32) -> Result<DiskDetails, NotRead> {
+        read_disk(index)
+    }
+
+    fn rules(&self) -> (Vec<ProcessRule>, HashMap<String, RuleStats>) {
+        (
+            self.host.settings().get().rules.clone(),
+            self.host.app().rules.stats(),
+        )
     }
 
     fn now(&self) -> i64 {
@@ -305,10 +427,6 @@ impl Sources for HostSources {
 
     fn offset_at(&self, ms: i64) -> i32 {
         local_offset(ms)
-    }
-
-    fn folders(&self) -> &[(String, &'static str)] {
-        &self.folders
     }
 }
 
@@ -397,7 +515,7 @@ fn unreachable_reason(identifier: &str, code: u32) -> String {
             "AI access is turned off in Argus. Turn it on in Argus under Settings > AI access, then try again.".to_owned()
         }
         2 => "Argus is not running. Start Argus, then try again.".to_owned(),
-        121 | 231 | 1460 => "Argus is busy answering another request. Try again.".to_owned(),
+        121 | 231 | 1460 => "Argus is busy answering other requests. Try again.".to_owned(),
         5 | 109 | 232 | 233 => "Argus did not answer: it answers only programs of the same Windows user that are not sandboxed. Start the AI client as that user, outside any sandbox.".to_owned(),
         code => format!("Argus could not be reached (system error {code})."),
     }

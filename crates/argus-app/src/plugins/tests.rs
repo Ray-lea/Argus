@@ -1,5 +1,4 @@
 use super::*;
-use argus_plugin::KeyClass;
 use std::fs;
 
 struct Host;
@@ -10,13 +9,6 @@ impl Catalog for Host {
             "page" => Some("Page"),
             "delete" => Some("Delete"),
             _ => None,
-        }
-    }
-    fn class(&self, key: &str) -> KeyClass {
-        if key == "page" {
-            KeyClass::Open
-        } else {
-            KeyClass::Protected
         }
     }
     fn keys(&self) -> Box<dyn Iterator<Item = &str> + '_> {
@@ -48,7 +40,7 @@ impl Place {
     /// A plugin file as the user has one.
     fn file(&self, id: &str, version: &str, text: &str) -> PathBuf {
         let path = self.0.join(format!("{id}-{version}.argusplugin"));
-        let texts = format!(r#"{{"page":["{text}",""],"delete":["Behouden",""]}}"#);
+        let texts = format!(r#"{{"page":["{text}",""],"gone":["Behouden",""]}}"#);
         fs::write(
             &path,
             format!(
@@ -87,8 +79,8 @@ fn a_plugin_is_kept_updated_and_removed() {
         assert_eq!(plugin.manifest.version, version);
         assert_eq!(plugin.fallback, Locale::DeDe);
         assert_eq!(plugin.overlay.tag(), "nl-NL");
-        // What it says of a protected text is dropped, not refused.
-        assert_eq!((plugin.report.used, plugin.report.protected), (1, 1));
+        // A text this version does not have is dropped, not refused.
+        assert_eq!((plugin.report.used, plugin.report.unknown), (1, 1));
     }
     let listed = store.list(&Host).unwrap();
     assert_eq!(listed.len(), 1);
@@ -207,7 +199,7 @@ fn a_kept_plugin_is_handed_out_with_todays_texts() {
     let plugin = Plugin::read(text.as_bytes(), &Host).unwrap();
     assert_eq!(plugin.manifest.catalog, "9.9.9");
     assert_eq!(plugin.report.used, 1);
-    // A text the plugin may not replace is not handed on.
+    // A text this version does not have is not handed on.
     assert!(!text.contains("Behouden"));
     for id in ["contoso.other", "../contoso.nl", ""] {
         assert!(matches!(

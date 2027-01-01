@@ -957,13 +957,20 @@ pub fn rollback_imported_settings(store: &SettingsStore, previous: Settings) {
 }
 
 /// Saves whether AI clients are answered; `apply` opens or closes the pipe.
+/// Turning it on agrees to what the answers hold now, as the interface said
+/// beforehand.
 pub fn set_ai_access(
     store: &SettingsStore,
     value: bool,
     apply: impl FnOnce(bool),
 ) -> Result<(), String> {
     store
-        .update(|s| s.ai_access = value)
+        .update(|s| {
+            s.ai_access = value;
+            if value {
+                s.ai_access_scope = crate::automation::SCOPE;
+            }
+        })
         .map_err(|e| os_message::io_error(&e))?;
     apply(value);
     Ok(())
@@ -988,6 +995,9 @@ pub fn set_tray(
             }
             if let Some(card) = patch.card {
                 s.tray_card = card;
+            }
+            if let Some(hints) = patch.card_hints {
+                s.tray_card_hints = hints;
             }
             if let Some(menu) = patch.menu {
                 s.tray_menu = menu;
