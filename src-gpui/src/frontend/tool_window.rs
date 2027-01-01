@@ -79,6 +79,19 @@ impl Desktop {
             crate::graphics_startup::opened(creating, window);
             let view = cx.new(|cx| view(owner.clone(), cx.focus_handle()));
             let _ = owner.update(cx, |this, cx| opened(this, &view, window, cx));
+            // GPUI updates DWM dark mode from Windows's appearance on
+            // `ImmersiveColorSet` before this deferred observer runs; keep
+            // Mica tool windows aligned with Argus's chosen theme.
+            let theme_owner = owner.clone();
+            window
+                .observe_window_appearance(move |window, cx| {
+                    if let Ok(dark) = theme_owner.read_with(cx, |this, _| {
+                        crate::platform::is_dark(this.host.settings().get().theme)
+                    }) {
+                        crate::platform::dark_frame(window, dark);
+                    }
+                })
+                .detach();
             if test {
                 crate::platform::show_beneath(window, bounds);
                 window.bounds_changed(cx);

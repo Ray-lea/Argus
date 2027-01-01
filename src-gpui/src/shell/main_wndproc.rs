@@ -15,7 +15,7 @@ use super::foreground::{
     hide_main, resync_visibility, show_main, toggle_main_by_click, warm_flyouts,
 };
 use super::{
-    Anchor, RUNTIME, TRAY_MESSAGE, sync_system_theme, taskbar, taskbar_light,
+    Anchor, RUNTIME, TRAY_MESSAGE, sync_frame_theme, sync_system_theme, taskbar, taskbar_light,
     taskbar_monitor_anchor, tray_anchor, wide,
 };
 use crate::{
@@ -505,11 +505,37 @@ pub(super) unsafe extern "system" fn procedure(
         }
     }
     let result = unsafe { DefSubclassProc(hwnd, message, w, l) };
+    // GPUI resets DWMWA_USE_IMMERSIVE_DARK_MODE to the system appearance on
+    // `ImmersiveColorSet`, which flips the Mica backdrop behind an explicit
+    // theme while text and ClearType keep the chosen theme. Reassert Argus's
+    // frame theme synchronously before the message returns.
+    if message == WM_SETTINGCHANGE
+        && w.0 == 0
+        && is_immersive_color_set(l)
+        && let Some(app) = RUNTIME.host.get()
+    {
+        sync_frame_theme(app, hwnd);
+    }
     // A fade reports the completed change itself (window_motion).
     if message == WM_WINDOWPOSCHANGED && !crate::window_motion::changing_visibility() {
         resync_visibility(hwnd);
     }
     result
+}
+
+/// Whether `WM_SETTINGCHANGE`'s `lParam` names `ImmersiveColorSet`.
+fn is_immersive_color_set(l: LPARAM) -> bool {
+    if l.0 == 0 {
+        return false;
+    }
+    let parameter = PCWSTR::from_raw(l.0 as _);
+    unsafe {
+        !parameter.is_null()
+            && !parameter.is_empty()
+            && parameter
+                .to_string()
+                .is_ok_and(|name| name.eq_ignore_ascii_case("ImmersiveColorSet"))
+    }
 }
 
 #[cfg(test)]
@@ -556,6 +582,82 @@ mod tray_action_tests {
         // Shown, closed or timed out by itself: nothing to do.
         for event in [NIN_BALLOONSHOW, NIN_BALLOONHIDE, NIN_BALLOONTIMEOUT] {
             assert_eq!(tray_action(event, true), None);
+        }
+    }
+
+    #[test]
+    fn immersive_color_set_matches_only_theme_setting_changes() {
+        use super::is_immersive_color_set;
+        use crate::shell::wide;
+        use windows::Win32::Foundation::LPARAM;
+
+        assert!(!is_immersive_color_set(LPARAM(0)));
+
+        let empty = wide("");
+        assert!(!is_immersive_color_set(LPARAM(empty.as_ptr() as isize)));
+
+        let other = wide("Environment");
+        assert!(!is_immersive_color_set(LPARAM(other.as_ptr() as isize)));
+
+        let exact = wide("ImmersiveColorSet");
+        assert!(is_immersive_color_set(LPARAM(exact.as_ptr() as isize)));
+
+        let mixed = wide("immersivecolorset");
+        assert!(is_immersive_color_set(LPARAM(mixed.as_ptr() as isize)));
+    }
+
+    #[test]
+    fn dark_frame_restores_explicit_theme_after_system_override() {
+        use crate::shell::dark_frame;
+        use windows::Win32::Graphics::Dwm::{DWMWA_USE_IMMERSIVE_DARK_MODE, DwmGetWindowAttribute};
+        use windows::Win32::UI::WindowsAndMessaging::{
+            CreateWindowExW, DestroyWindow, WS_EX_TOOLWINDOW, WS_OVERLAPPEDWINDOW,
+        };
+        use windows::core::w;
+
+        let hwnd = unsafe {
+            CreateWindowExW(
+                WS_EX_TOOLWINDOW,
+                w!("STATIC"),
+                w!("argus-dwm-theme-test"),
+                WS_OVERLAPPEDWINDOW,
+                0,
+                0,
+                160,
+                120,
+                None,
+                None,
+                None,
+                None,
+            )
+            .expect("hidden test window")
+        };
+
+        let read_dark = || -> i32 {
+            let mut value: i32 = -1;
+            unsafe {
+                DwmGetWindowAttribute(
+                    hwnd,
+                    DWMWA_USE_IMMERSIVE_DARK_MODE,
+                    (&raw mut value).cast(),
+                    std::mem::size_of::<i32>() as u32,
+                )
+                .expect("read DWMWA_USE_IMMERSIVE_DARK_MODE");
+            }
+            value
+        };
+
+        // Simulate GPUI flipping a fixed light window to dark on ImmersiveColorSet,
+        // then reasserting the chosen light frame (and vice versa).
+        dark_frame(hwnd, true);
+        assert_eq!(read_dark(), 1);
+        dark_frame(hwnd, false);
+        assert_eq!(read_dark(), 0);
+        dark_frame(hwnd, true);
+        assert_eq!(read_dark(), 1);
+
+        unsafe {
+            let _ = DestroyWindow(hwnd);
         }
     }
 }
