@@ -219,6 +219,7 @@ GPU 读数来自 D3DKMT、进程引擎计数、PnP 驱动属性、DXGI/Direct3D 
 
 - 检测到驱动为 Argus 启用了 [NVIDIA Smooth Motion](settings/animation.md#硬件加速) 时，NVIDIA 显卡的 DirectX 版本和功能级别暂时显示为“—”。显卡的占用率、显存与传感器读数仍按原方式采集。
 - NVIDIA 驱动版本为 32.0.15.6624 或系统 NVML 版本为 8.17.15.6624 时，Argus 跳过可能在唤醒时崩溃的 NVML 查询，继续读取 Windows 提供的引擎占用率、显存和温度等数据。板卡功耗等依赖 NVML 的读数可能缺失。更新驱动后重新启动 Argus 即可重新检测。
+- 在 Argus 运行期间接入 NVIDIA 外置显卡，或重新安装 NVIDIA 驱动后，Argus 同样停止 NVML 查询，以避免驱动组件崩溃；占用率、显存和温度等 Windows 提供的读数继续显示。重新启动 Argus 后，板卡功耗等读数恢复。
 
 整体取最忙引擎，结合有效进程计数及 NVIDIA 核心读数，界面标明来源；不同来源的覆盖范围与采样窗口可能不同。
 

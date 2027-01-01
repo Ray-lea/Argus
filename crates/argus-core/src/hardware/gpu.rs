@@ -370,6 +370,23 @@ fn nvml_allowed(adapters: &[Adapter]) -> bool {
     )
 }
 
+/// Whether one of the NVIDIA adapters just listed was not there before: an
+/// external GPU connected, or a driver started anew, while Argus runs. NVML
+/// can then fault in its own code, seconds later and whether or not it was
+/// loaded before (#1165). No return code announces that, so NVML stays
+/// unused until Argus restarts.
+#[cfg(windows)]
+fn nvidia_arrived(previous: &[u64], mut nvidia: impl Iterator<Item = u64>) -> bool {
+    let arrived = nvidia.any(|luid| !previous.contains(&luid));
+    if arrived {
+        crate::diagnostics::warn(
+            "gpu.nvml",
+            "NVIDIA adapter connected while running; Windows GPU readings only until restart",
+        );
+    }
+    arrived
+}
+
 #[cfg(windows)]
 impl GpuTracker {
     pub(crate) fn node_engine(&self, luid: u64, node: u32) -> Option<usize> {
@@ -442,9 +459,11 @@ impl GpuTracker {
             crate::diagnostics::warn("gpu.enumerate", "adapters could not be enumerated again");
             return;
         };
-        let block_nvml = !self.nvml_blocked && !nvml_allowed(&found);
         let previous = std::mem::take(&mut self.adapters);
         let prev_luids: Vec<u64> = previous.iter().map(|a| luid_key(a.luid)).collect();
+        let nvidia = found.iter().filter(|a| a.nvidia).map(|a| luid_key(a.luid));
+        let block_nvml =
+            !self.nvml_blocked && (!nvml_allowed(&found) || nvidia_arrived(&prev_luids, nvidia));
         // Drop adapters whose kernel handle stopped answering (e.g. same-LUID TDR)
         // before reconcile so fresh handles from `found` replace them cleanly.
         let mut live_previous = Vec::with_capacity(previous.len());
@@ -1233,6 +1252,19 @@ mod tests {
             assert!(probe.due(Access::Read));
             assert!(!probe.due(Access::Read));
         }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn only_an_nvidia_adapter_not_listed_before_has_arrived() {
+        let arrived =
+            |previous: &[u64], now: &[u64]| super::nvidia_arrived(previous, now.iter().copied());
+        // Connected again under another LUID, and for the first time.
+        assert!(arrived(&[1, 2], &[3]));
+        assert!(arrived(&[1], &[2]));
+        // Still listed, or gone.
+        assert!(!arrived(&[1, 2], &[2]));
+        assert!(!arrived(&[1, 2], &[]));
     }
 
     #[test]
