@@ -60,6 +60,7 @@ const PSEUDONYM_KEYS: &[&str] = &[
     "ipv4",
     "ipv6",
     "guid",
+    "poolId",
     "instance",
     "instanceId",
     "interface",

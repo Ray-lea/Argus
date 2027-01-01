@@ -9,7 +9,7 @@
 | `mod.rs`、`registry.rs`、`query.rs`、`startup_probe.rs` | 汇总设备读数 `Hardware`、注册表辅助、可选驱动查询退避与启动探针 | [内核传感器](#内核传感器)、[启动诊断](../../development/README.md#启动诊断) |
 | `cpu.rs`、`clock.rs`、`sensors.rs`、`kernel_sensors.rs` | CPU 拓扑与虚拟化、PCW/PDH 频率与功耗采集、特权服务内核传感器快照合并 | [CPU 拓扑与虚拟化](#cpu-拓扑与虚拟化)、[CPU 频率](#cpu-频率)、[温度与功耗](#温度与功耗) |
 | `memory.rs`、`battery.rs`、`net.rs` | SMBIOS 内存条参数、电池 IOCTL 与 `GetIfTable2`/`GetAdaptersAddresses` 网络接口 | [内存控制器](#内存控制器) |
-| `disk.rs`、`disk/` | 零 I/O 磁盘发现、单盘后台工作线程、PnP 移除通知、卷层计数与控制器驱动白名单 | [磁盘的计数与温度](#磁盘的计数与温度)、[存储驱动的限定](#存储驱动的限定) |
+| `disk.rs`、`disk/` | 零 I/O 磁盘发现、单盘后台工作线程、PnP 移除通知、卷层计数与控制器驱动白名单 | [磁盘的计数与温度](#磁盘的计数与温度)、[存储池成员归属](#存储池成员归属)、[存储驱动的限定](#存储驱动的限定) |
 | `disk_details.rs`、`disk_details/` | 按物理磁盘编号的单次只读详情与 SMART/NVMe/SCSI 健康解析 | [磁盘详情接口](disk-details.md) |
 | `gpu.rs`、`gpu/`、`smooth_motion.rs`、`npu.rs` | D3DKMT 显卡/NPU 节点计时与显存、PnP 元数据、D3 电源门控与 Smooth Motion 探测 | [显卡](#显卡)、[显卡的电源状态](#显卡的电源状态)、[NPU](#npu) |
 | `vendor_gpu/`、`nvml/`、`gpu_details.rs` | AMD ADL2、Intel IGCL 与 NVIDIA NVML 厂商遥测、电源域与设备详情 | [显卡厂商库](#显卡厂商库) |
@@ -154,6 +154,12 @@ DDR5 CUDIMM、CSODIMM 和 CAMM 沿用 DIMM 与 SODIMM 的 SPD5118 探测，模�
 温度先以 `StorageDeviceTemperatureProperty` 查询。`stornvme` 之上的 NVMe 磁盘拒绝该查询（报错或读数无效）时，当即改读 NVMe 健康日志（02h）的综合温度；警告温度取 Identify Controller 的 WCTEMP，每次打开句柄只读一次。两者都按开尔文减 273 取整，与该属性的读数一致。
 
 健康日志应答后，直到句柄重新打开都只读健康日志。Kingston KC3000 等固盘对该属性返回 `ERROR_IO_DEVICE`（1117），却能应答健康日志；每次被拒的属性查询还会在盘内错误日志中增加一条，读健康日志则不会（[#738](https://github.com/Ray-lea/Argus/issues/738)）。健康日志沿用同一个零访问权限句柄、电源状态判断与重试规则。两者都拒绝才计为一次拒绝，下次仍先查询该属性。改读成功时在诊断日志中记录一次该属性的错误。
+
+## 存储池成员归属
+
+存储空间（Storage Spaces）的成员归属由 `disk/pools.rs` 通过 `\\.\Spaceport` 的只读缓冲 IOCTL 查询。查询枚举非 Primordial 存储池，列出各池的成员驱动器 GUID 并读取其物理盘号，组成物理盘号到池 GUID 的映射。`DiskSlot` 将映射同步到磁盘信息及已缓存的采样快照。虚拟磁盘（`bus == "spaces"`）的池 GUID 取自 `STORAGE_DEVICE_DESCRIPTOR` 的原始设备属性，读取前校验属性长度。
+
+映射每 15 秒到期刷新，PnP 拓扑变化或检测到槽位增删、盘号替换时立即强制刷新，同一采样周期内至多重刷一次。查询失败时清空映射并在 30 秒退避后重试，成员盘退回普通平铺。查询以零访问权限打开 `\\.\Spaceport`，不读取物理盘分区表。普通用户查询分区表会被系统拒绝，而 Spaceport 查询不需要该权限。该路径不使用 WMI 或子进程，也不唤醒休眠盘。
 
 ## 存储驱动的限定
 
