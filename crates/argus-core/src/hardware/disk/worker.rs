@@ -78,7 +78,7 @@ pub(super) struct InitSuccess {
 }
 
 pub(super) enum InitOutcome {
-    Ready(InitSuccess),
+    Ready(Box<InitSuccess>),
     Failed {
         index: Option<u32>,
         stage: &'static str,
@@ -94,7 +94,7 @@ pub(super) struct InitReply {
 
 pub(super) enum DescribeOutcome {
     Updated {
-        info: DiskInfo,
+        info: Box<DiskInfo>,
         geometry_error: Option<u32>,
         temperature_supported: bool,
     },
@@ -270,14 +270,14 @@ impl DiskWorkerOps for NativeDiskOps {
                 let disk = Disk::new(Some(handle), info.clone(), controller.clone());
                 let temperature_supported = disk.temperature_supported;
                 self.disk = Some(disk);
-                InitOutcome::Ready(InitSuccess {
+                InitOutcome::Ready(Box::new(InitSuccess {
                     index,
                     info: Box::new(info),
                     geometry_error,
                     phase,
                     controller: controller.clone(),
                     temperature_supported,
-                })
+                }))
             }
             DiskTarget::Legacy { index, .. } => {
                 let index = *index;
@@ -301,14 +301,14 @@ impl DiskWorkerOps for NativeDiskOps {
                 let disk = Disk::new(Some(handle), info.clone(), None);
                 let temperature_supported = disk.temperature_supported;
                 self.disk = Some(disk);
-                InitOutcome::Ready(InitSuccess {
+                InitOutcome::Ready(Box::new(InitSuccess {
                     index,
                     info: Box::new(info),
                     geometry_error,
                     phase,
                     controller: None,
                     temperature_supported,
-                })
+                }))
             }
         }
     }
@@ -341,7 +341,7 @@ impl DiskWorkerOps for NativeDiskOps {
             disk.temperature_transfers = None;
         }
         DescribeOutcome::Updated {
-            info,
+            info: Box::new(info),
             geometry_error,
             temperature_supported,
         }
@@ -692,7 +692,7 @@ impl DiskSlot {
                     self.last_stats = None;
                     self.last_observed = None;
                 }
-                self.info = Some(std::sync::Arc::new(info));
+                self.info = Some(std::sync::Arc::new(*info));
                 self.geometry_error = geometry_error;
                 self.temperature_supported = temperature_supported;
                 geometry_error
@@ -787,6 +787,32 @@ impl DiskSlot {
             let mut updated = current.clone();
             updated.volumes = volumes.to_vec();
             updated.folders = folders.to_vec();
+            let updated = std::sync::Arc::new(updated);
+            self.info = Some(updated.clone());
+            if let Some(stats) = self.last_stats.as_mut() {
+                stats.info = updated;
+            }
+        }
+    }
+
+    /// Updates pool membership on both `info` and any cached `last_stats`
+    /// snapshot when the pool map changes, so snapshots never publish a
+    /// stale pool id for a slot. A virtual disk (`spaces`) keeps the pool id
+    /// from its own device descriptor.
+    pub(super) fn sync_pool(&mut self, pool: Option<&str>) {
+        let Some(current) = self.info.as_deref() else {
+            return;
+        };
+        if current.bus == "spaces" {
+            return;
+        }
+        let pool = pool.filter(|id| !id.is_empty());
+        let is_member = pool.is_some();
+        let pool_id = pool.unwrap_or("");
+        if current.storage_pool != is_member || current.pool_id != pool_id {
+            let mut updated = current.clone();
+            updated.storage_pool = is_member;
+            updated.pool_id = pool_id.to_owned();
             let updated = std::sync::Arc::new(updated);
             self.info = Some(updated.clone());
             if let Some(stats) = self.last_stats.as_mut() {
