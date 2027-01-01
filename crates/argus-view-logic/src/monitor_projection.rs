@@ -2503,10 +2503,7 @@ mod tests {
         assert_eq!(read(None, 3, 49_999), None);
         assert_eq!(read(None, 2, 55_000), None);
         cache.get_mut(&3).unwrap().index = 4;
-        assert_eq!(
-            recent_disk_temperature(None, 3, 55_000, Some(&cache)),
-            None
-        );
+        assert_eq!(recent_disk_temperature(None, 3, 55_000, Some(&cache)), None);
     }
 
     /// The gauges with the built-in limits.
