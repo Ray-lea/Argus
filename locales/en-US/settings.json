@@ -518,14 +518,14 @@
       "custom": "Custom",
       "missing": "This processor doesn't have the cores this rule asks for, so they aren't applied.",
       "elsewhere": "These cores were chosen on another processor and don't apply here. Choose them again.",
-      "base": "Default",
       "launch": "At launch",
-      "profile": "CPU profile",
       "duration": "Launch grace period",
       "game": "Game mode",
       "trigger": "Start game mode",
       "exempt": "Exclude",
-      "gameHint": "While this app runs, move other eligible apps to efficiency cores. Restore their previous limits after the last game exits."
+      "gameHint": "While this app runs, move other eligible apps to efficiency cores. Restore their previous limits after the last game exits.",
+      "launchCores": "At launch CPU cores",
+      "secondsPrompt": "Seconds (whole number, 1 or more)"
     },
     "brief": {
       "priority": "Priority: {level}",

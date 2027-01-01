@@ -527,14 +527,14 @@
       "custom": "Personalizzati",
       "missing": "Questo processore non ha i core richiesti dalla regola, quindi non vengono applicati.",
       "elsewhere": "Questi core sono stati scelti su un altro processore e qui non hanno effetto. Sceglierli di nuovo.",
-      "base": "Predefinito",
       "launch": "All’avvio",
-      "profile": "Profilo CPU",
       "duration": "Durata avvio",
       "game": "Modalità gioco",
       "trigger": "Attiva modalità gioco",
       "exempt": "Escludi",
-      "gameHint": "Durante l’esecuzione di questa app le altre app idonee usano i core efficienti. I limiti precedenti vengono ripristinati alla chiusura dell’ultimo gioco."
+      "gameHint": "Durante l’esecuzione di questa app le altre app idonee usano i core efficienti. I limiti precedenti vengono ripristinati alla chiusura dell’ultimo gioco.",
+      "launchCores": "Core CPU all’avvio",
+      "secondsPrompt": "Secondi (numero intero da 1 in su)"
     },
     "brief": {
       "priority": "Priorità: {level}",

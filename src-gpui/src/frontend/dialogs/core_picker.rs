@@ -7,6 +7,7 @@ use super::super::*;
 use super::{Modal, ModalKind};
 use crate::frontend::cores::{self, choice_name, part_name, threads};
 use crate::frontend::layout::anchor_probe;
+use crate::frontend::rules::CoreSlot;
 use argus_core::actions::CoreLimits;
 use argus_view_logic::cores::{
     Extent, Layout, Means, NARROWEST, Part, Picker, Preset, RangeError, Step, ranges, shared,
@@ -28,7 +29,7 @@ pub(in crate::frontend) enum CoreHost {
     /// The dialog, for running processes.
     Dialog,
     /// The rules window, for the cores of a rule.
-    Rules,
+    Rules(CoreSlot),
 }
 
 /// A cache, if there is one, and the blocks over it, each with how many of
@@ -115,7 +116,8 @@ impl CorePicker {
     fn anchor(&self, name: &str) -> SharedString {
         match self.host {
             CoreHost::Dialog => name.to_owned().into(),
-            CoreHost::Rules => format!("rules-{name}").into(),
+            CoreHost::Rules(CoreSlot::Base) => format!("rules-{name}").into(),
+            CoreHost::Rules(CoreSlot::Launch) => format!("rules-launch-{name}").into(),
         }
     }
 
@@ -224,8 +226,10 @@ impl Desktop {
                     };
                     // What a choice wrote here itself reads as that choice.
                     open.refused = open.picker.set_text(&text).err();
-                    if host == CoreHost::Rules && open.refused.is_none() {
-                        this.rule_cores_changed(cx);
+                    if let CoreHost::Rules(slot) = host
+                        && open.refused.is_none()
+                    {
+                        this.rule_cores_changed(slot, cx);
                     }
                     this.core_picker_drawn(host, window, cx);
                 }
@@ -258,7 +262,7 @@ impl Desktop {
     fn core_picker(&mut self, host: CoreHost) -> Option<&mut CorePicker> {
         match host {
             CoreHost::Dialog => self.overlay.core_picker.as_mut(),
-            CoreHost::Rules => self.rules.cores.as_mut(),
+            CoreHost::Rules(slot) => self.rules[slot].cores.as_mut(),
         }
     }
 
@@ -280,8 +284,8 @@ impl Desktop {
         if input.read(cx).value() != text.as_str() {
             input.update(cx, |state, cx| state.set_value(text, window, cx));
         }
-        if host == CoreHost::Rules {
-            self.rule_cores_changed(cx);
+        if let CoreHost::Rules(slot) = host {
+            self.rule_cores_changed(slot, cx);
         }
         self.core_picker_drawn(host, window, cx);
     }

@@ -518,14 +518,14 @@
       "custom": "Özel",
       "missing": "Bu işlemcide kuralın istediği çekirdekler yok, bu yüzden uygulanmıyor.",
       "elsewhere": "Bu çekirdekler başka bir işlemcide seçildi ve burada geçerli değil. Yeniden seçin.",
-      "base": "Varsayılan",
       "launch": "Başlatırken",
-      "profile": "CPU profili",
       "duration": "Başlatma süresi",
       "game": "Oyun modu",
       "trigger": "Oyun modunu başlat",
       "exempt": "Hariç tut",
-      "gameHint": "Bu uygulama çalışırken uygun diğer uygulamalar verimlilik çekirdeklerine taşınır. Son oyun kapandığında önceki sınırlar geri yüklenir."
+      "gameHint": "Bu uygulama çalışırken uygun diğer uygulamalar verimlilik çekirdeklerine taşınır. Son oyun kapandığında önceki sınırlar geri yüklenir.",
+      "launchCores": "Başlangıçta CPU çekirdekleri",
+      "secondsPrompt": "Saniye (1 veya daha büyük tam sayı)"
     },
     "brief": {
       "priority": "Öncelik: {level}",

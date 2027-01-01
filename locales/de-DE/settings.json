@@ -518,14 +518,14 @@
       "custom": "Benutzerdefiniert",
       "missing": "Dieser Prozessor hat die Kerne dieser Regel nicht; sie werden nicht angewendet.",
       "elsewhere": "Diese Kerne wurden auf einem anderen Prozessor ausgewählt und gelten hier nicht. Bitte neu auswählen.",
-      "base": "Standard",
       "launch": "Beim Start",
-      "profile": "CPU-Profil",
       "duration": "Startdauer",
       "game": "Spielmodus",
       "trigger": "Spielmodus starten",
       "exempt": "Ausschließen",
-      "gameHint": "Andere geeignete Apps laufen auf Effizienzkernen, bis das letzte Spiel beendet wird. Danach gelten wieder die vorherigen Grenzen."
+      "gameHint": "Andere geeignete Apps laufen auf Effizienzkernen, bis das letzte Spiel beendet wird. Danach gelten wieder die vorherigen Grenzen.",
+      "launchCores": "CPU-Kerne beim Start",
+      "secondsPrompt": "Sekunden (ganze Zahl ab 1)"
     },
     "brief": {
       "priority": "Priorität: {level}",

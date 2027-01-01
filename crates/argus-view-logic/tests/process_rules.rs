@@ -184,6 +184,46 @@ fn launch_expires_from_birth_and_power_switches_only_on_edges() {
 }
 
 #[test]
+fn custom_seconds_are_positive_whole_numbers_and_keep_old_presets() {
+    use argus_view_logic::rules::launch_seconds;
+    for (text, seconds) in [
+        ("1", 1),
+        (" 45 ", 45),
+        ("60", 60),
+        ("120", 120),
+        ("301", 301),
+    ] {
+        assert_eq!(launch_seconds(text), Some(seconds));
+    }
+    for text in ["", "0", "-1", "1.5", "45s", "4294967296"] {
+        assert_eq!(launch_seconds(text), None);
+    }
+}
+
+#[test]
+fn launch_cores_only_apply_during_the_saved_custom_interval() {
+    let mut r = rule("vlc.exe");
+    r.cores = Some(affinity(CoreChoice::Efficient));
+    r.schedule.launch = Some(affinity(CoreChoice::Performance));
+    let mut m = Machine::default();
+    let apps = [target(1, "vlc.exe")];
+    m.engine.set_rules(vec![r.clone()], Some(&cpu()));
+    m.tick(&apps, 1000, None);
+    assert!(!m.engine.launch_pending());
+    assert_eq!(m.limits[&1].affinity, mask(48));
+    r.schedule.seconds = argus_view_logic::rules::launch_seconds("45").unwrap();
+    let saved = serde_json::to_value(&r).unwrap();
+    m.engine
+        .set_rules(vec![serde_json::from_value(saved).unwrap()], Some(&cpu()));
+    m.tick(&apps, 45999, None);
+    assert!(m.engine.launch_pending());
+    assert_eq!(m.limits[&1].affinity, mask(15));
+    m.tick(&apps, 46000, None);
+    assert!(!m.engine.launch_pending());
+    assert_eq!(m.limits[&1].affinity, mask(48));
+}
+
+#[test]
 fn custom_launch_then_default_and_pid_reuse() {
     let mut r = rule("app.exe");
     r.schedule.seconds = 5;

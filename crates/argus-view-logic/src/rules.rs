@@ -205,6 +205,15 @@ pub fn taken_over(limits: &CoreLimits, cpu: &CpuInfo) -> Option<RuleCores> {
     chosen(&Picker::new(Layout::of(cpu)?, Some(limits.clone())), cpu)
 }
 
+/// A custom launch grace is a whole number of seconds. Zero is reserved for Off.
+pub fn launch_seconds(input: &str) -> Option<u32> {
+    let value = input.trim();
+    if !value.bytes().all(|c| c.is_ascii_digit()) {
+        return None;
+    }
+    value.parse().ok().filter(|n| *n != 0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::{choice, chosen, limits, program_name, programs, running, taken_over};

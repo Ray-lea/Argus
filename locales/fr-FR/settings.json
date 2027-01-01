@@ -527,14 +527,14 @@
       "custom": "Personnalisé",
       "missing": "Ce processeur n’a pas les cœurs demandés par cette règle ; ils ne sont pas appliqués.",
       "elsewhere": "Ces cœurs ont été choisis sur un autre processeur et ne s’appliquent pas ici. Choisissez-les à nouveau.",
-      "base": "Par défaut",
       "launch": "Au lancement",
-      "profile": "Profil CPU",
       "duration": "Durée du lancement",
       "game": "Mode jeu",
       "trigger": "Activer le mode jeu",
       "exempt": "Exclure",
-      "gameHint": "Pendant l’exécution de cette application, les autres applications éligibles utilisent les cœurs efficaces. Les limites précédentes sont restaurées à la fermeture du dernier jeu."
+      "gameHint": "Pendant l’exécution de cette application, les autres applications éligibles utilisent les cœurs efficaces. Les limites précédentes sont restaurées à la fermeture du dernier jeu.",
+      "launchCores": "Cœurs CPU au lancement",
+      "secondsPrompt": "Secondes (nombre entier à partir de 1)"
     },
     "brief": {
       "priority": "Priorité : {level}",
