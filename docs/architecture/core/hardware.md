@@ -257,6 +257,10 @@ IGCL 的温度、频率、电压及芯片能量不依赖电源域枚举。各项
 
 [Intel 显卡风扇](https://github.com/Ray-lea/Argus/issues/1180)沿用同一份 [IGCL 遥测](https://github.com/intel/drivers.gpu.control-library/blob/master/include/igcl_api.h#L6785)。当 D3DKMT 转速缺失或为零时，在最多 5 路 `fanSpeed` 中取最高有效值。每路须标为支持、单位为 RPM 且在 0–20,000 范围内。首次检测到转动后才显示零转速。
 
+### NVIDIA 显卡的温度
+
+NVIDIA 显卡的温度依次取自 D3DKMT、NVML 和 NVAPI。[GeForce 940M](https://github.com/Ray-lea/Argus/issues/1338) 的驱动不向 Windows 报告温度。[Quadro K600](https://github.com/Ray-lea/Argus/issues/787) 的 NVML 返回 0 °C，同一驱动的 NVAPI 提供实际温度。同一显卡连续两次读取均缺少温度后，厂商库线程才从 System32 加载 `nvapi64.dll`，按 PCI 位置匹配显卡，读取 GPU 核心传感器，有效范围为 1–150 °C。显卡休眠或 NVML 已停用时不查询 NVAPI。
+
 ### NVIDIA 与按需采集
 
 `nvml.rs` 读取 NVIDIA 板卡功耗、功耗上限及可选的 GPU 核心利用率。它只从 System32 加载驱动附带的 `nvml.dll`，按 PCI 位置匹配，不支持或无效的读数不参与补充。

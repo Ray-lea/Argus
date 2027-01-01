@@ -8,6 +8,8 @@
 mod adl;
 #[cfg(windows)]
 mod igcl;
+#[cfg(windows)]
+mod nvapi;
 
 #[cfg(windows)]
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -70,6 +72,16 @@ pub(super) struct Reading {
     pub clock: Option<u32>,
     pub memory_clock: Option<u32>,
     pub voltage: Option<u32>,
+}
+
+/// One adapter to ask about.
+#[cfg(windows)]
+#[derive(Clone, Copy)]
+pub(super) struct Ask {
+    pub pci: Pci,
+    /// An NVIDIA card that neither WDDM nor NVML gives a temperature for.
+    /// NVAPI is loaded for the first of them, and not at all without one.
+    pub nvapi: bool,
 }
 
 /// One adapter's answer: the request it answers, when its driver was read,
@@ -147,7 +159,7 @@ impl VendorSlot {
 
 #[cfg(windows)]
 enum Request {
-    Sample(Instant, Vec<Pci>),
+    Sample(Instant, Vec<Ask>),
     Refresh,
 }
 
@@ -182,6 +194,8 @@ impl VendorGpu {
                 crate::privilege::lower_current_thread_priority();
                 let mut amd = crate::diagnostics::startup_phase("vendor.adl", adl::Adl::load);
                 let mut intel = crate::diagnostics::startup_phase("vendor.igcl", igcl::Igcl::load);
+                // None until asked for; Some(None) when it did not load.
+                let mut nvidia: Option<Option<nvapi::Nvapi>> = None;
                 let mut last = std::collections::HashMap::<Pci, Instant>::new();
                 while let Ok(request) = rx.recv() {
                     let Some(epoch) = crate::standby::active() else {
@@ -192,6 +206,7 @@ impl VendorGpu {
                         // global ADL/IGCL state never overlaps across lifecycles.
                         drop(amd.take());
                         drop(intel.take());
+                        drop(nvidia.take());
                         amd = adl::Adl::load();
                         intel = igcl::Igcl::load();
                         last.clear();
@@ -203,13 +218,26 @@ impl VendorGpu {
                         // Another adapter's polling must not consume the only
                         // read of an idle GPU for the next twenty seconds.
                         last.retain(|_, at| at.elapsed() < Duration::from_millis(500));
-                        asked.retain(|pci| !last.contains_key(pci));
+                        asked.retain(|ask| !last.contains_key(&ask.pci));
                         if asked.is_empty() {
                             continue;
                         }
                         let started = Instant::now();
+                        let cards: Vec<Pci> =
+                            asked.iter().filter(|a| a.nvapi).map(|a| a.pci).collect();
+                        let asked: Vec<Pci> = asked.iter().map(|ask| ask.pci).collect();
                         last.extend(asked.iter().map(|pci| (*pci, started)));
                         let mut readings = Vec::new();
+                        if !cards.is_empty()
+                            && let Some(nvidia) = nvidia.get_or_insert_with(|| {
+                                crate::diagnostics::startup_phase(
+                                    "vendor.nvapi",
+                                    nvapi::Nvapi::load,
+                                )
+                            })
+                        {
+                            readings.extend(nvidia.sample(&cards));
+                        }
                         if let Some(amd) = &mut amd {
                             readings.extend(amd.sample(&asked));
                         }
@@ -250,7 +278,7 @@ impl VendorGpu {
         &self,
         now: Instant,
         timeout: Duration,
-        asked: Vec<Pci>,
+        asked: Vec<Ask>,
     ) -> Vec<(Pci, Instant, Reading)> {
         let readings = self
             .cache

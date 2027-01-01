@@ -41,7 +41,7 @@ use super::vendor_gpu::GpuPowerSource;
 #[cfg(all(test, not(windows)))]
 use super::vendor_gpu::Pci;
 #[cfg(windows)]
-use super::vendor_gpu::{Pci, VendorGpu, VendorSlot};
+use super::vendor_gpu::{Ask, Pci, VendorGpu, VendorSlot};
 #[cfg(windows)]
 use crate::diagnostics::{startup_native, startup_phase};
 #[cfg(windows)]
@@ -305,6 +305,8 @@ struct Adapter {
     /// alone.
     kept: DriverReadings,
     vendor: VendorSlot,
+    /// Consecutive reads in which neither WDDM nor NVML gave a temperature.
+    no_temperature: u8,
     /// The 3D engine's highest clock as last reported, MHz.
     clock_max_mhz: Option<f32>,
     /// The driver reported work that the engine counters do not show.
@@ -625,7 +627,12 @@ impl GpuTracker {
             .iter()
             .zip(&samples)
             .filter(|(_, (_, access))| *access == Access::Read)
-            .filter_map(|(a, _)| a.pci)
+            .filter_map(|(a, _)| {
+                // One failed query is no reason to load another library, and
+                // whatever makes NVML unsafe to call may hold for NVAPI too.
+                let nvapi = a.nvidia && a.no_temperature >= 2 && !self.nvml_blocked;
+                a.pci.map(|pci| Ask { pci, nvapi })
+            })
             .collect();
         let timeout = interval.clamp(
             std::time::Duration::from_secs(1),
@@ -694,6 +701,9 @@ impl GpuTracker {
                         (stats.board_power, stats.board_power_limit) =
                             nvml.power(bus, device, function);
                         stats.power_source = stats.board_power.map(|_| GpuPowerSource::Nvml);
+                        stats.temperature = stats
+                            .temperature
+                            .or_else(|| nvml.temperature(bus, device, function));
                         if a.nvidia {
                             stats.details = nvml
                                 .details(
@@ -716,6 +726,10 @@ impl GpuTracker {
                                 .query(now, || nvml.has_fan(bus, device, function));
                         }
                     }
+                    a.no_temperature = match stats.temperature {
+                        Some(_) => 0,
+                        None => a.no_temperature.saturating_add(1),
+                    };
                     if let Some(rpm) = rpm {
                         stats.fan_rpm = fan_rpm(rpm, &mut a.has_fan);
                     }
@@ -1105,6 +1119,7 @@ fn describe(
             throughput: Default::default(),
             kept: DriverReadings::default(),
             vendor: VendorSlot::default(),
+            no_temperature: 0,
             clock_max_mhz: None,
             driver_busy: false,
             failed_samples: 0,
