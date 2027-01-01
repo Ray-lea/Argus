@@ -18,10 +18,14 @@ const SLOW_STREAK: u32 = 2;
 const SLOW_STEPS: [Duration; 3] = [
     Duration::from_secs(2),
     Duration::from_secs(5),
-    // Below the sampler's 10 s stale threshold: the last step must leave room
-    // for the accepting tick, or every cycle would dim a stale tick.
     Duration::from_secs(7),
 ];
+/// A cooldown may not stretch the next reuse past the sampler's stale
+/// threshold (`cache_expired`): the first dispatch after one reuses rows
+/// about the step plus a tick old, so the step is clamped by the spacing
+/// between accepted observations, and no cooldown is armed at spacings
+/// where the ticks alone already keep the walk cheap and rows fresh.
+const FRESH_REUSE: Duration = Duration::from_secs(10);
 const INITIAL_BYTES: usize = 512 * 1024;
 const KEEP_SPARE: Duration = Duration::from_secs(60);
 
@@ -44,8 +48,15 @@ impl SlowBackoff {
     }
 
     /// Counts a completed query by its wall time; returns the cooldown step
-    /// when the streak of slow completions arms one.
-    fn observe(&mut self, now: Instant, elapsed: Duration) -> Option<Duration> {
+    /// when the streak of slow completions arms one. `spacing` is the time
+    /// between accepted observations, which bounds what the first dispatch
+    /// after the cooldown reuses.
+    fn observe(
+        &mut self,
+        now: Instant,
+        elapsed: Duration,
+        spacing: Option<Duration>,
+    ) -> Option<Duration> {
         if elapsed < WAIT_BUDGET {
             self.reset();
             return None;
@@ -54,9 +65,16 @@ impl SlowBackoff {
         if self.slow < SLOW_STREAK {
             return None;
         }
-        let step = *SLOW_STEPS
+        let room = spacing
+            .filter(|spacing| *spacing < FRESH_REUSE / 2)
+            .map(|spacing| FRESH_REUSE.saturating_sub(spacing * 2))?;
+        let step = (*SLOW_STEPS
             .get((self.slow - SLOW_STREAK) as usize)
-            .unwrap_or(SLOW_STEPS.last().unwrap());
+            .unwrap_or(SLOW_STEPS.last().unwrap()))
+        .min(room);
+        if step.is_zero() {
+            return None;
+        }
         self.until = Some(now + step);
         Some(step)
     }
@@ -104,6 +122,9 @@ pub(super) struct ProcessQuery {
     current: AlignedBuf,
     spare: Option<AlignedBuf>,
     last_overlap: Option<Instant>,
+    /// When the previous reply was accepted: the spacing between accepted
+    /// observations bounds what a cooldown may stretch.
+    last_accepted: Option<Instant>,
     backoff: SlowBackoff,
     state: QueryState,
 }
@@ -172,14 +193,18 @@ impl ProcessQuery {
             current: AlignedBuf::with_capacity(0),
             spare: Some(AlignedBuf::with_capacity(INITIAL_BYTES)),
             last_overlap: None,
+            last_accepted: None,
             backoff: SlowBackoff::default(),
             state: QueryState::Idle,
         })
     }
     fn accept(&mut self, reply: Reply) -> Option<(usize, Observation)> {
+        let now = Instant::now();
+        let spacing = self.last_accepted.map(|at| now.duration_since(at));
+        self.last_accepted = Some(now);
         // A fast completion clears the streak whether the query succeeded or
         // not; a slow one counts either way, the kernel walk costs the same.
-        if let Some(step) = self.backoff.observe(Instant::now(), reply.elapsed) {
+        if let Some(step) = self.backoff.observe(now, reply.elapsed, spacing) {
             diagnostics::warn(
                 "process query",
                 format!(
@@ -545,10 +570,17 @@ mod tests {
         use super::SlowBackoff;
         let mut backoff = SlowBackoff::default();
         let now = Instant::now();
+        let second = Duration::from_secs(1);
         // One slow completion is a spike; two arm the first step.
-        assert!(backoff.observe(now, Duration::from_millis(60)).is_none());
+        assert!(
+            backoff
+                .observe(now, Duration::from_millis(60), None)
+                .is_none()
+        );
         assert_eq!(
-            backoff.observe(now, Duration::from_millis(200)).unwrap(),
+            backoff
+                .observe(now, Duration::from_millis(200), Some(second))
+                .unwrap(),
             Duration::from_secs(2)
         );
         assert!(backoff.active(now + Duration::from_secs(2) - Duration::from_millis(1)));
@@ -556,21 +588,96 @@ mod tests {
         // Sustained slowness deepens the cooldown up to its last step.
         assert_eq!(
             backoff
-                .observe(now + Duration::from_secs(2), Duration::from_millis(60))
+                .observe(
+                    now + Duration::from_secs(2),
+                    Duration::from_millis(60),
+                    Some(second)
+                )
                 .unwrap(),
             Duration::from_secs(5)
         );
         assert_eq!(
-            backoff.observe(now, Duration::from_millis(60)).unwrap(),
+            backoff
+                .observe(now, Duration::from_millis(60), Some(second))
+                .unwrap(),
             Duration::from_secs(7)
         );
         assert_eq!(
-            backoff.observe(now, Duration::from_millis(60)).unwrap(),
+            backoff
+                .observe(now, Duration::from_millis(60), Some(second))
+                .unwrap(),
             Duration::from_secs(7)
         );
         // A fast completion clears the streak and any cooldown.
-        assert!(backoff.observe(now, Duration::from_millis(10)).is_none());
+        assert!(
+            backoff
+                .observe(now, Duration::from_millis(10), Some(second))
+                .is_none()
+        );
         assert_eq!(backoff.slow, 0);
         assert!(backoff.until.is_none());
+    }
+
+    #[test]
+    fn a_cooldown_never_stretches_the_next_reuse_past_the_stale_threshold() {
+        use super::SlowBackoff;
+        let mut backoff = SlowBackoff::default();
+        let now = Instant::now();
+        // At a 5 s spacing the ticks alone keep the walk cheap and the rows
+        // fresh: no cooldown is armed.
+        let spacing = Duration::from_secs(5);
+        assert!(
+            backoff
+                .observe(now, Duration::from_millis(60), None)
+                .is_none()
+        );
+        assert!(
+            backoff
+                .observe(now, Duration::from_millis(200), Some(spacing))
+                .is_none()
+        );
+        // A 4 s spacing leaves 2 s: even the deepest step clamps to it.
+        let spacing = Duration::from_secs(4);
+        assert_eq!(
+            backoff
+                .observe(now, Duration::from_millis(60), Some(spacing))
+                .unwrap(),
+            Duration::from_secs(2)
+        );
+        assert_eq!(
+            backoff
+                .observe(now, Duration::from_millis(60), Some(spacing))
+                .unwrap(),
+            Duration::from_secs(2)
+        );
+        backoff.reset();
+        // A fresh streak arms its first step: a 1 s spacing leaves 8 s of
+        // room, so the 2 s step keeps the reuse fresh.
+        let spacing = Duration::from_secs(1);
+        assert!(
+            backoff
+                .observe(now, Duration::from_millis(60), None)
+                .is_none()
+        );
+        assert_eq!(
+            backoff
+                .observe(now, Duration::from_millis(200), Some(spacing))
+                .unwrap(),
+            Duration::from_secs(2)
+        );
+        // Sustained slowness deepens the steps, all within the room: 5 s
+        // and 7 s, whose reuse stays a step plus a tick old, still fresh.
+        assert_eq!(
+            backoff
+                .observe(now, Duration::from_millis(60), Some(spacing))
+                .unwrap(),
+            Duration::from_secs(5)
+        );
+        assert_eq!(
+            backoff
+                .observe(now, Duration::from_millis(60), Some(spacing))
+                .unwrap(),
+            Duration::from_secs(7)
+        );
     }
 }
