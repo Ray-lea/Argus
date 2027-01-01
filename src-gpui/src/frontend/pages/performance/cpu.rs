@@ -411,21 +411,27 @@ impl Desktop {
             ),
         ];
         if let Some(metric) = self.charts.sensor_layout.current().and_then(|sensors| {
-            sensors
-                .metrics
-                .iter()
-                .find(|m| m.kind == argus_core::hardware::CpuMetricKind::ThermalLimitCelsius)
+            sensors.metrics.iter().find(|m| {
+                matches!(
+                    m.kind,
+                    argus_core::hardware::CpuMetricKind::ThermalLimitCelsius
+                        | argus_core::hardware::CpuMetricKind::CriticalTripCelsius
+                )
+            })
         }) {
+            let label_key = match metric.kind {
+                argus_core::hardware::CpuMetricKind::CriticalTripCelsius => {
+                    "performance.cpu.metrics.criticalTripCelsius"
+                }
+                _ => "performance.cpu.metrics.thermalLimitCelsius",
+            };
             let limit = metric
                 .value
                 .map(f64::from)
                 .filter(|v| *v > 0.)
                 .map(|v| format!("{} °C", v.round()))
                 .unwrap_or_else(missing);
-            specs.push((
-                label("performance.cpu.metrics.thermalLimitCelsius"),
-                plain(limit),
-            ));
+            specs.push((label(label_key), plain(limit)));
         }
         out.push(self.perf_stats(stats, specs, true, window));
         // Not under the processors' grid: the bar's height would come out of

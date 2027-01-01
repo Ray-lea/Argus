@@ -214,6 +214,7 @@
       "pl2Seconds": "نافذة زمن PL2",
       "tdpWatts": "طاقة التصميم الحراري",
       "thermalLimitCelsius": "حد درجة الحرارة",
+      "criticalTripCelsius": "نقطة الحرارة الحرجة (ACPI)",
       "averageMhz": "متوسط تردد النواة",
       "effectiveMhz": "متوسط التردد الفعّال",
       "busMhz": "التردد الأساسي",

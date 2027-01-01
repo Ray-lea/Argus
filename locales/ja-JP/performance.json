@@ -194,6 +194,7 @@
       "pl2Seconds": "PL2 時間枠",
       "tdpWatts": "公称熱設計電力",
       "thermalLimitCelsius": "温度制限",
+      "criticalTripCelsius": "臨界トリップ温度（ACPI）",
       "averageMhz": "平均コアクロック",
       "effectiveMhz": "平均実効クロック",
       "busMhz": "基準クロック",

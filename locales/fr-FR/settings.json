@@ -712,6 +712,7 @@
     "descAcpi": "Lit la température de la zone thermique du processeur (nécessite le service privilégié ; aucune installation de pilote requise).",
     "off": "Désactivé ; Les capteurs Windows restent disponibles.",
     "resume": "L’installation de PawnIO est incomplète. Les mesures peuvent aussi manquer dans d’autres applications. Après le redémarrage de Windows, réactivez les capteurs du noyau.",
+    "resumeAcpi": "La configuration des capteurs du noyau n’est pas terminée. Vérifiez le service privilégié dans Paramètres → Autorisations, puis réactivez les capteurs du noyau.",
     "driver": "Site Web PawnIO",
     "repair": "Réparer le pilote",
     "preparing": "Préparation du pilote. Confirmez la demande d’autorisation d’administrateur si elle apparaît ; la première installation nécessite le téléchargement de fichiers.",

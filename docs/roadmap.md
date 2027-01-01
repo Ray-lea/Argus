@@ -9,7 +9,7 @@
 - [ ] **厂商存储驱动管理的磁盘**：由 Intel RST／VMD、厂商 NVMe 或 RAID 驱动管理的磁盘暂不查询温度与 NVMe 健康日志。按驱动及版本确认查询能够正常返回后，对确认的范围开放。
 - [ ] **旧款 Intel 核显**：在已支持的 Comet Lake S/H 基础上，按型号扩展寄存器布局，并核对驱动频率和实测基准时钟的来源。
 - [ ] **Granite Ridge 与 Raphael 核显功耗**：核对图形电源域的传感器和单位，用分别施加于 CPU 与核显的负载验证读数，再为 PCI 设备 `1002:13C0`（Granite Ridge）与 `1002:164E`（Raphael）提供瓦数。
-- [ ] **ARM64 内核传感器**：已通过特权服务读取白名单内 Qualcomm ACPI 热区的处理器温度（不安装 PawnIO）。每核温度、频率、电压或功耗等内部读数仍需官方签名模块提供后再开放：
+- [ ] **ARM64 内核传感器**：已通过特权服务读取白名单内 Qualcomm ACPI 热区（当前为 `QCOM0C5A`）的 CPU/SoC 温度与 ACPI 临界温度（不安装 PawnIO）。`QCOM0F5A`、`QCOM0F59`、`QCOM0FE7` 等其他 Qualcomm HID 与每核温度、频率、电压或功耗等内部读数仍需逐项核对或官方签名模块提供后再开放：
   - PawnIO 驱动提供 ARM64 版本，但 Argus [内嵌的签名模块](architecture/privileged-service/sensors.md#pawnio-模块)均限定在 x64 上加载。
   - 截至 PawnIO.Modules 0.2.12，官方唯一的 ARM64 模块 ARMMSR 仅允许读取处理器标识寄存器 `MIDR_EL1`，不提供温度、频率或功耗。
 - [ ] **内存控制器与温度**：在[现有适配范围](architecture/core/hardware.md#内存控制器)外补充更多处理器的时序布局。主板提供可靠映射时，将温度传感器与内存插槽对应。

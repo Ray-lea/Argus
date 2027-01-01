@@ -198,6 +198,7 @@
       "pl2Seconds": "PL2 zaman penceresi",
       "tdpWatts": "Termal tasarım gücü",
       "thermalLimitCelsius": "Sıcaklık sınırı",
+      "criticalTripCelsius": "Kritik sıcaklık noktası (ACPI)",
       "averageMhz": "Ortalama çekirdek saat hızı",
       "effectiveMhz": "Ortalama etkin saat hızı",
       "busMhz": "Temel saat hızı",

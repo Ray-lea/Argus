@@ -198,6 +198,7 @@
       "pl2Seconds": "PL2 time window",
       "tdpWatts": "Thermal design power",
       "thermalLimitCelsius": "Temperature limit",
+      "criticalTripCelsius": "Critical trip point (ACPI)",
       "averageMhz": "Average core clock",
       "effectiveMhz": "Average effective clock",
       "busMhz": "Base clock",

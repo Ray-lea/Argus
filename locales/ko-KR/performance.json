@@ -186,6 +186,7 @@
       "pl2Seconds": "PL2 적용 시간",
       "tdpWatts": "열 설계 전력",
       "thermalLimitCelsius": "온도 한도",
+      "criticalTripCelsius": "임계 트립 온도(ACPI)",
       "averageMhz": "평균 코어 클럭",
       "effectiveMhz": "평균 유효 클럭",
       "busMhz": "기준 클럭",

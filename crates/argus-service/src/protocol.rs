@@ -717,14 +717,22 @@ mod tests {
                 };
                 256
             ],
-            metrics: vec![
-                CpuMetric {
-                    kind: CpuMetricKind::SecondCoreVrmCelsius,
-                    value: 1234.5678,
-                    source: CpuSensorSource::Svi3
-                };
-                64
-            ],
+            metrics: {
+                let mut metrics = vec![CpuMetric {
+                    kind: CpuMetricKind::CriticalTripCelsius,
+                    value: 115.0,
+                    source: CpuSensorSource::Acpi,
+                }];
+                metrics.extend(vec![
+                    CpuMetric {
+                        kind: CpuMetricKind::SecondCoreVrmCelsius,
+                        value: 1234.5678,
+                        source: CpuSensorSource::Svi3,
+                    };
+                    64
+                ]);
+                metrics
+            },
             ..Default::default()
         }));
         let bytes = serde_json::to_vec(&reply).unwrap();
@@ -736,6 +744,20 @@ mod tests {
             Reply::Sensors(frame)
                 if frame.package_source == Some(CpuSensorSource::Acpi)
                     && frame.package_celsius == Some(55.0)
+                    && frame.value(CpuMetricKind::CriticalTripCelsius) == Some(115.0)
+        ));
+        // AMD package temperature now carries its explicit SMN source.
+        let smn = Reply::Sensors(Box::new(CpuSensors {
+            package_celsius: Some(61.0),
+            package_source: Some(CpuSensorSource::Smn),
+            ..Default::default()
+        }));
+        let decoded = serde_json::from_slice::<Reply>(&serde_json::to_vec(&smn).unwrap()).unwrap();
+        assert!(matches!(
+            decoded,
+            Reply::Sensors(frame)
+                if frame.package_source == Some(CpuSensorSource::Smn)
+                    && frame.package_celsius == Some(61.0)
         ));
         // Boxing affects in-process layout only; older wire snapshots still decode.
         assert!(matches!(

@@ -202,6 +202,7 @@
       "pl2Seconds": "Fenêtre temporelle PL2",
       "tdpWatts": "Puissance thermique nominale",
       "thermalLimitCelsius": "Limite de température",
+      "criticalTripCelsius": "Seuil critique (ACPI)",
       "averageMhz": "Fréquence moyenne des cœurs",
       "effectiveMhz": "Horloge effective moyenne",
       "busMhz": "Horloge de référence",

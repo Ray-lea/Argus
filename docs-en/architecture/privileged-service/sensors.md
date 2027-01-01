@@ -1,8 +1,20 @@
 # Reading kernel sensors
 
-The privileged service reads processor, integrated GPU, memory and motherboard sensors through fixed PawnIO modules. This page covers module scope, caches, counter baselines and hardware probe safeguards. See [Supported hardware](../../guide/hardware-support/supported.md) for models.
+The privileged service reads processor, integrated GPU, memory and motherboard sensors through fixed PawnIO modules on x64, and reads processor temperature through exact ACPI thermal-zone objects on ARM64. This page covers module scope, ARM64 thermal-zone semantics, caches, counter baselines and hardware probe safeguards. See [Supported hardware](../../guide/hardware-support/supported.md) for models.
 
 `SensorSnapshot {}` uses the same protocol version and token verification and rejects extra fields. The service returns fixed-schema temperature, voltage, current, power, clock, limit status, per-core readings, fan speeds, and motherboard sensor readings. Modules, registers, and IOCTLs are fixed server-side.
+
+## ARM64 Processor Temperature
+
+ARM64 has no embedded PawnIO processor modules. The privileged service reads the ACPI thermal-zone class `MSAcpi_ThermalZoneTemperature` through exact WMI object paths and accepts only PnP hardware IDs on the product whitelist (currently `QCOM0C5A`). Instances are discovered dynamically from present PnP devices; instance numbers are never hardcoded.
+
+The service never enumerates that WMI class, never queries `ACPI\ThermalZone` devices, and never queries PDH `\Thermal Zone Information(*)`. Some firmware leaves low `_PSV` thresholds on generic ACPI zones; reading `_TMP` there can trigger the built-in passive throttling loop (issue #218).
+
+Each instance is read individually for the current temperature, `PassiveTripPoint`, and `CriticalTripPoint`. A zone with a valid `_PSV` or `_CRT` (20–125 °C) is a protection zone: `_SB.TZ99` (`_PSV = 378K`, `_CRT = 388K`) on `QCOM0C5A` is one. The highest valid protection-zone temperature becomes `package_celsius`, and the lowest valid `_CRT` becomes `CriticalTripCelsius` ("Critical trip point (ACPI)"), never the Intel/AMD TjMax `ThermalLimitCelsius`. `_SB.TZ98` (the SoCTj fan-control zone, `_PSV = 0`, `_CRT = 0`, `_AC0 ≈ 323K`) has no protection threshold and contributes only its valid temperature as `SocCelsius`, never the package temperature limit. If a device exposes no protection zone at all, the fan-control zone may supply the package reading alone, with no `SocCelsius` duplicate and no critical limit.
+
+Per-core temperatures, voltage, effective clocks, and other fields without a data source stay absent. Physical-core entries are placeholders so the host can fill Windows clocks and idle classes. `CpuSensorSource::acpi` marks the source separately from x64 MSR/SMN/SMU/SVI sources.
+
+The whitelist contains only devices whose `_PSV` values and zone roles were verified on hardware. Other Qualcomm HIDs seen on systems such as ASUS X2 (`QCOM0F5A`, `QCOM0F59`, `QCOM0FE7`) are not read. Adding an HID or supporting them dynamically requires verifying the firmware's `_PSV`, `_CRT`, and zone roles first. The whitelist matches hardware IDs only and cannot detect a low-`_PSV` change in another firmware revision of the same ID before the first read; that remains a residual risk.
 
 ## PawnIO Modules
 
@@ -40,7 +52,7 @@ GT/media activity rates do not overwrite Windows engine utilization. Integrated 
 
 ## Readings and Counter Baselines
 
-**Kernel sensors** is off by default. On the first request, the service opens an already-installed PawnIO device. The collection thread never installs or starts the driver. Module-load failures retry after 30 seconds—or immediately if driver presence or version changes—and modules are released after 65 seconds without requests.
+**Kernel sensors** is off by default. On x64, the service opens an already-installed PawnIO device on the first request and the collection thread never installs or starts the driver; on ARM64 it never accesses PawnIO and only reads whitelisted Qualcomm ACPI thermal zones. On x64, module-load failures retry after 30 seconds—or immediately if driver presence or version changes—and modules are released after 65 seconds without requests.
 
 Delta baselines for energy, APERF/MPERF, and integrated GPU activity counters stay valid across gaps up to 65 seconds. That 65-second window covers the host's longest background interval (30 seconds) missing one tick plus request jitter, so readings while minimized or in the tray still report power and effective clocks. Longer gaps (such as sleep) reset baselines.
 

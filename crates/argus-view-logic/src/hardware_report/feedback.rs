@@ -1,9 +1,7 @@
 //! A fixed reading selected by the user. No polling, raw tables or device identifiers.
 use super::one_line;
 use argus_core::hardware::disk_details::{AtaMetric, DiskDetails};
-use argus_core::hardware::{
-    CpuMetricKind as Kind, CpuSensorSource, Hardware, SensorState, model_code,
-};
+use argus_core::hardware::{CpuMetricKind as Kind, Hardware, SensorState, model_code};
 use serde_json::{Value, json};
 use std::sync::OnceLock;
 
@@ -219,17 +217,16 @@ fn add_cpu(hardware: &Hardware, identity: &str, out: &mut Vec<Reading>) {
             "msr",
             s.package_watts,
         );
+        let package_source = match s.package_source {
+            Some(source) => source.as_str(),
+            None if cpu.vendor == "AuthenticAMD" => "smn",
+            None => "msr",
+        };
         add(
             "packageCelsius",
             "performance.cpu.columnTemperature",
             "°C",
-            if s.package_source == Some(CpuSensorSource::Acpi) {
-                "acpi"
-            } else if cpu.vendor == "AuthenticAMD" {
-                "smn"
-            } else {
-                "msr"
-            },
+            package_source,
             s.package_celsius,
         );
         if s.control_celsius.is_some() {
@@ -438,7 +435,7 @@ mod tests {
 
     #[test]
     fn arm64_acpi_temperature_reports_its_source_and_keeps_missing_core_temperature() {
-        use argus_core::hardware::{CpuCoreSensors, CpuMetric};
+        use argus_core::hardware::{CpuCoreSensors, CpuMetric, CpuSensorSource};
         use std::sync::Arc;
         let mut hardware = Hardware::default();
         let cpu = Arc::make_mut(&mut hardware.cpu);
@@ -455,7 +452,7 @@ mod tests {
                     source: CpuSensorSource::Acpi,
                 },
                 CpuMetric {
-                    kind: Kind::ThermalLimitCelsius,
+                    kind: Kind::CriticalTripCelsius,
                     value: 115.0,
                     source: CpuSensorSource::Acpi,
                 },
@@ -473,9 +470,49 @@ mod tests {
         assert_eq!(pick("packageCelsius").value.as_deref(), Some("55.5"));
         assert_eq!(pick("packageCelsius").source, "acpi");
         assert_eq!(pick("socCelsius").source, "acpi");
-        assert_eq!(pick("thermalLimitCelsius").source, "acpi");
+        assert_eq!(pick("criticalTripCelsius").source, "acpi");
+        assert_eq!(pick("criticalTripCelsius").value.as_deref(), Some("115"));
+        assert!(readings.iter().all(|r| r.metric != "thermalLimitCelsius"));
         assert_eq!(pick("core0.clock").source, "windows");
         assert!(readings.iter().all(|r| r.metric != "core0.temperature"));
+    }
+
+    #[test]
+    fn package_temperature_source_prefers_explicit_source_and_keeps_legacy_fallback() {
+        use argus_core::hardware::CpuSensorSource;
+        use std::sync::Arc;
+        let mut hardware = Hardware::default();
+        let cpu = Arc::make_mut(&mut hardware.cpu);
+        cpu.vendor = "AuthenticAMD".into();
+        cpu.name = "Contoso AMD CPU".into();
+        let package = |source: Option<CpuSensorSource>| CpuSensors {
+            state: SensorState::Ready,
+            package_celsius: Some(61.0),
+            package_source: source,
+            ..Default::default()
+        };
+        hardware.cpu_sensors = Some(package(Some(CpuSensorSource::Smn)));
+        let readings = super::choices(&hardware, &[]);
+        let reading = readings
+            .iter()
+            .find(|r| r.metric == "packageCelsius")
+            .unwrap();
+        assert_eq!(reading.source, "smn");
+        hardware.cpu_sensors = Some(package(Some(CpuSensorSource::Msr)));
+        let readings = super::choices(&hardware, &[]);
+        let reading = readings
+            .iter()
+            .find(|r| r.metric == "packageCelsius")
+            .unwrap();
+        assert_eq!(reading.source, "msr");
+        // Older services leave the source unset; keep the vendor fallback.
+        hardware.cpu_sensors = Some(package(None));
+        let readings = super::choices(&hardware, &[]);
+        let reading = readings
+            .iter()
+            .find(|r| r.metric == "packageCelsius")
+            .unwrap();
+        assert_eq!(reading.source, "smn");
     }
 
     #[test]

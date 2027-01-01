@@ -810,9 +810,28 @@ pub(super) fn inspect_with_trace(
     Ok((plan(true, compatible, running), pins))
 }
 
+/// The service's own diagnostic state without probing any PawnIO driver.
+fn service_status_text() -> String {
+    match crate::status() {
+        Ok(status) => format!(
+            "privileged_service={}; authorized={}; service_issue={}",
+            status.state,
+            status.authorized,
+            crate::status_issue(&status).unwrap_or_else(|| "none".into())
+        ),
+        Err(error) => format!("privileged_service_query={}", error.diagnostic()),
+    }
+}
+
 /// A fresh, read-only failure snapshot. Text is a fixed category or hexadecimal
 /// image identity; paths, accounts and version-resource strings stay private.
 pub fn diagnostic_status() -> String {
+    let service = service_status_text();
+    let elevated = argus_core::privilege::is_elevated();
+    if !super::SUPPORTED {
+        // ARM64 sensors use the privileged service only; PawnIO is irrelevant.
+        return format!("elevated={elevated}; {service}");
+    }
     let mut trace = Inspection {
         stage: "OpenSCManagerW/OpenServiceW",
         ..Default::default()
@@ -827,18 +846,8 @@ pub fn diagnostic_status() -> String {
         });
     let registration = legacy::registration();
     let result = result.and_then(|plan| super::plan::check_registration(plan, || registration));
-    let service = match crate::status() {
-        Ok(status) => format!(
-            "privileged_service={}; authorized={}; service_issue={}",
-            status.state,
-            status.authorized,
-            crate::status_issue(&status).unwrap_or_else(|| "none".into())
-        ),
-        Err(error) => format!("privileged_service_query={}", error.diagnostic()),
-    };
     format!(
-        "elevated={}; {service}; uninstall={registration:?}; {}",
-        argus_core::privilege::is_elevated(),
+        "elevated={elevated}; {service}; uninstall={registration:?}; {}",
         trace.summary(&result)
     )
 }

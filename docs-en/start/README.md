@@ -27,7 +27,7 @@ The table below lists Argus's main features and where to learn more:
 
 ## How it works
 
-Argus is written in Rust and collects data directly through Windows NT native APIs and Win32 APIs without using WMI. The interface is rendered with native components built on GPUI Kit.
+Argus is written in Rust and collects data directly through Windows NT native APIs and Win32 APIs; apart from reading processor thermal-zone temperature through exact object paths in the privileged service on ARM64, it does not use WMI. The interface is rendered with native components built on GPUI Kit.
 
 Argus can view all processes with standard user permissions. Operations that require administrator permissions can be performed in two ways:
 
@@ -36,7 +36,7 @@ Argus can view all processes with standard user permissions. Operations that req
 
 Both options can be enabled during the welcome guide on first launch or in **Settings → Permissions**. See [Permissions](../guide/settings/permissions.md) for the scope of each mode.
 
-Reading internal CPU sensors (such as per-core temperatures and voltages) requires enabling **Kernel sensors**, which relies on the privileged service and the signed PawnIO driver. See [Hardware data sources and limits](../guide/hardware-data.md) for data sources and limitations.
+Reading internal CPU sensors (such as per-core temperatures and voltages) requires enabling **Kernel sensors**: on x64 it relies on the privileged service and the signed PawnIO driver, while on ARM64 the privileged service reads whitelisted Qualcomm ACPI thermal zones without installing PawnIO. See [Hardware data sources and limits](../guide/hardware-data.md) for data sources and limitations.
 
 Settings are stored in `%APPDATA%\dev.argus.taskmanager`, and history records and diagnostic logs are stored in `%LOCALAPPDATA%\dev.argus.taskmanager`. See the [Privacy Policy](../../PRIVACY.md) for when Argus connects to the network and how data is handled.
 

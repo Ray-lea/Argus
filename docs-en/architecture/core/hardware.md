@@ -50,6 +50,8 @@ Each thread's operating frequency is `TSC × ΔActual / ΔReference`. Overall sp
 
 `clock.rs` reads raw overall and per-logical-processor frequency counters via Windows PCW with standard permissions. It pairs consecutive samples by instance and handles 32-bit base wraparound and instance replacement. `sensors.rs` merges these frequency readings, keeping PCW and PDH queries independent. When kernel sensors are enabled, physical core clocks can fill in their corresponding threads. During a cold start via a Task Manager entry point, the first snapshot uses PCW frequencies as usual; if the background PDH query is not yet ready, frequencies, idle-state residency, and power readings that depend on it are filled in on subsequent samples.
 
+On ARM64, Windows `Processor Information` raw counters 33 and 34 stay near the nominal frequency. `sensors.rs` does not open the raw PCW query on that architecture and instead reads `\Processor Information(*)\Actual Frequency` through PDH. Missing logical processors are filled from `\Processor Information(*)\Processor Frequency`; only when both are unavailable does it fall back to nominal frequency and `% Processor Performance`.
+
 On Windows 10 22H2, `Processor Information` exposes counters 33 and 34, whose English name catalog omits `Actual Frequency`. Task Manager on that version queries PCW by counter ID and computes MHz from `Δ33 / Δ34` across two samples. Argus uses the same source and formula, preferring `_Total` for the overall reading.
 
 The two numbers in a logical processor instance name are the NUMA node index and the within-node index, mapped to core topology via cached node affinity masks. See [Windows PCW](https://learn.microsoft.com/en-us/windows-hardware/drivers/devtest/kernel-mode-performance-monitoring) and [Windows NUMA topology API](https://learn.microsoft.com/en-us/windows/win32/api/sysinfoapi/nf-sysinfoapi-getlogicalprocessorinformationex).
@@ -67,6 +69,8 @@ For structure definitions, see [phnt performance domain query structures](https:
 ## Temperature and power
 
 `sensors.rs` collects idle-state residency and power via PDH and does not query `\Thermal Zone Information(*)`. Some laptop firmware leaves low reference thresholds (such as `_PSV = 323K`, `_CRT = 363K`) in ACPI thermal zones that are not polled by default; user-mode reads trigger `_TMP` evaluation and wake the kernel passive throttling loop until reboot. CPU temperature is provided exclusively by [Kernel sensors](#kernel-sensors). Power sums valid readings across multiple packages per domain, keeping valid zeros and filtering missing, negative, and non-finite values.
+
+On ARM64, the privileged service reads only Qualcomm ACPI zones within the whitelist (currently `QCOM0C5A`). It enumerates only PnP devices matching the whitelist and reads each via exact `MSAcpi_ThermalZoneTemperature` object paths, never enumerating the class and never touching `ACPI\ThermalZone` (which may contain low-`_PSV` zones). Protection zones with a valid `_PSV` or `_CRT` (such as `TZ99`) supply the highest valid package temperature and the lowest valid `_CRT` as `CriticalTripCelsius`; fan-control zones without protection thresholds (such as `TZ98`) supply only `SocCelsius` and never the package limit. Per-core temperatures, voltage, effective clocks, and similar fields without a data source stay missing.
 
 Energy-meter PDH queries run on a background thread, waiting at most 50 ms per sample and leaving late readings for the next sample. While the provider is slow, the UI keeps the last reading for up to 10 seconds from when it was obtained. History assigns readings to the 5-second frame in which the request was issued and accepts only readings delivered for the first time in that frame. CPU power and meter-reported integrated GPU power that arrive in a later frame or are merely repeated are recorded as missing in history; power filled in by kernel sensors is recorded normally.
 
@@ -91,6 +95,8 @@ Energy-meter querying stops permanently if it encounters an unimplemented interf
 - SMU status
 - Motherboard fans, voltage rails, and temperatures
 - Optional integrated GPU temperature, clock, and VID
+
+The ARM64 snapshot contains package temperature, optional SoC temperature, the ACPI critical trip point, and physical-core placeholders (for Windows clocks and idle classes); it contains no per-core temperature, voltage, effective clock, or internal clock readings.
 
 Integrated GPU fields and PP1 power are merged once during `SnapshotBuilder::seal`, mapped to the sole Intel adapter at PCI `0:2:0` on single-socket Intel systems and combined by source with readings from the graphics driver.
 

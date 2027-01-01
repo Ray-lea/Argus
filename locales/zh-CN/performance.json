@@ -186,6 +186,7 @@
       "pl2Seconds": "PL2 时间窗口",
       "tdpWatts": "标称热设计功耗",
       "thermalLimitCelsius": "温度上限",
+      "criticalTripCelsius": "临界温度（ACPI）",
       "averageMhz": "平均核心频率",
       "effectiveMhz": "平均有效频率",
       "busMhz": "基准时钟",

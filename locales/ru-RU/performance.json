@@ -206,6 +206,7 @@
       "pl2Seconds": "Временное окно PL2",
       "tdpWatts": "Номинальная тепловая мощность",
       "thermalLimitCelsius": "Предел температуры",
+      "criticalTripCelsius": "Критическая точка (ACPI)",
       "averageMhz": "Средняя частота ядер",
       "effectiveMhz": "Средняя эффективная тактовая частота",
       "busMhz": "Опорная частота",

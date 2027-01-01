@@ -103,6 +103,8 @@ pub enum CpuMetricKind {
     Pl2Seconds,
     TdpWatts,
     ThermalLimitCelsius,
+    /// ACPI `_CRT` critical trip point, not an Intel TjMax or AMD TjMax.
+    CriticalTripCelsius,
     AverageMhz,
     EffectiveMhz,
     BusMhz,
@@ -176,6 +178,7 @@ impl CpuMetricKind {
             Self::Pl2Seconds => "pl2Seconds",
             Self::TdpWatts => "tdpWatts",
             Self::ThermalLimitCelsius => "thermalLimitCelsius",
+            Self::CriticalTripCelsius => "criticalTripCelsius",
             Self::AverageMhz => "averageMhz",
             Self::EffectiveMhz => "effectiveMhz",
             Self::BusMhz => "busMhz",
@@ -200,6 +203,8 @@ pub enum CpuSensorSource {
     #[default]
     Msr,
     Smu,
+    /// AMD SMN register read through the privileged service.
+    Smn,
     Svi2,
     Svi3,
     /// ACPI thermal zone read by the privileged service (ARM64 QCOM path).
@@ -211,6 +216,7 @@ impl CpuSensorSource {
         match self {
             Self::Msr => "msr",
             Self::Smu => "smu",
+            Self::Smn => "smn",
             Self::Svi2 => "svi2",
             Self::Svi3 => "svi3",
             Self::Acpi => "acpi",
@@ -744,11 +750,35 @@ mod tests {
             state: SensorState::Ready,
             package_celsius: Some(54.25),
             package_source: Some(CpuSensorSource::Acpi),
+            metrics: vec![CpuMetric {
+                kind: CpuMetricKind::CriticalTripCelsius,
+                value: 115.0,
+                source: CpuSensorSource::Acpi,
+            }],
             ..Default::default()
         };
         let bytes = serde_json::to_vec(&frame).unwrap();
         let decoded: CpuSensors = serde_json::from_slice(&bytes).unwrap();
         assert_eq!(decoded.package_source, Some(CpuSensorSource::Acpi));
         assert_eq!(decoded.package_celsius, Some(54.25));
+        assert_eq!(
+            decoded.value(CpuMetricKind::CriticalTripCelsius),
+            Some(115.0)
+        );
+        let wire = serde_json::to_value(&frame).unwrap();
+        assert_eq!(wire["packageSource"], "acpi");
+        assert_eq!(wire["metrics"][0]["kind"], "criticalTripCelsius");
+        assert_eq!(wire["metrics"][0]["source"], "acpi");
+
+        let amd = CpuSensors {
+            state: SensorState::Ready,
+            package_celsius: Some(61.0),
+            package_source: Some(CpuSensorSource::Smn),
+            ..Default::default()
+        };
+        let decoded: CpuSensors =
+            serde_json::from_slice(&serde_json::to_vec(&amd).unwrap()).unwrap();
+        assert_eq!(decoded.package_source, Some(CpuSensorSource::Smn));
+        assert_eq!(serde_json::to_value(&amd).unwrap()["packageSource"], "smn");
     }
 }

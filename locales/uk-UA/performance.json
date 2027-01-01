@@ -206,6 +206,7 @@
       "pl2Seconds": "Часове вікно PL2",
       "tdpWatts": "Розрахункова теплова потужність",
       "thermalLimitCelsius": "Температурна межа",
+      "criticalTripCelsius": "Критична точка (ACPI)",
       "averageMhz": "Середня частота ядер",
       "effectiveMhz": "Середня ефективна частота",
       "busMhz": "Базова частота шини",

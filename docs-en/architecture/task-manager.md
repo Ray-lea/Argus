@@ -220,7 +220,7 @@ The hook detects in-place uninstalls during upgrades and keeps replacement files
 
 Release builds compile the two `argus-taskmgr-*` helper binaries first and embed them into Argus. Replacement entry points are enabled in release builds only.
 
-The service protocol (currently `PROTOCOL = 15`) exposes a single parameterless action for this feature, `RestoreTaskManager`, introduced in version 4. It accepts no general registry writes, commands or paths. Enabling replacement always requires the explicitly authorized administrator maintenance helper. If restoration fails, the standalone helper can repeat verification and retry. Restoration is idempotent for a given record.
+The service protocol (currently `PROTOCOL = 16`) exposes a single parameterless action for this feature, `RestoreTaskManager`, introduced in version 4. It accepts no general registry writes, commands or paths. Enabling replacement always requires the explicitly authorized administrator maintenance helper. If restoration fails, the standalone helper can repeat verification and retry. Restoration is idempotent for a given record.
 
 Regular unit tests use an in-memory registry double, self-spawned child processes, and temporary registry keys under `HKCU`—without touching real IFEO keys or running Windows Task Manager—to cover the recovery state machine, conflicts and rollbacks, binary replacement, debug detaching, native-launch handoff events and token inheritance, and self-test and permission-check logic.
 

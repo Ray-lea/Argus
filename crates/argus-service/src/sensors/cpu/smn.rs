@@ -1,6 +1,6 @@
 use std::time::Instant;
 
-use argus_core::hardware::{CcdTemperature, CpuSensors};
+use argus_core::hardware::{CcdTemperature, CpuSensorSource, CpuSensors};
 
 use super::{AMD_READING_MAX_AGE, Identity, amd_temperature, ccd_profile, ccd_temperature, valid};
 use crate::sensors::COUNTER_GAP;
@@ -73,6 +73,7 @@ impl Temperatures {
         frame.package_celsius = frame
             .control_celsius
             .and_then(|v| valid((v - self.tctl_offset) as f64, -20.0, 125.0));
+        frame.package_source = frame.package_celsius.map(|_| CpuSensorSource::Smn);
         for (index, ccd) in self.ccds.iter_mut().enumerate() {
             let index = index as u8;
             let register = TCTL + self.ccd_offset + u32::from(index) * 4;
@@ -117,6 +118,18 @@ mod tests {
         assert_eq!(sample(3100, None), (None, None));
         assert_eq!(sample(3200, Some(512 << 21)), (Some(64.), Some(64.)));
         assert_eq!(sample(3300, Some(400 << 21)), (Some(50.), Some(50.)));
+        let mut frame = CpuSensors::default();
+        temperatures.sample(
+            &mut frame,
+            start + Duration::from_millis(3400),
+            |register| (register == TCTL).then_some(480 << 21),
+        );
+        assert_eq!(frame.package_celsius, Some(60.));
+        assert_eq!(frame.package_source, Some(CpuSensorSource::Smn));
+        let mut missing = CpuSensors::default();
+        temperatures.sample(&mut missing, start + Duration::from_millis(3500), |_| None);
+        assert_eq!(missing.package_celsius, Some(60.));
+        assert_eq!(missing.package_source, Some(CpuSensorSource::Smn));
     }
 
     #[test]

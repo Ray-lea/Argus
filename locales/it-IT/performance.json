@@ -202,6 +202,7 @@
       "pl2Seconds": "Finestra temporale PL2",
       "tdpWatts": "Thermal Design Power (TDP)",
       "thermalLimitCelsius": "Limite di temperatura",
+      "criticalTripCelsius": "Soglia critica (ACPI)",
       "averageMhz": "Frequenza media core",
       "effectiveMhz": "Frequenza effettiva media",
       "busMhz": "Clock di base (BCLK)",

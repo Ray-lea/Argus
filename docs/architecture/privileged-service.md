@@ -14,7 +14,7 @@
 | `operations.rs`、`poller/`、`snapshot.rs`、`background.rs` | 服务端操作分发、`HostSnapshotPoller<T>` 非阻塞双缓冲轮询、快照合并缓存与宿主规则/网络线程 |
 | `network.rs`、`disk.rs`、`handles.rs`、`diagnostics.rs` | 服务侧 ETW 网络租期、完整进程磁盘快照、隔离句柄扫描辅助进程与失败诊断环 |
 | `process_users.rs` | 按 PID 和会话 ID 批量查询进程用户名 |
-| `sensors/`、`driver/` | PawnIO 固定模块、CPU/核显/内存/主板寄存器读取与驱动探测、安装包校验、2.0 迁移 |
+| `sensors/`、`driver/` | PawnIO 固定模块（x64）、CPU/核显/内存/主板寄存器读取与驱动探测、安装包校验、2.0 迁移；ARM64 白名单 Qualcomm ACPI 热区温度读取 |
 | `admin/`、`taskmgr/` | 管理员启动受保护目录与计划任务，以及系统任务管理器替换状态机、启动器与就绪握手 |
 
 ## 安装与授权
@@ -225,7 +225,7 @@ Program Files\Argus Privileged\
 
 ### 协议版本与限额
 
-协议为第 15 版（`PROTOCOL = 15`），包含 `Reply::ProtocolMismatch { protocol }`、I/O 与内存优先级及可用核心（`Cores`）操作、删除服务及写入应用包服务的注册表启动类型。管道名称和第 1 版 Ping 信封保持不变，以便发现旧服务并提示更新。其他请求拒绝不匹配的版本、未知操作和未知字段。
+协议为第 16 版（`PROTOCOL = 16`），包含 `Reply::ProtocolMismatch { protocol }`、I/O 与内存优先级及可用核心（`Cores`）操作、删除服务及写入应用包服务的注册表启动类型。管道名称和第 1 版 Ping 信封保持不变，以便发现旧服务并提示更新。其他请求拒绝不匹配的版本、未知操作和未知字段。
 
 失败的回复不携带文字。系统调用的失败以 `ActionError::Os { code }` 返回 HRESULT，界面按错误码查询系统消息，优先使用界面语言，Windows 未安装该语言时使用界面所在账户的显示语言（见[系统消息](../development/i18n.md#系统消息)）。服务一侧另有原因的失败返回 `ActionError::Failed`，原因记入服务的诊断。
 
@@ -366,7 +366,7 @@ ETW 启动失败或消费者退出时返回不可用。名额用尽时，重试�
 
 ## CPU 内核传感器
 
-服务通过固定的 PawnIO 模块读取处理器、核显、内存与主板传感器，不接受客户端指定模块、寄存器或 IOCTL。模块的范围、缓存、SMU 表与硬件探测的保护见[内核传感器的读取](privileged-service/sensors.md)。
+x64 上服务通过固定的 PawnIO 模块读取处理器、核显、内存与主板传感器，不接受客户端指定模块、寄存器或 IOCTL。ARM64 上不安装或访问 PawnIO，服务只读取白名单内的 Qualcomm ACPI 热区，提供 CPU/SoC 温度与 ACPI 临界温度，没有每核温度、电压或有效频率。模块的范围、缓存、SMU 表与硬件探测的保护见[内核传感器的读取](privileged-service/sensors.md)。
 
 ## PawnIO 驱动的准备
 

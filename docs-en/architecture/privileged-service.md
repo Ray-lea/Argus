@@ -14,7 +14,7 @@ The service handles authorized process actions, automatic rules, service control
 | `operations.rs`, `poller/`, `snapshot.rs`, `background.rs` | Server-side operation dispatch, `HostSnapshotPoller<T>` non-blocking double-buffered polling, coalesced snapshot caches, and host rule/network threads |
 | `network.rs`, `disk.rs`, `handles.rs`, `diagnostics.rs` | Server-side ETW network leases, full-process disk snapshots, isolated handle-scan helper processes, and failure diagnostic ring |
 | `process_users.rs` | Batched lookup of process user names by PID and session ID |
-| `sensors/`, `driver/` | Fixed PawnIO modules, CPU/iGPU/memory/motherboard register reads, driver probing, installer verification, and 2.0 migration |
+| `sensors/`, `driver/` | Fixed PawnIO modules (x64), CPU/iGPU/memory/motherboard register reads, driver probing, installer verification, and 2.0 migration; whitelisted Qualcomm ACPI thermal-zone temperature reads on ARM64 |
 | `admin/`, `taskmgr/` | Protected runtime directory and scheduled task for administrator startup, plus Task Manager replacement state machine, launcher, and readiness handshake |
 
 ## Installation and Authorization
@@ -225,7 +225,7 @@ Authorization covers builds signed by the same key. The private key is released 
 
 ### Protocol Version and Limits
 
-The service uses protocol version 15 (`PROTOCOL = 15`). It supports `Reply::ProtocolMismatch { protocol }`, I/O and memory priority, available cores (`Cores`), service deletion and registry startup-type writes for packaged services. The unchanged pipe name and version 1 Ping envelope allow the host to discover older services and prompt for updates. Other requests reject mismatched versions, unknown operations and unknown fields.
+The service uses protocol version 16 (`PROTOCOL = 16`). It supports `Reply::ProtocolMismatch { protocol }`, I/O and memory priority, available cores (`Cores`), service deletion and registry startup-type writes for packaged services. The unchanged pipe name and version 1 Ping envelope allow the host to discover older services and prompt for updates. Other requests reject mismatched versions, unknown operations and unknown fields.
 
 Error replies carry no localized text. System call failures return an HRESULT via `ActionError::Os { code }`, and the UI looks up the Windows system message preferring the UI language and falling back to the account's display language if that language pack is not installed (see [System Messages](../development/i18n.md#system-messages)). Other server-side failures return `ActionError::Failed`, recording the cause in service diagnostics.
 
@@ -366,7 +366,7 @@ The host logs the failure source, NTSTATUS or Win32 error code, and categories s
 
 ## CPU Kernel Sensors
 
-The service reads processor, integrated GPU, memory and motherboard sensors through fixed PawnIO modules. Clients cannot select modules, registers or IOCTLs. See [Reading kernel sensors](privileged-service/sensors.md) for supported modules, caches, SMU tables and hardware probe safeguards.
+On x64, the service reads processor, integrated GPU, memory and motherboard sensors through fixed PawnIO modules. Clients cannot select modules, registers or IOCTLs. On ARM64, PawnIO is never installed or accessed: the service reads only whitelisted Qualcomm ACPI thermal zones and provides CPU/SoC temperature and the ACPI critical trip point, without per-core temperatures, voltage, or effective clocks. See [Reading kernel sensors](privileged-service/sensors.md) for supported modules, caches, SMU tables and hardware probe safeguards.
 
 ## Preparing the PawnIO Driver
 

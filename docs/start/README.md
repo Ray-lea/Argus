@@ -36,7 +36,7 @@ Argus 以标准权限即可查看全部进程。需要管理员权限的操作�
 
 两种方式都可在首次启动的引导或**设置 → 权限**中开启，权限的范围见[权限](../guide/settings/permissions.md)。
 
-CPU 的内部传感器（例如每个核心的温度与电压）需要开启**内核传感器**，它依赖特权服务与签名的 PawnIO 驱动。各类读数的来源与限制见[硬件数据的来源与限制](../guide/hardware-data.md)。
+CPU 的内部传感器（例如每个核心的温度与电压）需要开启**内核传感器**：x64 上它依赖特权服务与签名的 PawnIO 驱动，ARM64 上由特权服务读取白名单内的 Qualcomm ACPI 热区温度，不安装 PawnIO。各类读数的来源与限制见[硬件数据的来源与限制](../guide/hardware-data.md)。
 
 设置保存在 `%APPDATA%\dev.argus.taskmanager`，历史记录与诊断日志保存在 `%LOCALAPPDATA%\dev.argus.taskmanager`。Argus 联网的场合与数据处理方式见[隐私策略](../../PRIVACY.md)。
 

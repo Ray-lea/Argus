@@ -269,6 +269,11 @@
     "digits": 0,
     "group": "temperature"
   },
+  "criticalTripCelsius": {
+    "unit": "°C",
+    "digits": 0,
+    "group": "temperature"
+  },
   "averageMhz": {
     "unit": "MHz",
     "digits": 0,

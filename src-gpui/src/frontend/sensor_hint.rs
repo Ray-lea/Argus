@@ -327,3 +327,27 @@ impl Desktop {
             })
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::sensor_card;
+    use argus_core::hardware::SensorState;
+    use argus_view_logic::sensor_gap::SensorGap;
+
+    #[test]
+    fn only_a_missing_service_points_the_sensor_bar_at_the_service_card() {
+        assert_eq!(
+            sensor_card(Some(SensorGap::Failing(SensorState::ServiceUnavailable))),
+            "privilegedService"
+        );
+        for gap in [
+            None,
+            Some(SensorGap::Off),
+            Some(SensorGap::Unsupported),
+            Some(SensorGap::Failing(SensorState::NoData)),
+            Some(SensorGap::Failing(SensorState::DriverUnavailable)),
+        ] {
+            assert_eq!(sensor_card(gap), "kernelSensors", "{gap:?}");
+        }
+    }
+}

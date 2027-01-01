@@ -535,6 +535,7 @@ impl CpuReader {
                 {
                     frame.package_celsius =
                         target.and_then(|target| intel_temperature(status, target));
+                    frame.package_source = frame.package_celsius.map(|_| CpuSensorSource::Msr);
                     frame.limits = intel::limits(status, self.id.thermal, true);
                 }
                 if self.perf_limits.get() {

@@ -712,6 +712,7 @@
     "descAcpi": "Legge la temperatura della zona termica del processore (richiede il servizio con privilegi; non serve installare driver).",
     "off": "Disattivi; i sensori di Windows restano disponibili.",
     "resume": "La configurazione di PawnIO è incompleta. Anche altre app potrebbero perdere le letture dei sensori. Dopo aver riavviato Windows, riattivare i sensori del kernel.",
+    "resumeAcpi": "La configurazione dei sensori del kernel non è terminata. Controlla il servizio con privilegi in Impostazioni → Autorizzazioni, poi riattiva i sensori del kernel.",
     "driver": "Sito web PawnIO",
     "repair": "Ripara driver",
     "preparing": "Preparazione del driver. Completare la richiesta di autorizzazione di amministratore se visualizzata; la prima installazione scarica un pacchetto.",

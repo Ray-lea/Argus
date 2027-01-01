@@ -19,7 +19,7 @@ CPU 与主板各项数据的来源如下：
 | CPU 基准速度 | Windows 处理器电源接口，缺失时使用 CPUID `0x16` | 指针悬停在读数上可查看来源 |
 | CPU 空闲状态 | Windows `Processor Information`、已映射的 AMD SMU 表 | Windows 的 C1／C2／C3 表示系统空闲类别；支持的 AMD 处理器另列 SMU 的 C0／C1／CC6 |
 | CPU 限制状态 | Intel `IA32_THERM_STATUS`、封装热状态 MSR 与核心性能限制原因 MSR | 温度、PROCHOT、临界温度、功耗及支持的电流／跨域限制；支持的型号另分 PL1、PL2 等原因，见 [Intel 处理器](hardware-support/supported.md#intel-处理器)。当前位与历史锁存位分别呈现，读取不清除记录 |
-| CPU 温度 | 处理器内部传感器（PawnIO，x64）；Qualcomm ACPI 热区（ARM64，特权服务） | 需启用内核传感器；x64 优先采用封装温度，缺失时取最高核心温度；ARM64 取白名单内热区最高有效读数，不含每核温度 |
+| CPU 温度 | 处理器内部传感器（PawnIO，x64）；Qualcomm ACPI 保护热区（ARM64，特权服务） | 需启用内核传感器；x64 优先采用封装温度，缺失时取最高核心温度；ARM64 当前仅支持白名单中的 `QCOM0C5A`，取保护热区有效读数，不含每核温度 |
 | CPU 功耗 | Windows `Energy Meter`、内核传感器提供的 RAPL／AMD 能量计数器 | 封装与核心功耗，见[CPU 功耗](#cpu-功耗) |
 | 每核温度、CPU 电压 | PawnIO 固定 CPU／SMU 模块，经特权服务读取 | Intel DTS 与 AMD SMU 表的读数，见[内核传感器读数](#内核传感器读数) |
 | 功耗与限制 | Intel RAPL；AMD 能量计数器和 SMU 表 | Intel 功耗、PL1／PL2、TDP 与温度上限；AMD 每核功耗及表中的 PPT／TDC／EDC 与温度上限 |
@@ -67,7 +67,9 @@ CPU 温度取自处理器内部传感器，需开启**设置 → 权限 → 内�
 
 在[已适配的双路至强](hardware-support/supported.md#intel-处理器)上，CPU 详情按插槽显示两颗处理器的封装温度。每核读数中的**插槽**列使用相同的编号。温度摘要和曲线取有效封装中的最高温度。某个插槽缺测时，其位置显示“—”，其他插槽的编号保持不变。
 
-ARM64 上特权服务只读取白名单内的 Qualcomm ACPI 热区，当前为 `QCOM0C5A` 设备。服务按 WMI 类 `MSAcpi_ThermalZoneTemperature` 的精确对象路径读取，不枚举该类，也不查询 `ACPI\ThermalZone` 设备。取有效读数的最高值作为封装温度并记为 SoC 温度，最低有效临界阈值作为温度上限。每核温度、电压、有效频率和 C0 等没有数据源的字段保持缺测，不伪造读数。每核频率与 Windows 空闲类别仍由宿主的普通权限采样补齐。
+ARM64 上特权服务只读取白名单内的 Qualcomm ACPI 热区，当前为 `QCOM0C5A` 设备。其他 ARM64 机型或白名单外的 Qualcomm HID（如 ASUS X2 上出现的 `QCOM0F5A`、`QCOM0F59`、`QCOM0FE7`）暂不支持。服务按 WMI 类 `MSAcpi_ThermalZoneTemperature` 的精确对象路径读取，不枚举该类，也不查询 `ACPI\ThermalZone` 设备。
+
+存在有效 `_PSV` 或 `_CRT` 的保护热区（如 `TZ99`）最高有效读数作为封装温度，最低有效 `_CRT` 作为“临界温度（ACPI）”。`_PSV` 与 `_CRT` 均为零的风扇控制热区（如 `TZ98`）只作为 SoC 温度，不参与封装温度上限。每核温度、电压、有效频率和 C0 等没有数据源的字段保持缺测，不伪造读数。每核频率与 Windows 空闲类别仍由宿主的普通权限采样补齐。白名单按硬件 ID 生效，尚未逐固件版本核对同一 ID 的低 `_PSV` 变更，属于残余风险。
 
 AMD Ryzen 和 Threadripper 的封装、控制及各 CCD 温度短暂缺测时，各自沿用最近 3 秒内的有效读数；托盘或最小化时采样间隔较长，单次缺测仍沿用上一次的读数。
 
@@ -96,9 +98,9 @@ AMD 扩展数据来自 SMU 表，按精确版本匹配，包括核心、SoC、Mi
 
 Ryzen AI 9 HX 470 的扩展读数包括功耗限制（PPT）、持续电流限制（TDC）和峰值电流限制（EDC）。PPT 当前值与同期封装功耗相符时，才显示该值及其占上限的百分比。查看这两项时，建议将[刷新频率](settings/data.md)设为每 0.5 秒或 1 秒。首次采样或负载快速变化时，这两项可能暂时留空。
 
-性能页的**内部传感器**按功耗、电压、频率、温度分组，**每核读数**单独列出，悬停可查看来源；检测到温度上限时，CPU 概览页同步显示该项。
+性能页的**内部传感器**按功耗、电压、频率、温度分组，**每核读数**单独列出，悬停可查看来源；检测到 Intel/AMD 温度上限或 ACPI 临界温度时，CPU 概览页同步显示对应项目。
 
-ARM64 的 Qualcomm ACPI 热区提供封装温度、SoC 温度与临界温度上限，来源标为 ACPI；没有每核温度、电压、限制原因或内部频率，这些读数保持缺测。物理核心的 Windows 频率与空闲类别仍显示在每核读数中。
+ARM64 的 Qualcomm ACPI 热区提供封装温度、可选的 SoC 温度与 ACPI 临界温度，来源标为 ACPI；没有每核温度、电压、限制原因或内部频率，这些读数保持缺测。物理核心的 Windows 频率与空闲类别仍显示在每核读数中。
 
 #### 主板传感器
 
@@ -307,7 +309,7 @@ CPU 占用统计已验证的 x64 系统包括 Windows 10 LTSC 2019（17763）、
 | 内核传感器 | 支持的 x86_64 硬件，需要已授权的特权服务和 PawnIO 2.2.0 及以上；ARM64 由特权服务读取 Qualcomm ACPI 热区，无需 PawnIO | 相同 |
 | 窗口背景 | 随主题切换的实色背景 | 22H2 及以上使用 Mica；21H2 使用实色背景 |
 
-ARM64 系统使用 Windows 标准接口与特权服务；内核传感器由特权服务直接读取白名单内的 Qualcomm ACPI 热区温度，不安装 PawnIO，也不提供每核温度、电压或内部频率。内核传感器的开关、读数差异与 x64 驱动准备见[内核传感器](settings/kernel-sensors.md)。
+ARM64 系统使用 Windows 标准接口与特权服务；内核传感器由特权服务直接读取白名单内的 Qualcomm ACPI 热区温度，不安装 PawnIO，也不提供每核温度、电压或内部频率。当前仅 `QCOM0C5A` 通过核对，其他 Qualcomm HID 未列入白名单。内核传感器的开关、读数差异与 x64 驱动准备见[内核传感器](settings/kernel-sensors.md)。
 
 ## 消费级硬件兼容范围
 

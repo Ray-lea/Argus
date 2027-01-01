@@ -765,6 +765,7 @@ impl Desktop {
                     };
                     let source = match metric.source {
                         argus_core::hardware::CpuSensorSource::Smu => "SMU",
+                        argus_core::hardware::CpuSensorSource::Smn => "SMN",
                         argus_core::hardware::CpuSensorSource::Svi2 => "SVI2",
                         argus_core::hardware::CpuSensorSource::Svi3 => "SVI3",
                         argus_core::hardware::CpuSensorSource::Msr => "MSR",

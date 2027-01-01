@@ -4,7 +4,7 @@ This page explains the sources, calculations, and limitations of Performance rea
 
 ## Data Sources
 
-By default, Argus reads from standard-user Windows APIs and graphics drivers. Enabling **Settings → Permissions → Kernel sensors** lets the privileged service supplement internal processor sensors via PawnIO. Argus requests authorization on demand to install or start the driver and saves the toggle state once ready. The Performance page displays whichever metrics your hardware actually provides.
+By default, Argus reads from standard-user Windows APIs and graphics drivers. Enabling **Settings → Permissions → Kernel sensors** lets the privileged service supplement internal processor sensors via PawnIO on x64, requesting authorization on demand to install or start the driver; on ARM64, the privileged service reads whitelisted Qualcomm ACPI thermal-zone temperatures without installing PawnIO. Argus saves the toggle state once ready. The Performance page displays whichever metrics your hardware actually provides.
 
 ### CPU
 
@@ -15,13 +15,13 @@ Sources for CPU and motherboard metrics:
 | CPU utilization | Windows idle cycle counts, processor clock, and process cycle counts | Computed from clock cycles not spent in the idle thread; see [CPU utilization](#cpu-utilization) |
 | Total CPU time, kernel utilization | Windows user-mode and kernel-mode time counters | Preserves native OS time accounting; OS timer granularity can cause small differences between short-run cumulative deltas and utilization percentages |
 | CPU identity | CPUID, Windows hardware registry, processor topology API | Vendor, family/model/stepping, microcode, instruction sets, physical cores and logical processors, caches |
-| CPU clock speed | `Hyper-V Hypervisor Logical Processor` and `Processor Information` performance counters, kernel MSRs | Overall, logical processor, and [per-core frequencies](#cpu-clock-speed) |
+| CPU clock speed | `Hyper-V Hypervisor Logical Processor` and `Processor Information` performance counters (ARM64 uses `Actual Frequency` and `Processor Frequency`), kernel MSRs (x64) | Overall, logical processor, and [per-core frequencies](#cpu-clock-speed) |
 | CPU base speed | Windows processor power API, falling back to CPUID `0x16` | Hover over the reading to view its source |
 | CPU idle states | Windows `Processor Information`, mapped AMD SMU tables | Windows C1/C2/C3 represent OS idle buckets; supported AMD processors also list SMU C0/C1/CC6 |
 | CPU limit status | Intel `IA32_THERM_STATUS`, package thermal status MSR, and core performance limit reasons MSR | Thermal, PROCHOT, critical temperature, power, and supported current/cross-domain limits; supported models break down PL1, PL2, and other reasons, see [Intel processors](hardware-support/supported.md#intel-processors). Active and sticky log bits are shown separately without clearing logs |
-| CPU temperature | Internal processor sensors (PawnIO) | Requires Kernel sensors; prefers package temperature, falling back to highest core temperature |
+| CPU temperature | Internal processor sensors (PawnIO, x64); Qualcomm ACPI protection zones (ARM64 via privileged service) | Requires Kernel sensors; x64 prefers package temperature, falling back to highest core temperature; ARM64 currently supports only whitelisted `QCOM0C5A` and reads protection zones without per-core temperature |
 | CPU power | Windows `Energy Meter`, RAPL / AMD energy counters via Kernel sensors | Package and core power; see [CPU power](#cpu-power) |
-| Per-core temperature, CPU voltage | Fixed PawnIO CPU/SMU modules via privileged service | Intel DTS and AMD SMU table readings; see [Kernel sensor readings](#kernel-sensor-readings) |
+| Per-core temperature, CPU voltage | Fixed PawnIO CPU/SMU modules via privileged service (x64) | Intel DTS and AMD SMU table readings; see [Kernel sensor readings](#kernel-sensor-readings) |
 | Power and limits | Intel RAPL; AMD energy counters and SMU tables | Intel power, PL1/PL2, TDP, and thermal limit; AMD per-core power plus SMU PPT/TDC/EDC and thermal limit |
 | AMD extended telemetry | SMU tables matched by exact version | Voltage rails, memory and I/O die telemetry; see [Kernel sensor readings](#kernel-sensor-readings) |
 | Motherboard sensors | Nuvoton and ITE monitoring chips, Intel chipsets | Fan speeds labeled by hardware channel number, and chipset temperature; see [Motherboard sensors](#motherboard-sensors) |
@@ -44,6 +44,8 @@ On x64 PCs with Intel or AMD Family 17h and newer processors running Hyper-V or 
 
 On Intel hybrid processors with Kernel sensors enabled, Argus prefers active-time frequency. Cores with active residency below 0.5% or without a valid effective clock use the actual frequency from the same read instead. Sibling threads of the same physical core share the reading. When a core has neither reading, or the core topology does not match, the whole set falls back to the standard-permission readings above.
 
+On ARM64, Windows `Processor Information` raw counters 33 and 34 stay near the nominal frequency. Argus does not use that raw PCW query on this architecture and instead reads PDH `Actual Frequency`; missing logical processors are filled from `Processor Frequency`. Only when both are missing does it fall back to nominal frequency and performance percentage. Per-core frequencies reuse those Windows readings; effective clock, multiplier, and C0 stay missing without a data source.
+
 Fallbacks when direct readings are missing:
 
 - Estimate from each logical processor's nominal clock and live performance percentage.
@@ -61,9 +63,11 @@ Intel Core Ultra low-power efficiency cores (LP E-cores) are distinguished from 
 
 #### CPU Temperature
 
-CPU temperature comes from internal processor sensors and requires **Settings → Permissions → Kernel sensors**; when disabled or unavailable, status labels and action links appear as described in [Hints when readings are missing](settings/kernel-sensors.md#hints-when-readings-are-missing). The Performance page labels the active source, and the temperature curve records whichever reading each sample used: package temperature first, then highest core temperature.
+CPU temperature comes from internal processor sensors and requires **Settings → Permissions → Kernel sensors**; when disabled or unavailable, status labels and action links appear as described in [Hints when readings are missing](settings/kernel-sensors.md#hints-when-readings-are-missing). The Performance page labels the active source, and the temperature curve records whichever reading each sample used: package temperature first, then highest core temperature. On x64 the source is the PawnIO processor sensor; on ARM64 it is a Qualcomm ACPI thermal zone.
 
 On [supported two-socket Xeon systems](hardware-support/supported.md#intel-processors), CPU Details shows the package temperature of each processor by socket. The **Sockets** column in the per-core readings uses the same numbers. The temperature summary and curve use the highest valid package temperature. If a socket has no reading, its place shows “—” and the other sockets keep their numbers.
+
+On ARM64, the privileged service reads only whitelisted Qualcomm ACPI thermal zones, currently `QCOM0C5A` devices; other ARM64 models or Qualcomm HIDs outside the whitelist (such as `QCOM0F5A`, `QCOM0F59`, and `QCOM0FE7` seen on ASUS X2 systems) are not supported yet. The service reads exact `MSAcpi_ThermalZoneTemperature` object paths, never enumerates that class, and never queries `ACPI\ThermalZone`. Protection zones with a valid `_PSV` or `_CRT` (such as `TZ99`) supply the highest valid package temperature and the lowest valid `_CRT` as the ACPI critical trip point; fan-control zones with zero `_PSV` and `_CRT` (such as `TZ98`) supply only SoC temperature and never the package temperature limit. Per-core temperature, voltage, effective clock, C0, and similar fields without a data source stay missing rather than being invented. Per-core clocks and Windows idle classes are still filled by standard-privilege host sampling. The whitelist matches hardware IDs only and has not verified low-`_PSV` changes across every firmware revision of the same ID, which remains a residual risk.
 
 On AMD Ryzen and Threadripper, brief misses in package, Tctl, or CCD temperatures hold their last valid reading for up to 3 seconds; in the tray or when minimized, the sampling interval is longer, and a single miss still keeps the previous reading.
 
@@ -92,7 +96,9 @@ Some Dragon Range mobile processors also provide per-core temperatures and C0, C
 
 Extended readings on the Ryzen AI 9 HX 470 include the power limit (PPT), sustained current limit (TDC) and peak current limit (EDC). The current PPT value and its percentage of the limit are shown only when the value matches the package power of the same period. To view them, set the [refresh interval](settings/data.md) to 0.5 or 1 second. Both can stay blank for a short time on the first sample or while the load changes quickly.
 
-**Internal sensors** on the Performance page groups readings by Power, Voltage, Clocks, and Temperatures, with **Per-core readings** listed separately (hover for source). When a thermal limit is detected, it also appears on CPU Overview.
+**Internal sensors** on the Performance page groups readings by Power, Voltage, Clocks, and Temperatures, with **Per-core readings** listed separately (hover for source). When an Intel/AMD thermal limit or an ACPI critical trip point is present, the corresponding item also appears on CPU Overview.
+
+ARM64 Qualcomm ACPI thermal zones provide package temperature, optional SoC temperature, and the ACPI critical trip point, with sources labeled ACPI. They provide no per-core temperature, voltage, limit reason, or internal clock; those readings stay missing. Per-core Windows clocks and idle classes still appear under per-core readings.
 
 #### Motherboard Sensors
 
@@ -266,10 +272,10 @@ Feature differences between Windows 10 and Windows 11:
 | Processes, Performance, Services, Startup, Connections, and History UI | Supported; admin actions follow account permissions or privileged service authorization | Same |
 | Per-process disk read/write | Requires authorized privileged service or administrator | Standard permissions supported on 24H2+; earlier builds require privileged service or administrator |
 | Per-process network traffic | Requires authorized privileged service or administrator | Same |
-| Kernel sensors | Supported x86_64 hardware; requires authorized privileged service and PawnIO 2.2.0+ | Same |
+| Kernel sensors | Supported x86_64 hardware; requires authorized privileged service and PawnIO 2.2.0+; ARM64 is served by the privileged service reading whitelisted Qualcomm ACPI thermal zones without PawnIO | Same |
 | Window backdrop | Solid theme-matched background | Mica on 22H2+; solid background on 21H2 |
 
-ARM64 systems use standard Windows APIs and the privileged service without a Kernel sensors toggle. For enabling Kernel sensors and driver preparation, see [Kernel sensors](settings/kernel-sensors.md).
+ARM64 systems use standard Windows APIs and the privileged service; kernel sensors read whitelisted Qualcomm ACPI thermal-zone temperatures directly through the privileged service, install no PawnIO, and provide no per-core temperature, voltage, or internal clocks. Only `QCOM0C5A` is currently verified; other Qualcomm HIDs are not whitelisted. For enabling Kernel sensors and x64 driver preparation, see [Kernel sensors](settings/kernel-sensors.md).
 
 ## Consumer Hardware Compatibility
 
@@ -277,7 +283,7 @@ See [Supported hardware](hardware-support/supported.md) for processors, motherbo
 
 ## Polling and Retries
 
-AMD and Intel vendor SDKs poll on dedicated threads while the UI and main sampler read time-bounded caches. When Kernel sensors are disabled or go unread for 65 consecutive seconds, the privileged service releases module handles while leaving the shared PawnIO driver installed.
+AMD and Intel vendor SDKs poll on dedicated threads while the UI and main sampler read time-bounded caches. When Kernel sensors are disabled or go unread for 65 consecutive seconds, the privileged service releases module handles on x64 while leaving the shared PawnIO driver installed; ARM64 uses no PawnIO module.
 
 Transient D3DKMT performance query and IGCL telemetry failures retry every 5 seconds without carrying forward stale readings (except maximum core clock). Available telemetry depends on GPU model and driver APIs; older Intel integrated GPUs may require dedicated hardware monitoring interfaces for some metrics.
 

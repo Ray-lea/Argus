@@ -186,6 +186,7 @@
       "pl2Seconds": "PL2 時間範圍",
       "tdpWatts": "標稱熱設計功耗",
       "thermalLimitCelsius": "溫度上限",
+      "criticalTripCelsius": "臨界溫度（ACPI）",
       "averageMhz": "平均核心時脈",
       "effectiveMhz": "平均有效時脈",
       "busMhz": "基準時脈",

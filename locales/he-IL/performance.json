@@ -202,6 +202,7 @@
       "pl2Seconds": "חלון זמן PL2",
       "tdpWatts": "הספק תכנון תרמי",
       "thermalLimitCelsius": "מגבלת טמפרטורה",
+      "criticalTripCelsius": "נקודת סף קריטית (ACPI)",
       "averageMhz": "תדר ליבה ממוצע",
       "effectiveMhz": "תדר אפקטיבי ממוצע",
       "busMhz": "תדר בסיס",

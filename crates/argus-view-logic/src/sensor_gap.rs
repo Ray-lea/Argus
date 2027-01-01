@@ -203,6 +203,11 @@ mod tests {
         let gap = SensorGap::of(true, true, Some(&read(SensorState::NoData))).unwrap();
         assert!(gap.failing());
         assert_eq!(gap.remedy(), None);
+        assert_eq!(gap.word(), "common.sensorGap.failing");
+        assert_eq!(
+            SensorGap::for_missing(true, true, Some(&read(SensorState::NoData))),
+            Some(SensorGap::Failing(SensorState::NoData))
+        );
     }
 
     #[test]

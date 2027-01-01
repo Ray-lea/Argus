@@ -218,16 +218,24 @@ impl Desktop {
             && !self.held.settings.kernel_sensors
             && self.kernel_sensors_supported()
         {
+            let (resume, card) = if crate::platform::PAWNIO_SENSOR_DRIVER_SUPPORTED {
+                ("settings.sensors.resume", "kernelSensors")
+            } else {
+                // ARM64 sensors only need the privileged service.
+                ("settings.sensors.resumeAcpi", "privilegedService")
+            };
             self.toast_with(
                 ToastKind::Error,
-                label("settings.sensors.resume"),
+                label(resume),
                 20000,
                 vec![
                     (
                         label("settings.privilege.broken.view"),
                         Rc::new(
-                            |this: &mut Desktop, window: &mut Window, cx: &mut Context<Desktop>| {
-                                this.locate_setting("privilege", "kernelSensors", window, cx)
+                            move |this: &mut Desktop,
+                                  window: &mut Window,
+                                  cx: &mut Context<Desktop>| {
+                                this.locate_setting("privilege", card, window, cx)
                             },
                         ),
                     ),

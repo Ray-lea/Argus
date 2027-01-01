@@ -198,6 +198,7 @@
       "pl2Seconds": "PL2 Zeitfenster",
       "tdpWatts": "Nominelle thermische Designleistung",
       "thermalLimitCelsius": "Temperaturgrenze",
+      "criticalTripCelsius": "Kritischer Schwellenwert (ACPI)",
       "averageMhz": "Durchschnittlicher Kerntakt",
       "effectiveMhz": "Durchschnittlicher effektiver Takt",
       "busMhz": "Basistakt",

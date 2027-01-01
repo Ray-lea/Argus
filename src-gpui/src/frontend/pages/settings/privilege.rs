@@ -26,6 +26,7 @@ pub(in crate::frontend) fn sensors_view(
     sensor_state: Option<SensorState>,
     setup_pending: bool,
     service_state: Option<ServiceState>,
+    driver_supported: bool,
 ) -> SensorsView {
     let repair = enabled
         && matches!(
@@ -42,10 +43,10 @@ pub(in crate::frontend) fn sensors_view(
     }
     if !enabled {
         return SensorsView {
-            status: Some(if setup_pending {
-                "settings.sensors.resume"
-            } else {
-                "settings.sensors.off"
+            status: Some(match (setup_pending, driver_supported) {
+                (true, true) => "settings.sensors.resume",
+                (true, false) => "settings.sensors.resumeAcpi",
+                (false, _) => "settings.sensors.off",
             }),
             runtime_error: None,
             repair: false,
@@ -595,6 +596,7 @@ impl Desktop {
             sensor_state,
             self.held.settings.sensor_setup_pending,
             self.held.privilege.get().map(|status| status.state),
+            crate::platform::PAWNIO_SENSOR_DRIVER_SUPPORTED,
         );
         let status = view.status.map(argus_core::i18n::text);
         let error = self.overlay.errors.get("sensors").cloned().or_else(|| {
@@ -1509,6 +1511,7 @@ mod tests {
                 Some(SensorState::DriverUnavailable),
                 false,
                 Some(ServiceState::Running),
+                true,
             ),
             SensorsView {
                 status: None,
@@ -1524,6 +1527,7 @@ mod tests {
                 Some(SensorState::ModuleRejected),
                 false,
                 Some(ServiceState::Running),
+                true,
             ),
             SensorsView {
                 status: None,
@@ -1540,6 +1544,7 @@ mod tests {
                 Some(SensorState::DriverUnavailable),
                 false,
                 Some(ServiceState::Running),
+                true,
             ),
             SensorsView {
                 status: Some("settings.sensors.preparing"),
@@ -1573,7 +1578,7 @@ mod tests {
             ),
         ] {
             assert_eq!(
-                sensors_view(true, false, state, false, Some(ServiceState::Running)),
+                sensors_view(true, false, state, false, Some(ServiceState::Running), true,),
                 SensorsView {
                     status: Some(key),
                     runtime_error: None,
@@ -1584,7 +1589,14 @@ mod tests {
         }
         // Turned off: prompt to install the privileged service when missing, or resume setup.
         assert_eq!(
-            sensors_view(false, false, None, false, Some(ServiceState::NotInstalled)),
+            sensors_view(
+                false,
+                false,
+                None,
+                false,
+                Some(ServiceState::NotInstalled),
+                true,
+            ),
             SensorsView {
                 status: Some("settings.sensors.off"),
                 runtime_error: None,
@@ -1593,7 +1605,7 @@ mod tests {
             }
         );
         assert_eq!(
-            sensors_view(false, false, None, true, Some(ServiceState::Running)),
+            sensors_view(false, false, None, true, Some(ServiceState::Running), true,),
             SensorsView {
                 status: Some("settings.sensors.resume"),
                 runtime_error: None,
@@ -1601,5 +1613,57 @@ mod tests {
                 need_service: false,
             }
         );
+    }
+
+    #[test]
+    fn acpi_sensors_report_service_resume_and_keep_no_data_and_unsupported_states() {
+        // ARM64 has no PawnIO setup to resume; only the privileged service.
+        assert_eq!(
+            sensors_view(
+                false,
+                false,
+                None,
+                true,
+                Some(ServiceState::NotInstalled),
+                false,
+            ),
+            SensorsView {
+                status: Some("settings.sensors.resumeAcpi"),
+                runtime_error: None,
+                repair: false,
+                need_service: true,
+            }
+        );
+        for (state, key) in [
+            (
+                Some(SensorState::NoData),
+                "performance.cpu.sensorState.noData",
+            ),
+            (
+                Some(SensorState::Unsupported),
+                "performance.cpu.sensorState.unsupported",
+            ),
+            (
+                Some(SensorState::ServiceUnavailable),
+                "performance.cpu.sensorState.serviceUnavailable",
+            ),
+        ] {
+            assert_eq!(
+                sensors_view(
+                    true,
+                    false,
+                    state,
+                    false,
+                    Some(ServiceState::Running),
+                    false,
+                ),
+                SensorsView {
+                    status: Some(key),
+                    runtime_error: None,
+                    repair: false,
+                    need_service: false,
+                }
+            );
+        }
     }
 }

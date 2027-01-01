@@ -202,6 +202,7 @@
       "pl2Seconds": "Ventana temporal de PL2",
       "tdpWatts": "Potencia térmica de diseño nominal",
       "thermalLimitCelsius": "Límite de temperatura",
+      "criticalTripCelsius": "Punto crítico (ACPI)",
       "averageMhz": "Frecuencia media de los núcleos",
       "effectiveMhz": "Frecuencia efectiva media",
       "busMhz": "Reloj de referencia",

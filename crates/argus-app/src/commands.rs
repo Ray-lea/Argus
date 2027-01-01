@@ -1355,10 +1355,15 @@ pub fn set_kernel_sensors(
                         format!("kind={:?}", e.kind()),
                     );
                 }
+                let platform_state = if cfg!(target_arch = "x86_64") {
+                    "PawnIO state after failure"
+                } else {
+                    "privileged service state after failure"
+                };
                 argus_core::diagnostics::warn(
                     "kernel sensor preparation failed",
                     format!(
-                        "{}; replace={replace}; PawnIO state after failure: {}",
+                        "{}; replace={replace}; {platform_state}: {}",
                         argus_core::diagnostics::failure(&error.message),
                         router.kernel_sensors_diagnostic_status()
                     ),
