@@ -48,6 +48,12 @@ const MAX_REPLY: usize = 0x20_0000;
 const MAX_GUIDS: usize = (MAX_REPLY - 4) / GUID_BYTES;
 const MAX_ATTEMPTS: usize = 3;
 
+/// Upper bound on one synchronous Spaceport query before it is abandoned.
+const QUERY_TIMEOUT: Duration = Duration::from_secs(5);
+/// `ERROR_SEM_TIMEOUT`, reported when a query is still in flight or timed out.
+const ERROR_QUERY_TIMEOUT: u32 = 121;
+static QUERY_IN_FLIGHT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
 /// How long a successful map is reused before the next periodic refresh.
 const POOL_MAP_TTL: Duration = Duration::from_secs(15);
 /// How long a failed lookup waits before retrying (PnP changes bypass it).
@@ -59,19 +65,18 @@ struct PoolCache {
 }
 
 impl PoolCache {
-    /// Returns the cached map, querying again once due or when `force` is
-    /// set. A failed query clears the map (so callers never group by stale
-    /// membership) and backs off for `POOL_RETRY_DELAY` before trying again.
-    fn refresh(
+    fn due(&self, force: bool, now: Instant) -> bool {
+        force || now >= self.next_attempt
+    }
+
+    /// Applies a finished query result: success refreshes the TTL, failure
+    /// clears stale membership and backs off for `POOL_RETRY_DELAY`.
+    fn apply(
         &mut self,
-        force: bool,
         now: Instant,
-        query: impl FnOnce() -> Result<HashMap<u32, String>, u32>,
+        result: Result<HashMap<u32, String>, u32>,
     ) -> Result<Arc<HashMap<u32, String>>, u32> {
-        if !force && now < self.next_attempt {
-            return Ok(self.map.clone());
-        }
-        match query() {
+        match result {
             Ok(map) => {
                 self.map = Arc::new(map);
                 self.next_attempt = now + POOL_MAP_TTL;
@@ -83,6 +88,63 @@ impl PoolCache {
                 Err(code)
             }
         }
+    }
+
+    /// Synchronous cache driver for tests; production runs the query outside
+    /// the lock via `pool_map` and calls `due` / `apply` directly.
+    #[cfg(test)]
+    fn refresh(
+        &mut self,
+        force: bool,
+        now: Instant,
+        query: impl FnOnce() -> Result<HashMap<u32, String>, u32>,
+    ) -> Result<Arc<HashMap<u32, String>>, u32> {
+        if !self.due(force, now) {
+            return Ok(self.map.clone());
+        }
+        self.apply(now, query())
+    }
+}
+
+/// Clears the single-flight flag when a query thread exits, including on panic
+/// or while a timed-out synchronous IOCTL is still blocked in the kernel.
+struct InFlightGuard;
+impl Drop for InFlightGuard {
+    fn drop(&mut self) {
+        QUERY_IN_FLIGHT.store(false, std::sync::atomic::Ordering::Release);
+    }
+}
+
+/// Runs `query_members` on a dedicated thread with a timeout and at most one
+/// query in flight: a stalled Spaceport driver cannot block the disk sampler
+/// or accumulate reader threads on repeated PnP events.
+fn query_members_bounded() -> Result<HashMap<u32, String>, u32> {
+    use std::sync::atomic::Ordering;
+    if QUERY_IN_FLIGHT
+        .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+        .is_err()
+    {
+        return Err(ERROR_QUERY_TIMEOUT);
+    }
+    let (tx, rx) = std::sync::mpsc::channel();
+    if std::thread::Builder::new()
+        .name("argus-spaceport".into())
+        .spawn(move || {
+            let result = {
+                let _guard = InFlightGuard;
+                query_members()
+            };
+            let _ = tx.send(result);
+        })
+        .is_err()
+    {
+        QUERY_IN_FLIGHT.store(false, Ordering::Release);
+        return Err(ERROR_INVALID_DATA);
+    }
+    match rx.recv_timeout(QUERY_TIMEOUT) {
+        Ok(result) => result,
+        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => Err(ERROR_QUERY_TIMEOUT),
+        Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => Err(ERROR_INVALID_DATA),
     }
 }
 
@@ -99,12 +161,21 @@ fn cache() -> &'static Mutex<PoolCache> {
 
 /// Physical disk number (`DiskInfo.index`) to pool GUID for every member of
 /// a non-primordial Storage Spaces pool. Refreshes after `POOL_MAP_TTL`, or
-/// immediately when `force` (a PnP/topology change). Called on worker or
-/// coordinator threads, never on the UI thread.
+/// immediately when `force` (a PnP/topology change). Called on the coordinator
+/// thread, never on the UI thread; queries run on a dedicated bounded worker
+/// without holding the cache lock, so a stalled device never blocks sampling.
 pub(super) fn pool_map(force: bool) -> Arc<HashMap<u32, String>> {
     let cache = cache();
+    {
+        let state = cache.lock().unwrap_or_else(|error| error.into_inner());
+        if !state.due(force, Instant::now()) {
+            return state.map.clone();
+        }
+    }
+    let now = Instant::now();
+    let result = query_members_bounded();
     let mut state = cache.lock().unwrap_or_else(|error| error.into_inner());
-    match state.refresh(force, Instant::now(), query_members) {
+    match state.apply(now, result) {
         Ok(map) => map,
         Err(code) => {
             crate::diagnostics::warn("disk.pools", format!("code={code}"));
@@ -242,11 +313,8 @@ fn call_guid_list(handle: HANDLE, code: u32, input: &[u8]) -> Result<Vec<[u8; 16
             Ok(_) => return Err(ERROR_INVALID_DATA),
             Err(ERROR_MORE_DATA) if attempt + 1 < MAX_ATTEMPTS => {
                 let raw = unsafe { std::slice::from_raw_parts(buf.as_ptr(), 8.min(buf.len())) };
-                let next = list_size_hint(raw).ok_or(ERROR_INVALID_DATA)?;
-                if next <= size || next > MAX_REPLY {
-                    return Err(ERROR_INVALID_DATA);
-                }
-                size = next;
+                let needed = list_size_hint(raw).ok_or(ERROR_INVALID_DATA)?;
+                size = next_buffer_size(needed, buf.len()).ok_or(ERROR_INVALID_DATA)?;
             }
             Err(code) => return Err(code),
         }
@@ -276,9 +344,8 @@ fn call_info(
                 let raw = unsafe { std::slice::from_raw_parts(buf.as_ptr(), 8.min(buf.len())) };
                 let needed = u32_at(raw, SIZE_HINT_OFFSET)
                     .map(|v| v as usize)
-                    .filter(|v| *v > size && *v <= MAX_REPLY)
                     .ok_or(ERROR_INVALID_DATA)?;
-                size = needed;
+                size = next_buffer_size(needed, buf.len()).ok_or(ERROR_INVALID_DATA)?;
             }
             Err(code) => return Err(code),
         }
@@ -289,6 +356,17 @@ fn call_info(
 fn u32_at(raw: &[u8], offset: usize) -> Option<u32> {
     let bytes = raw.get(offset..offset.checked_add(4)?)?;
     Some(u32::from_le_bytes(bytes.try_into().ok()?))
+}
+
+/// Next IOCTL output buffer size on `ERROR_MORE_DATA`. `AlignedBuf` rounds
+/// capacity up to 64 bytes, so a reported size at or below the actual capacity
+/// still needs a larger buffer to make progress on the next attempt.
+fn next_buffer_size(needed: usize, capacity: usize) -> Option<usize> {
+    if needed > MAX_REPLY {
+        return None;
+    }
+    let grown = needed.max(capacity.saturating_add(64));
+    (grown <= MAX_REPLY && grown > capacity).then_some(grown)
 }
 
 /// Total byte length of a `u32 count` + `count` GUID list from its header.
@@ -580,6 +658,18 @@ mod tests {
             &recovered
         );
         assert_eq!(queries, 2);
+    }
+
+    #[test]
+    fn more_data_buffer_grows_beyond_aligned_capacity() {
+        assert_eq!(next_buffer_size(9000, 8192), Some(9000));
+        assert_eq!(
+            next_buffer_size(8000, 8192),
+            Some(8256),
+            "a hint within aligned capacity still grows the buffer"
+        );
+        assert_eq!(next_buffer_size(MAX_REPLY + 1, 4096), None);
+        assert_eq!(next_buffer_size(MAX_REPLY, MAX_REPLY), None);
     }
 
     fn pool_reply(pool: &[u8; 16], primordial: bool) -> Vec<u8> {
