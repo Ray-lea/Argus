@@ -518,7 +518,12 @@
       "browse": "浏览应用",
       "folder": "选择文件夹",
       "recursive": "包含子文件夹"
-    }
+    },
+    "same": "接通电源和使用电池时共用规则",
+    "split": "分别设置规则",
+    "manageAc": "管理接通电源时的规则…",
+    "manageBattery": "管理使用电池时的规则…",
+    "powerNote": "插拔电源时，Argus 自动切换规则列表。随时可以编辑任一列表。"
   },
   "update": {
     "error": "无法保存更新设置：{error}",

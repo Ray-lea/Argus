@@ -213,19 +213,33 @@ pub(in crate::frontend) fn rules(
     Box::new(move |held: &Settings| {
         let mut rules = held.rules.clone();
         change(&mut rules);
-        Ok(AppCommand::SetRules { rules })
+        Ok(AppCommand::SetRules {
+            rules,
+            separate: None,
+        })
+    })
+}
+
+pub(in crate::frontend) fn power_mode(separate: bool) -> SettingsEdit {
+    Box::new(move |held: &Settings| {
+        Ok(AppCommand::SetRules {
+            rules: held.rules.clone(),
+            separate: Some(separate),
+        })
     })
 }
 
 /// The rule in `rules` for the program `name`, as the rules engine matches
 /// names.
-pub(in crate::frontend) fn rule_for<'a>(
+pub(in crate::frontend) fn rule_in<'a>(
     rules: &'a [ProcessRule],
     name: &str,
+    power: argus_core::rules::RulePower,
 ) -> Option<&'a ProcessRule> {
-    rules
-        .iter()
-        .find(|rule| argus_view_logic::model::same_executable_name(&rule.name, name))
+    rules.iter().find(|rule| {
+        rule.schedule.power == power
+            && argus_view_logic::model::same_executable_name(&rule.name, name)
+    })
 }
 
 /// The rule for the program `name` to show at once, in place of adding one
@@ -235,12 +249,13 @@ pub(in crate::frontend) fn rule_for<'a>(
 pub(in crate::frontend) fn rule_shown_now<'a>(
     rules: &'a [ProcessRule],
     name: &str,
+    power: argus_core::rules::RulePower,
     in_flight: bool,
 ) -> Option<&'a ProcessRule> {
     if in_flight {
         None
     } else {
-        rule_for(rules, name)
+        rule_in(rules, name, power)
     }
 }
 
@@ -259,12 +274,15 @@ pub(in crate::frontend) fn open_rule(name: &str) -> SettingsEdit {
 /// already that no change before it took away.
 pub(in crate::frontend) fn add_rule(rule: ProcessRule) -> SettingsEdit {
     Box::new(move |held: &Settings| {
-        if let Some(kept) = rule_for(&held.rules, &rule.name) {
+        if let Some(kept) = rule_in(&held.rules, &rule.name, rule.schedule.power) {
             return Err(Held::Rule(kept.id.clone()));
         }
         let mut rules = held.rules.clone();
         rules.push(rule);
-        Ok(AppCommand::SetRules { rules })
+        Ok(AppCommand::SetRules {
+            rules,
+            separate: None,
+        })
     })
 }
 
@@ -297,7 +315,12 @@ mod tests {
                 settings.minimized_interval = minimized;
                 settings.tray_interval = tray;
             }
-            AppCommand::SetRules { rules } => settings.rules = rules,
+            AppCommand::SetRules { rules, separate } => {
+                settings.rules = rules;
+                if let Some(mode) = separate {
+                    settings.set_power_rules(mode)
+                }
+            }
             AppCommand::SetCloseToTray { enabled } => settings.close_to_tray = enabled,
             _ => unreachable!("not a command these tests make"),
         }
@@ -400,7 +423,7 @@ mod tests {
         let removed = rules(|rules| rules.retain(|rule| rule.id != "a"));
         assert!(queue.ask(removed, &held, true).is_none());
         // Asked for with the removal waiting: no rule is shown in its place.
-        assert!(super::rule_shown_now(&held.rules, "A.exe", true).is_none());
+        assert!(super::rule_shown_now(&held.rules, "A.exe", Default::default(), true).is_none());
         assert!(
             queue
                 .ask(add_rule(rule("a2", "A.exe")), &held, true)
@@ -413,7 +436,7 @@ mod tests {
             .map(|rule| (rule.id.as_str(), rule.name.as_str()))
             .collect::<Vec<_>>();
         assert_eq!(left, [("a2", "A.exe")]);
-        let shown = super::rule_shown_now(&held.rules, "a.exe", false);
+        let shown = super::rule_shown_now(&held.rules, "a.exe", Default::default(), false);
         assert_eq!(shown.map(|rule| rule.id.as_str()), Some("a2"));
         assert!(matches!(
             queue.ask(add_rule(rule("a3", "a.exe")), &held, false),
@@ -444,7 +467,7 @@ mod tests {
             panic!("the rule is opened, nothing saved");
         };
         // `Desktop::add_rule_for` looks for it with nothing in flight now.
-        let found = super::rule_for(&held.rules, &name);
+        let found = super::rule_in(&held.rules, &name, Default::default());
         assert_eq!(found.map(|rule| rule.id.as_str()), Some("n"));
         assert!(queue.next(&held).is_none());
         assert_eq!(held.rules.len(), 1);

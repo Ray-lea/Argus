@@ -10,7 +10,7 @@ use super::dialogs::{CoreHost, CorePicker};
 use super::tool_window::ToolWindow;
 use super::*;
 use crate::frontend::backend::settings_edit::{self, SettingsEdit};
-use argus_core::rules::{ProcessRule, RuleCores, Unfit};
+use argus_core::rules::{ProcessRule, RuleCores, RulePower, Unfit};
 use argus_view_logic::cores::{Layout, Picker};
 use argus_view_logic::rules as logic;
 use gpui_kit::component::ActiveTheme as _;
@@ -23,8 +23,6 @@ mod programs;
 enum CoreSlot {
     #[default]
     Base,
-    Plugged,
-    Battery,
     Launch,
 }
 
@@ -32,16 +30,12 @@ impl CoreSlot {
     fn get(self, rule: &ProcessRule) -> &Option<RuleCores> {
         match self {
             Self::Base => &rule.cores,
-            Self::Plugged => &rule.schedule.plugged_in,
-            Self::Battery => &rule.schedule.battery,
             Self::Launch => &rule.schedule.launch,
         }
     }
     fn save(self, rule: &mut ProcessRule, value: Option<RuleCores>) {
         match self {
             Self::Base => rule.cores = value,
-            Self::Plugged => rule.schedule.plugged_in = value,
-            Self::Battery => rule.schedule.battery = value,
             Self::Launch => rule.schedule.launch = value,
         }
     }
@@ -67,6 +61,7 @@ const POLL: Duration = Duration::from_secs(1);
 pub(in crate::frontend) enum Show {
     /// The rules as they were last shown.
     Rules,
+    Power(RulePower),
     /// A rule, by its id.
     Rule(String),
 }
@@ -106,6 +101,7 @@ pub(in crate::frontend) struct Rules {
     /// The rule `chosen` was taken from, and the cores that had.
     chosen_from: Option<(String, Option<RuleCores>)>,
     slot: CoreSlot,
+    power: RulePower,
     /// Why the cores it asks for can't be had on this processor.
     unfit: Option<Unfit>,
     /// The map of the cores is open though the rule keeps to none.
@@ -221,7 +217,9 @@ impl Desktop {
         window: &Window,
         cx: &mut Context<Self>,
     ) {
-        if let Show::Rule(id) = show {
+        if let Show::Power(power) = show {
+            self.select_rule_list(power, cx)
+        } else if let Show::Rule(id) = show {
             self.show_rule(id, cx);
         }
         if let Some(handle) = self.rules.window() {
@@ -377,6 +375,9 @@ impl Desktop {
     pub(in crate::frontend) fn show_rule(&mut self, id: String, cx: &mut Context<Self>) {
         self.save_rule_cores(cx);
         self.rules.adding = false;
+        if let Some(rule) = self.held.settings.rules.iter().find(|r| r.id == id) {
+            self.rules.power = rule.schedule.power;
+        }
         if self.rules.shown.as_ref() != Some(&id) {
             self.rules.slot = CoreSlot::Base;
             self.rules.chosen_from = None;
@@ -391,18 +392,21 @@ impl Desktop {
     /// rule to show, nor one on its way.
     fn adding_rule(&self) -> bool {
         let coming = self.rules.shown.is_some() && self.awaits(&Answer::Settings);
-        self.rules.adding || (self.held.settings.rules.is_empty() && !coming)
+        self.rules.adding || (self.shown_rule().is_none() && !coming)
     }
 
     /// The rule shown: the first where the one asked for is gone.
     fn shown_rule(&self) -> Option<&ProcessRule> {
         let rules = &self.held.settings.rules;
         let asked = self.rules.shown.as_ref();
-        let found = rules.iter().find(|rule| Some(&rule.id) == asked);
+        let mut candidates = rules
+            .iter()
+            .filter(|r| r.schedule.power == self.rules.power);
+        let found = candidates.clone().find(|rule| Some(&rule.id) == asked);
         // One just made shows once it is saved.
         found.or_else(|| {
             let awaited = asked.is_some() && self.awaits(&Answer::Settings);
-            rules.first().filter(|_| !awaited)
+            candidates.next().filter(|_| !awaited)
         })
     }
 
@@ -416,6 +420,7 @@ impl Desktop {
 
     /// Adds `rule` and shows it, or the one its program has already.
     pub(in crate::frontend) fn add_rule(&mut self, rule: ProcessRule, cx: &mut Context<Self>) {
+        self.rules.power = rule.schedule.power;
         self.show_rule(rule.id.clone(), cx);
         self.edit_rules(settings_edit::add_rule(rule), cx);
     }
@@ -445,7 +450,10 @@ impl Desktop {
         let Some(at) = rules.iter().position(|rule| rule.id == id) else {
             return;
         };
-        let next = rules.get(at + 1).or_else(|| rules.get(at.checked_sub(1)?));
+        let next = rules[at + 1..]
+            .iter()
+            .chain(rules[..at].iter().rev())
+            .find(|r| r.schedule.power == self.rules.power);
         let next = next.map(|rule| rule.id.clone());
         let mut rule = rules[at].clone();
         let from = self.rules.chosen_from.as_ref();
@@ -471,10 +479,11 @@ impl Desktop {
         let Some(Removed { rule, at, .. }) = self.rules.removed.take() else {
             return;
         };
+        self.rules.power = rule.schedule.power;
         self.show_rule(rule.id.clone(), cx);
         let edit = settings_edit::rules(move |rules| {
             // Unless its program was given another meanwhile.
-            if settings_edit::rule_for(rules, &rule.name).is_none() {
+            if settings_edit::rule_in(rules, &rule.name, rule.schedule.power).is_none() {
                 rules.insert(at.min(rules.len()), rule);
             }
         });
@@ -560,7 +569,7 @@ impl Desktop {
     }
 
     /// Saves the cores chosen for the rule shown, if they wait for it.
-    fn save_rule_cores(&mut self, cx: &mut Context<Self>) {
+    pub(in crate::frontend) fn save_rule_cores(&mut self, cx: &mut Context<Self>) {
         if self.rules.saving.take().is_none() {
             return;
         }
@@ -580,6 +589,9 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        if self.held.settings.uses_power_rules() != (self.rules.power != RulePower::Normal) {
+            self.select_rule_list(self.current_rule_power(), cx);
+        }
         self.settle_rule_cores(window, cx);
         let p = self.nav.palette;
         let adding = self.adding_rule();
@@ -602,6 +614,9 @@ impl Desktop {
             .track_focus(focus)
             .on_key_down(cx.listener(Self::rules_key))
             .child(self.rules_title(window, cx))
+            .when(self.held.settings.uses_power_rules(), |view| {
+                view.child(self.power_lists(cx))
+            })
             .child(
                 div()
                     .flex_1()
@@ -610,6 +625,88 @@ impl Desktop {
                     .child(list)
                     .child(div().flex_1().min_w_0().h_full().child(shown)),
             )
+            .into_any_element()
+    }
+
+    pub(in crate::frontend) fn current_rule_power(&self) -> RulePower {
+        if !self.held.settings.uses_power_rules() {
+            return RulePower::Normal;
+        }
+        if self.snapshot.as_deref().is_some_and(|s| {
+            s.hardware
+                .batteries
+                .iter()
+                .any(|b| b.state == "discharging")
+        }) {
+            RulePower::Battery
+        } else {
+            RulePower::PluggedIn
+        }
+    }
+
+    fn select_rule_list(&mut self, power: RulePower, cx: &mut Context<Self>) {
+        if self.rules.power == power {
+            return;
+        }
+        self.save_rule_cores(cx);
+        self.rules.power = power;
+        self.rules.slot = CoreSlot::Base;
+        self.rules.map = false;
+        self.rules.shown = None;
+        self.rules.chosen_from = None;
+        self.rules.adding = false;
+        self.rules.picked = None;
+        self.rules.editor_scroll.set_offset(Point::default());
+        self.rules.list_scroll.set_offset(Point::default());
+    }
+
+    fn power_lists(&self, cx: &mut Context<Self>) -> AnyElement {
+        let p = self.nav.palette;
+        let buttons = [
+            (RulePower::PluggedIn, "ac", "performance.battery.state.idle"),
+            (
+                RulePower::Battery,
+                "battery",
+                "performance.battery.onBattery",
+            ),
+        ]
+        .map(|(power, key, title)| {
+            let selected = self.rules.power == power;
+            let count = self
+                .held
+                .settings
+                .rules
+                .iter()
+                .filter(|r| r.schedule.power == power)
+                .count();
+            self.btn(
+                format!("power-rules-{key}"),
+                format!("{}  ({count})", label(title)),
+                None,
+                widgets::Tone::Plain,
+            )
+            .when(selected, |button| {
+                button.border_color(p.accent).bg(p.accent.opacity(0.14))
+            })
+            .aria_selected(selected)
+            .on_click(cx.listener(move |this, _, window, cx| {
+                this.select_rule_list(power, cx);
+                if let Some(open) = &this.rules.open {
+                    for input in [&open.filter, &open.program] {
+                        input.update(cx, |state, cx| state.set_value("", window, cx));
+                    }
+                }
+                this.notify_rules(cx)
+            }))
+        });
+        div()
+            .flex()
+            .flex_wrap()
+            .flex_shrink_0()
+            .px(px(12.))
+            .pb(px(10.))
+            .gap(px(8.))
+            .children(buttons)
             .into_any_element()
     }
 

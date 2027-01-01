@@ -42,6 +42,7 @@ fn target(pid: u32, path: &str) -> RuleTarget {
         created: ProcessBirthMs::from_raw(1000),
         path: Some(path.into()),
         eligible: true,
+        observed: Default::default(),
     }
 }
 
@@ -60,6 +61,7 @@ struct Machine {
     engine: RuleEngine,
     limits: HashMap<u32, CoreLimits>,
     writes: usize,
+    actions: Vec<RuleActions>,
 }
 
 impl Machine {
@@ -86,6 +88,7 @@ impl Machine {
             now,
             plugged,
             |actions, pid, _| {
+                self.actions.push(actions.clone());
                 access(pid, actions.cores.as_ref());
                 Ok(RuleOutcome::Applied)
             },
@@ -293,6 +296,93 @@ fn a_battery_only_override_returns_to_default() {
     assert_eq!(m.limits[&1].affinity, mask(48));
     m.tick(&apps, 2000, Some(true));
     assert_eq!(m.limits[&1].affinity, mask(15));
+}
+
+#[test]
+fn separate_lists_switch_complete_rules_for_the_same_process() {
+    use argus_core::actions::{IoPriority, MemoryPriority, Priority};
+    use argus_core::rules::{PowerValues, RulePower};
+    let mut ac = rule("vlc.exe");
+    ac.schedule.power = RulePower::PluggedIn;
+    ac.priority = Some(Priority::AboveNormal);
+    ac.cores = Some(affinity(CoreChoice::Performance));
+    let mut battery = rule("VLC.exe");
+    battery.schedule.power = RulePower::Battery;
+    battery.cores = Some(affinity(CoreChoice::Efficient));
+    battery.efficiency = Some(true);
+    battery.io_priority = Some(IoPriority::Low);
+    battery.memory_priority = Some(MemoryPriority::Low);
+    let mut apps = [target(1, "vlc.exe")];
+    apps[0].observed = PowerValues {
+        priority: Some(Priority::Normal),
+        efficiency: Some(false),
+        io_priority: Some(IoPriority::Normal),
+        memory_priority: Some(MemoryPriority::Normal),
+    };
+    let mut m = Machine::default();
+    m.engine.set_rules(vec![ac, battery], Some(&cpu()));
+    m.tick(&apps, 1000, None);
+    assert!(m.actions.is_empty());
+    m.tick(&apps, 2000, Some(true));
+    assert_eq!(m.limits[&1].affinity, mask(15));
+    assert_eq!(m.actions[0].priority, Some(Priority::AboveNormal));
+    apps[0].observed.priority = Some(Priority::AboveNormal);
+    m.tick(&apps, 3000, Some(false));
+    m.tick(&apps, 4000, Some(false));
+    assert_eq!(m.limits[&1].affinity, mask(48));
+    assert_eq!(m.actions.len(), 2);
+    assert_eq!(m.actions[1].efficiency, Some(true));
+    assert_eq!(m.actions[1].io_priority, Some(IoPriority::Low));
+    assert_eq!(m.actions[1].memory_priority, Some(MemoryPriority::Low));
+    apps[0].observed.priority = Some(Priority::Idle);
+    m.tick(&apps, 5000, Some(true));
+    assert_eq!(m.limits[&1].affinity, mask(15));
+    assert_eq!(m.actions[2].priority, Some(Priority::AboveNormal));
+    assert_eq!(m.actions[2].efficiency, Some(false));
+    assert_eq!(m.actions[2].io_priority, Some(IoPriority::Normal));
+    assert_eq!(m.actions[2].memory_priority, Some(MemoryPriority::Normal));
+}
+
+#[test]
+fn leaving_a_battery_only_list_restores_limits_and_preserves_manual_priority() {
+    use argus_core::actions::Priority;
+    let mut battery = rule("app.exe");
+    battery.schedule.power = argus_core::rules::RulePower::Battery;
+    battery.cores = Some(affinity(CoreChoice::Efficient));
+    battery.priority = Some(Priority::BelowNormal);
+    let mut apps = [target(1, "app.exe")];
+    apps[0].observed.priority = Some(Priority::Normal);
+    let mut m = Machine::default();
+    m.engine.set_rules(vec![battery], Some(&cpu()));
+    m.tick(&apps, 1000, Some(false));
+    apps[0].observed.priority = Some(Priority::BelowNormal);
+    m.tick(&apps, 2000, Some(true));
+    assert!(m.limits[&1].is_free());
+    assert_eq!(m.actions[1].priority, Some(Priority::Normal));
+    apps[0].observed.priority = Some(Priority::Normal);
+    m.tick(&apps, 3000, Some(false));
+    apps[0].observed.priority = Some(Priority::AboveNormal);
+    m.tick(&apps, 4000, Some(true));
+    assert_eq!(m.actions.len(), 3);
+}
+
+#[test]
+fn preview_power_overrides_migrate_once_into_full_rules() {
+    let mut r = rule("video.exe");
+    r.cores = Some(affinity(CoreChoice::Performance));
+    r.schedule.battery = Some(affinity(CoreChoice::Efficient));
+    r.schedule.seconds = 20;
+    let data = serde_json::to_value([r]).unwrap();
+    let lists = argus_core::rules::read_rules(data).unwrap();
+    assert_eq!(lists.len(), 3);
+    assert_eq!(lists[1].cores, lists[0].cores);
+    assert_eq!(lists[2].cores, Some(affinity(CoreChoice::Efficient)));
+    assert_eq!(lists[2].schedule.seconds, 20);
+    assert_ne!(lists[1].id, lists[2].id);
+    assert_eq!(
+        argus_core::rules::read_rules(serde_json::to_value(&lists).unwrap()).unwrap(),
+        lists
+    );
 }
 
 #[test]

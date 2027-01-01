@@ -343,7 +343,10 @@ pub struct Settings {
     /// Whether `hotkey` is registered; turning it off keeps the combination.
     pub hotkey_enabled: bool,
     /// The priorities, efficiency mode and cores programs get as they start.
+    #[serde(default, deserialize_with = "argus_core::rules::read_rules")]
     pub rules: Vec<ProcessRule>,
+    /// None before the first split. False preserves both inactive lists.
+    pub separate_power_rules: Option<bool>,
     /// Record history for the history page.
     pub history: bool,
     pub history_keep_days: Option<u32>,
@@ -404,6 +407,7 @@ impl Default for Settings {
             hotkey: DEFAULT_HOTKEY.into(),
             hotkey_enabled: true,
             rules: Vec::new(),
+            separate_power_rules: None,
             history: true,
             history_keep_days: HistoryLimit::default().days,
             history_keep_bytes: HistoryLimit::default().bytes,
@@ -539,6 +543,29 @@ impl HistoryOptionsPatch {
 }
 
 impl Settings {
+    pub fn uses_power_rules(&self) -> bool {
+        self.separate_power_rules.unwrap_or_else(|| {
+            self.rules
+                .iter()
+                .any(|rule| rule.schedule.power != argus_core::rules::RulePower::Normal)
+        })
+    }
+    pub fn set_power_rules(&mut self, separate: bool) {
+        if separate && self.separate_power_rules.is_none() && !self.uses_power_rules() {
+            argus_core::rules::split_rules(&mut self.rules);
+        }
+        self.separate_power_rules = Some(separate);
+    }
+    pub fn active_rules(&self) -> Vec<ProcessRule> {
+        let separate = self.uses_power_rules();
+        self.rules
+            .iter()
+            .filter(|rule| {
+                (rule.schedule.power != argus_core::rules::RulePower::Normal) == separate
+            })
+            .cloned()
+            .collect()
+    }
     pub fn history_options(&self) -> HistoryOptions {
         HistoryOptions {
             limit: HistoryLimit {
@@ -557,6 +584,9 @@ impl Settings {
     /// are written back with the next change. It runs with every load, so it
     /// only puts right what no version saves on purpose.
     pub(super) fn migrate(&mut self) {
+        if self.separate_power_rules.is_none() && self.uses_power_rules() {
+            self.separate_power_rules = Some(true);
+        }
         if !matches!(self.history_processes, 0 | 20 | 40) {
             self.history_processes = 20;
         }
@@ -628,6 +658,29 @@ fn lenient_hotkey<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::E
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn shared_and_separate_rules_remain_independent_after_reload() {
+        let mut s = Settings::default();
+        s.rules.push(ProcessRule {
+            id: "shared".into(),
+            name: "vlc.exe".into(),
+            enabled: true,
+            ..Default::default()
+        });
+        assert!(!s.uses_power_rules());
+        s.set_power_rules(true);
+        assert_eq!(s.active_rules().len(), 2);
+        s.rules[1].enabled = false;
+        s.set_power_rules(false);
+        assert!(s.active_rules()[0].enabled);
+        let mut s: Settings = serde_json::from_value(serde_json::to_value(&s).unwrap()).unwrap();
+        assert!(!s.uses_power_rules());
+        s.set_power_rules(true);
+        assert_eq!(s.active_rules().len(), 2);
+        assert!(!s.active_rules()[0].enabled);
+        assert!(s.active_rules()[1].enabled);
+    }
 
     #[test]
     fn failed_save_does_not_enable_kernel_sensors_in_memory() {

@@ -545,7 +545,12 @@
       "browse": "App suchen",
       "folder": "Ordner auswählen",
       "recursive": "Unterordner einbeziehen"
-    }
+    },
+    "same": "Gleiche Regeln im Akku- und Netzbetrieb",
+    "split": "Getrennte Regeln",
+    "manageAc": "Regeln für Netzbetrieb verwalten…",
+    "manageBattery": "Regeln für Akkubetrieb verwalten…",
+    "powerNote": "Argus wechselt beim Anschließen oder Trennen des Netzteils automatisch die Liste. Beide Listen lassen sich jederzeit bearbeiten."
   },
   "update": {
     "error": "Die Update-Einstellungen konnten nicht gespeichert werden: {error}",

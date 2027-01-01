@@ -554,7 +554,12 @@
       "browse": "Cerca un’app",
       "folder": "Scegli cartella",
       "recursive": "Includi sottocartelle"
-    }
+    },
+    "same": "Stesse regole a batteria e in rete elettrica",
+    "split": "Regole separate",
+    "manageAc": "Gestisci regole con alimentazione da rete…",
+    "manageBattery": "Gestisci regole a batteria…",
+    "powerNote": "Argus cambia elenco automaticamente quando colleghi o scolleghi l’alimentatore. Puoi modificare entrambi gli elenchi in qualsiasi momento."
   },
   "update": {
     "error": "Impossibile salvare le impostazioni di aggiornamento: {error}",

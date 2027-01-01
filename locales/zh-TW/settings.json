@@ -496,7 +496,12 @@
       "browse": "瀏覽應用程式",
       "folder": "選取資料夾",
       "recursive": "包含子資料夾"
-    }
+    },
+    "same": "接上電源和使用電池時共用規則",
+    "split": "分別設定規則",
+    "manageAc": "管理接上電源時的規則…",
+    "manageBattery": "管理使用電池時的規則…",
+    "powerNote": "插拔電源時，Argus 會自動切換規則清單。您可以隨時編輯任一清單。"
   },
   "update": {
     "error": "無法儲存更新設定：{error}",

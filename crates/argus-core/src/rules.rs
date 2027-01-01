@@ -15,7 +15,9 @@ use crate::identity::ProcessBirthMs;
 mod cores;
 mod schedule;
 pub use cores::{CoreChoice, RuleCores, Unfit};
-pub use schedule::{GameMode, RuleSchedule, RuleTarget};
+pub use schedule::{
+    GameMode, PowerValues, RulePower, RuleSchedule, RuleTarget, read_rules, split_rules,
+};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -153,8 +155,8 @@ pub struct RuleStats {
 #[derive(Default)]
 pub struct RuleEngine {
     rules: Vec<(ProcessRule, RuleActions)>,
-    /// Active rule (index into `rules`) by lowercase executable name.
-    by_name: HashMap<String, usize>,
+    /// Active rule indices by power source and normalized selector.
+    by_name: HashMap<RulePower, HashMap<String, usize>>,
     schedule: schedule::Scheduler,
     stats: HashMap<String, RuleStats>,
     /// Check every process on the next call, not just new ones.
@@ -176,6 +178,8 @@ impl RuleEngine {
             if rule.enabled && (!actions.is_empty() || rule.schedule.acts()) {
                 // The first rule for a name wins.
                 self.by_name
+                    .entry(rule.schedule.power)
+                    .or_default()
                     .entry(schedule::normalize(rule.name.trim()))
                     .or_insert(i);
             }

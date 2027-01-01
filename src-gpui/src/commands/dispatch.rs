@@ -264,7 +264,9 @@ pub fn execute(host: &Host, command: AppCommand) -> Result<AppReply, HostActionE
         AppCommand::SetAutostart { enabled } => {
             Ok(AppReply::Settings(commands::set_autostart(host, enabled)?))
         }
-        AppCommand::SetRules { rules } => Ok(AppReply::Settings(commands::set_rules(host, rules)?)),
+        AppCommand::SetRules { rules, separate } => Ok(AppReply::Settings(commands::set_rules(
+            host, rules, separate,
+        )?)),
         AppCommand::RuleStats => Ok(AppReply::RuleStats(commands::rule_stats(app))),
         AppCommand::HistoryRange => Ok(AppReply::HistoryRange(commands::history_range(dir))),
         AppCommand::HistoryPoints {

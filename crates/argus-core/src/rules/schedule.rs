@@ -3,6 +3,65 @@
 use super::*;
 use std::sync::Arc;
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum RulePower {
+    #[default]
+    Normal,
+    PluggedIn,
+    Battery,
+}
+
+impl From<Option<bool>> for RulePower {
+    fn from(plugged: Option<bool>) -> Self {
+        match plugged {
+            Some(true) => Self::PluggedIn,
+            Some(false) => Self::Battery,
+            None => Self::Normal,
+        }
+    }
+}
+
+/// Earlier previews stored the two power choices on the normal rule.
+/// Split them once on read so either list can be edited independently.
+pub fn read_rules<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<ProcessRule>, D::Error> {
+    let mut rules = Vec::<ProcessRule>::deserialize(d)?;
+    if rules
+        .iter()
+        .any(|r| r.schedule.plugged_in.is_some() || r.schedule.battery.is_some())
+    {
+        split_rules(&mut rules);
+    }
+    Ok(rules)
+}
+
+/// Seed both lists once. Shared edits never overwrite a customized list.
+pub fn split_rules(rules: &mut Vec<ProcessRule>) {
+    let mut ids: std::collections::HashSet<_> = rules.iter().map(|r| r.id.clone()).collect();
+    let mut extra = Vec::new();
+    for rule in rules
+        .iter_mut()
+        .filter(|r| r.schedule.power == RulePower::Normal)
+    {
+        for (power, suffix, cores) in [
+            (RulePower::PluggedIn, "ac", rule.schedule.plugged_in.take()),
+            (RulePower::Battery, "battery", rule.schedule.battery.take()),
+        ] {
+            let mut scoped = rule.clone();
+            scoped.schedule.power = power;
+            if cores.is_some() {
+                scoped.cores = cores
+            }
+            scoped.id = format!("{}-{suffix}", rule.id);
+            while !ids.insert(scoped.id.clone()) {
+                scoped.id.push('-')
+            }
+            extra.push(scoped);
+        }
+    }
+    rules.extend(extra);
+}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum GameMode {
@@ -15,12 +74,30 @@ pub enum GameMode {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct RuleSchedule {
+    pub power: RulePower,
     pub recursive: bool,
+    #[serde(
+        deserialize_with = "super::or_none",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub plugged_in: Option<RuleCores>,
+    #[serde(
+        deserialize_with = "super::or_none",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub battery: Option<RuleCores>,
     pub seconds: u32,
+    #[serde(
+        deserialize_with = "super::or_none",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub launch: Option<RuleCores>,
+    #[serde(deserialize_with = "read_game")]
     pub game: GameMode,
+}
+
+fn read_game<'de, D: serde::Deserializer<'de>>(d: D) -> Result<GameMode, D::Error> {
+    Ok(super::or_none(d)?.unwrap_or_default())
 }
 
 impl RuleSchedule {
@@ -43,6 +120,74 @@ pub struct RuleTarget {
     pub path: Option<Arc<str>>,
     /// A known non-system app in our interactive session.
     pub eligible: bool,
+    /// Sampled before applying a power list. Only explicit changes are owned.
+    pub observed: PowerValues,
+}
+
+#[derive(Clone, Copy, Default)]
+pub struct PowerValues {
+    pub priority: Option<Priority>,
+    pub efficiency: Option<bool>,
+    pub io_priority: Option<IoPriority>,
+    pub memory_priority: Option<MemoryPriority>,
+}
+
+#[derive(Default, Clone, Copy)]
+struct PowerEdits {
+    priority: Option<(Priority, Priority)>,
+    efficiency: Option<(bool, bool)>,
+    io: Option<(IoPriority, IoPriority)>,
+    memory: Option<(MemoryPriority, MemoryPriority)>,
+}
+
+impl PowerEdits {
+    /// When the next list omits a field, release it unless another program
+    /// has changed it since. Shared rules keep their usual one-shot behavior.
+    fn switch(&mut self, scoped: bool, observed: PowerValues, actions: &mut RuleActions) {
+        fn field<T: Copy + Eq>(
+            owned: &mut Option<(T, T)>,
+            seen: Option<T>,
+            next: &mut Option<T>,
+            scoped: bool,
+        ) {
+            let old = owned
+                .take()
+                .filter(|(initial, last)| seen.is_some_and(|v| v == *last || v == *initial));
+            if let Some(value) = *next {
+                if scoped && let Some(initial) = old.map(|p| p.0).or(seen) {
+                    *owned = Some((initial, value));
+                }
+            } else if let Some((initial, _)) = old {
+                *next = Some(initial);
+            }
+        }
+        // Windows lowers priority when efficiency mode is enabled.
+        let mut priority = actions
+            .priority
+            .or_else(|| actions.efficiency.filter(|v| *v).map(|_| Priority::Idle));
+        field(&mut self.priority, observed.priority, &mut priority, scoped);
+        if actions.efficiency != Some(true) {
+            actions.priority = priority
+        }
+        field(
+            &mut self.efficiency,
+            observed.efficiency,
+            &mut actions.efficiency,
+            scoped,
+        );
+        field(
+            &mut self.io,
+            observed.io_priority,
+            &mut actions.io_priority,
+            scoped,
+        );
+        field(
+            &mut self.memory,
+            observed.memory_priority,
+            &mut actions.memory_priority,
+            scoped,
+        );
+    }
 }
 
 pub(super) fn normalize(name: &str) -> String {
@@ -73,9 +218,11 @@ struct Instance {
     has_path: bool,
     phase: Phase,
     pending_base: bool,
+    edits: PowerEdits,
     saved: Option<(CoreLimits, CoreLimits)>,
     seen: bool,
     initialized: bool,
+    power: RulePower,
     fresh: bool,
 }
 
@@ -113,8 +260,18 @@ impl Scheduler {
             .map(|(rule, _)| {
                 let s = &rule.schedule;
                 Choices {
-                    ac: s.plugged_in.as_ref().and_then(resolve),
-                    battery: s.battery.as_ref().and_then(resolve),
+                    ac: if s.power == RulePower::PluggedIn {
+                        rule.cores.as_ref()
+                    } else {
+                        s.plugged_in.as_ref()
+                    }
+                    .and_then(resolve),
+                    battery: if s.power == RulePower::Battery {
+                        rule.cores.as_ref()
+                    } else {
+                        s.battery.as_ref()
+                    }
+                    .and_then(resolve),
                     launch: resolve(s.launch.as_ref().unwrap_or(&all)),
                 }
             })
@@ -255,16 +412,30 @@ impl RuleEngine {
     ) {
         let scheduler = &mut self.schedule;
         scheduler.launching = false;
-        if self.by_name.is_empty() {
-            self.restore(access);
+        if self.by_name.is_empty() && scheduler.live.is_empty() {
             return;
         }
         // Resolve every trigger before changing anything, independent of row order.
         let mut trigger = None;
+        let power = RulePower::from(plugged);
+        let scoped = self.by_name.get(&power);
+        let normal = self.by_name.get(&RulePower::Normal);
         for t in targets {
             let state = scheduler.live.entry((t.pid, t.created)).or_default();
-            if self.recheck || !state.initialized || state.has_path != t.path.is_some() {
-                let index = matched(t, &self.by_name, &self.rules);
+            if self.recheck
+                || !state.initialized
+                || state.power != power
+                || state.has_path != t.path.is_some()
+            {
+                state.power = power;
+                let index = scoped
+                    .and_then(|index| matched(t, index, &self.rules))
+                    .or_else(|| {
+                        if power == RulePower::Normal {
+                            return None;
+                        }
+                        normal.and_then(|index| matched(t, index, &self.rules))
+                    });
                 state.fresh = self.recheck || !state.initialized || index != state.index;
                 state.index = index;
                 state.has_path = t.path.is_some();
@@ -315,12 +486,15 @@ impl RuleEngine {
             let gaming = phase == Phase::Gaming;
             state.phase = phase;
             let mut actions = RuleActions::default();
+            let mut edits = state.edits;
             if fresh {
                 if let Some(((_, base), _)) = entry {
                     actions = base.clone()
                 }
-                state.pending_base = actions.cores.is_some() && next.is_some();
-                if next.is_some() {
+                let scoped = entry.is_some_and(|((r, _), _)| r.schedule.power != RulePower::Normal);
+                edits.switch(scoped, t.observed, &mut actions);
+                state.pending_base = !scoped && actions.cores.is_some() && next.is_some();
+                if next.is_some() || scoped {
                     actions.cores = None
                 }
             }
@@ -332,6 +506,9 @@ impl RuleEngine {
             }
             if !actions.is_empty() {
                 let applied = execute(&actions, t.pid, t.created);
+                if applied.is_ok() {
+                    state.edits = edits
+                }
                 if applied != Ok(RuleOutcome::Applied) {
                     result = applied
                 }
@@ -355,7 +532,7 @@ impl RuleEngine {
         }
         scheduler.live.retain(|&(pid, created), state| {
             if std::mem::take(&mut state.seen) {
-                return true;
+                return !self.by_name.is_empty();
             }
             // A row can disappear for a sample even if its process survived.
             // Verify the birth time before releasing the last saved limits.

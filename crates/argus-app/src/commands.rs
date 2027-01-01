@@ -1066,12 +1066,18 @@ pub fn set_rules(
     store: &SettingsStore,
     sampler: &Sampler,
     rules: Vec<ProcessRule>,
+    separate: Option<bool>,
     apply_rules: impl FnOnce(Vec<ProcessRule>),
 ) -> Result<(), String> {
-    store
-        .update(|s| s.rules = rules.clone())
+    let saved = store
+        .update(|s| {
+            s.rules = rules;
+            if let Some(mode) = separate {
+                s.set_power_rules(mode)
+            }
+        })
         .map_err(|e| os_message::io_error(&e))?;
-    apply_rules(rules);
+    apply_rules(saved.active_rules());
     sampler.send(Control::Refresh);
     Ok(())
 }

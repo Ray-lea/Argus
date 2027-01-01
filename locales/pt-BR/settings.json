@@ -554,7 +554,12 @@
       "browse": "Procurar aplicativo",
       "folder": "Escolher pasta",
       "recursive": "Incluir subpastas"
-    }
+    },
+    "same": "Mesmas regras na bateria e na tomada",
+    "split": "Regras separadas",
+    "manageAc": "Gerenciar regras na tomada…",
+    "manageBattery": "Gerenciar regras na bateria…",
+    "powerNote": "O Argus muda de lista automaticamente ao conectar ou desconectar o carregador. Você pode editar as duas listas a qualquer momento."
   },
   "update": {
     "error": "Não foi possível salvar as configurações de atualização: {error}",

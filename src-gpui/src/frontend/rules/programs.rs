@@ -28,6 +28,7 @@ impl Desktop {
         let Some(picker) = self.start_picker(window, cx, "rule-path", dialog, pick) else {
             return;
         };
+        let power = self.rules.power;
         cx.spawn(async move |this, cx| {
             let Some(path) = picker.choose().await else {
                 return;
@@ -35,6 +36,7 @@ impl Desktop {
             drop(picker);
             let Some(path) = path.to_str() else { return };
             let mut rule = new_rule(path);
+            rule.schedule.power = power;
             if folder {
                 if !rule.name.ends_with('\\') {
                     rule.name.push('\\')
@@ -66,10 +68,11 @@ impl Desktop {
         };
         let typed = open.program.read(cx).value().to_string();
         let processes = self.snapshot.as_deref().map(|s| s.processes.as_slice());
-        logic::programs(
+        logic::programs_for(
             processes.unwrap_or_default(),
             &self.held.settings.rules,
             &typed,
+            self.rules.power,
         )
     }
 
@@ -122,14 +125,16 @@ impl Desktop {
         // is told as the new one is sent.
         let in_flight = self.awaits(&Answer::Settings);
         let rules = &self.held.settings.rules;
-        let ruled = settings_edit::rule_shown_now(rules, &program.name, in_flight);
+        let ruled =
+            settings_edit::rule_shown_now(rules, &program.name, self.rules.power, in_flight);
         let rule = match ruled.map(|rule| rule.id.clone()) {
             Some(id) => {
                 self.show_rule(id.clone(), cx);
                 id
             }
             None => {
-                let rule = new_rule(program.name);
+                let mut rule = new_rule(program.name);
+                rule.schedule.power = self.rules.power;
                 let id = rule.id.clone();
                 self.add_rule(rule, cx);
                 id

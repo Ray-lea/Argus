@@ -554,7 +554,12 @@
       "browse": "Parcourir les applications",
       "folder": "Choisir un dossier",
       "recursive": "Inclure les sous-dossiers"
-    }
+    },
+    "same": "Mêmes règles sur batterie et sur secteur",
+    "split": "Règles distinctes",
+    "manageAc": "Gérer les règles sur secteur…",
+    "manageBattery": "Gérer les règles sur batterie…",
+    "powerNote": "Argus change de liste quand vous branchez ou débranchez le chargeur. Vous pouvez modifier les deux listes à tout moment."
   },
   "update": {
     "error": "Impossible d’enregistrer les paramètres de mise à jour : {error}",

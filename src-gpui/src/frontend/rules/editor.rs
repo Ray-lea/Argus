@@ -188,7 +188,11 @@ impl Desktop {
                                 .px(px(2.))
                                 .text_size(theme::font(12.))
                                 .text_color(p.muted)
-                                .child(label("settings.rules.note")),
+                                .child(label(if self.held.settings.uses_power_rules() {
+                                    "settings.rules.powerNote"
+                                } else {
+                                    "settings.rules.note"
+                                })),
                         ),
                 )
                 .child(
@@ -428,12 +432,6 @@ impl Desktop {
         });
         let slots = [
             (CoreSlot::Base, "base", "settings.rules.cores.base"),
-            (CoreSlot::Plugged, "ac", "performance.battery.state.idle"),
-            (
-                CoreSlot::Battery,
-                "battery",
-                "performance.battery.onBattery",
-            ),
             (CoreSlot::Launch, "launch", "settings.rules.cores.launch"),
         ]
         .map(|(slot, key, title)| {
@@ -462,7 +460,7 @@ impl Desktop {
             None,
             cx,
         );
-        let duration = (self.rules.slot == CoreSlot::Launch).then(|| {
+        let duration = {
             let choices = [0, 5, 10, 20, 30, 60, 120].map(|seconds| {
                 let id = rule.id.clone();
                 let name = if seconds == 0 {
@@ -488,7 +486,7 @@ impl Desktop {
                 None,
                 cx,
             )
-        });
+        };
         let games = [
             (GameMode::Normal, "normal", "processes.priority.normal"),
             (GameMode::Trigger, "trigger", "settings.rules.cores.trigger"),
@@ -517,11 +515,14 @@ impl Desktop {
             .flex_col()
             .gap(px(10.))
             .children(scope)
+            .child(duration)
             .child(slots)
-            .children(duration)
             .child(self.rule_cores_card(window, cx))
             .child(game)
-            .child(self.rule_remark("InfoIcon", label("settings.rules.cores.gameHint")))
+            .children(
+                (rule.schedule.game == GameMode::Trigger)
+                    .then(|| self.rule_remark("InfoIcon", label("settings.rules.cores.gameHint"))),
+            )
             .into_any_element()
     }
 
@@ -546,8 +547,10 @@ impl Desktop {
         )];
         match self.rules.slot {
             CoreSlot::Base => {}
-            CoreSlot::Launch => choices[0].name = label("processes.cores.all"),
-            _ => choices[0].name = label("settings.rules.cores.base"),
+            CoreSlot::Launch => {
+                choices[0].name = label("processes.cores.all");
+                choices[0].on |= kept && picker.is_all() && !self.rules.map;
+            }
         }
         choices.extend(
             open.presets()

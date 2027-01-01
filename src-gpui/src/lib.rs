@@ -423,7 +423,7 @@ pub fn run() -> anyhow::Result<()> {
             .send(Control::SetHistoryDir(saved.history.then_some(history)));
     }
     if !options.test {
-        state.rules.set_rules(saved.rules.clone());
+        state.rules.set_rules(saved.active_rules());
         if platform::KERNEL_SENSORS_SUPPORTED {
             state
                 .sampler
@@ -547,6 +547,7 @@ pub fn shutdown_all(host: &native_runtime::HostServices) {
     automation::shutdown();
     flush_settings(host);
     host.app().sampler.shutdown();
+    host.app().rules.shutdown();
     shell::shutdown(host);
     instance::shutdown(host);
 }

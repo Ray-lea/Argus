@@ -7,7 +7,7 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use argus_core::actions::{ActionError, CoreLimits};
+use argus_core::actions::{ActionError, CoreLimits, Priority};
 use argus_core::collector::LocalNetworkState;
 use argus_core::hardware::CpuInfo;
 use argus_core::net_process::NetworkBytes;
@@ -153,14 +153,14 @@ type RuleShared = Arc<(Mutex<RuleControl>, Condvar, AtomicBool)>;
 
 pub struct RuleRunner {
     shared: RuleShared,
-    thread: Option<JoinHandle<()>>,
+    thread: Mutex<Option<JoinHandle<()>>>,
 }
 
 impl RuleRunner {
     pub fn inactive() -> Self {
         Self {
             shared: RuleShared::default(),
-            thread: None,
+            thread: Mutex::new(None),
         }
     }
 
@@ -222,7 +222,9 @@ impl RuleRunner {
                     if current != version {
                         watch_power = rules.iter().any(|r| {
                             r.enabled
-                                && (r.schedule.plugged_in.is_some() || r.schedule.battery.is_some())
+                                && (r.schedule.power != rules::RulePower::Normal
+                                    || r.schedule.plugged_in.is_some()
+                                    || r.schedule.battery.is_some())
                         });
                         engine.set_rules((*rules).clone(), processor.as_deref());
                         engine.reset_executor();
@@ -274,7 +276,7 @@ impl RuleRunner {
             .expect("spawn rule worker");
         Self {
             shared,
-            thread: Some(thread),
+            thread: Mutex::new(Some(thread)),
         }
     }
 
@@ -296,7 +298,7 @@ impl RuleRunner {
     }
 
     pub fn observe(&self, processes: &[ProcessRow], processor: &CpuInfo) {
-        if self.thread.is_none() || !self.shared.2.load(Ordering::Acquire) {
+        if !self.shared.2.load(Ordering::Acquire) {
             return;
         }
         self.know(processor);
@@ -314,6 +316,20 @@ impl RuleRunner {
                     created: p.create_time,
                     name: p.name.clone(),
                     path: p.path.clone(),
+                    observed: rules::PowerValues {
+                        priority: match p.base_priority {
+                            4 => Some(Priority::Idle),
+                            6 => Some(Priority::BelowNormal),
+                            8 => Some(Priority::Normal),
+                            10 => Some(Priority::AboveNormal),
+                            13 => Some(Priority::High),
+                            24 => Some(Priority::Realtime),
+                            _ => None,
+                        },
+                        efficiency: Some(p.efficiency),
+                        io_priority: p.io_priority.filter(|v| v.settable()),
+                        memory_priority: p.memory_priority,
+                    },
                     eligible: p.pid > 4
                         && p.pid != own
                         && !p.windows_process
@@ -347,16 +363,25 @@ impl RuleRunner {
     }
 }
 
-impl Drop for RuleRunner {
-    fn drop(&mut self) {
+impl RuleRunner {
+    /// Hosts can outlive the window. Wait for temporary limits to be
+    /// restored before the application exits, even when a Host is retained.
+    pub fn shutdown(&self) {
+        self.shared.2.store(false, Ordering::Release);
         {
             let mut control = self.shared.0.lock().unwrap();
             control.stop = true;
             self.shared.1.notify_one();
         }
-        if let Some(thread) = self.thread.take() {
+        if let Some(thread) = self.thread.lock().unwrap().take() {
             let _ = thread.join();
         }
+    }
+}
+
+impl Drop for RuleRunner {
+    fn drop(&mut self) {
+        self.shutdown();
     }
 }
 

@@ -703,6 +703,7 @@ pub enum AppCommand {
     },
     SetRules {
         rules: Vec<ProcessRule>,
+        separate: Option<bool>,
     },
     RuleStats,
     HistoryRange,
@@ -1669,7 +1670,13 @@ impl AppCommand {
                 json!({ "minimized": minimized, "tray": tray })
             }
             Self::SetHotkey { hotkey } => json!({ "hotkey": hotkey }),
-            Self::SetRules { rules } => json!({ "rules": rules }),
+            Self::SetRules { rules, separate } => {
+                let mut args = json!({"rules":rules});
+                if let Some(value) = separate {
+                    args["separate"] = json!(value);
+                }
+                args
+            }
             Self::HistoryPoints {
                 from,
                 to,

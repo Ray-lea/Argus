@@ -545,7 +545,12 @@
       "browse": "Uygulamaya göz at",
       "folder": "Klasör seç",
       "recursive": "Alt klasörleri dahil et"
-    }
+    },
+    "same": "Pilde ve prize takılıyken aynı kurallar",
+    "split": "Ayrı kurallar",
+    "manageAc": "Prize takılıyken kuralları yönet…",
+    "manageBattery": "Pil kurallarını yönet…",
+    "powerNote": "Argus, güç kablosunu takıp çıkardığınızda listeyi otomatik olarak değiştirir. İki listeyi de istediğiniz zaman düzenleyebilirsiniz."
   },
   "update": {
     "error": "Güncelleme ayarları kaydedilemedi: {error}",

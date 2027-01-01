@@ -67,14 +67,6 @@ impl Desktop {
             });
         }
         for (set, key) in [
-            (
-                rule.schedule.plugged_in.is_some(),
-                "performance.battery.state.idle",
-            ),
-            (
-                rule.schedule.battery.is_some(),
-                "performance.battery.onBattery",
-            ),
             (rule.schedule.seconds > 0, "settings.rules.cores.launch"),
             (
                 rule.schedule.game == argus_core::rules::GameMode::Trigger,
@@ -119,13 +111,23 @@ impl Desktop {
     fn listed_rules(&self, cx: &App) -> Vec<&ProcessRule> {
         let rules = &self.held.settings.rules;
         let typed = match &self.rules.open {
-            Some(open) if rules.len() > FILTERED => open.filter.read(cx).value().to_string(),
+            Some(open)
+                if rules
+                    .iter()
+                    .filter(|r| r.schedule.power == self.rules.power)
+                    .count()
+                    > FILTERED =>
+            {
+                open.filter.read(cx).value().to_string()
+            }
             _ => String::new(),
         };
         let query = search_fold::fold(typed.trim());
         rules
             .iter()
-            .filter(|rule| search_fold::contains(&rule.name, &query))
+            .filter(|rule| {
+                rule.schedule.power == self.rules.power && search_fold::contains(&rule.name, &query)
+            })
             .collect()
     }
 
@@ -149,7 +151,15 @@ impl Desktop {
             .children(self.rules_anchor("add"));
         let open = self.rules.open.as_ref();
         let filter = open
-            .filter(|_| self.held.settings.rules.len() > FILTERED)
+            .filter(|_| {
+                self.held
+                    .settings
+                    .rules
+                    .iter()
+                    .filter(|r| r.schedule.power == self.rules.power)
+                    .count()
+                    > FILTERED
+            })
             .map(|open| {
                 self.text_field(
                     &open.filter,
@@ -166,11 +176,19 @@ impl Desktop {
                 .px(px(12.))
                 .py(px(16.))
                 .text_color(p.muted)
-                .child(label(if self.held.settings.rules.is_empty() {
-                    "settings.rules.none"
-                } else {
-                    "settings.rules.noMatch"
-                }))
+                .child(label(
+                    if !self
+                        .held
+                        .settings
+                        .rules
+                        .iter()
+                        .any(|r| r.schedule.power == self.rules.power)
+                    {
+                        "settings.rules.none"
+                    } else {
+                        "settings.rules.noMatch"
+                    },
+                ))
         });
         let shown = (!adding)
             .then(|| self.shown_rule().map(|rule| rule.id.clone()))

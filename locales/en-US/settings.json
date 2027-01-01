@@ -545,7 +545,12 @@
       "browse": "Browse for an app",
       "folder": "Choose a folder",
       "recursive": "Include subfolders"
-    }
+    },
+    "same": "Same rules on battery and plugged in",
+    "split": "Separate rules",
+    "manageAc": "Manage plugged-in rules…",
+    "manageBattery": "Manage battery rules…",
+    "powerNote": "Argus switches lists automatically when you plug in or unplug. You can edit either list at any time."
   },
   "update": {
     "error": "Couldn't save the update settings: {error}",
