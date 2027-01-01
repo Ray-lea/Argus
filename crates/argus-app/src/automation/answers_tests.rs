@@ -32,9 +32,11 @@ struct Fake {
     accounts: HashMap<u32, String>,
     details: ProcessDetails,
     connections: Vec<Connection>,
-    /// What the helper would answer, whatever it is asked of 100.
+    /// What the helper would answer, whatever it is asked of 100; any other
+    /// process has ended.
     held: inspector::Report,
     lockers: Result<LockReport, Option<ActionError>>,
+    /// Of disk 0; the drivers of others do not answer.
     disk: Result<DiskDetails, NotRead>,
     rules: (Vec<ProcessRule>, HashMap<String, RuleStats>),
 }
@@ -81,8 +83,14 @@ impl Sources for Fake {
     }
 
     fn inspect(&self, request: inspector::Request) -> inspector::Report {
-        assert_eq!(request.pid, 100);
         assert!(request.create_time.is_known());
+        if request.pid != 100 {
+            return inspector::Report {
+                request,
+                error: Some(ActionError::NotFound),
+                ..Default::default()
+            };
+        }
         inspector::Report {
             request,
             ..self.held.clone()
@@ -102,7 +110,9 @@ impl Sources for Fake {
     }
 
     fn disk(&self, index: u32) -> Result<DiskDetails, NotRead> {
-        assert_eq!(index, 0);
+        if index != 0 {
+            return Err(NotRead::Unanswered);
+        }
         self.disk.clone()
     }
 

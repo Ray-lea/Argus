@@ -9,7 +9,7 @@
     {"control":{"pointer":{"at":"header:name","fraction":[1,0.5],"dx":4,"event":"down"}}},
     {"control":{"pointer":{"event":"move","dx":24}}},
     {"control":{"pointer":{"event":"move","dx":44}},"inspect":"columns","label":"widening","expect":{"state.visible.0.width":200},"capture":"startup-drag"},
-    {"control":{"pointer":{"event":"up","dx":44}},"inspect":"columns","label":"widened","expect":{"state.visible.0.width":200,"state.listWidths.name":200,"state.visible.5.width":240},"capture":"startup-wider"},
+    {"control":{"pointer":{"event":"up","dx":44}},"inspect":"columns","label":"widened","expect":{"state.visible.0.width":200,"state.listWidths.name":200,"state.visible.6.width":240},"capture":"startup-wider"},
     {"control":{"wheel":{"x":400,"y":320,"linesX":-60}},"inspect":"columns","label":"startup-right","expectNot":{"state.scroll.x":0},"capture":"startup-right"},
     {"control":{"pointer":{"at":"header:name","fraction":[1,0.5],"dx":4,"event":"double"}},"inspect":"columns","label":"startup-restored","expect":{"state.visible.0.width":160,"state.listWidths":{}},"expectSame":{"state.scroll.maxX":"startup"}},
     {"control":{"pointerOutside":true}},
