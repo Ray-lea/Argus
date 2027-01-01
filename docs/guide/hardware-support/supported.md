@@ -206,7 +206,7 @@ NVMe 硬盘使用标准接口，不需要按型号适配。SATA 硬盘与 USB �
 | --- | --- |
 | 三星 | 750、830 至 870 系列、883 DCT、PM863、PM883、PM893、SM863、SM883、PM851a mSATA 1 TB 及部分 OEM 型号 |
 | Crucial | MX100、MX200、MX300、MX500；BX100、BX200、BX300、BX500；M500、M550 |
-| 美光 | 1100、1300、M600、5100、5200、5210、5300、5400 |
+| 美光 | M500、M600、1100、1300、5100、5200、5210、5300、5400 |
 | Intel／Solidigm | X25-M、320、330、335、510、520、525、530、535、545s、730；DC S3500 至 S4620、SSDSC2BF180A4H |
 | 金士顿 | A400、KC310、KC400、KC600、UV400、UV500、DC500、HyperX Savage |
 | 西部数据 | WD Blue、Green、Red 的 SATA 型号 |
@@ -227,20 +227,27 @@ NVMe 硬盘使用标准接口，不需要按型号适配。SATA 硬盘与 USB �
 | HPE | MK0800GCTZB 800 GB、VK0480GDJXV 480 GB、VK1920GFLKL 1.92 TB（固件 `HPG0`） |
 | 海康威视 | E100、E200PRO/PLP 1 TB（固件 `A10XEK15`） |
 | 金泰克 | tigo SSD 120GB |
-| 长城 | GW500 240GB，固件 `HP3C09B3` |
+| 长城 | GW500 240GB（固件 `HP3C09B3`）、T30 512GB（固件 `HP3C09B8`） |
 | 群联 | Phison SSO512GTLC9-SBC-4、Phison SATA SSD（固件 `SBFMB1.2`） |
 | 影驰 | GALAX KA1D1024A（固件 `SBFM61.3`） |
 | 十铨 | TEAM T253X6002T |
-| 朗科 | Netac SSD 512GB（固件 `HCS2426H`） |
+| 朗科 | Netac SSD 256GB（固件 `U0430A0`）、Netac SSD 512GB（固件 `HCS2426H`） |
 | 梵想 | S101、S100Pro 1 TB、USB 移动固态硬盘 FF952 512 GB（固件 `X0329B00`） |
+| 联想 | Lenovo PSSD（固件 `VE1R910F`） |
+| 宏碁 | RE100 512 GB（固件 `SN21803`） |
+| 金百达 | KINGBANK KP330（固件 `X0806A0`） |
+| 台电 | Teclast 512GB SSD（固件 `HT3414B2`） |
+| faspeed | K5-240G（固件 `02000007`） |
 | CF500 | CF500 256GB TLC（固件 `VG110018`） |
+| Q600S | Q600S 512GB（固件 `X0122A0`） |
 | ROMSIA | A400128G |
-| 通用型号 | 部分标为“SSD 1TB”或“SATA SSD”的慧荣主控硬盘 |
+| SCCTS | SCCTS-602-128G SSD（固件 `V4.7`） |
+| 通用型号 | 部分标为“SSD 1TB”“M.2 SSD 1TB”或“SATA SSD”的慧荣主控硬盘 |
 | 其他品牌 | 宏碁 SA100、微星 S270、Verbatim Vi550 与 Vi560、Corsair Force LE 等 |
 
 同一型号可能先后使用不同主控。威刚、惠普、海康威视、致态、Lexar、PNY、Patriot、Goodram、“其他品牌”中的型号，以及 Crucial BX100 与 BX200，另须 SMART 属性或固件版本相符，不符时仍按未适配处理。
 
-PM851a mSATA 还需提供寿命和累计读写属性。闪迪 Ultra Plus、SSD PLUS、SD7TN6S256G1001、HPE、金泰克、长城、群联、影驰、十铨、朗科、CF500、梵想 S100Pro 与 FF952、ROMSIA 与上述通用型号须同时匹配固件版本与 SMART 属性。经 USB 连接时，以硬盘报告的 ATA 型号为准。
+PM851a mSATA 还需提供寿命和累计读写属性。闪迪 Ultra Plus、SSD PLUS、SD7TN6S256G1001，梵想 S100Pro、FF952 与上述通用型号须同时匹配固件版本与 SMART 属性。表中 HPE、金泰克、长城、群联、影驰、十铨、朗科，以及从联想到 SCCTS 各行的型号也须如此。经 USB 连接时，以硬盘报告的 ATA 型号为准。
 
 闪迪 SSD PLUS 240 GB、1000 GB 和 Ultra Plus 128 GB 的部分固件还可在 SMART 属性表中查看擦除次数、坏块数、编程与擦除失败次数、NAND 写入量等名称。属性表保留设备返回的原始值。
 
@@ -248,8 +255,8 @@ PM851a mSATA 还需提供寿命和累计读写属性。闪迪 Ultra Plus、SSD P
 
 - **SK hynix**：不提供累计读写。
 - **HPE MK0800GCTZB、VK0480GDJXV** 的 SMART 属性提供剩余寿命、温度和通电时间。**Phison SSO512GTLC9-SBC-4、Phison SATA SSD** 的 SMART 属性提供累计写入。使用 Windows 自带的 `storahci` 驱动直连、逻辑扇区为 512 字节时，打开磁盘详情还会从设备统计补读缺少的主机累计读写量。设备未提供有效计数时相应项目留空。
-- **致态 SC001 Active 1 TB 和 SC001 XT 2 TB**：部分固件提供剩余寿命、温度和通电统计，累计读写可在 SMART 属性表中查看原始值。
-- **Lexar NS100**：不提供剩余寿命。
+- **致态 SC001 XT 2 TB**：部分固件提供剩余寿命、温度和通电统计，累计读写可在 SMART 属性表中查看原始值。
+- **Lexar NS100**、**Teclast 512GB SSD**、**faspeed K5-240G**、**SCCTS-602-128G SSD**：不提供剩余寿命。
 - **固件以 `S9` 开头的群联主控型号**：不提供累计读写。
 
 各型号的主控、单位与依据见[ATA 健康数据](../../architecture/core/disk-details.md#ata-健康数据)。

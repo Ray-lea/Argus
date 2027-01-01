@@ -15,6 +15,7 @@ pub(super) fn micron(model: &str) -> Option<Profile> {
         "MICRON_1100_",
         "MICRON 1100 SATA ",
         "MICRON_1300_",
+        "MICRON_M500_",
         "MICRON_M600_",
         "MICRON_5100_",
         "MICRON_5200_",
@@ -132,8 +133,24 @@ pub(super) fn other_brands(drive: &Drive<'_>) -> Option<Profile> {
             ..Profile::standard(Some(GIB))
         });
     }
-    // #996: CrystalDiskInfo's Realtek signature, distinct from SMI's A0/A1.
-    if drive.matches("CF500 256GB TLC", "VG110018", &[169, 174, 241, 242, 250])
+    // #1286: CrystalDiskInfo counts GiB and shows no life. A9 stays at zero.
+    if drive.matches(
+        "SCCTS-602-128G SSD",
+        "V4.7",
+        &[
+            161, 164, 165, 166, 167, 169, 176, 177, 178, 192, 241, 242, 246, 248, 254,
+        ],
+    ) {
+        return Some(Profile {
+            life_ids: &[],
+            ..Profile::standard(Some(GIB))
+        });
+    }
+    // #996, #1356: CrystalDiskInfo's Realtek signature, distinct from SMI's
+    // A0/A1. F9 and FA hold NAND writes.
+    if [("CF500 256GB TLC", "VG110018"), ("LENOVO PSSD", "VE1R910F")]
+        .iter()
+        .any(|(name, rev)| drive.matches(name, rev, &[169, 174, 241, 242, 250]))
         && drive
             .attributes
             .iter()

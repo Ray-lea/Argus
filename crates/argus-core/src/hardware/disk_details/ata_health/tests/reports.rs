@@ -4,6 +4,7 @@ use crate::hardware::disk_details::{AtaAttribute, DiskDetails};
 use serde_json::json;
 
 mod firmware;
+mod layouts;
 
 #[test]
 fn sandisk_plus_1tb_uses_packed_wear_and_host_counters_on_uh4400rl() {
@@ -123,7 +124,8 @@ fn cloudspeed_uses_decimal_gb_and_the_normalized_life_not_nand_writes() {
 }
 
 #[test]
-fn sc001_active_without_a7_uses_normalized_e7_and_keeps_unverified_totals_raw() {
+fn sc001_active_without_a7_uses_normalized_e7_and_counts_sectors() {
+    // #1311: 7.5 TiB of host writes fit an average of 44 erases.
     let mut attributes = [168, 169, 170, 173, 206, 207, 208, 233, 234]
         .map(|id| attribute(id, 100, 0))
         .to_vec();
@@ -144,7 +146,8 @@ fn sc001_active_without_a7_uses_normalized_e7_and_keeps_unverified_totals_raw() 
     assert_eq!(h.power_on_hours.unwrap().0, 13657);
     assert_eq!(h.power_cycles.unwrap().0, 820);
     assert_eq!(h.unsafe_shutdowns.unwrap().0, 107);
-    assert!(h.host_read_bytes.is_none() && h.host_written_bytes.is_none());
+    assert_eq!(h.host_written_bytes.unwrap().0, 16_185_837_888 * 512);
+    assert_eq!(h.host_read_bytes.unwrap().0, 9_938_295_433 * 512);
     disk.identity.as_mut().unwrap().firmware_revision = Some("ZTA02001".into());
     assert!(decode(&disk).is_none());
     disk.identity.as_mut().unwrap().firmware_revision = Some("ZT014200".into());
@@ -534,6 +537,10 @@ fn smi_oem_uses_raw_life_and_counts_host_io_separately_from_nand() {
             1_181_733,
             1_121_274,
         ), // #1094
+        ("Netac SSD 256GB", "U0430A0", 99, 258_377, 136_511, 197_686), // #1258
+        ("M.2 SSD 1TB", "V1021B0", 100, 173_528, 190_037, 144_576), // #1289
+        ("KINGBANK KP330", "X0806A0", 100, 115_198, 218_932, 145_366), // #1304
+        ("Q600S 512GB", "X0122A0", 99, 418_997, 824_861, 398_884), // #1339
     ] {
         let mut disk = smi_drive(model, firmware, life, writes, reads, nand);
         let health = decode(&disk).unwrap();
