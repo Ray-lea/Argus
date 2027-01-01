@@ -55,7 +55,7 @@
 - `connectionView`：`apps`（按应用）或 `list`（列表）。
 - `device`：设备标识，为 `cpu`、`memory`、`gpu:<标识>`、`disk:<编号>`、`nic:<标识>` 或 `npu:<标识>`。
 - `deviceKind`：`cpu`、`memory`、`gpu`、`npu`、`disk` 或 `network`，取快照中该类的第一个设备。
-- `cpuMode`：`overall`、`logical` 为 CPU 概览的整体与多核视图，`details` 为 CPU 详情页。
+- `cpuMode`：`overall`、`logical`、`numa`、`numaLogical` 为 CPU 概览的整体、多核、NUMA 总体与 NUMA 多核视图，`details` 为 CPU 详情页。机器只有一个 NUMA 节点（或 Windows 未给出节点）时，NUMA 视图不显示，保存了也一样改为整体视图。
 - `details`：`"auto"` 为自动，`"closed"` 或 `false` 为关闭，其他值为打开。`detailsWidth` 设置其宽度，如同拖动边缘。
 - `dialog`：种类如 `end`、`priority`、`columns`、`visibility`、`shortcuts`、`historyRange`、`onboarding`、`whatsnew`。完整列表见 `frontend/dialogs.rs` 的 `open_dialog`，`args` 为其参数。
 - `reveal`：锚点名称，锚点在绘制后才有。有对话框打开时改为滚动该对话框的正文，使元素位于正文中部；正文放得下时不滚动。历史页自定义范围对话框的锚点：第一条事件 `history-event-first`、日历最右一列可选的最后一天 `history-day-right`、今天 `history-day-today` 与概览开关 `history-picker-overview`。
@@ -366,6 +366,7 @@
 | `caption` | **置顶显示**是否开启、置顶按钮是否属于客户区，以及标题栏按钮下方能否拖动窗口 |
 | `device` | 性能页选中的设备标识 |
 | `performance` | 性能页列出与隐藏的设备、显示名称的设备（`named`）及顺序、CPU 图表的视图与核心网格、内核时间、传感器表格滚动位置与磁盘详情 |
+| `performance.numa` | 是否提供 NUMA 视图（`available`），各节点的编号、逻辑处理器数与利用率 |
 | `performance.appCard` | 仅模拟快照：悬停卡片的设备标识（`device`）、应用排名（`listed`）和缺测提示（`unavailable`）。卡片未显示时为 `null` |
 | `cpuPlot` | CPU 概览曲线区的边界数组，依次为左、上、宽、高；未绘制时为 `null` |
 | `performanceScrollY` | 性能页详情卡片的纵向滚动范围，为 0 时内容无需滚动 |
