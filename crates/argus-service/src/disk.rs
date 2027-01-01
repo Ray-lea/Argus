@@ -119,27 +119,6 @@ impl std::fmt::Display for DiskUnavailable {
 /// (standard user, no privileged service running), which is no failure.
 type Read = Result<DiskSnapshot, Option<DiskUnavailable>>;
 
-// Read once on the disk worker. Do not change registry values or assume
-// that a pending configuration change has already changed live counters.
-fn accounting_disabled() -> bool {
-    use windows::Win32::System::Registry::{HKEY_LOCAL_MACHINE, RRF_RT_REG_DWORD, RegGetValueW};
-    use windows::core::w;
-    let mut value = 0u32;
-    let mut bytes = size_of::<u32>() as u32;
-    let status = unsafe {
-        RegGetValueW(
-            HKEY_LOCAL_MACHINE,
-            w!(r"SYSTEM\CurrentControlSet\Control\Session Manager\I/O System"),
-            w!("DisableDiskCounters"),
-            RRF_RT_REG_DWORD,
-            None,
-            Some((&raw mut value).cast()),
-            Some(&mut bytes),
-        )
-    };
-    status.is_ok() && bytes == 4 && value == 1
-}
-
 fn checked_sample(sample: DiskSnapshot, disabled: bool) -> Read {
     if disabled
         && !sample.counters.is_empty()
@@ -178,7 +157,6 @@ pub struct DiskClient {
 impl DiskClient {
     pub fn spawn() -> Self {
         let mut local = argus_core::privilege::is_elevated().then(DiskQuery::default);
-        let mut disabled = None;
         Self::with_reader(move || {
             let sample = if let Some(query) = &mut local {
                 query.read().map_err(|e| Some(DiskUnavailable::Local(e)))
@@ -193,7 +171,7 @@ impl DiskClient {
                     Err(code) => from_service(Err(code)),
                 }
             }?;
-            checked_sample(sample, *disabled.get_or_insert_with(accounting_disabled))
+            checked_sample(sample, argus_core::disk_process::accounting_disabled())
         })
     }
 

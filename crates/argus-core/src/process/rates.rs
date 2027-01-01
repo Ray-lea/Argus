@@ -31,6 +31,8 @@ use super::roster;
 #[cfg(windows)]
 use crate::cpu::{CycleBudget, CycleClock, CycleUsage, SystemCycles, cycle_usage};
 #[cfg(windows)]
+use crate::disk_process::CounterGate;
+#[cfg(windows)]
 use crate::identity::{BirthTime, NtBirthTicks, ProcessBirthMs, ticks_to_unix_ms};
 #[cfg(windows)]
 use crate::meta::{FileMeta, MetaStore};
@@ -286,7 +288,8 @@ pub struct ProcessTracker {
     last_instant: Option<Instant>,
     last_aligned: bool,
     last_systime: i64,
-    native_disk: bool,
+    /// The disk counters of the ordinary process query, where it has them.
+    native_disk: Option<CounterGate>,
     /// The rows that carry `ProcessExtra`.
     extra: ExtraCounters,
     background: bool,
@@ -322,7 +325,8 @@ impl ProcessTracker {
             last_instant: None,
             last_aligned: false,
             last_systime: 0,
-            native_disk: crate::disk_process::standard_supported(),
+            native_disk: crate::disk_process::standard_supported()
+                .then(|| CounterGate::new(crate::disk_process::accounting_disabled())),
             extra: ExtraCounters::Off,
             background: false,
             previous_cycles: None,
@@ -518,10 +522,9 @@ impl ProcessTracker {
                 continue; // System Idle Process: it is the absence of load, not a process.
             }
             let key = (pid, NtBirthTicks(p.create_time));
-            let disk = self
-                .native_disk
-                .then(|| crate::disk_process::standard_counters(buf, returned, p))
-                .flatten();
+            let disk = self.native_disk.as_mut().and_then(|gate| {
+                gate.pass(crate::disk_process::standard_counters(buf, returned, p))
+            });
             let totals = Totals::of(p, threads, disk);
 
             let (entry, prev) = match self.tracked.entry(key) {
