@@ -83,7 +83,7 @@ impl Dual {
             });
             frame.socket_celsius.push(temperature);
             let scale = raw.unit.map_or(0., |v| energy_unit(id, v as u32));
-            watts[index] = self.energy[index].sample(raw.energy, scale, raw.at);
+            watts[index] = self.energy[index].sample_package(raw.energy, scale, raw.at);
         }
         // Temperature summaries follow the hottest available package. A
         // missing energy delta must never turn into a partial machine total.
