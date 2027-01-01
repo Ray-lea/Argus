@@ -1460,7 +1460,7 @@ mod tests {
             Hardware {
                 gpus: vec![crate::hardware::GpuStats {
                     info: self.gpu_info.clone(),
-                    engines: vec![0.0],
+                    engines: vec![Some(0.0)],
                     ..Default::default()
                 }],
                 ..Default::default()
@@ -1642,7 +1642,7 @@ mod tests {
         assert_eq!(bg.gpu_dedicated, Some(0));
         assert_eq!(bg.gpu_shared, None);
         assert_eq!(snap.hardware.gpus[0].util, 37.5);
-        assert_eq!(snap.hardware.gpus[0].engines, vec![37.5]);
+        assert_eq!(snap.hardware.gpus[0].engines, vec![Some(37.5)]);
     }
 
     #[test]

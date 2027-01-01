@@ -191,7 +191,7 @@ fn gpu(g: &GpuStats) -> Value {
         "usagePercent": round1(f64::from(g.util)),
         "engines": g.info.engines.iter().zip(&g.engines).map(|(name, util)| json!({
             "name": name,
-            "usagePercent": round1(f64::from(*util)),
+            "usagePercent": round_opt(*util),
         })).collect::<Vec<_>>(),
         "poweredDown": g.low_power,
         "celsius": round_opt(g.temperature),

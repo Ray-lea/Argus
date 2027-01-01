@@ -731,7 +731,7 @@ impl Desktop {
                 .iter()
                 .map(|engine| save(with_engine(&engines, choice.as_ref(), slot, engine, &shown)))
                 .collect::<Vec<_>>();
-            let load = gpu.engines.get(index).copied().map(f64::from).unwrap_or(0.);
+            let load = gpu.engines.get(index).copied().flatten();
             let head = div()
                 .h(header)
                 .flex_shrink_0()
@@ -768,15 +768,17 @@ impl Desktop {
                         .items_baseline()
                         .text_size(theme::font(13.))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .child(format!("{}", load.round()))
-                        .child(
-                            div()
-                                .ml(px(1.))
-                                .text_size(theme::font(10.5))
-                                .font_weight(FontWeight::NORMAL)
-                                .text_color(p.muted)
-                                .child("%"),
-                        ),
+                        .child(load.map_or_else(missing, |load| format!("{}", load.round())))
+                        .when(load.is_some(), |head| {
+                            head.child(
+                                div()
+                                    .ml(px(1.))
+                                    .text_size(theme::font(10.5))
+                                    .font_weight(FontWeight::NORMAL)
+                                    .text_color(p.muted)
+                                    .child("%"),
+                            )
+                        }),
                 ));
             let tile = div()
                 .absolute()

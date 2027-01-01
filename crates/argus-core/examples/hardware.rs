@@ -137,7 +137,10 @@ fn main() {
             g.memory_clock_mhz
         );
         for (name, u) in g.info.engines.iter().zip(&g.engines) {
-            println!("    {name:<20} {u:.1}%");
+            match u {
+                Some(u) => println!("    {name:<20} {u:.1}%"),
+                None => println!("    {name:<20} no reading"),
+            }
         }
         println!("    => util {:.1}%", g.util);
     }

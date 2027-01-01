@@ -39,6 +39,17 @@ const IDLE_READ_EVERY: Duration = Duration::from_secs(20);
 /// state takes about 0.2 ms.
 const STATE_EVERY: Duration = Duration::from_secs(5);
 
+/// How long an adapter is still asked after its driver reported work that the
+/// engine counters do not show. On some laptops they miss CUDA (#543), so
+/// between two bursts of it the adapter looks idle, and the next burst would
+/// show as zero until the next idle read. Only then does asking keep the
+/// adapter on for this much longer.
+const FOLLOW_UNCOUNTED: Duration = Duration::from_secs(30);
+
+/// From what core use, percent, on. Asking may itself show as a percent or so
+/// and must not keep the adapter on.
+const UNCOUNTED_PERCENT: f32 = 5.0;
+
 pub(super) fn powers_down(adapter_type: u32) -> bool {
     adapter_type & (HYBRID_DISCRETE | RUNTIME_POWER_MANAGEMENT) != 0
 }
@@ -124,6 +135,10 @@ pub(super) struct Gate {
     /// states do not drop the sleeping state.
     asleep: bool,
     read_at: Option<Instant>,
+    /// The driver's last answer reported work that the counters do not show.
+    uncounted: bool,
+    /// Until when such work is followed.
+    follow_until: Option<Instant>,
     /// The power state as last looked at, and when.
     looked: Option<(Instant, Option<bool>)>,
     #[cfg(test)]
@@ -136,6 +151,8 @@ impl Gate {
             powers_down,
             asleep: false,
             read_at: None,
+            uncounted: false,
+            follow_until: None,
             looked: None,
             #[cfg(test)]
             last: None,
@@ -193,12 +210,29 @@ impl Gate {
         access
     }
 
+    /// Takes note of the core use the driver reported and of whether the
+    /// engine counters showed any work in the same interval (`counted`).
+    pub fn answered(&mut self, util: f32, counted: bool, now: Instant) {
+        let uncounted = util >= UNCOUNTED_PERCENT && !counted;
+        // Alone, one may be the end of work counted in the interval before.
+        if uncounted && (self.uncounted || self.follows(now)) {
+            self.follow_until = Some(now + FOLLOW_UNCOUNTED);
+        }
+        self.uncounted = uncounted;
+    }
+
+    fn follows(&self, now: Instant) -> bool {
+        self.follow_until.is_some_and(|until| now < until)
+    }
+
     /// `working` is the device's power state where known, `active` whether
     /// the adapter did work in this interval that no query of ours caused.
     fn decide(&mut self, working: Option<bool>, active: bool, now: Instant) -> Access {
         if working == Some(false) {
             self.powers_down = true;
             self.asleep = true;
+            self.uncounted = false;
+            self.follow_until = None;
             return Access::Asleep;
         }
         // Asleep, and the state unknown now: work earlier in the interval
@@ -210,7 +244,7 @@ impl Gate {
         let due = self
             .read_at
             .is_none_or(|at| now.saturating_duration_since(at) >= IDLE_READ_EVERY);
-        if !self.powers_down || active || woke || due {
+        if !self.powers_down || active || woke || due || self.follows(now) {
             self.read_at = Some(now);
             Access::Read
         } else {
@@ -298,6 +332,76 @@ mod tests {
             );
         }
         assert_eq!(gate.decide(Some(true), false, at(start, 36)), Access::Read);
+    }
+
+    /// The seconds of `range` in which the driver is asked, on an adapter
+    /// whose core use at each second is `load`, none of it in the counters.
+    fn reads(
+        gate: &mut Gate,
+        start: Instant,
+        range: std::ops::Range<u64>,
+        load: impl Fn(u64) -> f32,
+    ) -> Vec<u64> {
+        let mut busy = false;
+        range
+            .filter(|&second| {
+                let now = at(start, second);
+                let read = gate.decide(Some(true), busy, now) == Access::Read;
+                if read {
+                    busy = load(second) > 0.0;
+                    gate.answered(load(second), false, now);
+                }
+                read
+            })
+            .collect()
+    }
+
+    #[test]
+    fn bursts_of_work_the_counters_miss_are_followed() {
+        for (on, period) in [(3, 8), (5, 12), (10, 30)] {
+            let start = Instant::now();
+            let mut gate = Gate::new(true);
+            let load = |second: u64| if second % period < on { 40.0 } else { 0.0 };
+            let asked = reads(&mut gate, start, 0..600, load);
+            // Found at the first read, and not lost between bursts.
+            assert_eq!(asked.len(), 600, "{on} s of every {period} s");
+        }
+    }
+
+    #[test]
+    fn following_ends_after_the_work_and_when_the_adapter_powers_down() {
+        let start = Instant::now();
+        let mut gate = Gate::new(true);
+        let load = |second: u64| if second < 5 { 40.0 } else { 0.0 };
+        let asked = reads(&mut gate, start, 0..60, load);
+        // Last seen at work at 4 s and followed for 30 s, then left alone
+        // for as long as any idle adapter.
+        assert_eq!(asked, (0..34).chain([53]).collect::<Vec<_>>());
+
+        let mut gate = Gate::new(true);
+        reads(&mut gate, start, 0..3, |_| 40.0);
+        assert_eq!(
+            gate.decide(Some(false), false, at(start, 3)),
+            Access::Asleep
+        );
+        assert_eq!(gate.decide(Some(true), false, at(start, 4)), Access::Read);
+        assert_eq!(gate.decide(Some(true), false, at(start, 5)), Access::Keep);
+    }
+
+    #[test]
+    fn an_idle_adapter_is_not_followed() {
+        let start = Instant::now();
+        // What asking may cause by itself, however often it shows.
+        let mut gate = Gate::new(true);
+        for second in 0..10 {
+            gate.answered(1.0, false, at(start, second));
+        }
+        assert!(!gate.follows(at(start, 10)));
+        // The end of work that the counters did show.
+        gate.answered(60.0, true, at(start, 10));
+        gate.answered(30.0, false, at(start, 11));
+        gate.answered(0.0, false, at(start, 12));
+        assert!(!gate.follows(at(start, 12)));
     }
 
     #[test]
