@@ -45,7 +45,8 @@ pub use board::board_identity;
 pub use cpu::cpu_info;
 pub use cpu::{CpuInfo, CpuThread, L3Cache};
 pub use disk::{DiskInfo, DiskStats};
-pub use gpu::{DirectXInfo, GpuInfo, GpuStats, GpuUtilSource};
+pub(crate) use gpu::NVIDIA_CORE_NODE;
+pub use gpu::{ComputeUse, DirectXInfo, GpuInfo, GpuStats, GpuUtilSource, NVIDIA_CORE};
 pub use gpu_details::{GpuDetails, GpuPolicy, GpuSlowdown};
 pub use kernel_sensors::{
     BoardMetric, BoardMetricKind, CcdTemperature, CoreTemperature, CpuCoreSensors, CpuFanReading,
@@ -220,6 +221,9 @@ pub struct HardwareTracker {
 impl HardwareTracker {
     pub(crate) fn gpu_node_engine(&self, luid: u64, node: u32) -> Option<usize> {
         self.gpus.node_engine(luid, node)
+    }
+    pub(crate) fn gpu_compute_use(&self) -> &[ComputeUse] {
+        self.gpus.compute_use()
     }
     pub(crate) fn gpu_adapters(&self) -> GpuAdapters {
         let mut adapters = self.gpus.adapters();

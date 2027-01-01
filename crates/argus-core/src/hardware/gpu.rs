@@ -12,6 +12,8 @@ use std::collections::HashSet;
 use std::sync::Arc;
 #[cfg(any(windows, test))]
 use std::time::Instant;
+#[cfg(windows)]
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 #[cfg(windows)]
@@ -80,6 +82,21 @@ pub struct GpuInfo {
     pub driver_version: Option<String>,
     pub driver_date: Option<String>,
     pub direct_x: Option<DirectXInfo>,
+}
+
+/// The last engine of an NVIDIA adapter: the driver's own core utilization,
+/// which also covers the CUDA work Windows counts under no engine. Like the
+/// names Windows gives its engines, this one is not translated.
+pub const NVIDIA_CORE: &str = "NVIDIA core";
+/// Stands for `NVIDIA_CORE` where engines go by their Windows node.
+pub(crate) const NVIDIA_CORE_NODE: u32 = u32::MAX;
+
+/// A process that only computes, and its share of `NVIDIA_CORE`, percent.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ComputeUse {
+    pub luid: u64,
+    pub pid: u32,
+    pub util: f32,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
@@ -354,6 +371,8 @@ pub(crate) struct GpuTracker {
     vendor_telemetry: bool,
     needs_refresh: bool,
     empty_check_at: Instant,
+    /// Of the last sample.
+    compute: Vec<ComputeUse>,
 }
 
 // Adapter handles are process-wide kernel handles.
@@ -399,6 +418,9 @@ impl GpuTracker {
             .get(node as usize)
             .copied()
     }
+    pub(crate) fn compute_use(&self) -> &[ComputeUse] {
+        &self.compute
+    }
     /// The listed adapters, with how their memory is grouped, and the ignored ones.
     pub(crate) fn adapters(&self) -> GpuAdapters {
         GpuAdapters {
@@ -439,6 +461,7 @@ impl GpuTracker {
             vendor_telemetry,
             needs_refresh: false,
             empty_check_at: Instant::now(),
+            compute: Vec::new(),
         }
     }
 
@@ -542,6 +565,7 @@ impl GpuTracker {
             .map(|at| now.saturating_duration_since(at))
             .unwrap_or_default();
         self.last = Some(now);
+        self.compute.clear();
         let mut any_dead = false;
 
         // The graphics kernel's own statistics first: they show whether an
@@ -716,6 +740,27 @@ impl GpuTracker {
                         }
                         if let Some(util) = nvml.utilization(bus, device, function) {
                             stats.include_usage(util, GpuUtilSource::Nvml);
+                            if a.info.engines.last().is_none_or(|e| e != NVIDIA_CORE) {
+                                Arc::make_mut(&mut a.info)
+                                    .engines
+                                    .push(NVIDIA_CORE.to_owned());
+                                stats.info = a.info.clone();
+                                stats.engines.push(0.0);
+                            }
+                            if let Some(core) = stats.engines.last_mut() {
+                                *core = util;
+                            }
+                            if util > 0.0 {
+                                let now_us = SystemTime::now()
+                                    .duration_since(UNIX_EPOCH)
+                                    .map_or(0, |t| t.as_micros() as u64);
+                                let luid = luid_key(a.luid);
+                                self.compute.extend(
+                                    nvml.compute_use((bus, device, function), now_us)
+                                        .into_iter()
+                                        .map(|(pid, util)| ComputeUse { luid, pid, util }),
+                                );
+                            }
                             // Compute work can be missing from the engine
                             // counters; it is no reason to stop asking.
                             a.driver_busy = util > 0.0;

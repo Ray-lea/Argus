@@ -20,6 +20,7 @@ use windows::Win32::System::ProcessStatus::{EnumProcessModules, GetModuleInforma
 use windows::Win32::System::SystemInformation::GetSystemDirectoryW;
 use windows::Win32::System::Threading::GetCurrentProcess;
 use windows::core::{PCSTR, s, w};
+mod compute;
 mod details;
 mod slowdown;
 pub(super) use details::Throughput;
@@ -68,6 +69,7 @@ pub(crate) struct Nvml {
     power_usage: Option<Query>,
     power_limit: Option<Query>,
     details: details::Queries,
+    compute: compute::Queries,
     utilization: Option<UtilizationQuery>,
     temperature: Option<TemperatureQuery>,
     fan_count: Option<Query>,
@@ -159,6 +161,7 @@ impl Nvml {
                 power_usage,
                 power_limit,
                 details: details::Queries::load(module),
+                compute: compute::Queries::load(module),
                 utilization,
                 temperature,
                 fan_count,
@@ -472,6 +475,7 @@ mod tests {
             power_usage: None,
             power_limit: Some(unavailable),
             details: Default::default(),
+            compute: compute::Queries::fake(compute::fakes::samples, compute::fakes::graphics),
             utilization: Some(sample),
             temperature: Some(celsius),
             fan_count: Some(fans),
@@ -479,6 +483,16 @@ mod tests {
             gpu_lost: AtomicBool::new(false),
         };
         assert_eq!(nvml.utilization(1, 0, 0), Some(100.0));
+        // Only what computes without drawing, by its newest sample.
+        let compute = |nvml: &Nvml, at| nvml.compute_use(at, compute::fakes::NOW);
+        assert_eq!(compute(&nvml, (1, 0, 0)), [(100, 54.0)]);
+        assert!(compute(&nvml, (2, 0, 0)).is_empty());
+        nvml.devices[0].3 = 1usize as Device;
+        assert!(compute(&nvml, (1, 0, 0)).is_empty());
+        assert!(!nvml.take_gpu_lost());
+        nvml.devices[0].3 = 2usize as Device;
+        assert!(compute(&nvml, (1, 0, 0)).is_empty());
+        assert!(nvml.take_gpu_lost());
         assert_eq!(nvml.utilization(2, 0, 0), None);
         nvml.devices[0].3 = std::ptr::null_mut();
         assert_eq!(nvml.utilization(1, 0, 0), Some(0.0));
