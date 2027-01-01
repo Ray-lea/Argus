@@ -244,6 +244,8 @@ struct Package {
     /// The app's name if this process is the app's own executable.
     own_name: Option<Arc<str>>,
     own_artwork: Option<Arc<crate::artwork::Artwork>>,
+    /// The app's artwork, for an executable of the package without an icon.
+    shared_artwork: Option<Arc<crate::artwork::Artwork>>,
     /// Cached count of Start-listed apps in the package's `AppxManifest.xml`.
     package_apps: Option<u16>,
     /// While the app's name is pending, the process shows its executable's
@@ -583,6 +585,7 @@ impl ProcessTracker {
                                 app: None,
                                 own_name: None,
                                 own_artwork: None,
+                                shared_artwork: None,
                                 package_apps,
                                 since: now,
                             })
@@ -694,6 +697,7 @@ impl ProcessTracker {
                         app_id: None,
                         own_name: None,
                         own_artwork: None,
+                        shared_artwork: None,
                         package_apps,
                         since: now,
                     }));
@@ -748,6 +752,8 @@ impl ProcessTracker {
                     let own = app.for_executable(entry.path.as_deref());
                     package.own_name = own.and_then(|a| a.name.clone());
                     package.own_artwork = own.and_then(|a| a.artwork.clone());
+                    package.shared_artwork =
+                        app.artwork_within(&package.full_name, entry.path.as_deref());
                     if app.name.is_none() {
                         package.app_id = None;
                     }
@@ -822,7 +828,12 @@ impl ProcessTracker {
                     .package
                     .as_ref()
                     .and_then(|p| p.own_artwork.clone())
-                    .or_else(|| meta.and_then(|m| m.artwork.clone())),
+                    .or_else(|| meta.and_then(|m| m.artwork.clone()))
+                    .or_else(|| {
+                        meta.filter(|m| m.generic_icon)
+                            .and(entry.package.as_ref())
+                            .and_then(|p| p.shared_artwork.clone())
+                    }),
                 web_view: None,
                 subprocess: None,
                 cpu,
