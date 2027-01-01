@@ -322,7 +322,7 @@ pub(super) fn decode_programs(p: &[u8], names: &[String]) -> Option<(Vec<Program
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::history::tests::{proc, snapshot, temp_dir};
+    use crate::history::tests::{proc, snap_with_procs, temp_dir};
 
     #[test]
     fn process_rates_preserve_fractional_means_and_independent_divisors() {
@@ -337,7 +337,7 @@ mod tests {
             p.disk_write = None;
             p.gpu_dedicated = Some(4097);
             p.power = Some(0.);
-            rec.record(&snapshot(base + i * 1000, 0., vec![p]));
+            rec.record(&snap_with_procs(base + i * 1000, 0., vec![p]));
         }
         drop(rec);
         let f = frame(&dir, base).unwrap();

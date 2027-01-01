@@ -101,7 +101,7 @@ impl From<Theme> for String {
     }
 }
 
-/// What the tray icon shows: the app's icon, or a live percentage as the
+/// What the tray icon shows: the app's icon, or a live reading as the
 /// recent samples (`Load`), as the share of a hundred dots, as a figure, or
 /// as a runner whose pace follows the load. Stored as its name; one this
 /// version does not know reads as the default.
@@ -152,25 +152,28 @@ pub enum TrayMetric {
     GpuMemory,
     DiskActive,
     Npu,
+    CpuTemperature,
     #[default]
     #[serde(other)]
     Cpu,
 }
 
 impl TrayMetric {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Cpu,
         Self::Memory,
         Self::Gpu,
         Self::GpuMemory,
         Self::DiskActive,
         Self::Npu,
+        Self::CpuTemperature,
     ];
 
     /// Shares the corresponding monitor's label and thresholds.
     pub fn metric(self) -> Metric {
         match self {
             Self::Cpu => Metric::Cpu,
+            Self::CpuTemperature => Metric::CpuTemperature,
             Self::Memory => Metric::Memory,
             Self::Gpu => Metric::Gpu,
             Self::Npu => Metric::Npu,
@@ -227,14 +230,14 @@ pub struct TrayPatch {
 
 pub use argus_core::monitors::{
     Align, BarGraph, BarPlate, ColorMode, DEFAULT_CORNER, DEFAULT_LABEL_COLOR, DEFAULT_TILES_WIDTH,
-    DEFAULT_VALUE_COLOR, DESK_ZOOM, Decimals, Density, DeskArrange, DeskColumns, DeskGraph,
-    DeskGrouping, DeskLayout, DeskStyle, DesktopLook, DesktopMonitor, Gap, Gaps, LIMIT_HOLDS,
-    Limit, MAX_AVERAGE, MAX_CORNER, MAX_LOOK_NAME, MAX_LOOKS, MAX_TASKBAR_NAME, MAX_TASKBAR_OFFSET,
-    MONITOR_OPACITIES, Metric, MonitorGroup, Rate, Reading, SavedLook, Separator,
-    TASKBAR_FONT_WEIGHTS, TILES_WIDTH, TaskbarLook, TaskbarMonitor, TaskbarOffsets, TaskbarPlace,
-    TaskbarSize, TaskbarStyle, Thresholds, ValueFormat, desk_name_of, font_family, lenient_metrics,
-    lenient_monitor, lenient_order, look_name, normalize_hex_color, own_of, parse_hex_color,
-    taskbar_name, taskbar_names, taskbar_swapped,
+    DEFAULT_VALUE_COLOR, DESK_ZOOM, Decimals, Density, DeskArrange, DeskColorMode, DeskColumns,
+    DeskGraph, DeskGrouping, DeskLayout, DeskStyle, DesktopLook, DesktopMonitor, Gap, Gaps,
+    LIMIT_HOLDS, Limit, MAX_AVERAGE, MAX_CORNER, MAX_LOOK_NAME, MAX_LOOKS, MAX_TASKBAR_NAME,
+    MAX_TASKBAR_OFFSET, MONITOR_OPACITIES, Metric, MonitorGroup, Rate, Reading, SavedLook,
+    Separator, TASKBAR_FONT_WEIGHTS, TILES_WIDTH, TaskbarLook, TaskbarMonitor, TaskbarOffsets,
+    TaskbarPlace, TaskbarSize, TaskbarStyle, Thresholds, ValueFormat, desk_name_of, font_family,
+    lenient_metrics, lenient_monitor, lenient_order, look_name, normalize_hex_color, own_of,
+    parse_hex_color, taskbar_name, taskbar_names, taskbar_swapped,
 };
 
 /// Which releases count as updates.
@@ -346,6 +349,8 @@ pub struct Settings {
     pub rules: Vec<ProcessRule>,
     /// Record history for the history page.
     pub history: bool,
+    /// Keep recording while the console display is off on AC power.
+    pub history_screen_off_on_ac: bool,
     pub history_keep_days: Option<u32>,
     pub history_keep_bytes: Option<u64>,
     #[serde(deserialize_with = "lenient_monitor")]
@@ -361,6 +366,10 @@ pub struct Settings {
     /// Answer AI clients' read-only questions (`argus --mcp`) over the
     /// user's local pipe; off, the pipe does not exist.
     pub ai_access: bool,
+    /// Which scope of AI access the user agreed to
+    /// (`automation::SCOPE`); an earlier one answers nothing until they
+    /// agree again. 0 in the files of versions before there were scopes.
+    pub ai_access_scope: u32,
     /// Check for updates in the background.
     pub update_check: bool,
     /// Say in a Windows notification that an update waits while the window
@@ -405,6 +414,7 @@ impl Default for Settings {
             hotkey_enabled: true,
             rules: Vec::new(),
             history: true,
+            history_screen_off_on_ac: false,
             history_keep_days: HistoryLimit::default().days,
             history_keep_bytes: HistoryLimit::default().bytes,
             history_detail: HistoryDetail::default(),
@@ -414,6 +424,7 @@ impl Default for Settings {
             kernel_sensors: false,
             sensor_setup_pending: false,
             ai_access: false,
+            ai_access_scope: 0,
             update_check: true,
             update_notify: true,
             update_channel: UpdateChannel::default(),
@@ -455,6 +466,7 @@ fn nullable_limit<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
 #[derive(Debug, Default, Deserialize)]
 #[serde(default, rename_all = "camelCase", deny_unknown_fields)]
 pub struct HistoryOptionsPatch {
+    screen_off_on_ac: Option<bool>,
     #[serde(deserialize_with = "nullable_limit")]
     keep_days: Option<Option<u32>>,
     #[serde(deserialize_with = "nullable_limit")]
@@ -485,6 +497,9 @@ impl HistoryOptionsPatch {
         self.processes.is_none_or(|p| matches!(p, 0 | 20 | 40))
     }
     pub fn apply(self, s: &mut Settings) {
+        if let Some(enabled) = self.screen_off_on_ac {
+            s.history_screen_off_on_ac = enabled;
+        }
         if let Some(n) = self.keep_days {
             s.history_keep_days = n;
         }
@@ -539,6 +554,12 @@ impl HistoryOptionsPatch {
 }
 
 impl Settings {
+    /// AI access is on, by an agreement to an earlier scope: clients are
+    /// answered again once the user agrees to the current one.
+    pub fn ai_access_unconfirmed(&self) -> bool {
+        self.ai_access && self.ai_access_scope < crate::automation::SCOPE
+    }
+
     pub fn history_options(&self) -> HistoryOptions {
         HistoryOptions {
             limit: HistoryLimit {
@@ -1180,7 +1201,7 @@ mod tests {
                 locked: true,
                 click_through: true,
                 card: false,
-                value_color_mode: ColorMode::Custom,
+                value_color_mode: DeskColorMode::Custom,
                 value_color: "#46CFF4".into(),
                 opacity: 70,
                 background: 45,
@@ -1438,6 +1459,7 @@ mod tests {
         let store = SettingsStore::load(path.clone());
         let old = store.get();
         assert!(!old.history && !old.close_to_tray);
+        assert!(!old.history_screen_off_on_ac);
         assert_eq!(old.history_keep_days, Some(30));
         assert_eq!(old.history_keep_bytes, Some(2_u64 << 30));
         assert_eq!(old.history_detail, HistoryDetail::Minute7);
@@ -1445,7 +1467,7 @@ mod tests {
         assert_eq!(old.history_record, RecordGroups::default());
         assert!(old.history_dir.is_none());
         for json in [
-            r#"{"keepDays":null,"detail":"full","record":{"sensors":false},"processes":40}"#,
+            r#"{"keepDays":null,"detail":"full","record":{"sensors":false},"processes":40,"screenOffOnAc":true}"#,
             r#"{"keepBytes":null,"record":{"nics":false}}"#,
         ] {
             let patch: HistoryOptionsPatch = serde_json::from_str(json).unwrap();
@@ -1459,6 +1481,7 @@ mod tests {
         }
         let again = SettingsStore::load(path).get();
         assert_eq!(again.history_detail, HistoryDetail::Full);
+        assert!(again.history_screen_off_on_ac && !again.history);
         assert_eq!(again.history_dir, Some(dir.clone()));
         assert_eq!(
             (

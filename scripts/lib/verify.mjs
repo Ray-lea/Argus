@@ -65,7 +65,7 @@ export const STEP_RULES = [
   // What a monitor, its groups and its readings look like, and what is kept of it.
   [/^src-gpui\/src\/frontend\/monitor_editor\/(dress|looks|pictures)\.rs$|^crates\/argus-core\/src\/monitors\/look\.rs$|^crates\/argus-view-logic\/src\/taskbar_layout\/dress\.rs$/, ["monitor-looks", "desk-tiles-settings", "monitor-spacing"]],
   [/^src-gpui\/src\/frontend\/monitor_editor\/names\.rs$/, ["taskbar-names", "desk-tiles-settings"]],
-  [/^src-gpui\/src\/frontend\/monitor_editor\/look\.rs$/, ["monitor-editor", "monitor-spacing", "desk-looks", "desk-tiles-settings"]],
+  [/^src-gpui\/src\/frontend\/monitor_editor\/look\.rs$/, ["monitor-editor", "monitor-spacing", "desk-looks", "desk-color-upgrade", "desk-tiles-settings"]],
   // The page of a monitor's gaps, and how they are saved.
   [/^src-gpui\/src\/frontend\/monitor_editor\/spacing\.rs$|^crates\/argus-core\/src\/monitors\/spacing\.rs$/, ["monitor-spacing"]],
   [/^src-gpui\/src\/frontend\/monitor_editor\/bar\.rs$/, ["monitor-editor", "monitor-spacing", "monitors", "monitor-display"]],
@@ -100,7 +100,7 @@ export const STEP_RULES = [
   [/^src-gpui\/src\/frontend\/process_types\.rs$|^crates\/argus-view-logic\/src\/model\/type_grouping\.rs$/, ["process-type-groups"]],
   [/^src-gpui\/src\/frontend\/featured\.rs$|^crates\/argus-view-logic\/src\/(featured|search_fold)\.rs$/, ["process-featured"]],
   [/^src-gpui\/src\/frontend\/sensor_hint\.rs$|^crates\/argus-view-logic\/src\/sensor_gap\.rs$/, ["cpu-cores", "sensor-metrics", "taskbar-detail", "taskbar-format"]],
-  [/^src-gpui\/src\/frontend\/(monitors|tray\/monitor)|^src-gpui\/src\/shell\/((desk|displays|gdi_icon|pixels)\.rs$|taskbar(\.rs$|\/(?!(offset|classic|classic_tests|adjust)\.rs$))|taskbar_draw(\.rs$|\/))|^crates\/argus-view-logic\/src\/(taskbar_layout(\.rs$|\/)|(monitor_projection|desk_blocks|desk_spacing)\.rs$)/, ["monitors", "monitor-display", "monitor-order", "monitor-metrics", "sensor-metrics", "monitor-vertical", "monitor-spacing", "desk-looks", "desk-start", "desk-live", "desk-tiles", "desk-tiles-live", "desk-tiles-settings", "taskbar-format", "taskbar-names", "taskbar-swap", "taskbar-overflow", "taskbar-hover", "taskbar-font", "taskbar-offset", "taskbar-adjust"]],
+  [/^src-gpui\/src\/frontend\/(monitors|tray\/monitor)|^src-gpui\/src\/shell\/((desk|displays|gdi_icon|pixels)\.rs$|taskbar(\.rs$|\/(?!(offset|classic|classic_tests|adjust)\.rs$))|taskbar_draw(\.rs$|\/))|^crates\/argus-view-logic\/src\/(taskbar_layout(\.rs$|\/)|(monitor_projection|desk_blocks|desk_spacing)\.rs$)/, ["monitors", "monitor-display", "monitor-order", "monitor-metrics", "sensor-metrics", "monitor-vertical", "monitor-spacing", "desk-looks", "desk-start", "desk-live", "desk-tiles", "desk-tiles-live", "desk-tiles-settings", "taskbar-format", "taskbar-names", "taskbar-swap", "taskbar-overflow", "taskbar-hover", "taskbar-font", "taskbar-offset", "taskbar-adjust", "desk-color-upgrade"]],
   // What lights up under the pointer on the taskbar monitor: only a reading
   // with a card, or the mark.
   [/^crates\/argus-view-logic\/src\/reading_card\.rs$/, ["taskbar-hover"]],
@@ -257,7 +257,7 @@ export function plan(files, { dependents = {}, ui = true, stepNames = null } = {
         /^scripts\/(i18n|lib\/(locale-validation|installer-locales|terminology|plugin-policy))\.mjs$/.test(f),
     ),
   );
-  const scripts = why((f) => /^(scripts|tools\/window-probe\/(fixtures|scenarios))\/.*\.(mjs|ts)$/.test(f) || ["scripts/module-cycles.json", "scripts/smu-upstream.json", "scripts/drivedb-upstream.json", "tools/window-probe/audit-allow.json"].includes(f) || DOCS_LINT.test(f) || /^\.github\/workflows\//.test(f) || /^tools\/window-probe\/(steps|fixtures|scenarios)\//.test(f));
+  const scripts = why((f) => /^(scripts|tools\/window-probe\/(fixtures|scenarios))\/.*\.(mjs|ts)$/.test(f) || ["deny.toml", "scripts/module-cycles.json", "scripts/smu-upstream.json", "scripts/drivedb-upstream.json", "tools/window-probe/audit-allow.json"].includes(f) || DOCS_LINT.test(f) || /^\.github\/workflows\//.test(f) || /^tools\/window-probe\/(steps|fixtures|scenarios)\//.test(f));
   for (const file of scripts.filter((f) => /\.mjs$/.test(f))) add(`syntax ${file}`, "node", ["--check", file], [file]);
   add("script tests", "pnpm", ["test"], [...scripts, ...why((f) => /^tools\/build-cache\/.*\.rs$/.test(f) || /^sponsors\//.test(f))]);
   add("website", "pnpm", ["site:check"], why((f) => /^(website|sponsors)\//.test(f)));

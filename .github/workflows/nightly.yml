@@ -78,8 +78,14 @@ jobs:
           version: 12.30.1
       - name: npm security audit
         run: pnpm audit --audit-level low
+      # cargo-deny asks cargo for the dependencies of the Windows targets.
+      - name: Install Rust
+        run: |
+          toolchain="$(cat .rust-version)-x86_64-unknown-linux-gnu"
+          rustup toolchain install "$toolchain" --profile minimal --no-self-update
+          rustup default "$toolchain"
       - name: Rust security audit
-        run: node scripts/cargo-audit.mjs
+        run: node scripts/cargo-deny.mjs
 
   # External sites change without any change here: every night, whatever
   # `changes` says. Links inside the repository are pnpm docs:lint's.

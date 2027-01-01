@@ -32,6 +32,12 @@ pub(in super::super) struct Wiring {
     factor: f32,
     vrm: u8,
     chipset: u8,
+    pub(in super::super) fan_headers: [Option<&'static str>; 6],
+}
+
+pub(in super::super) fn is_vendor(name: &str) -> bool {
+    name.trim()
+        .eq_ignore_ascii_case("Gigabyte Technology Co., Ltd.")
 }
 
 pub(in super::super) fn detect(chip: &str) -> Option<Wiring> {
@@ -43,10 +49,7 @@ pub(in super::super) fn detect(chip: &str) -> Option<Wiring> {
 }
 
 pub(in super::super) fn lookup(chip: &str, vendor: &str, product: &str) -> Option<Wiring> {
-    if !vendor
-        .trim()
-        .eq_ignore_ascii_case("Gigabyte Technology Co., Ltd.")
-    {
+    if !is_vendor(vendor) {
         return None;
     }
     // Parse once during chip detection. Only the selected wiring survives.
@@ -69,10 +72,21 @@ pub(in super::super) fn lookup(chip: &str, vendor: &str, product: &str) -> Optio
         (1, 4) => (0x2a, 0x2d),
         _ => return None,
     };
+    // #1152: F6/F7 BIOS fan table, primary inputs 0..4 on this PCB.
+    // Leave the other headers and all look-alike board revisions unnamed.
+    let mut fan_headers = [None; 6];
+    if chip == "IT8696E" && product.trim().eq_ignore_ascii_case("X870E AORUS PRO X3D") {
+        fan_headers[0] = Some("CPU_FAN");
+        fan_headers[1] = Some("SYS_FAN1");
+        fan_headers[2] = Some("SYS_FAN2");
+        fan_headers[3] = Some("SYS_FAN3");
+        fan_headers[4] = Some("CPU_OPT");
+    }
     Some(Wiring {
         factor,
         vrm,
         chipset,
+        fan_headers,
     })
 }
 
@@ -128,6 +142,25 @@ mod tests {
     use std::collections::HashSet;
 
     const VENDOR: &str = "Gigabyte Technology Co., Ltd.";
+
+    #[test]
+    fn primary_headers_follow_the_exact_board_and_preserve_channel_gaps() {
+        let table = |name| lookup("IT8696E", VENDOR, name).unwrap().fan_headers;
+        assert_eq!(
+            table(" x870e aorus pro x3d "),
+            [
+                Some("CPU_FAN"),
+                Some("SYS_FAN1"),
+                Some("SYS_FAN2"),
+                Some("SYS_FAN3"),
+                Some("CPU_OPT"),
+                None
+            ]
+        );
+        assert_eq!(table("X870E AORUS PRO X3D ICE"), [None; 6]);
+        assert!(lookup("IT8689E", VENDOR, "X870E AORUS PRO X3D").is_none());
+        assert!(lookup("IT8696E", "Other", "X870E AORUS PRO X3D").is_none());
+    }
 
     #[test]
     fn embedded_table_only_contains_unique_exact_models_and_known_routes() {

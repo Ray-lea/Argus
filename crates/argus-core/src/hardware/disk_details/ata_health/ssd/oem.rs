@@ -111,11 +111,12 @@ pub(super) fn profile(drive: &Drive<'_>) -> Option<Profile> {
     if has(&[160]) || has(&[161]) {
         return None;
     }
-    // #1063: the 2 TB sample lacks A7. Sector units would imply less than
-    // 7 MiB written in 6015 hours. Keep F1/F2 raw pending an independent total.
-    if model == "ZHITAI SC001 XT 2000GB"
-        && firmware == "ZTA02001"
-        && !has(&[167])
+    // #1063 and #1311 lack A7. E7 reports remaining life, but the two
+    // firmware families need independent confirmation of their F1/F2 units.
+    if matches!(
+        (model, firmware.as_str()),
+        ("ZHITAI SC001 XT 2000GB", "ZTA02001") | ("ZHITAI SC001 ACTIVE 1TB SSD", "ZT014200")
+    ) && !has(&[167])
         && has(&[168, 169, 170, 173, 190, 206, 207, 208, 231, 233, 234])
     {
         return Some(Profile::standard(None));

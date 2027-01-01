@@ -1,78 +1,54 @@
 //! What Argus's own texts are to a language plugin (`argus_plugin`): the
-//! English catalogs it is checked against, and which of them it may
-//! translate (`resources/plugin-policy.json`, whose every key `pnpm i18n`
-//! wants classified). Call `catalog::register` first.
+//! English catalogs it is checked against. It may translate all of them but
+//! those its translations would have no effect on, which
+//! `resources/plugin-policy.json` names. Call `catalog::register` first.
 use argus_core::i18n::{self, Locale};
-use argus_plugin::{Catalog, KeyClass};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use argus_plugin::Catalog;
+use std::collections::HashSet;
 use std::sync::OnceLock;
 
 /// The built-in catalogs, as plugins see them.
-pub struct BuiltIn {
-    /// By entry: a group ends in a dot, any other is a message.
-    classes: HashMap<String, KeyClass>,
-    word_lists: HashSet<String>,
-}
-
-#[derive(serde::Deserialize)]
+#[derive(Default, serde::Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
-struct Policy {
-    /// By the reason they are, for whoever reads the file.
-    protected: BTreeMap<String, Vec<String>>,
-    open: Vec<String>,
+pub struct BuiltIn {
+    /// Groups, each ending in a dot: the installer, which loads no plugin,
+    /// and the languages' own names, which stay as they are so that there is
+    /// a way back from a language one cannot read.
+    no_effect: Vec<String>,
     same_word_count: HashSet<String>,
 }
 
 impl BuiltIn {
     pub fn get() -> &'static Self {
         static BUILT_IN: OnceLock<BuiltIn> = OnceLock::new();
+        // Compiled in, and read by the tests.
         BUILT_IN.get_or_init(|| {
-            // Compiled in and checked by the tests: a broken one opens nothing.
-            let policy =
-                serde_json::from_str(include_str!("../../../resources/plugin-policy.json"))
-                    .unwrap_or(Policy {
-                        protected: BTreeMap::new(),
-                        open: Vec::new(),
-                        same_word_count: HashSet::new(),
-                    });
-            let open = policy.open.into_iter().map(|entry| (entry, KeyClass::Open));
-            let protected = policy.protected.into_values().flatten();
-            Self {
-                classes: open
-                    .chain(protected.map(|entry| (entry, KeyClass::Protected)))
-                    .collect(),
-                word_lists: policy.same_word_count,
-            }
+            serde_json::from_str(include_str!("../../../resources/plugin-policy.json"))
+                .unwrap_or_default()
         })
     }
 
-    fn entry(&self, key: &str) -> Option<KeyClass> {
-        if let Some(class) = self.classes.get(key) {
-            return Some(*class);
-        }
-        // The innermost group decides.
-        key.match_indices('.')
-            .rev()
-            .find_map(|(dot, _)| self.classes.get(&key[..=dot]).copied())
+    fn is_shown(&self, key: &str) -> bool {
+        !self.no_effect.iter().any(|group| key.starts_with(group))
     }
 }
 
 impl Catalog for BuiltIn {
     fn english(&self, key: &str) -> Option<&str> {
-        i18n::own_text(Locale::EnUs, key)
-    }
-    /// `key` is a message, without a plural form (`argus_plugin` asks so).
-    fn class(&self, key: &str) -> KeyClass {
-        self.entry(key).unwrap_or(KeyClass::Protected)
+        i18n::own_text(Locale::EnUs, key).filter(|_| self.is_shown(key))
     }
     fn keys(&self) -> Box<dyn Iterator<Item = &str> + '_> {
-        Box::new(i18n::texts(Locale::EnUs).map(|(key, _)| key))
+        Box::new(
+            i18n::texts(Locale::EnUs)
+                .map(|(key, _)| key)
+                .filter(|key| self.is_shown(key)),
+        )
     }
     fn has_language(&self, tag: &str) -> bool {
         Locale::ALL.iter().any(|locale| locale.tag() == tag)
     }
     fn is_word_list(&self, key: &str) -> bool {
-        self.word_lists.contains(key)
+        self.same_word_count.contains(key)
     }
 }
 
@@ -101,9 +77,9 @@ mod tests {
             let (language, report) = load_language(&as_plugin(locale), BuiltIn::get()).unwrap();
             assert_eq!(report.refused, [], "{}", locale.tag());
             assert_eq!(report.missing, [""; 0], "{}", locale.tag());
-            assert_eq!((report.unknown, report.empty), (0, 0), "{}", locale.tag());
+            assert_eq!(report.noted, [], "{}", locale.tag());
+            assert_eq!(report.empty, 0, "{}", locale.tag());
             assert_eq!(report.coverage.percent(), 100);
-            assert!(report.protected > 500, "{}", report.protected);
             for (key, text) in &language.texts {
                 assert_eq!(i18n::own_text(locale, key), Some(text.as_str()));
             }
@@ -111,38 +87,29 @@ mod tests {
     }
 
     #[test]
-    fn texts_that_grant_or_delete_stay_the_hosts() {
+    fn every_text_is_open_but_those_a_translation_has_no_effect_on() {
         crate::catalog::register();
         let host = BuiltIn::get();
         for key in [
             "common.cancel",
-            "common.delete",
-            "tasks.danger.confirm",
             "actions.end.title",
-            "actions.endTree.body",
-            "services.delete.title",
-            "taskManager.recoveryFile",
-            "settings.privilege.title",
-            "details.signature.verified",
-            "history.watch.delete",
-            "no.such.key",
-            "",
-        ] {
-            assert_eq!(host.class(key), KeyClass::Protected, "{key}");
-        }
-        for key in [
+            "tasks.danger.confirm",
+            "settings.plugins.title",
             "shell.page.processes",
-            "history.watch.title",
-            "shell.more.csvRows",
         ] {
-            assert_eq!(host.class(key), KeyClass::Open, "{key}");
+            assert!(host.english(key).is_some(), "{key}");
         }
-        // The file could be read, so what is open is open by its word.
+        for key in ["installer.title", "common.languageName.enUS", "no.key", ""] {
+            assert_eq!(host.english(key), None, "{key}");
+        }
+        let left_out = i18n::texts(Locale::EnUs).count() - host.keys().count();
+        assert!((1..200).contains(&left_out), "{left_out}");
+        // The file could be read, so what is left out is so by its word.
         assert!(host.is_word_list("format.monthNames"));
     }
 
     #[test]
-    fn a_template_holds_every_open_text_and_fits_a_plugin() {
+    fn a_template_holds_every_text_and_fits_a_plugin() {
         crate::catalog::register();
         let file = template(
             BuiltIn::get(),
@@ -159,7 +126,7 @@ mod tests {
         assert!(file.len() < argus_plugin::MAX_BYTES / 2, "{}", file.len());
         let (_, report) = load_language(file.as_bytes(), BuiltIn::get()).unwrap();
         assert_eq!(report.empty, report.coverage.total);
-        assert_eq!((report.used, report.unknown, report.protected), (0, 0, 0));
+        assert_eq!((report.used, report.unknown), (0, 0));
     }
 
     /// How long a load takes: `cargo test --release -p argus-view-logic

@@ -2,13 +2,14 @@
 //! using and removing them, and what those who write one need (a template,
 //! following a file while it is edited).
 //!
-//! Every text here is one a plugin may not replace (`settings.plugins.` in
-//! resources/plugin-policy.json): what is said about a plugin is Argus's own
-//! word, and its card is readable whatever language it brings.
+//! The user is asked once, when a plugin file is added, whether they trust
+//! where it comes from. From then on its texts may stand for all of Argus's,
+//! those of this card included; the language before is offered in a notice
+//! that is still in that language.
 use super::*;
 use crate::app_command::{AppCommand, RequestMeta};
 use crate::frontend::file_picker::file_name_part;
-use crate::frontend::widgets::{ButtonExt, ToastKind};
+use crate::frontend::widgets::{ButtonExt, Handler, ToastKind};
 use crate::language_plugins::{self, Problem};
 use crate::platform::file_picker::Pick;
 use argus_app::plugins::{self, Candidate, EXTENSION, Installed, Plugin, PluginFailure, Summary};
@@ -16,9 +17,8 @@ use argus_view_logic::plugins::BuiltIn;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-/// How long a language stays that nobody says to keep, as a changed screen
-/// resolution does: its texts may be unreadable.
-const TRIAL: Duration = Duration::from_secs(15);
+/// How long the language before is offered, in milliseconds.
+const RESTORE: u64 = 15_000;
 /// How often a file being followed is looked at.
 const FOLLOW: Duration = Duration::from_secs(1);
 
@@ -27,18 +27,14 @@ const FOLLOW: Duration = Duration::from_secs(1);
 pub(in crate::frontend) struct PluginPanel {
     /// The plugins kept, as last read.
     listed: Option<Rc<Vec<Installed>>>,
+    /// Keep the failure visible on the card without repeating a toast on
+    /// every visit to settings. A successful scan starts a new episode.
+    list_failure: Option<PluginFailure>,
     /// A read of them has begun that no later one has overtaken.
     reads: u64,
-    trial: Option<Trial>,
+    /// The notice that offers the language before.
+    notice: Option<u64>,
     follow: Option<Follow>,
-}
-
-/// A plugin shown until it is kept or its time is up.
-struct Trial {
-    /// The dialog that asks.
-    modal: u64,
-    previous: Option<Arc<Plugin>>,
-    _clock: Task<()>,
 }
 
 /// A plugin file shown as it is being edited; never kept.
@@ -51,11 +47,6 @@ struct Follow {
 
 fn digits(number: impl ToString) -> String {
     crate::regional::digits(&number.to_string())
-}
-
-fn keep_body(left: Duration) -> String {
-    let seconds = left.as_millis().div_ceil(1000);
-    tr!("settings.plugins.keepBody", seconds = digits(seconds))
 }
 
 fn failed(failure: &PluginFailure) -> String {
@@ -102,7 +93,6 @@ impl PluginPanel {
                     })
                     .collect::<Vec<_>>()
             }),
-            "trial": self.trial.is_some(),
             "following": self.follow.as_ref().map(|follow| match &follow.found {
                 None => "reading".to_owned(),
                 Some(Ok(_)) => "shown".to_owned(),
@@ -127,12 +117,27 @@ impl Desktop {
                 if this.overlay.plugins.reads != read {
                     return;
                 }
-                let listed = listed.unwrap_or_else(|failure| {
-                    log::warn!("language plugins: not listed; {}", failure.code());
-                    this.notify_toast(ToastKind::Error, failed(&failure));
-                    Vec::new()
-                });
-                this.overlay.plugins.listed = Some(Rc::new(listed));
+                match listed {
+                    Ok(list) => {
+                        this.overlay.plugins.list_failure = None;
+                        this.overlay.plugins.listed = Some(Rc::new(list));
+                    }
+                    Err(failure) => {
+                        let code = failure.code();
+                        if this
+                            .overlay
+                            .plugins
+                            .list_failure
+                            .as_ref()
+                            .is_none_or(|old| old.code() != code)
+                        {
+                            log::warn!("language plugins: not listed; {code}");
+                            this.notify_toast(ToastKind::Error, failed(&failure));
+                        }
+                        this.overlay.plugins.list_failure = Some(failure);
+                        this.overlay.plugins.listed = None;
+                    }
+                }
                 cx.notify();
             });
         })
@@ -160,7 +165,7 @@ impl Desktop {
         choices
     }
 
-    /// The same protected links appear in Settings and at first run. Let
+    /// The same links appear in Settings and at first run. Let
     /// both the links and their labels wrap beside the language selector.
     pub(in crate::frontend) fn title_with_plugin_links(
         &self,
@@ -231,6 +236,10 @@ impl Desktop {
 
         let mut body = div().flex().flex_col().gap(px(10.));
         let mut any = false;
+        if let Some(failure) = &panel.list_failure {
+            any = true;
+            body = body.child(self.setting_note("WarningIcon", p.heat, failed(failure)));
+        }
         for (index, installed) in panel.listed.iter().flat_map(|l| l.iter()).enumerate() {
             any = true;
             let (row, name) = self.plugin_row(index, installed, current, cx);
@@ -614,6 +623,8 @@ impl Desktop {
 
     // ---- Using a plugin --------------------------------------------------------
 
+    /// Asks once whether the user trusts where the file comes from; a new
+    /// version of a plugin is a new file.
     pub(in crate::frontend) fn add_plugin(
         &mut self,
         path: PathBuf,
@@ -625,8 +636,18 @@ impl Desktop {
             |this, candidate: Candidate, window, cx| {
                 let plugin = candidate.plugin.clone();
                 let candidate = Arc::new(candidate);
-                this.ask_plugin(
-                    &plugin,
+                this.ask(
+                    tr!(
+                        "settings.plugins.askTitle",
+                        name = plugin.manifest.name.as_str()
+                    ),
+                    format!(
+                        "{}\n\n{}",
+                        details(&plugin.summary()),
+                        label("settings.plugins.askBody")
+                    ),
+                    label("settings.plugins.trust"),
+                    false,
                     move |this, window, cx| this.keep_candidate(candidate.clone(), window, cx),
                     window,
                     cx,
@@ -651,14 +672,14 @@ impl Desktop {
             move || store.add(&candidate),
             move |this, (), window, cx| {
                 this.read_plugins(window, cx);
-                this.try_plugin(plugin, window, cx);
+                this.switch_to_plugin(plugin, window, cx);
             },
             window,
             cx,
         );
     }
 
-    /// Asks whether to use the plugin with this id, checked again as it is now.
+    /// Uses the plugin with this id, checked again as it is now.
     pub(super) fn use_plugin(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
         let Some(store) = language_plugins::store() else {
             return;
@@ -666,123 +687,44 @@ impl Desktop {
         let id = id.to_owned();
         self.plugin_work(
             move || store.load(&id, BuiltIn::get()).map(Arc::new),
-            |this, plugin: Arc<Plugin>, window, cx| {
-                let used = plugin.clone();
-                this.ask_plugin(
-                    &plugin,
-                    move |this, window, cx| this.try_plugin(used.clone(), window, cx),
-                    window,
-                    cx,
-                );
-            },
+            Self::switch_to_plugin,
             window,
             cx,
         );
     }
 
-    /// Says whose plugin it is and what it can do before it is used.
-    fn ask_plugin(
+    /// Shows the plugin's texts and makes it the choice. The notice offers
+    /// the language before, and is made in it: the plugin's may be one the
+    /// user cannot read.
+    fn switch_to_plugin(
         &mut self,
-        plugin: &Plugin,
-        then: impl Fn(&mut Desktop, &mut Window, &mut Context<Desktop>) + 'static,
+        plugin: Arc<Plugin>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let name = &plugin.manifest.name;
-        self.ask(
-            tr!("settings.plugins.askTitle", name = name),
-            format!(
-                "{}\n\n{}",
-                details(&plugin.summary()),
-                label("settings.plugins.askBody")
-            ),
-            label("settings.plugins.use"),
-            false,
-            then,
-            window,
-            cx,
-        );
-    }
-
-    /// Shows the plugin's texts and asks whether to keep them. Without an
-    /// answer, the language before comes back; so it does when Argus ends.
-    fn try_plugin(&mut self, plugin: Arc<Plugin>, window: &mut Window, cx: &mut Context<Self>) {
         self.unfollow_plugin(cx);
-        let previous = language_plugins::shown();
         let id = plugin.manifest.id.clone();
-        language_plugins::show(&self.host, Some(plugin));
-        let began = cx.background_executor().now();
-        self.ask(
-            label("settings.plugins.keepTitle"),
-            keep_body(TRIAL),
-            label("settings.plugins.keep"),
-            false,
-            move |this, window, cx| {
-                this.overlay.plugins.trial = None;
-                this.save_plugin_choice(Some(id.clone()), window, cx);
-            },
-            window,
-            cx,
+        let used = tr!(
+            "settings.plugins.used",
+            name = plugin.manifest.name.as_str()
         );
-        let Some(modal) = self.overlay.modal.as_ref().map(|modal| modal.id) else {
-            language_plugins::show(&self.host, previous);
-            return;
+        let before = language_plugins::shown().map(|plugin| plugin.manifest.id.clone());
+        // An update stands in the place of the version before.
+        let actions: Vec<(String, Handler)> = if before.as_ref() == Some(&id) {
+            vec![]
+        } else {
+            let restore =
+                move |this: &mut Self, window: &mut Window, cx: &mut Context<Self>| match &before {
+                    Some(id) => this.use_plugin(id, window, cx),
+                    None => this.save_plugin_choice(None, window, cx),
+                };
+            vec![(label("settings.plugins.restore"), Rc::new(restore))]
         };
-        let clock = cx.spawn_in(window, async move |this, cx| {
-            loop {
-                cx.background_executor()
-                    .timer(Duration::from_millis(200))
-                    .await;
-                let spent = cx.background_executor().now() - began;
-                let left = TRIAL.saturating_sub(spent);
-                let waits = this.update_in(cx, |this, window, cx| {
-                    this.trial_waits(modal, left, window, cx)
-                });
-                if !matches!(waits, Ok(true)) {
-                    break;
-                }
-            }
-        });
-        self.overlay.plugins.trial = Some(Trial {
-            modal,
-            previous,
-            _clock: clock,
-        });
+        language_plugins::show(&self.host, Some(plugin));
+        self.save_plugin_choice(Some(id), window, cx);
+        self.overlay.plugins.notice =
+            Some(self.toast_with(ToastKind::Success, used, RESTORE, actions));
         cx.notify();
-    }
-
-    /// Whether the trial still waits for an answer; without one in time, or
-    /// with a no, the language before comes back.
-    fn trial_waits(
-        &mut self,
-        modal: u64,
-        left: Duration,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> bool {
-        if (self.overlay.plugins.trial.as_ref()).is_none_or(|trial| trial.modal != modal) {
-            return false;
-        }
-        let leaving = matches!(self.overlay.dialog_leaving, Some((id, ..)) if id == modal);
-        let overlay = &mut self.overlay;
-        let mut open = overlay.modal.iter_mut().chain(overlay.below.iter_mut());
-        let asked = open.find(|open| open.id == modal && !leaving);
-        if let Some(asked) = asked {
-            if !left.is_zero() {
-                let body = keep_body(left);
-                if asked.body != body {
-                    asked.body = body;
-                    cx.notify();
-                }
-                return true;
-            }
-            self.close_overlay(window, cx);
-        }
-        if let Some(trial) = self.overlay.plugins.trial.take() {
-            self.show_again(trial.previous);
-        }
-        cx.notify();
-        false
     }
 
     fn save_plugin_choice(
@@ -791,7 +733,7 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.drop_followed_plugin();
+        self.language_chosen();
         self.request(
             AppCommand::SetLanguagePlugin { id },
             Some(Answer::Settings),
@@ -897,7 +839,7 @@ impl Desktop {
         cx.notify();
     }
 
-    /// Shows what showed before a trial or a followed file: the plugin the
+    /// Shows what showed before a followed file: the plugin the
     /// settings name if that was it, the built-in language otherwise.
     fn show_again(&self, previous: Option<Arc<Plugin>>) {
         let chosen = self.host.settings().get().language_plugin;
@@ -905,10 +847,13 @@ impl Desktop {
         language_plugins::show(&self.host, previous);
     }
 
-    /// Another language was chosen: the file no longer shows, and does not
-    /// come back when it changes.
-    pub(super) fn drop_followed_plugin(&mut self) {
+    /// Another language was chosen: a followed file no longer shows, nor
+    /// comes back when it changes, and the last notice is out of date.
+    pub(super) fn language_chosen(&mut self) {
         self.overlay.plugins.follow = None;
+        if let Some(notice) = self.overlay.plugins.notice.take() {
+            self.dismiss_toast(notice);
+        }
     }
 
     fn unfollow_plugin(&mut self, cx: &mut Context<Self>) {

@@ -37,7 +37,7 @@ pub(crate) enum Look {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Spec {
     pub look: Look,
-    /// Selected percentage; none until a reading is available.
+    /// Selected percentage or degrees Celsius; none before a valid reading.
     pub load: Option<u8>,
     /// The recent loads, oldest first, ending with `load`.
     pub recent: [Option<u8>; RECENT],
@@ -648,7 +648,7 @@ pub(crate) fn visual_key(spec: Spec, size: u32) -> VisualKey {
             size,
             light: spec.light,
             badge: spec.badge,
-            load: load.min(100),
+            load,
             level: spec.level,
         },
     }
@@ -669,7 +669,6 @@ pub(crate) fn render(spec: Spec, size: u32, text: &Text) -> Vec<u8> {
         // Before the first sample the figure has nothing to show: the mark does.
         (Look::Load, _) | (Look::Number, None) => window(&mut canvas, &spec, &colors),
         (Look::Number, Some(load)) => {
-            let load = load.min(100);
             let digits = load.to_string();
             let room = if spec.badge { 11.6 } else { 16. };
             let font = (if digits.len() > 2 { 8. } else { 10.5 }) * scale;

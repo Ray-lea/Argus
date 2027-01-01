@@ -1,5 +1,5 @@
 {
-  "about": "用隔离窗口复核触摸操作：进程树、重新排序后的长按目标、菜单、图表、150% 界面缩放下的页面滚动，以及滚动条的拖动与取消。触点识别本身由 `cargo test -p argus --test touch_input` 覆盖。",
+  "about": "用隔离窗口复核触摸操作：进程树、点按选中、重新排序后的长按目标、菜单、图表、150% 界面缩放下的页面滚动，以及滚动条的拖动与取消。触点识别本身由 `cargo test -p argus --test touch_input` 覆盖。",
   "window": [1240, 860],
   "steps": [
     {"control":{"page":"processes","view":"tree","details":false,"motion":"off","preference":{"processSort":{"key":"pid","desc":false}},"sample":{"set":{"/system/processCount":3,"/processes":[
@@ -19,6 +19,10 @@
     {"control":{"touch":{"at":"header:cpu","event":"down","id":11}},"wait":850,"inspect":"menu","label":"header-long-press","expect":{"state.open":true}},
     {"control":{"touch":{"event":"up","id":11}},"wait":100},
     {"control":{"keys":["escape"]}},
+
+    {"control":{"touch":{"at":"row:1","event":"tap","id":15}},"wait":700,"inspect":"layout","label":"tap-selects","expect":{"selectedRow":"Worker"},"capture":"tap-selects"},
+    {"control":{"touch":{"at":"row:2","event":"tap","id":16}},"wait":700,"inspect":"layout","label":"tap-moves-selection","expect":{"selectedRow":"Beta"}},
+    {"control":{"touch":{"at":"row:2","event":"tap","id":17}},"wait":700,"inspect":"layout","label":"tap-again-deselects","expect":{"selectedRow":null}},
 
     {"control":{"touch":{"at":"row:0","event":"down","id":14}},"wait":100},
     {"control":{"preference":{"processSort":{"key":"pid","desc":true}}},"wait":850,"inspect":"layout","label":"held-target-survives-sort","expect":{"selectedRow":"Alpha"}},

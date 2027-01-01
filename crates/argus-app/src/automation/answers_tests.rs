@@ -1,15 +1,24 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use argus_core::actions::Processors;
 use argus_core::app_windows::TaskbarWindow;
-use argus_core::hardware::{NicInfo, NicStats};
+use argus_core::details::Integrity;
+use argus_core::filelock::Locker;
+use argus_core::hardware::disk_details::{
+    AtaHealth, DiskCounter, DiskIdentity, DiskQuery, DiskQueryState, DiskQueryStatus,
+};
+use argus_core::hardware::{DiskInfo, DiskStats, NicInfo, NicStats};
+use argus_core::inspector::{Entry, Kind};
 use argus_core::process::ProcessRow;
+use argus_core::rules::{CoreChoice, RuleCores};
 use argus_core::services::ServiceInfo;
 use argus_core::sessions::LogonSession;
 use argus_core::startup::StartupItem;
 use argus_core::{ProcessBirthMs, Snapshot};
 use serde_json::Value;
 
+use super::super::protocol::{ConnectionFilter, ProcessField, ProcessSort};
 use super::*;
 
 const NOW: i64 = 1_796_365_925_000;
@@ -20,7 +29,14 @@ struct Fake {
     history: Option<PathBuf>,
     services: Result<Vec<ServiceInfo>, String>,
     startup: Vec<StartupItem>,
-    folders: Vec<(String, &'static str)>,
+    accounts: HashMap<u32, String>,
+    details: ProcessDetails,
+    connections: Vec<Connection>,
+    /// What the helper would answer, whatever it is asked of 100.
+    held: inspector::Report,
+    lockers: Result<LockReport, Option<ActionError>>,
+    disk: Result<DiskDetails, NotRead>,
+    rules: (Vec<ProcessRule>, HashMap<String, RuleStats>),
 }
 
 impl Sources for Fake {
@@ -46,16 +62,60 @@ impl Sources for Fake {
         self.startup.clone()
     }
 
+    fn details(&self, process: &ProcessRow) -> ProcessDetails {
+        ProcessDetails {
+            pid: process.pid,
+            ..self.details.clone()
+        }
+    }
+
+    fn accounts(&self, processes: &[&ProcessRow]) -> HashMap<u32, String> {
+        processes
+            .iter()
+            .filter_map(|p| Some((p.pid, self.accounts.get(&p.pid)?.clone())))
+            .collect()
+    }
+
+    fn connections(&self) -> Vec<Connection> {
+        self.connections.clone()
+    }
+
+    fn inspect(&self, request: inspector::Request) -> inspector::Report {
+        assert_eq!(request.pid, 100);
+        assert!(request.create_time.is_known());
+        inspector::Report {
+            request,
+            ..self.held.clone()
+        }
+    }
+
+    fn lockers(&self, _: Vec<String>) -> Result<LockReport, Option<ActionError>> {
+        self.lockers.clone()
+    }
+
+    fn board(&self) -> BoardIdentity {
+        BoardIdentity {
+            manufacturer: Some("Contoso".into()),
+            product: Some("Board One".into()),
+            bios: None,
+        }
+    }
+
+    fn disk(&self, index: u32) -> Result<DiskDetails, NotRead> {
+        assert_eq!(index, 0);
+        self.disk.clone()
+    }
+
+    fn rules(&self) -> (Vec<ProcessRule>, HashMap<String, RuleStats>) {
+        self.rules.clone()
+    }
+
     fn now(&self) -> i64 {
         NOW
     }
 
     fn offset_at(&self, _: i64) -> i32 {
         8 * 3600
-    }
-
-    fn folders(&self) -> &[(String, &'static str)] {
-        &self.folders
     }
 }
 
@@ -72,15 +132,38 @@ fn row(pid: u32, ppid: u32, name: &str, cpu: f32, memory_mib: u64) -> ProcessRow
     }
 }
 
-/// A machine whose every private detail is filled in, to show that none of
-/// it is answered.
+fn list(sort: ProcessSort, limit: usize, name: Option<&str>, by_name: bool) -> Query {
+    Query::Processes {
+        sort,
+        limit,
+        name: name.map(String::from),
+        command_line: None,
+        by_name,
+        include: Vec::new(),
+    }
+}
+
+fn processes(
+    fake: &Fake,
+    sort: ProcessSort,
+    limit: usize,
+    name: Option<&str>,
+    by_name: bool,
+) -> Result<Value, Refused> {
+    ask(fake, list(sort, limit, name, by_name))
+}
+
+fn process(fake: &Fake, pid: u32) -> Result<Value, Refused> {
+    ask(fake, Query::Process { pid })
+}
+
 fn machine() -> Fake {
     let mut snapshot = Snapshot {
         timestamp: NOW - 500,
         ..Default::default()
     };
     let mut browser = row(100, 4, "browser.exe", 30., 900);
-    browser.user_name = Some("process-account".into());
+    browser.facts.command_line = Some(r#""browser.exe" --profile Work"#.into());
     browser.path = Some(format!(r"{HOME}\AppData\Local\Browser\browser.exe").into());
     browser.description = Some("Contoso Browser".into());
     snapshot.processes = vec![
@@ -144,10 +227,13 @@ fn machine() -> Fake {
         history: None,
         services: Ok(services),
         startup,
-        folders: vec![
-            (format!(r"{HOME}\AppData\Local"), "LOCALAPPDATA"),
-            (HOME.to_owned(), "USERPROFILE"),
-        ],
+        accounts: [(100, r"CONTOSO-PC\alice".to_owned())].into(),
+        details: ProcessDetails::default(),
+        connections: Vec::new(),
+        held: inspector::Report::default(),
+        lockers: Ok(LockReport::default()),
+        disk: Err(NotRead::Unanswered),
+        rules: Default::default(),
     }
 }
 
@@ -187,141 +273,411 @@ fn record_cpu(recorder: &mut history::HistoryRecorder, timestamp: i64, cpu: f32)
     recorder.record(&sample);
 }
 
-fn keys(value: &Value, out: &mut Vec<String>) {
-    match value {
-        Value::Object(map) => {
-            for (key, value) in map {
-                out.push(key.clone());
-                keys(value, out);
-            }
-        }
-        Value::Array(items) => items.iter().for_each(|v| keys(v, out)),
-        _ => {}
-    }
-}
-
 #[test]
-fn no_answer_names_the_account_its_folders_addresses_or_command_lines() {
-    let fake = machine();
-    let queries = [
-        Query::Overview,
-        Query::Processes {
-            sort: ProcessSort::Cpu,
-            limit: 100,
-            name: None,
-            by_name: false,
-        },
-        Query::Processes {
-            sort: ProcessSort::Memory,
-            limit: 100,
-            name: None,
-            by_name: true,
-        },
-        Query::Process { pid: 100 },
-        Query::Services {
-            state: None,
-            name: None,
-            limit: 300,
-        },
-        Query::Startup,
-    ];
-    for query in queries {
-        let answer = ask(&fake, query.clone()).unwrap();
-        let text = answer.to_string();
-        for secret in [
-            "Contoso\\\\",
-            "alice",
-            "process-account",
-            "CONTOSO-PC",
-            "secret",
-            "02-00-5E",
-            "192.0.2.",
-            "2001:db8",
-            "svchost.exe -k",
-            "AUTHORITY",
-        ] {
-            assert!(!text.contains(secret), "{query:?} answers {secret}: {text}");
-        }
-        let mut names = Vec::new();
-        keys(&answer, &mut names);
-        for name in names {
-            assert!(
-                ![
-                    "command",
-                    "commandline",
-                    "arguments",
-                    "account",
-                    "user",
-                    "username",
-                    "domain",
-                    "mac",
-                    "ipv4",
-                    "ipv6",
-                    "addresses",
-                    "connections",
-                    "serial",
-                    "environment",
-                    "sessions",
-                ]
-                .contains(&name.to_lowercase().as_str()),
-                "{query:?} answers `{name}`"
-            );
-        }
-    }
-}
-
-#[test]
-fn paths_write_the_users_folders_as_variables() {
-    let fake = machine();
-    let process = ask(&fake, Query::Process { pid: 100 }).unwrap();
-    assert_eq!(process["path"], r"%LOCALAPPDATA%\Browser\browser.exe");
-    let startup = ask(&fake, Query::Startup).unwrap();
+fn a_process_is_told_with_its_command_line_account_and_whole_path() {
+    let mut fake = machine();
+    fake.details.integrity = Some(Integrity::Medium);
+    let told = ask(&fake, Query::Process { pid: 100 }).unwrap();
+    assert_eq!(told["commandLine"], r#""browser.exe" --profile Work"#);
+    assert_eq!(told["account"], r"CONTOSO-PC\alice");
     assert_eq!(
-        startup["items"][0]["program"],
-        r"%USERPROFILE%\Tool\tool.exe"
+        told["path"],
+        format!(r"{HOME}\AppData\Local\Browser\browser.exe")
     );
-}
-
-#[test]
-fn shared_program_paths_omit_the_file_servers_address() {
-    for (program, private) in [
-        (r"\\192.0.2.44\software\viewer.exe", "192.0.2.44"),
-        (
-            r"\\?\UNC\ContosoServer\software\viewer.exe",
-            "ContosoServer",
-        ),
-        (r"D:\Users\ContosoOther\viewer.exe", "ContosoOther"),
-    ] {
-        let mut fake = machine();
-        fake.startup[0].path = Some(program.into());
-        let snapshot = Arc::get_mut(fake.snapshot.as_mut().unwrap()).unwrap();
-        let process = snapshot
-            .processes
-            .iter_mut()
-            .find(|p| p.pid == 100)
-            .unwrap();
-        process.path = Some(program.into());
-        for query in [Query::Startup, Query::Process { pid: 100 }] {
-            let reply = ask(&fake, query).unwrap().to_string();
-            assert!(reply.contains("viewer.exe"));
-            assert!(!reply.contains(private));
-        }
+    assert_eq!(told["integrity"], Integrity::Medium.as_str());
+    // What Windows does not tell is null, not left out.
+    let system = ask(&fake, Query::Process { pid: 4 }).unwrap();
+    for key in ["commandLine", "account", "path"] {
+        assert_eq!(system.get(key), Some(&Value::Null), "{key}");
     }
 }
 
 #[test]
-fn startup_exposes_only_the_task_leaf_for_schedules() {
+fn a_list_tells_paths_command_lines_and_accounts_when_asked() {
+    let fake = machine();
+    let plain = processes(&fake, ProcessSort::Cpu, 1, None, false).unwrap();
+    for key in ["path", "commandLine", "account"] {
+        assert!(plain["processes"][0].get(key).is_none(), "{key}");
+    }
+    let query = Query::Processes {
+        sort: ProcessSort::Cpu,
+        limit: 5,
+        name: None,
+        command_line: None,
+        by_name: false,
+        include: vec![
+            ProcessField::Path,
+            ProcessField::CommandLine,
+            ProcessField::Account,
+        ],
+    };
+    let list = ask(&fake, query).unwrap();
+    let browser = &list["processes"][0];
+    assert_eq!(browser["pid"], 100);
+    assert_eq!(browser["commandLine"], r#""browser.exe" --profile Work"#);
+    assert_eq!(browser["account"], r"CONTOSO-PC\alice");
+    assert!(browser["path"].as_str().unwrap().starts_with(HOME));
+    assert_eq!(list["processes"][1].get("account"), Some(&Value::Null));
+}
+
+#[test]
+fn processes_are_found_by_a_part_of_their_command_line() {
+    let fake = machine();
+    let with = |command_line: &str| {
+        let query = Query::Processes {
+            sort: ProcessSort::Cpu,
+            limit: 5,
+            name: None,
+            command_line: Some(command_line.into()),
+            by_name: false,
+            include: Vec::new(),
+        };
+        ask(&fake, query).unwrap()
+    };
+    let found = with("--PROFILE work");
+    assert_eq!(found["matched"], 1);
+    assert_eq!(found["processes"][0]["pid"], 100);
+    assert_eq!(with("--other")["matched"], 0);
+}
+
+#[test]
+fn services_tell_their_command_and_account_when_asked() {
+    let fake = machine();
+    let of = |details| {
+        let query = Query::Services {
+            state: None,
+            name: Some("ContosoUpdate".into()),
+            details,
+            limit: 5,
+        };
+        ask(&fake, query).unwrap()["services"][0].clone()
+    };
+    let told = of(true);
+    assert_eq!(told["account"], r"CONTOSO-PC\alice");
+    assert_eq!(
+        told["command"],
+        format!(r"{HOME}\updater.exe --token secret")
+    );
+    assert!(of(false).get("command").is_none());
+}
+
+#[test]
+fn startup_items_tell_their_command_and_whole_task_path() {
     let mut fake = machine();
     let mut task = fake.startup[0].clone();
     task.location = "userTask";
-    task.entry = r"\PrivateFolder\Daily".into();
+    task.entry = r"\Contoso\Daily".into();
     task.id = format!("userTask|{}", task.entry);
     fake.startup.push(task);
     let reply = ask(&fake, Query::Startup).unwrap();
-    assert!(reply["items"][0].get("taskName").is_none());
-    assert_eq!(reply["items"][1]["taskName"], "Daily");
-    assert!(!reply.to_string().contains("PrivateFolder"));
-    assert!(!reply.to_string().contains("secret"));
+    let item = &reply["items"][0];
+    assert_eq!(item["entry"], "Tool");
+    assert!(item.get("taskPath").is_none());
+    assert_eq!(item["program"], format!(r"{HOME}\Tool\tool.exe"));
+    assert_eq!(
+        item["command"],
+        format!(r#""{HOME}\Tool\tool.exe" --token secret"#)
+    );
+    assert_eq!(reply["items"][1]["taskPath"], r"\Contoso\Daily");
+}
+
+#[test]
+fn the_overview_tells_adapter_addresses() {
+    let overview = ask(&machine(), Query::Overview).unwrap();
+    let adapter = &overview["networkAdapters"][0];
+    assert_eq!(adapter["macAddress"], "02-00-5E-10-00-01");
+    assert_eq!(adapter["ipv4"], json!(["192.0.2.10"]));
+    assert_eq!(adapter["ipv6"], json!(["2001:db8::10"]));
+}
+
+#[test]
+fn connections_are_filtered_and_named_by_process() {
+    let mut fake = machine();
+    let connection = |pid, state, local_port, remote: Option<u16>| Connection {
+        protocol: "tcp",
+        ipv6: false,
+        local_address: "192.0.2.10".into(),
+        local_port,
+        remote_address: remote.map(|_| "198.51.100.7".into()),
+        remote_port: remote,
+        state: Some(state),
+        pid,
+    };
+    fake.connections = vec![
+        connection(0, "timeWait", 50001, Some(443)),
+        connection(200, "listen", 8080, None),
+        connection(100, "established", 50002, Some(443)),
+        connection(999, "established", 50003, Some(22)),
+    ];
+    let of = |filter| ask(&fake, Query::Connections { filter, limit: 10 }).unwrap();
+    let all = of(ConnectionFilter::default());
+    assert_eq!(all["total"], 4);
+    let pids: Vec<_> = (0..4)
+        .map(|i| all["connections"][i]["pid"].clone())
+        .collect();
+    // By name; those without one come last, and nobody's has no PID.
+    assert_eq!(pids, [json!(100), json!(200), json!(null), json!(999)]);
+    assert_eq!(all["connections"][0]["process"], "browser.exe");
+    assert_eq!(all["connections"][0]["remoteAddress"], "198.51.100.7");
+    assert!(all["connections"][3]["process"].is_null());
+    assert_eq!(
+        all["tcpStates"],
+        json!({"established": 2, "listen": 1, "timeWait": 1})
+    );
+    for (filter, matched) in [
+        (
+            ConnectionFilter {
+                port: Some(443),
+                ..Default::default()
+            },
+            2,
+        ),
+        (
+            ConnectionFilter {
+                name: Some("EDITOR".into()),
+                ..Default::default()
+            },
+            1,
+        ),
+        (
+            ConnectionFilter {
+                pid: Some(999),
+                state: Some("listen".into()),
+                ..Default::default()
+            },
+            0,
+        ),
+    ] {
+        assert_eq!(of(filter.clone())["matched"], matched, "{filter:?}");
+    }
+}
+
+fn holding(what: Kind, name: Option<&str>, limit: usize) -> Query {
+    Query::Inspect {
+        pid: 100,
+        what,
+        name: name.map(String::from),
+        limit,
+    }
+}
+
+#[test]
+fn what_a_process_holds_is_searched_and_counted_by_type() {
+    let mut fake = machine();
+    let handle = |value, object_type: &str, name: Option<&str>| Entry::Handle {
+        value,
+        object_type: Some(object_type.into()),
+        name: name.map(String::from),
+        access: 0x12_0089,
+    };
+    fake.held.entries = vec![
+        handle(0x10, "Event", None),
+        handle(0x14, "Key", Some(r"\REGISTRY\MACHINE\SOFTWARE\Contoso")),
+        handle(0x18, "Event", Some("ContosoReady")),
+    ];
+    let all = ask(&fake, holding(Kind::Handles, None, 2)).unwrap();
+    assert_eq!(
+        (&all["total"], &all["shown"], &all["types"]),
+        (&json!(3), &json!(2), &json!({"Event": 2, "Key": 1}))
+    );
+    assert_eq!(all["handles"][0]["handle"], "0x10");
+    assert_eq!(all["handles"][0]["access"], "0x120089");
+    let found = ask(&fake, holding(Kind::Handles, Some("contoso"), 5)).unwrap();
+    assert_eq!(found["matched"], 2);
+
+    let thread = |tid, state, cpu_ms| Entry::Thread {
+        tid,
+        start: 0x7FF6_0000,
+        priority: 8,
+        state,
+        wait_reason: 15,
+        cpu_ms,
+        switches: 3,
+    };
+    fake.held.entries = vec![thread(1, 5, 100), thread(2, 2, 9000)];
+    let threads = ask(&fake, holding(Kind::Threads, None, 5)).unwrap();
+    // The busiest first.
+    assert_eq!(threads["threads"][0]["tid"], 2);
+    assert_eq!(threads["threads"][0]["state"], "running");
+    assert!(threads["threads"][0]["waitReason"].is_null());
+    assert_eq!(threads["threads"][1]["waitReason"], "WrQueue");
+    assert!(threads.get("types").is_none());
+}
+
+#[test]
+fn what_cannot_be_read_of_a_process_is_refused_with_the_reason() {
+    let mut fake = machine();
+    fake.held.error = Some(ActionError::AccessDenied);
+    let (reason, message) = ask(&fake, holding(Kind::Files, None, 5)).unwrap_err();
+    assert_eq!(reason, Refusal::Unavailable);
+    assert!(message.contains("administrator rights"), "{message}");
+    // What was read before an error is told all the same.
+    fake.held.entries = vec![Entry::File {
+        value: 4,
+        path: Some(r"C:\Data\report.docx".into()),
+        access: None,
+    }];
+    fake.held.incomplete = true;
+    let told = ask(&fake, holding(Kind::Files, None, 5)).unwrap();
+    assert_eq!(told["files"][0]["path"], r"C:\Data\report.docx");
+    assert_eq!(told["incomplete"], true);
+}
+
+#[test]
+fn who_uses_a_file_is_told_by_name_and_only_for_paths_on_drives() {
+    let mut fake = machine();
+    fake.lockers = Ok(LockReport {
+        lockers: vec![Locker {
+            pid: 200,
+            create_time: ProcessBirthMs(NOW - 60_000 + 200),
+            app_name: "Editor".into(),
+            handle_count: 2,
+            handle_path: Some(r"C:\Data\report.docx".into()),
+            ..Default::default()
+        }],
+        files_checked: 1,
+        ..Default::default()
+    });
+    let users = |path: &str| {
+        let paths = vec![path.to_owned()];
+        ask(&fake, Query::FileUsers { paths })
+    };
+    for path in [r"C:\Data\report.docx", r"\\?\C:\Data"] {
+        let told = users(path).unwrap();
+        assert_eq!(told["processes"][0]["name"], "editor.exe", "{path}");
+        assert_eq!(told["processes"][0]["openHandles"], 2);
+        // Open handles were not looked at.
+        assert_eq!(told["incomplete"], true);
+    }
+    for path in [
+        "report.docx",
+        r"C:report.docx",
+        r"\Data",
+        r"\\contoso-files\share\report.docx",
+        r"\\?\UNC\contoso-files\share\report.docx",
+        r"\\.\PhysicalDrive0",
+    ] {
+        assert_eq!(users(path).unwrap_err().0, Refusal::Invalid, "{path}");
+    }
+    let none = ask(&fake, Query::FileUsers { paths: Vec::new() });
+    assert_eq!(none.unwrap_err().0, Refusal::Invalid);
+    fake.lockers = Err(Some(ActionError::NotFound));
+    let paths = vec![r"C:\Data\gone.docx".to_owned()];
+    let (reason, message) = ask(&fake, Query::FileUsers { paths }).unwrap_err();
+    assert_eq!(reason, Refusal::Unavailable);
+    assert!(message.starts_with("There is no such"), "{message}");
+}
+
+#[test]
+fn hardware_tells_the_board_and_leaves_what_is_not_known_null() {
+    let told = ask(&machine(), Query::Hardware).unwrap();
+    assert_eq!(told["board"]["product"], "Board One");
+    assert_eq!(told["board"].get("bios"), Some(&Value::Null));
+    assert!(told["cpu"]["watts"]["package"].is_null());
+    assert!(told["cpu"].get("sensors").is_none());
+    assert_eq!(told["gpus"], json!([]));
+}
+
+#[test]
+fn a_disks_health_is_told_or_why_it_is_not_read() {
+    let mut fake = machine();
+    let mut info = DiskInfo::default();
+    info.index = 0;
+    let snapshot = Arc::get_mut(fake.snapshot.as_mut().unwrap()).unwrap();
+    snapshot.hardware.disks = vec![DiskStats {
+        info: Arc::new(info),
+        ..Default::default()
+    }];
+    let health = |fake: &Fake, index| ask(fake, Query::DiskHealth { index });
+    assert_eq!(health(&fake, 7).unwrap_err().0, Refusal::Invalid);
+    for (why, said) in [
+        (NotRead::Held, "ask the user"),
+        (NotRead::Unanswered, "in time"),
+    ] {
+        fake.disk = Err(why);
+        let (reason, message) = health(&fake, 0).unwrap_err();
+        assert_eq!(reason, Refusal::Unavailable);
+        assert!(message.contains(said), "{message}");
+    }
+    fake.disk = Ok(DiskDetails {
+        queried_at: NOW as u64,
+        identity: Some(DiskIdentity {
+            serial_number: Some("CONTOSO-0001".into()),
+            ..Default::default()
+        }),
+        ata_health: Some(AtaHealth {
+            power_on_hours: Some(DiskCounter(1200)),
+            // Beyond what a JSON reader keeps whole.
+            uncorrectable_errors: Some(DiskCounter(u128::MAX)),
+            ..Default::default()
+        }),
+        queries: vec![
+            DiskQueryStatus {
+                query: DiskQuery::Identity,
+                state: DiskQueryState::Ready,
+                win32_error: None,
+            },
+            DiskQueryStatus {
+                query: DiskQuery::Trim,
+                state: DiskQueryState::AccessDenied,
+                win32_error: Some(5),
+            },
+        ],
+        ..Default::default()
+    });
+    let told = health(&fake, 0).unwrap();
+    assert_eq!(told["serialNumber"], "CONTOSO-0001");
+    assert_eq!(told["smartSummary"]["powerOnHours"], 1200);
+    let errors = &told["smartSummary"]["uncorrectableErrors"];
+    assert_eq!(errors, &json!(u128::MAX.to_string()));
+    let failed = told["notRead"].as_array().unwrap();
+    assert_eq!(failed.len(), 1);
+    assert_eq!(failed[0]["systemError"], 5);
+}
+
+#[test]
+fn rules_are_told_with_their_cores_and_what_they_did() {
+    let mut fake = machine();
+    let choice = CoreChoice::Listed {
+        processors: Processors::of_group(0, 0b1_0000_1111),
+        processor: "Contoso CPU".into(),
+        logical: 16,
+    };
+    fake.rules = (
+        vec![ProcessRule {
+            id: "one".into(),
+            name: "editor.exe".into(),
+            enabled: true,
+            efficiency: Some(false),
+            cores: Some(RuleCores {
+                affinity: true,
+                choice,
+            }),
+            ..Default::default()
+        }],
+        [(
+            "one".to_owned(),
+            RuleStats {
+                applied: 3,
+                denied: 1,
+                ..Default::default()
+            },
+        )]
+        .into(),
+    );
+    let told = ask(&fake, Query::Rules).unwrap();
+    let rule = &told["rules"][0];
+    assert_eq!(rule["program"], "editor.exe");
+    assert_eq!(rule["efficiencyMode"], false);
+    assert!(rule["priority"].is_null());
+    assert_eq!(
+        rule["cores"],
+        json!({"choice": {"logicalProcessors": "0-3, 8"}, "by": "affinity"})
+    );
+    assert_eq!(
+        (&rule["applied"], &rule["accessDenied"]),
+        (&json!(3), &json!(1))
+    );
 }
 
 #[test]
@@ -338,7 +694,7 @@ fn startup_reports_administrative_access_for_a_current_user_task() {
 }
 
 #[test]
-fn process_groups_and_child_names_use_the_same_case_mapping_as_search() {
+fn process_groups_use_the_same_case_mapping_as_search() {
     let mut fake = machine();
     let snapshot = Arc::get_mut(fake.snapshot.as_mut().unwrap()).unwrap();
     snapshot.processes = vec![
@@ -354,7 +710,8 @@ fn process_groups_and_child_names_use_the_same_case_mapping_as_search() {
     assert_eq!(result["programs"][0]["cpuPercent"], 10.);
     let parent = process(&fake, 4).unwrap();
     assert_eq!(parent["children"]["count"], 3);
-    assert_eq!(parent["children"]["names"].as_array().unwrap().len(), 2);
+    let children = parent["children"]["processes"].as_array().unwrap();
+    assert_eq!(children.len(), 3);
 }
 
 #[test]
@@ -383,18 +740,7 @@ fn npu_is_independent_from_gpu_and_groups_by_physical_engine() {
     }
     let overview = ask(&fake, Query::Overview).unwrap();
     assert_eq!(overview["npus"][0]["utilizationPercent"], 66.);
-    let query = |by_name| {
-        ask(
-            &fake,
-            Query::Processes {
-                sort: ProcessSort::Npu,
-                limit: 5,
-                name: None,
-                by_name,
-            },
-        )
-        .unwrap()
-    };
+    let query = |by_name| ask(&fake, list(ProcessSort::Npu, 5, None, by_name)).unwrap();
     assert_eq!(query(true)["programs"][0]["npuPercent"], 54.);
     let list = query(false);
     assert_eq!(list["processes"][0]["npuPercent"], 38.);
@@ -404,16 +750,7 @@ fn npu_is_independent_from_gpu_and_groups_by_physical_engine() {
 #[test]
 fn processes_are_sorted_limited_and_grouped_by_name() {
     let fake = machine();
-    let top = ask(
-        &fake,
-        Query::Processes {
-            sort: ProcessSort::Cpu,
-            limit: 2,
-            name: None,
-            by_name: false,
-        },
-    )
-    .unwrap();
+    let top = ask(&fake, list(ProcessSort::Cpu, 2, None, false)).unwrap();
     assert_eq!(top["matched"], 5);
     assert_eq!(top["shown"], 2);
     assert_eq!(top["processes"][0]["pid"], 100);
@@ -422,31 +759,13 @@ fn processes_are_sorted_limited_and_grouped_by_name() {
     assert!(top["processes"][0]["networkKiBps"].is_null());
     assert!(top["note"].is_string());
 
-    let programs = ask(
-        &fake,
-        Query::Processes {
-            sort: ProcessSort::Cpu,
-            limit: 10,
-            name: Some("BROWSER".into()),
-            by_name: true,
-        },
-    )
-    .unwrap();
+    let programs = ask(&fake, list(ProcessSort::Cpu, 10, Some("BROWSER"), true)).unwrap();
     assert_eq!(programs["groups"], 1);
     assert_eq!(programs["programs"][0]["processes"], 3);
     assert_eq!(programs["programs"][0]["cpuPercent"], 45.);
     assert_eq!(programs["programs"][0]["memoryMiB"], 1400.);
 
-    let memory = ask(
-        &fake,
-        Query::Processes {
-            sort: ProcessSort::Memory,
-            limit: 10,
-            name: None,
-            by_name: true,
-        },
-    )
-    .unwrap();
+    let memory = ask(&fake, list(ProcessSort::Memory, 10, None, true)).unwrap();
     assert_eq!(memory["programs"][0]["name"], "editor.exe");
 }
 
@@ -457,8 +776,8 @@ fn a_process_names_its_parent_and_children() {
     assert_eq!(browser["parent"]["name"], "System");
     assert_eq!(browser["children"]["count"], 2);
     assert_eq!(
-        browser["children"]["names"],
-        serde_json::json!(["browser.exe"])
+        browser["children"]["processes"],
+        json!([{"pid": 101, "name": "browser.exe"}, {"pid": 102, "name": "browser.exe"}])
     );
     assert_eq!(browser["startedAt"], "2026-12-04T14:31:05+08:00");
     let gone = ask(&fake, Query::Process { pid: 999 }).unwrap_err();
@@ -693,6 +1012,7 @@ fn services_are_filtered_by_state_and_name() {
     let running = ask(
         &fake,
         Query::Services {
+            details: false,
             state: Some("running".into()),
             name: None,
             limit: 10,
@@ -706,6 +1026,7 @@ fn services_are_filtered_by_state_and_name() {
     let named = ask(
         &fake,
         Query::Services {
+            details: false,
             state: None,
             name: Some("updater".into()),
             limit: 10,
@@ -724,6 +1045,7 @@ fn what_is_not_there_yet_is_refused_as_unavailable() {
         ask(
             &fake,
             Query::Services {
+                details: false,
                 state: None,
                 name: None,
                 limit: 10
@@ -1303,6 +1625,19 @@ fn fuzz_automation_messages() {
         request(Query::Overview),
         request(Query::Startup),
         request(Query::Process { pid: 100 }),
+        request(Query::Hardware),
+        request(Query::Rules),
+        request(Query::Connections {
+            filter: ConnectionFilter {
+                port: Some(443),
+                ..Default::default()
+            },
+            limit: 5,
+        }),
+        request(holding(Kind::Handles, Some("Contoso"), 5)),
+        request(Query::FileUsers {
+            paths: vec![r"C:\Data".into()],
+        }),
         request(Query::HistoryMetrics { from, to }),
         request(Query::HistoryEvents { from, to, limit: 5 }),
         request(Query::HistoryMoment {
@@ -1328,19 +1663,15 @@ fn fuzz_automation_messages() {
             to,
             points: 60,
         }),
-        request(Query::Processes {
-            sort: ProcessSort::Gpu,
-            limit: 5,
-            name: Some("Browser".into()),
-            by_name: true,
-        }),
+        request(list(ProcessSort::Gpu, 5, Some("Browser"), true)),
     ];
     seeds.push(br#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-03-26"}}"#.to_vec());
     for tool in tools::list()["tools"].as_array().unwrap() {
         let call = json!({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {
             "name": tool["name"],
             "arguments": {"from": "2026-12-04T14:32", "to": "now", "at": "2026-12-04 10:00:05+08:00",
-                "keys": ["cpu"], "pid": 100, "sortBy": "cpu", "limit": 3, "points": 9},
+                "keys": ["cpu"], "pid": 100, "sortBy": "cpu", "limit": 3, "points": 9,
+                "what": "handles", "paths": [r"C:\Data"], "disk": 0, "port": 443},
         }});
         seeds.push(serde_json::to_vec(&call).unwrap());
         seeds.push(serde_json::to_vec(&json!([call])).unwrap());
@@ -1368,15 +1699,10 @@ fn fuzz_automation_messages() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
-/// Times and paths alone: what a model writes, and what programs are called.
+/// Times and names alone: what a model writes, and what programs are called.
 #[test]
 fn fuzz_automation_text() {
-    use crate::automation::format::{iso, parse_time, path};
-    let folders = [
-        (r"C:\Users\Contoso\AppData\Local".to_owned(), "LOCALAPPDATA"),
-        (r"\\contoso-files\home".to_owned(), "HOMESHARE"),
-        (HOME.to_owned(), "USERPROFILE"),
-    ];
+    use crate::automation::format::{iso, parse_time};
     argus_fuzz::Fuzz::new(
         "app-automation-text",
         [
@@ -1398,7 +1724,7 @@ fn fuzz_automation_text() {
                 std::hint::black_box(iso(at, offset));
             }
         }
-        std::hint::black_box(path(&text, &folders));
+        let _ = std::hint::black_box(inspect::check_paths(&[text.to_string()]));
         std::hint::black_box(client_name(&text));
     });
 }

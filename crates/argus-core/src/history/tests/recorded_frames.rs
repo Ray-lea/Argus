@@ -104,6 +104,40 @@ fn a_recording_group_turned_off_and_on_within_a_chunk_keeps_the_other_readings()
 }
 
 #[test]
+fn traffic_nobody_collected_is_unknown_rather_than_zero() {
+    let dir = temp_dir("frames-uncollected-traffic");
+    let mut rec = HistoryRecorder::new(dir.clone());
+    for (slot, collected) in [false, true, false].into_iter().enumerate() {
+        let mut p = proc(77, "steady.exe", 10.0, 8 << 20);
+        p.net_received = if collected { 64_000 } else { 0 };
+        let mut s = snapshot(DAY_START + slot as i64 * FRAME_MS, 12.0, vec![p]);
+        s.process_network = collected;
+        rec.record(&s);
+    }
+    drop(rec);
+
+    let net = |slot: i64| {
+        let frame = frame(&dir, DAY_START + slot * FRAME_MS).unwrap();
+        assert!(frame.processes[0].cpu > 9.);
+        frame.processes[0].net
+    };
+    assert!(net(0).is_nan());
+    assert!(net(1) > 60_000.);
+    assert!(net(2).is_nan());
+
+    // A range without any collection has no total, and a mixed one the total
+    // of what was collected.
+    let total = |from: i64, to: i64| {
+        let (from, to) = (DAY_START + from * FRAME_MS, DAY_START + to * FRAME_MS);
+        table(&dir, from, to, "net", 1).processes[0].net
+    };
+    assert_eq!(total(0, 1), None);
+    assert!(total(0, 3).unwrap() > 0);
+
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
 fn process_names_keep_their_case_through_reopen_tables_and_merged_minutes() {
     let dir = temp_dir("frames-name-case");
     let mut rec = HistoryRecorder::new(dir.clone());

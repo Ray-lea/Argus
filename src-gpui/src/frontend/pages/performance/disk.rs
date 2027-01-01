@@ -2,21 +2,57 @@
 use super::super::super::*;
 use super::{Device, HALF_MIN, fmt_capacity, missing};
 use argus_view_logic::disk_health_sheet::disk_kind;
+use argus_view_logic::monitor_projection::recent_disk_temperature;
 use charts::{ChartHeight, Line, Look, MetricFormat, RateScale, Scale};
 
+/// A disk by its number and drive letters, or the folder its first volume is
+/// mounted in when none has a letter.
 pub(super) fn disk_title(info: &argus_core::hardware::DiskInfo) -> String {
-    if info.volumes.is_empty() {
+    let volumes = if info.volumes.is_empty() {
+        info.folders.first().cloned().unwrap_or_default()
+    } else {
+        info.volumes.join(" ")
+    };
+    if volumes.is_empty() {
         tr!("performance.disk.title", index = info.index)
     } else {
         tr!(
             "performance.disk.titleVolumes",
             index = info.index,
-            volumes = info.volumes.join(" ")
+            volumes = volumes
         )
     }
 }
 
+/// The drive letters, and under them a line for each volume that is only
+/// mounted in a folder.
+pub(super) fn disk_volumes(letters: &[String], folders: &[String]) -> AnyElement {
+    if letters.is_empty() && folders.is_empty() {
+        return div().child(label("common.none")).into_any_element();
+    }
+    div()
+        .flex()
+        .flex_col()
+        .when(!letters.is_empty(), |list| {
+            list.child(div().child(letters.join(" ")))
+        })
+        .children(folders.iter().map(|folder| div().child(folder.clone())))
+        .into_any_element()
+}
+
 impl Desktop {
+    /// The sampled temperature, or the one its details gave within the last
+    /// minute: some drives answer only the latter, which is not asked of a
+    /// drive unless its page is opened.
+    pub(super) fn disk_temperature(&self, disk: &argus_core::hardware::DiskStats) -> Option<f32> {
+        recent_disk_temperature(
+            disk.temperature,
+            disk.info.index,
+            self.snapshot.as_deref()?.timestamp,
+            Some(&self.held.disk_details),
+        )
+    }
+
     pub(super) fn disk_view(
         &self,
         device: &Device,
@@ -138,7 +174,7 @@ impl Desktop {
                     .unwrap_or_else(missing),
             ),
         ];
-        if let Some(celsius) = disk.temperature.map(f64::from).filter(|v| *v != 0.) {
+        if let Some(celsius) = self.disk_temperature(disk).map(f64::from) {
             stats.push(self.stat(
                 label("common.resource.temperature"),
                 format!("{}", celsius.round()),
@@ -147,7 +183,6 @@ impl Desktop {
             ));
         }
         let plain = |value: String| div().child(value).into_any_element();
-        let volumes = info.volumes.join(" ");
         let kind = disk_kind(info);
         let mut rows = vec![
             (
@@ -164,11 +199,7 @@ impl Desktop {
             ),
             (
                 label("performance.disk.volumes"),
-                plain(if volumes.is_empty() {
-                    label("common.none")
-                } else {
-                    volumes
-                }),
+                disk_volumes(&info.volumes, &info.folders),
             ),
         ];
         if info.removable {

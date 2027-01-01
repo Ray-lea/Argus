@@ -374,6 +374,25 @@ fn window_placement_survives_hiding_and_reopening() {
                     maximized: !maximized
                 })
             );
+
+            // A frame Windows clips while the window is hidden is not the
+            // user's: it is not saved, and does not stay (issue 644).
+            let mut clipped = WINDOWPLACEMENT {
+                length: size_of::<WINDOWPLACEMENT>() as u32,
+                ..Default::default()
+            };
+            GetWindowPlacement(hwnd, &mut clipped).unwrap();
+            clipped.showCmd = SW_HIDE.0 as u32;
+            clipped.rcNormalPosition.right -= 300;
+            clipped.rcNormalPosition.bottom -= 200;
+            SetWindowPlacement(hwnd, &clipped).unwrap();
+            window_state::flush();
+            assert_eq!(window(&file).unwrap().rect, rect, "clipped while hidden");
+            window_state::prepare_show(hwnd);
+            GetWindowPlacement(hwnd, &mut clipped).unwrap();
+            let shown = clipped.rcNormalPosition;
+            assert_eq!([shown.left, shown.top, shown.right, shown.bottom], rect);
+            assert!(!IsWindowVisible(hwnd).as_bool());
         });
     }
     std::fs::remove_dir_all(folder).unwrap();

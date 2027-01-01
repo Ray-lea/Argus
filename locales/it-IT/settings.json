@@ -26,7 +26,11 @@
   },
   "visibility": {
     "title": "Regole per nascondere processi di sistema",
-    "desc": "Personalizzare i programmi da mostrare sempre o da nascondere in aggiunta. Processi e Connessioni condividono queste regole; usare l'icona sulla barra degli strumenti per attivare l'occultamento."
+    "desc": "Personalizzare i programmi da mostrare sempre o da nascondere in aggiunta. Processi e Connessioni condividono queste regole; usare l'icona sulla barra degli strumenti per attivare l'occultamento.",
+    "hideExe": "Nascondi l’eseguibile accanto al nome del processo",
+    "hideExeDesc": "Il nome del file resta visibile se è l’unico disponibile.",
+    "expandTree": "Espandi l’albero dei processi all’avvio",
+    "expandTreeDesc": "Dal prossimo avvio. I gruppi chiusi manualmente restano chiusi."
   },
   "userGroups": {
     "title": "Raggruppa processi per utente",
@@ -400,7 +404,9 @@
         "processes20": "Circa 20 (predefinito)",
         "processes40": "Circa 40",
         "processes0": "Tutti i processi attivi",
-        "estimate": "Con questa selezione, un'intera giornata di registrazione occupa circa {size}."
+        "estimate": "Con questa selezione, un'intera giornata di registrazione occupa circa {size}.",
+        "screenOffOnAc": "Continua a registrare a schermo spento con alimentazione di rete",
+        "screenOffOnAcDesc": "Sui PC con standby moderno, il campionamento prosegue finché il sistema è attivo. Si interrompe a batteria o alla sospensione del sistema. Il consumo può aumentare."
       },
       "limit": {
         "title": "Limiti di conservazione",
@@ -754,7 +760,14 @@
     "fontMissing": "Il carattere {name} non è installato. È in uso il carattere predefinito.",
     "fontUnsuitable": "Il carattere {name} non può mostrare il testo dell'interfaccia. È in uso il carattere predefinito.",
     "reset": "Ripristina",
-    "saveFailed": "Impossibile salvare le preferenze dell'interfaccia. Verificare che la cartella di configurazione sia scrivibile."
+    "saveFailed": "Impossibile salvare le preferenze dell'interfaccia. Verificare che la cartella di configurazione sia scrivibile.",
+    "aaTitle": "Smussatura del testo (sperimentale)",
+    "aaDesc": "La modifica è immediata e vale solo per questa sessione.",
+    "aaSystem": "Sistema (ClearType)",
+    "aaSystemGray": "Sistema (scala di grigi)",
+    "aaClear": "Grigi nitidi (DirectWrite predefinito)",
+    "aaSoft": "Grigi morbidi (DirectWrite senza hinting)",
+    "aaHybrid": "Copertura ibrida (DirectWrite + Vello CPU)"
   },
   "leaks": {
     "title": "Avvisi perdite di risorse",
@@ -768,18 +781,20 @@
   "ai": {
     "title": "Consenti client IA",
     "desc": "I client IA su questo computer possono leggere processi, prestazioni, cronologia, servizi ed elementi di avvio tramite MCP. Non possono terminare processi né modificare impostazioni.",
-    "scope": "Righe di comando, nomi account, connessioni di rete e indirizzi vengono omessi; le cartelle utente nei percorsi appaiono come variabili d'ambiente.",
+    "scope": "Le risposte comprendono anche righe di comando e account dei processi, file aperti, connessioni di rete e indirizzi e numeri di serie dell'hardware. Le righe di comando possono contenere password o token e un client può inviarle al proprio servizio di modelli.",
     "guide": "Guida",
     "error": "Impossibile salvare l'impostazione: {error}",
     "state": {
       "on": "Attivo",
       "off": "Disattivo",
+      "unconfirmed": "Da confermare",
       "failed": "Non riuscito",
       "checking": "Verifica"
     },
     "status": {
       "title": "Stato accesso",
       "off": "Disattivo; i client IA non possono connettersi.",
+      "unconfirmed": "I client possono ora leggere più dati. Fino alla conferma non ricevono risposte.",
       "waiting": "In attesa della connessione di un client IA.",
       "last": "Ultimo accesso: {client}, {time}",
       "unknownClient": "client IA",
@@ -799,6 +814,13 @@
       "copy": "Copia istruzione",
       "what": "istruzione",
       "text": "Aggiungi Argus come server MCP locale (nome argus, trasporto stdio, comando `{program}`, argomenti `{args}`) alla configurazione MCP di questo client IA e spiega come ricaricarla affinché la modifica abbia effetto."
+    },
+    "confirm": {
+      "title": "Conferma cosa possono leggere i client IA",
+      "body": "L'accesso ai client IA è già stato consentito. Ora possono leggere anche righe di comando e account dei processi, file aperti, connessioni di rete e indirizzi e numeri di serie dell'hardware. L'accesso resta in sola lettura. Le righe di comando possono contenere password o token e un client può inviarle al proprio servizio di modelli. Fino alla conferma Argus non risponde ai client IA.",
+      "continue": "Continua a consentire",
+      "turnOff": "Disattiva",
+      "open": "Rivedi"
     }
   },
   "fonts": {
@@ -950,7 +972,7 @@
   },
   "plugins": {
     "title": "Plugin di lingua",
-    "desc": "Traduzioni dell'interfaccia di terze parti, non verificate da Argus. Un plugin sostituisce solo il testo dell'interfaccia e non può eseguire nulla. I messaggi importanti, come quelli per concedere autorizzazioni o eliminare dati, mostrano sempre il testo di Argus.",
+    "desc": "Traduzioni dell'interfaccia di terze parti, non verificate da Argus. Un plugin può sostituire tutto il testo dell'interfaccia, compresi i messaggi per concedere autorizzazioni o eliminare dati, ma non può eseguire nulla.",
     "browse": "Sfoglia i plugin della community",
     "browseHint": "Trova e condividi plugin di lingua nella categoria Language Plugins su GitHub.",
     "guide": "Guida ai plugin di lingua",
@@ -975,10 +997,10 @@
     "unfollow": "Interrompi anteprima",
     "filter": "Plugin di lingua di Argus",
     "askTitle": "Usare «{name}»?",
-    "askBody": "Questo plugin è stato scritto da terze parti e non è stato verificato da Argus, quindi le traduzioni potrebbero contenere errori. Un plugin sostituisce solo il testo dell'interfaccia e non può eseguire nulla.",
-    "keepTitle": "Mantenere questa lingua?",
-    "keepBody": "Se non viene mantenuta, la lingua precedente verrà ripristinata tra {seconds} s.",
-    "keep": "Mantieni",
+    "askBody": "Verificare che l'origine di questo plugin sia attendibile. È stato scritto da terze parti, non è stato verificato da Argus e può sostituire tutto il testo dell'interfaccia, compresi i messaggi per concedere autorizzazioni, eliminare dati o terminare processi. Non può eseguire nulla.",
+    "trust": "Considera attendibile e usa",
+    "used": "«{name}» è ora in uso.",
+    "restore": "Ripristina la lingua precedente",
     "removeTitle": "Eliminare «{name}»?",
     "removeBody": "Il plugin viene eliminato da Argus. Il file originale non viene modificato.",
     "templateName": "Assegnare al file il nome del relativo tag di lingua, ad esempio nl-NL.argusplugin.",

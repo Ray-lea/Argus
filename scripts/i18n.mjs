@@ -9,8 +9,7 @@
 //   split a message with {count} into plural forms ({"one": …, "other": …});
 // - non-CJK translations contain no Han text except native language names;
 // - native.json and the desktop catalogs share no key;
-// - resources/plugin-policy.json says of every key whether a language plugin
-//   may translate it;
+// - resources/plugin-policy.json names only keys there are;
 // - every key the Rust code looks up (tr!("…")) exists, with the same placeholders;
 // - user-facing text is not written into the code: Chinese outside comments,
 //   tests and tools/window-probe/fixtures is an error. Mark a deliberate exception with
@@ -155,8 +154,7 @@ for (const key of [...Object.keys(terminology.exactLabels), ...Object.keys(termi
   if (!source.get(key.slice(0, dot))?.has(key.slice(dot + 1))) error("resources/terminology.json", `unknown catalog key: ${key}`);
 }
 
-// What a language plugin may translate: every key is one or the other, so a new
-// text is never open to plugins by default.
+// What a language plugin's translations have no effect on.
 const policy = JSON.parse(readFileSync(join(root, "resources/plugin-policy.json"), "utf8"));
 const pluginKeys = [...source].filter(([ns]) => ns !== "installer").flatMap(([ns, keys]) => [...keys.keys()].map((key) => (ns === "native" ? key : `${ns}.${key}`)));
 for (const message of policyErrors(policy, pluginKeys)) error("resources/plugin-policy.json", message);

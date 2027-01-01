@@ -91,12 +91,22 @@ pub fn validate_sid(sid: &str) -> Result<()> {
         return Err(87);
     }
     // Only a person's account may be authorized: local and domain accounts
-    // (S-1-5-21-…) and Microsoft Entra accounts (S-1-12-1-…). Never a group
-    // or well-known SID such as Everyone, Anonymous or SYSTEM.
-    if !(sid.starts_with("S-1-5-21-") || sid.starts_with("S-1-12-1-")) {
+    // (S-1-5-21-…) and Microsoft Entra accounts. Never a group or well-known
+    // SID such as Everyone, Anonymous or SYSTEM.
+    if !(sid.starts_with("S-1-5-21-") || entra_account(sid)) {
         return Err(87);
     }
     Ok(())
+}
+
+/// Whether `sid` has the form of a Microsoft Entra account's: the four parts
+/// of the account's object ID after S-1-12-1, or after S-1-12-2, which the
+/// tokens of some Entra accounts name as their user (#1028).
+fn entra_account(sid: &str) -> bool {
+    ["S-1-12-1-", "S-1-12-2-"]
+        .iter()
+        .find_map(|authority| sid.strip_prefix(authority))
+        .is_some_and(|object| object.split('-').count() == 4)
 }
 
 pub(crate) fn token_user(token: HANDLE) -> Result<String> {
@@ -1017,9 +1027,23 @@ pub(crate) mod tests {
     #[test]
     fn only_user_accounts_can_be_authorized() {
         assert!(validate_sid("S-1-5-21-1004336348-1177238915-682003330-1001").is_ok());
-        assert!(validate_sid("S-1-12-1-1234567890-1234567890-1234567890-1234567890").is_ok());
-        // Everyone, Anonymous, SYSTEM, Administrators, Authenticated Users.
-        for sid in ["S-1-1-0", "S-1-5-7", "S-1-5-18", "S-1-5-32-544", "S-1-5-11"] {
+        for entra in ["S-1-12-1", "S-1-12-2"] {
+            let sid = format!("{entra}-1234567890-1234567890-1234567890-1234567890");
+            assert!(validate_sid(&sid).is_ok(), "{sid}");
+        }
+        // Everyone, Anonymous, SYSTEM, Administrators, Authenticated Users,
+        // and SIDs of the Entra authority that hold no object ID.
+        for sid in [
+            "S-1-1-0",
+            "S-1-5-7",
+            "S-1-5-18",
+            "S-1-5-32-544",
+            "S-1-5-11",
+            "S-1-12-1",
+            "S-1-12-2-1234567890",
+            "S-1-12-2-1-2-3-4-5",
+            "S-1-12-3-1-2-3-4",
+        ] {
             assert!(validate_sid(sid).is_err(), "{sid}");
         }
     }

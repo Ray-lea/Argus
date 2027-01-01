@@ -26,7 +26,11 @@
   },
   "visibility": {
     "title": "Masquage des processus système",
-    "desc": "Choisissez les programmes à toujours afficher et ceux à masquer en plus des processus système. Processus et Connexions partagent ces règles ; activez le masquage avec l’icône de la barre d’outils."
+    "desc": "Choisissez les programmes à toujours afficher et ceux à masquer en plus des processus système. Processus et Connexions partagent ces règles ; activez le masquage avec l’icône de la barre d’outils.",
+    "hideExe": "Masquer le nom de l’exécutable à côté du processus",
+    "hideExeDesc": "Le nom du fichier reste visible s’il est le seul disponible.",
+    "expandTree": "Développer l’arborescence des processus au démarrage",
+    "expandTreeDesc": "Au prochain démarrage. Les groupes repliés manuellement le restent."
   },
   "userGroups": {
     "title": "Grouper les processus par utilisateur",
@@ -400,7 +404,9 @@
         "processes20": "Environ 20 (par défaut)",
         "processes40": "Environ 40",
         "processes0": "Tous les processus actifs",
-        "estimate": "Avec cette sélection, une journée complète d’enregistrement occupe environ {size}."
+        "estimate": "Avec cette sélection, une journée complète d’enregistrement occupe environ {size}.",
+        "screenOffOnAc": "Continuer l’enregistrement écran éteint sur secteur",
+        "screenOffOnAcDesc": "Sur les PC avec veille moderne, les mesures continuent tant que le système reste actif. Elles s’arrêtent sur batterie ou en cas de suspension. La consommation peut augmenter."
       },
       "limit": {
         "title": "Limites de conservation",
@@ -754,7 +760,14 @@
     "fontMissing": "La police {name} n’est pas installée. La police par défaut est utilisée.",
     "fontUnsuitable": "La police {name} ne peut pas afficher le texte de l’interface. La police par défaut est utilisée.",
     "reset": "Réinitialiser",
-    "saveFailed": "Impossible d’enregistrer les préférences d’interface. Vérifiez que le dossier de configuration est accessible en écriture."
+    "saveFailed": "Impossible d’enregistrer les préférences d’interface. Vérifiez que le dossier de configuration est accessible en écriture.",
+    "aaTitle": "Lissage du texte (expérimental)",
+    "aaDesc": "Le changement est immédiat et limité à cette session.",
+    "aaSystem": "Système (ClearType)",
+    "aaSystemGray": "Système (niveaux de gris)",
+    "aaClear": "Gris nets (DirectWrite par défaut)",
+    "aaSoft": "Gris adoucis (DirectWrite sans hinting)",
+    "aaHybrid": "Couverture hybride (DirectWrite + Vello CPU)"
   },
   "leaks": {
     "title": "Alertes de fuites de ressources",
@@ -768,18 +781,20 @@
   "ai": {
     "title": "Autoriser les clients IA",
     "desc": "Les clients IA de cet ordinateur peuvent lire les processus, les performances, l’historique, les services et les éléments de démarrage via MCP. Ils ne peuvent ni arrêter de processus ni modifier les paramètres.",
-    "scope": "Les lignes de commande, noms de compte, connexions réseau et adresses ne sont pas fournis ; les dossiers utilisateur des chemins apparaissent sous forme de variables d’environnement.",
+    "scope": "Les réponses comprennent aussi les lignes de commande et les comptes des processus, les fichiers ouverts, les connexions réseau et leurs adresses, ainsi que les numéros de série du matériel. Les lignes de commande peuvent contenir des mots de passe ou des jetons, et un client peut les envoyer à son service de modèles.",
     "guide": "Guide",
     "error": "Impossible d’enregistrer le paramètre : {error}",
     "state": {
       "on": "Activé",
       "off": "Désactivé",
+      "unconfirmed": "À confirmer",
       "failed": "Échec",
       "checking": "Vérification"
     },
     "status": {
       "title": "État de l’accès",
       "off": "Désactivé ; les clients IA ne peuvent pas se connecter.",
+      "unconfirmed": "Les clients peuvent désormais lire davantage de données. Sans votre confirmation, ils ne reçoivent aucune réponse.",
       "waiting": "En attente de la connexion d’un client IA.",
       "last": "Dernier accès : {client}, {time}",
       "unknownClient": "client IA",
@@ -799,6 +814,13 @@
       "copy": "Copier l’instruction",
       "what": "instruction",
       "text": "Ajoutez Argus comme serveur MCP local (nom argus, transport stdio, commande `{program}`, arguments `{args}`) à la configuration MCP de ce client IA, puis expliquez comment la recharger pour que la modification prenne effet."
+    },
+    "confirm": {
+      "title": "Confirmer ce que les clients IA peuvent lire",
+      "body": "Vous avez déjà autorisé l’accès aux clients IA. Ils peuvent désormais lire aussi les lignes de commande et les comptes des processus, les fichiers ouverts, les connexions réseau et leurs adresses, ainsi que les numéros de série du matériel. L’accès reste en lecture seule. Les lignes de commande peuvent contenir des mots de passe ou des jetons, et un client peut les envoyer à son service de modèles. Sans votre confirmation, Argus ne répond pas aux clients IA.",
+      "continue": "Continuer à autoriser",
+      "turnOff": "Désactiver",
+      "open": "Vérifier"
     }
   },
   "fonts": {
@@ -950,7 +972,7 @@
   },
   "plugins": {
     "title": "Extensions de langue",
-    "desc": "Traductions de l’interface réalisées par des tiers et non vérifiées par Argus. Une extension remplace uniquement des textes et ne peut rien exécuter. Les messages importants, comme ceux qui accordent un accès ou suppriment un élément, affichent toujours le texte d’Argus.",
+    "desc": "Traductions de l’interface réalisées par des tiers et non vérifiées par Argus. Une extension peut remplacer tous les textes, y compris les messages qui accordent un accès ou suppriment un élément, mais ne peut rien exécuter.",
     "browse": "Parcourir les extensions",
     "browseHint": "Trouvez et partagez des extensions de langue dans la catégorie Language Plugins sur GitHub.",
     "guide": "Guide des extensions de langue",
@@ -975,10 +997,10 @@
     "unfollow": "Arrêter l’aperçu",
     "filter": "Extension de langue Argus",
     "askTitle": "Utiliser « {name} » ?",
-    "askBody": "Cette extension provient d’un tiers et n’a pas été vérifiée par Argus ; ses traductions peuvent être erronées. Une extension remplace uniquement des textes de l’interface et ne peut rien exécuter.",
-    "keepTitle": "Conserver cette langue ?",
-    "keepBody": "Si vous ne la conservez pas, la langue précédente sera rétablie dans {seconds} s.",
-    "keep": "Conserver",
+    "askBody": "Vérifiez que vous faites confiance à la source de cette extension. Elle provient d’un tiers, n’a pas été vérifiée par Argus et peut remplacer tous les textes de l’interface, y compris les messages qui accordent un accès, suppriment un élément ou arrêtent un processus. Elle ne peut rien exécuter.",
+    "trust": "Approuver et utiliser",
+    "used": "« {name} » est maintenant utilisé.",
+    "restore": "Rétablir la langue précédente",
     "removeTitle": "Supprimer « {name} » ?",
     "removeBody": "L’extension est supprimée d’Argus. Votre fichier d’origine n’est pas modifié.",
     "templateName": "Donnez au fichier le nom de sa balise de langue, par exemple nl-NL.argusplugin.",

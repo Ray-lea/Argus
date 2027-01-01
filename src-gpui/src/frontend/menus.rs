@@ -1723,30 +1723,6 @@ impl Desktop {
             }
             items.push(MenuItem::separator());
         }
-        items.push(
-            MenuItem::new(
-                if group {
-                    tr!("processes.menu.endAll", count = members.len())
-                } else {
-                    label("common.endProcess")
-                },
-                FrontendAction::Dialog("end".into(), args.clone()),
-            )
-            .icon("EndIcon")
-            .hint("Del")
-            .disabled(!identity_ready)
-            .danger(),
-        );
-        if !group {
-            items.push(
-                MenuItem::new(
-                    label("common.endProcessTree"),
-                    FrontendAction::Dialog("endTree".into(), args.clone()),
-                )
-                .icon("BranchEndIcon")
-                .disabled(!identity_ready),
-            );
-        }
         if let Some(shell) = desktop_shell_member(&members, self.held.desktop_shell.get()) {
             items.push(
                 MenuItem::new(
@@ -1755,6 +1731,31 @@ impl Desktop {
                 )
                 .icon("RestartIcon"),
             );
+        } else {
+            items.push(
+                MenuItem::new(
+                    if group {
+                        tr!("processes.menu.endAll", count = members.len())
+                    } else {
+                        label("common.endProcess")
+                    },
+                    FrontendAction::Dialog("end".into(), args.clone()),
+                )
+                .icon("EndIcon")
+                .hint("Del")
+                .disabled(!identity_ready)
+                .danger(),
+            );
+            if !group {
+                items.push(
+                    MenuItem::new(
+                        label("common.endProcessTree"),
+                        FrontendAction::Dialog("endTree".into(), args.clone()),
+                    )
+                    .icon("BranchEndIcon")
+                    .disabled(!identity_ready),
+                );
+            }
         }
         items.push(MenuItem::separator());
         let cores = self.processor_layout();
@@ -2397,7 +2398,7 @@ fn shared_text(
 /// must name. An app group stands for its earliest-started member, and after
 /// a restart the new shell is usually the latest of the Explorer processes
 /// (a folder window may run in a process of its own).
-fn desktop_shell_member<'a>(
+pub(super) fn desktop_shell_member<'a>(
     members: &[&'a argus_core::ProcessRow],
     shell: Option<&crate::explorer::Identity>,
 ) -> Option<&'a argus_core::ProcessRow> {

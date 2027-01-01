@@ -1,4 +1,4 @@
-//! The live icon follows one percentage. Keep the latest values so a new
+//! The live icon follows a percentage or CPU temperature. Keep the latest values so a new
 //! selection can take effect even between two background samples.
 use std::time::Instant;
 
@@ -12,6 +12,7 @@ use crate::settings::{Thresholds, TrayMetric};
 #[derive(Clone, Copy, Default)]
 pub(in crate::shell) struct Sample {
     cpu: Option<f64>,
+    cpu_temperature: Option<f64>,
     memory: Option<f64>,
     gpu: Option<f64>,
     npu: Option<f64>,
@@ -26,6 +27,7 @@ impl From<&Snapshot> for Sample {
         let gpu = main_gpu(hardware);
         Self {
             cpu: Some(f64::from(system.cpu)),
+            cpu_temperature: argus_view_logic::model::cpu_temperature(hardware),
             memory: used_percent(system.mem_used, system.mem_total),
             gpu: gpu.map(|g| f64::from(g.util)),
             npu: argus_view_logic::monitor_projection::busiest_npu(hardware)
@@ -46,6 +48,13 @@ impl Sample {
     fn value(self, metric: TrayMetric) -> Option<f64> {
         match metric {
             TrayMetric::Cpu => self.cpu,
+            // Number icons can display three digits. Only the graph and
+            // runner should saturate at 100; preserve the actual temperature.
+            TrayMetric::CpuTemperature => {
+                return self
+                    .cpu_temperature
+                    .filter(|v| v.is_finite() && (0.0..=255.0).contains(v));
+            }
             TrayMetric::Memory => self.memory,
             TrayMetric::Gpu => self.gpu,
             TrayMetric::Npu => self.npu,
@@ -88,7 +97,7 @@ impl Meter {
         true
     }
 
-    /// The icon shows whole percentages, but fractional thresholds use the
+    /// The icon shows whole numbers, but fractional thresholds use the
     /// same precision and hold duration as the corresponding monitor row.
     pub fn reading(&mut self, now: Instant) -> (Option<u8>, u8) {
         let metric = self.metric.metric();
@@ -197,8 +206,24 @@ mod tests {
         let sample = Sample::from(&snapshot);
         assert_eq!(
             TrayMetric::ALL.map(|metric| sample.value(metric)),
-            [9., 75., 37., 25., 64., 43.].map(Some)
+            [
+                Some(9.),
+                Some(75.),
+                Some(37.),
+                Some(25.),
+                Some(64.),
+                Some(43.),
+                None
+            ]
         );
+        let mut meter = Meter {
+            metric: TrayMetric::CpuTemperature,
+            latest: sample,
+            ..Default::default()
+        };
+        assert_eq!(meter.reading(Instant::now()).0, None);
+        meter.latest.cpu_temperature = Some(103.2);
+        assert_eq!(meter.reading(Instant::now()).0, Some(103));
         snapshot.hardware.gpus.pop();
         snapshot.hardware.npus.clear();
         snapshot.hardware.gpus[0].util = f32::NAN;

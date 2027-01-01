@@ -95,6 +95,25 @@ impl Desktop {
         );
     }
 
+    /// Says that a probe is left out after the service stopped uncleanly
+    /// around it, with the guide's section on trying it again.
+    pub(super) fn skipped_probe_note(
+        &self,
+        id: &str,
+        texts: &[&str],
+        cx: &Context<Self>,
+    ) -> AnyElement {
+        div()
+            .flex()
+            .flex_col()
+            .items_start()
+            .text_color(self.nav.palette.muted)
+            .text_size(theme::font(12.))
+            .children(texts.iter().map(|text| label(text)))
+            .child(self.help_link(id, crate::help::Help::SkippedProbe, cx))
+            .into_any_element()
+    }
+
     /// The performance page's bar under the CPU's figures while the sensors
     /// are off or fail: what turning them on gives, or what stands in the
     /// way, with the way to the setting. None where the setting cannot help

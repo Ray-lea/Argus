@@ -111,6 +111,9 @@ pub(super) struct Window {
     pub(super) start: i64,
     pub(super) samples: u32,
     pub(super) cpu_peak: f32,
+    /// Whether any sample had the traffic of processes. Without it the rows
+    /// hold zeros that nobody measured, which the frame leaves out.
+    network: bool,
     procs: Vec<ProcAcc>,
     by_pid_birth: quant::FastMap<(u32, i64), u32>,
     by_key: quant::FastMap<Arc<str>, u32>,
@@ -150,6 +153,7 @@ impl Window {
         self.start = 0;
         self.samples = 0;
         self.cpu_peak = 0.0;
+        self.network = false;
     }
 
     /// The accumulator of process `p`, added when first seen; `None` once the window holds
@@ -512,6 +516,9 @@ impl HistoryRecorder {
             w.present[i] |= v != f64::NEG_INFINITY;
         }
         w.cpu_peak = w.cpu_peak.max(s.system.cpu);
+        // The local session reserves the column before its first rates.
+        w.network |=
+            s.process_network && s.local_network != crate::collector::LocalNetworkState::Starting;
         let cur_sample_seq = w.samples;
         self.live
             .add_sample(&self.catalog.rows, s.timestamp, interval, w.start, &values);
@@ -906,7 +913,9 @@ impl HistoryRecorder {
             },
             |p| (p.pid, p.create_time.raw()),
         );
-        let size = file.frame(&self.catalog, w, &picked, self.recording.groups)?;
+        let mut groups = self.recording.groups;
+        groups.process_network &= w.network;
+        let size = file.frame(&self.catalog, w, &picked, groups)?;
         file.recorded_until = Some(w.start + w.span());
         self.measurement.add(self.recording, size);
         self.live.measurement = self.measurement;

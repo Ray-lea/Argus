@@ -441,9 +441,10 @@ fn drawn<'a>(
         curves,
         style: look.style,
         grouping: look.grouping,
+        value_mode: look.value_color_mode,
         corner: f32::from(look.corner),
         spaces: Spaces::of(look),
-        value_color: (look.value_color_mode == crate::settings::ColorMode::Custom)
+        value_color: (look.value_color_mode == crate::settings::DeskColorMode::Custom)
             .then(|| crate::settings::parse_hex_color(&look.value_color))
             .flatten(),
         background,
@@ -1004,11 +1005,12 @@ impl Desktop {
     /// The gauges of `readings` coloured at once: what a preview shows. A
     /// value only the kernel sensors give says why it is missing.
     pub(in crate::frontend) fn preview_gauges(&self, readings: &[Reading]) -> Vec<Gauge> {
-        let mut shown = gauges(
+        let mut shown = gauges_with_disk_details(
             self.snapshot.as_deref(),
             readings,
             self.bits(),
             &self.held.settings.thresholds,
+            Some(&self.held.disk_details),
         );
         argus_view_logic::monitor_projection::mark_sensor_gaps(
             &mut shown,

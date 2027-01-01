@@ -26,7 +26,11 @@
   },
   "visibility": {
     "title": "系统进程隐藏规则",
-    "desc": "自定义始终显示和额外隐藏的程序。进程页与连接页共用规则，通过工具栏图标开启隐藏。"
+    "desc": "自定义始终显示和额外隐藏的程序。进程页与连接页共用规则，通过工具栏图标开启隐藏。",
+    "hideExe": "隐藏进程名称旁的可执行文件名",
+    "hideExeDesc": "只有文件名时仍显示文件名。",
+    "expandTree": "启动时展开进程树",
+    "expandTreeDesc": "下次启动时生效。手动折叠后，刷新列表会保留折叠状态。"
   },
   "userGroups": {
     "title": "按用户分组进程",
@@ -400,7 +404,9 @@
         "processes20": "约 20 个（默认）",
         "processes40": "约 40 个",
         "processes0": "全部活跃进程",
-        "estimate": "按当前选择，连续运行每天约占用 {size}。"
+        "estimate": "按当前选择，连续运行每天约占用 {size}。",
+        "screenOffOnAc": "接通电源时，熄屏后继续记录",
+        "screenOffOnAcDesc": "适用于支持现代待机的电脑。系统清醒时继续采样，切换到电池或系统挂起时暂停。开启后可能增加耗电。"
       },
       "limit": {
         "title": "保留上限",
@@ -718,7 +724,14 @@
     "fontMissing": "未找到字体“{name}”，正在使用默认字体。",
     "fontUnsuitable": "字体“{name}”无法显示界面文字，正在使用默认字体。",
     "reset": "恢复默认",
-    "saveFailed": "无法保存界面偏好到应用配置，请检查配置目录是否可写。"
+    "saveFailed": "无法保存界面偏好到应用配置，请检查配置目录是否可写。",
+    "aaTitle": "文字抗锯齿（实验）",
+    "aaDesc": "立即切换渲染方式，仅在本次运行中生效。",
+    "aaSystem": "跟随系统（ClearType）",
+    "aaSystemGray": "跟随系统（灰阶）",
+    "aaClear": "清晰灰阶（DirectWrite 推荐模式）",
+    "aaSoft": "柔和灰阶（DirectWrite 双向无提示）",
+    "aaHybrid": "混合面积覆盖（DirectWrite + Vello CPU）"
   },
   "leaks": {
     "title": "资源泄漏提示",
@@ -728,18 +741,20 @@
   "ai": {
     "title": "允许 AI 客户端访问",
     "desc": "本机的 AI 客户端可通过 MCP 只读查询进程、性能、历史记录、服务与启动项，不能结束进程或更改设置。",
-    "scope": "不提供命令行、账户名、网络连接与地址；路径中的用户文件夹以环境变量代替。",
+    "scope": "回答还包括进程的命令行与运行账户、打开的文件、网络连接与地址、硬件序列号。命令行可能含有密码或令牌，客户端可能将其发送给所用的模型服务。",
     "guide": "使用说明",
     "error": "无法保存设置：{error}",
     "state": {
       "on": "已开启",
       "off": "已关闭",
+      "unconfirmed": "待确认",
       "failed": "开启失败",
       "checking": "正在检查"
     },
     "status": {
       "title": "访问状态",
       "off": "未开启，AI 客户端无法连接。",
+      "unconfirmed": "可查询的数据范围已扩大，确认前不回答 AI 客户端。",
       "waiting": "正在等待 AI 客户端连接。",
       "last": "上次访问：{client}，{time}",
       "unknownClient": "AI 客户端",
@@ -759,6 +774,13 @@
       "copy": "复制指令",
       "what": " AI 指令",
       "text": "请将 Argus 添加为本机的 MCP 服务器（名称 argus，传输方式 stdio，命令 `{program}`，参数 `{args}`），写入当前 AI 客户端的 MCP 配置，并说明如何重新加载使其生效。"
+    },
+    "confirm": {
+      "title": "确认 AI 访问的数据范围",
+      "body": "此前已允许 AI 客户端访问。现在，客户端还可查询进程的命令行与运行账户、打开的文件、网络连接与地址、硬件序列号，访问仍为只读。命令行可能含有密码或令牌，客户端可能将其发送给所用的模型服务。确认前，Argus 不回答 AI 客户端。",
+      "continue": "继续允许",
+      "turnOff": "关闭 AI 访问",
+      "open": "查看并确认"
     }
   },
   "fonts": {
@@ -910,7 +932,7 @@
   },
   "plugins": {
     "title": "语言插件",
-    "desc": "第三方提供的界面翻译，未经 Argus 审核。插件只替换界面文字，不能运行程序；授权、删除等重要提示始终显示 Argus 自带的文字。",
+    "desc": "第三方提供的界面翻译，未经 Argus 审核。插件可替换全部界面文字，包括授权、删除等提示，但不能运行程序。",
     "browse": "浏览社区插件",
     "browseHint": "在 GitHub 的 Language Plugins 分区查找和分享语言插件。",
     "guide": "社区语言插件指南",
@@ -935,10 +957,10 @@
     "unfollow": "停止预览",
     "filter": "Argus 语言插件",
     "askTitle": "使用“{name}”？",
-    "askBody": "此插件由第三方编写，未经 Argus 审核，译文可能有误。插件只替换界面文字，不能运行程序。",
-    "keepTitle": "保留这种语言？",
-    "keepBody": "如果不保留，{seconds} 秒后恢复之前的语言。",
-    "keep": "保留",
+    "askBody": "请确认插件来源可信。插件由第三方编写，未经 Argus 审核，可替换全部界面文字，包括授权、删除与结束进程的提示。插件不能运行程序。",
+    "trust": "信任并使用",
+    "used": "已使用“{name}”。",
+    "restore": "恢复之前的语言",
     "removeTitle": "删除“{name}”？",
     "removeBody": "插件将从 Argus 中删除，您保存的原文件不受影响。",
     "templateName": "文件名应为语言标签，例如 nl-NL.argusplugin。",

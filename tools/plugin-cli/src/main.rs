@@ -16,8 +16,9 @@ usage: argus-plugin <command>
 
   new <tag>.argusplugin       writes a plugin with every text still to translate;
                               its language is the file's name, such as nl-NL
-  check <file>...             lists what Argus would not show, what has changed and
-                              what is missing; fails when a file or a text is refused
+  check <file>...             lists what Argus would not show, what to look at again,
+                              what has changed and what is missing; fails when a
+                              file or a text is refused
   sync [--accept] <file>...   brings the file up to this version's texts; --accept
                               marks every translation as fitting today's English
   stats <file>...             one line for each file
@@ -162,13 +163,14 @@ fn stats(path: &Path, _: bool) -> Done {
     let summary = read.plugin.summary();
     let manifest = &summary.manifest;
     let line = format!(
-        "{} {} ({}): {}% translated, {} to look at again, {} refused\n",
+        "{} {} ({}): {}% translated, {} refused, {} to check, {} stale\n",
         manifest.id,
         manifest.version,
         manifest.tag.as_str(),
         summary.coverage.percent(),
-        summary.stale,
-        summary.refused
+        summary.refused,
+        summary.noted,
+        summary.stale
     );
     Ok((line, summary.refused == 0))
 }

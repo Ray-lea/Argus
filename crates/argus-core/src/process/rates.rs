@@ -31,6 +31,8 @@ use super::roster;
 #[cfg(windows)]
 use crate::cpu::{CycleBudget, CycleClock, CycleUsage, SystemCycles, cycle_usage};
 #[cfg(windows)]
+use crate::disk_process::CounterGate;
+#[cfg(windows)]
 use crate::identity::{BirthTime, NtBirthTicks, ProcessBirthMs, ticks_to_unix_ms};
 #[cfg(windows)]
 use crate::meta::{FileMeta, MetaStore};
@@ -242,6 +244,8 @@ struct Package {
     /// The app's name if this process is the app's own executable.
     own_name: Option<Arc<str>>,
     own_artwork: Option<Arc<crate::artwork::Artwork>>,
+    /// The app's artwork, for an executable of the package without an icon.
+    shared_artwork: Option<Arc<crate::artwork::Artwork>>,
     /// Cached count of Start-listed apps in the package's `AppxManifest.xml`.
     package_apps: Option<u16>,
     /// While the app's name is pending, the process shows its executable's
@@ -286,7 +290,8 @@ pub struct ProcessTracker {
     last_instant: Option<Instant>,
     last_aligned: bool,
     last_systime: i64,
-    native_disk: bool,
+    /// The disk counters of the ordinary process query, where it has them.
+    native_disk: Option<CounterGate>,
     /// The rows that carry `ProcessExtra`.
     extra: ExtraCounters,
     background: bool,
@@ -322,7 +327,8 @@ impl ProcessTracker {
             last_instant: None,
             last_aligned: false,
             last_systime: 0,
-            native_disk: crate::disk_process::standard_supported(),
+            native_disk: crate::disk_process::standard_supported()
+                .then(|| CounterGate::new(crate::disk_process::accounting_disabled())),
             extra: ExtraCounters::Off,
             background: false,
             previous_cycles: None,
@@ -518,10 +524,9 @@ impl ProcessTracker {
                 continue; // System Idle Process: it is the absence of load, not a process.
             }
             let key = (pid, NtBirthTicks(p.create_time));
-            let disk = self
-                .native_disk
-                .then(|| crate::disk_process::standard_counters(buf, returned, p))
-                .flatten();
+            let disk = self.native_disk.as_mut().and_then(|gate| {
+                gate.pass(crate::disk_process::standard_counters(buf, returned, p))
+            });
             let totals = Totals::of(p, threads, disk);
 
             let (entry, prev) = match self.tracked.entry(key) {
@@ -580,6 +585,7 @@ impl ProcessTracker {
                                 app: None,
                                 own_name: None,
                                 own_artwork: None,
+                                shared_artwork: None,
                                 package_apps,
                                 since: now,
                             })
@@ -691,6 +697,7 @@ impl ProcessTracker {
                         app_id: None,
                         own_name: None,
                         own_artwork: None,
+                        shared_artwork: None,
                         package_apps,
                         since: now,
                     }));
@@ -745,6 +752,8 @@ impl ProcessTracker {
                     let own = app.for_executable(entry.path.as_deref());
                     package.own_name = own.and_then(|a| a.name.clone());
                     package.own_artwork = own.and_then(|a| a.artwork.clone());
+                    package.shared_artwork =
+                        app.artwork_within(&package.full_name, entry.path.as_deref());
                     if app.name.is_none() {
                         package.app_id = None;
                     }
@@ -819,7 +828,12 @@ impl ProcessTracker {
                     .package
                     .as_ref()
                     .and_then(|p| p.own_artwork.clone())
-                    .or_else(|| meta.and_then(|m| m.artwork.clone())),
+                    .or_else(|| meta.and_then(|m| m.artwork.clone()))
+                    .or_else(|| {
+                        meta.filter(|m| m.generic_icon)
+                            .and(entry.package.as_ref())
+                            .and_then(|p| p.shared_artwork.clone())
+                    }),
                 web_view: None,
                 subprocess: None,
                 cpu,

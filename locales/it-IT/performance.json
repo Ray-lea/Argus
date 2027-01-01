@@ -137,6 +137,8 @@
     "coreName": "Core {index}",
     "fan": "Ventola scheda madre {index}",
     "boardSensor": "Sensore scheda madre",
+    "boardSkipped": "I sensori della scheda madre vengono ignorati: il servizio privilegiato si è arrestato in modo imprevisto durante l'ultimo controllo o poco dopo. Argus riproverà dopo un aggiornamento.",
+    "chipsetSkipped": "Il sensore di temperatura del chipset viene ignorato: il servizio privilegiato si è arrestato in modo imprevisto durante l'ultimo controllo o poco dopo. Argus riproverà dopo un aggiornamento.",
     "fanCount": {
       "one": "{count} ventola",
       "many": "{count} di ventole",
@@ -345,7 +347,8 @@
     "enableSensors": "Abilitare i sensori del kernel per leggere timing e temperature.",
     "updateService": "Aggiornare il servizio privilegiato per leggere i sensori della memoria.",
     "noTiming": "Nessun timing della memoria valido disponibile.",
-    "noTemperature": "Nessun sensore di temperatura della memoria leggibile trovato."
+    "noTemperature": "Nessun sensore di temperatura della memoria leggibile trovato.",
+    "temperatureSkipped": "I sensori di temperatura della memoria vengono ignorati: il servizio privilegiato si è arrestato in modo imprevisto durante l'ultimo controllo o poco dopo. Argus riproverà dopo un aggiornamento."
   },
   "disk": {
     "title": "Disco {index}",
@@ -544,6 +547,7 @@
       "minBadPerDie": "Blocchi difettosi min. per chip",
       "maxErase": "Cicli di cancellazione max.",
       "badBlocks": "Totale blocchi difettosi",
+      "grownBadBlocks": "Blocchi difettosi sopravvenuti",
       "programFails": "Errori di programmazione",
       "eraseFails": "Errori di cancellazione",
       "avgErase": "Cicli di cancellazione medi",
@@ -593,7 +597,9 @@
       "ipv4": "indirizzo IPv4",
       "ipv6": "indirizzo IPv6",
       "mac": "indirizzo fisico"
-    }
+    },
+    "revealPublic": "Mostra indirizzi IPv6 pubblici",
+    "maskPublic": "Nascondi indirizzi IPv6 pubblici"
   },
   "gpu": {
     "utilizationHint": "Utilizza il motore più occupato insieme alle letture di processi e driver.",

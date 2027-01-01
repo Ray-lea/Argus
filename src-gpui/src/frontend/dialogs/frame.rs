@@ -165,7 +165,15 @@ pub(in crate::frontend) struct Ask {
     pub then: Handler,
     /// Optional secondary action shown at the leading side of the footer
     /// (for example, opening the installer download page from a portable warning).
-    pub alt: Option<(String, Handler)>,
+    pub alt: Option<Alt>,
+}
+
+/// The secondary action of a confirmation: it closes the dialog, then runs.
+#[derive(Clone)]
+pub(in crate::frontend) struct Alt {
+    pub label: String,
+    pub icon: Option<&'static str>,
+    pub then: Handler,
 }
 
 #[derive(Clone)]

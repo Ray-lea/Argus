@@ -100,6 +100,7 @@ Zen 4／Zen 5 的供电电压取自 SVI3 遥测字段。存在禁用核心的型
 | ITE | 2 | IT8631E、IT8638E |
 | ITE | 最多 3 | IT8603E、IT8606E、IT8607E、IT8655E、IT8705F、IT8771E、IT8772E |
 | ITE | 最多 3 | IT8781F、IT8782F、IT8783E/F、IT8785E、IT8786E |
+| ITE | 最多 3 | IT87952E，限技嘉主板的第二颗芯片 |
 | ITE | 早期修订版最多 3 路，后期最多 5 路 | IT8712F |
 | ITE | 最多 4 | IT8613E，按硬件编号显示第 2 至第 5 路 |
 | ITE | 最多 4 | IT8732F |
@@ -129,6 +130,8 @@ NCT668x 系列按固件启用的通道读取。已识别的固件来自微星、
 | Z690 Taichi | NCT6686D、NCT5585D | CPU 风扇、机箱风扇 2、3、4 |
 | Z790 Taichi、Z790 Taichi Carrara、Z790 Taichi Lite | NCT6686D、NCT5585D | CPU 风扇、机箱风扇 3、5、6 |
 | Z790 Nova WiFi | NCT6796D-E、NCT5585D | CPU 风扇、供电风扇和 MOS 风扇 |
+
+部分技嘉主板除 ITE 主芯片外还有一颗 IT87952E，可读取最多 3 路风扇，从风扇 17 开始编号。例如 X870E AORUS PRO X3D 的 `FAN6_PUMP` 显示为风扇 18。
 
 ### 主板电压与温度
 
@@ -160,13 +163,14 @@ NCT668x 系列按固件启用的通道读取。已识别的固件来自微星、
 | 华擎（AMD） | B650I 与 B850I Lightning WiFi、X670E Steel Legend、X870 Riptide WiFi、X870E Taichi | [NCT6686D](../../../crates/argus-service/vendor/cpu-layouts/nct668x-boards.json) |
 | 华擎（Intel） | W790 WS R2.0、Z790 PG-ITX/TB4、Z790 Taichi、B860 Steel Legend WiFi、Z890 Nova WiFi | [NCT6686D](../../../crates/argus-service/vendor/cpu-layouts/nct668x-boards.json) |
 | 技嘉（AMD） | B450M S2H、B550M AORUS ELITE、B650 EAGLE AX、X870 AORUS ELITE WIFI7 | [ITE](../../../crates/argus-service/vendor/cpu-layouts/gigabyte-ite.json) |
+| 技嘉（AMD） | X870E AORUS PRO X3D | IT8696E 的通道 1 至 5 分别显示 CPU_FAN、SYS_FAN1、SYS_FAN2、SYS_FAN3、CPU_OPT |
 | 技嘉（Intel） | B760M D DDR4、Z790 GAMING X AX | [ITE](../../../crates/argus-service/vendor/cpu-layouts/gigabyte-ite.json) |
 
 微星 NCT6687D 系列和华擎 NCT6686D 还须匹配固件客户 ID 及输入来源。微星 NCT6687D 系列按含 `MS-` 编号的完整型号匹配。Intel 平台另支持直接读取芯片组温度。读数的含义见[主板传感器](../hardware-data.md#主板传感器)。
 
 部分型号还可显示 Vcore、CPU SoC、CPU VDDIO、DRAM、AVSB 和 CPU 插座温度。华擎 X870E Taichi、X870E Taichi Lite、X870E Nova WiFi、Z890 Taichi、Z890 Taichi Lite、Z890 Taichi AQUA 与 Z890 Nova WiFi 支持三路外接温度探头。微星 MEG Z690 UNIFY 支持两路外接温度探头，MEG X870E GODLIKE 系列还可显示第二颗芯片组的温度。
 
-笔记本的风扇由嵌入式控制器管理，不在适配范围内。
+笔记本的风扇由嵌入式控制器管理，不在适配范围内。即使系统未检测到电池，Notebook N960Kx 的 IT5570 和华硕 FA706IU 的 IT8987 也不会触发台式机主板风扇的适配提示。
 
 ## 内存控制器
 
@@ -206,13 +210,14 @@ NVMe 硬盘使用标准接口，不需要按型号适配。SATA 硬盘与 USB �
 | Intel／Solidigm | X25-M、320、330、335、510、520、525、530、535、545s、730；DC S3500 至 S4620、SSDSC2BF180A4H |
 | 金士顿 | A400、KC310、KC400、KC600、UV400、UV500、DC500、HyperX Savage |
 | 西部数据 | WD Blue、Green、Red 的 SATA 型号 |
-| 闪迪 | Ultra Plus 128 GB、Ultra II、Ultra 3D、SSD PLUS 240 GB 的部分版本、SD7TN6S256G1001 |
+| 闪迪 | Ultra Plus 128 GB、Ultra II、Ultra 3D、SD7TN6S256G1001 |
+| 闪迪 SSD PLUS | 240 GB 的部分版本、1000 GB（固件 `UH4400RL`） |
 | 闪迪 CloudSpeed Gen II | SDLF1CRR-019T-1HA1，固件和 SMART 属性须相符 |
 | 希捷 | BarraCuda SSD、IronWolf 110、IronWolf 125 与 IronWolf Pro 125 |
 | 东芝／铠侠 | TR150、TR200、TL100、EXCERIA SATA；THNSNC、THNSNJ、THNSNK、KSG60、HK4R THNSN8960PCSE |
 | SK hynix | Gold S31、SC311、SC313、SC401 |
 | 浦科特 | M3、M5、M6、M7V、M8V、S2G |
-| 威刚 | SP550、SU630、SU635、SU650、SU655、SU800、SU900 |
+| 威刚 | SP550、SP900（固件 `5.0.7b`）、SU630、SU635、SU650、SU655、SU800、SU900 |
 | 致态 | SC001 Active、SC001 XT |
 | Lexar | NS100、NQ100 |
 | PNY | CS900、CS1311、CS2211、Elite 移动固态硬盘 |
@@ -237,13 +242,13 @@ NVMe 硬盘使用标准接口，不需要按型号适配。SATA 硬盘与 USB �
 
 PM851a mSATA 还需提供寿命和累计读写属性。闪迪 Ultra Plus、SSD PLUS、SD7TN6S256G1001、HPE、金泰克、长城、群联、影驰、十铨、朗科、CF500、梵想 S100Pro 与 FF952、ROMSIA 与上述通用型号须同时匹配固件版本与 SMART 属性。经 USB 连接时，以硬盘报告的 ATA 型号为准。
 
-闪迪 SSD PLUS 240 GB 和 Ultra Plus 128 GB 的部分固件还可在 SMART 属性表中查看擦除次数、坏块数、编程与擦除失败次数、NAND 写入量等名称。属性表保留设备返回的原始值。
+闪迪 SSD PLUS 240 GB、1000 GB 和 Ultra Plus 128 GB 的部分固件还可在 SMART 属性表中查看擦除次数、坏块数、编程与擦除失败次数、NAND 写入量等名称。属性表保留设备返回的原始值。
 
 部分型号缺少个别读数：
 
 - **SK hynix**：不提供累计读写。
 - **HPE MK0800GCTZB、VK0480GDJXV** 的 SMART 属性提供剩余寿命、温度和通电时间。**Phison SSO512GTLC9-SBC-4、Phison SATA SSD** 的 SMART 属性提供累计写入。使用 Windows 自带的 `storahci` 驱动直连、逻辑扇区为 512 字节时，打开磁盘详情还会从设备统计补读缺少的主机累计读写量。设备未提供有效计数时相应项目留空。
-- **致态 SC001 XT 2 TB**：部分版本提供剩余寿命、温度和通电统计，累计读写可在 SMART 表中查看原始值。
+- **致态 SC001 Active 1 TB 和 SC001 XT 2 TB**：部分固件提供剩余寿命、温度和通电统计，累计读写可在 SMART 属性表中查看原始值。
 - **Lexar NS100**：不提供剩余寿命。
 - **固件以 `S9` 开头的群联主控型号**：不提供累计读写。
 
@@ -268,7 +273,7 @@ PM851a mSATA 还需提供寿命和累计读写属性。闪迪 Ultra Plus、SSD P
 
 | 桥接芯片 | 采用该芯片的已适配产品 |
 | --- | --- |
-| Realtek RTL9210、RTL9211、RTL9220 | Lexar E300、创见 TS-CM10G，以及 Netac、Sabrent 的部分硬盘盒 |
+| Realtek RTL9210、RTL9211、RTL9220 | Lexar E300、创见 TS-CM10G、闪极 SHARGE Disk，以及 Netac、Sabrent 的部分硬盘盒 |
 | JMicron JMS581、JMS583 | 铠侠 EXCERIA PLUS、Lexar 的部分移动固态硬盘 |
 | ASMedia ASM2362、ASM2364、ASM2464PD | 三星 T7、T7 Shield、T9，Crucial X9 Pro、X10，闪迪的部分移动固态硬盘 |
 

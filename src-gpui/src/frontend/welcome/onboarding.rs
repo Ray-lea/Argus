@@ -100,6 +100,16 @@ impl Desktop {
         );
     }
 
+    /// The window shows, and the start has decided whether the onboarding
+    /// opens: what waited for that may be said.
+    pub(in crate::frontend) fn past_start(&self) -> bool {
+        (self.overlay.welcome_checked || self.options.test)
+            && self
+                .host
+                .get_window("main")
+                .is_some_and(|w| w.is_visible().unwrap_or(false))
+    }
+
     /// Once the window shows after a start whose administrator relaunch fell
     /// back to standard permissions, says so with the way to the setting; not
     /// over the onboarding, the update dialog or a question.
@@ -121,12 +131,6 @@ impl Desktop {
             self.overlay.administrator_announced = true;
             return false;
         };
-        // After the start decided whether the onboarding opens.
-        let decided = self.overlay.welcome_checked || self.options.test;
-        let visible = self
-            .host
-            .get_window("main")
-            .is_some_and(|w| w.is_visible().unwrap_or(false));
         let blocked = self
             .overlay
             .modal
@@ -141,7 +145,7 @@ impl Desktop {
                         | super::super::dialogs::ModalKind::Confirm
                 )
             });
-        if !decided || !visible || blocked {
+        if !self.past_start() || blocked {
             return false;
         }
         self.overlay.administrator_announced = true;

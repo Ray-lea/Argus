@@ -10,7 +10,7 @@
 #[cfg(windows)]
 use std::collections::HashSet;
 use std::sync::Arc;
-#[cfg(windows)]
+#[cfg(any(windows, test))]
 use std::time::Instant;
 
 use serde::{Deserialize, Serialize};
@@ -38,6 +38,8 @@ use super::nvml::Nvml;
 #[cfg(windows)]
 use super::query::Retry;
 use super::vendor_gpu::GpuPowerSource;
+#[cfg(all(test, not(windows)))]
+use super::vendor_gpu::Pci;
 #[cfg(windows)]
 use super::vendor_gpu::{Pci, VendorGpu, VendorSlot};
 #[cfg(windows)]
@@ -100,10 +102,10 @@ impl GpuUtilSource {
 }
 
 /// Each node owns its baseline: zero is valid and a failed query breaks the pair.
-#[cfg(windows)]
+#[cfg(any(windows, test))]
 #[derive(Default)]
 pub(super) struct NodeCounter(Option<(i64, Instant)>);
-#[cfg(windows)]
+#[cfg(any(windows, test))]
 impl NodeCounter {
     pub(super) fn sample(&mut self, running: Option<i64>, now: Instant) -> Option<f32> {
         const MAX_INTERVAL_SECS: f64 = 35.0;
@@ -322,7 +324,7 @@ struct Adapter {
 /// driver is not asked, powered down or idle between reads, and while the
 /// query fails. Unknown until the driver first reports it; an adapter that
 /// starts powered down shows it once woken.
-#[cfg(windows)]
+#[cfg(any(windows, test))]
 fn hold(kept: &mut Option<f32>, read: Option<f32>) -> Option<f32> {
     if read.is_some() {
         *kept = read;
@@ -366,6 +368,23 @@ fn nvml_allowed(adapters: &[Adapter]) -> bool {
             .iter()
             .filter_map(|a| a.info.driver_version.as_deref()),
     )
+}
+
+/// Whether one of the NVIDIA adapters just listed was not there before: an
+/// external GPU connected, or a driver started anew, while Argus runs. NVML
+/// can then fault in its own code, seconds later and whether or not it was
+/// loaded before (#1165). No return code announces that, so NVML stays
+/// unused until Argus restarts.
+#[cfg(windows)]
+fn nvidia_arrived(previous: &[u64], mut nvidia: impl Iterator<Item = u64>) -> bool {
+    let arrived = nvidia.any(|luid| !previous.contains(&luid));
+    if arrived {
+        crate::diagnostics::warn(
+            "gpu.nvml",
+            "NVIDIA adapter connected while running; Windows GPU readings only until restart",
+        );
+    }
+    arrived
 }
 
 #[cfg(windows)]
@@ -440,9 +459,11 @@ impl GpuTracker {
             crate::diagnostics::warn("gpu.enumerate", "adapters could not be enumerated again");
             return;
         };
-        let block_nvml = !self.nvml_blocked && !nvml_allowed(&found);
         let previous = std::mem::take(&mut self.adapters);
         let prev_luids: Vec<u64> = previous.iter().map(|a| luid_key(a.luid)).collect();
+        let nvidia = found.iter().filter(|a| a.nvidia).map(|a| luid_key(a.luid));
+        let block_nvml =
+            !self.nvml_blocked && (!nvml_allowed(&found) || nvidia_arrived(&prev_luids, nvidia));
         // Drop adapters whose kernel handle stopped answering (e.g. same-LUID TDR)
         // before reconcile so fresh handles from `found` replace them cleanly.
         let mut live_previous = Vec::with_capacity(previous.len());
@@ -1231,6 +1252,19 @@ mod tests {
             assert!(probe.due(Access::Read));
             assert!(!probe.due(Access::Read));
         }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn only_an_nvidia_adapter_not_listed_before_has_arrived() {
+        let arrived =
+            |previous: &[u64], now: &[u64]| super::nvidia_arrived(previous, now.iter().copied());
+        // Connected again under another LUID, and for the first time.
+        assert!(arrived(&[1, 2], &[3]));
+        assert!(arrived(&[1], &[2]));
+        // Still listed, or gone.
+        assert!(!arrived(&[1, 2], &[2]));
+        assert!(!arrived(&[1, 2], &[]));
     }
 
     #[test]

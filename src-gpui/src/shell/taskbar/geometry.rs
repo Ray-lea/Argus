@@ -5,6 +5,7 @@ use crate::settings::TaskbarPlace;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use windows::Win32::Foundation::{HWND, RECT};
+use windows::Win32::Graphics::Gdi::{GetWindowRgnBox, RGN_ERROR};
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{PCWSTR, w};
 
@@ -19,19 +20,55 @@ pub(super) fn rect_of(window: HWND) -> Option<[i32; 4]> {
     Some([rect.left, rect.top, rect.right, rect.bottom])
 }
 
+/// The part of a window's rect its window region leaves visible, screen
+/// pixels: the region's own pixels count from the window's top left, so
+/// they move with `rect`. Windows 11's taskbar window is taller than the
+/// shell shows it, at 150% or 200% scaling: a buffer above (before, on a
+/// vertical one) the strip its readings share, cut away by `SetWindowRgn`
+/// (GitHub issue 1169). A monitor that takes the window's rect for its
+/// place would reach into the buffer, and be clipped away with it.
+pub(super) fn visible_rect(window: HWND, rect: [i32; 4]) -> [i32; 4] {
+    let mut region = RECT::default();
+    let kind = unsafe { GetWindowRgnBox(window, &mut region) };
+    if kind == RGN_ERROR {
+        return rect;
+    }
+    clipped_rect(rect, [region.left, region.top, region.right, region.bottom])
+}
+
+/// The part of a window's rect its region box leaves visible: the box's
+/// own pixels count from the window's top left, and they clip it on every
+/// side. An empty box leaves the window as its rect has it.
+fn clipped_rect(rect: [i32; 4], region: [i32; 4]) -> [i32; 4] {
+    if region[2] <= region[0] || region[3] <= region[1] {
+        return rect;
+    }
+    [
+        rect[0].max(rect[0] + region[0]),
+        rect[1].max(rect[1] + region[1]),
+        rect[2].min(rect[0] + region[2]),
+        rect[3].min(rect[1] + region[3]),
+    ]
+}
+
 /// The first band of a classic taskbar's strip after its task buttons, in the
 /// same row, screen pixels: a toolbar, or the language bar docked in the
 /// taskbar (GitHub issue 655). Explorer lays the buttons out anew to end
 /// before it, which may be about where the monitor narrowed them: taken for
 /// its own narrowing, the buttons' end by the tray would still lie under the
 /// band. Each band's window is a child of the strip, shown by its own style
-/// as `leading` reads the taskbar's own windows. Only the strip's own bands
-/// count: another program's window beside the buttons (as TrafficMonitor's)
-/// moves whenever their length changes, and the room ending before it would
-/// narrow them again and again.
+/// as `leading` reads the taskbar's own windows. Only the shell's bands count,
+/// which run in the strip's process (the language bar's too): TrafficMonitor
+/// makes its window a child of the strip as well, right after the buttons, and
+/// moves it whenever their length changes. The room ending before it would
+/// narrow them again and again, until none is left (issues 784 and 1177).
 pub(super) fn next_band(strip: HWND, buttons: HWND, axis: usize) -> Option<[i32; 4]> {
     let tasks = rect_of(buttons)?;
-    let across = 1 - axis;
+    let mut owner = 0;
+    unsafe { GetWindowThreadProcessId(strip, Some(&mut owner)) };
+    if owner == 0 {
+        return None;
+    }
     let mut first: Option<[i32; 4]> = None;
     let mut next = unsafe { GetWindow(strip, GW_CHILD) }.ok();
     while let Some(window) = next {
@@ -43,16 +80,30 @@ pub(super) fn next_band(strip: HWND, buttons: HWND, axis: usize) -> Option<[i32;
         let Some(rect) = rect_of(window) else {
             continue;
         };
-        if rect[axis] > tasks[axis]
-            && rect[axis + 2] > rect[axis]
-            && rect[across] < tasks[across + 2]
-            && rect[across + 2] > tasks[across]
+        let mut process = 0;
+        unsafe { GetWindowThreadProcessId(window, Some(&mut process)) };
+        if band_after_buttons(tasks, rect, axis, owner == process)
             && first.is_none_or(|first| rect[axis] < first[axis])
         {
             first = Some(rect);
         }
     }
     first
+}
+
+/// Whether a window of the buttons' strip is a band after them in their row:
+/// the shell's own (`owned`), and starting no sooner than they end. While
+/// Explorer lays the strip out anew, a band may still lie within the buttons'
+/// span, where it cannot end the room yet.
+fn band_after_buttons(tasks: [i32; 4], rect: [i32; 4], axis: usize, owned: bool) -> bool {
+    let across = 1 - axis;
+    owned
+        && tasks[axis + 2] > tasks[axis]
+        && rect[axis] >= tasks[axis + 2]
+        && rect[axis + 2] > rect[axis]
+        && rect[across + 2] > rect[across]
+        && rect[across] < tasks[across + 2]
+        && rect[across + 2] > tasks[across]
 }
 
 /// The taskbar's layout, as far as the monitor's place depends on it.
@@ -573,10 +624,23 @@ pub(crate) fn rooms(geometry: &Geometry, place: TaskbarPlace) -> Vec<Room> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Geometry, Room, rooms};
+    use super::{Geometry, Room, clipped_rect, rooms};
     use crate::settings::TaskbarPlace;
     use crate::shell::taskbar::parts::Parts;
     use windows::Win32::Foundation::HWND;
+
+    #[test]
+    fn only_a_shell_band_beyond_the_buttons_can_limit_the_room() {
+        use super::band_after_buttons as accept;
+        let tasks = [-1800, 1360, -300, 1440];
+        assert!(!accept(tasks, [-1780, 1360, -320, 1440], 0, true));
+        assert!(!accept(tasks, [-301, 1360, -100, 1440], 0, true));
+        assert!(accept(tasks, [-300, 1360, -100, 1440], 0, true));
+        assert!(!accept(tasks, [-300, 1360, -100, 1440], 0, false));
+        assert!(!accept(tasks, [-300, 1280, -100, 1360], 0, true));
+        assert!(accept([0, 80, 64, 600], [0, 600, 64, 680], 1, true));
+        assert!(!accept([0, 80, 64, 600], [0, 592, 64, 680], 1, true));
+    }
 
     fn geometry() -> Geometry {
         Geometry {
@@ -1453,5 +1517,26 @@ mod tests {
             ..g
         };
         assert_eq!(rooms(&unread, TaskbarPlace::Tray)[0].end, 2560 - 160);
+    }
+
+    /// Windows 11 at 200% scaling keeps a buffer of 48 pixels above the
+    /// taskbar's readings, clipped away by the window's region (issue 1169).
+    #[test]
+    fn a_region_cut_above_the_readings_leaves_them_the_shown_strip() {
+        let window = [0, 1456, 2560, 1600];
+        let region = [0, 48, 2560, 144];
+        assert_eq!(clipped_rect(window, region), [0, 1504, 2560, 1600]);
+        // A vertical taskbar's buffer comes before its readings.
+        let vertical = [0, 0, 144, 2560];
+        assert_eq!(
+            clipped_rect(vertical, [48, 0, 144, 2560]),
+            [48, 0, 144, 2560]
+        );
+        // The region shown whole (or none at all) leaves the window as it
+        // lies.
+        assert_eq!(clipped_rect(window, [0, 0, 2560, 144]), window);
+        // An empty region's box is not shown, and clips nothing.
+        assert_eq!(clipped_rect(window, [0, 0, 0, 0]), window);
+        assert_eq!(clipped_rect(window, [10, 10, 10, 10]), window);
     }
 }

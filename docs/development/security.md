@@ -4,7 +4,7 @@
 
 ## 工具链与依赖
 
-`Cargo.toml`、`.rust-version`、`.node-version` 与 `package.json` 声明工具链版本，`Cargo.lock` 和 `pnpm-lock.yaml` 锁定依赖。`pnpm check:security` 检查依赖漏洞。
+`Cargo.toml`、`.rust-version`、`.node-version` 与 `package.json` 声明工具链版本，`Cargo.lock` 和 `pnpm-lock.yaml` 锁定依赖。`pnpm check:security` 检查依赖漏洞，其中 Rust 依赖只检查 Windows 目标，见[Rust 依赖审计](release.md#rust-依赖审计)。
 
 升级依赖后，依次完成以下步骤：
 
@@ -29,13 +29,13 @@
 
 ### 语言插件
 
-[语言插件](../guide/settings/language-plugins.md)来自第三方，一律视为不可信的数据。边界如下：
+[语言插件](../guide/settings/language-plugins.md)来自第三方，用户在添加文件时确认一次来源。确认后，插件可替换全部界面文字，但仍只是数据，边界如下：
 
 - **只有数据**：`crates/argus-plugin` 把字节解析为校验过的文字，不访问文件、网络与系统接口，禁止 `unsafe`。依赖范围由 `scripts/tests/plugin-policy.test.mjs` 固定。
 - **每次加载完整校验**：文件大小、条数、字段与每条译文在每次读取时重新检查，不信任此前的结果。
-- **受保护的文字**：授权、删除、结束进程与信任状态的文字不接受插件的译文，未分类的键视为受保护，见[语言插件可以替换的文案](i18n.md#语言插件可以替换的文案)。
+- **翻译范围**：不限制译文的内容。占位符、标记与控制字符的规则用于防止丢失进程名、数量等由 Argus 填入的内容，见[译文的规则](plugins.md#译文的规则)。
 - **文件位置**：插件保存在本机应用数据目录中，文件名由标识的摘要生成，不使用插件提供的文字。目录与文件为链接时拒绝使用。
-- **恢复**：新启用的插件须在 15 秒内确认；使用插件启动时未能完成，下次启动跳过该插件。
+- **恢复**：切换后的通知以之前的语言显示，可恢复之前的语言；语言选项始终使用原生名称。使用插件启动时未能完成，下次启动跳过该插件。
 - **其他进程**：特权服务、安装程序与 AI 只读查询不使用插件的文字。日志只记录语言标签与数量。
 
 ### 诊断日志
@@ -59,7 +59,7 @@
 
 2026-12-05 升级到 GPUI Kit 0.12.0 后，GPUI Kit 仍引入 `instant` 与 `paste`，vendored GPUI 引入 `chrono` 与 `ttf-parser`。SVG 依赖 `usvg` 0.49 改用 HarfRust，`rustybuzz`（[RUSTSEC-2026-0206](https://rustsec.org/advisories/RUSTSEC-2026-0206.html)）已不在依赖树中。迁移需与现有的本地 GPUI 补丁一并评估。
 
-GPUI Kit 1.1 的基础库通过 `ashpd` 0.14 使用 `zbus` 6.x。Windows 宿主[直接接入组件与平台层](gpui/vendor.md#升级上游)后，锁文件中仅保留 `zbus` 6.10.0，已修复 [RUSTSEC-2026-0724](https://rustsec.org/advisories/RUSTSEC-2026-0724.html) 与 [RUSTSEC-2026-0740](https://rustsec.org/advisories/RUSTSEC-2026-0740.html)。重新引入跨平台启动器或增加平台时，需复核整个锁文件的审计结果。
+GPUI Kit 1.1 的基础库通过 `ashpd` 0.14 使用 `zbus` 6.x。Windows 宿主[直接接入组件与平台层](gpui/vendor.md#升级上游)后，锁文件中仅保留 `zbus` 6.12.0，已修复 [RUSTSEC-2026-0724](https://rustsec.org/advisories/RUSTSEC-2026-0724.html)、[RUSTSEC-2026-0740](https://rustsec.org/advisories/RUSTSEC-2026-0740.html) 与 [RUSTSEC-2026-0752](https://rustsec.org/advisories/RUSTSEC-2026-0752.html)。`zbus` 仅用于 Linux，不进入 Windows 构建，审计不再检查它。增加平台时，需将新目标加入 `deny.toml` 并复核审计结果。
 
 每次发版以最新的审计数据库与实际的目标依赖树为准，相关的检查命令如下，`<包名>` 为要核对的依赖：
 

@@ -27,7 +27,7 @@ use windows::Win32::System::LibraryLoader::{
 #[cfg(windows)]
 use windows::core::{PCSTR, PCWSTR};
 
-#[cfg(windows)]
+#[cfg(any(windows, test))]
 pub(super) type Pci = (u32, u32, u32);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

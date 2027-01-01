@@ -26,7 +26,11 @@
   },
   "visibility": {
     "title": "Sistem işlemi gizleme kuralları",
-    "desc": "Her zaman gösterilecek veya ayrıca gizlenecek programları özelleştirin. İşlemler ve Bağlantılar bu kuralları paylaşır; gizlemeyi etkinleştirmek için araç çubuğu simgesini kullanın."
+    "desc": "Her zaman gösterilecek veya ayrıca gizlenecek programları özelleştirin. İşlemler ve Bağlantılar bu kuralları paylaşır; gizlemeyi etkinleştirmek için araç çubuğu simgesini kullanın.",
+    "hideExe": "İşlem adının yanındaki dosya adını gizle",
+    "hideExeDesc": "Yalnızca dosya adı varsa gösterilmeye devam eder.",
+    "expandTree": "Başlangıçta işlem ağacını genişlet",
+    "expandTreeDesc": "Sonraki açılışta uygulanır. Elle daralttığınız gruplar kapalı kalır."
   },
   "userGroups": {
     "title": "İşlemleri kullanıcıya göre grupla",
@@ -400,7 +404,9 @@
         "processes20": "Yaklaşık 20 (varsayılan)",
         "processes40": "Yaklaşık 40",
         "processes0": "Tüm etkin işlemler",
-        "estimate": "Bu seçimle tam bir günlük kayıt yaklaşık {size} yer kaplar."
+        "estimate": "Bu seçimle tam bir günlük kayıt yaklaşık {size} yer kaplar.",
+        "screenOffOnAc": "Prize bağlıyken ekran kapalı olsa da kaydı sürdür",
+        "screenOffOnAcDesc": "Modern Bekleme destekli bilgisayarlarda sistem uyanıkken örnekleme sürer. Pil gücüne geçildiğinde veya sistem askıya alındığında duraklar. Güç tüketimi artabilir."
       },
       "limit": {
         "title": "Saklama sınırları",
@@ -745,7 +751,14 @@
     "fontMissing": "{name} yazı tipi yüklü değil. Varsayılan yazı tipi kullanılıyor.",
     "fontUnsuitable": "{name} yazı tipi arayüz metnini gösteremiyor. Varsayılan yazı tipi kullanılıyor.",
     "reset": "Sıfırla",
-    "saveFailed": "Arayüz tercihleri kaydedilemedi. Yapılandırma klasörünün yazılabilir olduğunu denetleyin."
+    "saveFailed": "Arayüz tercihleri kaydedilemedi. Yapılandırma klasörünün yazılabilir olduğunu denetleyin.",
+    "aaTitle": "Metin yumuşatma (deneysel)",
+    "aaDesc": "Değişiklik hemen ve yalnızca bu oturumda geçerli olur.",
+    "aaSystem": "Sistem (ClearType)",
+    "aaSystemGray": "Sistem (gri tonları)",
+    "aaClear": "Net gri tonları (DirectWrite varsayılanı)",
+    "aaSoft": "Yumuşak gri tonları (DirectWrite, ipucu yok)",
+    "aaHybrid": "Karma alan kapsamı (DirectWrite + Vello CPU)"
   },
   "leaks": {
     "title": "Kaynak sızıntısı uyarıları",
@@ -758,18 +771,20 @@
   "ai": {
     "title": "Yapay zekâ istemcilerine izin ver",
     "desc": "Bu bilgisayardaki yapay zekâ istemcileri MCP üzerinden işlemleri, performansı, geçmişi, hizmetleri ve başlangıç öğelerini okuyabilir. İşlemleri sonlandıramaz veya ayarları değiştiremezler.",
-    "scope": "Komut satırları, hesap adları, ağ bağlantıları ve adresleri dışarıda bırakılır; yollardaki kullanıcı klasörleri ortam değişkeni olarak görünür.",
+    "scope": "Yanıtlar işlemlerin komut satırlarını ve hesaplarını, açık dosyaları, ağ bağlantılarını ve adreslerini, donanım seri numaralarını da içerir. Komut satırlarında parola veya belirteç bulunabilir ve bir istemci bunları kullandığı model hizmetine gönderebilir.",
     "guide": "Kılavuz",
     "error": "Ayar kaydedilemedi: {error}",
     "state": {
       "on": "Açık",
       "off": "Kapalı",
+      "unconfirmed": "Onay bekliyor",
       "failed": "Başarısız",
       "checking": "Denetleniyor"
     },
     "status": {
       "title": "Erişim durumu",
       "off": "Kapalı; yapay zekâ istemcileri bağlanamaz.",
+      "unconfirmed": "İstemciler artık daha fazla veri okuyabiliyor. Siz onaylayana kadar yanıt almazlar.",
       "waiting": "Bir yapay zekâ istemcisinin bağlanması bekleniyor.",
       "last": "Son erişim: {client}, {time}",
       "unknownClient": "Yapay zekâ istemcisi",
@@ -789,6 +804,13 @@
       "copy": "Talimatı kopyala",
       "what": "Talimat",
       "text": "Argus'u yerel bir MCP sunucusu olarak (ad argus, aktarım stdio, komut `{program}`, bağımsız değişkenler `{args}`) bu yapay zekâ istemcisinin MCP yapılandırmasına ekle ve değişikliğin geçerli olması için nasıl yeniden yükleneceğini açıkla."
+    },
+    "confirm": {
+      "title": "Yapay zekâ istemcilerinin okuyabileceklerini onaylayın",
+      "body": "Yapay zekâ istemcilerinin erişimine daha önce izin verdiniz. Artık işlemlerin komut satırlarını ve hesaplarını, açık dosyaları, ağ bağlantılarını ve adreslerini, donanım seri numaralarını da okuyabilirler. Erişim hâlâ salt okunurdur. Komut satırlarında parola veya belirteç bulunabilir ve bir istemci bunları kullandığı model hizmetine gönderebilir. Siz onaylayana kadar Argus yapay zekâ istemcilerine yanıt vermez.",
+      "continue": "İzin vermeye devam et",
+      "turnOff": "Kapat",
+      "open": "Gözden geçir"
     }
   },
   "fonts": {
@@ -940,7 +962,7 @@
   },
   "plugins": {
     "title": "Dil eklentileri",
-    "desc": "Üçüncü taraflarca hazırlanan ve Argus tarafından incelenmemiş arayüz çevirileri. Bir eklenti yalnızca arayüz metinlerini değiştirir, hiçbir şey çalıştıramaz. Yetki verme ve silme gibi önemli iletilerde her zaman Argus’un kendi metni gösterilir.",
+    "desc": "Üçüncü taraflarca hazırlanan ve Argus tarafından incelenmemiş arayüz çevirileri. Bir eklenti, yetki verme ve silme iletileri dâhil tüm arayüz metinlerini değiştirebilir, ancak hiçbir şey çalıştıramaz.",
     "browse": "Topluluk eklentilerine göz at",
     "browseHint": "GitHub’daki Language Plugins kategorisinde dil eklentilerini bulun ve paylaşın.",
     "guide": "Dil eklentisi kılavuzu",
@@ -965,10 +987,10 @@
     "unfollow": "Önizlemeyi durdur",
     "filter": "Argus dil eklentisi",
     "askTitle": "“{name}” kullanılsın mı?",
-    "askBody": "Bu eklenti üçüncü bir tarafça hazırlandı ve Argus tarafından incelenmedi; çeviriler hatalı olabilir. Bir eklenti yalnızca arayüz metinlerini değiştirir, hiçbir şey çalıştıramaz.",
-    "keepTitle": "Bu dil korunsun mu?",
-    "keepBody": "Korumazsanız önceki dile {seconds} sn içinde dönülür.",
-    "keep": "Koru",
+    "askBody": "Bu eklentinin kaynağına güvendiğinizden emin olun. Eklenti üçüncü bir tarafça hazırlandı, Argus tarafından incelenmedi ve yetki verme, silme ve işlem sonlandırma iletileri dâhil tüm arayüz metinlerini değiştirebilir. Hiçbir şey çalıştıramaz.",
+    "trust": "Güven ve kullan",
+    "used": "Artık “{name}” kullanılıyor.",
+    "restore": "Önceki dile dön",
     "removeTitle": "“{name}” silinsin mi?",
     "removeBody": "Eklenti Argus’tan silinir. Özgün dosyanız etkilenmez.",
     "templateName": "Dosyaya dil etiketinin adını verin, örneğin nl-NL.argusplugin.",

@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::ops::Range;
 use std::time::Instant;
 
+use argus_core::hardware::disk_details::DiskDetails;
 use argus_core::monitors::{
     DeskStyle, Metric, MonitorGroup, Rate, Reading, TaskbarMonitor, TaskbarStyle, Thresholds,
     ValueFormat, own_of, parse_hex_color,
@@ -782,6 +783,14 @@ pub struct Gauge {
     pub tone: Option<[u8; 3]>,
 }
 
+impl Gauge {
+    /// Whether both show the same samples on the same scale, so that the bar
+    /// of one repeats the other's: the memory's share and amount.
+    pub fn same_bar_as(&self, other: &Self) -> bool {
+        self.bar && other.bar && self.trend.is_some() && self.trend == other.trend
+    }
+}
+
 /// The graphics card the GPU readings without a device follow: the one
 /// with the most dedicated memory, the discrete card beside a processor's
 /// graphics, so that the readings keep to one card.
@@ -844,6 +853,56 @@ pub fn gauges(
     readings: &[Reading],
     bits: bool,
     thresholds: &Thresholds,
+) -> Vec<Gauge> {
+    gauges_with_disk_details(snapshot, readings, bits, thresholds, None)
+}
+
+/// A disk's temperature: the sampled one, or that of its details while they
+/// are less than a minute old. Details are fetched only on explicit request.
+/// The host discards a cached answer when a different physical disk takes over
+/// the same index.
+pub fn recent_disk_temperature(
+    live: Option<f32>,
+    index: u32,
+    timestamp: i64,
+    details: Option<&HashMap<u64, DiskDetails>>,
+) -> Option<f32> {
+    let usable = |t: &f32| t.is_finite() && *t > 0.;
+    if let Some(celsius) = live.filter(usable) {
+        return Some(celsius);
+    }
+    let detail = details?.get(&u64::from(index))?;
+    if detail.index != index
+        || detail.queried_at == 0
+        || u64::try_from(timestamp)
+            .ok()?
+            .checked_sub(detail.queried_at)?
+            > 60_000
+    {
+        return None;
+    }
+    detail
+        .smart_health
+        .as_ref()
+        .and_then(|s| s.temperature_celsius)
+        .filter(usable)
+        .or_else(|| {
+            detail
+                .ata_health
+                .as_ref()?
+                .temperature_celsius
+                .filter(usable)
+        })
+}
+
+/// Dashboard gauges may reuse a recent SMART answer without polling a drive.
+/// The caller must invalidate entries on device replacement.
+pub fn gauges_with_disk_details(
+    snapshot: Option<&argus_core::Snapshot>,
+    readings: &[Reading],
+    bits: bool,
+    thresholds: &Thresholds,
+    details: Option<&HashMap<u64, DiskDetails>>,
 ) -> Vec<Gauge> {
     let system = snapshot.map(|s| &s.system);
     let hardware = snapshot.map(|s| &s.hardware);
@@ -1089,15 +1148,23 @@ pub fn gauges(
                     .and_then(|device| device.sample.as_fan())
                     .map_or(&[][..], std::slice::from_ref),
             };
-            let hottest = disk_list
-                .iter()
-                .copied()
-                .filter(|disk| disk.temperature.is_some_and(|t| t > 0.))
-                .max_by(|a, b| {
-                    a.temperature
-                        .unwrap_or(0.)
-                        .total_cmp(&b.temperature.unwrap_or(0.))
-                });
+            let hottest = if metric == Metric::DiskTemperature {
+                disk_list
+                    .iter()
+                    .copied()
+                    .filter_map(|disk| {
+                        recent_disk_temperature(
+                            disk.temperature,
+                            disk.info.index,
+                            snapshot?.timestamp,
+                            details,
+                        )
+                        .map(|temperature| (disk, temperature))
+                    })
+                    .max_by(|a, b| a.1.total_cmp(&b.1))
+            } else {
+                None
+            };
             let shown = match metric {
                 Metric::Cpu => percent(system.map(|s| f64::from(s.cpu))),
                 Metric::CpuTemperature => celsius(hardware.and_then(model::cpu_temperature), HIGH),
@@ -1198,9 +1265,9 @@ pub fn gauges(
                 // The hottest disk's, amber from the warning temperature it
                 // reports, or from 70 °C, unless a limit is set.
                 Metric::DiskTemperature => celsius(
-                    hottest.and_then(|disk| disk.temperature.map(f64::from)),
+                    hottest.map(|(_, temperature)| f64::from(temperature)),
                     hottest
-                        .and_then(|disk| disk.temperature_warning.map(f64::from))
+                        .and_then(|(disk, _)| disk.temperature_warning.map(f64::from))
                         .filter(|warning| *warning > 0.)
                         .unwrap_or(DISK_WARNING),
                 ),
@@ -1251,17 +1318,23 @@ pub fn gauges(
                         None,
                     )
                 }
-                Metric::Uptime => single(
-                    system
-                        .map(|s| s.uptime_ms as f64)
-                        .filter(|ms| *ms > 0.)
-                        .map(|ms| status_uptime(ms / 1000.)),
-                    status_uptime(88. * 86400. + 88. * 3600.),
-                    None,
-                    false,
-                    None,
-                    None,
-                ),
+                Metric::Uptime => {
+                    let seconds = system
+                        .map(|s| s.uptime_ms as f64 / 1000.)
+                        .filter(|s| *s > 0.);
+                    let mut shown = single(
+                        seconds.map(status_uptime),
+                        status_uptime(88. * 86400. + 88. * 3600.),
+                        None,
+                        false,
+                        None,
+                        None,
+                    );
+                    // The taskbar has its own short form; keep the full
+                    // localized duration for the desktop monitor.
+                    shown.parts[0].value = seconds;
+                    shown
+                }
             };
             let bounds = Bounds::of(metric, thresholds, shown.built_in);
             let value = shown
@@ -1357,7 +1430,7 @@ pub fn gauges(
                     Combine::Max,
                     Scale::Percent,
                 )),
-                Metric::DiskTemperature => hottest.map(|disk| {
+                Metric::DiskTemperature => hottest.map(|(disk, _)| {
                     Trend::one(SeriesKey::DiskTemperature(disk.info.index), Scale::Percent)
                 }),
                 Metric::Network => Some(match &device {
@@ -2005,6 +2078,21 @@ fn memory_temperature_gap(
     }
 }
 
+fn short_uptime(s: u64) -> String {
+    let (days, hours, minutes) = (s / 86400, s % 86400 / 3600, s % 3600 / 60);
+    if days > 0 {
+        argus_core::tr!("format.uptime.shortDays", days = days, hours = hours)
+    } else if hours > 0 {
+        argus_core::tr!("format.uptime.shortHours", hours = hours, minutes = minutes)
+    } else {
+        argus_core::tr!(
+            "format.uptime.shortMinutes",
+            minutes = minutes,
+            seconds = s % 60
+        )
+    }
+}
+
 /// The taskbar's cells for `gauges`.
 pub fn taskbar_groups(gauges: &[Gauge], timeline: Option<&model::Timeline>) -> Vec<TaskbarGroup> {
     let mut run = 0;
@@ -2049,8 +2137,18 @@ pub fn taskbar_groups(gauges: &[Gauge], timeline: Option<&model::Timeline>) -> V
                         },
                         run,
                         key: gauge.reading.text(),
-                        value: part.text.clone(),
-                        widest: part.widest.clone(),
+                        value: if gauge.reading.metric == Metric::Uptime {
+                            part.value
+                                .map_or_else(|| part.text.clone(), |s| short_uptime(s as u64))
+                        } else {
+                            part.text.clone()
+                        },
+                        widest: if gauge.reading.metric == Metric::Uptime {
+                            let days = part.value.unwrap_or_default() as u64 / 86400;
+                            short_uptime(days.max(88) * 86400 + 18 * 3600)
+                        } else {
+                            part.widest.clone()
+                        },
                         level: gauge.level,
                         quiet: part.quiet,
                     }],
@@ -2384,6 +2482,29 @@ mod tests {
     use argus_core::monitors::{Decimals, Limit};
     use argus_core::{Snapshot, SystemStats};
     use std::sync::Arc;
+
+    #[test]
+    fn disk_temperature_uses_only_recent_matching_details_after_a_missing_sample() {
+        let mut detail = DiskDetails {
+            index: 3,
+            queried_at: 50_000,
+            ..Default::default()
+        };
+        detail
+            .ata_health
+            .get_or_insert_default()
+            .temperature_celsius = Some(22.);
+        let mut cache = HashMap::from([(3, detail)]);
+        let read = |live, index, at| recent_disk_temperature(live, index, at, Some(&cache));
+        assert_eq!(read(Some(42.), 3, 55_000), Some(42.));
+        assert_eq!(read(None, 3, 50_000), Some(22.));
+        assert_eq!(read(Some(0.), 3, 110_000), Some(22.));
+        assert_eq!(read(None, 3, 110_001), None);
+        assert_eq!(read(None, 3, 49_999), None);
+        assert_eq!(read(None, 2, 55_000), None);
+        cache.get_mut(&3).unwrap().index = 4;
+        assert_eq!(recent_disk_temperature(None, 3, 55_000, Some(&cache)), None);
+    }
 
     /// The gauges with the built-in limits.
     fn gauges(snapshot: Option<&Snapshot>, readings: &[Reading], bits: bool) -> Vec<Gauge> {
@@ -2769,6 +2890,9 @@ mod tests {
         );
         assert!(texts(by(Metric::MemoryUsed))[0].ends_with(" GB"));
         assert_eq!(by(Metric::MemoryUsed).fraction, Some(0.25));
+        assert!(by(Metric::MemoryUsed).same_bar_as(by(Metric::Memory)));
+        assert!(!by(Metric::MemoryUsed).same_bar_as(by(Metric::Cpu)));
+        assert!(!by(Metric::CpuClock).same_bar_as(by(Metric::CpuClock)));
         assert_eq!(texts(by(Metric::DiskActive)), ["63%"]);
         assert!(high(by(Metric::DiskTemperature)));
         assert_eq!(texts(by(Metric::Battery)), ["18%"]);
@@ -3039,6 +3163,18 @@ mod tests {
             start + std::time::Duration::from_secs(3),
         );
         assert_eq!(later[0].level, Level::High);
+    }
+
+    #[test]
+    fn taskbar_uptime_uses_two_short_units_without_changing_the_desktop() {
+        let mut snap = snapshot();
+        for secs in [58, 60, 3599, 3600, 48840, 86400, 100 * 86400] {
+            snap.system.uptime_ms = secs * 1000;
+            let shown = gauges(Some(&snap), &plain(&[Metric::Uptime]), false);
+            let groups = taskbar_groups(&shown, None);
+            assert_eq!(groups[0].cells[0].value, super::short_uptime(secs));
+            assert_eq!(shown[0].parts[0].text, super::status_uptime(secs as f64));
+        }
     }
 
     #[test]
@@ -3411,6 +3547,9 @@ mod tests {
 
     #[test]
     fn a_device_s_readings_keep_to_it() {
+        // Build both device labels and gauges from the same catalog even
+        // when another test registers desktop translations concurrently.
+        crate::catalog::register();
         let snapshot = several();
         let (disks, gpus, nics) = (
             devices(Some(&snapshot), "disk"),

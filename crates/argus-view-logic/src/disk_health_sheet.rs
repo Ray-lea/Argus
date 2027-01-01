@@ -702,6 +702,9 @@ fn sandisk_attribute(id: u8) -> Option<&'static str> {
         167 => "performance.disk.ata.minBadPerDie",
         168 => "performance.disk.ata.maxErase",
         169 => "performance.disk.ata.badBlocks",
+        // #1010: as CrystalDiskInfo names it. The drive's count is the same
+        // as that of its reallocated blocks.
+        170 => "performance.disk.ata.grownBadBlocks",
         171 => "performance.disk.ata.programFails",
         172 => "performance.disk.ata.eraseFails",
         173 => "performance.disk.ata.avgErase",
@@ -848,11 +851,11 @@ mod tests {
     #[test]
     fn sandisk_raw_labels_are_limited_to_known_attribute_ids() {
         for id in [
-            165, 166, 167, 168, 169, 171, 172, 173, 212, 232, 233, 234, 244,
+            165, 166, 167, 168, 169, 170, 171, 172, 173, 212, 232, 233, 234, 244,
         ] {
             assert!(sandisk_attribute(id).is_some());
         }
-        for id in [5, 170, 174, 187, 194, 230, 241, 242, 255] {
+        for id in [5, 174, 187, 194, 230, 241, 242, 255] {
             assert!(sandisk_attribute(id).is_none());
         }
     }

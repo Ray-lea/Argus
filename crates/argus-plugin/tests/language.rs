@@ -1,7 +1,7 @@
 //! Whole plugin files: what is refused, what is left out and what is used.
 mod common;
 use argus_plugin::{
-    Coverage, Field, Header, MAX_BYTES, MAX_TEXTS, PluginError, Reason, inspect, is_id,
+    Coverage, Field, Header, MAX_BYTES, MAX_TEXTS, Note, PluginError, Reason, inspect, is_id,
     load_language, sync, template,
 };
 use common::{HOST, plugin};
@@ -29,7 +29,7 @@ fn a_plugin_is_used_text_by_text() {
            "rows.one":["{count} rij","13b67d9a"],"rows.other":["{count} rijen","13b67d9a"],
            "months":["jan. feb.",""],
            "group.other":["  ",""],
-           "danger.confirm":["Annuleren",""],
+           "danger.confirm":["Toch uitvoeren",""],
            "page.gone":["Weg",""]"#,
     );
     let (language, report) = load_language(json.as_bytes(), &HOST).unwrap();
@@ -41,32 +41,29 @@ fn a_plugin_is_used_text_by_text() {
     keys.sort_unstable();
     assert_eq!(
         keys,
-        ["page.end", "page.processes", "rows.one", "rows.other"]
-    );
-    assert_eq!(
-        report.refused,
         [
-            ("months".to_owned(), Reason::WordCount),
-            ("page.rich".to_owned(), Reason::Markup)
+            "danger.confirm",
+            "months",
+            "page.end",
+            "page.processes",
+            "rows.one",
+            "rows.other"
         ]
     );
-    assert_eq!(
-        (report.used, report.empty, report.protected, report.unknown),
-        (4, 1, 1, 1)
-    );
+    assert_eq!(report.refused, [("page.rich".to_owned(), Reason::Markup)]);
+    // Shown all the same.
+    assert_eq!(report.noted, [("months".to_owned(), Note::WordCount)]);
+    assert_eq!((report.used, report.empty, report.unknown), (6, 1, 1));
     assert_eq!(report.stale, ["page.end"]);
-    assert_eq!(
-        report.missing,
-        ["bytes", "group.other", "months", "page.rich"]
-    );
+    assert_eq!(report.missing, ["bytes", "group.other", "page.rich"]);
     assert_eq!(
         report.coverage,
         Coverage {
-            translated: 3,
-            total: 7
+            translated: 5,
+            total: 8
         }
     );
-    assert_eq!(report.coverage.percent(), 42);
+    assert_eq!(report.coverage.percent(), 62);
 }
 
 #[test]
@@ -239,15 +236,15 @@ fn manifest_fields_follow_their_rules() {
         );
     }
     assert!(load_language(good.replace("1.0.0", "1.0.0-beta.1+5").as_bytes(), &HOST).is_ok());
-    for name in [
-        "",
-        "  ",
-        "a\\nb",
-        "a\\u202eb",
-        "contoso.com",
-        "https://x",
-        "a@b",
-    ] {
+    assert!(
+        load_language(
+            good.replace("Contoso\"", "https://contoso.example\"")
+                .as_bytes(),
+            &HOST
+        )
+        .is_ok()
+    );
+    for name in ["", "  ", "a\\nb", "a\\u202eb"] {
         assert_eq!(
             with("\"Test\"", &format!("\"{name}\"")),
             PluginError::Field(Field::Name),
@@ -303,7 +300,7 @@ fn templates_are_plugins_and_grow_into_translations() {
         report.coverage,
         Coverage {
             translated: 0,
-            total: 7
+            total: 8
         }
     );
     assert!(
@@ -311,7 +308,7 @@ fn templates_are_plugins_and_grow_into_translations() {
         "{empty}"
     );
     assert!(empty.contains(r#""rows.one": ["", "13b67d9a", "{count} row"]"#));
-    assert!(!empty.contains("danger."));
+    assert!(empty.contains(r#""danger.confirm": ["", "#));
     // Nothing to bring up to date.
     assert_eq!(sync(empty.as_bytes(), &HOST, "0.9.2", false).unwrap(), {
         empty.clone()
@@ -323,12 +320,12 @@ fn templates_are_plugins_and_grow_into_translations() {
         )
         .replace(
             r#""months": ["", "#,
-            r#""danger.confirm": ["x", "", ""], "months": ["", "#,
+            r#""page.gone": ["x", "", ""], "months": ["", "#,
         );
     let kept = sync(edited.as_bytes(), &HOST, "0.9.3", false).unwrap();
     assert!(kept.contains(r#""page.processes": ["Procesy", "00000000", "Processes"]"#));
     assert!(kept.contains(r#""catalog": "0.9.3""#));
-    assert!(!kept.contains("danger."));
+    assert!(!kept.contains("page.gone"));
     assert_eq!(
         load_language(kept.as_bytes(), &HOST).unwrap().1.stale,
         ["page.processes"]

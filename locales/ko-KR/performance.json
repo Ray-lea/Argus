@@ -125,6 +125,8 @@
     "coreName": "코어 {index}",
     "fan": "메인보드 팬 {index}",
     "boardSensor": "메인보드 센서",
+    "boardSkipped": "지난번 메인보드 센서를 확인하는 도중이나 확인한 직후에 특권 서비스가 예기치 않게 중단되어 확인을 건너뜁니다. Argus를 업데이트하면 다시 시도합니다.",
+    "chipsetSkipped": "지난번 칩셋 온도 센서를 확인하는 도중이나 확인한 직후에 특권 서비스가 예기치 않게 중단되어 확인을 건너뜁니다. Argus를 업데이트하면 다시 시도합니다.",
     "fanCount": "팬 {count}개",
     "thermalThrottle": "온도 스로틀링",
     "throttleActive": "작동 중",
@@ -329,7 +331,8 @@
     "enableSensors": "커널 센서를 켜면 지원되는 메모리 타이밍과 온도를 확인할 수 있습니다.",
     "updateService": "메모리 센서를 읽으려면 권한 서비스를 업데이트하세요.",
     "noTiming": "유효한 메모리 타이밍이 없습니다.",
-    "noTemperature": "읽을 수 있는 메모리 온도 센서가 없습니다."
+    "noTemperature": "읽을 수 있는 메모리 온도 센서가 없습니다.",
+    "temperatureSkipped": "지난번 메모리 온도 센서를 확인하는 도중이나 확인한 직후에 특권 서비스가 예기치 않게 중단되어 확인을 건너뜁니다. Argus를 업데이트하면 다시 시도합니다."
   },
   "disk": {
     "title": "디스크 {index}",
@@ -524,6 +527,7 @@
       "minBadPerDie": "다이당 최소 불량 블록 수",
       "maxErase": "최대 지우기 횟수",
       "badBlocks": "총 불량 블록 수",
+      "grownBadBlocks": "추가 발생한 불량 블록 수",
       "programFails": "프로그램 실패 횟수",
       "eraseFails": "지우기 실패 횟수",
       "avgErase": "평균 지우기 횟수",
@@ -573,7 +577,9 @@
       "ipv4": "IPv4 주소",
       "ipv6": "IPv6 주소",
       "mac": "물리적 주소"
-    }
+    },
+    "revealPublic": "공인 IPv6 주소 표시",
+    "maskPublic": "공인 IPv6 주소 숨기기"
   },
   "gpu": {
     "utilizationHint": "가장 바쁜 엔진을 기준으로 프로세스 및 드라이버 수치를 함께 반영합니다.",

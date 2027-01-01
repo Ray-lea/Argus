@@ -120,6 +120,18 @@ pub(super) fn kingston(model: &str, firmware: &str) -> Option<Profile> {
 
 pub(super) fn other_brands(drive: &Drive<'_>) -> Option<Profile> {
     let model = drive.model;
+    // #1276: the SP900 reports remaining life in normalized E7 (raw zero).
+    // The high two bytes of 09 contain sub-hour data, AE counts power loss.
+    if drive.matches(
+        "ADATA SP900",
+        "5.0.7b",
+        &[9, 12, 171, 172, 174, 177, 187, 230, 231, 233, 234, 241, 242],
+    ) {
+        return Some(Profile {
+            shutdown_ids: &[174],
+            ..Profile::standard(Some(GIB))
+        });
+    }
     // #996: CrystalDiskInfo's Realtek signature, distinct from SMI's A0/A1.
     if drive.matches("CF500 256GB TLC", "VG110018", &[169, 174, 241, 242, 250])
         && drive

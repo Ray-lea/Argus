@@ -82,6 +82,8 @@ struct Reader {
     kind: Dram,
     module: Option<Module>,
     retry_at: Option<Instant>,
+    /// Said in the log once what the controllers answered without timings.
+    explained: bool,
     temperatures: Option<thermal::Reader>,
 }
 impl Reader {
@@ -100,6 +102,7 @@ impl Reader {
             kind,
             module: None,
             retry_at: None,
+            explained: false,
             temperatures,
         })
     }
@@ -133,6 +136,12 @@ impl Reader {
             Controller::Amd => amd::sample(self.kind, |offset| module.smn(offset)),
         };
         if frame.timings.is_empty() {
+            if matches!(c, Controller::Amd) && !std::mem::replace(&mut self.explained, true) {
+                argus_core::diagnostics::warn(
+                    "memory.timing",
+                    amd::answers(self.kind, |offset| module.smn(offset)),
+                );
+            }
             self.module = None;
             self.retry_at = Some(Instant::now() + Duration::from_secs(10));
             return Err(SensorState::NoData);
