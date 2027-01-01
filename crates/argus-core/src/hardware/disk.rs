@@ -1237,6 +1237,10 @@ impl DiskTracker {
             if by_index.contains_key(&index) || index > 4095 || vols.is_empty() {
                 continue;
             }
+            let (storage_pool, pool_id) = self
+                .pool_map
+                .get(&index)
+                .map_or((false, String::new()), |id| (true, id.clone()));
             let info = Arc::new(DiskInfo {
                 index,
                 instance: 0,
@@ -1248,8 +1252,8 @@ impl DiskTracker {
                 ssd: None,
                 removable: false,
                 volumes: vols.clone(),
-                storage_pool: false,
-                pool_id: String::new(),
+                storage_pool,
+                pool_id,
                 driver: None,
             });
             by_index.insert(index, (false, worker::empty_stats(info)));
@@ -1600,14 +1604,13 @@ mod ops {
             info.bus = bus_name(desc.BusType.0 as u32);
             if info.bus == "spaces" {
                 // A Storage Spaces virtual disk reports its pool GUID as the
-                // first identifier in the raw device properties.
+                // first identifier in the raw device properties. Member pool
+                // membership is synced later from the tracker's single
+                // refreshed pool map, so workers never query Spaceport.
                 let at = std::mem::offset_of!(STORAGE_DEVICE_DESCRIPTOR, RawDeviceProperties);
                 if desc.RawPropertiesLength as usize >= 16 && returned >= at + 16 {
                     info.pool_id = pools::guid_string(&raw[at..at + 16]);
                 }
-            } else if let Some(id) = pools::pool_map(false).get(&index) {
-                info.storage_pool = true;
-                info.pool_id = id.clone();
             }
         }
 

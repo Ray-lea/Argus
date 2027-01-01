@@ -131,28 +131,69 @@ fn query_members() -> Result<HashMap<u32, String>, u32> {
     .map_err(super::native_code)?;
     let raw = handle.0;
     let pools = call_guid_list(raw, IOCTL_SPACEPORT_ENUM_POOLS, &[])?;
+    collect_members(
+        pools,
+        |pool| {
+            call_info(
+                raw,
+                IOCTL_SPACEPORT_GET_POOL,
+                &pool_info_input(pool),
+                POOL_INFO_INITIAL,
+                POOL_INFO_MIN,
+            )
+        },
+        |pool| call_guid_list(raw, IOCTL_SPACEPORT_ENUM_DRIVES, &drive_list_input(pool)),
+        |pool, drive| {
+            call_info(
+                raw,
+                IOCTL_SPACEPORT_GET_DRIVE,
+                &drive_info_input(pool, drive),
+                DRIVE_INFO_INITIAL,
+                DRIVE_INFO_MIN,
+            )
+        },
+    )
+}
+
+/// Aggregates pool membership from the query callbacks. A pool or drive that
+/// disappears mid-enumeration is skipped instead of discarding every other
+/// pool; a total failure still returns an error so `PoolCache` clears its map
+/// and backs off.
+fn collect_members(
+    pools: Vec<[u8; 16]>,
+    mut pool_info: impl FnMut(&[u8; 16]) -> Result<Vec<u8>, u32>,
+    mut drive_list: impl FnMut(&[u8; 16]) -> Result<Vec<[u8; 16]>, u32>,
+    mut drive_info_query: impl FnMut(&[u8; 16], &[u8; 16]) -> Result<Vec<u8>, u32>,
+) -> Result<HashMap<u32, String>, u32> {
     let mut out = HashMap::new();
+    let mut last_error = None;
     for pool in pools {
         let pool_id = guid_string(&pool);
-        let info = call_info(
-            raw,
-            IOCTL_SPACEPORT_GET_POOL,
-            &pool_info_input(&pool),
-            POOL_INFO_INITIAL,
-            POOL_INFO_MIN,
-        )?;
+        let info = match pool_info(&pool) {
+            Ok(info) => info,
+            Err(code) => {
+                last_error = Some(code);
+                continue;
+            }
+        };
         if is_primordial(&info) {
             continue;
         }
-        let drives = call_guid_list(raw, IOCTL_SPACEPORT_ENUM_DRIVES, &drive_list_input(&pool))?;
+        let drives = match drive_list(&pool) {
+            Ok(drives) => drives,
+            Err(code) => {
+                last_error = Some(code);
+                continue;
+            }
+        };
         for drive in drives {
-            let info = call_info(
-                raw,
-                IOCTL_SPACEPORT_GET_DRIVE,
-                &drive_info_input(&pool, &drive),
-                DRIVE_INFO_INITIAL,
-                DRIVE_INFO_MIN,
-            )?;
+            let info = match drive_info_query(&pool, &drive) {
+                Ok(info) => info,
+                Err(code) => {
+                    last_error = Some(code);
+                    continue;
+                }
+            };
             if let Some((member_pool, device_number)) = drive_info(&info)
                 && member_pool == pool_id
             {
@@ -162,6 +203,13 @@ fn query_members() -> Result<HashMap<u32, String>, u32> {
                     .or_insert_with(|| member_pool.clone());
             }
         }
+    }
+    if out.is_empty() {
+        if let Some(code) = last_error {
+            return Err(code);
+        }
+    } else if let Some(code) = last_error {
+        crate::diagnostics::warn("disk.pools", format!("code={code}; partial=true"));
     }
     Ok(out)
 }
@@ -474,6 +522,126 @@ mod tests {
                 .unwrap()
                 .as_ref(),
             &map_b
+        );
+    }
+
+    #[test]
+    fn pool_cache_force_failure_clears_map_and_retries_after_backoff() {
+        let start = Instant::now();
+        let mut cache = PoolCache {
+            map: Arc::new(HashMap::from([(7u32, "pool-a".to_owned())])),
+            next_attempt: start + POOL_MAP_TTL,
+        };
+        let mut queries = 0;
+        assert_eq!(
+            cache.refresh(true, start, || {
+                queries += 1;
+                Err(5u32)
+            }),
+            Err(5)
+        );
+        assert_eq!(queries, 1);
+        assert!(cache.map.is_empty());
+        assert_eq!(
+            cache
+                .refresh(false, start + Duration::from_secs(5), || {
+                    queries += 1;
+                    Ok(HashMap::new())
+                })
+                .unwrap()
+                .as_ref(),
+            &HashMap::new(),
+            "ordinary reads stay empty during failure backoff"
+        );
+        assert_eq!(queries, 1);
+        let recovered = HashMap::from([(7u32, "pool-b".to_owned())]);
+        assert_eq!(
+            cache
+                .refresh(false, start + POOL_RETRY_DELAY, || {
+                    queries += 1;
+                    Ok(recovered.clone())
+                })
+                .unwrap()
+                .as_ref(),
+            &recovered
+        );
+        assert_eq!(queries, 2);
+    }
+
+    fn pool_reply(pool: &[u8; 16], primordial: bool) -> Vec<u8> {
+        let mut reply = vec![0u8; POOL_INFO_MIN];
+        reply[8..24].copy_from_slice(pool);
+        reply[PRIMORDIAL_OFFSET] = u8::from(primordial);
+        reply
+    }
+
+    fn drive_reply(pool: &[u8; 16], device_number: u32) -> Vec<u8> {
+        let mut reply = vec![0u8; DRIVE_INFO_MIN];
+        reply[8..24].copy_from_slice(pool);
+        put_u32(&mut reply, 40, device_number);
+        reply
+    }
+
+    #[test]
+    fn collect_members_tolerates_partial_failures_and_reports_total_failure() {
+        let pool_a = fake_guid(1);
+        let pool_b = fake_guid(2);
+        let other_pool = fake_guid(3);
+        let drive_a1 = fake_guid(10);
+        let drive_a2 = fake_guid(11);
+        let id_a = guid_string(&pool_a);
+
+        let map = collect_members(
+            vec![pool_a, pool_b],
+            |pool| {
+                if pool == &pool_b {
+                    Err(2)
+                } else {
+                    Ok(pool_reply(pool, false))
+                }
+            },
+            |_| Ok(vec![drive_a1, drive_a2]),
+            |pool, drive| {
+                if pool == &pool_a && drive == &drive_a1 {
+                    Err(5)
+                } else if pool == &pool_a {
+                    Ok(drive_reply(pool, 7))
+                } else {
+                    Ok(drive_reply(pool, 9))
+                }
+            },
+        )
+        .expect("one healthy pool survives partial failures");
+        assert_eq!(map.get(&7).map(String::as_str), Some(id_a.as_str()));
+        assert_eq!(map.len(), 1);
+
+        let primordial = collect_members(
+            vec![pool_a],
+            |_| Ok(pool_reply(&pool_a, true)),
+            |_| panic!("no drive list for a primordial pool"),
+            |_, _| panic!("no drive query for a primordial pool"),
+        )
+        .unwrap();
+        assert!(primordial.is_empty());
+
+        let mismatched = collect_members(
+            vec![pool_a],
+            |_| Ok(pool_reply(&pool_a, false)),
+            |_| Ok(vec![drive_a1]),
+            |_, _| Ok(drive_reply(&other_pool, 7)),
+        )
+        .unwrap();
+        assert!(mismatched.is_empty());
+
+        assert_eq!(
+            collect_members(
+                vec![pool_a],
+                |_| Ok(pool_reply(&pool_a, false)),
+                |_| Err(31),
+                |_, _| panic!("no drive query when the list fails"),
+            ),
+            Err(31),
+            "a total failure clears the cache and backs off"
         );
     }
 }

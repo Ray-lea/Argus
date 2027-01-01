@@ -49,6 +49,16 @@ fn tracker_with_sources(
     tracker
 }
 
+#[test]
+fn disk_info_deserializes_without_pool_fields() {
+    let json = r#"{"index":4,"model":"Contoso NVMe","size":1024,"bus":"nvme","ssd":true,"removable":false,"volumes":["C:"]}"#;
+    let info: DiskInfo = serde_json::from_str(json).expect("old snapshots stay readable");
+    assert_eq!(info.index, 4);
+    assert_eq!(info.volumes, vec!["C:"]);
+    assert!(!info.storage_pool);
+    assert!(info.pool_id.is_empty());
+}
+
 /// In a folder of its own: programs that hold the temporary folder open keep
 /// others from renaming directly in it.
 pub(super) struct FileFixture {
@@ -2241,6 +2251,58 @@ fn legacy_target_replacement_respawns_worker_and_volume_only_fallback_works() {
         );
         std::thread::sleep(Duration::from_millis(10));
     }
+}
+
+#[test]
+fn volume_only_fallback_keeps_pool_membership() {
+    use std::sync::{Arc, Mutex, atomic::AtomicUsize};
+    const POOL_A: &str = "11111111-2222-4333-8444-555555555555";
+
+    let mut tracker = DiskTracker::with_sources(
+        Box::new(FakeTopology {
+            interfaces: Arc::new(Mutex::new(vec![])),
+            dos: Arc::new(Mutex::new(vec![(7, r"\Device\ProtectedDisk7".into())])),
+            scans: Arc::new(AtomicUsize::new(0)),
+            factory: Box::new(|_| {
+                let info = (*disk(7).info).clone();
+                Box::new(MockOps {
+                    init_outcome: Some(worker::InitOutcome::Failed {
+                        index: Some(7),
+                        stage: "disk.open",
+                        code: 5,
+                    }),
+                    ..MockOps::simple(info)
+                })
+            }),
+        }),
+        volume_probe::VolumeMapper::with_backends(
+            Box::new(|| {
+                let mut arr: [Option<String>; 26] = std::array::from_fn(|_| None);
+                arr[6] = Some(r"\Device\HarddiskVolume7".into());
+                arr
+            }),
+            Arc::new(|letter| match letter {
+                "G:" => volume_probe::LetterOutcome::Disks(vec![7]),
+                _ => volume_probe::LetterOutcome::NotLocal,
+            }),
+        ),
+        None,
+        PATIENCE,
+        PATIENCE,
+    );
+    tracker.pool_source = {
+        let pool = POOL_A.to_owned();
+        Box::new(move |_| Arc::new(HashMap::from([(7u32, pool.clone())])))
+    };
+
+    let sample = tracker.sample();
+    let fallback = sample
+        .iter()
+        .find(|d| d.info.index == 7)
+        .expect("volume-only disk stays listed");
+    assert_eq!(fallback.info.volumes, vec!["G:"]);
+    assert!(fallback.info.storage_pool);
+    assert_eq!(fallback.info.pool_id, POOL_A);
 }
 
 #[test]
