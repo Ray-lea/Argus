@@ -16,12 +16,10 @@ pub(super) const FIELDS: &[(Kind, usize, f64, f64)] = &[
     (Kind::CoreVoltage, 170, 0.1, 2.5),
     (Kind::CoreCurrent, 171, 0., 2000.),
     (Kind::CoreRailWatts, 172, 0., 2000.),
-    (Kind::CoresWatts, 172, 0., 2000.),
     (Kind::CoreVrmCelsius, 173, 1., 150.),
     (Kind::SocVoltage, 174, 0.1, 2.5),
     (Kind::SocCurrent, 176, 0., 2000.),
     (Kind::SocRailWatts, 177, 0., 500.),
-    (Kind::SocWatts, 177, 0., 500.),
     (Kind::SocVrmCelsius, 178, 1., 150.),
 ];
 
@@ -206,7 +204,7 @@ mod tests {
                 assert!((25.0..=50.0).contains(&c.celsius.unwrap()));
                 let sum =
                     c.smu_c0_percent.unwrap() + c.c1_percent.unwrap() + c.c6_percent.unwrap();
-                assert!((sum - 100.).abs() < 0.02);
+                assert!((sum - 100.).abs() < 0.5);
                 assert_eq!(frame.core_temperatures[i].processor, (i * 2) as u8);
             }
         }

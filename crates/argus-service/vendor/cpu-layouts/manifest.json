@@ -87,8 +87,8 @@
     "gigabyte-ite.json": "ca663906feafb25c97456cf6e1e65d924c9ff189296d726b40a8bf3958d52033",
     "nuvoton-boards.json": "3d73842c2be771f9afec8c7f5f0abc8a61d568956276340aab3bd9d0c74839bc",
     "nct668x-boards.json": "0fe57f82d6eb7f7d11dae307f443e34d4a9e348e71cfe66523f3734266e4e709",
-    "amd-smu.json": "1bb3f1197bafb632186827c05b838220619d882855015f5026495e91e68b4bca",
-    "amd-smu-candidates.json": "9214c634ec92de0a119bbd57fc3189bc4aa7d4483375ecfbcdda3f890c72dbf0",
+    "amd-smu.json": "e836d770bf3d5abaceda4aa9d2bf715861538d3fff5696ee5918a790a3bc5226",
+    "amd-smu-candidates.json": "1883659c7bc468bd95172b03899ac1f01a5b95e5133a740a6de885db7d9f33b4",
     "fixtures/smu-540108-first.bin": "6010c15fc1bd46d12e7e89cd2436533c2fc8cbb1c39774fcfb6087b5bcad029e",
     "fixtures/smu-540108-first.json": "4f38e0e4bb5c42cb9152409206fee63f4a6aad9be50f3fa75e851b0edd19b94f",
     "fixtures/smu-540108-last.bin": "f9dba9b2bc83ae02583be62809ba5d0cf7a9bfeaa33571bf79fa8353827ac197",
@@ -98,6 +98,10 @@
     "fixtures/smu-540208-last.bin": "69d5d40a643082c51d8dbd3887d737b8aabbff5b0defdde8686dab9b2edccb22",
     "fixtures/smu-540208-last.json": "955d49e3ebd7f7b402cea4dd99ae5c8ace2391fa3a0477574106c2de9c20dc18",
     "fixtures/vermeer-idle_01.bin": "1dedcfa0408fbc4d885b8ece44ac9f7b8059b2e309ba2a425d6599fe473d7fa1",
-    "fixtures/vermeer-core0_load.bin": "eff7a0fd6b272a965c9b8f94c77c5d79ff7ebe744cce0ef9d49cd51b22765f75"
+    "fixtures/vermeer-core0_load.bin": "eff7a0fd6b272a965c9b8f94c77c5d79ff7ebe744cce0ef9d49cd51b22765f75",
+    "fixtures/smu-650005-first.bin": "5cabee469b9405fa29aa4a03e9746f6821a5b8a2cea9b1c6263ad04c023b2c4c",
+    "fixtures/smu-650005-first.json": "a3b840d4f1e52d8df722ac8da7fb998cf66a2c4c93a1e75f75d331156a3a0994",
+    "fixtures/smu-650005-last.bin": "4a211f8d5577d394cae3a9be471a0bef77a2de6c9404b28fb09c53b2519af4c2",
+    "fixtures/smu-650005-last.json": "a1a3b890548dd194b355cc863320eff694718b5a757404f842b71ce0abc751a6"
   }
 }

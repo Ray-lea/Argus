@@ -537,7 +537,7 @@ mod tests {
         assert!(
             !layouts()
                 .iter()
-                .any(|l| matches!(l.version, 0x620 | 0x650005 | 0x621201))
+                .any(|l| matches!(l.version, 0x620 | 0x650006 | 0x621201))
         );
     }
 
