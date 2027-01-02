@@ -11,6 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+#[cfg(target_arch = "aarch64")]
 use super::Closed;
 use argus_core::hardware::{
     CpuCoreSensors, CpuInfo, CpuMetricKind, CpuSensorSource, CpuSensors, SensorState,
@@ -52,7 +53,8 @@ struct ZoneReading {
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum ZoneParse {
     Reading(ZoneReading),
-    /// A non-zero `_PSV` outside the safe range: stop polling this zone.
+    /// A non-zero `_PSV` below the safe lower bound (70 °C): stop polling
+    /// this zone. High sentinels above 125 °C are not blocked.
     UnsafePassive(f32),
     /// Missing/invalid current temperature, inactive zone, or no usable data.
     Ignored,
@@ -308,13 +310,14 @@ fn round_needs_reconnect(round: &ZoneRound, backoff: &mut ReconnectBackoff, now:
 }
 
 /// Why an ARM64 processor without a verified thermal zone is unsupported.
-/// Qualcomm matches x64's unsupported-vendor semantics; other ARM vendors
-/// keep the family reason.
+/// Qualcomm is a supported vendor with unverified models (Family); other ARM
+/// vendors (MediaTek, ARM, Apple, virtual machines) are unsupported vendors,
+/// matching x64's Intel/AMD family vs other-vendor semantics.
 fn unsupported_arm_reason(vendor: &str) -> UnsupportedCpu {
     if vendor.to_ascii_lowercase().contains("qualcomm") {
-        UnsupportedCpu::Vendor
-    } else {
         UnsupportedCpu::Family
+    } else {
+        UnsupportedCpu::Vendor
     }
 }
 
@@ -971,14 +974,19 @@ mod tests {
     }
 
     #[test]
-    fn arm64_unsupported_reason_distinguishes_qualcomm_vendor() {
+    fn arm64_unsupported_reason_distinguishes_qualcomm_family_from_vendor() {
         assert_eq!(
             unsupported_arm_reason("Qualcomm Technologies Inc"),
-            UnsupportedCpu::Vendor
+            UnsupportedCpu::Family
         );
-        assert_eq!(unsupported_arm_reason("qualcomm"), UnsupportedCpu::Vendor);
-        assert_eq!(unsupported_arm_reason("ARM"), UnsupportedCpu::Family);
-        assert_eq!(unsupported_arm_reason("MediaTek"), UnsupportedCpu::Family);
+        assert_eq!(unsupported_arm_reason("qualcomm"), UnsupportedCpu::Family);
+        for vendor in ["ARM", "MediaTek", "Apple", "Microsoft Hv", "KVMKVMKVM"] {
+            assert_eq!(
+                unsupported_arm_reason(vendor),
+                UnsupportedCpu::Vendor,
+                "{vendor}"
+            );
+        }
     }
 
     fn reading(current: f32, thermal_protection: bool, critical: Option<f32>) -> ZoneReading {

@@ -14,7 +14,7 @@ Each instance is read individually for the current temperature, `PassiveTripPoin
 
 The highest valid protection-zone temperature becomes `package_celsius`, and the lowest valid `_CRT` becomes `CriticalTripCelsius` ("Critical trip point (ACPI)"), never the Intel/AMD TjMax `ThermalLimitCelsius`. Zones explicitly marked inactive by `Active` are ignored; a `_CRT` below the current temperature is not a valid protection threshold. `_SB.TZ98` (the SoCTj fan-control zone, `_PSV = 0`, `_CRT = 0`, `_AC0 ≈ 323K`) has no protection threshold and contributes only its valid temperature as `SocCelsius`, never the package temperature limit. If a device exposes no protection zone at all, the fan-control zone may supply the package reading alone, with no `SocCelsius` duplicate and no critical limit.
 
-A non-zero `_PSV` outside the safe range is logged as a diagnostic and that instance is added to a runtime ignore set so it is never polled again. Device enumeration lists only the ACPI enumerator and filters exact hardware IDs against the whitelist.
+A non-zero `_PSV` below the safe lower bound (70 °C) is logged as a diagnostic and that instance is added to a runtime ignore set so it is never polled again. High sentinel values above 125 °C are treated only as disabled passive thresholds, not as unsafe. Device enumeration lists only the ACPI enumerator and filters exact hardware IDs against the whitelist.
 
 Per-core temperatures, voltage, effective clocks, and other fields without a data source stay absent. Physical-core entries are placeholders so the host can fill Windows clocks and idle classes. `CpuSensorSource::acpi` marks the source separately from x64 MSR/SMN/SMU/SVI sources.
 

@@ -552,6 +552,26 @@ mod tests {
         let mut hardware = with_memory(SensorState::Unsupported, Some("LPDDR5"));
         hardware.cpu = std::sync::Arc::new(cpu("Qualcomm", 0, 0, 1));
         hardware.cpu_sensors = Some(CpuSensors {
+            unsupported_cpu: Some(UnsupportedCpu::Family),
+            ..CpuSensors::unavailable(SensorState::Unsupported)
+        });
+        let gaps = support_gaps(&hardware);
+        assert_eq!(gaps.len(), 1);
+        assert!(gaps[0].reportable());
+        match &gaps[0] {
+            SupportGap::Processor {
+                reason: UnsupportedCpu::Family,
+                code,
+            } => assert!(code.starts_with("cpu:Qualcomm:"), "{code}"),
+            other => panic!("expected a reportable processor family gap, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn arm64_non_qualcomm_without_a_supported_thermal_zone_reports_vendor() {
+        let mut hardware = with_memory(SensorState::Unsupported, Some("LPDDR5"));
+        hardware.cpu = std::sync::Arc::new(cpu("MediaTek", 0, 0, 1));
+        hardware.cpu_sensors = Some(CpuSensors {
             unsupported_cpu: Some(UnsupportedCpu::Vendor),
             ..CpuSensors::unavailable(SensorState::Unsupported)
         });
@@ -562,7 +582,7 @@ mod tests {
             SupportGap::Processor {
                 reason: UnsupportedCpu::Vendor,
                 code,
-            } => assert!(code.starts_with("cpu:Qualcomm:"), "{code}"),
+            } => assert!(code.starts_with("cpu:MediaTek:"), "{code}"),
             other => panic!("expected a reportable processor vendor gap, got {other:?}"),
         }
     }
