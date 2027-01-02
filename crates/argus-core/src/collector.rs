@@ -46,6 +46,9 @@ pub trait SystemSource {
     fn logical_cpus(&self) -> u32;
     fn precise_idle_fraction(&self) -> Option<f64>;
     fn compression_store(&self) -> Option<CompressionStore>;
+    /// Threads and handles of the whole system, read now. Slow: only for a
+    /// sample whose processes could not be counted.
+    fn thread_and_handle_counts(&self) -> Option<(u32, u32)>;
     fn sessions(&mut self) -> Vec<LogonSession>;
 }
 
@@ -57,6 +60,9 @@ pub trait ProcessSource {
     fn prefetch(&mut self, _logical_cpus: u32) {}
     fn sample(&mut self, logical_cpus: u32, precise_idle_fraction: Option<f64>) -> Vec<ProcessRow>;
     fn cycle_usage(&self) -> Option<&CycleUsage>;
+    /// Threads and handles of the whole system, the idle process's included,
+    /// as counted by a query that started for the latest sample.
+    fn thread_and_handle_counts(&self) -> Option<(u32, u32)>;
     fn taskbar_windows(&self) -> Vec<TaskbarWindow>;
     fn window_scan(&self) -> crate::app_windows::WindowScan {
         crate::app_windows::WindowScan {
@@ -150,6 +156,13 @@ impl SystemSource for WinSystemSource {
         crate::system::compression_store()
     }
 
+    fn thread_and_handle_counts(&self) -> Option<(u32, u32)> {
+        sample_phase(
+            "thread-handle-counts",
+            crate::system::thread_and_handle_counts,
+        )
+    }
+
     fn sessions(&mut self) -> Vec<LogonSession> {
         sample_phase("sessions", || self.sessions.sample())
     }
@@ -179,6 +192,10 @@ impl ProcessSource for ProcessTracker {
 
     fn cycle_usage(&self) -> Option<&CycleUsage> {
         ProcessTracker::cycle_usage(self)
+    }
+
+    fn thread_and_handle_counts(&self) -> Option<(u32, u32)> {
+        ProcessTracker::thread_and_handle_counts(self)
     }
 
     fn taskbar_windows(&self) -> Vec<TaskbarWindow> {
@@ -813,6 +830,17 @@ where
             self.console_hosts.shrink_to(reserve);
         }
 
+        // Asking Windows for the totals takes longer than the process query
+        // that has just counted them: only without either reading.
+        let counts = self.processes.thread_and_handle_counts().or_else(|| {
+            (system.thread_count == 0)
+                .then(|| self.system.thread_and_handle_counts())
+                .flatten()
+        });
+        if let Some((threads, handles)) = counts {
+            system.thread_count = threads;
+            system.handle_count = handles;
+        }
         // Where the processor clock checks out, total and per-processor usage
         // come from idle cycles over the processes' own interval: the time
         // counters' figures stay only where it does not.
@@ -1341,6 +1369,8 @@ mod tests {
         logical: u32,
         sessions: Vec<LogonSession>,
         compression: Option<CompressionStore>,
+        /// Thread and handle totals the sample itself brings; zero for none.
+        sampled_counts: (u32, u32),
     }
 
     impl SystemSource for FakeSystem {
@@ -1348,6 +1378,8 @@ mod tests {
             SystemStats {
                 cpu: 12.5,
                 mem_total: 16_000,
+                thread_count: self.sampled_counts.0,
+                handle_count: self.sampled_counts.1,
                 ..Default::default()
             }
         }
@@ -1359,6 +1391,9 @@ mod tests {
         }
         fn compression_store(&self) -> Option<CompressionStore> {
             self.compression
+        }
+        fn thread_and_handle_counts(&self) -> Option<(u32, u32)> {
+            Some((3_000, 90_000))
         }
         fn sessions(&mut self) -> Vec<LogonSession> {
             self.sessions.clone()
@@ -1380,6 +1415,7 @@ mod tests {
         /// `prefetch` starts a query, as the tracker's does; otherwise `rows`
         /// stand for the reply to the query that started at `started`.
         queries: bool,
+        counts: Option<(u32, u32)>,
     }
 
     impl ProcessSource for FakeProcesses {
@@ -1399,6 +1435,9 @@ mod tests {
         }
         fn cycle_usage(&self) -> Option<&CycleUsage> {
             None
+        }
+        fn thread_and_handle_counts(&self) -> Option<(u32, u32)> {
+            self.counts
         }
         fn taskbar_windows(&self) -> Vec<TaskbarWindow> {
             self.windows.clone()
@@ -1501,6 +1540,7 @@ mod tests {
                 data: 4096,
                 compressed: 2048,
             }),
+            sampled_counts: (0, 0),
         };
         let processes = FakeProcesses {
             started: Some(started),
@@ -1538,6 +1578,7 @@ mod tests {
             first_seen: started,
             instances: HashMap::from([(100, (ProcessBirthMs::KERNEL_BOOT, false))]),
             queries: true,
+            counts: None,
         };
         let gpu = FakeGpu {
             started: None,
@@ -1592,6 +1633,22 @@ mod tests {
                     .all(|p| (p.net_sent, p.net_received) == (0, 0))
             );
         }
+    }
+
+    #[test]
+    fn thread_and_handle_totals_come_from_the_process_query_when_it_is_current() {
+        let mut collector = fake_collector(Instant::now());
+        let totals = |snap: Snapshot| (snap.system.thread_count, snap.system.handle_count);
+        collector.processes.counts = Some((2_500, 80_000));
+        assert_eq!(totals(collector.sample()), (2_500, 80_000));
+        // No reading for this sample: the system is asked instead.
+        collector.processes.counts = None;
+        assert_eq!(totals(collector.sample()), (3_000, 90_000));
+        // The system sample had to read them already: not asked a second time.
+        collector.system.sampled_counts = (2_900, 85_000);
+        assert_eq!(totals(collector.sample()), (2_900, 85_000));
+        collector.processes.counts = Some((2_500, 80_000));
+        assert_eq!(totals(collector.sample()), (2_500, 80_000));
     }
 
     #[test]
@@ -1827,6 +1884,7 @@ mod tests {
             first_seen: Instant::now(),
             instances: HashMap::new(),
             queries: true,
+            counts: None,
         };
         let gpu = FakeGpu {
             started: None,
@@ -1852,6 +1910,7 @@ mod tests {
             logical: 8,
             sessions: Vec::new(),
             compression: None,
+            sampled_counts: (0, 0),
         };
         CollectorWith::with_sources(system, processes, hardware, Some(gpu))
     }

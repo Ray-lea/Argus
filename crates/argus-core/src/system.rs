@@ -246,7 +246,7 @@ mod native {
     use windows::Wdk::System::SystemInformation::SystemProcessorPerformanceInformation as SPPI_CLASS;
     use windows::Win32::System::ProcessStatus::{GetPerformanceInfo, PERFORMANCE_INFORMATION};
     use windows::Win32::System::SystemInformation::{
-        GetTickCount64, GlobalMemoryStatusEx, MEMORYSTATUSEX,
+        GetSystemInfo, GetTickCount64, GlobalMemoryStatusEx, MEMORYSTATUSEX, SYSTEM_INFO,
     };
     use windows::Win32::System::Threading::{
         ALL_PROCESSOR_GROUPS, GetActiveProcessorCount, GetActiveProcessorGroupCount,
@@ -282,6 +282,38 @@ mod native {
             data: reply.total_data_compressed as u64,
             compressed: reply.total_compressed_size as u64,
         })
+    }
+
+    /// Commit and kernel pools, in pages; tens of microseconds.
+    pub(super) fn memory_counters() -> Option<crate::nt::SystemPerformanceInformation> {
+        let mut memory: crate::nt::SystemPerformanceInformation = unsafe { std::mem::zeroed() };
+        let size = size_of_val(&memory) as u32;
+        let status = unsafe {
+            NtQuerySystemInformation(
+                crate::nt::SYSTEM_PERFORMANCE_INFORMATION,
+                (&raw mut memory).cast(),
+                size,
+                std::ptr::null_mut(),
+            )
+        };
+        status.is_ok().then_some(memory)
+    }
+
+    /// Takes longer than a whole process query, and longer still with more
+    /// processes: only for what no other reading of the sample gives.
+    pub(super) fn performance_info() -> Option<PERFORMANCE_INFORMATION> {
+        let mut info = PERFORMANCE_INFORMATION {
+            cb: size_of::<PERFORMANCE_INFORMATION>() as u32,
+            ..Default::default()
+        };
+        unsafe { GetPerformanceInfo(&mut info, info.cb) }
+            .is_ok()
+            .then_some(info)
+    }
+
+    /// Threads and handles of the whole system.
+    pub(crate) fn thread_and_handle_counts() -> Option<(u32, u32)> {
+        performance_info().map(|info| (info.ThreadCount, info.HandleCount))
     }
 
     fn memory_lists(page: u64, total: u64) -> Option<MemoryLists> {
@@ -458,27 +490,28 @@ mod native {
                     s.mem_available = ms.ullAvailPhys;
                     s.mem_used = ms.ullTotalPhys.saturating_sub(ms.ullAvailPhys);
                 }
-                let mut pi = PERFORMANCE_INFORMATION {
-                    cb: size_of::<PERFORMANCE_INFORMATION>() as u32,
-                    ..Default::default()
-                };
-                if GetPerformanceInfo(&mut pi, pi.cb).is_ok() {
-                    s.thread_count = pi.ThreadCount;
-                    s.handle_count = pi.HandleCount;
-                    let page = pi.PageSize as u64;
-                    s.commit_used = (pi.CommitTotal as u64).saturating_mul(page);
-                    s.commit_limit = (pi.CommitLimit as u64).saturating_mul(page);
-                    s.commit_peak = (pi.CommitPeak as u64).saturating_mul(page);
+                let mut info = SYSTEM_INFO::default();
+                GetSystemInfo(&mut info);
+                let page = u64::from(info.dwPageSize);
+                if let Some(memory) = memory_counters() {
+                    s.commit_used = u64::from(memory.committed) * page;
+                    s.commit_limit = u64::from(memory.commit_limit) * page;
+                    s.commit_peak = u64::from(memory.commit_peak) * page;
                     s.page_file = page_files(page);
-                    s.cached = (pi.SystemCache as u64).saturating_mul(page);
                     s.memory_lists = memory_lists(page, s.mem_total);
-                    if let Some(lists) = s.memory_lists {
+                    s.cached = match s.memory_lists {
                         // Cached memory includes modified pages, while available
                         // memory includes only standby, free and zeroed pages.
-                        s.cached = lists.standby.saturating_add(lists.modified);
-                    }
-                    s.kernel_paged = (pi.KernelPaged as u64).saturating_mul(page);
-                    s.kernel_nonpaged = (pi.KernelNonpaged as u64).saturating_mul(page);
+                        Some(lists) => lists.standby.saturating_add(lists.modified),
+                        None => performance_info().map_or(0, |pi| {
+                            // Kept so that the collector need not ask again.
+                            s.thread_count = pi.ThreadCount;
+                            s.handle_count = pi.HandleCount;
+                            (pi.SystemCache as u64).saturating_mul(page)
+                        }),
+                    };
+                    s.kernel_paged = u64::from(memory.paged_pool) * page;
+                    s.kernel_nonpaged = u64::from(memory.nonpaged_pool) * page;
                 }
                 s.uptime_ms = GetTickCount64();
             }
@@ -587,7 +620,7 @@ mod native {
 }
 
 #[cfg(windows)]
-pub(crate) use native::{SystemTracker, compression_store};
+pub(crate) use native::{SystemTracker, compression_store, thread_and_handle_counts};
 
 #[cfg(all(test, windows))]
 mod tests {
@@ -702,6 +735,44 @@ mod tests {
         assert_eq!(PageFileUsage::from_records(&reply[..20], 4096), None);
         let dangling = record(crate::nt::SYSTEM_PAGE_FILE_RECORD, 1_000, 30, 90);
         assert_eq!(PageFileUsage::from_records(&dangling, 4096), None);
+    }
+
+    #[test]
+    fn memory_counters_equal_those_windows_reports() {
+        let read = || {
+            let memory = memory_counters().unwrap();
+            [
+                memory.committed,
+                memory.commit_limit,
+                memory.commit_peak,
+                memory.paged_pool,
+                memory.nonpaged_pool,
+            ]
+            .map(|pages| pages as usize)
+        };
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+        let mut equal = [false; 5];
+        // The counters move meanwhile: each must equal the reading right
+        // before or after at least once.
+        while equal != [true; 5] {
+            let before = read();
+            let info = performance_info().unwrap();
+            let after = read();
+            let reported = [
+                info.CommitTotal,
+                info.CommitLimit,
+                info.CommitPeak,
+                info.KernelPaged,
+                info.KernelNonpaged,
+            ];
+            for (i, equal) in equal.iter_mut().enumerate() {
+                *equal |= reported[i] == before[i] || reported[i] == after[i];
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "read {before:?} and {after:?}, reported {reported:?}"
+            );
+        }
     }
 
     #[test]

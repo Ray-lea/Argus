@@ -78,6 +78,25 @@ pub const SYSTEM_BASIC_PROCESS_INFORMATION: SYSTEM_INFORMATION_CLASS =
 pub const SYSTEM_EXTENDED_HANDLE_INFORMATION: SYSTEM_INFORMATION_CLASS =
     SYSTEM_INFORMATION_CLASS(64);
 pub const SYSTEM_MEMORY_LIST_INFORMATION: SYSTEM_INFORMATION_CLASS = SYSTEM_INFORMATION_CLASS(80);
+pub const SYSTEM_PERFORMANCE_INFORMATION: SYSTEM_INFORMATION_CLASS = SYSTEM_INFORMATION_CLASS(2);
+
+/// The part of `SYSTEM_PERFORMANCE_INFORMATION` every supported version has;
+/// later ones append to it and fill as much as the buffer holds. In pages.
+#[repr(C, align(8))]
+pub struct SystemPerformanceInformation {
+    _io: [u32; 12],
+    pub committed: u32,
+    pub commit_limit: u32,
+    pub commit_peak: u32,
+    _faults: [u32; 13],
+    pub paged_pool: u32,
+    pub nonpaged_pool: u32,
+    _rest: [u32; 48],
+}
+
+const _: () = assert!(std::mem::size_of::<SystemPerformanceInformation>() == 312);
+const _: () = assert!(std::mem::offset_of!(SystemPerformanceInformation, paged_pool) == 112);
+
 pub const SYSTEM_PAGE_FILE_INFORMATION: SYSTEM_INFORMATION_CLASS = SYSTEM_INFORMATION_CLASS(18);
 /// A `SYSTEM_PAGEFILE_INFORMATION` record without the file name after it: the
 /// next record's offset, the total, in-use and peak size in pages (`u32` each),

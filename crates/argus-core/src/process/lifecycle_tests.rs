@@ -391,6 +391,7 @@ fn native_observation_time_survives_cached_rows_and_late_replies() {
     let rows = tracker.sample_counters(cpus, None);
     captured.recv_timeout(PATIENCE).unwrap();
     assert!(!rows.is_empty() && rows.iter().all(|row| row.sample_reused));
+    assert_eq!(tracker.thread_and_handle_counts(), None);
     assert_eq!(tracker.sample_started(), Some(original));
     let requested = Instant::now();
     release.send(()).unwrap();
@@ -402,10 +403,37 @@ fn native_observation_time_survives_cached_rows_and_late_replies() {
     }
     // This newly accepted reply was captured before the action's refresh.
     assert!(tracker.sample_started().unwrap() < requested);
+    assert_eq!(tracker.thread_and_handle_counts(), None);
     captured.recv_timeout(PATIENCE).unwrap();
     release.send(()).unwrap();
     fresh_counters(&mut tracker, requested);
     assert!(tracker.sample_started().unwrap() >= requested);
+}
+
+#[test]
+fn thread_and_handle_totals_equal_those_windows_reports() {
+    let mut tracker = ProcessTracker::new(MetaStore::new());
+    let mut counted = || {
+        fresh_counters(&mut tracker, Instant::now());
+        tracker.thread_and_handle_counts()
+    };
+    let deadline = Instant::now() + PATIENCE;
+    let (mut threads, mut handles) = (false, false);
+    // Other processes start threads and open handles meanwhile: each total must
+    // equal the reading right before or after at least once.
+    while !(threads && handles) {
+        let before = counted();
+        let reported = crate::system::thread_and_handle_counts();
+        let after = counted();
+        if let (Some(before), Some(reported), Some(after)) = (before, reported, after) {
+            threads |= reported.0 == before.0 || reported.0 == after.0;
+            handles |= reported.1 == before.1 || reported.1 == after.1;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "counted {before:?} and {after:?}, reported {reported:?}"
+        );
+    }
 }
 
 #[test]
