@@ -1033,6 +1033,7 @@ pub(super) fn curve_paint(group: &Group) -> Paint {
 #[derive(Default)]
 pub struct Reserve {
     font: i32,
+    scale: u32,
     widths: HashMap<String, VecDeque<(Instant, i32)>>,
 }
 
@@ -1054,12 +1055,16 @@ struct Room {
 }
 
 impl Reserve {
-    /// Drops widths measured at another font size (a change of text size,
-    /// DPI or taskbar thickness), and those of values no longer shown for a
-    /// minute: of a reading removed, renamed or written another way.
-    pub(super) fn start(&mut self, font: i32, now: Instant) {
-        if self.font != font {
+    /// Drops widths measured at another font size or scale (a change of text
+    /// size, DPI or taskbar thickness), and those of values no longer shown
+    /// for a minute: of a reading removed, renamed or written another way.
+    /// The scale matters alongside `font` because sizes like the capsule's
+    /// 14 px value can change while the rounded `font` stays put.
+    pub(super) fn start(&mut self, font: i32, scale: f32, now: Instant) {
+        let scale = scale.to_bits();
+        if self.font != font || self.scale != scale {
             self.font = font;
+            self.scale = scale;
             self.widths.clear();
         }
         self.widths.retain(|_, seen| {
@@ -1180,7 +1185,7 @@ pub fn lay_out_within(
             ..Layout::default()
         };
         if let Some((reserve, now)) = reserve.as_mut() {
-            reserve.start(layout.font, *now);
+            reserve.start(layout.font, scale, *now);
         }
         let reserve = reserve
             .as_mut()
@@ -4370,6 +4375,45 @@ mod tests {
             Some((&mut Reserve::default(), start + Duration::from_secs(71))),
         );
         assert_eq!(small.width, fresh_small.width);
+    }
+
+    #[test]
+    fn capsules_remeasure_widths_when_their_value_size_changes_with_height() {
+        use super::Reserve;
+        use std::time::Instant;
+        // Even ignores size; count each character at its drawn size so the
+        // 33 -> 32 px change of the capsule's value size is visible in widths.
+        struct Proportional;
+        impl Fonts for Proportional {
+            fn width(&self, text: &str, size: i32, _value: bool) -> i32 {
+                text.chars().count() as i32 * size
+            }
+            fn cap(&self, size: i32) -> f32 {
+                Even.cap(size)
+            }
+        }
+        let now = Instant::now();
+        let mut reserve = Reserve::default();
+        let at = |height: i32, reserve: &mut Reserve| {
+            lay_out(
+                &[single("CPU", "74%")],
+                height,
+                1.,
+                look(Style::Capsules),
+                &Proportional,
+                Some((reserve, now)),
+            )
+        };
+        let taller = at(33, &mut reserve);
+        assert!(!reserve.widths.is_empty());
+        let shorter = at(32, &mut reserve);
+        let fresh = at(32, &mut Reserve::default());
+        // font_size(scale) stays 10 from 33 to 32 px, while the capsule's
+        // 14 px value shrinks from 10 to 9 px: widths kept from the taller
+        // bar would be too wide and could hide a reading that now fits.
+        assert_eq!(taller.font, shorter.font);
+        assert!(taller.width > fresh.width);
+        assert_eq!(shorter.width, fresh.width);
     }
 
     #[test]
