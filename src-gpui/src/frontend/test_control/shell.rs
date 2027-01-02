@@ -96,6 +96,13 @@ impl Desktop {
             let length = length.as_i64().map(|length| length.clamp(200, 4000) as i32);
             crate::shell::set_test_taskbar_length(length);
         }
+        // How tall the stand-in taskbars are across their edge, logical
+        // pixels (null for the shell's 48): a short one, as Windows 11's
+        // small taskbar, is where readings' styles follow the height.
+        if let Some(height) = control.get("taskbarHeight") {
+            let height = height.as_i64().map(|height| height.clamp(20, 200) as i32);
+            crate::shell::set_test_taskbar_height(height);
+        }
         // How tall the work area is that the taskbar monitor's cards and
         // panel open in, logical pixels (null for their display's): whether
         // they fit then does not depend on the display the test runs on.
