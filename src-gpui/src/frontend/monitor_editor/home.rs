@@ -144,7 +144,7 @@ impl Desktop {
         let desktop = &settings.desktop_monitor;
         let strip = desktop.layout == DeskLayout::Strip;
         // The panel of these is as wide with few readings as with many.
-        let wide = !strip && !desktop.style.blocks();
+        let wide = !strip && !desktop.shown_style().blocks();
         let of_desktop = monitor == Monitor::Desktop;
         // Drawn as large as each other, for the gaps to compare.
         let frame = Frame {

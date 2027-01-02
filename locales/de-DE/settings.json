@@ -26,7 +26,11 @@
   },
   "visibility": {
     "title": "Systemprozesse ausblenden",
-    "desc": "Legen Sie fest, welche Programme immer sichtbar bleiben und welche zusätzlich ausgeblendet werden. Prozesse und Verbindungen teilen diese Regeln; das Ausblenden wird über das Symbol in der Symbolleiste aktiviert."
+    "desc": "Legen Sie fest, welche Programme immer sichtbar bleiben und welche zusätzlich ausgeblendet werden. Prozesse und Verbindungen teilen diese Regeln; das Ausblenden wird über das Symbol in der Symbolleiste aktiviert.",
+    "hideExe": "Zusätzlichen Dateinamen ausblenden",
+    "hideExeDesc": "Ist nur der Dateiname verfügbar, bleibt er sichtbar.",
+    "expandTree": "Prozessbaum beim Start aufklappen",
+    "expandTreeDesc": "Gilt ab dem nächsten Start. Manuell geschlossene Gruppen bleiben zu."
   },
   "userGroups": {
     "title": "Prozesse nach Benutzer gruppieren",
@@ -400,7 +404,9 @@
         "processes20": "Etwa 20 (Standard)",
         "processes40": "Etwa 40",
         "processes0": "Alle aktiven Prozesse",
-        "estimate": "Mit dieser Auswahl belegt ein ganzer Tag Aufzeichnung etwa {size}."
+        "estimate": "Mit dieser Auswahl belegt ein ganzer Tag Aufzeichnung etwa {size}.",
+        "screenOffOnAc": "Bei Netzbetrieb mit ausgeschaltetem Bildschirm weiter aufzeichnen",
+        "screenOffOnAcDesc": "Auf Geräten mit Modern Standby läuft die Erfassung weiter, solange das System wach ist. Sie pausiert im Akkubetrieb oder im Ruhezustand. Dies kann den Stromverbrauch erhöhen."
       },
       "limit": {
         "title": "Aufbewahrungsgrenzen",
@@ -745,7 +751,14 @@
     "fontMissing": "Die Schriftart {name} ist nicht installiert. Die Standardschriftart wird verwendet.",
     "fontUnsuitable": "Die Schriftart {name} kann keinen Oberflächentext darstellen. Die Standardschriftart wird verwendet.",
     "reset": "Zurücksetzen",
-    "saveFailed": "Schnittstelleneinstellungen konnten nicht gespeichert werden. Überprüfen Sie, ob der Konfigurationsordner beschreibbar ist."
+    "saveFailed": "Schnittstelleneinstellungen konnten nicht gespeichert werden. Überprüfen Sie, ob der Konfigurationsordner beschreibbar ist.",
+    "aaTitle": "Kantenglättung für Text (experimentell)",
+    "aaDesc": "Die Änderung gilt sofort und nur für diese Sitzung.",
+    "aaSystem": "System (ClearType)",
+    "aaSystemGray": "System (Graustufen)",
+    "aaClear": "Klare Graustufen (DirectWrite-Standard)",
+    "aaSoft": "Weiche Graustufen (DirectWrite ohne Hinting)",
+    "aaHybrid": "Hybride Flächendeckung (DirectWrite + Vello CPU)"
   },
   "leaks": {
     "title": "Hinweise auf Ressourcenlecks",
@@ -758,18 +771,20 @@
   "ai": {
     "title": "KI-Clients zulassen",
     "desc": "KI-Clients auf diesem Computer können über MCP Prozesse, Leistung, Verlauf, Dienste und Autostartelemente lesen. Sie können keine Prozesse beenden und keine Einstellungen ändern.",
-    "scope": "Befehlszeilen, Kontonamen, Netzwerkverbindungen und Adressen werden nicht weitergegeben; Benutzerordner in Pfaden erscheinen als Umgebungsvariablen.",
+    "scope": "Antworten enthalten auch Befehlszeilen und Konten von Prozessen, geöffnete Dateien, Netzwerkverbindungen und Adressen sowie Seriennummern der Hardware. Befehlszeilen können Kennwörter oder Token enthalten, und ein Client kann sie an seinen Modelldienst senden.",
     "guide": "Anleitung",
     "error": "Die Einstellung konnte nicht gespeichert werden: {error}",
     "state": {
       "on": "Ein",
       "off": "Aus",
+      "unconfirmed": "Bestätigung nötig",
       "failed": "Fehlgeschlagen",
       "checking": "Wird geprüft"
     },
     "status": {
       "title": "Zugriffsstatus",
       "off": "Aus; KI-Clients können keine Verbindung herstellen.",
+      "unconfirmed": "Clients können jetzt mehr Daten lesen. Bis zur Bestätigung erhalten sie keine Antworten.",
       "waiting": "Warten auf die Verbindung eines KI-Clients.",
       "last": "Letzter Zugriff: {client}, {time}",
       "unknownClient": "KI-Client",
@@ -789,6 +804,13 @@
       "copy": "Anweisung kopieren",
       "what": "Anweisung",
       "text": "Fügen Sie Argus als lokalen MCP-Server (Name argus, Transport stdio, Befehl `{program}`, Argumente `{args}`) zur MCP-Konfiguration dieses KI-Clients hinzu und erklären Sie, wie sie neu geladen wird, damit die Änderung wirksam wird."
+    },
+    "confirm": {
+      "title": "Umfang des KI-Zugriffs bestätigen",
+      "body": "Der Zugriff für KI-Clients wurde bereits erlaubt. Sie können jetzt auch Befehlszeilen und Konten von Prozessen, geöffnete Dateien, Netzwerkverbindungen und Adressen sowie Seriennummern der Hardware lesen. Der Zugriff bleibt schreibgeschützt. Befehlszeilen können Kennwörter oder Token enthalten, und ein Client kann sie an seinen Modelldienst senden. Bis zur Bestätigung antwortet Argus KI-Clients nicht.",
+      "continue": "Weiter erlauben",
+      "turnOff": "Ausschalten",
+      "open": "Überprüfen"
     }
   },
   "fonts": {
@@ -940,7 +962,7 @@
   },
   "plugins": {
     "title": "Sprach-Plug-ins",
-    "desc": "Übersetzungen der Oberfläche von Dritten, nicht von Argus geprüft. Ein Plug-in ersetzt nur Texte und kann nichts ausführen. Wichtige Hinweise, etwa zu Berechtigungen oder zum Löschen, zeigen immer den Text von Argus.",
+    "desc": "Übersetzungen der Oberfläche von Dritten, nicht von Argus geprüft. Ein Plug-in kann alle Texte ersetzen, auch Hinweise zu Berechtigungen oder zum Löschen, aber nichts ausführen.",
     "browse": "Community-Plug-ins",
     "browseHint": "Sprach-Plug-ins auf GitHub in der Kategorie „Language Plugins“ finden und teilen.",
     "guide": "Anleitung für Sprach-Plug-ins",
@@ -965,10 +987,10 @@
     "unfollow": "Vorschau beenden",
     "filter": "Argus-Sprach-Plug-in",
     "askTitle": "„{name}“ verwenden?",
-    "askBody": "Dieses Plug-in stammt von Dritten und wurde nicht von Argus geprüft. Übersetzungen können fehlerhaft sein. Ein Plug-in ersetzt nur Texte der Oberfläche und kann nichts ausführen.",
-    "keepTitle": "Diese Sprache beibehalten?",
-    "keepBody": "Wenn Sie sie nicht beibehalten, wird in {seconds} s die vorherige Sprache wiederhergestellt.",
-    "keep": "Beibehalten",
+    "askBody": "Vergewissern Sie sich, dass Sie der Quelle dieses Plug-ins vertrauen. Es stammt von Dritten, wurde nicht von Argus geprüft und kann alle Texte der Oberfläche ersetzen, auch Hinweise zu Berechtigungen, zum Löschen und zum Beenden von Prozessen. Es kann nichts ausführen.",
+    "trust": "Vertrauen und verwenden",
+    "used": "„{name}“ wird jetzt verwendet.",
+    "restore": "Vorherige Sprache wiederherstellen",
     "removeTitle": "„{name}“ löschen?",
     "removeBody": "Das Plug-in wird aus Argus gelöscht. Ihre ursprüngliche Datei bleibt unverändert.",
     "templateName": "Benennen Sie die Datei nach dem Sprachtag, zum Beispiel nl-NL.argusplugin.",

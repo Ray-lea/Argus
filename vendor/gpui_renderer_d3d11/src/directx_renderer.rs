@@ -120,6 +120,9 @@ use batch_constants::BatchConstants;
 #[path = "composed_present.rs"]
 mod composed_present;
 use composed_present::{FlatBitmap, composed_present_requested};
+#[path = "driver_filter.rs"]
+mod driver_filter;
+use driver_filter::DriverFilter;
 #[path = "flip_check.rs"]
 mod flip_check;
 use flip_check::FlipCheck;
@@ -160,6 +163,7 @@ pub struct D3D11Renderer {
     local_batches: Vec<PrimitiveBatch>,
     chart_motion: chart_composition::ChartMotion,
     subpixel_backdrop: subpixel_backdrop::SubpixelBackdrop,
+    driver_filter: DriverFilter,
 
     width: u32,
     height: u32,
@@ -463,6 +467,7 @@ impl D3D11Renderer {
             local_batches: Vec::new(),
             chart_motion: Default::default(),
             subpixel_backdrop: Default::default(),
+            driver_filter: Default::default(),
             width: 1,
             height: 1,
             skip_draws: false,

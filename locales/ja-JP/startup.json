@@ -35,6 +35,7 @@
   "column": {
     "publisher": "発行元",
     "location": "場所",
+    "user": "ユーザー",
     "trigger": "トリガー"
   },
   "missing": {
@@ -67,6 +68,7 @@
     "package": "アプリパッケージ",
     "task": "スケジュールされたタスク"
   },
+  "registry32": "レジストリ（32 ビット）",
   "trigger": {
     "boot": "起動時",
     "logon": "ログオン時",
@@ -74,5 +76,11 @@
     "daily": "毎日",
     "weekly": "毎週",
     "monthly": "毎月"
+  },
+  "user": {
+    "current": "現在のユーザー",
+    "everyone": "すべてのユーザー",
+    "system": "SYSTEM",
+    "other": "他のユーザー"
   }
 }

@@ -12,6 +12,7 @@
 //!
 //! A crate whose tests use this one gets its allocator (`alloc`) with it.
 mod alloc;
+#[cfg(windows)]
 mod crash;
 mod mutate;
 mod source;
@@ -102,6 +103,7 @@ impl<'a> Fuzz<'a> {
         FUZZING.with(|f| *f.borrow_mut() = Some(Vec::new()));
         let running = Arc::new(Running::default());
         if seconds.is_some() {
+            #[cfg(windows)]
             crash::watch(&running, out.clone());
             watch(self.name, &running, out.clone());
         }

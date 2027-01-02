@@ -485,7 +485,8 @@ named! {
 }
 
 named! {
-    /// How the desktop monitor's panel shows a group.
+    /// How the desktop monitor shows a group: a panel in any style but the
+    /// last, a strip as `DeskStyle::STRIP` has it.
     DeskStyle {
         /// Names, bars and values.
         #[default]
@@ -499,23 +500,40 @@ named! {
         Tiles = "tiles",
         /// A line a group without curves or bars, as wide as its readings.
         Matrix = "matrix",
+        /// Names and values alone, all in one low line: of the strip only
+        /// (`DesktopMonitor::shown_style`).
+        Plain = "plain",
     }
 }
 
 impl DeskStyle {
-    /// Every style, in the order they are offered.
-    pub const ALL: [Self; 5] = [
+    /// The styles of a panel, in the order they are offered.
+    pub const PANEL: [Self; 5] = [
         Self::Tiles,
         Self::Matrix,
         Self::List,
         Self::Curves,
         Self::Gauges,
     ];
+    /// Those of a strip: the list stands for the styles it shows alike.
+    pub const STRIP: [Self; 4] = [Self::Tiles, Self::Matrix, Self::List, Self::Plain];
 
     /// It shows a block a device (`desk_blocks`), in the strip too; in the
     /// other styles the strip looks one way.
     pub fn blocks(self) -> bool {
-        matches!(self, Self::Tiles | Self::Matrix)
+        matches!(self, Self::Tiles | Self::Matrix | Self::Plain)
+    }
+}
+
+named! {
+    /// How the strip sets out the two rates of a pair.
+    DeskPairs {
+        /// One over the other, what they start with, end with and count in
+        /// each in a column.
+        #[default]
+        Stacked = "stacked",
+        /// After one another.
+        Beside = "beside",
     }
 }
 
@@ -640,9 +658,10 @@ pub struct DesktopMonitor {
     /// The pointer resting on a group of readings opens the card of its
     /// device beside the window.
     pub card: bool,
-    /// Normal value color mode (`system` or `custom`).
+    /// How its normal values are colored: `monochrome`, `colored` (every
+    /// reading takes its device's color), `level` or `custom`.
     #[serde(deserialize_with = "lenient_monitor")]
-    pub value_color_mode: ColorMode,
+    pub value_color_mode: DeskColorMode,
     /// Custom `#RRGGBB` color for normal values when `value_color_mode` is `custom`.
     #[serde(deserialize_with = "lenient_monitor")]
     pub value_color: String,
@@ -660,6 +679,9 @@ pub struct DesktopMonitor {
     #[serde(deserialize_with = "lenient_tiles_width")]
     pub tiles_width: u16,
     pub columns: DeskColumns,
+    /// How a strip sets out pairs of rates; the plain one always has them
+    /// over one another.
+    pub pairs: DeskPairs,
     /// How dense the tiles and the matrix are, and the gaps set by hand
     /// over that.
     #[serde(deserialize_with = "lenient_monitor")]
@@ -744,13 +766,14 @@ impl Default for DesktopMonitor {
             locked: false,
             click_through: false,
             card: true,
-            value_color_mode: ColorMode::Monochrome,
+            value_color_mode: DeskColorMode::Monochrome,
             value_color: DEFAULT_VALUE_COLOR.to_owned(),
             opacity: 100,
             background: 100,
             zoom: 100,
             tiles_width: DEFAULT_TILES_WIDTH,
             columns: DeskColumns::default(),
+            pairs: DeskPairs::default(),
             density: Density::default(),
             gaps: Gaps::default(),
             graph: DeskGraph::default(),
@@ -798,10 +821,24 @@ impl DesktopMonitor {
         self.set_groups(groups);
     }
 
+    /// The style it is drawn in: a panel shows the strip's own as a list.
+    pub fn shown_style(&self) -> DeskStyle {
+        match (self.layout, self.style) {
+            (DeskLayout::Panel, DeskStyle::Plain) => DeskStyle::List,
+            (_, style) => style,
+        }
+    }
+
+    /// Whether it sets the two rates of a pair over one another.
+    pub fn stacks(&self) -> bool {
+        self.layout == DeskLayout::Strip
+            && (self.pairs == DeskPairs::Stacked || self.style == DeskStyle::Plain)
+    }
+
     /// Whether dragging its left or right edge changes its width: the
     /// tiles take any, the matrix the one of its forms (`DeskColumns`).
     pub fn stretches(&self) -> bool {
-        !self.locked && self.layout == DeskLayout::Panel && self.style.blocks()
+        !self.locked && self.layout == DeskLayout::Panel && self.shown_style().blocks()
     }
 
     /// What the tile of `group` shows beside its values.
@@ -1167,7 +1204,7 @@ impl ValueFormat {
     }
 }
 
-/// How a monitor colors its labels or normal values.
+/// How the taskbar colors its labels or normal values.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 #[serde(from = "String", into = "String")]
 pub enum ColorMode {
@@ -1193,6 +1230,48 @@ impl From<ColorMode> for String {
             ColorMode::Monochrome => "monochrome",
             ColorMode::Colored => "colored",
             ColorMode::Custom => "custom",
+        }
+        .into()
+    }
+}
+
+/// How the desktop monitor colors its normal values. A name this version
+/// does not know leaves the text's own color.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(from = "String", into = "String")]
+pub enum DeskColorMode {
+    #[default]
+    Monochrome,
+    /// Every reading takes the color of its own device.
+    Device,
+    /// A calm success color while a value is past no limit, so a column
+    /// reads by state.
+    Level,
+    /// The color in `DesktopMonitor::value_color`.
+    Custom,
+}
+
+impl From<String> for DeskColorMode {
+    fn from(name: String) -> Self {
+        match name.as_str() {
+            // `colored` is what a saved setting calls this, and `device`
+            // what the editor does.
+            "device" | "colored" => DeskColorMode::Device,
+            "level" => DeskColorMode::Level,
+            "custom" => DeskColorMode::Custom,
+            _ => DeskColorMode::Monochrome,
+        }
+    }
+}
+
+impl From<DeskColorMode> for String {
+    fn from(mode: DeskColorMode) -> Self {
+        match mode {
+            DeskColorMode::Monochrome => "monochrome",
+            // Kept as `colored` so a saved setting reads the same as before.
+            DeskColorMode::Device => "colored",
+            DeskColorMode::Level => "level",
+            DeskColorMode::Custom => "custom",
         }
         .into()
     }
@@ -1529,11 +1608,59 @@ where
 #[cfg(test)]
 mod tests {
     use super::{
-        Decimals, DeskGraph, DeskStyle, DesktopMonitor, Limit, Metric, TaskbarMonitor,
-        TaskbarStyle, Thresholds, ValueFormat, font_family, taskbar_name, taskbar_names,
-        taskbar_swapped,
+        ColorMode, Decimals, DeskColorMode, DeskGraph, DeskLayout, DeskPairs, DeskStyle,
+        DesktopMonitor, Limit, Metric, TaskbarMonitor, TaskbarStyle, Thresholds, ValueFormat,
+        font_family, taskbar_name, taskbar_names, taskbar_swapped,
     };
     use std::collections::{BTreeMap, BTreeSet};
+
+    #[test]
+    fn a_color_mode_round_trips_and_a_name_from_another_version_is_monochrome() {
+        for mode in [ColorMode::Monochrome, ColorMode::Colored, ColorMode::Custom] {
+            let stored: String = mode.into();
+            assert_eq!(ColorMode::from(stored), mode);
+        }
+        // The name the taskbar used before it had a separate label mode.
+        assert_eq!(ColorMode::from("device".to_owned()), ColorMode::Colored);
+        assert_eq!(ColorMode::from("colored".to_owned()), ColorMode::Colored);
+        assert_eq!(ColorMode::from("contoso".to_owned()), ColorMode::Monochrome);
+    }
+
+    #[test]
+    fn the_desk_color_mode_round_trips_and_reads_the_older_names() {
+        for mode in [
+            DeskColorMode::Monochrome,
+            DeskColorMode::Device,
+            DeskColorMode::Level,
+            DeskColorMode::Custom,
+        ] {
+            let stored: String = mode.into();
+            assert_eq!(DeskColorMode::from(stored), mode);
+        }
+        // The desktop kept the taskbar's names until it had its own.
+        assert_eq!(
+            DeskColorMode::from("device".to_owned()),
+            DeskColorMode::Device
+        );
+        assert_eq!(
+            DeskColorMode::from("colored".to_owned()),
+            DeskColorMode::Device
+        );
+        assert_eq!(
+            DeskColorMode::from("level".to_owned()),
+            DeskColorMode::Level
+        );
+        assert_eq!(
+            DeskColorMode::from("custom".to_owned()),
+            DeskColorMode::Custom
+        );
+        assert_eq!(
+            DeskColorMode::from("contoso".to_owned()),
+            DeskColorMode::Monochrome
+        );
+        // The name a saved device choice goes back out as.
+        assert_eq!(String::from(DeskColorMode::Device), "colored");
+    }
 
     #[test]
     fn the_desktop_monitors_sizes_and_names_are_kept_within_what_is_offered() {
@@ -1581,6 +1708,43 @@ mod tests {
         assert_eq!(odd.style, DeskStyle::Matrix);
         assert_eq!((odd.background, odd.zoom, odd.tiles_width), (100, 100, 336));
         assert!(odd.wide.is_empty());
+    }
+
+    #[test]
+    fn a_style_of_the_strip_alone_is_a_list_as_a_panel_and_comes_back() {
+        let mut monitor: DesktopMonitor =
+            serde_json::from_value(serde_json::json!({ "style": "plain", "layout": "strip" }))
+                .unwrap();
+        assert_eq!(monitor.shown_style(), DeskStyle::Plain);
+        monitor.layout = DeskLayout::Panel;
+        assert_eq!(monitor.shown_style(), DeskStyle::List);
+        assert!(!monitor.stretches());
+        monitor.layout = DeskLayout::Strip;
+        assert_eq!(monitor.shown_style(), DeskStyle::Plain);
+        for style in DeskStyle::PANEL {
+            let panel = DesktopMonitor {
+                style,
+                ..DesktopMonitor::default()
+            };
+            assert_eq!(panel.shown_style(), style);
+        }
+    }
+
+    #[test]
+    fn a_strip_has_pairs_over_one_another_unless_set_beside() {
+        // One saved before there was a choice says nothing of it.
+        let mut monitor: DesktopMonitor =
+            serde_json::from_value(serde_json::json!({ "style": "matrix", "layout": "strip" }))
+                .unwrap();
+        assert!(monitor.stacks());
+        monitor.pairs = DeskPairs::Beside;
+        assert!(!monitor.stacks());
+        // The plain one has one line and no room beside.
+        monitor.style = DeskStyle::Plain;
+        assert!(monitor.stacks());
+        monitor.layout = DeskLayout::Panel;
+        monitor.pairs = DeskPairs::Stacked;
+        assert!(!monitor.stacks());
     }
 
     #[test]

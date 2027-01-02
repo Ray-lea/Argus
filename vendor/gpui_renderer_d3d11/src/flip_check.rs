@@ -164,9 +164,18 @@ impl D3D11Renderer {
     }
 
     pub(super) fn sample_before_flip(&mut self) {
-        let (Some(r), Some(devices)) = (&self.resources, &self.devices) else {
+        let (Some(r), Some(devices)) = (&mut self.resources, &self.devices) else {
             return;
         };
+        if matches!(r.flip_check, FlipCheck::Done)
+            && self
+                .driver_filter
+                .check_again(std::time::Instant::now(), &devices.adapter)
+        {
+            // The buffer is complete; a filter may work on what is reported.
+            r.flip_check = FlipCheck::New;
+            r.present_dirty = None;
+        }
         if !matches!(r.flip_check, FlipCheck::New)
             || self.width < WIDTH
             || self.height < HEIGHT

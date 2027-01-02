@@ -491,7 +491,7 @@ impl CpuReader {
             let energy = self.module.msr(energy_register);
             let now = Instant::now();
             let interval = self.energy.interval_ms(now);
-            frame.package_watts = self.energy.sample(energy, scale, now);
+            frame.package_watts = self.energy.sample_package(energy, scale, now);
             if frame.package_watts.is_some() {
                 frame.package_interval_ms = interval;
             }

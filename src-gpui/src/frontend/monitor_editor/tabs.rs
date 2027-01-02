@@ -129,6 +129,9 @@ impl Desktop {
                     let graph = of(&format!("desktop.graph.{graph}"));
                     words.push(format!("{} {graph}", of("desktop.graph.title")));
                 }
+                if desktop.layout == DeskLayout::Strip && !desktop.stacks() {
+                    words.push(of("desktop.pairs.beside"));
+                }
                 words.push(format!("{} {}%", of("desktop.zoom.title"), desktop.zoom));
             }
             (Sheet::Shape, Monitor::Taskbar) => {

@@ -19,9 +19,9 @@ use crate::diagnostics::startup_phase;
 #[cfg(windows)]
 use crate::gpu_process::GpuProcessTracker;
 use crate::gpu_process::{GpuAdapters, GpuEngineUsage, ProcessGpu};
-use crate::hardware::Hardware;
 #[cfg(windows)]
 use crate::hardware::{BusyGpuSet, HardwareTracker};
+use crate::hardware::{Hardware, NVIDIA_CORE, NVIDIA_CORE_NODE};
 use crate::identity::NtBirthTicks;
 #[cfg(test)]
 use crate::identity::ProcessBirthMs;
@@ -98,6 +98,10 @@ pub trait GpuSource {
 pub trait HardwareSource {
     fn sample(&mut self, busy_gpus: &[u64]) -> Hardware;
     fn gpu_node_engine(&self, luid: u64, node: u32) -> Option<usize>;
+    /// What the last sample found processes to compute, where Windows may not count it.
+    fn gpu_compute_use(&self) -> &[crate::hardware::ComputeUse] {
+        &[]
+    }
     fn refresh_gpus(&mut self, unknown: &HashSet<u64>);
     fn gpu_adapters(&self) -> GpuAdapters;
     fn gpu_needs_refresh(&self) -> bool {
@@ -229,6 +233,10 @@ impl HardwareSource for HardwareTracker {
 
     fn gpu_node_engine(&self, luid: u64, node: u32) -> Option<usize> {
         HardwareTracker::gpu_node_engine(self, luid, node)
+    }
+
+    fn gpu_compute_use(&self) -> &[crate::hardware::ComputeUse] {
+        HardwareTracker::gpu_compute_use(self)
     }
 
     fn refresh_gpus(&mut self, unknown: &HashSet<u64>) {
@@ -654,7 +662,8 @@ where
         let mut processes = sample_phase("processes", || {
             self.processes.sample(logical_cpus, precise_idle)
         });
-        if let Some((usage, available)) = gpu_usage {
+        if let Some((mut usage, available)) = gpu_usage {
+            add_compute_use(&mut usage, self.hardware.gpu_compute_use());
             // A late reply from a query started before the read shows nothing
             // of who had the PIDs after it.
             let listed_after_read = self
@@ -910,6 +919,10 @@ where
             *total = (*total + engine.util).min(100.0);
         }
         for (&(luid, physical, node), &util) in &self.gpu_totals {
+            // The driver's reading for the whole card is there already.
+            if node == NVIDIA_CORE_NODE {
+                continue;
+            }
             if let Some(i) = lookup_adapter(&self.gpu_index, luid) {
                 let engine = if physical == 0 {
                     self.hardware.gpu_node_engine(luid, node)
@@ -990,6 +1003,29 @@ where
                 });
             }
         }
+    }
+}
+
+/// Adds the driver's reading of processes that only compute, as an engine of
+/// its own. Every such process has GPU memory and so is in `usage`, which also
+/// settles whose PID it is.
+fn add_compute_use(usage: &mut HashMap<u32, ProcessGpu>, compute: &[crate::hardware::ComputeUse]) {
+    for c in compute {
+        let Some(process) = usage.get_mut(&c.pid) else {
+            continue;
+        };
+        let name: Arc<str> = NVIDIA_CORE.into();
+        if c.util > process.util {
+            process.util = c.util;
+            process.engine = Some((c.luid, name.clone()));
+        }
+        process.engines.push(crate::gpu_process::ProcessGpuEngine {
+            luid: c.luid,
+            physical: 0,
+            node: NVIDIA_CORE_NODE,
+            name,
+            util: c.util,
+        });
     }
 }
 
@@ -1139,6 +1175,35 @@ mod network_tests {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn compute_use_is_an_engine_of_its_own_and_only_for_processes_windows_lists() {
+        use crate::hardware::ComputeUse;
+        let drawn = |util| ProcessGpu {
+            util,
+            engine: Some((11, "3D".into())),
+            ..Default::default()
+        };
+        let mut usage = HashMap::from([(1, drawn(0.0)), (2, drawn(73.0))]);
+        let compute = [(1, 54.0), (2, 40.0), (3, 20.0)].map(|(pid, util)| ComputeUse {
+            luid: 11,
+            pid,
+            util,
+        });
+        super::add_compute_use(&mut usage, &compute);
+        assert_eq!(usage.len(), 2);
+        let busiest = |pid: u32| {
+            (
+                usage[&pid].util,
+                usage[&pid].engine.as_ref().unwrap().1.to_string(),
+            )
+        };
+        assert_eq!(busiest(1), (54.0, NVIDIA_CORE.to_owned()));
+        assert_eq!(busiest(2), (73.0, "3D".to_owned()));
+        for pid in [1, 2] {
+            assert_eq!(usage[&pid].engines[0].node, NVIDIA_CORE_NODE);
+        }
+    }
 
     #[test]
     fn busy_gpu_luids_tracks_only_adapters_with_positive_process_engine_load() {
@@ -1395,7 +1460,7 @@ mod tests {
             Hardware {
                 gpus: vec![crate::hardware::GpuStats {
                     info: self.gpu_info.clone(),
-                    engines: vec![0.0],
+                    engines: vec![Some(0.0)],
                     ..Default::default()
                 }],
                 ..Default::default()
@@ -1577,7 +1642,7 @@ mod tests {
         assert_eq!(bg.gpu_dedicated, Some(0));
         assert_eq!(bg.gpu_shared, None);
         assert_eq!(snap.hardware.gpus[0].util, 37.5);
-        assert_eq!(snap.hardware.gpus[0].engines, vec![37.5]);
+        assert_eq!(snap.hardware.gpus[0].engines, vec![Some(37.5)]);
     }
 
     #[test]

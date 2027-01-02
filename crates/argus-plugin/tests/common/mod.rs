@@ -1,5 +1,5 @@
 //! A host with a handful of texts.
-use argus_plugin::{Catalog, KeyClass};
+use argus_plugin::Catalog;
 
 pub struct Host(pub &'static [(&'static str, &'static str)]);
 
@@ -23,13 +23,6 @@ impl Catalog for Host {
             .iter()
             .find(|(known, _)| *known == key)
             .map(|(_, text)| *text)
-    }
-    fn class(&self, key: &str) -> KeyClass {
-        if key.starts_with("danger.") {
-            KeyClass::Protected
-        } else {
-            KeyClass::Open
-        }
     }
     fn keys(&self) -> Box<dyn Iterator<Item = &str> + '_> {
         Box::new(self.0.iter().map(|(key, _)| *key))

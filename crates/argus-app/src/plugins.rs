@@ -116,6 +116,7 @@ impl Plugin {
             manifest: self.manifest.clone(),
             coverage: self.report.coverage,
             refused: self.report.refused.len(),
+            noted: self.report.noted.len(),
             stale: self.report.stale.len(),
         }
     }
@@ -128,6 +129,8 @@ pub struct Summary {
     pub coverage: Coverage,
     /// How many of its texts break a rule and are not used.
     pub refused: usize,
+    /// How many notes there are on texts that are used.
+    pub noted: usize,
     /// How many are used though the English text has changed since.
     pub stale: usize,
 }

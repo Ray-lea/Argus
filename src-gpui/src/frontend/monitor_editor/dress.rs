@@ -10,8 +10,8 @@ use super::*;
 use crate::frontend::monitors::{custom_hsla, metric_color};
 use crate::frontend::state::ColorTarget;
 use crate::settings::{
-    Align, BarGraph, BarPlate, DeskArrange, DeskGraph, DeskGrouping, DeskStyle, DesktopMonitor,
-    Separator, TaskbarMonitor, desk_name_of, own_of, parse_hex_color,
+    Align, BarGraph, BarPlate, DeskArrange, DeskGraph, DeskGrouping, DeskPairs, DeskStyle,
+    DesktopMonitor, Separator, TaskbarMonitor, desk_name_of, own_of, parse_hex_color,
 };
 use argus_view_logic::desk_blocks::Block;
 use argus_view_logic::value_format::figure_of;
@@ -97,6 +97,13 @@ fn set_out(arrange: DeskArrange) -> (&'static str, &'static str) {
         DeskArrange::Lead => ("lead", "components.desktop.arrange.lead"),
         DeskArrange::Side => ("side", "components.desktop.arrange.side"),
         DeskArrange::Lines => ("lines", "components.desktop.arrange.lines"),
+    }
+}
+
+fn pairs(pairs: DeskPairs) -> (&'static str, &'static str) {
+    match pairs {
+        DeskPairs::Stacked => ("stacked", "components.desktop.pairs.stacked"),
+        DeskPairs::Beside => ("beside", "components.desktop.pairs.beside"),
     }
 }
 
@@ -394,8 +401,33 @@ impl Desktop {
         let tiles = monitor.style == DeskStyle::Tiles;
         // The matrix and the gauges set their groups apart already, as the
         // strip does.
-        let listed = panel && matches!(monitor.style, DeskStyle::List | DeskStyle::Curves);
+        let style = monitor.shown_style();
+        let listed = panel && matches!(style, DeskStyle::List | DeskStyle::Curves);
         let mut rows = Vec::new();
+        let title = "components.desktop.pairs.title";
+        if monitor.style == DeskStyle::Plain && !panel {
+            let fixed = label("components.desktop.pairs.plain");
+            rows.push(self.editor_row(label(title), Some(fixed), Vec::new()));
+        } else if !panel {
+            let ways = [DeskPairs::Stacked, DeskPairs::Beside];
+            let ways = picks(&ways, Some(monitor.pairs), pairs, |pairs| {
+                desk(DesktopMonitorPatch {
+                    pairs: Some(pairs),
+                    ..Default::default()
+                })
+            });
+            let desc = Some("components.desktop.pairs.desc");
+            let texts = ("setting-desktopPairs", title, desc);
+            let frame = Frame {
+                least: 220.,
+                ..Frame::new(frame.room, 74.)
+            };
+            let view = View::Rates {
+                first: false,
+                each: 2,
+            };
+            rows.push(self.pictured_row(texts, ways, view, frame, window, cx));
+        }
         if tiles && panel {
             let ways = [
                 DeskArrange::Auto,

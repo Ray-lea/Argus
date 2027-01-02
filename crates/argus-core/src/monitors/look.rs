@@ -6,9 +6,9 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Deserializer, Serialize};
 
 use super::{
-    Align, ColorMode, Density, DeskArrange, DeskColumns, DeskGraph, DeskGrouping, DeskLayout,
-    DeskStyle, DesktopMonitor, Gaps, Reading, Separator, TaskbarMonitor, TaskbarSize, TaskbarStyle,
-    ValueFormat, normalize_hex_color,
+    Align, ColorMode, Density, DeskArrange, DeskColorMode, DeskColumns, DeskGraph, DeskGrouping,
+    DeskLayout, DeskPairs, DeskStyle, DesktopMonitor, Gaps, Reading, Separator, TaskbarMonitor,
+    TaskbarSize, TaskbarStyle, ValueFormat, normalize_hex_color,
 };
 
 /// What the taskbar monitor draws of a reading's value. One this version
@@ -228,6 +228,7 @@ look! {
         graph: DeskGraph,
         arrange: DeskArrange,
         columns: DeskColumns,
+        pairs: DeskPairs,
         density: Density,
         gaps: Gaps,
         tiles_width: u16,
@@ -235,7 +236,7 @@ look! {
         background: u8,
         opacity: u8,
         font: String,
-        value_color_mode: ColorMode,
+        value_color_mode: DeskColorMode,
         value_color: String,
         format: ValueFormat,
     }
@@ -274,7 +275,7 @@ impl DesktopLook {
 
     /// As `TaskbarLook::seen`.
     pub fn seen(mut self) -> Self {
-        if self.value_color_mode != ColorMode::Custom {
+        if self.value_color_mode != DeskColorMode::Custom {
             self.value_color = Self::default().value_color;
         }
         self

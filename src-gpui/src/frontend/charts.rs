@@ -900,6 +900,12 @@ impl ChartLayer {
 /// painted.
 fn layered_text<R>(cx: &mut App, paint: impl FnOnce(&mut App) -> R) -> R {
     let mode = cx.text_rendering_mode();
+    if matches!(
+        mode,
+        TextRenderingMode::GrayscaleSoft | TextRenderingMode::GrayscaleHybrid
+    ) {
+        return paint(cx);
+    }
     cx.set_text_rendering_mode(TextRenderingMode::Grayscale);
     let result = paint(cx);
     cx.set_text_rendering_mode(mode);

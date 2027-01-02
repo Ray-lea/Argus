@@ -148,6 +148,7 @@ fn entry_value(entry: ListEntry<'_>, field: &Field) -> Option<String> {
         (ListEntry::Service(s), CellKind::Text) => match field.key {
             "displayName" => s.display_name.clone(),
             "name" => s.name.clone(),
+            "account" => s.account.as_deref().unwrap_or_default().to_owned(),
             "description" => s.description.as_deref().unwrap_or("").to_owned(),
             _ => String::new(),
         },
@@ -191,7 +192,10 @@ fn entry_value(entry: ListEntry<'_>, field: &Field) -> Option<String> {
             "common.disabled"
         }),
         (ListEntry::Startup(s), CellKind::StartupLocation) => {
-            label(&format!("startup.location.{}", s.location))
+            label(startup_place::source_label(s.location)?)
+        }
+        (ListEntry::Startup(s), CellKind::StartupUser) => {
+            label(startup_place::user_label(s.location)?)
         }
         (ListEntry::Startup(s), CellKind::StartupTrigger) => s
             .triggers

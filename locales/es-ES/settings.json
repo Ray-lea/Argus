@@ -26,7 +26,11 @@
   },
   "visibility": {
     "title": "Reglas para ocultar procesos del sistema",
-    "desc": "Personalice qué programas se muestran siempre y cuáles se ocultan además de los del sistema. Procesos y Conexiones comparten estas reglas; active la ocultación con el icono de la barra de herramientas."
+    "desc": "Personalice qué programas se muestran siempre y cuáles se ocultan además de los del sistema. Procesos y Conexiones comparten estas reglas; active la ocultación con el icono de la barra de herramientas.",
+    "hideExe": "Ocultar el ejecutable junto al nombre del proceso",
+    "hideExeDesc": "Se conserva si es el único nombre disponible.",
+    "expandTree": "Expandir el árbol de procesos al iniciar",
+    "expandTreeDesc": "Se aplica en el próximo inicio. Se respeta el plegado manual."
   },
   "userGroups": {
     "title": "Agrupar procesos por usuario",
@@ -400,7 +404,9 @@
         "processes20": "Unos 20 (predeterminado)",
         "processes40": "Unos 40",
         "processes0": "Todos los procesos activos",
-        "estimate": "Con esta selección, un día completo de registro ocupa unos {size}."
+        "estimate": "Con esta selección, un día completo de registro ocupa unos {size}.",
+        "screenOffOnAc": "Seguir grabando con la pantalla apagada al usar corriente alterna",
+        "screenOffOnAcDesc": "En equipos con espera moderna, el muestreo continúa mientras el sistema siga activo. Se pausa al usar la batería o suspender el sistema. Puede aumentar el consumo de energía."
       },
       "limit": {
         "title": "Límites de conservación",
@@ -754,7 +760,14 @@
     "fontMissing": "La fuente {name} no está instalada. Se usa la fuente predeterminada.",
     "fontUnsuitable": "La fuente {name} no puede mostrar el texto de la interfaz. Se usa la fuente predeterminada.",
     "reset": "Restablecer",
-    "saveFailed": "No se pudieron guardar las preferencias de la interfaz. Compruebe que se pueda escribir en la carpeta de configuración."
+    "saveFailed": "No se pudieron guardar las preferencias de la interfaz. Compruebe que se pueda escribir en la carpeta de configuración.",
+    "aaTitle": "Suavizado de texto (experimental)",
+    "aaDesc": "El cambio se aplica de inmediato y solo en esta sesión.",
+    "aaSystem": "Sistema (ClearType)",
+    "aaSystemGray": "Sistema (escala de grises)",
+    "aaClear": "Grises nítidos (DirectWrite predeterminado)",
+    "aaSoft": "Grises suaves (DirectWrite sin hinting)",
+    "aaHybrid": "Cobertura híbrida (DirectWrite + Vello CPU)"
   },
   "leaks": {
     "title": "Avisos de fugas de recursos",
@@ -768,18 +781,20 @@
   "ai": {
     "title": "Permitir clientes de IA",
     "desc": "Los clientes de IA de este equipo pueden consultar, solo en lectura, procesos, rendimiento, historial, servicios y elementos de inicio mediante MCP. No pueden finalizar procesos ni cambiar la configuración.",
-    "scope": "No se facilitan líneas de comandos, nombres de cuenta, conexiones de red ni direcciones; las carpetas de usuario de las rutas aparecen como variables de entorno.",
+    "scope": "Las respuestas también incluyen las líneas de comandos y las cuentas de los procesos, los archivos abiertos, las conexiones de red y sus direcciones y los números de serie del hardware. Las líneas de comandos pueden contener contraseñas o tokens, y un cliente puede enviarlas a su servicio de modelos.",
     "guide": "Guía",
     "error": "No se pudo guardar la configuración: {error}",
     "state": {
       "on": "Activado",
       "off": "Desactivado",
+      "unconfirmed": "Por confirmar",
       "failed": "Error",
       "checking": "Comprobando"
     },
     "status": {
       "title": "Estado del acceso",
       "off": "Desactivado; los clientes de IA no pueden conectarse.",
+      "unconfirmed": "Los clientes pueden consultar ahora más datos. Hasta que lo confirme, no reciben respuestas.",
       "waiting": "Esperando a que se conecte un cliente de IA.",
       "last": "Último acceso: {client}, {time}",
       "unknownClient": "cliente de IA",
@@ -799,6 +814,13 @@
       "copy": "Copiar instrucción",
       "what": "instrucción",
       "text": "Añada Argus como servidor MCP local (nombre argus, transporte stdio, comando `{program}`, argumentos `{args}`) a la configuración de MCP de este cliente de IA y explique cómo recargarla para que el cambio surta efecto."
+    },
+    "confirm": {
+      "title": "Confirmar qué pueden leer los clientes de IA",
+      "body": "Ya había permitido el acceso a los clientes de IA. Ahora también pueden leer las líneas de comandos y las cuentas de los procesos, los archivos abiertos, las conexiones de red y sus direcciones y los números de serie del hardware. El acceso sigue siendo de solo lectura. Las líneas de comandos pueden contener contraseñas o tokens, y un cliente puede enviarlas a su servicio de modelos. Hasta que lo confirme, Argus no responde a los clientes de IA.",
+      "continue": "Seguir permitiendo",
+      "turnOff": "Desactivar",
+      "open": "Revisar"
     }
   },
   "fonts": {
@@ -950,7 +972,7 @@
   },
   "plugins": {
     "title": "Complementos de idioma",
-    "desc": "Traducciones de la interfaz hechas por terceros y no revisadas por Argus. Un complemento solo sustituye textos y no puede ejecutar nada. Los avisos importantes, como los que conceden permisos o eliminan algo, muestran siempre el texto de Argus.",
+    "desc": "Traducciones de la interfaz hechas por terceros y no revisadas por Argus. Un complemento puede sustituir todos los textos, incluidos los avisos que conceden permisos o eliminan algo, pero no puede ejecutar nada.",
     "browse": "Explorar complementos",
     "browseHint": "Busca y comparte complementos de idioma en la categoría Language Plugins de GitHub.",
     "guide": "Guía de complementos de idioma",
@@ -975,10 +997,10 @@
     "unfollow": "Detener la vista previa",
     "filter": "Complemento de idioma de Argus",
     "askTitle": "¿Usar «{name}»?",
-    "askBody": "Este complemento es obra de terceros y Argus no lo ha revisado, por lo que puede contener errores de traducción. Un complemento solo sustituye textos de la interfaz y no puede ejecutar nada.",
-    "keepTitle": "¿Conservar este idioma?",
-    "keepBody": "Si no lo conserva, el idioma anterior volverá en {seconds} s.",
-    "keep": "Conservar",
+    "askBody": "Asegúrese de que confía en el origen de este complemento. Es obra de terceros, Argus no lo ha revisado y puede sustituir todos los textos de la interfaz, incluidos los avisos que conceden permisos, eliminan algo o finalizan procesos. No puede ejecutar nada.",
+    "trust": "Confiar y usar",
+    "used": "Ahora se usa «{name}».",
+    "restore": "Restaurar el idioma anterior",
     "removeTitle": "¿Eliminar «{name}»?",
     "removeBody": "El complemento se elimina de Argus. Su archivo original no se modifica.",
     "templateName": "Dé al archivo el nombre de su etiqueta de idioma, por ejemplo nl-NL.argusplugin.",

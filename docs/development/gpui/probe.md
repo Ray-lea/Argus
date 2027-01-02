@@ -2,6 +2,8 @@
 
 本页列出窗口探针接受的命令，以及检查界面平台路径、生成界面相关素材的测试与工具。
 
+文字抗锯齿对照使用 [`ARGUS_GPUI_TEXT_AA`](../environment.md) 选择初始模式，窗口内的切换方法见[测试控制](test-controls.md)。比较时保持相同的模拟快照、主题与有效缩放。
+
 在 4K 图表实验中，可设置 `ARGUS_GPUI_CHART_DECISIONS=1`，对照原生 `mark` 与相邻的图层准入和分配事件。字段见[帧跟踪记录](../performance/frame-trace.md#前景与表面回收)。
 
 ## 探针命令
@@ -53,8 +55,8 @@
 
 | 测试或工具 | 作用 |
 | --- | --- |
-| `cargo test -p argus --test touch_input` | 检查触点标识复用、捕获丢失、多指接触、点按、双击、滑动取消、消息重入与长按菜单 |
-| [`touch-input.json`](../../../tools/window-probe/steps/touch-input.json) | 用隔离窗口复核进程树、重新排序后的长按目标、菜单、图表、150% 界面缩放下的页面滚动及滚动条拖动与取消 |
+| `cargo test -p argus --test touch_input` | 检查触点标识复用、捕获丢失、多指接触、点按及其事件与重绘的先后、双击、滑动取消、消息重入与长按菜单 |
+| [`touch-input.json`](../../../tools/window-probe/steps/touch-input.json) | 用隔离窗口复核进程树、点按选中、重新排序后的长按目标、菜单、图表、150% 界面缩放下的页面滚动及滚动条拖动与取消 |
 | [`cpu-sensors.json`](../../../tools/window-probe/steps/cpu-sensors.json) | 核对 CPU 详情的传感器分组，用 `inspectLayout.performance.sensorScroll` 检查各表独立横向滚动和页面纵向滚动 |
 | [`device-apps.json`](../../../tools/window-probe/steps/device-apps.json) | 用模拟快照检查性能页设备悬停卡片的应用排序、缺少网络数据时的提示，以及打开和关闭设备菜单时卡片的隐藏与恢复 |
 | `cargo test -p argus --test image_atlas_edges` | 在始终隐藏的窗口中读取 GPU 绘制结果，检查放大、缩小、半透明及单纹素图片的四条边 |

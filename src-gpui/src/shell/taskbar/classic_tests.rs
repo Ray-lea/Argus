@@ -307,6 +307,33 @@ fn classic_bar_fits_whole_readings_and_restores_after_translation_on_either_axis
     }
 }
 
+/// The buttons' strip also covers the room the monitor lies in: raised, it
+/// hides the monitor, which neither moves nor becomes invisible (#1194).
+#[test]
+fn classic_bar_comes_back_at_once_when_the_shells_strip_is_raised_over_it() {
+    let mut bar = Fixture::new(false);
+    bar.refresh();
+    let monitor = bar.worker.window.unwrap();
+    let strip = unsafe { GetParent(bar.buttons) }.unwrap();
+    let _ = unsafe { ShowWindow(strip, SW_SHOWNA) };
+    let raise = || unsafe {
+        let flags = SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE;
+        SetWindowPos(strip, Some(HWND_TOP), 0, 0, 0, 0, flags).unwrap();
+    };
+    assert!(order::covering(monitor).is_none());
+    raise();
+    assert_eq!(order::covering(monitor), Some(strip));
+    bar.refresh();
+    assert!(order::covering(monitor).is_none());
+    // From here on without waiting for the check.
+    let now = Instant::now();
+    raise();
+    bar.worker.children_reordered(strip, now);
+    assert!(order::covering(monitor).is_some());
+    bar.worker.children_reordered(bar.host, now);
+    assert!(order::covering(monitor).is_none());
+}
+
 #[test]
 fn classic_bar_remembers_the_minimum_and_refits_when_the_shell_changes_the_band() {
     let mut bar = Fixture::new(false);
@@ -907,6 +934,203 @@ fn classic_bar_turned_off_and_on_beside_another_program_comes_back_where_it_was(
         assert_eq!(bar.span(), alone);
         assert_eq!(settle(&mut bar, &mut other), first);
     }
+}
+
+/// Where the process standing in for another program reads the strip its
+/// window goes in.
+const STRIP_VARIABLE: &str = "ARGUS_TEST_TASKBAR_STRIP";
+const PROGRAM_CLASS: PCWSTR = w!("ArgusTestOtherProgram");
+
+#[test]
+#[ignore = "subprocess of classic_bar_keeps_its_place_beside_another_programs_window_in_the_strip"]
+fn another_program_with_a_window_in_the_strip() {
+    unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+        if msg == WM_DESTROY {
+            unsafe { PostQuitMessage(0) };
+        }
+        unsafe { DefWindowProcW(hwnd, msg, w, l) }
+    }
+    let strip: isize = std::env::var(STRIP_VARIABLE).unwrap().parse().unwrap();
+    register(PROGRAM_CLASS, Some(procedure), None);
+    unsafe {
+        CreateWindowExW(
+            WS_EX_NOACTIVATE | WS_EX_NOPARENTNOTIFY,
+            PROGRAM_CLASS,
+            PCWSTR::null(),
+            WS_CHILD | WS_VISIBLE,
+            0,
+            0,
+            0,
+            0,
+            Some(HWND(strip as _)),
+            None,
+            Some(instance()),
+            None,
+        )
+        .unwrap();
+        let mut message = MSG::default();
+        while GetMessageW(&mut message, None, 0, 0).as_bool() {
+            DispatchMessageW(&message);
+        }
+    }
+}
+
+/// Another program's window among the strip's own, in a process of its own.
+struct Program {
+    process: std::process::Child,
+    window: HWND,
+}
+
+impl Program {
+    fn start(strip: HWND) -> Self {
+        use std::os::windows::process::CommandExt;
+        use windows::Win32::System::Threading::CREATE_NO_WINDOW;
+        let mut process = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "shell::taskbar::classic_tests::another_program_with_a_window_in_the_strip",
+                "--ignored",
+            ])
+            .env(STRIP_VARIABLE, (strip.0 as isize).to_string())
+            .creation_flags(CREATE_NO_WINDOW.0)
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        let started = Instant::now();
+        loop {
+            // The strip's thread answers what making a child of it sends.
+            let mut message = MSG::default();
+            let _ = unsafe { PeekMessageW(&mut message, None, 0, 0, PM_NOREMOVE) };
+            if let Ok(window) =
+                unsafe { FindWindowExW(Some(strip), None, PROGRAM_CLASS, PCWSTR::null()) }
+            {
+                return Self { process, window };
+            }
+            if let Some(status) = process.try_wait().unwrap() {
+                panic!("the other program ended without a window: {status}");
+            }
+            if started.elapsed() > Duration::from_secs(30) {
+                let _ = process.kill();
+                let _ = process.wait();
+                panic!("the other program made no window");
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    /// Lays its window right after the buttons, as TrafficMonitor does on a
+    /// classic taskbar.
+    fn follow(&self, bar: &Fixture, length: i32) {
+        unsafe {
+            SetWindowPos(
+                self.window,
+                None,
+                bar.span().1 + 2,
+                0,
+                length,
+                48,
+                SWP_NOACTIVATE | SWP_NOZORDER,
+            )
+            .unwrap();
+        }
+    }
+}
+
+impl Drop for Program {
+    fn drop(&mut self) {
+        let _ = self.process.kill();
+        let _ = self.process.wait();
+    }
+}
+
+/// TrafficMonitor puts its window in the buttons' own strip, right after
+/// them, and moves it along whenever their length changes. Taken for a band
+/// of the shell's, it would end the monitor's room, the monitor would narrow
+/// the buttons before it, and both would go on so until no room is left
+/// (#784, #1177).
+#[test]
+fn classic_bar_keeps_its_place_beside_another_programs_window_in_the_strip() {
+    let mut bar = Fixture::new(false);
+    Arc::make_mut(&mut bar.worker.shared.state.lock().unwrap().groups).truncate(1);
+    let strip = unsafe { GetParent(bar.buttons) }.unwrap();
+    let natural = bar.span();
+    // Only before a tray does a band end the room.
+    register(TRAY_CLASS, Some(stand_in_procedure), None);
+    window(TRAY_CLASS, Some(bar.host), [natural.1, 0, 84, 48]);
+    let mut other = Other {
+        at_end: true,
+        own: (natural.1 - natural.0) / 6,
+        set: None,
+    };
+    let program = Program::start(strip);
+    other.check(&bar);
+    program.follow(&bar, other.own);
+    let alone = bar.span();
+    for _ in 0..3 {
+        bar.refresh();
+        other.check(&bar);
+        program.follow(&bar, other.own);
+    }
+    let (span, monitor) = (bar.span(), bar.monitor());
+    assert!(monitor.1 <= alone.1 && monitor.1 > alone.1 - 2 * bar.gap());
+    assert!(rect_of(program.window).unwrap()[2] - bar.origin() <= monitor.0);
+    let resizes = RESIZES.get();
+    for _ in 0..12 {
+        bar.refresh();
+        other.check(&bar);
+        program.follow(&bar, other.own);
+        assert_eq!((bar.span(), bar.monitor()), (span, monitor));
+    }
+    assert_eq!(RESIZES.get(), resizes);
+    bar.worker.detach();
+    other.check(&bar);
+    assert_eq!(bar.span(), alone);
+}
+
+/// A band of the shell's own, such as the docked language bar, right after
+/// the buttons: the monitor ends before it. While the shell lays the strip
+/// out anew, the same band may still lie within the buttons (#784).
+#[test]
+fn classic_bar_ends_before_the_shells_own_band_but_not_before_one_within_the_buttons() {
+    let mut bar = Fixture::new(false);
+    Arc::make_mut(&mut bar.worker.shared.state.lock().unwrap().groups).truncate(1);
+    let strip = unsafe { GetParent(bar.buttons) }.unwrap();
+    let natural = bar.span();
+    register(TRAY_CLASS, Some(stand_in_procedure), None);
+    window(TRAY_CLASS, Some(bar.host), [natural.1, 0, 84, 48]);
+    bar.refresh();
+    let alone = bar.monitor();
+    bar.worker.detach();
+    assert_eq!(bar.span(), natural);
+
+    let length = (natural.1 - natural.0) / 6;
+    let end = natural.1 - length;
+    let band = window(w!("WorkerW"), Some(strip), [end, 0, length, 48]);
+    let _ = unsafe { ShowWindow(band, SW_SHOWNA) };
+    bar.lay((natural.0, end));
+    bar.refresh();
+    let monitor = bar.monitor();
+    assert_eq!(monitor.1, end - bar.gap());
+    assert!(bar.span().1 < monitor.0);
+    bar.worker.detach();
+    assert_eq!(bar.span(), (natural.0, end));
+
+    // The buttons already as long as without the band, which has yet to go.
+    bar.lay(natural);
+    unsafe {
+        SetWindowPos(
+            band,
+            None,
+            natural.0 + 1,
+            0,
+            length,
+            48,
+            SWP_NOACTIVATE | SWP_NOZORDER,
+        )
+        .unwrap();
+    }
+    bar.refresh();
+    assert_eq!(bar.monitor(), alone);
 }
 
 #[test]

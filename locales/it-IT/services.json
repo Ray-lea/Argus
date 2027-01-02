@@ -54,6 +54,7 @@
   "column": {
     "display": "Servizio",
     "startType": "Tipo di avvio",
+    "account": "Account di accesso",
     "description": "Descrizione"
   },
   "loading": "Lettura servizi in corso…",

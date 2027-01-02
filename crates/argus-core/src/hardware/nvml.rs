@@ -20,6 +20,7 @@ use windows::Win32::System::ProcessStatus::{EnumProcessModules, GetModuleInforma
 use windows::Win32::System::SystemInformation::GetSystemDirectoryW;
 use windows::Win32::System::Threading::GetCurrentProcess;
 use windows::core::{PCSTR, s, w};
+mod compute;
 mod details;
 mod slowdown;
 pub(super) use details::Throughput;
@@ -53,6 +54,9 @@ struct Utilization {
     memory: u32,
 }
 type UtilizationQuery = unsafe extern "C" fn(Device, *mut Utilization) -> Return;
+/// The sensor is `NVML_TEMPERATURE_GPU`, the only one there is.
+type TemperatureQuery = unsafe extern "C" fn(Device, u32, *mut u32) -> Return;
+const CORE_SENSOR: u32 = 0;
 
 type DeviceCount = unsafe extern "C" fn(*mut u32) -> Return;
 type DeviceByIndex = unsafe extern "C" fn(u32, *mut Device) -> Return;
@@ -65,7 +69,9 @@ pub(crate) struct Nvml {
     power_usage: Option<Query>,
     power_limit: Option<Query>,
     details: details::Queries,
+    compute: compute::Queries,
     utilization: Option<UtilizationQuery>,
+    temperature: Option<TemperatureQuery>,
     fan_count: Option<Query>,
     /// PCI bus and device number of each GPU NVML manages.
     devices: Vec<(u32, u32, u32, Device)>,
@@ -139,6 +145,7 @@ impl Nvml {
             let power_usage = export(module, s!("nvmlDeviceGetPowerUsage"));
             let power_limit = export(module, s!("nvmlDeviceGetEnforcedPowerLimit"));
             let utilization = export(module, s!("nvmlDeviceGetUtilizationRates"));
+            let temperature = export(module, s!("nvmlDeviceGetTemperature"));
             let fan_count = export(module, s!("nvmlDeviceGetNumFans"));
             // Initialized for the rest of the process; NVML is never shut down.
             if startup_native("nvml.init", 0, 0, || init()) != SUCCESS {
@@ -154,7 +161,9 @@ impl Nvml {
                 power_usage,
                 power_limit,
                 details: details::Queries::load(module),
+                compute: compute::Queries::load(module),
                 utilization,
+                temperature,
                 fan_count,
                 devices,
                 gpu_lost: AtomicBool::new(false),
@@ -204,6 +213,28 @@ impl Nvml {
             return None;
         }
         (status == SUCCESS && value.gpu <= 100).then_some(value.gpu as f32)
+    }
+
+    /// Core temperature in °C, for cards that WDDM gives none for. Some old
+    /// boards answer with zero (#787), which is no reading.
+    pub fn temperature(&self, bus: u32, device: u32, function: u32) -> Option<f32> {
+        let query = self.temperature?;
+        let &(_, _, _, handle) = self
+            .devices
+            .iter()
+            .find(|&&(b, d, f, _)| (b, d, f) == (bus, device, function))?;
+        let mut celsius = 0;
+        let status = startup_native(
+            "nvml.temperature",
+            pci_key(bus, device, function),
+            0,
+            || unsafe { query(handle, CORE_SENSOR, &mut celsius) },
+        );
+        if status == GPU_IS_LOST {
+            self.gpu_lost.store(true, Ordering::Relaxed);
+            return None;
+        }
+        (status == SUCCESS && (1..=150).contains(&celsius)).then_some(celsius as f32)
     }
 
     /// Whether the board has fans of its own: without any, NVML counts none or
@@ -422,6 +453,10 @@ mod tests {
         unsafe { *out = value as u32 };
         SUCCESS
     }
+    unsafe extern "C" fn celsius(device: Device, sensor: u32, out: *mut u32) -> Return {
+        assert_eq!(sensor, CORE_SENSOR);
+        unsafe { fans(device, out) }
+    }
     #[test]
     fn driver_utilization_and_fans_are_optional_bounded_and_matched_by_pci_address() {
         unsafe extern "C" fn zero_count(_: *mut u32) -> Return {
@@ -440,12 +475,24 @@ mod tests {
             power_usage: None,
             power_limit: Some(unavailable),
             details: Default::default(),
+            compute: compute::Queries::fake(compute::fakes::samples, compute::fakes::graphics),
             utilization: Some(sample),
+            temperature: Some(celsius),
             fan_count: Some(fans),
             devices: vec![(1, 0, 0, 100usize as Device)],
             gpu_lost: AtomicBool::new(false),
         };
         assert_eq!(nvml.utilization(1, 0, 0), Some(100.0));
+        // Only what computes without drawing, by its newest sample.
+        let compute = |nvml: &Nvml, at| nvml.compute_use(at, compute::fakes::NOW);
+        assert_eq!(compute(&nvml, (1, 0, 0)), [(100, 54.0)]);
+        assert!(compute(&nvml, (2, 0, 0)).is_empty());
+        nvml.devices[0].3 = 1usize as Device;
+        assert!(compute(&nvml, (1, 0, 0)).is_empty());
+        assert!(!nvml.take_gpu_lost());
+        nvml.devices[0].3 = 2usize as Device;
+        assert!(compute(&nvml, (1, 0, 0)).is_empty());
+        assert!(nvml.take_gpu_lost());
         assert_eq!(nvml.utilization(2, 0, 0), None);
         nvml.devices[0].3 = std::ptr::null_mut();
         assert_eq!(nvml.utilization(1, 0, 0), Some(0.0));
@@ -474,5 +521,20 @@ mod tests {
         assert_eq!(nvml.has_fan(2, 0, 0), None);
         nvml.fan_count = None;
         assert_eq!(nvml.has_fan(1, 0, 0), None);
+
+        for (value, expected) in [
+            (0, None),
+            (64, Some(64.0)),
+            (151, None),
+            (900 + NOT_SUPPORTED, None),
+        ] {
+            nvml.devices[0].3 = value as usize as Device;
+            assert_eq!(nvml.temperature(1, 0, 0), expected);
+            assert!(!nvml.take_gpu_lost());
+        }
+        nvml.devices[0].3 = (900 + GPU_IS_LOST) as usize as Device;
+        assert_eq!(nvml.temperature(1, 0, 0), None);
+        assert!(nvml.take_gpu_lost());
+        assert_eq!(nvml.temperature(2, 0, 0), None);
     }
 }

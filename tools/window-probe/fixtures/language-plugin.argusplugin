@@ -38,7 +38,8 @@
     "common.name": ["Naam", ""],
     "common.none": ["Geen", ""],
     "common.disabled": ["Uitgeschakeld", "00000000"],
-    "common.enabled": ["Zie https://example.com", ""],
-    "settings.plugins.title": ["Officiële taalpakketten", ""]
+    "common.enabled": ["<b>Ingeschakeld</b>", ""],
+    "format.monthNames": ["jan. feb. mrt.", ""],
+    "settings.plugins.title": ["Taalplug-ins", ""]
   }
 }

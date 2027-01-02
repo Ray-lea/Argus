@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "env": {
+    "CLAUDE_CODE_GLOB_NO_IGNORE": "false",
+    "PYTHON_BASIC_REPL": "1"
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "if": "Bash(grep -r*)",
+            "command": "node",
+            "args": ["${CLAUDE_PROJECT_DIR}/scripts/search-guard.mjs"],
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "if": "Bash(grep * -r*)",
+            "command": "node",
+            "args": ["${CLAUDE_PROJECT_DIR}/scripts/search-guard.mjs"],
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

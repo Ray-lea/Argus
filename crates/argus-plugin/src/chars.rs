@@ -1,17 +1,39 @@
-//! Which characters a text may hold.
-use crate::Script;
+//! Which characters a text and a name may hold.
 
-/// Combining marks in a row a text may stack on one letter: no writing
-/// system needs more, and a tall stack draws over the lines around it.
-const MOST_MARKS: usize = 4;
+/// What the interface puts its icons and keys in place of when it draws a
+/// text; the marks it uses besides are control characters.
+const OBJECT: char = '\u{fffc}';
 
-/// A character no text needs: controls, characters that turn the text
-/// around or are not shown, private use, and those not meant for text.
-fn refused(c: char) -> bool {
-    if c == '\n' || c == '\t' {
-        return false;
-    }
+/// Whether `text` can stand for `english`. Direction marks, joiners and soft
+/// hyphens are for its translator to use; control characters are not, as the
+/// interface marks places in a text with them.
+pub(crate) fn allowed(text: &str, english: &str) -> bool {
+    text.chars().all(|c| match c {
+        '\n' | '\t' => true,
+        // Only where the English text is made for a file.
+        '\r' => english.contains('\r'),
+        _ => !c.is_control() && c != OBJECT,
+    })
+}
+
+/// Whether `name` is one line that reads as it is written. It is shown in
+/// the question whether to trust the plugin, whose words it must not move.
+pub(crate) fn is_plain_line(name: &str) -> bool {
+    !name.chars().any(|c| is_hidden(c) && !joiner(c))
+}
+
+/// Joins or parts letters, which several scripts need inside a word.
+fn joiner(c: char) -> bool {
+    matches!(c, '\u{200c}' | '\u{200d}')
+}
+
+/// Whether `c` is not seen as itself in a line of text: controls, line
+/// breaks and tabs, characters that turn the text around or are not shown,
+/// private use, and those not meant for text. For text made into a name, or
+/// shown where nothing may be hidden.
+pub fn is_hidden(c: char) -> bool {
     c.is_control()
+        || joiner(c)
         || matches!(c,
             // Soft hyphen, grapheme joiner, Arabic letter mark.
             '\u{ad}' | '\u{34f}' | '\u{61c}'
@@ -25,8 +47,8 @@ fn refused(c: char) -> bool {
             | '\u{e000}'..='\u{f8ff}'
             | '\u{fdd0}'..='\u{fdef}'
             | '\u{feff}'
-            // Interlinear marks, the object character the interface puts its
-            // icons in place of, the replacement character, non-characters.
+            // Interlinear marks, the object and replacement characters,
+            // non-characters.
             | '\u{fff0}'..='\u{ffff}'
             | '\u{1d173}'..='\u{1d17a}'
             // Tags, further selectors, private use planes.
@@ -34,80 +56,43 @@ fn refused(c: char) -> bool {
         || (c as u32) & 0xfffe == 0xfffe
 }
 
-fn joiner(c: char) -> bool {
-    matches!(c, '\u{200c}' | '\u{200d}')
-}
-
-fn mark(c: char) -> bool {
-    matches!(c,
-        '\u{300}'..='\u{36f}' | '\u{483}'..='\u{489}' | '\u{591}'..='\u{5bd}' | '\u{5bf}' | '\u{5c1}'
-        | '\u{5c2}' | '\u{5c4}' | '\u{5c5}' | '\u{610}'..='\u{61a}' | '\u{64b}'..='\u{65f}' | '\u{670}'
-        | '\u{6d6}'..='\u{6dc}' | '\u{6df}'..='\u{6e4}' | '\u{730}'..='\u{74a}' | '\u{7a6}'..='\u{7b0}'
-        | '\u{e31}' | '\u{e34}'..='\u{e3a}' | '\u{e47}'..='\u{e4e}' | '\u{eb1}' | '\u{eb4}'..='\u{ebc}'
-        | '\u{ec8}'..='\u{ece}' | '\u{1ab0}'..='\u{1aff}' | '\u{1dc0}'..='\u{1dff}'
-        | '\u{20d0}'..='\u{20ff}' | '\u{3099}' | '\u{309a}' | '\u{fe00}'..='\u{fe0f}'
-        | '\u{fe20}'..='\u{fe2f}')
-}
-
-/// Whether every character of `text` is one a text in `script` may hold.
-pub(crate) fn allowed(text: &str, script: Script) -> bool {
-    let mut marks = 0;
-    let mut previous = ' ';
-    for c in text.chars() {
-        // Most letters of most plugins.
-        if matches!(c, ' '..='~') {
-            (marks, previous) = (0, c);
-            continue;
-        }
-        if joiner(c) {
-            // Only inside a word of a script that joins letters by it.
-            if !script.joins()
-                || previous.is_ascii()
-                || !previous.is_alphanumeric() && !combines(previous)
-            {
-                return false;
-            }
-        } else if refused(c) {
-            return false;
-        }
-        marks = if mark(c) { marks + 1 } else { 0 };
-        if marks > MOST_MARKS {
-            return false;
-        }
-        previous = c;
-    }
-    true
-}
-
-/// Signs of the Indic scripts a joiner may follow, as a virama: not letters
-/// to `char`, and not counted as stacked marks.
-fn combines(c: char) -> bool {
-    matches!(c, '\u{900}'..='\u{dff}' | '\u{1000}'..='\u{109f}' | '\u{1780}'..='\u{17ff}')
-        || mark(c)
-}
-
-/// Whether `c` is not seen as itself in a line of text: what [`load`]
-/// refuses, line breaks and tabs, and joiners. For text made into a name.
-///
-/// [`load`]: crate::load_language
-pub fn is_hidden(c: char) -> bool {
-    refused(c) || joiner(c) || matches!(c, '\n' | '\t')
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn hidden_and_turning_characters_are_refused() {
+    fn a_text_holds_no_marks_of_the_interface() {
         for c in [
-            '\0',
-            '\u{1}',
-            '\u{2}',
+            '\0', '\u{1}', '\u{2}', '\u{3}', '\r', '\u{1b}', '\u{1f}', '\u{7f}', '\u{85}',
+            '\u{fffc}',
+        ] {
+            let text = format!("a{c}b");
+            assert!(!allowed(&text, "a b"), "U+{:04X}", c as u32);
+        }
+        assert!(allowed("a\r\nb", "x\r\ny"));
+        for text in [
+            "Processen",
+            "tab\tand\nline",
+            "1\u{a0}000\u{202f}%",
+            "Русский – «да»",
+            "العَرَبِيَّة \u{200f}(Argus)\u{200f}",
+            "می\u{200c}شود",
+            "Prozess\u{ad}liste",
+            "\u{2068}CPU\u{2069}",
+            "日本語、한국어",
+            "⚠\u{fe0f} 😀",
+        ] {
+            assert!(allowed(text, "a b"), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_name_hides_nothing() {
+        for c in [
+            '\n',
+            '\t',
             '\r',
             '\u{1b}',
-            '\u{7f}',
-            '\u{85}',
             '\u{ad}',
             '\u{200b}',
             '\u{200e}',
@@ -126,42 +111,17 @@ mod tests {
             '\u{3164}',
             '\u{1fffe}',
         ] {
-            assert!(
-                !allowed(&format!("a{c}b"), Script::Latin),
-                "U+{:04X}",
-                c as u32
-            );
+            assert!(!is_plain_line(&format!("a{c}b")), "U+{:04X}", c as u32);
             assert!(is_hidden(c), "U+{:04X}", c as u32);
         }
-        for text in [
-            "Processen",
-            "tab\tand\nline",
-            "1\u{a0}000\u{202f}%",
-            "Русский – «да»",
+        for name in [
+            "Nederlands",
             "العَرَبِيَّة",
-            "日本語、한국어",
-            "⚠\u{fe0f} 😀",
+            "می\u{200c}شود",
+            "https://contoso.example",
         ] {
-            assert!(allowed(text, Script::Latin), "{text}");
+            assert!(is_plain_line(name), "{name}");
         }
-    }
-
-    #[test]
-    fn joiners_stay_inside_words_of_scripts_that_use_them() {
-        assert!(allowed("می\u{200c}شود", Script::Arabic));
-        assert!(allowed("क्\u{200d}ष", Script::Devanagari));
-        assert!(!allowed("می\u{200c}شود", Script::Latin));
-        assert!(!allowed("pay\u{200d}pal", Script::Arabic));
-        assert!(!allowed("\u{200c}شود", Script::Arabic));
-        assert!(!allowed("می\u{200c}\u{200c}شود", Script::Arabic));
-    }
-
-    #[test]
-    fn marks_do_not_pile_up() {
-        assert!(allowed("e\u{301}\u{302}\u{303}\u{304}", Script::Latin));
-        assert!(!allowed(
-            "e\u{301}\u{302}\u{303}\u{304}\u{305}",
-            Script::Latin
-        ));
+        assert!(is_hidden('\u{200d}'));
     }
 }

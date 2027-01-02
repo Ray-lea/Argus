@@ -3258,6 +3258,10 @@ pub enum TextRenderingMode {
     Subpixel,
     /// Use grayscale text rendering.
     Grayscale,
+    /// Smooth both axes without grid fitting on Windows.
+    GrayscaleSoft,
+    /// Combine native hints and analytic area coverage on Windows.
+    GrayscaleHybrid,
 }
 
 /// The options that can be configured for a file dialog prompt
@@ -4180,6 +4184,7 @@ mod atlas_tests {
             scale_factor: 2.0,
             is_emoji: false,
             subpixel_rendering: false,
+            grayscale_profile: Default::default(),
             dilation: 0,
         });
 

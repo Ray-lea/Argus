@@ -7,11 +7,12 @@
 //! the values keep to the middle or the other side.
 use super::blocks::{
     Behind, Inks, MARK_GAP, REST, Shown, curve, figures, flow, rate_warning_width, reserved, rest,
-    rest_width, shared_unit, track, trailing_warning, warning, written, written_width,
+    rest_width, shared_unit, stacked, track, trailing_warning, warning, written, written_width,
 };
+use super::stack::Lettering;
 use super::*;
 use crate::settings::{Align, DeskArrange, DeskGraph, Gap};
-use argus_view_logic::desk_blocks::{Block, Cell as Value, STEPS, abreast, tile_rows};
+use argus_view_logic::desk_blocks::{Block, Cell as Value, STEPS, abreast, tile_rows, together};
 use argus_view_logic::desk_spacing::Spaces;
 
 const TITLE: f32 = 12.5;
@@ -33,6 +34,20 @@ const VALUE_STRIP: Face = display(19., 12.);
 /// One of a pair.
 const PAIR: Face = display(15.5, 11.5);
 const PAIR_BAR: Face = display(15., 11.5);
+/// Two rates over one another in a strip, and those after a tile's first.
+const RATES: Lettering = Lettering {
+    face: display(13.5, 11.),
+    weights: [FontWeight::SEMIBOLD, FontWeight::NORMAL],
+    mark: (11., FontWeight::NORMAL),
+};
+const OTHER_RATES: Lettering = Lettering {
+    face: REST,
+    weights: [FontWeight::NORMAL; 2],
+    mark: (11., FontWeight::NORMAL),
+};
+/// The line of each, and how much lower they reach than one value does.
+const RATE_LINE: f32 = 14.5;
+const LOWER: f32 = 4.;
 /// The other readings in columns of their own.
 const COLUMN: Face = Face {
     figure: 13.5,
@@ -79,6 +94,8 @@ fn marked(mark: f32) -> f32 {
 struct Tiles<'a> {
     i: Inks,
     s: Spaces,
+    /// Two rates stand over one another.
+    stacked: bool,
     p: &'a Palette,
     window: &'a Window,
     cx: &'a App,
@@ -90,6 +107,7 @@ pub(super) fn panel(shown: &Shown, width: f32, p: &Palette, window: &Window, cx:
     let tiles = Tiles {
         i: shown.inks,
         s: spaces,
+        stacked: false,
         p,
         window,
         cx,
@@ -142,6 +160,7 @@ pub(super) fn strip(
     let tiles = Tiles {
         i: shown.inks,
         s: spaces,
+        stacked: shown.look.stacks(),
         p,
         window,
         cx,
@@ -159,7 +178,8 @@ pub(super) fn strip(
             set_down(piece, shown.spots.as_ref(), block.first.clone())
         })
         .collect();
-    flow(blocks, room, spaces.groups, spaces.edge, extent)
+    let (apart, around) = ([spaces.groups; 2], [spaces.edge; 2]);
+    flow(blocks, room, apart, around, extent)
 }
 
 impl Tiles<'_> {
@@ -1066,13 +1086,35 @@ impl Tiles<'_> {
             let color = own_color(value.tone, value.metric, self.p);
             track(value, 5., color, &self.i).mt(px(2.))
         };
+        let leading = together(leading, self.stacked);
+        let under = together(under, self.stacked);
+        // Two lines of rates are higher than the one value beside them.
+        let tall = (leading.iter().chain(&under)).any(|(_, other)| other.is_some());
+        let rates = |pair: [&Value; 2], letters: Lettering, bars: bool| {
+            let lines = [RATE_LINE; 2];
+            let rows = stacked(pair, letters, lines, &self.i, self.window, self.cx);
+            let rows = rows.into_iter().zip(pair).map(|(row, value)| {
+                let bar = (bars && limited(value)).then(|| {
+                    let color = own_color(value.tone, value.metric, self.p);
+                    track(value, 3., color, &self.i)
+                });
+                div().child(row).children(bar)
+            });
+            div().flex().flex_col().flex_none().children(rows)
+        };
         let values = div()
             .flex()
-            .items_start()
+            .map(|values| match tall {
+                true => values.items_center(),
+                false => values.items_start(),
+            })
             .gap(px(self.s.within))
             .spaced(Gap::Within, self.s.within)
             .line_height(theme::font(23.))
-            .children(leading.iter().map(|value| {
+            .children(leading.iter().map(|(value, other)| {
+                if let Some(other) = other {
+                    return rates([value, other], RATES, true);
+                }
                 let (shown, width) = if pair {
                     let mark = text_width(
                         &value.mark,
@@ -1098,8 +1140,14 @@ impl Tiles<'_> {
                     .child(shown)
                     .when(pair && limited(value), |half| half.child(bar(value)))
             }))
-            .children(under.iter().map(|value| {
-                rest(value, REST, &self.i).min_w(px(rest_width(value, REST, self.window, self.cx)))
+            .children(under.iter().map(|(value, other)| match other {
+                Some(other) => rates([value, other], OTHER_RATES, false),
+                None => rest(value, REST, &self.i).min_w(px(rest_width(
+                    value,
+                    REST,
+                    self.window,
+                    self.cx,
+                ))),
             }));
         // Behind all of the text, or after it.
         let ends = block.graph == DeskGraph::Side;
@@ -1148,7 +1196,11 @@ impl Tiles<'_> {
                     .gap(px(RING_GAP))
                     .pl(px(self.inside()))
                     .pr(px(self.inside() + after))
-                    .py(px(self.edge()))
+                    .pt(px(self.edge()))
+                    .pb(px(match tall {
+                        true => (self.edge() - LOWER).max(1.),
+                        false => self.edge(),
+                    }))
                     .children(dial)
                     .child(text),
             )

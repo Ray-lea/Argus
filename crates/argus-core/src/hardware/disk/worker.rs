@@ -70,7 +70,7 @@ impl DiskTarget {
 
 pub(super) struct InitSuccess {
     pub(super) index: u32,
-    pub(super) info: DiskInfo,
+    pub(super) info: Box<DiskInfo>,
     pub(super) geometry_error: Option<u32>,
     pub(super) phase: Option<PhaseWatch>,
     pub(super) controller: Option<String>,
@@ -272,7 +272,7 @@ impl DiskWorkerOps for NativeDiskOps {
                 self.disk = Some(disk);
                 InitOutcome::Ready(InitSuccess {
                     index,
-                    info,
+                    info: Box::new(info),
                     geometry_error,
                     phase,
                     controller: controller.clone(),
@@ -303,7 +303,7 @@ impl DiskWorkerOps for NativeDiskOps {
                 self.disk = Some(disk);
                 InitOutcome::Ready(InitSuccess {
                     index,
-                    info,
+                    info: Box::new(info),
                     geometry_error,
                     phase,
                     controller: None,
@@ -621,7 +621,7 @@ impl DiskSlot {
                 ready.info.instance = self.id;
                 self.needs_describe = ready.info.size == 0 && ready.geometry_error.is_some();
                 self.index = Some(ready.index);
-                self.info = Some(std::sync::Arc::new(ready.info));
+                self.info = Some(std::sync::Arc::new(*ready.info));
                 self.geometry_error = ready.geometry_error;
                 self.phase = ready.phase;
                 self.controller = ready.controller;
@@ -685,6 +685,7 @@ impl DiskSlot {
                 info.instance = self.id;
                 if let Some(existing) = self.info.as_deref() {
                     info.volumes = existing.volumes.clone();
+                    info.folders = existing.folders.clone();
                 }
                 self.needs_describe = info.size == 0 && geometry_error.is_some();
                 if super::no_media(&info, geometry_error) {
@@ -776,14 +777,16 @@ impl DiskSlot {
         }
     }
 
-    /// Updates `info.volumes` in place when the asynchronous volume map changes.
-    pub(super) fn sync_volumes(&mut self, volumes: &[String]) {
+    /// Updates `info.volumes` and `info.folders` in place when the
+    /// asynchronous volume maps change.
+    pub(super) fn sync_volumes(&mut self, volumes: &[String], folders: &[String]) {
         let Some(current) = self.info.as_deref() else {
             return;
         };
-        if current.volumes.as_slice() != volumes {
+        if current.volumes.as_slice() != volumes || current.folders.as_slice() != folders {
             let mut updated = current.clone();
             updated.volumes = volumes.to_vec();
+            updated.folders = folders.to_vec();
             let updated = std::sync::Arc::new(updated);
             self.info = Some(updated.clone());
             if let Some(stats) = self.last_stats.as_mut() {

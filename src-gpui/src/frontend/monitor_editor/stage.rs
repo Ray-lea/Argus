@@ -268,7 +268,7 @@ impl Desktop {
             let groups = spots.clone();
             // Lines between groups reach the panel's top and its bottom.
             let sides = monitor.layout == DeskLayout::Panel
-                && !monitor.style.blocks()
+                && !monitor.shown_style().blocks()
                 && monitor.style != DeskStyle::Gauges
                 && monitor.grouping == DeskGrouping::Rules;
             canvas(

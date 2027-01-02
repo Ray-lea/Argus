@@ -235,6 +235,8 @@
       "title": "数值颜色",
       "desc": "正常状态的数值颜色，超限时按阈值变色。",
       "default": "单色",
+      "device": "按设备",
+      "level": "按等级",
       "custom": "自定义",
       "pick": "颜色"
     },
@@ -250,7 +252,8 @@
       "list": "列表",
       "curves": "曲线",
       "gauges": "仪表",
-      "classic": "经典"
+      "classic": "经典",
+      "plain": "简约"
     },
     "grouping": {
       "title": "组的外观",
@@ -324,6 +327,13 @@
     },
     "corner": {
       "title": "圆角"
+    },
+    "pairs": {
+      "title": "成对速率",
+      "desc": "横条中磁盘读写与网络收发的排列方式。",
+      "stacked": "上下两行",
+      "beside": "左右并排",
+      "plain": "简约样式固定为上下两行。"
     }
   },
   "taskbar": {

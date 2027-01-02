@@ -772,6 +772,7 @@ impl Desktop {
                     .clone()
                     .cached(StyleRefinement::default().size_full()),
             )
+            .children(self.header_press(cx))
             .child(self.leave_watch(cx))
             .into_any_element()
     }
@@ -847,16 +848,6 @@ impl Desktop {
             .table
             .as_ref()?
             .update(cx, |state, _| state.delegate_mut().context_column.take())
-    }
-    /// The column whose header is at `at`, among those the header drew last
-    /// (`header_bounds`).
-    pub(in crate::frontend) fn header_column_at(&self, at: Point<Pixels>) -> Option<String> {
-        self.table_chrome
-            .header_bounds
-            .borrow()
-            .iter()
-            .find(|(_, bounds)| bounds.contains(&at))
-            .map(|(key, _)| key.clone())
     }
     /// Whether the process list shows `key` as one of its columns now.
     pub(in crate::frontend) fn shows_process_column(&self, key: &str, cx: &App) -> bool {

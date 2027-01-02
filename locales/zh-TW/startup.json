@@ -35,6 +35,7 @@
   "column": {
     "publisher": "發行者",
     "location": "位置",
+    "user": "使用者",
     "trigger": "觸發程序"
   },
   "missing": {
@@ -67,6 +68,7 @@
     "package": "應用程式套件",
     "task": "排程工作"
   },
+  "registry32": "登錄檔（32 位元）",
   "trigger": {
     "boot": "開機",
     "logon": "登入",
@@ -74,5 +76,11 @@
     "daily": "每天",
     "weekly": "每週",
     "monthly": "每月"
+  },
+  "user": {
+    "current": "目前使用者",
+    "everyone": "所有使用者",
+    "system": "SYSTEM",
+    "other": "其他使用者"
   }
 }

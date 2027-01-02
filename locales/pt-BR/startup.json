@@ -35,6 +35,7 @@
   "column": {
     "publisher": "Editor",
     "location": "Local",
+    "user": "Usuário",
     "trigger": "Gatilho"
   },
   "missing": {
@@ -67,6 +68,7 @@
     "package": "Pacote de aplicativo",
     "task": "Tarefa agendada"
   },
+  "registry32": "Registro (32 bits)",
   "trigger": {
     "boot": "Inicialização",
     "logon": "Logon",
@@ -74,5 +76,11 @@
     "daily": "Diário",
     "weekly": "Semanal",
     "monthly": "Mensal"
+  },
+  "user": {
+    "current": "Usuário atual",
+    "everyone": "Todos os usuários",
+    "system": "SYSTEM",
+    "other": "Outro usuário"
   }
 }

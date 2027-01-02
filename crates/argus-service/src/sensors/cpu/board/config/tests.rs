@@ -193,6 +193,35 @@ fn an_ite_chip_left_in_configuration_mode_gets_no_key_and_stays_in_it() {
 }
 
 #[test]
+fn a_second_ite_chip_is_only_read_if_it_answers_without_a_key() {
+    // Read, at the address of the main chip, and with unreadable pins.
+    for (primary, fail_mux, found) in [
+        (0xa40, false, Some((0x290, "IT87952E"))),
+        (0x290, false, None),
+        (0xa40, true, None),
+    ] {
+        let mut io = IteConfig::new(0x8695, true);
+        io.fail_mux = fail_mux;
+        let chip = companion::ite_session(&io, primary);
+        assert_eq!(chip.map(|(base, chip)| (base, chip.name)), found);
+        assert!(io.log.borrow().iter().all(|(_, reg, _)| *reg == 7));
+        assert_eq!(io.ldn.get(), 2);
+        assert!(io.configuring.get());
+    }
+    // A single chip, one another program closed, an IT8883 bridge, an IT8792E.
+    for (id, configuring) in [
+        (0xffff, false),
+        (0x8695, false),
+        (0x8883, true),
+        (0x8733, true),
+    ] {
+        let io = IteConfig::new(id, configuring);
+        assert!(companion::ite_session(&io, 0xa40).is_none());
+        assert!(io.log.borrow().is_empty());
+    }
+}
+
+#[test]
 fn an_ite_chip_out_of_configuration_mode_is_keyed_and_left_again() {
     for id in [0x8728, 0x8621] {
         let io = IteConfig::new(id, false);

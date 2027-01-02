@@ -6,8 +6,8 @@
 //! (`protocol`); the instance answers from what it has already measured
 //! (`answers`), without sampling again. The answers are their own types,
 //! not the collection layer's, so that renaming an internal field does not
-//! change what clients read; what they leave out on purpose (command lines,
-//! window titles, accounts, connections) is listed in `answers`.
+//! change what clients read. They hold what Argus itself shows; the user
+//! agrees to that on turning access on (`protocol::SCOPE`).
 //!
 //! The transport is the host's: a named pipe on Windows.
 
@@ -17,4 +17,4 @@ pub mod mcp;
 pub mod protocol;
 pub mod tools;
 
-pub use protocol::{AccessStatus, LastAccess, Query, Refusal, Reply, Request};
+pub use protocol::{AccessStatus, LastAccess, Query, Refusal, Reply, Request, SCOPE};

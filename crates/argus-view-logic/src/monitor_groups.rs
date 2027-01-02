@@ -41,7 +41,7 @@ pub fn desk_groups(monitor: &DesktopMonitor, gauges: &[Gauge]) -> Vec<MonitorGro
     if !monitor.groups.is_empty() {
         return monitor.groups.clone();
     }
-    let ranges = if monitor.style.blocks() {
+    let ranges = if monitor.shown_style().blocks() {
         devices(gauges)
     } else {
         groups(gauges)

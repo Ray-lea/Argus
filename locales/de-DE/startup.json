@@ -35,6 +35,7 @@
   "column": {
     "publisher": "Herausgeber",
     "location": "Speicherort",
+    "user": "Benutzer",
     "trigger": "Auslöser"
   },
   "missing": {
@@ -67,6 +68,7 @@
     "package": "App-Paket",
     "task": "Geplante Aufgabe"
   },
+  "registry32": "Registry (32-Bit)",
   "trigger": {
     "boot": "Start",
     "logon": "Anmeldung",
@@ -74,5 +76,11 @@
     "daily": "Täglich",
     "weekly": "Wöchentlich",
     "monthly": "Monatlich"
+  },
+  "user": {
+    "current": "Aktueller Benutzer",
+    "everyone": "Alle Benutzer",
+    "system": "SYSTEM",
+    "other": "Anderer Benutzer"
   }
 }

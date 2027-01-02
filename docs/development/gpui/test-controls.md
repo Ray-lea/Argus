@@ -65,6 +65,8 @@
 - `motion`：`balanced`、`pixel`、`off`，其他值为流畅。
 - `contentZoom`：0.5–3，用于复现分数缩放下的布局与滚动。
 
+对照文字抗锯齿时，通过 [`ARGUS_GPUI_TEXT_AA`](../environment.md) 指定初始模式。进入设置页的 `language` 分区后，先用 `reveal` 显示 `settings-text-aa`，再用 `clickAnchor` 和方向键选择，按回车键生效。
+
 ## 列表与表单
 
 | 控制 | 作用 |
@@ -398,7 +400,7 @@
 | `skippedRequest` | 仅模拟快照：最近一次被跳过的命令及其参数，不含定时轮询的读取 |
 | `lastCopy` | 仅模拟快照：最近一次复制的文字 |
 | `tableCsv` | 仅模拟快照：选择导出时的默认文件名 `name` 与完整 CSV 文本 `content` |
-| `languagePlugins` | 语言插件：使用中的 `shown`、未能使用的原因 `problem`、已添加的 `listed`、是否等待保留 `trial`、实时预览的状态 `following` |
+| `languagePlugins` | 语言插件：使用中的 `shown`、未能使用的原因 `problem`、已添加的 `listed`、实时预览的状态 `following` |
 | `configTransfer` | 仅模拟快照：配置导出或导入的动作 `action`、文件名或版本与配置 JSON `content` |
 
 </details>

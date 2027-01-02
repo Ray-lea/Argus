@@ -100,6 +100,7 @@ Zen 4／Zen 5 的供电电压取自 SVI3 遥测字段。存在禁用核心的型
 | ITE | 2 | IT8631E、IT8638E |
 | ITE | 最多 3 | IT8603E、IT8606E、IT8607E、IT8655E、IT8705F、IT8771E、IT8772E |
 | ITE | 最多 3 | IT8781F、IT8782F、IT8783E/F、IT8785E、IT8786E |
+| ITE | 最多 3 | IT87952E，限技嘉主板的第二颗芯片 |
 | ITE | 早期修订版最多 3 路，后期最多 5 路 | IT8712F |
 | ITE | 最多 4 | IT8613E，按硬件编号显示第 2 至第 5 路 |
 | ITE | 最多 4 | IT8732F |
@@ -129,6 +130,8 @@ NCT668x 系列按固件启用的通道读取。已识别的固件来自微星、
 | Z690 Taichi | NCT6686D、NCT5585D | CPU 风扇、机箱风扇 2、3、4 |
 | Z790 Taichi、Z790 Taichi Carrara、Z790 Taichi Lite | NCT6686D、NCT5585D | CPU 风扇、机箱风扇 3、5、6 |
 | Z790 Nova WiFi | NCT6796D-E、NCT5585D | CPU 风扇、供电风扇和 MOS 风扇 |
+
+部分技嘉主板除 ITE 主芯片外还有一颗 IT87952E，可读取最多 3 路风扇，从风扇 17 开始编号。例如 X870E AORUS PRO X3D 的 `FAN6_PUMP` 显示为风扇 18。
 
 ### 主板电压与温度
 
@@ -160,13 +163,14 @@ NCT668x 系列按固件启用的通道读取。已识别的固件来自微星、
 | 华擎（AMD） | B650I 与 B850I Lightning WiFi、X670E Steel Legend、X870 Riptide WiFi、X870E Taichi | [NCT6686D](../../../crates/argus-service/vendor/cpu-layouts/nct668x-boards.json) |
 | 华擎（Intel） | W790 WS R2.0、Z790 PG-ITX/TB4、Z790 Taichi、B860 Steel Legend WiFi、Z890 Nova WiFi | [NCT6686D](../../../crates/argus-service/vendor/cpu-layouts/nct668x-boards.json) |
 | 技嘉（AMD） | B450M S2H、B550M AORUS ELITE、B650 EAGLE AX、X870 AORUS ELITE WIFI7 | [ITE](../../../crates/argus-service/vendor/cpu-layouts/gigabyte-ite.json) |
+| 技嘉（AMD） | X870E AORUS PRO X3D | IT8696E 的通道 1 至 5 分别显示 CPU_FAN、SYS_FAN1、SYS_FAN2、SYS_FAN3、CPU_OPT |
 | 技嘉（Intel） | B760M D DDR4、Z790 GAMING X AX | [ITE](../../../crates/argus-service/vendor/cpu-layouts/gigabyte-ite.json) |
 
 微星 NCT6687D 系列和华擎 NCT6686D 还须匹配固件客户 ID 及输入来源。微星 NCT6687D 系列按含 `MS-` 编号的完整型号匹配。Intel 平台另支持直接读取芯片组温度。读数的含义见[主板传感器](../hardware-data.md#主板传感器)。
 
 部分型号还可显示 Vcore、CPU SoC、CPU VDDIO、DRAM、AVSB 和 CPU 插座温度。华擎 X870E Taichi、X870E Taichi Lite、X870E Nova WiFi、Z890 Taichi、Z890 Taichi Lite、Z890 Taichi AQUA 与 Z890 Nova WiFi 支持三路外接温度探头。微星 MEG Z690 UNIFY 支持两路外接温度探头，MEG X870E GODLIKE 系列还可显示第二颗芯片组的温度。
 
-笔记本的风扇由嵌入式控制器管理，不在适配范围内。
+笔记本的风扇由嵌入式控制器管理，不在适配范围内。即使系统未检测到电池，Notebook N960Kx 的 IT5570 和华硕 FA706IU 的 IT8987 也不会触发台式机主板风扇的适配提示。
 
 ## 内存控制器
 
@@ -177,6 +181,7 @@ NCT668x 系列按固件启用的通道读取。已识别的固件来自微星、
 | Intel 第 2 代至第 5 代 Core | DDR3 |
 | Intel 第 6 代至第 9 代 Core、第 10 代 Core（Comet Lake） | DDR3、DDR4 |
 | Intel Core 移动版 Kaby Lake-U（如 i7-8550U）、Comet Lake-U（如 i7-10710U） | LPDDR3 |
+| Intel 第 10 代 Core 移动版中的 Ice Lake（如 i5-1035G1、i7-1065G7） | DDR4、LPDDR4 |
 | Intel 第 11 代 Core | DDR4；Tiger Lake 另支持 LPDDR4 |
 | Intel 第 12 代至第 14 代 Core | DDR4、DDR5、LPDDR4、LPDDR5 |
 | Intel Core Ultra 100、200 系列 | DDR5、LPDDR5 |
@@ -184,7 +189,7 @@ NCT668x 系列按固件启用的通道读取。已识别的固件来自微星、
 | AMD Ryzen 6000 至 9000 系列、Ryzen AI 300 系列 | DDR5 |
 | AMD Ryzen 7 6800HS、Ryzen 7 7840HS、Ryzen 7 H 260、Ryzen AI 9 HX 370、Ryzen AI Max+ 395 同型号的控制器 | LPDDR5 |
 
-第 10 代 Core 中的 Ice Lake、Intel HEDT（如 X99、X299）与服务器平台、Threadripper 3000 及之后的型号，以及表外的 AMD LPDDR 组合尚未适配。寄存器布局与依据见[内存控制器](../../architecture/core/hardware.md#内存控制器)。
+Intel Core Ultra 300 系列、Intel HEDT（如 X99、X299）与服务器平台、Threadripper 3000 及之后的型号，以及表外的 AMD LPDDR 组合尚未适配。寄存器布局与依据见[内存控制器](../../architecture/core/hardware.md#内存控制器)。
 
 内存温度支持装有温度传感器的 DDR4 和 DDR5 DIMM、SODIMM。DDR5 还支持带 SPD5118 温度传感器的 CUDIMM、CSODIMM 和 CAMM。板载内存、Intel 服务器与 HEDT 平台不提供内存温度，原因见[内存条参数](../hardware-data.md#内存条参数)。
 
@@ -202,17 +207,18 @@ NVMe 硬盘使用标准接口，不需要按型号适配。SATA 硬盘与 USB �
 | --- | --- |
 | 三星 | 750、830 至 870 系列、883 DCT、PM863、PM883、PM893、SM863、SM883、PM851a mSATA 1 TB 及部分 OEM 型号 |
 | Crucial | MX100、MX200、MX300、MX500；BX100、BX200、BX300、BX500；M500、M550 |
-| 美光 | 1100、1300、M600、5100、5200、5210、5300、5400 |
+| 美光 | M500、M600、1100、1300、5100、5200、5210、5300、5400 |
 | Intel／Solidigm | X25-M、320、330、335、510、520、525、530、535、545s、730；DC S3500 至 S4620、SSDSC2BF180A4H |
 | 金士顿 | A400、KC310、KC400、KC600、UV400、UV500、DC500、HyperX Savage |
 | 西部数据 | WD Blue、Green、Red 的 SATA 型号 |
-| 闪迪 | Ultra Plus 128 GB、Ultra II、Ultra 3D、SSD PLUS 240 GB 的部分版本、SD7TN6S256G1001 |
+| 闪迪 | Ultra Plus 128 GB、Ultra II、Ultra 3D、SD7TN6S256G1001 |
+| 闪迪 SSD PLUS | 240 GB 的部分版本、1000 GB（固件 `UH4400RL`） |
 | 闪迪 CloudSpeed Gen II | SDLF1CRR-019T-1HA1，固件和 SMART 属性须相符 |
 | 希捷 | BarraCuda SSD、IronWolf 110、IronWolf 125 与 IronWolf Pro 125 |
 | 东芝／铠侠 | TR150、TR200、TL100、EXCERIA SATA；THNSNC、THNSNJ、THNSNK、KSG60、HK4R THNSN8960PCSE |
 | SK hynix | Gold S31、SC311、SC313、SC401 |
 | 浦科特 | M3、M5、M6、M7V、M8V、S2G |
-| 威刚 | SP550、SU630、SU635、SU650、SU655、SU800、SU900 |
+| 威刚 | SP550、SP900（固件 `5.0.7b`）、SU630、SU635、SU650、SU655、SU800、SU900 |
 | 致态 | SC001 Active、SC001 XT |
 | Lexar | NS100、NQ100 |
 | PNY | CS900、CS1311、CS2211、Elite 移动固态硬盘 |
@@ -222,29 +228,36 @@ NVMe 硬盘使用标准接口，不需要按型号适配。SATA 硬盘与 USB �
 | HPE | MK0800GCTZB 800 GB、VK0480GDJXV 480 GB、VK1920GFLKL 1.92 TB（固件 `HPG0`） |
 | 海康威视 | E100、E200PRO/PLP 1 TB（固件 `A10XEK15`） |
 | 金泰克 | tigo SSD 120GB |
-| 长城 | GW500 240GB，固件 `HP3C09B3` |
+| 长城 | GW500 240GB（固件 `HP3C09B3`）、T30 512GB（固件 `HP3C09B8`） |
 | 群联 | Phison SSO512GTLC9-SBC-4、Phison SATA SSD（固件 `SBFMB1.2`） |
 | 影驰 | GALAX KA1D1024A（固件 `SBFM61.3`） |
 | 十铨 | TEAM T253X6002T |
-| 朗科 | Netac SSD 512GB（固件 `HCS2426H`） |
+| 朗科 | Netac SSD 256GB（固件 `U0430A0`）、Netac SSD 512GB（固件 `HCS2426H`） |
 | 梵想 | S101、S100Pro 1 TB、USB 移动固态硬盘 FF952 512 GB（固件 `X0329B00`） |
+| 联想 | Lenovo PSSD（固件 `VE1R910F`） |
+| 宏碁 | RE100 512 GB（固件 `SN21803`） |
+| 金百达 | KINGBANK KP330（固件 `X0806A0`） |
+| 台电 | Teclast 512GB SSD（固件 `HT3414B2`） |
+| faspeed | K5-240G（固件 `02000007`） |
 | CF500 | CF500 256GB TLC（固件 `VG110018`） |
+| Q600S | Q600S 512GB（固件 `X0122A0`） |
 | ROMSIA | A400128G |
-| 通用型号 | 部分标为“SSD 1TB”或“SATA SSD”的慧荣主控硬盘 |
+| SCCTS | SCCTS-602-128G SSD（固件 `V4.7`） |
+| 通用型号 | 部分标为“SSD 1TB”“M.2 SSD 1TB”或“SATA SSD”的慧荣主控硬盘 |
 | 其他品牌 | 宏碁 SA100、微星 S270、Verbatim Vi550 与 Vi560、Corsair Force LE 等 |
 
 同一型号可能先后使用不同主控。威刚、惠普、海康威视、致态、Lexar、PNY、Patriot、Goodram、“其他品牌”中的型号，以及 Crucial BX100 与 BX200，另须 SMART 属性或固件版本相符，不符时仍按未适配处理。
 
-PM851a mSATA 还需提供寿命和累计读写属性。闪迪 Ultra Plus、SSD PLUS、SD7TN6S256G1001、HPE、金泰克、长城、群联、影驰、十铨、朗科、CF500、梵想 S100Pro 与 FF952、ROMSIA 与上述通用型号须同时匹配固件版本与 SMART 属性。经 USB 连接时，以硬盘报告的 ATA 型号为准。
+PM851a mSATA 还需提供寿命和累计读写属性。闪迪 Ultra Plus、SSD PLUS、SD7TN6S256G1001，梵想 S100Pro、FF952 与上述通用型号须同时匹配固件版本与 SMART 属性。表中 HPE、金泰克、长城、群联、影驰、十铨、朗科，以及从联想到 SCCTS 各行的型号也须如此。经 USB 连接时，以硬盘报告的 ATA 型号为准。
 
-闪迪 SSD PLUS 240 GB 和 Ultra Plus 128 GB 的部分固件还可在 SMART 属性表中查看擦除次数、坏块数、编程与擦除失败次数、NAND 写入量等名称。属性表保留设备返回的原始值。
+闪迪 SSD PLUS 240 GB、1000 GB 和 Ultra Plus 128 GB 的部分固件还可在 SMART 属性表中查看擦除次数、坏块数、编程与擦除失败次数、NAND 写入量等名称。属性表保留设备返回的原始值。
 
 部分型号缺少个别读数：
 
 - **SK hynix**：不提供累计读写。
 - **HPE MK0800GCTZB、VK0480GDJXV** 的 SMART 属性提供剩余寿命、温度和通电时间。**Phison SSO512GTLC9-SBC-4、Phison SATA SSD** 的 SMART 属性提供累计写入。使用 Windows 自带的 `storahci` 驱动直连、逻辑扇区为 512 字节时，打开磁盘详情还会从设备统计补读缺少的主机累计读写量。设备未提供有效计数时相应项目留空。
-- **致态 SC001 XT 2 TB**：部分版本提供剩余寿命、温度和通电统计，累计读写可在 SMART 表中查看原始值。
-- **Lexar NS100**：不提供剩余寿命。
+- **致态 SC001 XT 2 TB**：部分固件提供剩余寿命、温度和通电统计，累计读写可在 SMART 属性表中查看原始值。
+- **Lexar NS100**、**Teclast 512GB SSD**、**faspeed K5-240G**、**SCCTS-602-128G SSD**：不提供剩余寿命。
 - **固件以 `S9` 开头的群联主控型号**：不提供累计读写。
 
 各型号的主控、单位与依据见[ATA 健康数据](../../architecture/core/disk-details.md#ata-健康数据)。
@@ -268,7 +281,7 @@ PM851a mSATA 还需提供寿命和累计读写属性。闪迪 Ultra Plus、SSD P
 
 | 桥接芯片 | 采用该芯片的已适配产品 |
 | --- | --- |
-| Realtek RTL9210、RTL9211、RTL9220 | Lexar E300、创见 TS-CM10G，以及 Netac、Sabrent 的部分硬盘盒 |
+| Realtek RTL9210、RTL9211、RTL9220 | Lexar E300、创见 TS-CM10G、闪极 SHARGE Disk，以及 Netac、Sabrent 的部分硬盘盒 |
 | JMicron JMS581、JMS583 | 铠侠 EXCERIA PLUS、Lexar 的部分移动固态硬盘 |
 | ASMedia ASM2362、ASM2364、ASM2464PD | 三星 T7、T7 Shield、T9，Crucial X9 Pro、X10，闪迪的部分移动固态硬盘 |
 
@@ -282,7 +295,7 @@ JMS583 的部分版本号同时用于 USB 转 SATA 的转接器，只有确认�
 
 ### NVIDIA 显卡
 
-NVIDIA 显卡使用驱动自带的 NVML，读取温度、频率、板卡功耗、功耗限制与频率策略等。NVML 不提供电压。
+NVIDIA 显卡使用驱动自带的 NVML，读取温度、频率、板卡功耗、功耗限制与频率策略等。NVML 不提供电压。部分早期型号的驱动不向 Windows 报告温度，此时依次改用 NVML 与同一驱动的 NVAPI 读取。
 
 ### AMD 显卡
 
@@ -296,8 +309,10 @@ Intel HD、UHD、Iris 与 Arc 以 D3DKMT 为基础；支持 IGCL 的设备按各
 
 核显与 CPU 核心同在处理器封装内，IGCL 报告的 GPU 芯片能量包含 CPU 核心在内的整个封装（第 13 代 Core 上与 RAPL 封装读数一致），电源域也未标明范围，因此核显不采用 IGCL 功耗。单插槽 Intel 处理器的核显功耗取自 RAPL PP1：开启内核传感器时优先直接读取，否则使用 Windows 能量计量；两者均不可用时缺测。
 
-### Comet Lake 核显
+### 第 10 代 Core 的核显
 
 单插槽第 10 代 Intel Core（Comet Lake S/H，如 UHD 630）开启内核传感器后，通过 IntelMCHBAR 模块读取 GT 温度、频率、请求电压 VID、GT／媒体活动率与性能限制状态。核显功耗按 RAPL PP1 显示，缺失时回退 Windows 计数器。
 
 RC6 休眠或切片关闭时，当前频率可显示为有效的 0 MHz；最低／最高工作频率为硬件能力范围，共享内存频率对应 DDR 传输率约两倍。寄存器定义与换算细节见[Comet Lake 核显的寄存器](../../architecture/privileged-service/sensors.md#comet-lake-核显的寄存器)。
+
+第 10 代 Core 移动版中的 Ice Lake（如 i7-1065G7 的 Iris Plus）开启内核传感器后，同样显示 GT 温度、当前频率与最低／最高工作频率。Intel 未公开其余寄存器在该平台上的含义，因此不显示请求电压、共享内存频率、活动率与性能限制状态，见 [Ice Lake 核显的寄存器](../../architecture/privileged-service/sensors.md#ice-lake-核显的寄存器)。

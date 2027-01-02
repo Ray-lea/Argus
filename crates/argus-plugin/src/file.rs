@@ -1,5 +1,5 @@
 //! The file itself: its JSON and its manifest.
-use crate::{Field, LanguageTag, PluginError, Script, chars, rules};
+use crate::{Field, LanguageTag, PluginError, chars};
 use serde::de::{Deserialize, Deserializer, Error, IgnoredAny, MapAccess, SeqAccess, Visitor};
 use std::borrow::Cow;
 use std::fmt;
@@ -185,14 +185,13 @@ pub(crate) fn parse<'a, T: Deserialize<'a>>(bytes: &'a [u8]) -> Result<(Manifest
     field(is_id(&file.id.0), Field::Id)?;
     field(is_version(&file.version.0), Field::Version)?;
     let tag = LanguageTag::parse(&file.language.tag.0).ok_or(PluginError::Field(Field::Tag))?;
-    let script = tag.script();
-    field(is_name(&file.name.0, script), Field::Name)?;
+    field(is_name(&file.name.0), Field::Name)?;
     field(
         (1..=MAX_AUTHORS).contains(&file.authors.len())
-            && file.authors.iter().all(|author| is_name(&author.0, script)),
+            && file.authors.iter().all(|author| is_name(&author.0)),
         Field::Authors,
     )?;
-    field(is_name(&file.license.0, Script::Latin), Field::License)?;
+    field(is_name(&file.license.0), Field::License)?;
     field(is_version(&file.catalog.0), Field::Catalog)?;
     field(
         LanguageTag::parse(&file.language.fallback.0).is_some(),
@@ -283,12 +282,8 @@ fn is_version(version: &str) -> bool {
         && build.is_none_or(identifiers)
 }
 
-/// One line of plain words: shown in Argus's own question before a plugin is
-/// used, so it may not look like anything else.
-fn is_name(name: &str, script: Script) -> bool {
-    !name.trim().is_empty()
-        && name.chars().count() <= MAX_NAME
-        && !name.contains(['\n', '\t'])
-        && chars::allowed(name, script)
-        && !rules::has_address(name)
+/// One line that hides nothing: it is shown in the question before a plugin
+/// is used. It may be an address, such as an author's home page.
+fn is_name(name: &str) -> bool {
+    !name.trim().is_empty() && name.chars().count() <= MAX_NAME && chars::is_plain_line(name)
 }

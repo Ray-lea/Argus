@@ -1,44 +1,16 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
-import { classify, covers, policyErrors } from "../lib/plugin-policy.mjs";
+import { policyErrors } from "../lib/plugin-policy.mjs";
 
-const policy = {
-  protected: { shared: ["common.cancel"], run: ["tasks.", "a.b.danger."] },
-  open: ["a.b.", "common.name"],
-  sameWordCount: [],
-};
-
-test("a group covers its keys, a key covers itself and its plural forms", () => {
-  assert.ok(covers("tasks.", "tasks.run"));
-  assert.ok(!covers("tasks.", "tasksList.run"));
-  assert.ok(covers("common.cancel", "common.cancel"));
-  assert.ok(covers("common.cancel", "common.cancel.one"));
-  assert.ok(!covers("common.cancel", "common.cancelAll"));
-  assert.ok(!covers("common.cancel", "common.cancel.title"));
-});
-
-test("the longest entry decides, and nothing is open by default", () => {
-  assert.equal(classify(policy, "a.b.title"), "open");
-  assert.equal(classify(policy, "a.b.danger.title"), "protected");
-  assert.equal(classify(policy, "tasks.run"), "protected");
-  assert.equal(classify(policy, "common.other"), null);
-});
-
-test("unclassified keys, repeated entries and entries without a key are reported", () => {
-  const keys = ["a.b.title", "a.b.danger.x", "tasks.run", "common.cancel", "common.name"];
+test("repeated entries, entries without a key and single keys are reported", () => {
+  const keys = ["installer.title", "common.name", "format.months"];
+  const policy = { noEffect: ["installer."], sameWordCount: ["format.months"] };
   assert.deepEqual(policyErrors(policy, keys), []);
-  assert.match(policyErrors(policy, [...keys, "new.key"]).join(), /new\.key is not classified/);
-  assert.match(policyErrors(policy, keys.slice(1, 2)).join(), /tasks\. matches no catalog key/);
-  assert.match(policyErrors({ ...policy, open: [...policy.open, "tasks."] }, keys).join(), /tasks\. is listed twice/);
-});
-
-test("confirmations and grants of rights stay protected", () => {
-  const shipped = JSON.parse(readFileSync(new URL("../../resources/plugin-policy.json", import.meta.url), "utf8"));
-  for (const key of ["common.cancel", "common.delete", "settings.toggle.on", "startup.location.hkcuRun", "tasks.danger.confirm", "tasks.otherUser.password", "taskManager.recoveryFile", "actions.end.title", "actions.endTree.body.one", "services.delete.title", "settings.privilege.title", "settings.transfer.import", "settings.language.title", "updates.updated", "details.signature.verified", "processes.marks.unsigned", "processes.marks.invalidReason", "processes.marks.elevatedCount.one", "details.integrityLevel.untrusted", "common.languageName.enUS"]) {
-    assert.equal(classify(shipped, key), "protected", key);
-  }
-  assert.equal(classify(shipped, "shell.page.processes"), "open");
+  assert.match(policyErrors(policy, keys.slice(1)).join(), /installer\. matches no catalog key/);
+  assert.match(policyErrors(policy, keys.slice(0, 2)).join(), /format\.months matches no catalog key/);
+  assert.match(policyErrors({ ...policy, noEffect: ["installer.", "installer."] }, keys).join(), /installer\. is listed twice/);
+  assert.match(policyErrors({ ...policy, noEffect: ["common.name"] }, keys).join(), /common\.name is not a group/);
 });
 
 test("the crate that reads plugins depends on nothing that reaches files, the network or Windows", () => {

@@ -50,6 +50,8 @@ mod rules;
 mod scrollbar;
 mod search_suggest;
 mod sensor_hint;
+#[cfg(target_os = "windows")]
+mod text_aa;
 use mirror::{PlacedAt, left_to_right, physical};
 mod shift;
 mod splitter;
@@ -1010,6 +1012,8 @@ pub(crate) fn run(
         .with_assets(assets::Assets)
         .run(move |cx| {
             gpui_kit::init(cx);
+            #[cfg(target_os = "windows")]
+            text_aa::initialize(cx);
             tables::bind_keys(cx);
             // GPUI Base takes the layout direction from the system's preferred
             // language: on an Arabic or Hebrew system the components laid out
@@ -1063,18 +1067,33 @@ pub(crate) fn run(
                         crate::memory_report::finish();
                         owner.exit(0);
                         // A quit and the end of the Windows session both come here.
+                        let started = Instant::now();
                         crate::disk_reads::finish();
+                        let disk = started.elapsed();
+                        let mut prefs_done = disk;
                         if !crate::portable_cleanup::data_deleted() {
                             crate::window_state::flush();
                             // Preferences are written in the background: finish before exit.
                             prefs::flush(Duration::from_secs(2));
+                            prefs_done = started.elapsed();
                             // So are the settings changed on the interface thread.
                             crate::flush_settings(&owner);
                         }
+                        let saved = started.elapsed();
                         // At the end of the Windows session the process may
                         // end before the end of `run`. A network session left
                         // then has a name no later logon looks for.
                         crate::stop_network_session();
+                        let finished = started.elapsed();
+                        if finished >= Duration::from_millis(250) {
+                            log::info!(
+                                "quit timing ms: disk={} preferences={} settings={} network={}",
+                                disk.as_millis(),
+                                (prefs_done - disk).as_millis(),
+                                (saved - prefs_done).as_millis(),
+                                (finished - saved).as_millis()
+                            );
+                        }
                     }
                     async {}
                 }

@@ -464,7 +464,7 @@ fn menu(hwnd: HWND) {
             (DeskLayout::Strip, _) => 15,
             (DeskLayout::Panel, DeskStyle::Tiles) => 10,
             (DeskLayout::Panel, DeskStyle::Matrix) => 11,
-            (DeskLayout::Panel, DeskStyle::List) => 12,
+            (DeskLayout::Panel, DeskStyle::List | DeskStyle::Plain) => 12,
             (DeskLayout::Panel, DeskStyle::Curves) => 13,
             (DeskLayout::Panel, DeskStyle::Gauges) => 14,
         };

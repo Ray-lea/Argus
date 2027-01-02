@@ -50,10 +50,24 @@ pub struct FileMeta {
     pub windows_component: bool,
     /// Stable icon ID, served to the UI as a PNG.
     pub icon: Option<u32>,
+    /// `icon` is the one Windows shows for a program without its own.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub(crate) generic_icon: bool,
     pub artwork: Option<Arc<crate::artwork::Artwork>>,
     #[cfg(windows)]
     retries: u8,
     retry_at: Option<Instant>,
+}
+
+/// What came of reading an executable's icon.
+#[cfg(windows)]
+#[derive(Default)]
+struct OwnIcon {
+    png: Option<Vec<u8>>,
+    /// It is the icon of a program without its own.
+    generic: bool,
+    /// The file could not be read now, but may be later.
+    transient: bool,
 }
 
 impl FileMeta {
@@ -428,7 +442,11 @@ impl MetaStore {
         icon_png: Option<Vec<u8>>,
         system_root: &str,
     ) {
-        self.insert_file(path, version, icon_png, system_root, None, false);
+        let icon = OwnIcon {
+            png: icon_png,
+            ..Default::default()
+        };
+        self.insert_file(path, version, icon, system_root, None);
     }
 
     #[cfg(windows)]
@@ -453,19 +471,18 @@ impl MetaStore {
         &self,
         path: &str,
         version: VersionInfo,
-        png: Option<Vec<u8>>,
+        icon: OwnIcon,
         system_root: &str,
         artwork: Option<Arc<crate::artwork::Artwork>>,
-        transient: bool,
     ) {
         let key = path.to_lowercase();
-        let image = png.and_then(|bytes| self.intern(bytes));
+        let image = icon.png.and_then(|bytes| self.intern(bytes));
         let mut inner = self.inner.write().unwrap();
         let retries = inner
             .by_path
             .get(&key)
             .map_or(0, |c| c.meta.retries.saturating_add(1));
-        let retry_at = if transient {
+        let retry_at = if icon.transient {
             retry_deadline(retries)
         } else {
             None
@@ -476,6 +493,7 @@ impl MetaStore {
             company: version.company.map(Into::into),
             version: version.file_version.map(Into::into),
             icon: image.as_ref().map(|i| i.id),
+            generic_icon: icon.generic,
             artwork,
             retry_at,
             retries,
@@ -593,8 +611,13 @@ fn worker(store: Weak<MetaStore>, rx: Receiver<String>, local: bool) {
         if let Some((name, _)) = &desktop {
             version.description = Some(name.clone());
         }
-        let icon = extract_icon_png(&path);
-        let transient = local && icon.is_none() && icons::retryable(&path);
+        let png = extract_icon_png(&path);
+        let icon = OwnIcon {
+            generic: png.is_some()
+                && png.as_deref() == generic.get_or_init(icons::generic).as_deref(),
+            transient: local && png.is_none() && icons::retryable(&path),
+            png,
+        };
         let Some(store) = store.upgrade() else { return };
         let artwork = if local && icons::service_host(&path, &system_root) {
             Some(icons::service(&store, &system_root))
@@ -605,7 +628,7 @@ fn worker(store: Weak<MetaStore>, rx: Receiver<String>, local: bool) {
                 icons::application(&store, item, generic.get_or_init(icons::generic).as_deref())
             })
         };
-        store.insert_file(&path, version, icon, &system_root, artwork, transient);
+        store.insert_file(&path, version, icon, &system_root, artwork);
     }
 }
 
@@ -1154,7 +1177,11 @@ mod category_tests {
         let store = MetaStore::inactive();
         let path = r"C:\Apps\Contoso\Retry.exe";
         for attempt in 0..4 {
-            store.insert_file(path, VersionInfo::default(), None, "", None, true);
+            let unread = OwnIcon {
+                transient: true,
+                ..Default::default()
+            };
+            store.insert_file(path, VersionInfo::default(), unread, "", None);
             let cached = store.get_or_request(path).unwrap();
             assert_eq!(
                 cached.needs_refresh(Instant::now() + Duration::from_secs(240)),
@@ -1285,6 +1312,20 @@ mod category_tests {
         assert!(store.icon_png(id).is_none());
         store.insert(path, VersionInfo::default(), Some(vec![4, 5, 6]), "");
         assert_ne!(store.get_or_request(path).unwrap().icon, Some(id));
+    }
+
+    #[test]
+    fn a_program_without_an_icon_of_its_own_is_told_from_one_with() {
+        // The shell's image cache needs an apartment, as the worker has.
+        let _apartment = ShellApartment::enter();
+        let generic = icons::generic();
+        assert!(generic.is_some());
+        // A test program embeds no icon; Windows' own Explorer does.
+        let bare = std::env::current_exe().unwrap();
+        assert!(extract_icon_png(&bare.to_string_lossy()) == generic);
+        let explorer = format!(r"{}\explorer.exe", windows_directory());
+        let own = extract_icon_png(&explorer);
+        assert!(own.is_some() && own != generic);
     }
 
     #[test]

@@ -369,6 +369,9 @@ pub(in crate::frontend) struct OverlayModalState {
     /// Whether start-up noticed an older privileged service to offer updating once visible.
     pub offer_service: bool,
     pub administrator_announced: bool,
+    /// The user was asked about the AI access scope since Argus started
+    /// (`announce_ai_scope`).
+    pub ai_scope_asked: bool,
     pub core_picker: Option<dialogs::CorePicker>,
     pub order_drag: RefCell<Option<flip::Drag>>,
     pub order_flips: flip::Flips,

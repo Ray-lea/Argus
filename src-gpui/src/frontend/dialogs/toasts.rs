@@ -285,6 +285,7 @@ impl Desktop {
         }
         changed |= self.tick_star();
         changed |= self.announce_administrator();
+        changed |= self.announce_ai_scope(window, cx);
         changed |= self.tick_hotkey(window, cx);
         changed |= self.tick_settings();
         self.tick_rules(window, cx);

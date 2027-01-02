@@ -1,0 +1,127 @@
+{
+  "about": "同一份配置在升级前后的对照，供评审核对「桌面变了、任务栏没变」。桌面取 list 样式、按设备配色（valueColorMode colored），读数里同时有四种情形：未超阈值的（CPU 62% 低于 high 70，应取设备色）、刚越过阈值的（内存 70% 刚过 critical 69，仍是预警红）、缺测的（CPU 温度没有传感器、磁盘活动与 GPU 风扇是 null，显示成「—」，一律 muted 墨色）。阈值统一设成「刚过线」而不是大幅超限，便于核对临界点。深色与浅色由应用主题切换各捕一张；任务栏取 labels 样式、值色为自定义（valueColorMode custom、valueColor #8B5CF6），用来核对已保存的自定义值在新旧两版都照旧生效，任务栏的深浅跟随系统任务栏主题（SystemUsesLightTheme），所以同一份 steps 文件在系统浅色与深色下各跑一次。升级前（upstream main 181b7937）与升级后（本分支）跑的是同一个 steps 文件，只有可执行文件不同。",
+  "window": [
+    1100,
+    900
+  ],
+  "steps": [
+    {
+      "control": {
+        "page": "components"
+      }
+    },
+    {
+      "control": {
+        "thresholds": {
+          "limits": {
+            "cpu": {
+              "high": 70,
+              "critical": 80
+            },
+            "memory": {
+              "high": 60,
+              "critical": 69
+            }
+          }
+        }
+      }
+    },
+    {
+      "control": {
+        "desktopMonitor": {
+          "enabled": true,
+          "layout": "panel",
+          "style": "list",
+          "grouping": "cards",
+          "valueColorMode": "colored",
+          "metrics": [
+            "cpu",
+            "cpuTemperature",
+            "memory",
+            "memoryUsed",
+            "gpu",
+            "gpuFan",
+            "disk",
+            "diskActive",
+            "network",
+            "battery"
+          ]
+        }
+      },
+      "wait": 1800
+    },
+    {
+      "control": {
+        "sample": {
+          "set": {
+            "/system/cpu": 62,
+            "/system/memUsed": 24000000000,
+            "/hardware/disks/0/active": null
+          }
+        }
+      },
+      "wait": 900
+    },
+    {
+      "inspect": "layout",
+      "label": "desk-dark",
+      "expect": {
+        "monitors.desktop.visible": true,
+        "monitors.desktop.style": "list",
+        "monitors.desktop.rows.0.level": "normal",
+        "monitors.desktop.rows.2.level": "critical"
+      }
+    },
+    {
+      "captureWindow": {
+        "name": "desk-dark",
+        "class": "Zed::Window",
+        "title": "桌面监控"
+      }
+    },
+    {
+      "control": {
+        "theme": "light"
+      },
+      "wait": 1200,
+      "captureWindow": {
+        "name": "desk-light",
+        "class": "Zed::Window",
+        "title": "桌面监控"
+      }
+    },
+    {
+      "control": {
+        "taskbarMonitor": {
+          "enabled": true,
+          "style": "labels",
+          "metrics": [
+            "cpu",
+            "memory",
+            "gpu",
+            "network",
+            "diskActive",
+            "battery"
+          ],
+          "valueColorMode": "custom",
+          "valueColor": "#8B5CF6"
+        }
+      },
+      "wait": 1500
+    },
+    {
+      "inspect": "layout",
+      "label": "taskbar",
+      "expect": {
+        "monitors.taskbarValueColorMode": "custom",
+        "monitors.taskbarMetrics.length": 6
+      }
+    },
+    {
+      "captureWindow": {
+        "name": "taskbar",
+        "class": "ArgusTestTaskbar"
+      }
+    }
+  ]
+}

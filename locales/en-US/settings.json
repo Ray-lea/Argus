@@ -26,7 +26,11 @@
   },
   "visibility": {
     "title": "System process hiding rules",
-    "desc": "Customize programs to always show or also hide. Processes and Connections share these rules; use the toolbar icon to enable hiding."
+    "desc": "Customize programs to always show or also hide. Processes and Connections share these rules; use the toolbar icon to enable hiding.",
+    "hideExe": "Hide executable names beside process names",
+    "hideExeDesc": "Keep the file name when it is the only name available.",
+    "expandTree": "Expand the process tree on startup",
+    "expandTreeDesc": "Applies at the next launch. Groups you collapse stay collapsed."
   },
   "userGroups": {
     "title": "Group processes by user",
@@ -400,7 +404,9 @@
         "processes20": "About 20 (default)",
         "processes40": "About 40",
         "processes0": "All active processes",
-        "estimate": "With this selection, a full day of recording takes about {size}."
+        "estimate": "With this selection, a full day of recording takes about {size}.",
+        "screenOffOnAc": "Keep recording with the display off on AC power",
+        "screenOffOnAcDesc": "On Modern Standby PCs, sampling continues while the system is awake. It pauses on battery power or when the system suspends. This may increase power use."
       },
       "limit": {
         "title": "Retention limits",
@@ -745,7 +751,14 @@
     "fontMissing": "The font {name} is not installed. The default font is in use.",
     "fontUnsuitable": "The font {name} cannot show interface text. The default font is in use.",
     "reset": "Reset",
-    "saveFailed": "Could not save interface preferences. Check that the configuration folder is writable."
+    "saveFailed": "Could not save interface preferences. Check that the configuration folder is writable.",
+    "aaTitle": "Text smoothing (experimental)",
+    "aaDesc": "Switch rendering immediately for this session only.",
+    "aaSystem": "System (ClearType)",
+    "aaSystemGray": "System (grayscale)",
+    "aaClear": "Crisp grayscale (DirectWrite default)",
+    "aaSoft": "Soft grayscale (DirectWrite unhinted)",
+    "aaHybrid": "Hybrid area coverage (DirectWrite + Vello CPU)"
   },
   "leaks": {
     "title": "Resource leak alerts",
@@ -758,18 +771,20 @@
   "ai": {
     "title": "Allow AI clients",
     "desc": "AI clients on this computer can read processes, performance, history, services and startup items through MCP. They cannot end processes or change settings.",
-    "scope": "Command lines, account names, network connections and addresses are left out; user folders in paths appear as environment variables.",
+    "scope": "Answers also include command lines and accounts of processes, open files, network connections and addresses, and hardware serial numbers. Command lines can hold passwords or tokens, and a client may send them to its model service.",
     "guide": "Guide",
     "error": "Couldn't save the setting: {error}",
     "state": {
       "on": "On",
       "off": "Off",
+      "unconfirmed": "Needs confirmation",
       "failed": "Failed",
       "checking": "Checking"
     },
     "status": {
       "title": "Access status",
       "off": "Off; AI clients cannot connect.",
+      "unconfirmed": "Clients can now read more data. Until you confirm, they get no answers.",
       "waiting": "Waiting for an AI client to connect.",
       "last": "Last access: {client}, {time}",
       "unknownClient": "AI client",
@@ -789,6 +804,13 @@
       "copy": "Copy instruction",
       "what": "instruction",
       "text": "Add Argus as a local MCP server (name argus, transport stdio, command `{program}`, arguments `{args}`) to this AI client's MCP configuration, and explain how to reload it so the change takes effect."
+    },
+    "confirm": {
+      "title": "Confirm what AI clients can read",
+      "body": "You allowed AI clients access earlier. They can now also read command lines and accounts of processes, open files, network connections and addresses, and hardware serial numbers. Access is still read-only. Command lines can hold passwords or tokens, and a client may send them to its model service. Until you confirm, Argus does not answer AI clients.",
+      "continue": "Keep allowing",
+      "turnOff": "Turn off",
+      "open": "Review"
     }
   },
   "fonts": {
@@ -940,7 +962,7 @@
   },
   "plugins": {
     "title": "Language plugins",
-    "desc": "Interface translations by third parties, not reviewed by Argus. A plugin only replaces interface text and cannot run anything. Important prompts, such as those that grant access or delete, always show Argus’s own text.",
+    "desc": "Interface translations by third parties, not reviewed by Argus. A plugin can replace all interface text, including prompts that grant access or delete, but cannot run anything.",
     "browse": "Browse community plugins",
     "browseHint": "Find and share language plugins in the Language Plugins category on GitHub.",
     "guide": "Plugin guide",
@@ -965,10 +987,10 @@
     "unfollow": "Stop preview",
     "filter": "Argus language plugin",
     "askTitle": "Use “{name}”?",
-    "askBody": "This plugin was written by a third party and has not been reviewed by Argus, so translations may be wrong. A plugin only replaces interface text and cannot run anything.",
-    "keepTitle": "Keep this language?",
-    "keepBody": "If you do not keep it, the previous language returns in {seconds} s.",
-    "keep": "Keep",
+    "askBody": "Make sure you trust where this plugin comes from. It was written by a third party, has not been reviewed by Argus and can replace all interface text, including prompts that grant access, delete or end processes. It cannot run anything.",
+    "trust": "Trust and use",
+    "used": "Now using “{name}”.",
+    "restore": "Restore previous language",
     "removeTitle": "Delete “{name}”?",
     "removeBody": "The plugin is deleted from Argus. Your original file is not affected.",
     "templateName": "Name the file after its language tag, for example nl-NL.argusplugin.",

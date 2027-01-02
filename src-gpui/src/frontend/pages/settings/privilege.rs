@@ -380,22 +380,21 @@ impl Desktop {
 
     /// Secondary button shown in portable-edition warnings to guide users to
     /// the installer download page.
-    fn portable_installer_alt(&self) -> Option<(String, widgets::Handler)> {
-        self.portable().then(|| {
-            (
-                label("settings.portable.useInstaller"),
-                Rc::new(
-                    |this: &mut Desktop, window: &mut Window, cx: &mut Context<Desktop>| {
-                        this.request(
-                            crate::app_command::AppCommand::OpenDownloadPage,
-                            None,
-                            crate::app_command::RequestMeta::default(),
-                            window,
-                            cx,
-                        );
-                    },
-                ) as widgets::Handler,
-            )
+    fn portable_installer_alt(&self) -> Option<dialogs::Alt> {
+        self.portable().then(|| dialogs::Alt {
+            label: label("settings.portable.useInstaller"),
+            icon: Some("ExternalIcon"),
+            then: Rc::new(
+                |this: &mut Desktop, window: &mut Window, cx: &mut Context<Desktop>| {
+                    this.request(
+                        crate::app_command::AppCommand::OpenDownloadPage,
+                        None,
+                        crate::app_command::RequestMeta::default(),
+                        window,
+                        cx,
+                    );
+                },
+            ),
         })
     }
 

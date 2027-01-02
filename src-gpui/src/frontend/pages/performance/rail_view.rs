@@ -967,7 +967,7 @@ impl Desktop {
                 if !kind.is_empty() {
                     parts.insert(0, kind);
                 }
-                if let Some(celsius) = disk.temperature.map(f64::from) {
+                if let Some(celsius) = self.disk_temperature(disk).map(f64::from) {
                     parts.push(format!("{} °C", celsius.round()));
                 }
                 parts.join("  ")

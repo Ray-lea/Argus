@@ -74,6 +74,55 @@ pub(crate) fn interval_rates(
     now.per_second_since(before, secs * 1000.)
 }
 
+/// Whether the system is set not to count disk I/O per process: every counter
+/// then stays at zero. Read once and never changed here. Only a hint, as the
+/// running system may not follow a changed setting yet: counters that do move
+/// are believed (`CounterGate`).
+pub fn accounting_disabled() -> bool {
+    use windows::Win32::System::Registry::{HKEY_LOCAL_MACHINE, RRF_RT_REG_DWORD, RegGetValueW};
+    use windows::core::w;
+    static DISABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *DISABLED.get_or_init(|| {
+        let mut value = 0u32;
+        let mut bytes = size_of::<u32>() as u32;
+        let status = unsafe {
+            RegGetValueW(
+                HKEY_LOCAL_MACHINE,
+                w!(r"SYSTEM\CurrentControlSet\Control\Session Manager\I/O System"),
+                w!("DisableDiskCounters"),
+                RRF_RT_REG_DWORD,
+                None,
+                Some((&raw mut value).cast()),
+                Some(&mut bytes),
+            )
+        };
+        status.is_ok() && bytes == 4 && value == 1
+    })
+}
+
+/// Tells counters that are not kept from idle processes. With the accounting
+/// off, zeros say nothing until any process has shown a count.
+pub(crate) struct CounterGate {
+    counting: bool,
+}
+
+impl CounterGate {
+    pub(crate) fn new(disabled: bool) -> Self {
+        Self {
+            counting: !disabled,
+        }
+    }
+
+    pub(crate) fn pass(&mut self, counts: Option<DiskCounts>) -> Option<DiskCounts> {
+        let counts = counts?;
+        let none = counts.read == 0
+            && counts.written == 0
+            && counts.operations.is_none_or(|(r, w)| r == 0 && w == 0);
+        self.counting |= !none;
+        self.counting.then_some(counts)
+    }
+}
+
 pub(crate) fn standard_supported() -> bool {
     crate::nt::windows_build().is_some_and(|build| build >= 26100)
 }
@@ -300,6 +349,21 @@ fn decode(bytes: &[u8]) -> Result<Decoded, DiskFailure> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn zeros_are_unknown_while_the_accounting_is_off_until_a_counter_moves() {
+        let idle = Some(DiskCounts::new(0, 0, 0, 0));
+        let busy = Some(DiskCounts::new(0, 0, 0, 1));
+        let mut kept = CounterGate::new(false);
+        assert_eq!(kept.pass(idle), idle);
+        assert_eq!(kept.pass(None), None);
+        let mut off = CounterGate::new(true);
+        assert_eq!(off.pass(idle), None);
+        assert_eq!(off.pass(None), None);
+        // The setting was changed without a restart: the counters still run.
+        assert_eq!(off.pass(busy), busy);
+        assert_eq!(off.pass(idle), idle);
+    }
 
     #[test]
     fn standard_trailer_cannot_read_image_names_or_unreturned_allocation_space() {

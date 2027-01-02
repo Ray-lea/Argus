@@ -45,12 +45,14 @@ pub use board::board_identity;
 pub use cpu::cpu_info;
 pub use cpu::{CpuInfo, CpuThread, L3Cache};
 pub use disk::{DiskInfo, DiskStats};
-pub use gpu::{DirectXInfo, GpuInfo, GpuStats, GpuUtilSource};
+pub(crate) use gpu::NVIDIA_CORE_NODE;
+pub use gpu::{ComputeUse, DirectXInfo, GpuInfo, GpuStats, GpuUtilSource, NVIDIA_CORE};
 pub use gpu_details::{GpuDetails, GpuPolicy, GpuSlowdown};
 pub use kernel_sensors::{
     BoardMetric, BoardMetricKind, CcdTemperature, CoreTemperature, CpuCoreSensors, CpuFanReading,
     CpuLimitReason, CpuLimitStatus, CpuMetric, CpuMetricKind, CpuSensorSource, CpuSensors,
-    IntegratedGpuLimit, IntegratedGpuLimitReason, IntegratedGpuSensors, SensorState, SmuState,
+    IntegratedGpuLimit, IntegratedGpuLimitReason, IntegratedGpuSensors, SensorState, SkippedProbe,
+    SmuState,
 };
 #[cfg(windows)]
 pub use memory::memory_info;
@@ -104,9 +106,13 @@ pub struct Hardware {
     pub batteries: Vec<BatteryStats>,
 }
 
-/// Comet Lake S/H: the Gen9 GT register layout, not the newer Xe layout.
+/// Comet Lake S/H (Gen9) and Ice Lake U/Y (Gen11), whose graphics registers
+/// Intel documents. Xe and later graphics have other layouts.
 pub fn intel_mchbar_supported(cpu: &CpuInfo) -> bool {
-    cpu.vendor == "GenuineIntel" && cpu.family == 6 && cpu.model == 0xa5 && cpu.sockets == 1
+    cpu.vendor == "GenuineIntel"
+        && cpu.family == 6
+        && matches!(cpu.model, 0xa5 | 0x7d | 0x7e)
+        && cpu.sockets == 1
 }
 
 impl Hardware {
@@ -215,6 +221,9 @@ pub struct HardwareTracker {
 impl HardwareTracker {
     pub(crate) fn gpu_node_engine(&self, luid: u64, node: u32) -> Option<usize> {
         self.gpus.node_engine(luid, node)
+    }
+    pub(crate) fn gpu_compute_use(&self) -> &[ComputeUse] {
+        self.gpus.compute_use()
     }
     pub(crate) fn gpu_adapters(&self) -> GpuAdapters {
         let mut adapters = self.gpus.adapters();

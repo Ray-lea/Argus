@@ -24,7 +24,7 @@
     {"control":{"keys":["escape"]}},
     {"control":{"uiScale":125,"pointerOutside":true},"capture":"tray-icon-scaled"},
     {"control":{"clickSelect":"setting-trayMetric"},"capture":"tray-metric-options-scaled"},
-    {"control":{"keys":["end","enter"]},"inspect":"layout","label":"tray-metric-disk","expect":{"skippedRequest.command":"set_tray","skippedRequest.args.metric":"diskActive"}},
+    {"control":{"keys":["end","up","enter"]},"inspect":"layout","label":"tray-metric-disk","expect":{"skippedRequest.command":"set_tray","skippedRequest.args.metric":"diskActive"}},
     {"control":{"clickSelect":"setting-trayIcon"},"capture":"tray-icon-options-scaled"},
     {"control":{"keys":["escape"]}}
   ]

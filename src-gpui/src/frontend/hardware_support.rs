@@ -168,6 +168,21 @@ pub(in crate::frontend) struct SupportPreview {
     pub readings: Rc<Vec<feedback::Reading>>,
 }
 
+/// A notebook without a detected battery can still have a known EC.
+/// Match the board as well as the chip: mini PCs can use the same IDs.
+fn notebook_ec(board: &argus_core::hardware::BoardIdentity, chip: u16) -> bool {
+    let (vendor, model) = match chip {
+        0x5570 => ("Notebook", "N960Kx"),               // #1072
+        0x8987 => ("ASUSTeK COMPUTER INC.", "FA706IU"), // #1283
+        _ => return false,
+    };
+    let matches = |s: &Option<String>, expected: &str| {
+        s.as_deref()
+            .is_some_and(|v| v.trim().eq_ignore_ascii_case(expected))
+    };
+    matches(&board.manufacturer, vendor) && matches(&board.product, model)
+}
+
 fn same_disk(previous: &[DiskStats], current: &[DiskStats], index: u64) -> bool {
     let at = |disk: &&DiskStats| u64::from(disk.info.index) == index;
     previous
@@ -212,7 +227,10 @@ impl Desktop {
             .as_deref()
             .map(|snapshot| support_gaps(&snapshot.hardware))
             .unwrap_or_default();
-        gaps.retain(|gap| scope.holds(gap));
+        gaps.retain(|gap| {
+            scope.holds(gap)
+                && !matches!(gap, SupportGap::BoardChip { id, .. } if notebook_ec(&self.held.info.board, *id))
+        });
         for gap in self
             .unsupported_disks(scope)
             .into_iter()
@@ -577,6 +595,32 @@ mod tests {
     use super::{SupportScope, UpdateFirst, same_disk, update_first};
     use argus_core::hardware::SmuSampleState;
     use serde_json::json;
+
+    #[test]
+    fn a_notebook_ec_is_identified_by_board_and_chip_not_the_id_alone() {
+        let board = |vendor: &str, model: &str| argus_core::hardware::BoardIdentity {
+            manufacturer: Some(vendor.into()),
+            product: Some(model.into()),
+            ..Default::default()
+        };
+        let notebook = board("Notebook", " N960Kx ");
+        assert!(super::notebook_ec(&notebook, 0x5570));
+        assert!(!super::notebook_ec(&notebook, 0x8689));
+        assert!(!super::notebook_ec(
+            &board("MECHREVO", "IMINI Series-AKB32-STX"),
+            0x5570
+        ));
+        assert!(!super::notebook_ec(&board("Other", "N960Kx"), 0x5570));
+        let tuf = board("ASUSTeK COMPUTER INC.", "FA706IU");
+        assert!(super::notebook_ec(&tuf, 0x8987));
+        assert!(!super::notebook_ec(&tuf, 0x5570));
+        assert!(!super::notebook_ec(&notebook, 0x8987));
+        assert!(!super::notebook_ec(
+            &board("ASUSTeK COMPUTER INC.", "FA706IV"),
+            0x8987
+        ));
+        assert!(!super::notebook_ec(&Default::default(), 0x5570));
+    }
 
     #[test]
     fn removed_or_replaced_drives_lose_their_details() {

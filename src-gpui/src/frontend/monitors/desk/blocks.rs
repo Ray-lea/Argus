@@ -1,7 +1,8 @@
-//! What the desktop monitor's tiles and matrix share: their colours over a
-//! background of any opacity, a value with its mark, and the bars and
-//! curves of a block (`desk_blocks`). Colour is left to the bars and the
+//! What the desktop monitor's tiles, matrix and plain strip share: their
+//! colours over a background of any opacity, a value with its mark, and the
+//! bars and curves of a block (`desk_blocks`). Colour is left to the bars and the
 //! curves; text is amber or red only past a limit, under a ▲ then.
+use super::stack::{Lettering, Texts};
 use super::*;
 use crate::settings::DeskGrouping;
 use argus_view_logic::desk_blocks::{Block, Cell as Value, STEPS, tiles_width};
@@ -27,6 +28,9 @@ pub(in crate::frontend) struct Inks {
     faint: Hsla,
     /// A value while no limit is past: the text's, or one's own.
     value: Hsla,
+    /// How a normal value is colored, and the palette its modes ask of.
+    mode: DeskColorMode,
+    palette: Palette,
     high: Hsla,
     critical: Hsla,
     /// Behind the text once little lies under it: dark under light text.
@@ -60,8 +64,9 @@ pub(in crate::frontend) fn panel(
     }
 }
 
-/// The strip in the tiles' or the matrix's look, going on under its first
-/// row at `room` pixels; `extent` learns the width and height it takes.
+/// The strip in the tiles', the matrix's or the plain look, going on under
+/// its first row at `room` pixels; `extent` learns the width and height it
+/// takes.
 pub(in crate::frontend) fn strip(
     shown: &Shown,
     room: f32,
@@ -72,6 +77,7 @@ pub(in crate::frontend) fn strip(
 ) -> Div {
     match shown.look.style {
         DeskStyle::Matrix => matrix::strip(shown, room, extent, p, window, cx),
+        DeskStyle::Plain => plain::strip(shown, room, extent, window, cx),
         _ => tiles::strip(shown, room, extent, p, window, cx),
     }
 }
@@ -79,7 +85,7 @@ pub(in crate::frontend) fn strip(
 impl Inks {
     pub fn new(look: &DesktopMonitor, p: &Palette) -> Self {
         let background = background(look);
-        let own = (look.value_color_mode == crate::settings::ColorMode::Custom)
+        let own = (look.value_color_mode == crate::settings::DeskColorMode::Custom)
             .then(|| crate::settings::parse_hex_color(&look.value_color))
             .flatten()
             .map(custom_hsla);
@@ -91,11 +97,32 @@ impl Inks {
             muted: if bare { p.ink.opacity(0.86) } else { p.muted },
             faint: if bare { p.ink.opacity(0.74) } else { p.faint },
             value: own.unwrap_or(p.ink),
+            mode: look.value_color_mode,
+            palette: *p,
             high: p.heat,
             critical: p.danger,
             halo: halo(background, p),
             plate: look.plate,
             corner: f32::from(look.corner),
+        }
+    }
+
+    /// A normal value of `metric`: its device's under **by device**, a
+    /// calm green under **by level**, the chosen colour under **custom**,
+    /// the text's otherwise.
+    pub fn normal(&self, metric: Metric) -> Hsla {
+        match self.mode {
+            DeskColorMode::Device => metric_color(metric, self.palette),
+            DeskColorMode::Level => self.palette.ok,
+            DeskColorMode::Monochrome | DeskColorMode::Custom => self.value,
+        }
+    }
+
+    /// The same for the readings after a block's first: as faint as units.
+    pub fn quiet(&self) -> Self {
+        Self {
+            value: self.muted,
+            ..*self
         }
     }
 
@@ -218,10 +245,15 @@ pub(super) fn shared_unit(values: &[Value]) -> Option<String> {
 /// right in any interface; past a limit both in its colour.
 pub(super) fn written(text: &str, value: &Value, size: Face, weight: FontWeight, i: &Inks) -> Div {
     let level = i.level(value.level);
+    // A reading with no sample shows the dash whatever the mode: it is not a
+    // normal value, so it keeps the muted tone instead of the mode's.
+    let missing = text == argus_core::i18n::text("format.missing");
     let figure = if value.quiet {
         i.faint
+    } else if missing {
+        i.muted
     } else {
-        level.unwrap_or(i.value)
+        level.unwrap_or_else(|| i.normal(value.metric))
     };
     let unit = level.unwrap_or(i.muted);
     let display = (size.display && !value.quiet).then(display_family);
@@ -320,17 +352,75 @@ pub(super) fn trailing_warning(value: &Value, i: &Inks) -> Option<Div> {
     warning(value.level, WARNING_SIZE, i).map(|mark| mark.ml(px(WARNING_GAP)).self_center())
 }
 
+/// The two rates of a pair over one another, each `lines` high: as a
+/// block's first values, or as quiet as the readings after them where their
+/// figures are no heavier than those.
+pub(super) fn stacked(
+    pair: [&Value; 2],
+    letters: Lettering,
+    lines: [f32; 2],
+    i: &Inks,
+    window: &Window,
+    cx: &App,
+) -> [Div; 2] {
+    let Lettering {
+        face,
+        weights: [figures, units],
+        mark: (size, heavy),
+    } = letters;
+    let columns = stack::Columns::of(
+        pair.map(|value| Texts {
+            mark: &value.mark,
+            value: &value.text,
+            widest: &value.widest,
+        }),
+        letters,
+        pair.iter().any(|value| value.rate_warning),
+        window,
+        cx,
+    );
+    let i = &match figures == FontWeight::NORMAL {
+        true => i.quiet(),
+        false => *i,
+    };
+    let missing = argus_core::i18n::text("format.missing");
+    let row = |value: &Value, high: f32| {
+        let level = i.level(value.level);
+        let (figure, unit) = stack::parted(&value.text);
+        let color = level.unwrap_or(match value.text == missing {
+            true => i.muted,
+            false => i.normal(value.metric),
+        });
+        let drawn = i.write(figure, face.figure, figures, color);
+        let drawn = match face.display {
+            true => drawn.font_family(display_family()),
+            false => drawn,
+        };
+        let plain = level.unwrap_or(i.muted);
+        let line = stack::Line {
+            mark: i.write(value.mark.clone(), size, heavy, plain),
+            figure: drawn,
+            unit: i.write(unit, face.unit, units, plain),
+            warning: warning(value.level, stack::WARNING, i),
+        };
+        noted(columns.line(high, line), || value.key.clone())
+    };
+    [row(pair[0], lines[0]), row(pair[1], lines[1])]
+}
+
 /// A secondary reading on one line. The warning follows a rate so its
 /// direction stays put, and precedes other readings.
 pub(super) fn rest(value: &Value, size: Face, i: &Inks) -> Div {
+    rest_marked(value, size, i, true)
+}
+
+/// The same, with a ▲ of its own only when `marked`: beside that of its
+/// device its colour is enough.
+pub(super) fn rest_marked(value: &Value, size: Face, i: &Inks, marked: bool) -> Div {
     let quiet = size.figure <= REST.figure;
     let shown = if quiet && i.level(value.level).is_none() {
         // As small as a unit, it is as faint as one.
-        let muted = Inks {
-            value: i.muted,
-            ..*i
-        };
-        written(&value.text, value, size, FontWeight::NORMAL, &muted)
+        written(&value.text, value, size, FontWeight::NORMAL, &i.quiet())
     } else {
         written(&value.text, value, size, FontWeight::NORMAL, i)
     };
@@ -338,7 +428,7 @@ pub(super) fn rest(value: &Value, size: Face, i: &Inks) -> Div {
         .flex()
         .flex_none()
         .items_baseline()
-        .when(!value.rate_warning, |line| {
+        .when(marked && !value.rate_warning, |line| {
             line.children(
                 warning(value.level, WARNING_SIZE, i)
                     .map(|mark| mark.mr(px(WARNING_GAP)).self_center()),
@@ -369,7 +459,10 @@ pub(super) fn rest_width(value: &Value, size: Face, window: &Window, cx: &App) -
 
 /// ▲, `size` pixels across, for a value past a limit.
 pub(super) fn warning(level: Level, size: f32, i: &Inks) -> Option<Div> {
-    let color = i.level(level)?;
+    i.level(level).map(|color| triangle(size, color))
+}
+
+pub(super) fn triangle(size: f32, color: Hsla) -> Div {
     let mark = canvas(
         |_, _, _| {},
         move |bounds, _, window, _| {
@@ -384,7 +477,7 @@ pub(super) fn warning(level: Level, size: f32, i: &Inks) -> Option<Div> {
         },
     )
     .size_full();
-    Some(div().flex_none().w(px(size)).h(px(size * 0.88)).child(mark))
+    div().flex_none().w(px(size)).h(px(size * 0.88)).child(mark)
 }
 
 /// A bar `height` high filled as far as its value goes towards its limit,
@@ -565,14 +658,15 @@ fn area(points: &[(f32, f32)], [left, right]: [f32; 2], bottom: f32, corner: f32
     path.build().ok()
 }
 
-/// `groups` one after the other, `gap` apart and as wide as they are,
-/// going on in a row under the first at `room` pixels; `extent` learns the
-/// width and height they take with `pad` around them.
+/// `groups` one after the other and as wide as they are, going on in a row
+/// under the first at `room` pixels, so far apart beside each other and over
+/// each other; `extent` learns the width and height they take with the room
+/// around them, at either side and over and under them.
 pub(super) fn flow(
     groups: Vec<Div>,
     room: f32,
-    gap: f32,
-    pad: f32,
+    [beside, over]: [f32; 2],
+    [sides, ends]: [f32; 2],
     extent: Rc<Cell<Option<(f32, f32)>>>,
 ) -> Div {
     let right = Rc::new(Cell::new(0_f32));
@@ -594,14 +688,16 @@ pub(super) fn flow(
         .flex()
         .flex_wrap()
         .items_stretch()
-        .gap(px(gap))
-        .p(px(pad))
+        .gap_x(px(beside))
+        .gap_y(px(over))
+        .px(px(sides))
+        .py(px(ends))
         .children(children)
         .child(
             // Reached after the groups: where they end is known.
             canvas(
                 move |bounds, _, _| {
-                    let width = right.get() - f32::from(bounds.left()) + pad;
+                    let width = right.get() - f32::from(bounds.left()) + sides;
                     extent.set(Some((width, f32::from(bounds.size.height))));
                 },
                 |_, _, _, _| {},

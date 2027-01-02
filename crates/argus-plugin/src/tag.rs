@@ -175,27 +175,6 @@ impl Script {
             Self::Hebrew | Self::Arabic | Self::Syriac | Self::Thaana | Self::Nko
         )
     }
-
-    /// Whether words take zero width joiners and non-joiners.
-    pub(crate) fn joins(self) -> bool {
-        matches!(
-            self,
-            Self::Arabic
-                | Self::Syriac
-                | Self::Devanagari
-                | Self::Bengali
-                | Self::Gurmukhi
-                | Self::Gujarati
-                | Self::Oriya
-                | Self::Tamil
-                | Self::Telugu
-                | Self::Kannada
-                | Self::Malayalam
-                | Self::Sinhala
-                | Self::Myanmar
-                | Self::Khmer
-        )
-    }
 }
 
 #[cfg(test)]

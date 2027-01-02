@@ -6,6 +6,7 @@
     {"probe":"hide","wait":250},
     {"probe":"show","wait":500,"inspect":"layout","label":"keep-by-default","expect":{"page":"network"}},
     {"control":{"componentsSection":"tray"},"wait":600,"capture":"tray-settings"},
+    {"control":{"wheel":{"x":600,"y":500,"lines":-4}},"wait":400},
     {"control":{"clickAnchor":"settings-tray-page"},"capture":"tray-page-options"},
     {"control":{"keys":["down","enter"]}},
     {"control":{"page":"network","preference":{"notice.trayRate":true}}},

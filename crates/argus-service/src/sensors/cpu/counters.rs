@@ -35,6 +35,13 @@ impl EnergyCounter {
             unit,
         )
     }
+
+    /// A running package always draws power, so a counter that has stopped
+    /// advancing is a missing reading, not 0 W (#1322, Ryzen 7 5700X). The
+    /// domains below the package may really be idle and keep their zero.
+    pub fn sample_package(&mut self, value: Option<u64>, unit: f64, now: Instant) -> Option<f32> {
+        self.sample(value, unit, now).filter(|watts| *watts > 0.0)
+    }
 }
 
 #[derive(Default)]
@@ -247,6 +254,25 @@ mod tests {
             ),
             (None, None)
         );
+    }
+
+    #[test]
+    fn a_stopped_package_counter_is_missing_until_it_advances_again() {
+        let at = Instant::now();
+        let second = |n| at + Duration::from_secs(n);
+        let mut package = EnergyCounter::default();
+        assert_eq!(package.sample_package(Some(4000), 0.125, at), None);
+        for n in 1..=3 {
+            assert_eq!(package.sample_package(Some(4000), 0.125, second(n)), None);
+        }
+        assert_eq!(
+            package.sample_package(Some(4520), 0.125, second(4)),
+            Some(65.0)
+        );
+        // A core or the graphics domain can be powered down for a whole interval.
+        let mut core = EnergyCounter::default();
+        assert_eq!(core.sample(Some(4000), 0.125, at), None);
+        assert_eq!(core.sample(Some(4000), 0.125, second(1)), Some(0.0));
     }
 
     #[test]

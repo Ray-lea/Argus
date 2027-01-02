@@ -51,6 +51,8 @@ struct TrackedWindow {
     frame_demand: Arc<FrameDemand>,
 }
 
+#[path = "platform_font_smoothing.rs"]
+mod font_smoothing;
 #[cfg(test)]
 mod recovery_tests;
 #[path = "window_shutdown.rs"]
@@ -111,6 +113,7 @@ pub struct WindowsPlatform {
 
 pub(crate) struct WindowsPlatformInner {
     state: WindowsPlatformState,
+    direct_write: std::sync::Weak<DirectWriteTextSystem>,
     raw_window_handles: std::sync::Weak<RwLock<SmallVec<[TrackedWindow; 4]>>>,
     // The below members will never change throughout the entire lifecycle of the app.
     validation_number: usize,
@@ -233,8 +236,13 @@ impl WindowsPlatform {
         gpui::register_windows_graphics_enumerator(crate::directx_devices::list_hardware_adapters);
         // A platform that can become windowed needs the real text system from the start: the app
         // keeps the one it's created with.
+        let mut direct_write = std::sync::Weak::new();
         let text_system: Arc<dyn PlatformTextSystem> = if !headless {
-            Arc::new(DirectWriteTextSystem::new().context("Error creating DirectWriteTextSystem")?)
+            let system = Arc::new(
+                DirectWriteTextSystem::new().context("Error creating DirectWriteTextSystem")?,
+            );
+            direct_write = Arc::downgrade(&system);
+            system
         } else {
             Arc::new(gpui::NoopTextSystem::new())
         };
@@ -250,6 +258,7 @@ impl WindowsPlatform {
         register_platform_window_class();
         let mut context = PlatformWindowCreateContext {
             inner: None,
+            direct_write,
             raw_window_handles: Arc::downgrade(&raw_window_handles),
             validation_number,
             main_sender: Some(main_sender),
@@ -542,6 +551,7 @@ impl WindowsPlatform {
                 let mut recovery_failures: u32 = 0;
                 let mut busy_retries: u32 = 0;
                 let mut recovery = crate::memory_stats::DeviceRecovery::default();
+                let mut change = crate::device_change::DeviceChange::default();
                 let mut last_recovery_error: Option<(Option<u32>, std::time::Instant)> = None;
                 loop {
                     if stop.load(Ordering::Acquire) {
@@ -582,6 +592,17 @@ impl WindowsPlatform {
                             frame_wake.wait_since(retry_epoch, &stop, rem);
                             continue;
                         }
+                    }
+                    // The device in use still works: the windows keep drawing
+                    // with it until the requested one is there.
+                    let preparing = switched
+                        && !needs_recovery
+                        && change.prepare(requested, &frame_wake, move || {
+                            crate::directx_devices::log_renderer_change(requested);
+                            DirectXDevices::new()
+                        });
+                    let prepared = if preparing { None } else { change.take() };
+                    if (needs_recovery || switched) && !preparing {
                         let verbose_log = recovery_failures == 0
                             || last_recovery_error.is_none_or(|(_, at)| {
                                 at.elapsed() >= std::time::Duration::from_secs(60)
@@ -592,6 +613,7 @@ impl WindowsPlatform {
                             validation_number,
                             &all_windows,
                             needs_recovery,
+                            prepared,
                             verbose_log,
                             &stop,
                         ) {
@@ -661,6 +683,9 @@ impl WindowsPlatform {
                     // Read before the demand: a request or paint after this
                     // point ends the wait below at once (see `frame_clock`).
                     let epoch = frame_wake.epoch();
+                    if preparing && change.finished() {
+                        continue;
+                    }
                     let Some(windows) = all_windows.upgrade() else {
                         break;
                     };
@@ -1428,6 +1453,7 @@ impl WindowsPlatformInner {
         let state = WindowsPlatformState::new();
         Ok(Rc::new(Self {
             state,
+            direct_write: context.direct_write.clone(),
             raw_window_handles: context.raw_window_handles.clone(),
             dispatcher: context
                 .dispatcher
@@ -1481,6 +1507,8 @@ impl WindowsPlatformInner {
         lparam: LPARAM,
     ) -> LRESULT {
         let handled = match msg {
+            WM_SETTINGCHANGE | WM_FONTCHANGE => self.refresh_font_smoothing(),
+            WM_ACTIVATEAPP if wparam.0 != 0 => self.refresh_font_smoothing(),
             WM_GPUI_TASK_DISPATCHED_ON_MAIN_THREAD
             | WM_GPUI_DOCK_MENU_ACTION
             | WM_GPUI_KEYBOARD_LAYOUT_CHANGED
@@ -1823,6 +1851,7 @@ pub(crate) struct WindowCreationInfo {
 
 struct PlatformWindowCreateContext {
     inner: Option<Result<Rc<WindowsPlatformInner>>>,
+    direct_write: std::sync::Weak<DirectWriteTextSystem>,
     raw_window_handles: std::sync::Weak<RwLock<SmallVec<[TrackedWindow; 4]>>>,
     validation_number: usize,
     main_sender: Option<PriorityQueueSender<RunnableVariant>>,
@@ -2111,11 +2140,15 @@ fn handle_gpu_device_lost(
     validation_number: usize,
     all_windows: &std::sync::Weak<RwLock<SmallVec<[TrackedWindow; 4]>>>,
     lost: bool,
+    prepared: Option<crate::device_change::Prepared<DirectXDevices>>,
     verbose_log: bool,
     stop: &AtomicBool,
 ) -> RecoveryOutcome {
     let _quiet = crate::directx_devices::QuietRecoveryLogsGuard::enter(!verbose_log);
-    let started = std::time::Instant::now();
+    let mut prepared = prepared.filter(|made| !lost && !check_device_lost(&made.devices.device));
+    let started = prepared
+        .as_ref()
+        .map_or_else(std::time::Instant::now, |made| made.started);
     if lost {
         if verbose_log {
             log::info!(target: "argus::graphics", "DirectX device recovery started");
@@ -2130,7 +2163,7 @@ fn handle_gpu_device_lost(
                 "DirectX device recovery interrupted by shutdown"
             ));
         }
-    } else if verbose_log {
+    } else if verbose_log && prepared.is_none() {
         // A requested change of renderer: the old device still works, and the
         // windows show nothing between giving it up and their next frame.
         crate::directx_devices::log_renderer_change(gpui::windows_graphics_request());
@@ -2143,7 +2176,12 @@ fn handle_gpu_device_lost(
                 "DirectX device recovery interrupted by shutdown"
             ));
         }
-        let create_result = if lost && attempt == 0 {
+        let creating = std::time::Instant::now();
+        let mut device_time = None;
+        let create_result = if let Some(made) = prepared.take() {
+            device_time = Some(made.took);
+            Ok(made.devices)
+        } else if lost && attempt == 0 {
             try_to_recover_devices(stop, || {
                 DirectXDevices::new()
                     .context("Failed to recreate new DirectX devices after device lost")
@@ -2166,6 +2204,8 @@ fn handle_gpu_device_lost(
         if verbose_log {
             log::info!(target: "argus::graphics", "DirectX replacement device created");
         }
+        let device_time = device_time.unwrap_or_else(|| creating.elapsed());
+        let moving = std::time::Instant::now();
 
         let candidate_lparam = LPARAM(&replacement as *const _ as _);
         let mut any_window_failed = false;
@@ -2214,6 +2254,7 @@ fn handle_gpu_device_lost(
             );
         }
 
+        let moved = moving.elapsed();
         if let Some(all_windows) = all_windows.upgrade() {
             if lost
                 && !crate::directx_devices::sleep_interruptible(
@@ -2236,8 +2277,11 @@ fn handle_gpu_device_lost(
         }
         log::info!(
             target: "argus::graphics",
-            "DirectX window recovery completed; elapsed_ms={}",
-            started.elapsed().as_millis()
+            "DirectX window recovery completed; elapsed_ms={}; device_ms={}; windows_ms={}; frames_ms={}",
+            started.elapsed().as_millis(),
+            device_time.as_millis(),
+            moved.as_millis(),
+            (moving.elapsed() - moved).as_millis(),
         );
         return RecoveryOutcome::Recovered;
     }

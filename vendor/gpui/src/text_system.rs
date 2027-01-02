@@ -566,7 +566,7 @@ impl TextSystem {
 
     /// Returns the text rendering mode recommended by the platform for the given font and size.
     /// The return value will never be [`TextRenderingMode::PlatformDefault`].
-    pub(crate) fn recommended_rendering_mode(
+    pub fn recommended_rendering_mode(
         &self,
         font_id: FontId,
         font_size: Pixels,
@@ -1225,6 +1225,18 @@ impl TextRun {
 #[repr(C)]
 pub struct GlyphId(pub u32);
 
+/// Argus patch: monochrome coverage is part of both the bounds and atlas key.
+#[derive(Clone, Copy, Debug, Default, Eq, Hash, PartialEq)]
+pub enum GrayscaleProfile {
+    /// Platform-recommended coverage, also used for color and LCD glyphs.
+    #[default]
+    Native,
+    /// Symmetric smoothing without grid fitting.
+    Soft,
+    /// Native hints and high-precision area coverage.
+    Hybrid,
+}
+
 /// Parameters for rendering a glyph, used as cache keys for raster bounds.
 ///
 /// This struct identifies a specific glyph rendering configuration including
@@ -1240,6 +1252,7 @@ pub struct RenderGlyphParams {
     pub scale_factor: f32,
     pub is_emoji: bool,
     pub subpixel_rendering: bool,
+    pub grayscale_profile: GrayscaleProfile,
     pub dilation: u8,
 }
 
@@ -1254,6 +1267,7 @@ impl Hash for RenderGlyphParams {
         canonical_float_bits(self.scale_factor).hash(state);
         self.is_emoji.hash(state);
         self.subpixel_rendering.hash(state);
+        self.grayscale_profile.hash(state);
         self.dilation.hash(state);
     }
 }

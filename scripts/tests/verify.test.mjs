@@ -91,6 +91,7 @@ test("a source file of a crate held to the cycle baseline runs the cycle check f
     assert(!names(plan([file], { ui: false })).includes("module cycles"), file);
   // The baseline and the script are checked by the script tests, which hold the repository to it.
   assert.deepEqual(names(plan(["scripts/module-cycles.json"])), ["script tests"]);
+  assert.deepEqual(names(plan(["deny.toml"])), ["script tests"]);
   assert.deepEqual(names(plan(["scripts/smu-upstream.json"])), ["script tests"]);
   assert.deepEqual(names(plan(["scripts/drivedb-upstream.json"])), ["script tests"]);
   assert.deepEqual(names(plan(["scripts/module-cycles.mjs"])), ["syntax scripts/module-cycles.mjs", "script tests"]);
@@ -149,7 +150,7 @@ test("a frontend file runs its step files; one no rule names runs localization",
   assert(stepFilesFor("src-gpui/src/shell/desk.rs").includes("desk-detail"));
   assert(stepFilesFor("src-gpui/src/frontend/monitors/desk/tiles.rs").includes("desk-detail"));
   assert(stepFilesFor("crates/argus-view-logic/src/desk_blocks.rs").includes("desk-tiles"));
-  assert.deepEqual(stepFilesFor("src-gpui/src/frontend/monitor_editor/look.rs"), ["monitor-editor", "monitor-spacing", "desk-looks", "desk-tiles-settings"]);
+  assert.deepEqual(stepFilesFor("src-gpui/src/frontend/monitor_editor/look.rs"), ["monitor-editor", "monitor-spacing", "desk-looks", "desk-color-upgrade", "desk-tiles-settings"]);
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/monitor_editor/card.rs"), ["monitor-stage", "monitor-groups"]);
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/monitor_editor/looks.rs"), ["monitor-looks", "desk-tiles-settings", "monitor-spacing"]);
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/monitor_editor/board.rs"), ["monitor-groups", "monitor-order", "monitor-stage"]);

@@ -1,5 +1,5 @@
 {
-  "about":"模拟 Intel 双控制器、LPDDR3 单通道与 AMD 读写时序，核对通道合并、逐存储体预充电、DDR4/DDR5 温度地址、空值、窄窗口和概览切换。",
+  "about":"模拟 Intel 双控制器、LPDDR3 单通道与 AMD 读写时序，核对通道合并、逐存储体预充电、DDR4/DDR5 温度地址、空值、窄窗口、因特权服务上次意外停止而跳过的温度探测及其帮助链接，以及概览切换。",
   "window":[1150,790],
   "steps":[
     {"control":{"page":"performance","deviceKind":"memory","motion":"off","pointerOutside":true,"preference":{"memoryPage":"details"},"sample":{"set":{"/hardware":{
@@ -34,6 +34,8 @@
     }}},"capture":"zen"},
     {"probe":"size 760 560","control":{"theme":"light","pointerOutside":true},"wait":650,"capture":"narrow"},
     {"control":{"sample":{"set":{"/hardware/memorySensors":{"timingState":"noData","temperatureState":"unsupported"}}}},"capture":"no-readings"},
+    {"control":{"sample":{"set":{"/hardware/cpuSensors":{"state":"ready","skippedProbes":["board","memory"]}}}},"capture":"skipped"},
+    {"control":{"clickAnchor":"memory-probe-help"},"wait":300,"inspect":"layout","label":"skipped-help","expect":{"skippedRequest.command":"open_help","skippedRequest.args.help":"skippedProbe"}},
     {"control":{"clickAnchor":"seg:memoryPage:0"},"capture":"overview"}
   ]
 }

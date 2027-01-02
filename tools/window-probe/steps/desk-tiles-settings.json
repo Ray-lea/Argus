@@ -1,5 +1,5 @@
 {
-  "about": "在桌面监控的编辑窗口中操作磁贴与矩阵：在首页单击样式（锚点 `desktopStyle-<样式>`），在预览上单击一组的把手（`stage-grip-<组>`）或一项读数（`stage-<读数>`）打开卡片，经名称框（表单键与锚点同为 `name-<键>-device`、`name-<键>`；检查字段 `editor.names`）更改组与读数的名称、清空以隐藏名称、经“恢复默认”（锚点再加 `-reset`）恢复，并核对监控窗口的结果（`monitors.desktop.blocks`），在名称框内按住拖动以核对只选中文字、不拖动读数，用 ⇅（`swap-<键>`）交换一对速率，经分段按钮（`seg:setting-desktopWide-<键>:<序号>`、`seg:setting-desktopArrange-<键>:<序号>`、`seg:setting-desktopGraph:<序号>`、`seg:setting-desktopGraph-<键>:<序号>`）切换双倍宽度、排列方式与全部或单个组的图形，经滑块（`desktopWidth`、`desktopZoom`、`desktopBackground`，单击中点）与“恢复默认”（锚点再加 `-reset`）更改宽度、缩放与背景不透明度，并捕获深浅主题、横条布局与矩阵下的画面。",
+  "about": "在桌面监控的编辑窗口中操作磁贴与矩阵：在首页单击样式（锚点 `desktopStyle-<样式>`），在预览上单击一组的把手（`stage-grip-<组>`）或一项读数（`stage-<读数>`）打开卡片，经名称框（表单键与锚点同为 `name-<键>-device`、`name-<键>`；检查字段 `editor.names`）更改组与读数的名称、清空以隐藏名称、经“恢复默认”（锚点再加 `-reset`）恢复，并核对监控窗口的结果（`monitors.desktop.blocks`），在名称框内按住拖动以核对只选中文字、不拖动读数，用 ⇅（`swap-<键>`）交换一对速率，经分段按钮（`seg:setting-desktopWide-<键>:<序号>`、`seg:setting-desktopArrange-<键>:<序号>`、`seg:setting-desktopGraph:<序号>`、`seg:setting-desktopGraph-<键>:<序号>`）切换双倍宽度、排列方式与全部或单个组的图形，经滑块（`desktopWidth`、`desktopZoom`、`desktopBackground`，单击中点）与“恢复默认”（锚点再加 `-reset`）更改宽度、缩放与背景不透明度，在横条的经典样式下经“成对速率”（`setting-desktopPairs-stacked`、`setting-desktopPairs-beside`）切换上下两行与左右并排，核对简约样式切换为面板后按列表显示、切换回横条后恢复，并捕获深浅主题、横条布局与矩阵下的画面。",
   "window": [1000, 760],
   "steps": [
     {"control":{"page":"components"}},
@@ -80,6 +80,20 @@
     {"captureWindow":{"name":"strip-light","class":"Zed::Window","title":"编辑桌面监控"}},
     {"control":{"in":"editor","clickAnchor":"desktopStyle-list","pointerOutside":true},"wait":1200,"inspect":"layout","label":"classic-strip","expect":{"monitors.desktop.style":"list","monitors.desktop.layout":"strip"}},
     {"captureWindow":{"name":"classic-strip-light","class":"Zed::Window","title":"编辑桌面监控"}},
+    {"note":"Two rates lie over one another unless set side by side; the plain style has one way only."},
+    {"control":{"in":"editor","clickAnchor":"editor-tab-shape","pointerOutside":true},"wait":700},
+    {"captureWindow":{"name":"pairs-light","class":"Zed::Window","title":"编辑桌面监控"}},
+    {"control":{"in":"editor","clickAnchor":"setting-desktopPairs-beside","pointerOutside":true},"wait":900,"inspect":"layout","label":"beside","expect":{"monitors.desktop.pairs":"beside"},"expectSame":{"editor.stage":"classic-strip"}},
+    {"captureWindow":{"name":"pairs-beside-light","class":"Zed::Window","title":"编辑桌面监控"}},
+    {"control":{"in":"editor","clickAnchor":"setting-desktopPairs-stacked","pointerOutside":true},"wait":900,"inspect":"layout","label":"stacked","expect":{"monitors.desktop.pairs":"stacked"},"expectSame":{"monitors.desktop.size":"classic-strip"}},
+    {"control":{"in":"editor","clickAnchor":"editor-tab-home","pointerOutside":true},"wait":500},
+    {"control":{"in":"editor","clickAnchor":"desktopStyle-plain","pointerOutside":true},"wait":1200,"inspect":"layout","label":"plain-strip","expect":{"monitors.desktop.style":"plain","monitors.desktop.layout":"strip"}},
+    {"captureWindow":{"name":"plain-strip-light","class":"Zed::Window","title":"编辑桌面监控"}},
+    {"control":{"in":"editor","clickAnchor":"editor-tab-shape","pointerOutside":true},"wait":700},
+    {"captureWindow":{"name":"plain-shape-light","class":"Zed::Window","title":"编辑桌面监控"}},
+    {"note":"As a panel it is a list, and plain again as a strip."},
+    {"control":{"desktopMonitor":{"layout":"panel"}},"wait":900,"inspect":"layout","label":"plain-panel","expect":{"monitors.desktop.layout":"panel","monitors.desktop.size.0":264}},
+    {"control":{"desktopMonitor":{"layout":"strip"}},"wait":900,"inspect":"layout","label":"plain-again","expect":{"monitors.desktop.style":"plain","monitors.desktop.layout":"strip"},"expectSame":{"monitors.desktop.size":"plain-strip"}},
     {"control":{"desktopMonitor":{"enabled":false}},"wait":900},
     {"inspect":"layout","label":"off","expect":{"monitors.desktop":null}}
   ]

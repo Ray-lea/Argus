@@ -35,6 +35,7 @@
   "column": {
     "publisher": "게시자",
     "location": "위치",
+    "user": "사용자",
     "trigger": "트리거"
   },
   "missing": {
@@ -67,6 +68,7 @@
     "package": "앱 패키지",
     "task": "예약된 작업"
   },
+  "registry32": "레지스트리(32비트)",
   "trigger": {
     "boot": "부팅",
     "logon": "로그온",
@@ -74,5 +76,11 @@
     "daily": "매일",
     "weekly": "매주",
     "monthly": "매월"
+  },
+  "user": {
+    "current": "현재 사용자",
+    "everyone": "모든 사용자",
+    "system": "SYSTEM",
+    "other": "다른 사용자"
   }
 }
