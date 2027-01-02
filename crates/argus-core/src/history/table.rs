@@ -172,7 +172,8 @@ fn read_tables(
         |t: &Totals| u128::from(t.read.map_or(0, bytes)) + u128::from(t.write.map_or(0, bytes));
     let npu_slot = q.npu_slot;
     let mut rows = q.rows;
-    rows.sort_unstable_by(|(ia, a), (ib, b)| {
+    type Row = (Identity, query::Instance);
+    let order = |(ia, a): &Row, (ib, b): &Row| {
         let (a, b) = (&a.totals, &b.totals);
         match sort {
             TableSort::Cpu => std::cmp::Ordering::Equal,
@@ -195,12 +196,18 @@ fn read_tables(
         .then_with(|| ia.pid.cmp(&ib.pid))
         .then_with(|| ia.created.cmp(&ib.created))
         .then_with(|| ia.name.cmp(&ib.name))
-    });
+    };
+    // Break ties by the full identity before discarding rows outside the table.
+    if rows.len() > limit {
+        rows.select_nth_unstable_by(limit, order);
+        rows.truncate(limit);
+    }
+    rows.sort_unstable_by(order);
     let recorded = q.recorded;
     for table in &mut tables {
         table.recorded = recorded;
     }
-    for (id, row) in rows.into_iter().take(limit) {
+    for (id, row) in rows {
         let t = row.totals;
         let (gpu_adapters, gpu_untold, npu, npu_adapters) =
             by_id(&t.gpu_shares, &adapters, 1. / recorded as f64);
@@ -419,7 +426,22 @@ mod tests {
         let (from, to) = (base, base + 5 * DAY_MS);
         let all = table(&dir, from, to, "mem", 5);
         assert_eq!(all.processes.len(), 500);
-        assert!(all.processes.iter().all(|p| p.pid != 7));
+        // All 510 busy processes tie. The first 500 PIDs must win in order.
+        assert!(all.processes.iter().map(|p| p.pid).eq(1000..1500));
+        let keys = [TrendKey::of("mem")];
+        let limited = |limit| {
+            let query = TableQuery::new(from, to, &keys, 5);
+            read_tables(&dir, query, TableSort::Cpu, limit).swap_remove(0)
+        };
+        assert!(limited(0).processes.is_empty());
+        let full = limited(usize::MAX);
+        assert!(full.processes.len() > 500);
+        assert!(
+            all.processes
+                .iter()
+                .map(|p| p.pid)
+                .eq(full.processes.iter().take(500).map(|p| p.pid))
+        );
         let day = DAY_MS as u64;
         let [one, cpu] = &tables_of_pid(&dir, from, to, &["mem", "cpu"], day, 7)[..] else {
             panic!("a table for each trend");
