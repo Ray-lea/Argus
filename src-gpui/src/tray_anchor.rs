@@ -60,6 +60,22 @@ impl Anchor {
         .map_or(Edge::Bottom, |(_, edge)| edge)
     }
 
+    /// A taskbar monitor moves with the taskbar when it hides. Position the
+    /// adjustment strip beside its revealed position, not over the readings
+    /// when the pointer brings the taskbar back.
+    pub fn revealed_taskbar(mut self) -> Self {
+        let [left, top, right, bottom] = self.monitor;
+        let (axis, delta) = match self.edge() {
+            Edge::Bottom => (1, (bottom - self.icon[3]).min(0)),
+            Edge::Top => (1, (top - self.icon[1]).max(0)),
+            Edge::Left => (0, (left - self.icon[0]).max(0)),
+            Edge::Right => (0, (right - self.icon[2]).min(0)),
+        };
+        self.icon[axis] += delta;
+        self.icon[axis + 2] += delta;
+        self
+    }
+
     /// What a flyout opens beside: the icon, or the hidden icons flyout
     /// holding it, which it leaves uncovered.
     fn beside(&self) -> [i32; 4] {
@@ -178,6 +194,27 @@ mod tests {
         let a = anchor([1700, 1040, 1724, 1072], MONITOR);
         assert_eq!(a.edge(), Edge::Bottom);
         assert_eq!(a.place(200, 300, 12), (1612, 728));
+    }
+
+    #[test]
+    fn adjustment_strip_clears_the_revealed_auto_hidden_taskbar() {
+        for (hidden, revealed) in [
+            ([600, 1078, 1000, 1126], [600, 1032, 1000, 1080]),
+            ([600, -46, 1000, 2], [600, 0, 1000, 48]),
+            ([-46, 400, 2, 800], [0, 400, 48, 800]),
+            ([1918, 400, 1966, 800], [1872, 400, 1920, 800]),
+        ] {
+            let a = anchor(hidden, MONITOR).revealed_taskbar();
+            assert_eq!(a.icon, revealed);
+            assert_eq!(
+                a.place(200, 300, 12),
+                anchor(revealed, MONITOR).place(200, 300, 12)
+            );
+            assert_eq!(a.revealed_taskbar(), a);
+        }
+
+        let a = anchor([600, 1040, 1000, 1072], [0, 0, 1920, 1032]);
+        assert_eq!(a.revealed_taskbar(), a);
     }
 
     #[test]
