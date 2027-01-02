@@ -3677,9 +3677,15 @@ mod tests {
         // The dot stays inside its pill.
         let dot = low.pills[0].dot.unwrap().0;
         assert!(dot[1] > pill[1] as f32 && dot[1] < pill[3] as f32);
-        // The two-row styles still downgrade to labels on the same bar.
+        // The two-row styles still downgrade to labels on the same bar:
+        // two-row graphs keep their curves in `bands`, not in `tiles`, so
+        // an empty `bands` is what rules out their curves still showing.
         let graphs = lay_out(&groups, 32, 1.25, look(Style::Graphs), &Even, None);
         assert!(graphs.tiles.is_empty());
+        assert!(
+            graphs.bands.is_empty(),
+            "graphs kept their curves on a low taskbar"
+        );
         assert_eq!(graphs.font, font_size(size_scale(32, 1.25)));
     }
 
