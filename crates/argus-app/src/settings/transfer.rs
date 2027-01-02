@@ -699,6 +699,7 @@ mod tests {
         source.taskbar_monitor.rows = 1;
         source.rules.push(ProcessRule {
             id: "rule-1".into(),
+            schedule: Default::default(),
             name: "contoso.exe".into(),
             priority: Some(argus_core::actions::Priority::BelowNormal),
             efficiency: Some(true),

@@ -523,7 +523,18 @@
     "cores": {
       "custom": "Custom",
       "missing": "This processor doesn't have the cores this rule asks for, so they aren't applied.",
-      "elsewhere": "These cores were chosen on another processor and don't apply here. Choose them again."
+      "elsewhere": "These cores were chosen on another processor and don't apply here. Choose them again.",
+      "launch": "At launch",
+      "duration": "Launch grace period",
+      "game": "Game mode",
+      "trigger": "Start game mode",
+      "exempt": "Exclude",
+      "gameHint": "Start Game mode while this app runs. Only other eligible apps with an enabled rule set to Normal move to E-cores. Apps without an enabled rule, excluded apps and other games that start Game mode are unaffected. Argus restores previous limits after the last game exits.",
+      "launchCores": "At launch CPU cores",
+      "secondsPrompt": "Seconds (whole number, 1 or more)",
+      "normalHint": "Follow this app’s rule. While Game mode is active, Argus temporarily moves this app to efficiency cores (E-cores). When Game mode ends, Argus restores its previous CPU limits.",
+      "excludeHint": "Keep this app on its own CPU settings during Game mode. This is the default. Use it for streaming, recording or other apps that need consistent performance.",
+      "hybrid": "On a hybrid CPU, moving background apps to E-cores frees up performance cores (P-cores). Game mode leaves the game’s own cores unchanged. For CPU-limited games, try CPU cores → P-cores. This may improve FPS and reduce stutter, but some games run better on all cores."
     },
     "brief": {
       "priority": "Priority: {level}",
@@ -539,7 +550,26 @@
       "hint": "Choose a running program or type a name. A rule goes by the executable's name and reaches every process that has it.",
       "placeholder": "Program name or path, e.g. chrome.exe",
       "none": "No matching programs.",
-      "ruled": "Has a rule"
+      "ruled": "Has a rule",
+      "browse": "Browse for an app",
+      "folder": "Choose a folder",
+      "recursive": "Include subfolders"
+    },
+    "same": "Same rules on battery and plugged in",
+    "split": "Separate rules",
+    "manageAc": "Manage plugged-in rules…",
+    "manageBattery": "Manage battery rules…",
+    "powerNote": "Argus switches lists automatically when you plug in or unplug. You can edit either list at any time.",
+    "check": {
+      "verified": "Verified",
+      "unknown": "Couldn’t verify all settings",
+      "mismatch": "Settings don’t match",
+      "partial": "Partially applied",
+      "denied": "Access denied",
+      "changed": "Settings changed after verification",
+      "idle": "No active match",
+      "details": "Requested → Actual",
+      "effective": "Effective CPU selection"
     }
   },
   "update": {

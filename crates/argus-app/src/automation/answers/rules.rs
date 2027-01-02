@@ -9,9 +9,10 @@ use super::Sources;
 
 pub(super) fn rules(sources: &dyn Sources) -> Value {
     let (rules, stats) = sources.rules();
+    let empty = Default::default();
     json!({
         "rules": rules.iter().map(|rule| {
-            let done = stats.get(&rule.id).copied().unwrap_or_default();
+            let done = stats.get(&rule.id).unwrap_or(&empty);
             json!({
                 "program": rule.name,
                 "enabled": rule.enabled,

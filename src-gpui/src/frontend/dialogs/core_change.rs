@@ -193,6 +193,35 @@ impl Desktop {
             return;
         };
         let (as_asked, key, numbers) = outcome(reply, &layout);
+        if !as_asked
+            && let Some((pid, requested, actual)) = request
+                .edits
+                .iter()
+                .zip(&reply.results)
+                .find_map(|(edit, result)| {
+                    let wanted = edit
+                        .change
+                        .affinity
+                        .as_ref()
+                        .filter(|mask| !mask.is_empty())?;
+                    let now = result.as_ref().ok()?;
+                    (*wanted != now.affinity || layout.numbers(wanted) != layout.effective(now))
+                        .then_some((edit.pid, wanted, now))
+                })
+        {
+            let describe = |mask| argus_view_logic::cores::ranges(&layout.numbers(mask));
+            let text = tr!(
+                "actions.cores.affinityMismatch",
+                pid = pid,
+                requested = describe(requested),
+                affinity = describe(&actual.affinity),
+                sets = describe(&actual.sets),
+                effective = argus_view_logic::cores::ranges(&layout.effective(actual))
+            );
+            let actions = self.undo_action(request, back);
+            self.toast_with(ToastKind::Error, text, 10000, actions);
+            return;
+        }
         let cores = numbers.map_or_else(String::new, |numbers| cores::named(&layout, &numbers));
         let text = argus_core::i18n::format(
             &format!("{scope}.{key}"),

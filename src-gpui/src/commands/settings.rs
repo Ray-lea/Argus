@@ -293,10 +293,20 @@ pub fn set_autostart(app: &Host, enabled: bool) -> Result<SettingsView, String> 
 }
 
 /// Replaces the process rules and applies them to running processes at once.
-pub fn set_rules(app: &Host, rules: Vec<ProcessRule>) -> Result<SettingsView, String> {
-    app_commands::set_rules(app.settings(), &app.app().sampler, rules, |rules| {
-        app.app().rules.set_rules(rules);
-    })?;
+pub fn set_rules(
+    app: &Host,
+    rules: Vec<ProcessRule>,
+    separate: Option<bool>,
+) -> Result<SettingsView, String> {
+    app_commands::set_rules(
+        app.settings(),
+        &app.app().sampler,
+        rules,
+        separate,
+        |rules| {
+            app.app().rules.set_rules(rules);
+        },
+    )?;
     Ok(settings_view(app))
 }
 

@@ -38,7 +38,7 @@ pub(super) const MEMORY_PRIORITIES: [(MemoryPriority, &str); 5] = [
 ];
 
 /// The name of `level` among `levels`.
-fn level<T: PartialEq>(levels: &[(T, &str)], level: &T) -> String {
+pub(super) fn level<T: PartialEq>(levels: &[(T, &str)], level: &T) -> String {
     let found = levels.iter().find(|(known, _)| known == level);
     found.map_or_else(|| label("format.missing"), |(_, key)| label(key))
 }
@@ -59,7 +59,27 @@ impl Desktop {
             }));
         }
         if let Some(cores) = &rule.cores {
-            parts.push(self.rule_cores_text(cores));
+            let text = self.rule_cores_text(cores);
+            parts.push(if cores.affinity {
+                tr!("processes.cores.currentAffinity", cores = text)
+            } else {
+                text
+            });
+        }
+        for (set, key) in [
+            (rule.schedule.seconds > 0, "settings.rules.cores.launch"),
+            (
+                rule.schedule.game == argus_core::rules::GameMode::Trigger,
+                "settings.rules.cores.trigger",
+            ),
+            (
+                rule.schedule.game == argus_core::rules::GameMode::Normal,
+                "settings.rules.cores.game",
+            ),
+        ] {
+            if set {
+                parts.push(label(key))
+            }
         }
         if let Some(priority) = &rule.io_priority {
             let level = level(&IO_PRIORITIES, priority);
@@ -91,13 +111,23 @@ impl Desktop {
     fn listed_rules(&self, cx: &App) -> Vec<&ProcessRule> {
         let rules = &self.held.settings.rules;
         let typed = match &self.rules.open {
-            Some(open) if rules.len() > FILTERED => open.filter.read(cx).value().to_string(),
+            Some(open)
+                if rules
+                    .iter()
+                    .filter(|r| r.schedule.power == self.rules.power)
+                    .count()
+                    > FILTERED =>
+            {
+                open.filter.read(cx).value().to_string()
+            }
             _ => String::new(),
         };
         let query = search_fold::fold(typed.trim());
         rules
             .iter()
-            .filter(|rule| search_fold::contains(&rule.name, &query))
+            .filter(|rule| {
+                rule.schedule.power == self.rules.power && search_fold::contains(&rule.name, &query)
+            })
             .collect()
     }
 
@@ -121,7 +151,15 @@ impl Desktop {
             .children(self.rules_anchor("add"));
         let open = self.rules.open.as_ref();
         let filter = open
-            .filter(|_| self.held.settings.rules.len() > FILTERED)
+            .filter(|_| {
+                self.held
+                    .settings
+                    .rules
+                    .iter()
+                    .filter(|r| r.schedule.power == self.rules.power)
+                    .count()
+                    > FILTERED
+            })
             .map(|open| {
                 self.text_field(
                     &open.filter,
@@ -138,11 +176,19 @@ impl Desktop {
                 .px(px(12.))
                 .py(px(16.))
                 .text_color(p.muted)
-                .child(label(if self.held.settings.rules.is_empty() {
-                    "settings.rules.none"
-                } else {
-                    "settings.rules.noMatch"
-                }))
+                .child(label(
+                    if !self
+                        .held
+                        .settings
+                        .rules
+                        .iter()
+                        .any(|r| r.schedule.power == self.rules.power)
+                    {
+                        "settings.rules.none"
+                    } else {
+                        "settings.rules.noMatch"
+                    },
+                ))
         });
         let shown = (!adding)
             .then(|| self.shown_rule().map(|rule| rule.id.clone()))
@@ -197,8 +243,15 @@ impl Desktop {
         let (_, process) = logic::running(processes.unwrap_or_default(), &rule.name);
         let stats = self.held.rule_stats.get();
         let stats = stats.and_then(|stats| stats.get(&rule.id));
-        let refused = rule.enabled && stats.is_some_and(|s| s.denied + s.failed > 0);
-        let brief = if rule.enabled {
+        let refused =
+            rule.enabled && stats.is_some_and(|s| s.live.iter().any(|c| c.state.warning()));
+        let brief = if rule.enabled && stats.is_some_and(|s| !s.live.is_empty()) {
+            format!(
+                "{} · {}",
+                verification::summary(rule, stats),
+                self.rule_brief(rule)
+            )
+        } else if rule.enabled {
             self.rule_brief(rule)
         } else {
             format!(
@@ -243,7 +296,14 @@ impl Desktop {
                         div()
                             .truncate()
                             .when(!rule.enabled, |name| name.text_color(p.muted))
-                            .child(rule.name.clone()),
+                            .child(
+                                rule.name
+                                    .trim_end_matches('\\')
+                                    .rsplit('\\')
+                                    .next()
+                                    .unwrap_or(&rule.name)
+                                    .to_owned(),
+                            ),
                     )
                     .child(
                         div()

@@ -190,6 +190,7 @@
     "lifted": "{name} 已恢復使用全部核心。",
     "undone": "已復原對 {name} 所用核心的變更。",
     "held": "{name} 還受到其他限制，實際可用的核心：{cores}。",
-    "confined": "已取消 {name} 的同質性限制，但處理程序重新啟動前只能使用目前處理器群組的核心。"
+    "confined": "已取消 {name} 的同質性限制，但處理程序重新啟動前只能使用目前處理器群組的核心。",
+    "affinityMismatch": "PID {pid} 要求的 CPU 親和性為 {requested}。Windows 回報的 CPU 親和性為 {affinity}，CPU 集為 {sets}。實際可用的 CPU 為 {effective}。"
   }
 }

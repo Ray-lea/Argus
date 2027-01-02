@@ -10,7 +10,7 @@ use super::dialogs::{CoreHost, CorePicker};
 use super::tool_window::ToolWindow;
 use super::*;
 use crate::frontend::backend::settings_edit::{self, SettingsEdit};
-use argus_core::rules::{ProcessRule, RuleCores, Unfit};
+use argus_core::rules::{ProcessRule, RuleCores, RulePower, Unfit};
 use argus_view_logic::cores::{Layout, Picker};
 use argus_view_logic::rules as logic;
 use gpui_kit::component::ActiveTheme as _;
@@ -18,6 +18,29 @@ use gpui_kit::component::ActiveTheme as _;
 mod editor;
 mod list;
 mod programs;
+mod verification;
+
+#[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::frontend) enum CoreSlot {
+    #[default]
+    Base,
+    Launch,
+}
+
+impl CoreSlot {
+    fn get(self, rule: &ProcessRule) -> &Option<RuleCores> {
+        match self {
+            Self::Base => &rule.cores,
+            Self::Launch => &rule.schedule.launch,
+        }
+    }
+    fn save(self, rule: &mut ProcessRule, value: Option<RuleCores>) {
+        match self {
+            Self::Base => rule.cores = value,
+            Self::Launch => rule.schedule.launch = value,
+        }
+    }
+}
 
 /// The window's size at first, and the least it can be made.
 const SIZE: Size<f32> = Size {
@@ -39,6 +62,7 @@ const POLL: Duration = Duration::from_secs(1);
 pub(in crate::frontend) enum Show {
     /// The rules as they were last shown.
     Rules,
+    Power(RulePower),
     /// A rule, by its id.
     Rule(String),
 }
@@ -60,6 +84,41 @@ struct Removed {
     when: Instant,
 }
 
+/// Each core row owns its picker and any edits still being saved.
+#[derive(Default)]
+pub(in crate::frontend) struct CoreEdit {
+    /// The cores of the rule shown as they are being chosen.
+    pub(in crate::frontend) cores: Option<CorePicker>,
+    /// The cores chosen for it: ahead of the rule until they are saved.
+    chosen: Option<RuleCores>,
+    /// The rule `chosen` was taken from, and the cores that had.
+    chosen_from: Option<(String, Option<RuleCores>)>,
+    /// Why the cores it asks for can't be had on this processor.
+    unfit: Option<Unfit>,
+    /// The map of the cores is open though the rule keeps to none.
+    map: bool,
+    saving: Option<Task<()>>,
+}
+
+impl std::ops::Index<CoreSlot> for Rules {
+    type Output = CoreEdit;
+    fn index(&self, slot: CoreSlot) -> &CoreEdit {
+        match slot {
+            CoreSlot::Base => &self.base,
+            CoreSlot::Launch => &self.launch,
+        }
+    }
+}
+
+impl std::ops::IndexMut<CoreSlot> for Rules {
+    fn index_mut(&mut self, slot: CoreSlot) -> &mut CoreEdit {
+        match slot {
+            CoreSlot::Base => &mut self.base,
+            CoreSlot::Launch => &mut self.launch,
+        }
+    }
+}
+
 /// The rules window and what it shows.
 #[derive(Default)]
 pub(in crate::frontend) struct Rules {
@@ -71,21 +130,17 @@ pub(in crate::frontend) struct Rules {
     adding: bool,
     /// The program picked with the arrow keys, by its name.
     picked: Option<String>,
-    /// The cores of the rule shown as they are being chosen.
-    pub cores: Option<CorePicker>,
-    /// The cores chosen for it: ahead of the rule until they are saved.
-    chosen: Option<RuleCores>,
-    /// The rule `chosen` was taken from, and the cores that had.
-    chosen_from: Option<(String, Option<RuleCores>)>,
-    /// Why the cores it asks for can't be had on this processor.
-    unfit: Option<Unfit>,
-    /// The map of the cores is open though the rule keeps to none.
-    map: bool,
-    saving: Option<Task<()>>,
+    base: CoreEdit,
+    launch: CoreEdit,
+    power: RulePower,
+    duration: Option<(String, Entity<InputState>)>,
     removed: Option<Removed>,
     /// Why the rules could not be saved.
     error: Option<String>,
     polled: Option<Instant>,
+    game_help: bool,
+    detail: Option<String>,
+    warned: std::collections::HashSet<(String, u32, i64)>,
     list_scroll: ScrollHandle,
     editor_scroll: ScrollHandle,
     programs_scroll: UniformListScrollHandle,
@@ -94,7 +149,7 @@ pub(in crate::frontend) struct Rules {
 impl Rules {
     /// Whether cores chosen wait to be saved.
     pub fn unsaved(&self) -> bool {
-        self.saving.is_some()
+        self.base.saving.is_some() || self.launch.saving.is_some()
     }
 
     pub fn window(&self) -> Option<AnyWindowHandle> {
@@ -105,6 +160,7 @@ impl Rules {
     pub fn text_box(&self, name: &str) -> Option<Entity<InputState>> {
         let open = self.open.as_ref()?;
         match name {
+            "ruleSeconds" => self.duration.as_ref().map(|(_, input)| input.clone()),
             "ruleFilter" => Some(open.filter.clone()),
             "ruleProgram" => Some(open.program.clone()),
             _ => None,
@@ -192,7 +248,9 @@ impl Desktop {
         window: &Window,
         cx: &mut Context<Self>,
     ) {
-        if let Show::Rule(id) = show {
+        if let Show::Power(power) = show {
+            self.select_rule_list(power, cx)
+        } else if let Show::Rule(id) = show {
             self.show_rule(id, cx);
         }
         if let Some(handle) = self.rules.window() {
@@ -270,7 +328,10 @@ impl Desktop {
     /// The window is gone: what waits is saved.
     fn rules_closed(&mut self, cx: &mut Context<Self>) {
         self.save_rule_cores(cx);
-        self.rules = Rules::default();
+        self.rules = Rules {
+            warned: std::mem::take(&mut self.rules.warned),
+            ..Default::default()
+        };
         cx.notify();
     }
 
@@ -305,6 +366,21 @@ impl Desktop {
     /// Follows the main window and the clock: what the rules have done, and
     /// how long the last one deleted can be brought back.
     pub(in crate::frontend) fn tick_rules(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.rules.polled.is_none_or(|at| at.elapsed() >= POLL)
+            && (self.rules.window().is_some()
+                || self.held.settings.rules.iter().any(ProcessRule::is_active))
+            && !self.awaits(&Answer::RuleStats)
+        {
+            self.announce_rule_failures(window);
+            self.rules.polled = Some(Instant::now());
+            self.request(
+                crate::app_command::AppCommand::RuleStats,
+                Some(Answer::RuleStats),
+                crate::app_command::RequestMeta::default(),
+                window,
+                cx,
+            );
+        }
         let Some(handle) = self.rules.window() else {
             return;
         };
@@ -317,16 +393,6 @@ impl Desktop {
             });
             return;
         }
-        if self.rules.polled.is_none_or(|at| at.elapsed() >= POLL) {
-            self.rules.polled = Some(Instant::now());
-            self.request(
-                crate::app_command::AppCommand::RuleStats,
-                Some(Answer::RuleStats),
-                crate::app_command::RequestMeta::default(),
-                window,
-                cx,
-            );
-        }
         let removed = self.rules.removed.as_ref();
         if removed.is_some_and(|removed| removed.when.elapsed() >= UNDO_FOR) {
             self.rules.removed = None;
@@ -338,7 +404,8 @@ impl Desktop {
     pub(in crate::frontend) fn rules_refused(&mut self, error: String, cx: &mut Context<Self>) {
         self.rules.error = Some(error);
         self.rules.removed = None;
-        self.rules.chosen_from = None;
+        self.rules.base.chosen_from = None;
+        self.rules.launch.chosen_from = None;
         self.notify_rules(cx);
     }
 
@@ -348,9 +415,14 @@ impl Desktop {
     pub(in crate::frontend) fn show_rule(&mut self, id: String, cx: &mut Context<Self>) {
         self.save_rule_cores(cx);
         self.rules.adding = false;
+        if let Some(rule) = self.held.settings.rules.iter().find(|r| r.id == id) {
+            self.rules.power = rule.schedule.power;
+        }
         if self.rules.shown.as_ref() != Some(&id) {
+            self.rules.base = CoreEdit::default();
+            self.rules.launch = CoreEdit::default();
+            self.rules.duration = None;
             self.rules.shown = Some(id);
-            self.rules.map = false;
             self.rules.editor_scroll.set_offset(Point::default());
         }
         self.notify_rules(cx);
@@ -360,18 +432,21 @@ impl Desktop {
     /// rule to show, nor one on its way.
     fn adding_rule(&self) -> bool {
         let coming = self.rules.shown.is_some() && self.awaits(&Answer::Settings);
-        self.rules.adding || (self.held.settings.rules.is_empty() && !coming)
+        self.rules.adding || (self.shown_rule().is_none() && !coming)
     }
 
     /// The rule shown: the first where the one asked for is gone.
     fn shown_rule(&self) -> Option<&ProcessRule> {
         let rules = &self.held.settings.rules;
         let asked = self.rules.shown.as_ref();
-        let found = rules.iter().find(|rule| Some(&rule.id) == asked);
+        let mut candidates = rules
+            .iter()
+            .filter(|r| r.schedule.power == self.rules.power);
+        let found = candidates.clone().find(|rule| Some(&rule.id) == asked);
         // One just made shows once it is saved.
         found.or_else(|| {
             let awaited = asked.is_some() && self.awaits(&Answer::Settings);
-            rules.first().filter(|_| !awaited)
+            candidates.next().filter(|_| !awaited)
         })
     }
 
@@ -385,6 +460,7 @@ impl Desktop {
 
     /// Adds `rule` and shows it, or the one its program has already.
     pub(in crate::frontend) fn add_rule(&mut self, rule: ProcessRule, cx: &mut Context<Self>) {
+        self.rules.power = rule.schedule.power;
         self.show_rule(rule.id.clone(), cx);
         self.edit_rules(settings_edit::add_rule(rule), cx);
     }
@@ -414,13 +490,23 @@ impl Desktop {
         let Some(at) = rules.iter().position(|rule| rule.id == id) else {
             return;
         };
-        let next = rules.get(at + 1).or_else(|| rules.get(at.checked_sub(1)?));
+        let next = rules[at + 1..]
+            .iter()
+            .chain(rules[..at].iter().rev())
+            .find(|r| r.schedule.power == self.rules.power);
         let next = next.map(|rule| rule.id.clone());
         let mut rule = rules[at].clone();
-        let from = self.rules.chosen_from.as_ref();
-        if from.is_some_and(|(chosen, _)| chosen == id) {
-            rule.cores = self.rules.chosen.clone();
+        for slot in [CoreSlot::Base, CoreSlot::Launch] {
+            let edit = &self.rules[slot];
+            if edit
+                .chosen_from
+                .as_ref()
+                .is_some_and(|(chosen, _)| chosen == id)
+            {
+                slot.save(&mut rule, edit.chosen.clone());
+            }
         }
+        self.rules.duration = None;
         self.rules.removed = Some(Removed {
             rule,
             at,
@@ -440,10 +526,11 @@ impl Desktop {
         let Some(Removed { rule, at, .. }) = self.rules.removed.take() else {
             return;
         };
+        self.rules.power = rule.schedule.power;
         self.show_rule(rule.id.clone(), cx);
         let edit = settings_edit::rules(move |rules| {
             // Unless its program was given another meanwhile.
-            if settings_edit::rule_for(rules, &rule.name).is_none() {
+            if settings_edit::rule_in(rules, &rule.name, rule.schedule.power).is_none() {
                 rules.insert(at.min(rules.len()), rule);
             }
         });
@@ -454,20 +541,20 @@ impl Desktop {
 
     /// Makes the picker for the cores of the rule shown, and again where they
     /// changed without it.
-    fn settle_rule_cores(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    fn settle_rule_cores(&mut self, slot: CoreSlot, window: &mut Window, cx: &mut Context<Self>) {
         let layout = self.processor_layout();
         let rule = self.shown_rule();
         let Some((rule, layout)) = rule.zip(layout) else {
-            self.rules.cores = None;
-            self.rules.chosen = None;
-            self.rules.chosen_from = None;
+            self.rules[slot].cores = None;
+            self.rules[slot].chosen = None;
+            self.rules[slot].chosen_from = None;
             return;
         };
-        let from = (rule.id.clone(), rule.cores.clone());
-        if self.rules.chosen_from.as_ref() == Some(&from) {
+        let from = (rule.id.clone(), slot.get(rule).clone());
+        if self.rules[slot].chosen_from.as_ref() == Some(&from) {
             return;
         }
-        let same = self.rules.chosen_from.as_ref();
+        let same = self.rules[slot].chosen_from.as_ref();
         if same.is_some_and(|(id, _)| *id == from.0) {
             // The rule follows what is chosen here a moment later.
             if self.rules.unsaved()
@@ -476,8 +563,8 @@ impl Desktop {
             {
                 return;
             }
-            if self.rules.chosen == from.1 {
-                self.rules.chosen_from = Some(from);
+            if self.rules[slot].chosen == from.1 {
+                self.rules[slot].chosen_from = Some(from);
                 return;
             }
         }
@@ -485,7 +572,7 @@ impl Desktop {
             return;
         };
         let limits = from.1.as_ref().map(|cores| logic::limits(cores, cpu));
-        self.rules.unfit = match &limits {
+        self.rules[slot].unfit = match &limits {
             Some(Err(unfit)) => Some(*unfit),
             _ => None,
         };
@@ -496,32 +583,41 @@ impl Desktop {
             state.set_value(text, window, cx);
             state
         });
-        let open = self.new_core_picker(CoreHost::Rules, picker, numbers, window, cx);
-        self.rules.cores = Some(open);
-        self.rules.chosen = from.1.clone();
-        self.rules.chosen_from = Some(from);
+        let open = self.new_core_picker(CoreHost::Rules(slot), picker, numbers, window, cx);
+        self.rules[slot].cores = Some(open);
+        self.rules[slot].chosen = from.1.clone();
+        self.rules[slot].chosen_from = Some(from);
     }
 
     /// The picker's choice changed: the rule follows. With no core chosen it
     /// keeps the ones it had.
-    pub(in crate::frontend) fn rule_cores_changed(&mut self, cx: &mut Context<Self>) {
-        let chosen = self.rules.cores.as_ref().and_then(|open| {
+    pub(in crate::frontend) fn rule_cores_changed(
+        &mut self,
+        slot: CoreSlot,
+        cx: &mut Context<Self>,
+    ) {
+        let chosen = self.rules[slot].cores.as_ref().and_then(|open| {
             let snapshot = self.snapshot.as_deref()?;
             logic::chosen(&open.picker, &snapshot.hardware.cpu)
         });
         if chosen.is_some() {
-            self.choose_rule_cores(chosen, cx);
+            self.choose_rule_cores(slot, chosen, cx);
         }
     }
 
-    fn choose_rule_cores(&mut self, cores: Option<RuleCores>, cx: &mut Context<Self>) {
-        self.rules.unfit = None;
-        if self.rules.chosen == cores {
+    fn choose_rule_cores(
+        &mut self,
+        slot: CoreSlot,
+        cores: Option<RuleCores>,
+        cx: &mut Context<Self>,
+    ) {
+        self.rules[slot].unfit = None;
+        if self.rules[slot].chosen == cores {
             return;
         }
-        self.rules.chosen = cores;
+        self.rules[slot].chosen = cores;
         // Painted core by core, the choice is saved once.
-        self.rules.saving = Some(cx.spawn(async move |this, cx| {
+        self.rules[slot].saving = Some(cx.spawn(async move |this, cx| {
             cx.background_executor().timer(SAVE_AFTER).await;
             let _ = this.update(cx, |this, cx| this.save_rule_cores(cx));
         }));
@@ -529,15 +625,28 @@ impl Desktop {
     }
 
     /// Saves the cores chosen for the rule shown, if they wait for it.
-    fn save_rule_cores(&mut self, cx: &mut Context<Self>) {
-        if self.rules.saving.take().is_none() {
-            return;
+    pub(in crate::frontend) fn save_rule_cores(&mut self, cx: &mut Context<Self>) {
+        let mut edits = Vec::new();
+        for slot in [CoreSlot::Base, CoreSlot::Launch] {
+            let edit = &mut self.rules[slot];
+            if edit.saving.take().is_some()
+                && let Some((id, _)) = &edit.chosen_from
+            {
+                edits.push((id.clone(), slot, edit.chosen.clone()));
+            }
         }
-        let Some((id, _)) = self.rules.chosen_from.clone() else {
-            return;
-        };
-        let cores = self.rules.chosen.clone();
-        self.change_rule(&id, move |rule| rule.cores = cores.clone(), cx);
+        if !edits.is_empty() {
+            self.edit_rules(
+                settings_edit::rules(move |rules| {
+                    for (id, slot, cores) in edits {
+                        if let Some(rule) = rules.iter_mut().find(|r| r.id == id) {
+                            slot.save(rule, cores)
+                        }
+                    }
+                }),
+                cx,
+            );
+        }
     }
 
     // ---- View -------------------------------------------------------------
@@ -548,7 +657,16 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        self.settle_rule_cores(window, cx);
+        if self.held.settings.uses_power_rules() != (self.rules.power != RulePower::Normal) {
+            self.select_rule_list(self.current_rule_power(), cx);
+        }
+        self.settle_rule_cores(CoreSlot::Base, window, cx);
+        if self
+            .shown_rule()
+            .is_some_and(|rule| rule.schedule.seconds > 0)
+        {
+            self.settle_rule_cores(CoreSlot::Launch, window, cx);
+        }
         let p = self.nav.palette;
         let adding = self.adding_rule();
         let list = self.rule_list(window, cx);
@@ -570,6 +688,9 @@ impl Desktop {
             .track_focus(focus)
             .on_key_down(cx.listener(Self::rules_key))
             .child(self.rules_title(window, cx))
+            .when(self.held.settings.uses_power_rules(), |view| {
+                view.child(self.power_lists(cx))
+            })
             .child(
                 div()
                     .flex_1()
@@ -578,6 +699,88 @@ impl Desktop {
                     .child(list)
                     .child(div().flex_1().min_w_0().h_full().child(shown)),
             )
+            .into_any_element()
+    }
+
+    pub(in crate::frontend) fn current_rule_power(&self) -> RulePower {
+        if !self.held.settings.uses_power_rules() {
+            return RulePower::Normal;
+        }
+        if self.snapshot.as_deref().is_some_and(|s| {
+            s.hardware
+                .batteries
+                .iter()
+                .any(|b| b.state == "discharging")
+        }) {
+            RulePower::Battery
+        } else {
+            RulePower::PluggedIn
+        }
+    }
+
+    fn select_rule_list(&mut self, power: RulePower, cx: &mut Context<Self>) {
+        if self.rules.power == power {
+            return;
+        }
+        self.save_rule_cores(cx);
+        self.rules.power = power;
+        self.rules.base = CoreEdit::default();
+        self.rules.launch = CoreEdit::default();
+        self.rules.duration = None;
+        self.rules.shown = None;
+        self.rules.adding = false;
+        self.rules.picked = None;
+        self.rules.editor_scroll.set_offset(Point::default());
+        self.rules.list_scroll.set_offset(Point::default());
+    }
+
+    fn power_lists(&self, cx: &mut Context<Self>) -> AnyElement {
+        let p = self.nav.palette;
+        let buttons = [
+            (RulePower::PluggedIn, "ac", "performance.battery.state.idle"),
+            (
+                RulePower::Battery,
+                "battery",
+                "performance.battery.onBattery",
+            ),
+        ]
+        .map(|(power, key, title)| {
+            let selected = self.rules.power == power;
+            let count = self
+                .held
+                .settings
+                .rules
+                .iter()
+                .filter(|r| r.schedule.power == power)
+                .count();
+            self.btn(
+                format!("power-rules-{key}"),
+                format!("{}  ({count})", label(title)),
+                None,
+                widgets::Tone::Plain,
+            )
+            .when(selected, |button| {
+                button.border_color(p.accent).bg(p.accent.opacity(0.14))
+            })
+            .aria_selected(selected)
+            .on_click(cx.listener(move |this, _, window, cx| {
+                this.select_rule_list(power, cx);
+                if let Some(open) = &this.rules.open {
+                    for input in [&open.filter, &open.program] {
+                        input.update(cx, |state, cx| state.set_value("", window, cx));
+                    }
+                }
+                this.notify_rules(cx)
+            }))
+        });
+        div()
+            .flex()
+            .flex_wrap()
+            .flex_shrink_0()
+            .px(px(12.))
+            .pb(px(10.))
+            .gap(px(8.))
+            .children(buttons)
             .into_any_element()
     }
 
@@ -611,6 +814,11 @@ impl Desktop {
     fn rules_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let control = event.keystroke.modifiers == Modifiers::control();
         match event.keystroke.key.as_str() {
+            "escape" if self.rules.game_help || self.rules.detail.is_some() => {
+                self.rules.game_help = false;
+                self.rules.detail = None;
+                self.notify_rules(cx);
+            }
             "escape" if self.rules.adding => {
                 self.rules.adding = false;
                 self.notify_rules(cx);
@@ -635,9 +843,11 @@ impl Desktop {
             "open": self.rules.open.is_some(),
             "adding": self.adding_rule(),
             "shown": self.shown_rule().map(|rule| rule.name.as_str()),
-            "chosen": self.rules.chosen,
-            "map": self.rules.map,
-            "cores": self.rules.cores.as_ref().map(CorePicker::test_state),
+            "chosen": self.rules.base.chosen,
+            "map": self.rules.base.map,
+            "cores": self.rules.base.cores.as_ref().map(CorePicker::test_state),
+            "launchCores": self.shown_rule().filter(|r|r.schedule.seconds>0).and(self.rules.launch.cores.as_ref()).map(CorePicker::test_state),
+            "seconds": self.shown_rule().map(|r|r.schedule.seconds),
             "removed": self.rules.removed.as_ref().map(|removed| removed.rule.name.as_str()),
         })
     }

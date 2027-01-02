@@ -532,7 +532,18 @@
     "cores": {
       "custom": "Personalizzati",
       "missing": "Questo processore non ha i core richiesti dalla regola, quindi non vengono applicati.",
-      "elsewhere": "Questi core sono stati scelti su un altro processore e qui non hanno effetto. Sceglierli di nuovo."
+      "elsewhere": "Questi core sono stati scelti su un altro processore e qui non hanno effetto. Sceglierli di nuovo.",
+      "launch": "All’avvio",
+      "duration": "Durata avvio",
+      "game": "Modalità gioco",
+      "trigger": "Attiva modalità gioco",
+      "exempt": "Escludi",
+      "gameHint": "Attiva la modalità gioco mentre l’app è in esecuzione. Solo le altre app idonee con una regola attiva su Normale passano agli E-cores. Le app escluse, quelle senza regola attiva e gli altri giochi che attivano la modalità restano invariati. I limiti vengono ripristinati alla chiusura dell’ultimo gioco.",
+      "launchCores": "Core CPU all’avvio",
+      "secondsPrompt": "Secondi (numero intero da 1 in su)",
+      "normalHint": "L’app segue la propria regola. Durante la modalità gioco Argus la sposta temporaneamente sui core efficienti (E-cores), poi ripristina i limiti di CPU precedenti.",
+      "excludeHint": "Mantiene le impostazioni CPU dell’app in modalità gioco. È l’opzione predefinita, consigliata per streaming, registrazione e app che richiedono prestazioni costanti.",
+      "hybrid": "Con una CPU ibrida, spostare le app in background sugli E-cores libera i core ad alte prestazioni (P-cores). Il gioco mantiene i propri core. Se la CPU limita il gioco, prova P-cores in Core CPU. Può aumentare gli FPS e ridurre gli scatti. Alcuni giochi rendono meglio con tutti i core."
     },
     "brief": {
       "priority": "Priorità: {level}",
@@ -548,7 +559,26 @@
       "hint": "Scegliere un programma in esecuzione o digitare un nome. La regola si basa sul nome dell'eseguibile e si applica a tutti i processi con quel nome.",
       "placeholder": "Nome o percorso del programma, es. chrome.exe",
       "none": "Nessun programma corrispondente.",
-      "ruled": "Ha già una regola"
+      "ruled": "Ha già una regola",
+      "browse": "Cerca un’app",
+      "folder": "Scegli cartella",
+      "recursive": "Includi sottocartelle"
+    },
+    "same": "Stesse regole a batteria e in rete elettrica",
+    "split": "Regole separate",
+    "manageAc": "Gestisci regole con alimentazione da rete…",
+    "manageBattery": "Gestisci regole a batteria…",
+    "powerNote": "Argus cambia elenco automaticamente quando colleghi o scolleghi l’alimentatore. Puoi modificare entrambi gli elenchi in qualsiasi momento.",
+    "check": {
+      "verified": "Verificato",
+      "unknown": "Verifica incompleta",
+      "mismatch": "Impostazioni diverse",
+      "partial": "Applicata in parte",
+      "denied": "Accesso negato",
+      "changed": "Modifica dopo la verifica",
+      "idle": "Nessun processo corrispondente attivo",
+      "details": "Richiesto → Effettivo",
+      "effective": "CPU effettive"
     }
   },
   "update": {

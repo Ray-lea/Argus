@@ -532,7 +532,18 @@
     "cores": {
       "custom": "Personalizado",
       "missing": "Este procesador no tiene los núcleos que pide la regla, por lo que no se aplican.",
-      "elsewhere": "Estos núcleos se eligieron en otro procesador y no se aplican aquí. Elíjalos de nuevo."
+      "elsewhere": "Estos núcleos se eligieron en otro procesador y no se aplican aquí. Elíjalos de nuevo.",
+      "launch": "Al iniciar",
+      "duration": "Período de inicio",
+      "game": "Modo de juego",
+      "trigger": "Activar modo de juego",
+      "exempt": "Excluir",
+      "gameHint": "Activa el modo de juego mientras se ejecuta la aplicación. Solo pasan a E-cores las demás aplicaciones aptas con una regla activa en Normal. Las excluidas, las que no tienen reglas activas y otros juegos que activan el modo no cambian. Los límites se restauran al cerrar el último juego.",
+      "launchCores": "Núcleos de CPU al iniciar",
+      "secondsPrompt": "Segundos (número entero a partir de 1)",
+      "normalHint": "Se aplica la regla de esta aplicación. En modo de juego, Argus la mueve temporalmente a los núcleos de eficiencia (E-cores). Al terminar, restaura sus límites de CPU anteriores.",
+      "excludeHint": "Conserva los ajustes de CPU de la aplicación en modo de juego. Es la opción predeterminada, útil para emisiones, grabaciones y aplicaciones que necesitan un rendimiento estable.",
+      "hybrid": "En una CPU híbrida, mover tareas de fondo a E-cores libera núcleos de rendimiento (P-cores). El modo no cambia los núcleos del juego. Si la CPU limita el rendimiento, prueba P-cores en Núcleos de CPU. Puede mejorar los FPS y reducir tirones. Algunos juegos funcionan mejor con todos los núcleos."
     },
     "brief": {
       "priority": "Prioridad: {level}",
@@ -548,7 +559,26 @@
       "hint": "Elija un programa en ejecución o escriba un nombre. La regla se guía por el nombre del ejecutable y afecta a todos los procesos que lo tienen.",
       "placeholder": "Nombre o ruta del programa, p. ej., chrome.exe",
       "none": "No hay programas coincidentes.",
-      "ruled": "Con regla"
+      "ruled": "Con regla",
+      "browse": "Buscar aplicación",
+      "folder": "Elegir carpeta",
+      "recursive": "Incluir subcarpetas"
+    },
+    "same": "Mismas reglas con batería y con corriente",
+    "split": "Reglas separadas",
+    "manageAc": "Gestionar reglas con corriente…",
+    "manageBattery": "Gestionar reglas con batería…",
+    "powerNote": "Argus cambia de lista al conectar o desconectar la alimentación. Puedes editar ambas listas en cualquier momento.",
+    "check": {
+      "verified": "Verificado",
+      "unknown": "No se pudo verificar todo",
+      "mismatch": "Los ajustes no coinciden",
+      "partial": "Aplicación parcial",
+      "denied": "Acceso denegado",
+      "changed": "Cambios tras la verificación",
+      "idle": "Sin coincidencias activas",
+      "details": "Solicitado → Actual",
+      "effective": "CPU efectivas"
     }
   },
   "update": {

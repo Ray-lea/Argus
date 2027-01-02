@@ -432,8 +432,12 @@ impl Desktop {
             );
             return;
         }
-        let rule =
-            crate::frontend::backend::settings_edit::rule_for(&self.held.settings.rules, name);
+        let power = self.current_rule_power();
+        let rule = crate::frontend::backend::settings_edit::rule_in(
+            &self.held.settings.rules,
+            name,
+            power,
+        );
         if let Some(id) = rule.map(|rule| rule.id.clone()) {
             self.open_rules(rules::Show::Rule(id), window, cx);
             return;
@@ -456,6 +460,7 @@ impl Desktop {
                 > 1;
         let display = name_of(&same).unwrap_or_else(|| name.to_owned());
         let mut rule = rules::new_rule(name);
+        rule.schedule.power = power;
         if let Some(process) = &process {
             rules::take_over(&mut rule, process, &snapshot.hardware.cpu);
         }

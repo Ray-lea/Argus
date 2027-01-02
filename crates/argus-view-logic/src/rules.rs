@@ -28,6 +28,15 @@ pub struct Program {
 /// running or not, then the others running now whose name or description
 /// holds it, those with a window first, then by name.
 pub fn programs(processes: &[ProcessRow], rules: &[ProcessRule], typed: &str) -> Vec<Program> {
+    programs_for(processes, rules, typed, Default::default())
+}
+
+pub fn programs_for(
+    processes: &[ProcessRow],
+    rules: &[ProcessRule],
+    typed: &str,
+    power: argus_core::rules::RulePower,
+) -> Vec<Program> {
     let query = search_fold::fold(typed.trim());
     let typed = program_name(typed);
     let is_named = |name: &str| {
@@ -87,7 +96,9 @@ pub fn programs(processes: &[ProcessRow], rules: &[ProcessRule], typed: &str) ->
         .map(|mut program| {
             program.rule = rules
                 .iter()
-                .find(|rule| same_executable_name(&rule.name, &program.name))
+                .find(|rule| {
+                    rule.schedule.power == power && same_executable_name(&rule.name, &program.name)
+                })
                 .map(|rule| rule.id.clone());
             program
         })
@@ -192,6 +203,15 @@ pub fn taken_over(limits: &CoreLimits, cpu: &CpuInfo) -> Option<RuleCores> {
         return None;
     }
     chosen(&Picker::new(Layout::of(cpu)?, Some(limits.clone())), cpu)
+}
+
+/// A custom launch grace is a whole number of seconds. Zero is reserved for Off.
+pub fn launch_seconds(input: &str) -> Option<u32> {
+    let value = input.trim();
+    if !value.bytes().all(|c| c.is_ascii_digit()) {
+        return None;
+    }
+    value.parse().ok().filter(|n| *n != 0)
 }
 
 #[cfg(test)]

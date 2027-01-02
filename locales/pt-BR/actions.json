@@ -290,6 +290,7 @@
     "lifted": "{name} pode voltar a usar todos os núcleos.",
     "undone": "A alteração dos núcleos de {name} foi desfeita.",
     "held": "Outro limite também se aplica a {name}. Núcleos que pode usar de fato: {cores}.",
-    "confined": "A afinidade de {name} foi removida, mas até ser reiniciado só poderá usar os núcleos do grupo de processadores atual."
+    "confined": "A afinidade de {name} foi removida, mas até ser reiniciado só poderá usar os núcleos do grupo de processadores atual.",
+    "affinityMismatch": "Afinidade solicitada para o PID {pid} de {requested}. O Windows informa afinidade {affinity} e conjuntos de CPU {sets}. CPUs efetivas {effective}."
   }
 }

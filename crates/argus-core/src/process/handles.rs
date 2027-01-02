@@ -118,6 +118,12 @@ pub(crate) fn frozen(process: HANDLE) -> bool {
 
 #[cfg(windows)]
 pub(super) fn efficiency_mode(process: HANDLE) -> bool {
+    query_efficiency(process).unwrap_or(false)
+}
+
+/// Verification must distinguish an unavailable reading from a disabled flag.
+#[cfg(windows)]
+pub(crate) fn query_efficiency(process: HANDLE) -> Option<bool> {
     let mut state = PROCESS_POWER_THROTTLING_STATE {
         Version: PROCESS_POWER_THROTTLING_CURRENT_VERSION,
         ..Default::default()
@@ -130,6 +136,6 @@ pub(super) fn efficiency_mode(process: HANDLE) -> bool {
             size_of::<PROCESS_POWER_THROTTLING_STATE>() as u32,
         )
     }
-    .is_ok()
-        && state.ControlMask & state.StateMask & PROCESS_POWER_THROTTLING_EXECUTION_SPEED != 0
+    .ok()?;
+    Some(state.ControlMask & state.StateMask & PROCESS_POWER_THROTTLING_EXECUTION_SPEED != 0)
 }

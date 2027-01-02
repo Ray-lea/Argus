@@ -523,7 +523,18 @@
     "cores": {
       "custom": "Benutzerdefiniert",
       "missing": "Dieser Prozessor hat die Kerne dieser Regel nicht; sie werden nicht angewendet.",
-      "elsewhere": "Diese Kerne wurden auf einem anderen Prozessor ausgewählt und gelten hier nicht. Bitte neu auswählen."
+      "elsewhere": "Diese Kerne wurden auf einem anderen Prozessor ausgewählt und gelten hier nicht. Bitte neu auswählen.",
+      "launch": "Beim Start",
+      "duration": "Startdauer",
+      "game": "Spielmodus",
+      "trigger": "Spielmodus starten",
+      "exempt": "Ausschließen",
+      "gameHint": "Aktiviert den Spielmodus, solange die App läuft. Nur andere geeignete Apps mit aktiver Regel „Normal“ wechseln auf E-cores. Ausgeschlossene Apps, Apps ohne aktive Regel und andere Auslöser bleiben unverändert. Nach dem letzten Spiel gelten wieder die vorherigen Grenzen.",
+      "launchCores": "CPU-Kerne beim Start",
+      "secondsPrompt": "Sekunden (ganze Zahl ab 1)",
+      "normalHint": "Die Regel dieser App gilt. Im Spielmodus verschiebt Argus die App vorübergehend auf Effizienzkerne (E-cores). Danach stellt Argus die bisherigen CPU-Grenzen wieder her.",
+      "excludeHint": "Behält im Spielmodus die eigenen CPU-Einstellungen der App bei. Dies ist die Voreinstellung und eignet sich für Streaming, Aufnahmen und Apps, die gleichmäßige Leistung benötigen.",
+      "hybrid": "Bei einer Hybrid-CPU entlasten Hintergrund-Apps auf E-cores die Leistungskerne (P-cores). Die Kernauswahl des Spiels bleibt unverändert. Bei einem CPU-Limit können P-cores unter CPU-Kerne die FPS erhöhen und Ruckler verringern. Manche Spiele laufen auf allen Kernen besser."
     },
     "brief": {
       "priority": "Priorität: {level}",
@@ -539,7 +550,26 @@
       "hint": "Laufendes Programm auswählen oder Namen eingeben. Eine Regel gilt für alle Prozesse mit dem Namen der Programmdatei.",
       "placeholder": "Programmname oder Pfad, z. B. chrome.exe",
       "none": "Keine passenden Programme.",
-      "ruled": "Hat eine Regel"
+      "ruled": "Hat eine Regel",
+      "browse": "App suchen",
+      "folder": "Ordner auswählen",
+      "recursive": "Unterordner einbeziehen"
+    },
+    "same": "Gleiche Regeln im Akku- und Netzbetrieb",
+    "split": "Getrennte Regeln",
+    "manageAc": "Regeln für Netzbetrieb verwalten…",
+    "manageBattery": "Regeln für Akkubetrieb verwalten…",
+    "powerNote": "Argus wechselt beim Anschließen oder Trennen des Netzteils automatisch die Liste. Beide Listen lassen sich jederzeit bearbeiten.",
+    "check": {
+      "verified": "Bestätigt",
+      "unknown": "Nicht alle Einstellungen prüfbar",
+      "mismatch": "Einstellungen weichen ab",
+      "partial": "Teilweise angewendet",
+      "denied": "Zugriff verweigert",
+      "changed": "Nach der Prüfung geändert",
+      "idle": "Kein aktiver Treffer",
+      "details": "Soll → Ist",
+      "effective": "Effektive CPU-Auswahl"
     }
   },
   "update": {

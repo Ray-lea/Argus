@@ -290,6 +290,7 @@
     "lifted": "{name} peut de nouveau utiliser tous les cœurs.",
     "undone": "La modification des cœurs de {name} a été annulée.",
     "held": "Une autre limite s’applique à {name}. Cœurs réellement utilisables : {cores}.",
-    "confined": "L’affinité de {name} a été supprimée, mais seuls les cœurs de son groupe de processeurs actuel sont utilisables jusqu’à son redémarrage."
+    "confined": "L’affinité de {name} a été supprimée, mais seuls les cœurs de son groupe de processeurs actuel sont utilisables jusqu’à son redémarrage.",
+    "affinityMismatch": "Affinité demandée pour le PID {pid} : {requested}. Windows indique une affinité de {affinity} et des jeux de CPU {sets}. Processeurs effectifs : {effective}."
   }
 }
