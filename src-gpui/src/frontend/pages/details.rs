@@ -83,17 +83,27 @@ impl Desktop {
         }
         // Keep an app group selected in Apps view rather than splitting into
         // one member, unless it collapsed back to a single process row.
-        if self
-            .visibility_rules(Page::Processes)
-            .is_some_and(|rules| members.iter().all(|member| rules.hides_process(member)))
-        {
+        let rules = self.visibility_rules(Page::Processes);
+        let featured = self.featured_filter();
+        let (clear_visibility, clear_featured) = group_filters_to_clear(
+            rules.is_some(),
+            featured.is_some(),
+            members.iter().map(|member| {
+                (
+                    rules
+                        .as_ref()
+                        .is_none_or(|rules| !rules.hides_process(member)),
+                    featured
+                        .as_ref()
+                        .is_none_or(|featured| featured.features(member)),
+                )
+            }),
+        );
+        if clear_visibility {
             self.prefs
                 .set(visibility::preference(Page::Processes), false);
         }
-        if self
-            .featured_filter()
-            .is_some_and(|featured| members.iter().all(|member| !featured.features(member)))
-        {
+        if clear_featured {
             self.prefs.set(argus_view_logic::featured::ONLY, false);
         }
         self.process.search_folds.clear();
@@ -124,7 +134,7 @@ impl Desktop {
         let section = if shown.is_empty() {
             model::SectionKind::of([&lead])
         } else {
-            model::SectionKind::of(shown)
+            model::SectionKind::of(shown.iter().copied())
         };
         self.process.sections.remove(section.key());
         self.prefs.set(
@@ -132,20 +142,57 @@ impl Desktop {
             self.process.sections.iter().collect::<Vec<_>>(),
         );
         self.rebuild_rows(false, cx);
-        if self
+        let group_key = if self
             .process
             .rows
             .iter()
             .any(|row| row.section.is_none() && row.key == key)
         {
-            self.reveal_details(key);
-            self.act(FrontendAction::Select(key.to_owned()), window, cx);
-            self.bring_into_view(key.to_owned(), ScrollStrategy::Center, false, cx);
+            Some(key.to_owned())
         } else {
-            self.reveal(&lead, window, cx);
+            shown
+                .first()
+                .map(|member| self.app_row_key(member))
+                .filter(|alt| {
+                    self.process
+                        .rows
+                        .iter()
+                        .any(|row| row.section.is_none() && row.key == *alt)
+                })
+        };
+        if let Some(target_key) = group_key {
+            self.reveal_details(&target_key);
+            self.act(FrontendAction::Select(target_key.clone()), window, cx);
+            self.bring_into_view(target_key, ScrollStrategy::Center, false, cx);
+        } else {
+            self.reveal(shown.first().copied().unwrap_or(&lead), window, cx);
         }
         self.nav.focus.focus(window, cx);
     }
+}
+
+/// Which active process-list filters to clear when locating an app group:
+/// `(clear_visibility, clear_featured)`. Keeps both filters when any member
+/// already passes both; otherwise clears the minimal set needed to reveal the
+/// group, preferring the filter whose removal reveals more members so the
+/// group stays together when possible.
+fn group_filters_to_clear(
+    vis_active: bool,
+    feat_active: bool,
+    member_passes: impl IntoIterator<Item = (bool, bool)>,
+) -> (bool, bool) {
+    let mut vis_only = 0usize;
+    let mut feat_only = 0usize;
+    for (passes_vis, passes_feat) in member_passes {
+        if passes_vis && passes_feat {
+            return (false, false);
+        }
+        vis_only += usize::from(passes_vis);
+        feat_only += usize::from(passes_feat);
+    }
+    let clear_vis = vis_active && (vis_only == 0 || (feat_only > 0 && feat_only >= vis_only));
+    let clear_feat = feat_active && (feat_only == 0 || vis_only > feat_only);
+    (clear_vis, clear_feat)
 }
 
 /// The selected row resolved against the latest processes, so filtering or
@@ -2278,7 +2325,7 @@ mod tests {
     // Named imports keep the glob-imported GPUI `test` macro out of scope.
     use super::{
         bit_rate, byte_rate, capacity, cpu_time, details_head_text, details_process_subtitle,
-        joined, link_speed, selectable, selectable_ordered,
+        group_filters_to_clear, joined, link_speed, selectable, selectable_ordered,
     };
     use crate::regional;
     use gpui_kit::base::{TextSelection, TextSelectionLayer};
@@ -2464,6 +2511,39 @@ mod tests {
         assert_eq!(
             drag_select(&mut cx, window, point(right, pid_y), point(left, title_y)),
             "31300"
+        );
+    }
+
+    #[test]
+    fn group_filters_to_clear_keeps_multi_member_groups_visible() {
+        // Any member passing both filters leaves both filters untouched.
+        assert_eq!(
+            group_filters_to_clear(true, true, [(true, true), (false, false)]),
+            (false, false)
+        );
+        // Single active filter hiding all members clears only that filter.
+        assert_eq!(
+            group_filters_to_clear(true, false, [(false, true), (false, true)]),
+            (true, false)
+        );
+        assert_eq!(
+            group_filters_to_clear(false, true, [(true, false), (true, false)]),
+            (false, true)
+        );
+        // Both filters active and hiding every member clears both.
+        assert_eq!(
+            group_filters_to_clear(true, true, [(false, false), (false, false)]),
+            (true, true)
+        );
+        // Disjoint filters hiding the whole group clear the filter whose removal
+        // restores more members, keeping multi-member groups together.
+        assert_eq!(
+            group_filters_to_clear(true, true, [(false, true), (true, false), (false, true)]),
+            (true, false)
+        );
+        assert_eq!(
+            group_filters_to_clear(true, true, [(false, true), (true, false), (true, false)]),
+            (false, true)
         );
     }
 }

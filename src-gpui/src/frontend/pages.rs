@@ -838,13 +838,18 @@ impl Desktop {
         let section = match self.snapshot.as_deref() {
             Some(snapshot) if self.process.view == ProcessView::Apps => {
                 let keys = self.shown_app_keys(&snapshot.processes);
-                let (key, _) = model::split_scope(&app);
+                let (key, scope) = model::split_scope(&app);
+                let users = scope.and_then(|_| self.user_groups());
                 let rules = self.visibility_rules(Page::Processes);
                 let featured = self.featured_filter();
                 let shown: Vec<&argus_core::ProcessRow> = keys
                     .members(&snapshot.processes, key)
                     .filter(|p| {
-                        rules.as_ref().is_none_or(|rules| !rules.hides_process(p))
+                        users
+                            .as_ref()
+                            .zip(scope)
+                            .is_none_or(|(users, scope)| users.id_of(p) == scope)
+                            && rules.as_ref().is_none_or(|rules| !rules.hides_process(p))
                             && featured
                                 .as_ref()
                                 .is_none_or(|featured| featured.features(p))
