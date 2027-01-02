@@ -583,3 +583,37 @@ fn only_an_ordinary_window_above_covers_argus() {
         assert!(!activation::covered(target.0));
     });
 }
+
+#[test]
+#[ignore = "creates windows on an inactive desktop"]
+fn a_topmost_window_parked_at_the_minimized_position_does_not_raise_a_restoring_window() {
+    on_desktop(|_| {
+        let target = window(false);
+        activation::install(target.0);
+        let blocker = window(true);
+        // A taskbar restore delivers WM_ACTIVATE while the window is still
+        // parked at the minimized position. A visible topmost window parked
+        // there as well (a streaming client's overlay was seen doing this)
+        // used to match that position and lift the restoring window into
+        // the topmost level above the taskbar.
+        let park = |hwnd: HWND, x: i32, y: i32, w: i32, h: i32| unsafe {
+            SetWindowPos(hwnd, None, x, y, w, h, SWP_NOACTIVATE | SWP_NOZORDER).unwrap();
+        };
+        park(target.0, -32000, -32000, 160, 28);
+        park(blocker.0, -32000, -32000, 160, 28);
+        assert!(!unsafe { IsIconic(blocker.0) }.as_bool());
+        activation::focus(target.0);
+        let topmost =
+            || (unsafe { GetWindowLongPtrW(target.0, GWL_EXSTYLE) } as u32) & WS_EX_TOPMOST.0 != 0;
+        assert!(
+            !topmost(),
+            "an off-screen parked topmost window raised the restoring window"
+        );
+        // Once restored, a genuine on-screen obstruction still raises it.
+        park(target.0, 80, 80, 1280, 820);
+        park(blocker.0, 80, 80, 1280, 820);
+        activation::focus(target.0);
+        assert!(topmost(), "the parked position broke genuine obstruction");
+        drop(blocker);
+    });
+}

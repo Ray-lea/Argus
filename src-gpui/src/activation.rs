@@ -48,6 +48,17 @@ pub(crate) fn install(hwnd: HWND) {
     }
 }
 
+/// Windows parks minimized windows at an off-screen position. A window
+/// parked there while still visible and not iconic (a streaming client's
+/// overlay was seen to do this) covers nothing on screen. Skipping it also
+/// keeps a taskbar restore from raising this window: `WM_ACTIVATE` can
+/// arrive while the restored window is still parked there, and the parked
+/// obstacle would otherwise match its own position and wrongly lift the
+/// window into the topmost level above the taskbar.
+fn at_minimized_position(rect: RECT) -> bool {
+    rect.left <= -32000 && rect.top <= -32000
+}
+
 fn covers(target: RECT, obstacle: RECT) -> bool {
     let width = i64::from(target.right) - i64::from(target.left);
     let height = i64::from(target.bottom) - i64::from(target.top);
@@ -126,7 +137,10 @@ fn covered_by(hwnd: HWND, topmost: bool) -> bool {
                 return true.into();
             }
             let mut bounds = RECT::default();
-            if GetWindowRect(candidate, &mut bounds).is_ok() && covers(search.bounds, bounds) {
+            if GetWindowRect(candidate, &mut bounds).is_ok()
+                && !at_minimized_position(bounds)
+                && covers(search.bounds, bounds)
+            {
                 search.found = true;
                 return false.into();
             }
@@ -388,6 +402,31 @@ mod tests {
             }
         ));
         assert!(!covers(RECT::default(), target));
+    }
+
+    #[test]
+    fn minimized_position_parking_is_distinguished_from_real_coordinates() {
+        let parked = RECT {
+            left: -32000,
+            top: -32000,
+            right: -31840,
+            bottom: -31972,
+        };
+        assert!(super::at_minimized_position(parked));
+        // A display placed left of the primary keeps negative coordinates
+        // that must still count as real screen space.
+        assert!(!super::at_minimized_position(RECT {
+            left: -1920,
+            top: 0,
+            right: 0,
+            bottom: 1080,
+        }));
+        assert!(!super::at_minimized_position(RECT {
+            left: -32000,
+            top: 0,
+            right: -31840,
+            bottom: 1080,
+        }));
     }
 
     #[test]
