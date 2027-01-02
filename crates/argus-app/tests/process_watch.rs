@@ -1,4 +1,6 @@
 //! Real sampler integration; only observes this test process and writes its own temp folder.
+#![cfg(windows)]
+
 use argus_app::{
     channel::Channel,
     sampler::{Control, Sampler, StorageController},
