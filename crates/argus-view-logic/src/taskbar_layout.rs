@@ -14,9 +14,10 @@
 //! The live taskbar keeps the widest reading seen in the last minute
 //! (`Reserve`). Curve tiles and static previews use the sample for the
 //! selected format (`Cell::widest`). The sizes follow the
-//! taskbar's height (`size_scale`).
-//! Curves, capsules and figures need two rows of text; a lower taskbar
-//! shows labels.
+//! taskbar's height (`size_scale`; capsules, whose pill follows it too,
+//! down to a lower bound on a much lower one, `pill_scale`).
+//! Curves and figures need two rows of text; a lower taskbar
+//! shows labels, capsules shrinking instead.
 //!
 //! A vertical taskbar stacks the readings down its width instead, in each
 //! of the five styles (`lay_out_column`, in `column`). Where the taskbar
@@ -919,6 +920,14 @@ pub fn size_scale(height: i32, scale: f32) -> f32 {
     scale * (height as f32 / (48. * scale)).clamp(0.85, 1.25)
 }
 
+/// `size_scale` down to a lower floor, for the one style whose pill and
+/// text follow the bar's height (`capsules`) rather than two fixed rows:
+/// a much lower taskbar shrinks it instead of the floor keeping it
+/// oversized in a bar it barely fits.
+pub fn pill_scale(height: i32, scale: f32) -> f32 {
+    scale * (height as f32 / (48. * scale)).clamp(0.6, 1.25)
+}
+
 /// A value's figure and its unit: "12.4" and " MB/s", the unit drawn
 /// smaller and quieter. A value with more figures after its first unit (an
 /// uptime) stays whole; an unknown value's dash counts as a figure.
@@ -1125,14 +1134,28 @@ pub fn lay_out_within(
     room: i32,
 ) -> Layout {
     let low = height < (36. * scale).round() as i32;
-    let style = if low { Style::Labels } else { look.style };
+    // Capsules are one row of text in a pill clamped to the bar's height
+    // (`capsules`), so a lower taskbar shrinks them (`pill_scale`)
+    // instead of downgrading them to labels, which would leave nothing of
+    // the pill and dot the user chose. The two-row styles still go to
+    // labels, as their rows have no room to follow the bar down.
+    let pill = look.style == Style::Capsules;
+    let style = if low && !pill {
+        Style::Labels
+    } else {
+        look.style
+    };
     let look = Look {
         style,
-        bare: low,
+        bare: low && !pill,
         ..look
     };
     let bar_scale = scale;
-    let scale = size_scale(height, scale) * look.size.factor();
+    let scale = (if low && pill {
+        pill_scale(height, scale)
+    } else {
+        size_scale(height, scale)
+    }) * look.size.factor();
     let px = |logical: f32| (logical * scale).round() as i32;
     let insides = groups
         .iter()
@@ -3635,6 +3658,29 @@ mod tests {
             lay_out(&busier, 48, 1., look(Style::Capsules), &Even, None).pills,
             layout.pills
         );
+    }
+
+    #[test]
+    fn a_low_taskbar_shrinks_capsules_instead_of_downgrading_them() {
+        // Windows 11 26H2's "small" taskbar: 32 px on a 125% display
+        // (issue 1271).
+        let groups = vec![single("CPU", "1%")];
+        let low = lay_out(&groups, 32, 1.25, look(Style::Capsules), &Even, None);
+        assert_eq!(low.pills.len(), 1, "the capsule kept its pill");
+        let pill = low.pills[0].rect;
+        // The pill follows the bar down instead of the 0.85 floor: at
+        // pill_scale's 0.6 it is 23 px, centred in the bar.
+        assert_eq!(pill[3] - pill[1], 23);
+        assert!(pill[1] >= 0 && pill[3] <= 32);
+        // The text follows too, instead of the floor's 15 px.
+        assert!(values(&low.runs)[0].size < 15);
+        // The dot stays inside its pill.
+        let dot = low.pills[0].dot.unwrap().0;
+        assert!(dot[1] > pill[1] as f32 && dot[1] < pill[3] as f32);
+        // The two-row styles still downgrade to labels on the same bar.
+        let graphs = lay_out(&groups, 32, 1.25, look(Style::Graphs), &Even, None);
+        assert!(graphs.tiles.is_empty());
+        assert_eq!(graphs.font, font_size(size_scale(32, 1.25)));
     }
 
     #[test]
