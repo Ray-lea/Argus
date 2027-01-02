@@ -60,6 +60,14 @@ enum ZoneParse {
     Ignored,
 }
 
+/// A zone's role, learned from its trip points and kept across rounds so an
+/// unavailable reading cannot change a protection zone into a fan-control one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ZoneRole {
+    Protection,
+    Auxiliary,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 struct Aggregated {
     package_celsius: Option<f32>,
@@ -208,10 +216,11 @@ fn parse_zone(
 
 /// Protection zones supply the package temperature, and only their lowest
 /// critical trip point is the ACPI critical limit. A fan-control zone with no
-/// protection trip points is exposed separately as the SoC temperature. If a
-/// device exposes no protection zone, the auxiliary zone may stand in for the
-/// package reading but is never duplicated into the SoC metric.
-fn aggregate(readings: &[ZoneReading]) -> Aggregated {
+/// protection trip points is exposed separately as the SoC temperature. Only
+/// a device confirmed to have no protection zone at all may use the auxiliary
+/// zone as the package reading; a failed or unknown protection zone leaves the
+/// package reading missing and keeps the auxiliary value as SoC temperature.
+fn aggregate(readings: &[ZoneReading], allow_auxiliary_fallback: bool) -> Aggregated {
     let mut package = None::<f32>;
     let mut auxiliary = None::<f32>;
     let mut critical = None::<f32>;
@@ -232,8 +241,10 @@ fn aggregate(readings: &[ZoneReading]) -> Aggregated {
     }
     let (package_celsius, soc_celsius) = if package.is_some() {
         (package, auxiliary)
-    } else {
+    } else if allow_auxiliary_fallback {
         (auxiliary, None)
+    } else {
+        (None, auxiliary)
     };
     Aggregated {
         package_celsius,
@@ -273,6 +284,8 @@ struct ZoneRound {
     readings: Vec<ZoneReading>,
     first_error: Option<u32>,
     newly_blocked: Vec<(String, f32)>,
+    /// Every configured zone was read and classified in this round.
+    complete: bool,
 }
 
 /// One polling round over the discovered instances. Blocked ones are never
@@ -280,29 +293,65 @@ struct ZoneRound {
 fn collect_zone_round(
     zones: &[String],
     blocked: &BlockedZones,
+    roles: &mut BTreeMap<String, ZoneRole>,
     mut read: impl FnMut(&str) -> Result<ZoneParse, u32>,
 ) -> ZoneRound {
     let mut round = ZoneRound {
         readings: Vec::with_capacity(zones.len()),
         first_error: None,
         newly_blocked: Vec::new(),
+        complete: true,
     };
     for zone in zones {
         if blocked.contains(zone) {
+            roles.insert(zone.clone(), ZoneRole::Protection);
+            round.complete = false;
             continue;
         }
         match read(zone) {
-            Ok(ZoneParse::Reading(reading)) => round.readings.push(reading),
+            Ok(ZoneParse::Reading(reading)) => {
+                let role = if reading.thermal_protection {
+                    ZoneRole::Protection
+                } else {
+                    ZoneRole::Auxiliary
+                };
+                let known = roles.entry(zone.clone()).or_insert(role);
+                if role == ZoneRole::Protection {
+                    *known = ZoneRole::Protection;
+                }
+                round.readings.push(reading);
+            }
             Ok(ZoneParse::UnsafePassive(passive)) => {
+                roles.insert(zone.clone(), ZoneRole::Protection);
+                round.complete = false;
                 if blocked.insert(zone) {
                     round.newly_blocked.push((zone.clone(), passive));
                 }
             }
-            Ok(ZoneParse::Ignored) => {}
-            Err(code) => round.first_error = round.first_error.or(Some(code)),
+            Ok(ZoneParse::Ignored) => round.complete = false,
+            Err(code) => {
+                round.complete = false;
+                round.first_error = round.first_error.or(Some(code));
+            }
         }
     }
     round
+}
+
+/// The auxiliary-as-package fallback is valid only when every currently
+/// configured zone is confirmed auxiliary in this round and no protection zone
+/// has ever been observed or blocked.
+fn auxiliary_fallback_allowed(
+    zones: &[String],
+    roles: &BTreeMap<String, ZoneRole>,
+    round: &ZoneRound,
+) -> bool {
+    !zones.is_empty()
+        && round.complete
+        && zones
+            .iter()
+            .all(|zone| roles.get(zone) == Some(&ZoneRole::Auxiliary))
+        && roles.values().all(|role| *role == ZoneRole::Auxiliary)
 }
 
 fn round_needs_reconnect(round: &ZoneRound, backoff: &mut ReconnectBackoff, now: Instant) -> bool {
@@ -338,14 +387,25 @@ fn core_placeholders(cpu: &CpuInfo) -> Vec<CpuCoreSensors> {
     cores.into_values().collect()
 }
 
-fn frame_from_readings(readings: &[ZoneReading], cores: &[CpuCoreSensors]) -> CpuSensors {
-    let summary = aggregate(readings);
-    let Some(current) = summary.package_celsius else {
-        return CpuSensors::unavailable(SensorState::NoData);
-    };
+fn acpi_unavailable(state: SensorState) -> CpuSensors {
+    CpuSensors {
+        package_source: Some(CpuSensorSource::Acpi),
+        ..CpuSensors::unavailable(state)
+    }
+}
+
+fn frame_from_readings(
+    readings: &[ZoneReading],
+    cores: &[CpuCoreSensors],
+    allow_auxiliary_fallback: bool,
+) -> CpuSensors {
+    let summary = aggregate(readings, allow_auxiliary_fallback);
+    if summary.package_celsius.is_none() && summary.soc_celsius.is_none() {
+        return acpi_unavailable(SensorState::NoData);
+    }
     let mut frame = CpuSensors {
         state: SensorState::Ready,
-        package_celsius: Some(current),
+        package_celsius: summary.package_celsius,
         package_source: Some(CpuSensorSource::Acpi),
         cores: cores.to_vec(),
         ..Default::default()
@@ -381,7 +441,8 @@ mod platform {
         VT_UINT, VariantClear,
     };
     use windows::Win32::System::Wmi::{
-        IWbemClassObject, IWbemContext, IWbemLocator, IWbemServices, WBEM_FLAG_RETURN_WBEM_COMPLETE,
+        IWbemClassObject, IWbemContext, IWbemLocator, IWbemServices,
+        WBEM_FLAG_CONNECT_USE_MAX_WAIT, WBEM_FLAG_RETURN_WBEM_COMPLETE,
     };
     use windows::core::{BSTR, GUID, PCWSTR, w};
 
@@ -525,7 +586,7 @@ mod platform {
                     &BSTR::default(),
                     &BSTR::default(),
                     &BSTR::default(),
-                    0,
+                    WBEM_FLAG_CONNECT_USE_MAX_WAIT.0,
                     &BSTR::default(),
                     None::<&IWbemContext>,
                 )
@@ -579,6 +640,7 @@ mod platform {
     pub(in crate::sensors) struct QcomReader {
         zones: Vec<String>,
         blocked: BlockedZones,
+        roles: BTreeMap<String, ZoneRole>,
         wmi: WmiZones,
         cores: Vec<CpuCoreSensors>,
         last_discovery: Instant,
@@ -610,6 +672,7 @@ mod platform {
             Ok(Self {
                 zones,
                 blocked,
+                roles: BTreeMap::new(),
                 wmi,
                 cores,
                 last_discovery: Instant::now(),
@@ -627,7 +690,9 @@ mod platform {
                 }
             }
             let now = Instant::now();
-            let round = collect_zone_round(&self.zones, &self.blocked, |zone| self.wmi.read(zone));
+            let round = collect_zone_round(&self.zones, &self.blocked, &mut self.roles, |zone| {
+                self.wmi.read(zone)
+            });
             for (zone, passive) in &round.newly_blocked {
                 argus_core::diagnostics::warn(
                     "qcom thermal zone blocked",
@@ -671,11 +736,12 @@ mod platform {
                         }
                     }
                 }
-                return CpuSensors::unavailable(SensorState::NoData);
+                return acpi_unavailable(SensorState::NoData);
             }
             self.last_error = None;
             self.reconnect.reset();
-            frame_from_readings(&round.readings, &self.cores)
+            let allow_auxiliary = auxiliary_fallback_allowed(&self.zones, &self.roles, &round);
+            frame_from_readings(&round.readings, &self.cores, allow_auxiliary)
         }
     }
 }
@@ -913,7 +979,8 @@ mod tests {
             "unsafe".to_owned(),
         ];
         let mut calls = Vec::new();
-        let round = collect_zone_round(&zones, &blocked, |id| {
+        let mut roles = BTreeMap::new();
+        let round = collect_zone_round(&zones, &blocked, &mut roles, |id| {
             calls.push(id.to_owned());
             match id {
                 "thermal" => Ok(ZoneParse::Reading(zone(Some(3500), Some(3780), Some(3880)))),
@@ -927,9 +994,12 @@ mod tests {
         assert_eq!(round.newly_blocked.len(), 1);
         assert_eq!(round.newly_blocked[0].0, "unsafe");
         assert!(blocked.contains("unsafe"));
+        assert!(!round.complete);
+        assert_eq!(roles["unsafe"], ZoneRole::Protection);
+        assert_eq!(roles["already-blocked"], ZoneRole::Protection);
         // Next round skips both blocked zones and only reads the live one.
         calls.clear();
-        let next = collect_zone_round(&zones, &blocked, |id| {
+        let next = collect_zone_round(&zones, &blocked, &mut roles, |id| {
             calls.push(id.to_owned());
             match id {
                 "thermal" => Ok(ZoneParse::Reading(zone(Some(3500), Some(3780), Some(3880)))),
@@ -943,6 +1013,7 @@ mod tests {
             readings: Vec::new(),
             first_error: Some(0x8004_1015),
             newly_blocked: Vec::new(),
+            complete: false,
         };
         let mut backoff = ReconnectBackoff::default();
         let now = Instant::now();
@@ -961,6 +1032,7 @@ mod tests {
             readings: round.readings,
             first_error: Some(0x8004_1015),
             newly_blocked: Vec::new(),
+            complete: true,
         };
         let mut fresh = ReconnectBackoff::default();
         assert!(!round_needs_reconnect(&successful, &mut fresh, now));
@@ -968,6 +1040,7 @@ mod tests {
             readings: Vec::new(),
             first_error: None,
             newly_blocked: Vec::new(),
+            complete: false,
         };
         let mut fresh = ReconnectBackoff::default();
         assert!(!round_needs_reconnect(&no_error, &mut fresh, now));
@@ -1008,7 +1081,7 @@ mod tests {
             reading(f32::NAN, true, Some(90.0)),
         ];
         assert_eq!(
-            aggregate(&readings),
+            aggregate(&readings, true),
             Aggregated {
                 package_celsius: Some(61.25),
                 soc_celsius: Some(58.5),
@@ -1017,23 +1090,107 @@ mod tests {
         );
         // A lone protection zone does not duplicate its value as SoC.
         assert_eq!(
-            aggregate(&[reading(55.0, true, Some(115.0))]),
+            aggregate(&[reading(55.0, true, Some(115.0))], true),
             Aggregated {
                 package_celsius: Some(55.0),
                 soc_celsius: None,
                 critical_celsius: Some(115.0),
             }
         );
-        // A lone fan-control zone can stand in for package, but never limit.
+        // A lone fan-control zone can stand in for package only when the device
+        // has been confirmed to have no protection zone.
         assert_eq!(
-            aggregate(&[reading(40.0, false, None)]),
+            aggregate(&[reading(40.0, false, None)], true),
             Aggregated {
                 package_celsius: Some(40.0),
                 soc_celsius: None,
                 critical_celsius: None,
             }
         );
-        assert_eq!(aggregate(&[]), Aggregated::default());
+        assert_eq!(
+            aggregate(&[reading(40.0, false, None)], false),
+            Aggregated {
+                package_celsius: None,
+                soc_celsius: Some(40.0),
+                critical_celsius: None,
+            }
+        );
+        assert_eq!(aggregate(&[], true), Aggregated::default());
+    }
+
+    #[test]
+    fn failed_or_unknown_protection_zone_never_promotes_fan_zone_to_package() {
+        let zones = vec!["fan".to_owned(), "protected".to_owned()];
+        let blocked = BlockedZones::default();
+        let mut roles = BTreeMap::new();
+        let fan = || Ok(ZoneParse::Reading(zone(Some(3000), Some(0), Some(0))));
+        let protected = || Ok(ZoneParse::Reading(zone(Some(3500), Some(3780), Some(3880))));
+
+        // Protection reading succeeds: fan value stays SoC only.
+        let both = collect_zone_round(&zones, &blocked, &mut roles, |id| {
+            if id == "fan" { fan() } else { protected() }
+        });
+        assert!(!auxiliary_fallback_allowed(&zones, &roles, &both));
+        let frame = frame_from_readings(
+            &both.readings,
+            &[],
+            auxiliary_fallback_allowed(&zones, &roles, &both),
+        );
+        assert_eq!(frame.package_celsius, Some(76.85));
+        assert_eq!(frame.value(CpuMetricKind::SocCelsius), Some(26.85));
+
+        // The protection zone fails on a later round: its package reading
+        // stays missing and the fan value remains SoC temperature.
+        let failed = collect_zone_round(&zones, &blocked, &mut roles, |id| {
+            if id == "fan" { fan() } else { Err(0x8004_1015) }
+        });
+        assert!(failed.readings.len() == 1);
+        assert!(!auxiliary_fallback_allowed(&zones, &roles, &failed));
+        let frame = frame_from_readings(
+            &failed.readings,
+            &[],
+            auxiliary_fallback_allowed(&zones, &roles, &failed),
+        );
+        assert_eq!(frame.package_celsius, None);
+        assert_eq!(frame.value(CpuMetricKind::SocCelsius), Some(26.85));
+        assert_eq!(frame.value(CpuMetricKind::CriticalTripCelsius), None);
+
+        // An unknown protection zone on the first round also withholds fallback.
+        let mut unknown_roles = BTreeMap::new();
+        let unknown = collect_zone_round(&zones, &blocked, &mut unknown_roles, |id| {
+            if id == "fan" {
+                fan()
+            } else {
+                Ok(ZoneParse::Ignored)
+            }
+        });
+        assert!(!auxiliary_fallback_allowed(
+            &zones,
+            &unknown_roles,
+            &unknown
+        ));
+        assert_eq!(
+            frame_from_readings(&unknown.readings, &[], false).package_celsius,
+            None
+        );
+
+        // A device exposing only fan-control zones can still use the fallback.
+        let fan_only_zones = vec!["fan".to_owned()];
+        let mut fan_roles = BTreeMap::new();
+        let fan_only = collect_zone_round(&fan_only_zones, &blocked, &mut fan_roles, |_| fan());
+        assert!(auxiliary_fallback_allowed(
+            &fan_only_zones,
+            &fan_roles,
+            &fan_only
+        ));
+        let frame = frame_from_readings(
+            &fan_only.readings,
+            &[],
+            auxiliary_fallback_allowed(&fan_only_zones, &fan_roles, &fan_only),
+        );
+        assert_eq!(frame.package_celsius, Some(26.85));
+        assert_eq!(frame.value(CpuMetricKind::SocCelsius), None);
+        assert_eq!(frame.value(CpuMetricKind::CriticalTripCelsius), None);
     }
 
     #[test]
@@ -1047,7 +1204,7 @@ mod tests {
         }];
         // TZ98 fan-control reading and TZ99 protection reading together.
         let readings = [reading(42.0, false, None), reading(55.0, true, Some(115.0))];
-        let frame = frame_from_readings(&readings, &cores);
+        let frame = frame_from_readings(&readings, &cores, false);
         assert_eq!(frame.state, SensorState::Ready);
         assert_eq!(frame.package_celsius, Some(55.0));
         assert_eq!(frame.package_source, Some(CpuSensorSource::Acpi));
@@ -1061,7 +1218,7 @@ mod tests {
         assert_eq!(frame.package_watts, None);
 
         // A single zone is never copied into both temperature fields.
-        let single = frame_from_readings(&[reading(55.0, true, Some(115.0))], &cores);
+        let single = frame_from_readings(&[reading(55.0, true, Some(115.0))], &cores, false);
         assert_eq!(single.package_celsius, Some(55.0));
         assert_eq!(single.value(CpuMetricKind::SocCelsius), None);
         assert_eq!(
@@ -1069,15 +1226,15 @@ mod tests {
             Some(115.0)
         );
 
-        let fan_only = frame_from_readings(&[reading(40.0, false, None)], &cores);
+        let fan_only = frame_from_readings(&[reading(40.0, false, None)], &cores, true);
         assert_eq!(fan_only.package_celsius, Some(40.0));
         assert_eq!(fan_only.value(CpuMetricKind::SocCelsius), None);
         assert_eq!(fan_only.value(CpuMetricKind::CriticalTripCelsius), None);
 
-        let empty = frame_from_readings(&[], &cores);
+        let empty = frame_from_readings(&[], &cores, true);
         assert_eq!(empty.state, SensorState::NoData);
         assert_eq!(empty.package_celsius, None);
-        assert_eq!(empty.package_source, None);
+        assert_eq!(empty.package_source, Some(CpuSensorSource::Acpi));
         assert!(empty.metrics.is_empty());
     }
 
@@ -1094,7 +1251,7 @@ mod tests {
         assert!(protection.thermal_protection);
         close(protection.critical_celsius.unwrap(), 114.85);
 
-        let frame = frame_from_readings(&[fan, protection], &[]);
+        let frame = frame_from_readings(&[fan, protection], &[], false);
         close(frame.package_celsius.unwrap(), 76.85);
         close(frame.value(CpuMetricKind::SocCelsius).unwrap(), 56.85);
         close(

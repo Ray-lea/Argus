@@ -212,8 +212,9 @@ fn add_cpu(hardware: &Hardware, identity: &str, out: &mut Vec<Reading>) {
             }
             out.push(item);
         };
-        // ARM64 has no MSR package-energy reader; an empty Windows/ACPI
-        // package-watt slot must not be labelled as an MSR reading.
+        // ARM64 has no MSR package-energy reader. Its ACPI frames keep the
+        // package source even when no temperature is available, so omit the
+        // empty package-watt slot instead of labelling it as an MSR reading.
         if !(s.package_source == Some(CpuSensorSource::Acpi) && s.package_watts.is_none()) {
             add(
                 "packageWatts",
@@ -482,6 +483,21 @@ mod tests {
         assert!(readings.iter().all(|r| r.metric != "packageWatts"));
         assert_eq!(pick("core0.clock").source, "windows");
         assert!(readings.iter().all(|r| r.metric != "core0.temperature"));
+
+        // An unavailable ARM64 frame still carries the ACPI backend marker,
+        // so the picker neither invents an MSR package-watt reading nor labels
+        // the missing package temperature as MSR.
+        hardware.cpu_sensors = Some(CpuSensors {
+            package_source: Some(CpuSensorSource::Acpi),
+            ..CpuSensors::unavailable(SensorState::NoData)
+        });
+        let readings = super::choices(&hardware, &[]);
+        let pick = |key: &str| readings.iter().find(|r| r.metric == key).unwrap();
+        assert_eq!(pick("packageCelsius").source, "acpi");
+        assert_eq!(pick("packageCelsius").value, None);
+        assert_eq!(pick("packageCelsius").state, "noData");
+        assert!(readings.iter().all(|r| r.metric != "packageWatts"));
+        assert!(readings.iter().all(|r| r.source != "msr"));
     }
 
     #[test]

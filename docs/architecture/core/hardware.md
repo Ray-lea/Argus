@@ -70,7 +70,7 @@ CPU 基准速度经 `NtPowerInformation` 读取各活跃处理器组的 `MaxMhz`
 
 `sensors.rs` 使用 PDH 采集空闲驻留时间和功耗，不查询 `\Thermal Zone Information(*)`。部分笔记本固件在默认不轮询的 ACPI 热区中保留了较低的参考阈值（如 `_PSV = 323K`、`_CRT = 363K`）；用户态读取会触发 `_TMP` 求值，唤醒内核被动限频循环直至重启。CPU 温度仅由[内核传感器](#内核传感器)提供。功耗按域合计多个封装的有效读数，保留有效零值，过滤缺失、负数和非有限值。
 
-ARM64 上特权服务只读取白名单（当前 `QCOM0C5A`）内的 Qualcomm ACPI 热区，按精确 WMI 对象路径读取，不枚举热区类，也不触碰 `ACPI\ThermalZone`。保护热区（有效 `_PSV`/`_CRT`，如 `TZ99`）取最高温度作为封装温度、最低 `_CRT` 作为 `CriticalTripCelsius`；风扇控制热区（如 `TZ98`）只作为 `SocCelsius`。每核温度、电压、有效频率等缺测。
+ARM64 上特权服务只读取白名单（当前 `QCOM0C5A`）内的 Qualcomm ACPI 热区，按精确 WMI 对象路径读取，不枚举热区类，也不触碰 `ACPI\ThermalZone`。保护热区（有效 `_PSV`/`_CRT`，如 `TZ99`）取最高温度作为封装温度、最低 `_CRT` 作为 `CriticalTripCelsius`；风扇控制热区（如 `TZ98`）只作为 `SocCelsius`。确认无保护热区时，风扇控制热区才代作封装温度且不写入 `SocCelsius`。保护热区失败或未知时封装温度缺测。每核温度、电压、有效频率等缺测。
 
 能量计量的 PDH 查询在后台线程执行，每次采样至多等候 50 ms，未及时返回的读数留给下一次采样取走。提供程序迟缓期间，界面沿用最近一次读数，自读数取得起最长 10 秒。历史按请求发起时刻确定所属的 5 秒帧，只接纳在该帧首次交付的读数。跨帧晚到或重复显示的 CPU 功耗和计量器核显功耗在历史中记为缺测。内核传感器补上的功耗照常记录。
 
@@ -217,7 +217,15 @@ DDR5 CUDIMM、CSODIMM 和 CAMM 沿用 DIMM 与 SODIMM 的 SPD5118 探测，模�
 
 占用率结合有效的进程引擎读数与 NVIDIA 核心利用率，并注明来源。适配器最高温度同时识别十分之一摄氏度与整摄氏度口径，风扇转速过滤 `0xFFFF` 等未接线哨兵值。PCI 地址用于匹配厂商设备。
 
+### 显卡名称
+
 `gpu/metadata.rs` 在枚举时读取驱动版本、INF 驱动日期和用于排序的 PnP 位置标志。PnP 属性与 DXGI 适配器均按完整 LUID 匹配。显卡名称取自 D3DKMT 的 `AdapterString`。若 AMD 显卡仅报告“AMD Radeon(TM) Graphics”等通用名称，且唯一匹配到一个设备，Argus 依次检查设备描述、设备名称和驱动描述。找到 Radeon PRO 系列型号时采用首个匹配的名称，否则保留原名。名称和驱动信息保存在共享的 `GpuInfo` 中，供周期采样复用。
+
+Qualcomm 显卡若报告 “Adreno 741” 等纯数字内部代号，Argus 会读取设备属性中的正式名称并原样采用，与任务管理器一致，例如 `Qualcomm(R) Adreno(TM) X1-85 GPU`，不清洗 `(R)`、`(TM)` 或末尾 `GPU`。
+
+不同型号按实际设备名称显示，例如 `Qualcomm(R) Adreno(TM) X1-45 GPU`；缺少可用正式名称时保留原代号。原始 `AdapterString` 保存在 `GpuInfo.reported_name` 中，供已保存的设备键继续匹配。
+
+### DirectX 与 Smooth Motion
 
 启动时，采集器在首份快照之后首次读取显卡驱动时查询 DirectX 能力。独立显卡持续休眠时，DirectX 版本一行保持未知，等显卡唤醒后再查询，避免为读取版本而唤醒显卡。查询使用 Direct3D 12 的空设备输出探测最高功能级别，失败时查询 Direct3D 11。结果保存在 `GpuInfo` 中，缺失字段保持未知。
 

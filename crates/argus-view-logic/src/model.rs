@@ -17,6 +17,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 mod app_keys;
 mod core_grid;
+mod power_chart;
 mod process_rows;
 mod process_tree;
 mod sensor_layout;
@@ -25,6 +26,7 @@ mod type_grouping;
 mod user_groups;
 pub use app_keys::{AppKeys, app_key, lead_order};
 pub use core_grid::{CoreArrangement, CoreCaption, CoreGrid, core_grid_columns};
+pub use power_chart::{PowerChart, PowerLine};
 pub use process_rows::{
     AppCounts, ProcessListing, process_listing, process_rows, scoped_key, split_scope,
     summarize_services, window_key,

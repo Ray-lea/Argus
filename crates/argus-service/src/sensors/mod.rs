@@ -360,10 +360,15 @@ impl crate::snapshot::Source for NativeSource {
                 Err(closed) => self.closed = closed,
             }
         }
-        self.reader
+        let mut frame = self
+            .reader
             .as_mut()
             .map(soc::QcomReader::sample)
-            .unwrap_or_else(|| self.closed.frame())
+            .unwrap_or_else(|| self.closed.frame());
+        // ARM64's sensor backend is always the ACPI thermal-zone reader. Keep
+        // that marker even when no temperature is available this round.
+        frame.package_source = Some(argus_core::hardware::CpuSensorSource::Acpi);
+        frame
     }
     fn idle(&mut self) {
         self.reader = None;

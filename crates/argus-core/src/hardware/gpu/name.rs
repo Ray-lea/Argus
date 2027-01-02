@@ -1,10 +1,116 @@
-//! Some Radeon PRO drivers report the same adapter string as integrated
-//! graphics. Use the full name from the matching display device in that case.
+//! Resolve generic or internal GPU names from the matching display device:
+//! Radeon PRO cards that report the generic integrated string, and Qualcomm
+//! Adreno adapters that report an internal numeric code instead of the
+//! official marketing name.
 
 fn normalized(value: &str) -> String {
     let mut key = value.to_ascii_lowercase().replace("(tm)", "");
     key.retain(|c| !c.is_whitespace() && c != '™');
     key
+}
+
+fn strip_brand_marks(value: &str) -> String {
+    let mut out = String::with_capacity(value.len());
+    let mut rest = value;
+    while !rest.is_empty() {
+        if rest.get(..3).is_some_and(|s| s.eq_ignore_ascii_case("(r)")) {
+            rest = &rest[3..];
+            continue;
+        }
+        if rest
+            .get(..4)
+            .is_some_and(|s| s.eq_ignore_ascii_case("(tm)"))
+        {
+            rest = &rest[4..];
+            continue;
+        }
+        let ch = rest.chars().next().expect("non-empty string");
+        rest = &rest[ch.len_utf8()..];
+        if ch != '®' && ch != '™' {
+            out.push(ch);
+        }
+    }
+    out
+}
+
+fn clean_words(value: &str) -> Vec<&str> {
+    value.split_whitespace().collect()
+}
+
+fn is_qualcomm_vendor(vendor: Option<u32>) -> bool {
+    matches!(vendor, Some(0x5143 | 0x4D4F4351))
+}
+
+/// D3DKMT's `AdapterString` on Qualcomm SoCs can be an internal code such as
+/// “Adreno 741” instead of the marketing model name.
+fn is_qualcomm_internal_code(value: &str) -> bool {
+    if value.chars().any(char::is_control) {
+        return false;
+    }
+    let cleaned = strip_brand_marks(value);
+    let mut words = clean_words(&cleaned);
+    if words
+        .first()
+        .is_some_and(|word| word.eq_ignore_ascii_case("qualcomm"))
+    {
+        words.remove(0);
+    }
+    if words
+        .last()
+        .is_some_and(|word| word.eq_ignore_ascii_case("gpu"))
+    {
+        words.pop();
+    }
+    words.len() == 2
+        && words[0].eq_ignore_ascii_case("adreno")
+        && !words[1].is_empty()
+        && words[1].chars().all(|c| c.is_ascii_digit())
+}
+
+/// The official Adreno marketing name from a PnP property. It is returned
+/// unchanged to match Task Manager, including marks such as `(R)` and `(TM)`
+/// and the trailing `GPU`: “Qualcomm(R) Adreno(TM) X1-85 GPU” stays as is.
+/// Generic names and bare internal numeric codes are refused so a missing
+/// official name falls back to the adapter string.
+fn qualcomm_marketing_name(value: &str) -> Option<String> {
+    if value.chars().any(char::is_control) {
+        return None;
+    }
+    let cleaned = strip_brand_marks(value);
+    let mut words = clean_words(&cleaned);
+    if words
+        .last()
+        .is_some_and(|word| word.eq_ignore_ascii_case("gpu"))
+    {
+        words.pop();
+    }
+    let brand_index = if words
+        .first()
+        .is_some_and(|word| word.eq_ignore_ascii_case("qualcomm"))
+    {
+        1
+    } else {
+        0
+    };
+    if !words
+        .get(brand_index)
+        .is_some_and(|word| word.eq_ignore_ascii_case("adreno"))
+    {
+        return None;
+    }
+    let model = words.get(brand_index + 1..)?;
+    if model.is_empty() {
+        return None;
+    }
+    if model.len() == 1
+        && (model[0].eq_ignore_ascii_case("graphics") || model[0].eq_ignore_ascii_case("gpu"))
+    {
+        return None;
+    }
+    if model.len() == 1 && model[0].chars().all(|c| c.is_ascii_digit()) {
+        return None;
+    }
+    Some(value.to_owned())
 }
 
 fn radeon_pro_model(value: &str) -> bool {
@@ -29,9 +135,13 @@ pub(super) fn resolve<I: Iterator<Item = String>>(
     vendor: Option<u32>,
     names: impl FnOnce() -> I,
 ) -> (String, Option<String>) {
-    if vendor == Some(0x1002)
-        && normalized(&reported) == "amdradeongraphics"
-        && let Some(model) = names().find(|value| radeon_pro_model(value))
+    if vendor == Some(0x1002) && normalized(&reported) == "amdradeongraphics" {
+        if let Some(model) = names().find(|value| radeon_pro_model(value)) {
+            return (model, Some(reported));
+        }
+    } else if is_qualcomm_vendor(vendor)
+        && is_qualcomm_internal_code(&reported)
+        && let Some(model) = names().find_map(|value| qualcomm_marketing_name(&value))
     {
         return (model, Some(reported));
     }
@@ -44,6 +154,8 @@ mod tests {
 
     const GENERIC: &str = "AMD Radeon(TM) Graphics";
     const AMD: Option<u32> = Some(0x1002);
+    const QUALCOMM: Option<u32> = Some(0x5143);
+    const QUALCOMM_D3D: Option<u32> = Some(0x4D4F4351);
 
     #[test]
     fn generic_adapter_uses_a_specific_model_from_the_same_device() {
@@ -68,6 +180,86 @@ mod tests {
                     (model.into(), Some(reported.into()))
                 );
             }
+        }
+    }
+
+    #[test]
+    fn qualcomm_internal_adreno_code_uses_the_devices_official_marketing_name() {
+        for (vendor, reported, official) in [
+            (
+                QUALCOMM_D3D,
+                "Adreno 741",
+                "Qualcomm(R) Adreno(TM) X1-85 GPU",
+            ),
+            (QUALCOMM, "Adreno 741", "Qualcomm(R) Adreno(TM) X1-85 GPU"),
+            (
+                QUALCOMM_D3D,
+                "Adreno 741",
+                "Qualcomm(R) Adreno(TM) X1-45 GPU",
+            ),
+            (
+                QUALCOMM,
+                "Adreno(TM) 741",
+                "Qualcomm(R) Adreno(TM) X1-45 GPU",
+            ),
+            (QUALCOMM_D3D, "Adreno 741 GPU", "Qualcomm Adreno X1-85"),
+            (QUALCOMM_D3D, "Adreno 741", "Adreno(TM) X1-45 GPU"),
+        ] {
+            for candidates in [
+                [official, "Qualcomm(R) Adreno(TM) GPU", ""],
+                ["Qualcomm(R) Adreno(TM) GPU", official, ""],
+            ] {
+                assert_eq!(
+                    resolve(reported.into(), vendor, || candidates
+                        .into_iter()
+                        .map(str::to_owned)),
+                    (official.into(), Some(reported.into()))
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn qualcomm_missing_or_generic_official_name_keeps_the_reported_code() {
+        let candidates = [
+            "Qualcomm(R) Adreno(TM) GPU",
+            "Qualcomm(R) Adreno(TM) Graphics",
+            "Qualcomm(R) Adreno(TM) 741 GPU",
+            "Adreno(TM) 741",
+            "NVIDIA GeForce RTX 4060 Laptop GPU",
+            "GPU 0",
+            "",
+            "Qualcomm(R) Adreno(TM) X1-85 GPU\nGPU 1",
+        ];
+        assert_eq!(
+            resolve("Adreno 741".into(), QUALCOMM_D3D, || candidates
+                .into_iter()
+                .map(str::to_owned)),
+            ("Adreno 741".into(), None)
+        );
+        assert_eq!(
+            resolve("Adreno 741".into(), QUALCOMM, std::iter::empty),
+            ("Adreno 741".into(), None)
+        );
+    }
+
+    #[test]
+    fn qualcomm_marketing_names_and_other_names_skip_pnp_queries() {
+        for (vendor, name) in [
+            (QUALCOMM_D3D, "Qualcomm(R) Adreno(TM) X1-85 GPU"),
+            (QUALCOMM, "Qualcomm Adreno X1-85"),
+            (QUALCOMM_D3D, "Adreno 8cx Gen 3"),
+            (QUALCOMM_D3D, ""),
+            (Some(0x10de), "Adreno 741"),
+            (AMD, "Adreno 741"),
+            (None, "Adreno 741"),
+        ] {
+            assert_eq!(
+                resolve(name.into(), vendor, || -> std::iter::Empty<String> {
+                    panic!("unexpected name query for {name}")
+                }),
+                (name.into(), None)
+            );
         }
     }
 
