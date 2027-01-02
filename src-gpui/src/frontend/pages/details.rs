@@ -55,6 +55,144 @@ impl Desktop {
             self.process.details_peek = Some(key.to_owned());
         }
     }
+
+    /// Locates the row currently shown in the details pane inside the process
+    /// list: clears search and blocking filters, expands any enclosing user
+    /// group, category, app group or tree ancestors, and scrolls it into view.
+    pub(in crate::frontend) fn locate_details_row(
+        &mut self,
+        key: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.nav.page != Page::Processes {
+            self.act(FrontendAction::Page(Page::Processes), window, cx);
+        }
+        let Some((lead, members, group)) = self.details_pick(key).and_then(|picked| {
+            let lead = picked.process?.clone();
+            let members: Vec<argus_core::ProcessRow> =
+                picked.members.into_iter().cloned().collect();
+            Some((lead, members, picked.group))
+        }) else {
+            return;
+        };
+        if !group || self.process.view != ProcessView::Apps {
+            self.reveal(&lead, window, cx);
+            self.nav.focus.focus(window, cx);
+            return;
+        }
+        // Keep an app group selected in Apps view rather than splitting into
+        // one member, unless it collapsed back to a single process row.
+        let rules = self.visibility_rules(Page::Processes);
+        let featured = self.featured_filter();
+        let (clear_visibility, clear_featured) = group_filters_to_clear(
+            rules.is_some(),
+            featured.is_some(),
+            members.iter().map(|member| {
+                (
+                    rules
+                        .as_ref()
+                        .is_none_or(|rules| !rules.hides_process(member)),
+                    featured
+                        .as_ref()
+                        .is_none_or(|featured| featured.features(member)),
+                )
+            }),
+        );
+        if clear_visibility {
+            self.prefs
+                .set(visibility::preference(Page::Processes), false);
+        }
+        if clear_featured {
+            self.prefs.set(argus_view_logic::featured::ONLY, false);
+        }
+        self.process.search_folds.clear();
+        self.process.query.clear();
+        self.process
+            .search
+            .update(cx, |s, cx| s.set_value("", window, cx));
+        if let Some(users) = self.user_groups() {
+            let group_id = model::split_scope(key)
+                .1
+                .map(str::to_owned)
+                .unwrap_or_else(|| users.id_of(&lead).to_owned());
+            self.fold_user(&group_id, false);
+        }
+        let rules = self.visibility_rules(Page::Processes);
+        let featured = self.featured_filter();
+        let shown: Vec<&argus_core::ProcessRow> = members
+            .iter()
+            .filter(|member| {
+                rules
+                    .as_ref()
+                    .is_none_or(|rules| !rules.hides_process(member))
+                    && featured
+                        .as_ref()
+                        .is_none_or(|featured| featured.features(member))
+            })
+            .collect();
+        let section = if shown.is_empty() {
+            model::SectionKind::of([&lead])
+        } else {
+            model::SectionKind::of(shown.iter().copied())
+        };
+        self.process.sections.remove(section.key());
+        self.prefs.set(
+            "collapsedSections",
+            self.process.sections.iter().collect::<Vec<_>>(),
+        );
+        self.rebuild_rows(false, cx);
+        let group_key = if self
+            .process
+            .rows
+            .iter()
+            .any(|row| row.section.is_none() && row.key == key)
+        {
+            Some(key.to_owned())
+        } else {
+            shown
+                .first()
+                .map(|member| self.app_row_key(member))
+                .filter(|alt| {
+                    self.process
+                        .rows
+                        .iter()
+                        .any(|row| row.section.is_none() && row.key == *alt)
+                })
+        };
+        if let Some(target_key) = group_key {
+            self.reveal_details(&target_key);
+            self.act(FrontendAction::Select(target_key.clone()), window, cx);
+            self.bring_into_view(target_key, ScrollStrategy::Center, false, cx);
+        } else {
+            self.reveal(shown.first().copied().unwrap_or(&lead), window, cx);
+        }
+        self.nav.focus.focus(window, cx);
+    }
+}
+
+/// Which active process-list filters to clear when locating an app group:
+/// `(clear_visibility, clear_featured)`. Keeps both filters when any member
+/// already passes both; otherwise clears the minimal set needed to reveal the
+/// group, preferring the filter whose removal reveals more members so the
+/// group stays together when possible.
+fn group_filters_to_clear(
+    vis_active: bool,
+    feat_active: bool,
+    member_passes: impl IntoIterator<Item = (bool, bool)>,
+) -> (bool, bool) {
+    let mut vis_only = 0usize;
+    let mut feat_only = 0usize;
+    for (passes_vis, passes_feat) in member_passes {
+        if passes_vis && passes_feat {
+            return (false, false);
+        }
+        vis_only += usize::from(passes_vis);
+        feat_only += usize::from(passes_feat);
+    }
+    let clear_vis = vis_active && (vis_only == 0 || (feat_only > 0 && feat_only >= vis_only));
+    let clear_feat = feat_active && (feat_only == 0 || vis_only > feat_only);
+    (clear_vis, clear_feat)
 }
 
 /// The selected row resolved against the latest processes, so filtering or
@@ -224,16 +362,34 @@ impl Desktop {
             // An app row inside a user's group stands for that user's processes.
             let (app, group) = model::split_scope(key);
             let users = group.map(|_| model::UserGroups::new(&snapshot.sessions));
-            let keys = model::AppKeys::of(processes);
-            let mut members: Vec<&argus_core::ProcessRow> = keys
+            let rules = self.visibility_rules(Page::Processes);
+            let featured = self.featured_filter();
+            let shown_keys = self.shown_app_keys(processes);
+            let mut members: Vec<&argus_core::ProcessRow> = shown_keys
                 .members(processes, app)
                 .filter(|p| {
-                    users
-                        .as_ref()
-                        .zip(group)
-                        .is_none_or(|(users, group)| users.id_of(p) == group)
+                    rules.as_ref().is_none_or(|rules| !rules.hides_process(p))
+                        && featured
+                            .as_ref()
+                            .is_none_or(|featured| featured.features(p))
+                        && users
+                            .as_ref()
+                            .zip(group)
+                            .is_none_or(|(users, group)| users.id_of(p) == group)
                 })
                 .collect();
+            if members.is_empty() {
+                let keys = model::AppKeys::of(processes);
+                members = keys
+                    .members(processes, app)
+                    .filter(|p| {
+                        users
+                            .as_ref()
+                            .zip(group)
+                            .is_none_or(|(users, group)| users.id_of(p) == group)
+                    })
+                    .collect();
+            }
             // The member the row shows first (`lead_order`).
             members.sort_by_key(|p| model::lead_order(p));
             return Some(Picked {
@@ -632,6 +788,35 @@ impl Desktop {
                 self.nav.anchors.clone(),
             ))
         });
+        let locate = self
+            .details_icon_button(
+                "details-locate",
+                "MapPinIcon",
+                label("details.locate"),
+                FrontendAction::LocateDetails(key.to_owned()),
+                px(14.),
+                cx,
+            )
+            .child(crate::frontend::layout::anchor_probe(
+                "details-locate",
+                self.nav.anchors.clone(),
+            ));
+        let watch = watch_target.map(|target| {
+            self.details_icon_button(
+                "details-watch",
+                "EyeIcon",
+                label("history.watch.start"),
+                FrontendAction::WatchProcess(json!({
+                    "op": "start",
+                    "pid": target.pid,
+                    "createTime": target.create_time.0,
+                    "name": target.name,
+                })),
+                px(14.),
+                cx,
+            )
+            .child(self.watch_anchor("details-watch"))
+        });
         let controls = div()
             .flex()
             .flex_col()
@@ -658,24 +843,14 @@ impl Desktop {
                         cx,
                     )),
             )
-            .children(watch_target.map(|target| {
-                let watch = self
-                    .details_icon_button(
-                        "details-watch",
-                        "EyeIcon",
-                        label("history.watch.start"),
-                        FrontendAction::WatchProcess(json!({
-                            "op": "start",
-                            "pid": target.pid,
-                            "createTime": target.create_time.0,
-                            "name": target.name,
-                        })),
-                        px(14.),
-                        cx,
-                    )
-                    .child(self.watch_anchor("details-watch"));
-                div().flex().gap(px(2.)).children(inspector).child(watch)
-            }));
+            .child(
+                div()
+                    .flex()
+                    .gap(px(2.))
+                    .child(locate)
+                    .children(inspector)
+                    .children(watch),
+            );
         let head = self.details_head(
             self.details_process_icon(process, window, cx),
             selectable_ordered("details-title", model::title(process), 1),
@@ -2150,7 +2325,7 @@ mod tests {
     // Named imports keep the glob-imported GPUI `test` macro out of scope.
     use super::{
         bit_rate, byte_rate, capacity, cpu_time, details_head_text, details_process_subtitle,
-        joined, link_speed, selectable, selectable_ordered,
+        group_filters_to_clear, joined, link_speed, selectable, selectable_ordered,
     };
     use crate::regional;
     use gpui_kit::base::{TextSelection, TextSelectionLayer};
@@ -2336,6 +2511,39 @@ mod tests {
         assert_eq!(
             drag_select(&mut cx, window, point(right, pid_y), point(left, title_y)),
             "31300"
+        );
+    }
+
+    #[test]
+    fn group_filters_to_clear_keeps_multi_member_groups_visible() {
+        // Any member passing both filters leaves both filters untouched.
+        assert_eq!(
+            group_filters_to_clear(true, true, [(true, true), (false, false)]),
+            (false, false)
+        );
+        // Single active filter hiding all members clears only that filter.
+        assert_eq!(
+            group_filters_to_clear(true, false, [(false, true), (false, true)]),
+            (true, false)
+        );
+        assert_eq!(
+            group_filters_to_clear(false, true, [(true, false), (true, false)]),
+            (false, true)
+        );
+        // Both filters active and hiding every member clears both.
+        assert_eq!(
+            group_filters_to_clear(true, true, [(false, false), (false, false)]),
+            (true, true)
+        );
+        // Disjoint filters hiding the whole group clear the filter whose removal
+        // restores more members, keeping multi-member groups together.
+        assert_eq!(
+            group_filters_to_clear(true, true, [(false, true), (true, false), (false, true)]),
+            (true, false)
+        );
+        assert_eq!(
+            group_filters_to_clear(true, true, [(false, true), (true, false), (true, false)]),
+            (false, true)
         );
     }
 }

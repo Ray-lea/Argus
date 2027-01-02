@@ -1,5 +1,6 @@
 {
   "deselect": "取消选中",
+  "locate": "定位到进程",
   "resize": "调整详细信息面板宽度",
   "overview": {
     "title": "本机配置",

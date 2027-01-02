@@ -213,6 +213,8 @@ pub(in crate::frontend) enum FrontendAction {
     FeaturedOnly(bool),
     /// Reveals a target process payload (`pid`, optional `createTime`/`historyFrame`).
     RevealProcess(Value),
+    /// Reveals the row currently shown in the details pane in the process list.
+    LocateDetails(String),
     /// Toggles a saved process rule by id.
     RuleToggle(Value),
     /// Deletes a saved process rule by id.

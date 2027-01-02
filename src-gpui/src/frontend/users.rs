@@ -17,10 +17,26 @@ impl Desktop {
         UserGroups::grouping(sessions, self.user_grouping())
     }
 
+    /// The apps-view grouping keys for `processes` under the active visibility
+    /// and featured filters, matching `process_rows`.
+    pub(in crate::frontend) fn shown_app_keys(
+        &self,
+        processes: &[argus_core::ProcessRow],
+    ) -> model::AppKeys {
+        let rules = self.visibility_rules(Page::Processes);
+        let featured = self.featured_filter();
+        model::AppKeys::of_shown(processes, |p| {
+            rules.as_ref().is_none_or(|rules| !rules.hides_process(p))
+                && featured
+                    .as_ref()
+                    .is_none_or(|featured| featured.features(p))
+        })
+    }
+
     /// The key of the row that stands for a process's app in the apps view.
     pub(in crate::frontend) fn app_row_key(&self, process: &argus_core::ProcessRow) -> String {
         let processes = self.snapshot.as_ref().map_or(&[][..], |s| &s.processes);
-        let key = model::app_key(processes, process);
+        let key = self.shown_app_keys(processes).key_of(processes, process);
         match self.user_groups() {
             Some(users) => model::scoped_key(&key, users.id_of(process)),
             None => key,

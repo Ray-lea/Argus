@@ -297,6 +297,18 @@ impl AppKeys {
             .filter(move |(_, own)| *own == key)
             .map(|(p, _)| p)
     }
+
+    /// The key of the row `process` (one of `processes`) goes under.
+    pub fn key_of(&self, processes: &[ProcessRow], process: &ProcessRow) -> String {
+        processes
+            .iter()
+            .position(|p| std::ptr::eq(p, process))
+            .or_else(|| {
+                let id = identity(process);
+                processes.iter().position(|p| identity(p) == id)
+            })
+            .map_or_else(|| standalone_key(process), |i| self.get(i).to_owned())
+    }
 }
 
 /// Orders an app row's members: first the one that stands for the app and
@@ -319,15 +331,7 @@ pub fn lead_order(p: &ProcessRow) -> (bool, bool, bool, bool, bool, bool, Proces
 
 /// The key of the row `process` (one of `processes`) goes under.
 pub fn app_key(processes: &[ProcessRow], process: &ProcessRow) -> String {
-    let keys = AppKeys::of(processes);
-    processes
-        .iter()
-        .position(|p| std::ptr::eq(p, process))
-        .or_else(|| {
-            let id = identity(process);
-            processes.iter().position(|p| identity(p) == id)
-        })
-        .map_or_else(|| standalone_key(process), |i| keys.get(i).to_owned())
+    AppKeys::of(processes).key_of(processes, process)
 }
 
 fn standalone_key(p: &ProcessRow) -> String {
@@ -1085,5 +1089,29 @@ mod tests {
         let filtered = AppKeys::of_shown(&processes, |p| !p.windows_process);
         assert_eq!(filtered.get(1), "g:tree:81:200");
         assert_eq!(filtered.get(2), "g:tree:82:210");
+    }
+
+    #[test]
+    fn key_of_shown_matches_filtered_group_when_root_is_hidden() {
+        let processes = [
+            process(
+                100,
+                1,
+                1,
+                "hidden-root.exe",
+                json!({"windowsProcess": true}),
+            ),
+            process(101, 100, 2, "child.exe", json!({})),
+            process(102, 101, 3, "grandchild.exe", json!({})),
+        ];
+        let unfiltered = AppKeys::of(&processes);
+        let filtered = AppKeys::of_shown(&processes, |p| !p.windows_process);
+
+        assert_eq!(unfiltered.key_of(&processes, &processes[1]), "g:tree:100:1");
+        assert_eq!(filtered.key_of(&processes, &processes[1]), "g:tree:101:2");
+        assert_eq!(
+            filtered.key_of(&processes, &processes[2].clone()),
+            "g:tree:101:2"
+        );
     }
 }

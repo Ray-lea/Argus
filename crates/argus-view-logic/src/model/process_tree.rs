@@ -116,6 +116,32 @@ pub fn tree_parents(processes: &[ProcessRow]) -> HashSet<String> {
         .collect()
 }
 
+/// Ancestor identities of `target` in the acyclic process tree, closest parent
+/// first, using the same PID resolution and cycle breaking as `tree_rows`.
+pub fn tree_ancestors(processes: &[ProcessRow], target: &ProcessRow) -> Vec<String> {
+    let visible: Vec<u32> = (0..processes.len() as u32).collect();
+    let target_id = identity(target);
+    let Some(mut cur) = processes
+        .iter()
+        .position(|p| p.pid == target.pid && identity(p) == target_id)
+        .map(|idx| idx as u32)
+    else {
+        return Vec::new();
+    };
+    let by_pid = index_by_pid(processes, visible.iter().copied());
+    let parent_of = acyclic_parents(processes, &visible, &by_pid);
+    let mut ancestors = Vec::new();
+    let mut visited = HashSet::from([cur]);
+    while let Some(&parent_idx) = parent_of.get(&cur) {
+        if !visited.insert(parent_idx) {
+            break;
+        }
+        ancestors.push(identity(&processes[parent_idx as usize]));
+        cur = parent_idx;
+    }
+    ancestors
+}
+
 /// The process tree: children under the process that started them, each level
 /// sorted on its own. While searching, the ancestors of matches stay in place.
 pub(super) fn tree_rows(
@@ -300,5 +326,38 @@ mod tests {
         assert!(rows.iter().any(|r| r.pid() == Some(300) && r.depth == 1));
         let b_row = rows.iter().find(|r| r.pid() == Some(200)).unwrap();
         assert!(!b_row.expandable);
+    }
+
+    #[test]
+    fn tree_ancestors_expands_full_chain_and_stops_at_broken_cycle() {
+        let root = proc_row(10, 0, 1, "root.exe");
+        let mid = proc_row(20, 10, 2, "mid.exe");
+        let leaf = proc_row(30, 20, 3, "leaf.exe");
+        // Reused PID born after the child must not be treated as its parent.
+        let younger_parent = proc_row(40, 0, 10, "reused.exe");
+        let orphan = proc_row(50, 40, 5, "orphan.exe");
+        let processes = vec![
+            root.clone(),
+            mid.clone(),
+            leaf.clone(),
+            younger_parent,
+            orphan.clone(),
+        ];
+
+        assert_eq!(
+            tree_ancestors(&processes, &leaf),
+            vec![identity(&mid), identity(&root)]
+        );
+        assert!(tree_ancestors(&processes, &root).is_empty());
+        assert!(tree_ancestors(&processes, &orphan).is_empty());
+
+        let cyc_b = proc_row(200, 100, 42, "b.exe");
+        let cyc_a = proc_row(100, 200, 42, "a.exe");
+        let cyc_child = proc_row(300, 200, 43, "child.exe");
+        let cyclic = vec![cyc_b.clone(), cyc_a.clone(), cyc_child.clone()];
+        assert_eq!(
+            tree_ancestors(&cyclic, &cyc_child),
+            vec![identity(&cyc_b), identity(&cyc_a)]
+        );
     }
 }

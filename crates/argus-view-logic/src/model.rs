@@ -29,7 +29,7 @@ pub use process_rows::{
     AppCounts, ProcessListing, process_listing, process_rows, scoped_key, split_scope,
     summarize_services, window_key,
 };
-pub use process_tree::tree_parents;
+pub use process_tree::{tree_ancestors, tree_parents};
 pub use sensor_layout::{
     PresentedCpuSensors, PresentedLimit, PresentedMetric, SensorFieldMask, sensor_group_rows,
 };

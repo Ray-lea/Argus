@@ -467,7 +467,9 @@ impl Desktop {
         });
         if let Some(process) = found {
             self.act(FrontendAction::CloseOverlay, window, cx);
-            self.act(FrontendAction::Page(Page::Processes), window, cx);
+            if self.nav.page != Page::Processes {
+                self.act(FrontendAction::Page(Page::Processes), window, cx);
+            }
             self.locate_process(&process, value["selectOnly"] != true, window, cx);
         } else {
             self.notify_toast(
@@ -827,37 +829,27 @@ impl Desktop {
         } else if self.process.view == ProcessView::Tree
             && let Some(snapshot) = self.snapshot.as_ref()
         {
-            let mut child = process;
-            let mut visited = HashSet::from([identity.clone()]);
-            for _ in 0..snapshot.processes.len() {
-                if child.ppid == 0 {
-                    break;
-                }
-                let Some(next) = snapshot.processes.iter().find(|p| {
-                    p.pid != child.pid && p.pid == child.ppid && model::parent_predates(p, child)
-                }) else {
-                    break;
-                };
-                let next_id = model::identity(next);
-                if !visited.insert(next_id.clone()) {
-                    break;
-                }
-                self.process.tree_expanded.insert(next_id);
-                child = next;
-            }
+            self.process
+                .tree_expanded
+                .extend(model::tree_ancestors(&snapshot.processes, process));
         }
         // The category of the row it is listed in: its app's, in the apps view,
         // from the members the list shows (as `process_rows` files the row).
         let section = match self.snapshot.as_deref() {
             Some(snapshot) if self.process.view == ProcessView::Apps => {
-                let keys = model::AppKeys::of(&snapshot.processes);
-                let (key, _) = model::split_scope(&app);
+                let keys = self.shown_app_keys(&snapshot.processes);
+                let (key, scope) = model::split_scope(&app);
+                let users = scope.and_then(|_| self.user_groups());
                 let rules = self.visibility_rules(Page::Processes);
                 let featured = self.featured_filter();
                 let shown: Vec<&argus_core::ProcessRow> = keys
                     .members(&snapshot.processes, key)
                     .filter(|p| {
-                        rules.as_ref().is_none_or(|rules| !rules.hides_process(p))
+                        users
+                            .as_ref()
+                            .zip(scope)
+                            .is_none_or(|(users, scope)| users.id_of(p) == scope)
+                            && rules.as_ref().is_none_or(|rules| !rules.hides_process(p))
                             && featured
                                 .as_ref()
                                 .is_none_or(|featured| featured.features(p))
