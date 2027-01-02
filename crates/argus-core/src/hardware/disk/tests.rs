@@ -1261,6 +1261,61 @@ fn pool_membership_sync_updates_published_snapshots() {
 }
 
 #[test]
+fn pool_sync_clears_cached_snapshot_after_describe_resets_metadata() {
+    let (tx, rx) = std::sync::mpsc::channel();
+    let mut info = unknown_disk(4, vec![]);
+    info.history_id = "pool-reset-fixture".into();
+    let mut slot = worker::DiskSlot::spawn(
+        1,
+        worker::DiskTarget::Legacy {
+            index: 4,
+            dos_target: "test".into(),
+        },
+        Box::new(MockOps::simple(info)),
+        tx,
+        |_, message| message,
+    )
+    .unwrap();
+    let worker::WorkerMessage::Init(init) = rx.recv_timeout(PATIENCE).unwrap() else {
+        panic!("expected init");
+    };
+    slot.apply_init(init);
+    slot.apply_sample(worker::SampleReply {
+        output: worker::SampleOutput {
+            read: Some(4096),
+            ..Default::default()
+        },
+        elapsed: Duration::from_millis(1),
+        observed: Instant::now(),
+    });
+    let pool = "11111111-2222-4333-8444-555555555555";
+    slot.sync_pool(Some(pool));
+    assert_eq!(slot.last_stats.as_ref().unwrap().info.pool_id, pool);
+
+    // A delayed describe reply resets the live metadata to default pool
+    // fields while the cached sample snapshot keeps the old membership.
+    slot.apply_describe(worker::DescribeReply {
+        outcome: worker::DescribeOutcome::Updated {
+            info: Box::new(unknown_disk(4, vec![])),
+            geometry_error: None,
+            temperature_supported: false,
+        },
+        elapsed: Duration::from_millis(1),
+        finished_at: Instant::now(),
+    });
+    assert!(!slot.info.as_deref().unwrap().storage_pool);
+    assert_eq!(slot.last_stats.as_ref().unwrap().info.pool_id, pool);
+
+    // The pool map cleared: the live metadata already has default pool
+    // fields, but the cached snapshot must still drop the old membership.
+    slot.sync_pool(None);
+    let published = slot.snapshot(Instant::now()).unwrap();
+    assert!(!published.info.storage_pool);
+    assert!(published.info.pool_id.is_empty());
+    assert_eq!(published.read, Some(4096));
+}
+
+#[test]
 fn late_capacity_updates_the_snapshot_without_losing_counters_or_volumes() {
     let (tx, rx) = std::sync::mpsc::channel();
     let mut info = unknown_disk(4, vec!["D:".into()]);

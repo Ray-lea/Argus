@@ -164,8 +164,10 @@ fn cache() -> &'static Mutex<PoolCache> {
 /// Physical disk number (`DiskInfo.index`) to pool GUID for every member of
 /// a non-primordial Storage Spaces pool. Refreshes after `POOL_MAP_TTL`, or
 /// immediately when `force` (a PnP/topology change). Called on the coordinator
-/// thread, never on the UI thread; queries run on a dedicated bounded worker
-/// without holding the cache lock, so a stalled device never blocks sampling.
+/// thread, never on the UI thread; queries run on a dedicated single-flight
+/// worker without holding the cache lock, so a stalled device cannot hold the
+/// lock or accumulate query threads, and an unanswered query is abandoned
+/// after `QUERY_TIMEOUT` (at most one second per forced refresh).
 pub(super) fn pool_map(force: bool) -> Arc<HashMap<u32, String>> {
     let cache = cache();
     {
@@ -313,15 +315,10 @@ fn collect_members(
             return Err(code);
         }
         if non_primordial > 0 {
-            use std::sync::atomic::{AtomicBool, Ordering};
-            static LOGGED: AtomicBool = AtomicBool::new(false);
-            if !LOGGED.swap(true, Ordering::AcqRel) {
-                // No GUIDs in diagnostics: only aggregate counts.
-                crate::diagnostics::warn(
-                    "disk.pools",
-                    format!("pools={non_primordial}; members=0"),
-                );
-            }
+            // No GUIDs in diagnostics: only aggregate counts. Repeated
+            // warnings are rate-limited per facts by `diagnostics::warn`, so a
+            // recovered-then-empty topology is reported again.
+            crate::diagnostics::warn("disk.pools", format!("pools={non_primordial}; members=0"));
         }
     } else if let Some(code) = last_error {
         crate::diagnostics::warn(

@@ -809,15 +809,24 @@ impl DiskSlot {
         let pool = pool.filter(|id| !id.is_empty());
         let is_member = pool.is_some();
         let pool_id = pool.unwrap_or("");
-        if current.storage_pool != is_member || current.pool_id != pool_id {
+        let updated = if current.storage_pool == is_member && current.pool_id == pool_id {
+            std::sync::Arc::clone(self.info.as_ref().unwrap())
+        } else {
             let mut updated = current.clone();
             updated.storage_pool = is_member;
             updated.pool_id = pool_id.to_owned();
             let updated = std::sync::Arc::new(updated);
             self.info = Some(updated.clone());
-            if let Some(stats) = self.last_stats.as_mut() {
-                stats.info = updated;
-            }
+            updated
+        };
+        // Keep the cached sample snapshot in step with the authoritative
+        // metadata even when `info` already matched: a delayed describe reply
+        // resets `info` to default pool fields while `last_stats` still holds
+        // the old membership, so a cleared map leaves the two out of sync.
+        if let Some(stats) = self.last_stats.as_mut()
+            && !std::sync::Arc::ptr_eq(&stats.info, &updated)
+        {
+            stats.info = updated;
         }
     }
 
