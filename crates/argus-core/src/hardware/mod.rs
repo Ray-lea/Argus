@@ -57,7 +57,7 @@ pub use kernel_sensors::{
 #[cfg(windows)]
 pub use memory::memory_info;
 pub use memory::{MemoryInfo, MemorySensors, MemorySlot, MemoryTemperature, MemoryTiming};
-pub use net::{NicInfo, NicStats};
+pub use net::{NicInfo, NicStats, counted_nics, total_rates};
 pub use npu::{NpuInfo, NpuStats};
 pub use sensors::{CpuIdle, CpuPower, MeterPowerOrigin};
 #[cfg(windows)]

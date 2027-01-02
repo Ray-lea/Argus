@@ -58,7 +58,7 @@ fn used_total(used: u64, total: u64) -> String {
 }
 
 fn rates(snapshot: &Snapshot, bits: bool) -> (String, String) {
-    let nics = &snapshot.hardware.nics;
+    let (received, sent) = argus_core::hardware::total_rates(&snapshot.hardware.nics);
     let rate = |bytes| {
         if bytes == 0. {
             theme::idle_rate(bits)
@@ -66,10 +66,7 @@ fn rates(snapshot: &Snapshot, bits: bool) -> (String, String) {
             theme::network(bytes, bits)
         }
     };
-    (
-        rate(nics.iter().map(|n| n.rx as f64).sum()),
-        rate(nics.iter().map(|n| n.tx as f64).sum()),
-    )
+    (rate(received), rate(sent))
 }
 
 impl Desktop {

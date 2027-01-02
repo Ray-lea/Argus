@@ -27,10 +27,18 @@ use crate::util::{AlignedBuf, from_wide};
 const ADDRESS_REFRESH: Duration = Duration::from_secs(10);
 #[cfg(windows)]
 const IF_TYPE_ETHERNET: u32 = 6;
+/// PPPoE and most of the VPN connections Windows makes itself.
+#[cfg(windows)]
+const IF_TYPE_PPP: u32 = 23;
 #[cfg(windows)]
 const IF_TYPE_LOOPBACK: u32 = 24;
+/// Wintun and WireGuard, so the TUN mode of proxies and most VPN clients.
+#[cfg(windows)]
+const IF_TYPE_PROP_VIRTUAL: u32 = 53;
 #[cfg(windows)]
 const IF_TYPE_WIFI: u32 = 71;
+#[cfg(windows)]
+const IF_TYPE_TUNNEL: u32 = 131;
 
 #[derive(Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -45,6 +53,9 @@ pub struct NicInfo {
     pub description: String,
     /// `ethernet` | `wifi` | `virtual` | `other`
     pub kind: &'static str,
+    /// A tunnel: another adapter carries the same traffic once more.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub tunnel: bool,
     /// Link speed in bits per second: the faster of the two directions.
     pub link_speed: u64,
     /// Receive link speed in bits per second, 0 when unknown. For Wi-Fi this
@@ -65,6 +76,7 @@ struct NicInfoWire {
     name: String,
     description: String,
     kind: String,
+    tunnel: bool,
     link_speed: u64,
     receive_link_speed: u64,
     transmit_link_speed: u64,
@@ -93,6 +105,7 @@ impl<'de> serde::Deserialize<'de> for NicInfo {
             } else {
                 crate::serde_intern::intern(&w.kind, crate::serde_intern::NIC_KINDS)
             },
+            tunnel: w.tunnel,
             link_speed: w.link_speed,
             receive_link_speed,
             transmit_link_speed,
@@ -112,6 +125,21 @@ pub struct NicStats {
     pub rx: u64,
     #[serde(deserialize_with = "crate::serde_intern::flex_u64")]
     pub tx: u64,
+}
+
+/// The adapters whose rates make up the total. A tunnel hands its traffic to
+/// another adapter, which counts it again, so it is left out unless nothing
+/// but tunnels is connected.
+pub fn counted_nics(nics: &[NicStats]) -> impl Iterator<Item = &NicStats> {
+    let carried = nics.iter().any(|nic| !nic.info.tunnel);
+    nics.iter().filter(move |nic| !(carried && nic.info.tunnel))
+}
+
+/// Bytes per second received and sent over every counted adapter.
+pub fn total_rates(nics: &[NicStats]) -> (f64, f64) {
+    counted_nics(nics).fold((0., 0.), |(rx, tx), nic| {
+        (rx + nic.rx as f64, tx + nic.tx as f64)
+    })
 }
 
 #[cfg(windows)]
@@ -221,6 +249,12 @@ mod ops {
         hardware || row.InOctets.saturating_add(row.OutOctets) > 0
     }
 
+    /// Software adapters of the types that tunnels use. Hyper-V switches and
+    /// TAP drivers call themselves Ethernet and cannot be told apart by type.
+    pub(super) fn is_tunnel(hardware: bool, if_type: u32) -> bool {
+        !hardware && matches!(if_type, IF_TYPE_PPP | IF_TYPE_PROP_VIRTUAL | IF_TYPE_TUNNEL)
+    }
+
     /// Receive and transmit link speeds in bits per second, 0 when the
     /// adapter reports them unknown (`NDIS_LINK_SPEED_UNKNOWN`).
     pub(super) fn link_speeds(row: &MIB_IF_ROW2) -> (u64, u64) {
@@ -264,6 +298,7 @@ mod ops {
                 IF_TYPE_WIFI => "wifi",
                 _ => "other",
             },
+            tunnel: is_tunnel(hardware, row.Type),
             link_speed: receive_link_speed.max(transmit_link_speed),
             receive_link_speed,
             transmit_link_speed,
@@ -356,11 +391,58 @@ mod ops {
 #[cfg(windows)]
 use ops::{adapter_addresses, describe, link_speeds, wanted};
 #[cfg(all(test, windows))]
-use ops::{adapter_addresses_with_query, known_speed};
+use ops::{adapter_addresses_with_query, is_tunnel, known_speed};
 
 #[cfg(test)]
 mod wire_tests {
-    use super::NicInfo;
+    use super::{NicInfo, NicStats, total_rates};
+
+    fn nics(rows: &[(&str, bool, u64, u64)]) -> Vec<NicStats> {
+        rows.iter()
+            .map(|(kind, tunnel, rx, tx)| {
+                serde_json::from_value(serde_json::json!({
+                    "info": {"kind": kind, "tunnel": tunnel}, "rx": rx, "tx": tx
+                }))
+                .unwrap()
+            })
+            .collect()
+    }
+
+    #[test]
+    fn traffic_through_a_tunnel_counts_once() {
+        // #1368: a proxy's TUN adapter next to the card that carries it.
+        let all = nics(&[
+            ("ethernet", false, 104, 9),
+            ("wifi", false, 6, 1),
+            ("virtual", true, 100, 8),
+        ]);
+        assert_eq!(total_rates(&all), (110., 10.));
+        // Other software adapters, such as Hyper-V switches, still count.
+        let switch = nics(&[("ethernet", false, 104, 9), ("virtual", false, 4, 2)]);
+        assert_eq!(total_rates(&switch), (108., 11.));
+    }
+
+    #[test]
+    fn a_tunnel_alone_still_counts() {
+        assert_eq!(total_rates(&nics(&[("virtual", true, 100, 8)])), (100., 8.));
+        assert_eq!(total_rates(&[]), (0., 0.));
+    }
+
+    #[test]
+    fn only_tunnels_are_marked_when_saved() {
+        let [card, tunnel] = [false, true].map(|tunnel| {
+            serde_json::to_value(NicInfo {
+                tunnel,
+                ..Default::default()
+            })
+            .unwrap()
+        });
+        assert!(card.get("tunnel").is_none());
+        let read: NicInfo = serde_json::from_value(tunnel).unwrap();
+        assert!(read.tunnel);
+        let read: NicInfo = serde_json::from_value(card).unwrap();
+        assert!(!read.tunnel);
+    }
 
     #[test]
     fn each_direction_keeps_its_own_link_speed() {
@@ -384,8 +466,20 @@ mod wire_tests {
 
 #[cfg(all(test, windows))]
 mod tests {
-    use super::{adapter_addresses_with_query, known_speed};
+    use super::{adapter_addresses_with_query, is_tunnel, known_speed};
     use windows::Win32::NetworkManagement::IpHelper::IP_ADAPTER_ADDRESSES_LH;
+
+    #[test]
+    fn tunnels_are_software_adapters_of_a_tunnel_type() {
+        for tunnel in [23, 53, 131] {
+            assert!(is_tunnel(false, tunnel));
+            assert!(!is_tunnel(true, tunnel));
+        }
+        // Ethernet and Wi-Fi types cover Hyper-V switches and hotspots.
+        for other in [1, 6, 71, 243] {
+            assert!(!is_tunnel(false, other));
+        }
+    }
 
     #[test]
     fn unknown_link_speeds_read_as_zero() {

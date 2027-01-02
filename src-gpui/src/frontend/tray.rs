@@ -1675,8 +1675,7 @@ impl Desktop {
                     _ => Some(g),
                 },
             );
-        let received = hw.nics.iter().map(|n| n.rx as f64).sum::<f64>();
-        let sent = hw.nics.iter().map(|n| n.tx as f64).sum::<f64>();
+        let (received, sent) = argus_core::hardware::total_rates(&hw.nics);
         let rate = |value: f64| {
             if value < 1. {
                 theme::idle_rate(bits)

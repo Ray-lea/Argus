@@ -343,11 +343,8 @@ pub(super) fn readings(catalog: &mut Catalog, s: &Snapshot, groups: RecordGroups
     }
     set("diskRead", "bytesPerSecond", "disk", "", None, dr);
     set("diskWrite", "bytesPerSecond", "disk", "", None, dw);
-    let (mut rx, mut tx) = (0., 0.);
     for n in &hw.nics {
         use std::fmt::Write;
-        rx += n.rx as f64;
-        tx += n.tx as f64;
         let id = &n.info.history_guid;
         for (metric, v) in [("receive", n.rx), ("send", n.tx)] {
             key_buf.clear();
@@ -362,6 +359,7 @@ pub(super) fn readings(catalog: &mut Catalog, s: &Snapshot, groups: RecordGroups
             );
         }
     }
+    let (rx, tx) = crate::hardware::total_rates(&hw.nics);
     set(
         "netReceive",
         "bytesPerSecond",
@@ -662,6 +660,46 @@ mod tests {
             ..all
         };
         assert!(keys(&s, without).is_empty());
+    }
+
+    #[test]
+    fn a_tunnel_keeps_its_own_curve_but_stays_out_of_the_total() {
+        // The codec predicts a total from every adapter: one that leaves a
+        // tunnel out has to read back exactly as it was recorded.
+        use crate::hardware::{NicInfo, NicStats};
+        let dir = temp_dir("tunnel");
+        let base = 20_737 * DAY_MS + 3_600_000;
+        let nic = |guid: &str, tunnel: bool, rx: u64, tx: u64| NicStats {
+            info: Arc::new(NicInfo {
+                id: guid.into(),
+                history_guid: guid.into(),
+                name: guid.into(),
+                tunnel,
+                ..Default::default()
+            }),
+            rx,
+            tx,
+        };
+        let mut rec = HistoryRecorder::new(dir.clone());
+        for i in 0..16 {
+            let mut s = snapshot(base + i * 1000, 5.0, Vec::new());
+            s.hardware.nics = vec![
+                nic("card", false, 104_000, 9_000),
+                nic("tun", true, 100_000, 8_000),
+            ];
+            rec.record(&s);
+        }
+        drop(rec);
+        let recorded = frame(&dir, base + 6_000).unwrap().system;
+        for (key, expected) in [
+            ("netReceive", 104_000.0),
+            ("netSend", 9_000.0),
+            ("nic.tun.receive", 100_000.0),
+            ("nic.card.send", 9_000.0),
+        ] {
+            assert_eq!(recorded[key], Some(expected), "{key}");
+        }
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]

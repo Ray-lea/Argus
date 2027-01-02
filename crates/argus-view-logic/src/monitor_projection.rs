@@ -1053,8 +1053,9 @@ pub fn gauges_with_disk_details(
     let fans = devices(snapshot, "fan");
     let all_disks: Vec<&argus_core::hardware::DiskStats> =
         hardware.map_or_else(Vec::new, |h| h.disks.iter().collect());
-    let all_nics: Vec<&argus_core::hardware::NicStats> =
-        hardware.map_or_else(Vec::new, |h| h.nics.iter().collect());
+    let all_nics: Vec<&argus_core::hardware::NicStats> = hardware.map_or_else(Vec::new, |h| {
+        argus_core::hardware::counted_nics(&h.nics).collect()
+    });
     readings
         .iter()
         .map(|reading| {
@@ -3980,6 +3981,53 @@ mod tests {
             &std::collections::BTreeSet::from(["network".to_owned()]),
         );
         assert_eq!(swapped[1].pair, [vec![0., 0.25, 0.], vec![0., 0.5, 1.]]);
+    }
+
+    #[test]
+    fn a_tunnel_is_listed_but_left_out_of_all_adapters() {
+        // #1368: the TUN mode of a proxy doubled the total.
+        let mut tunnel = nic_info("2", "TUN", "");
+        Arc::get_mut(&mut tunnel).unwrap().tunnel = true;
+        let mut latest = Snapshot {
+            timestamp: 1000,
+            hardware: Hardware {
+                nics: vec![
+                    NicStats {
+                        info: nic_info("1", "Ethernet", ""),
+                        rx: 4_194_304,
+                        tx: 1_048_576,
+                    },
+                    NicStats {
+                        info: tunnel,
+                        rx: 3_145_728,
+                        tx: 1_048_576,
+                    },
+                ],
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let values = |snapshot: &Snapshot, reading: Reading| {
+            let shown = gauges(Some(snapshot), &[reading], false);
+            shown[0]
+                .parts
+                .iter()
+                .map(|part| part.value)
+                .collect::<Vec<_>>()
+        };
+        let all = || Reading::from(Metric::Network);
+        assert_eq!(values(&latest, all()), [Some(4_194_304.), Some(1_048_576.)]);
+        let mut timeline = model::Timeline::new();
+        timeline.push(&latest, 1000.);
+        assert_eq!(
+            timeline.max_value(&model::SeriesKey::TotalsNetwork),
+            5_242_880.
+        );
+        let own = of(Metric::Network, &devices(Some(&latest), "network")[1]);
+        assert_eq!(values(&latest, own), [Some(3_145_728.), Some(1_048_576.)]);
+        // With nothing to carry it, the tunnel is all there is to show.
+        latest.hardware.nics.remove(0);
+        assert_eq!(values(&latest, all()), [Some(3_145_728.), Some(1_048_576.)]);
     }
 
     #[test]

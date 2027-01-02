@@ -731,11 +731,12 @@ pub fn summary(
                     sensors: None,
                 };
             }
-            // Of all connections, the busiest tells its kind and speed.
+            // Of all connections, the busiest tells its kind and speed. A
+            // tunnel only tells them while nothing carries it.
             let nic = own.or_else(|| {
                 nics.iter().max_by_key(|nic| {
                     nic.nic()
-                        .map_or(0, |sample| sample.rx.saturating_add(sample.tx))
+                        .map(|sample| (!sample.info.tunnel, sample.rx.saturating_add(sample.tx)))
                 })
             });
             let sample = nic.and_then(|nic| nic.nic());
@@ -1180,5 +1181,14 @@ mod tests {
             .unwrap(),
         );
         assert_eq!(card(&snapshot, &own).page, "nic:usb");
+        // A busier tunnel does not stand for the adapter that carries it.
+        snapshot.hardware.nics.push(
+            serde_json::from_value(json!({
+                "info": {"id": "tun", "name": "TUN", "kind": "virtual", "tunnel": true},
+                "rx": 9000
+            }))
+            .unwrap(),
+        );
+        assert_eq!(card(&snapshot, &all).page, "nic:example-adapter");
     }
 }
