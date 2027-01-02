@@ -2098,15 +2098,27 @@ impl Desktop {
                 b.border_1()
                     .border_color(p.stroke)
                     .hover(move |s| s.bg(p.hover))
-                    .child(
-                        div()
-                            .absolute()
-                            .left_0()
-                            .top_0()
-                            .bottom_0()
-                            .w(relative(progress as f32))
-                            .bg(p.accent.opacity(0.22)),
-                    )
+                    // `overflow_hidden` clips to a rectangle, not to the
+                    // badge's round ends: the fill is a pill as wide as the
+                    // whole badge, cut off at the progress.
+                    .when(progress > 0., |b| {
+                        b.child(
+                            div()
+                                .absolute()
+                                .left_0()
+                                .top_0()
+                                .bottom_0()
+                                .w(relative(progress as f32))
+                                .overflow_hidden()
+                                .child(
+                                    div()
+                                        .h_full()
+                                        .w(relative(1. / progress as f32))
+                                        .rounded_full()
+                                        .bg(p.accent.opacity(0.22)),
+                                ),
+                        )
+                    })
             })
             .child(icon("UpdateIcon", color).size(px(12.)))
             .child(title)
