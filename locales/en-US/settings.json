@@ -111,6 +111,7 @@
     "pickRange": "Processes: select every item from the one last clicked to this one",
     "expand": "Processes: collapse / expand a group or category, or select a parent / child",
     "details": "Processes: open details",
+    "menu": "Open the context menu of the selection",
     "copyName": "Copy the name of the selection",
     "copyDetails": "Copy the details of the selection",
     "endTable": "Processes: end the selection, with confirmation",

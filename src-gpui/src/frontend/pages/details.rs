@@ -431,6 +431,7 @@ impl Desktop {
                 div()
                     .id("details-scroll")
                     .track_scroll(&scroll)
+                    .map(|pane| scrollbar::follows_focus(pane, &scroll, Axis::Vertical))
                     .flex_1()
                     .min_h_0()
                     .overflow_y_scroll()

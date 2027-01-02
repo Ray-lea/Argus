@@ -1853,6 +1853,7 @@ impl Desktop {
                     .overflow_x_scroll()
                     .restrict_scroll_to_axis()
                     .track_scroll(&column_scroll)
+                    .map(|view| scrollbar::follows_focus(view, &column_scroll, Axis::Horizontal))
                     .flex()
                     .flex_col()
                     .child(head)
@@ -1990,7 +1991,8 @@ impl Desktop {
                         })
                         .on_click(cx.listener(|this, _, window, cx| {
                             this.history_command(Command::ClearCursor, window, cx)
-                        })),
+                        }))
+                        .map(|d| self.pressable(d, label("history.clearCursor"))),
                 )
             })
             .child(mode_choice)
@@ -2068,6 +2070,7 @@ impl Desktop {
                             this.locate_setting("privilege", "privilegedService", window, cx);
                             cx.notify();
                         }))
+                        .map(|d| self.pressable(d, label("history.unrecorded.install")))
                 }))
         });
         let recording_off = !self.held.settings.history;
@@ -2116,7 +2119,8 @@ impl Desktop {
                             ))
                             .on_click(cx.listener(|this, _, window, cx| {
                                 this.history_command(Command::Settings, window, cx)
-                            })),
+                            }))
+                            .map(|d| self.pressable(d, link.to_owned())),
                     )
                     .child(after.to_owned())
                     .into_any_element()
@@ -2411,6 +2415,7 @@ impl Desktop {
                 }
                 this.history_table_redraw(window, cx);
             }))
+            .map(|d| self.pressable(d, name.clone()))
             .into_any_element()
     }
 }

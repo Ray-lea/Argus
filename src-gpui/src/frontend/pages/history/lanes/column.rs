@@ -299,6 +299,7 @@ impl Desktop {
                 .mx(px(-PAD))
                 .px(px(PAD))
                 .track_scroll(&lanes_scroll)
+                .map(|lanes| scrollbar::follows_focus(lanes, &lanes_scroll, Axis::Vertical))
                 .overflow_y_scroll()
                 .child(stack.flex_1().min_h(px(least)))
                 .child(scrollbar::scrollbar(

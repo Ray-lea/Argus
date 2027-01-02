@@ -467,6 +467,7 @@ impl Desktop {
                 }
                 return;
             }
+            let replaced_dialog = self.overlay.modal.is_some();
             self.close_all_modals(window, cx);
             self.overlay.forms.clear();
             match modal_kind {
@@ -498,6 +499,9 @@ impl Desktop {
                 ModalKind::Task => self.init_task_forms(&mut args, window, cx),
                 ModalKind::CorePicker => {
                     if !self.init_core_picker(&args, window, cx) {
+                        if replaced_dialog {
+                            self.restore_after_last_dialog(window, cx);
+                        }
                         return;
                     }
                 }
@@ -581,6 +585,11 @@ impl Desktop {
             self.read_inspector(argus_core::inspector::Kind::Handles, window, cx);
         }
         if let Some(input) = self.overlay.forms.get("value").filter(|_| !stacking) {
+            input.update(cx, |state, cx| state.focus(window, cx));
+        }
+        if kind == "featured"
+            && let Some(input) = self.overlay.forms.get(featured::NEW_ENTRY)
+        {
             input.update(cx, |state, cx| state.focus(window, cx));
         }
         if kind == "columns"

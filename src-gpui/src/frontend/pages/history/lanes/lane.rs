@@ -450,10 +450,11 @@ impl Desktop {
                                 .cursor_pointer()
                                 .hover(move |s| s.bg(p.hover))
                                 .child(icon("InterfaceScaleIcon", p.muted).size(px(13.)))
-                                .child(text)
+                                .child(text.clone())
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     this.history_command(Command::ZoomSelection, window, cx)
-                                })),
+                                }))
+                                .map(|d| self.pressable(d, text)),
                         )
                         .child(
                             div()
@@ -471,7 +472,8 @@ impl Desktop {
                                 })
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     this.history_command(Command::ClearCursor, window, cx)
-                                })),
+                                }))
+                                .map(|d| self.pressable(d, label("history.clearCursor"))),
                         ),
                 );
             }

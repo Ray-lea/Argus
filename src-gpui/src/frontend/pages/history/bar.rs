@@ -86,6 +86,7 @@ impl Desktop {
                 .unwrap_or_else(|| label("format.missing"));
             let reading_id = id.clone();
             let add_id = id.clone();
+            let show_id = id.clone();
             let group = SharedString::from(format!("history-tab-{id}"));
             // Shown in a lane: tinted in its colour. The active lane's reading
             // (with several lanes) is ringed 2 px wide, an overlaid one
@@ -100,6 +101,12 @@ impl Desktop {
             row = row.child(
                 div()
                     .id(group.clone())
+                    // A press starts a drag, which shows the reading as it ends.
+                    .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
+                        if matches!(event, ClickEvent::Keyboard(_)) {
+                            this.history_command(Command::Show(show_id.clone()), window, cx);
+                        }
+                    }))
                     .group(group.clone())
                     .flex()
                     .items_center()
@@ -192,7 +199,8 @@ impl Desktop {
                             });
                             cx.notify();
                         }),
-                    ),
+                    )
+                    .map(|d| self.pressable(d, reading.name.clone())),
             );
         }
         let exclude = ids.clone();
@@ -203,6 +211,7 @@ impl Desktop {
             .min_w_0()
             .flex()
             .track_scroll(&tabs_scroll)
+            .map(|tabs| scrollbar::follows_focus(tabs, &tabs_scroll, Axis::Horizontal))
             .overflow_x_scroll()
             .on_scroll(cx.listener(move |this, event: &ScrollEvent, window, cx| {
                 // An upright wheel moves the tabs along while they overflow,
@@ -264,7 +273,8 @@ impl Desktop {
                         add: true,
                     };
                     this.history_open_readings(menu, Command::Show, "history-tab-more", window, cx);
-                })),
+                }))
+                .map(|d| self.pressable(d, label("history.tab.more"))),
         );
         row.child(self.history_add_lane(cx)).into_any_element()
     }

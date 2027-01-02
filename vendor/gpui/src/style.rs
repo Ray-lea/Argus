@@ -774,12 +774,7 @@ impl Style {
 
         let rem_size = window.rem_size();
         // Argus patch: see `argus_mirror`.
-        let corner_radii = argus_mirror::corners(
-            self.corner_radii
-                .to_pixels(rem_size)
-                .clamp_radii_for_quad_size(bounds.size),
-            mirrored,
-        );
+        let corner_radii = self.painted_corner_radii(bounds.size, rem_size, mirrored);
 
         window.paint_drop_shadows(bounds, corner_radii, &self.box_shadow);
 

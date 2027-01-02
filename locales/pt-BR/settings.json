@@ -111,6 +111,7 @@
     "pickRange": "Processos: selecionar todos os itens desde o último clicado até este",
     "expand": "Processos: recolher / expandir um grupo ou categoria, ou selecionar o processo pai / filho",
     "details": "Processos: abrir detalhes",
+    "menu": "Abrir o menu de contexto da seleção",
     "copyName": "Copiar o nome da seleção",
     "copyDetails": "Copiar os detalhes da seleção",
     "endTable": "Processos: finalizar os itens selecionados, com confirmação",

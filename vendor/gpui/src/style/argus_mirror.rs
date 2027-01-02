@@ -5,7 +5,7 @@
 //! borders, rounded corners and the clip inside its border go on the side its
 //! room went to. A box in a part laid out left to right
 //! (`Window::keep_physical_layout`) keeps its sides.
-use crate::{Corners, Edges, Pixels};
+use crate::{Corners, Edges, Pixels, Size, Style};
 
 /// `corners` with left and right swapped when the box is `mirrored`.
 pub(super) fn corners(corners: Corners<Pixels>, mirrored: bool) -> Corners<Pixels> {
@@ -29,5 +29,19 @@ pub(super) fn edges(edges: Edges<Pixels>, mirrored: bool) -> Edges<Pixels> {
         left: edges.right,
         right: edges.left,
         ..edges
+    }
+}
+
+impl Style {
+    /// The corners of a box of `size` as painted: no rounder than it has room
+    /// for, on the sides they show on when the box is `mirrored`.
+    pub(crate) fn painted_corner_radii(
+        &self,
+        size: Size<Pixels>,
+        rem_size: Pixels,
+        mirrored: bool,
+    ) -> Corners<Pixels> {
+        let radii = self.corner_radii.to_pixels(rem_size);
+        corners(radii.clamp_radii_for_quad_size(size), mirrored)
     }
 }

@@ -248,6 +248,7 @@ impl Desktop {
                     ),
                     ("← / →", "settings.shortcuts.expand"),
                     ("Enter", "settings.shortcuts.details"),
+                    ("Menu / Shift+F10", "settings.shortcuts.menu"),
                     ("Ctrl+C", "settings.shortcuts.copyName"),
                     ("Ctrl+Shift+C", "settings.shortcuts.copyDetails"),
                     ("Delete", "settings.shortcuts.endTable"),

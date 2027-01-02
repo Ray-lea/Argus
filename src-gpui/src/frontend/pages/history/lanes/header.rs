@@ -98,7 +98,7 @@ impl Desktop {
                         .text_size(theme::font(13.))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(p.ink)
-                        .child(name),
+                        .child(name.clone()),
                 )
                 .child(icon("ChevronDown", p.faint).size(px(13.)))
                 .child(layout::anchor_probe(
@@ -124,7 +124,8 @@ impl Desktop {
                     };
                     let make = move |reading| Command::Reading(id, reading);
                     this.history_open_readings(menu, make, &anchor, window, cx);
-                })),
+                }))
+                .map(|d| self.pressable(d, name)),
         );
         // The pair's parts or the peak, the overlay and the process laid over
         // the lane, on one line: those that do not fit wrap out of sight
@@ -281,7 +282,8 @@ impl Desktop {
                                 .child(icon("CloseIcon", p.muted).size(px(12.)))
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     this.history_command(Command::Curve(None), window, cx)
-                                })),
+                                }))
+                                .map(|d| self.pressable(d, label("history.overlay.remove"))),
                         ),
                 );
             }
@@ -304,7 +306,8 @@ impl Desktop {
                     })
                     .on_click(cx.listener(move |this, _, window, cx| {
                         this.history_command(Command::RemoveLane(id), window, cx)
-                    })),
+                    }))
+                    .map(|d| self.pressable(d, label("history.lane.remove"))),
             );
         }
         row.child(gutter()).into_any_element()
@@ -326,6 +329,8 @@ impl Desktop {
         let primary = lane.reading.clone();
         let anchor = format!("history-overlay-{id}");
         let probe = layout::anchor_probe(anchor.clone(), self.nav.anchors.clone());
+        // One for both forms: choosing an overlay keeps the keyboard here.
+        let focus = self.focus_for(&anchor, cx).tab_stop(true);
         let Some(overlay) = lane
             .overlay
             .as_deref()
@@ -333,6 +338,7 @@ impl Desktop {
         else {
             return div()
                 .id(("history-overlay-add", id))
+                .track_focus(&focus)
                 .relative()
                 .flex_shrink_0()
                 .flex()
@@ -363,6 +369,7 @@ impl Desktop {
                     let make = move |reading| Command::Overlay(id, Some(reading));
                     this.history_open_readings(menu, make, &anchor, window, cx);
                 }))
+                .map(|d| self.pressable(d, label("history.overlay.add")))
                 .into_any_element();
         };
         let size = theme::font(12.5);
@@ -420,6 +427,7 @@ impl Desktop {
         let current = overlay.id.clone();
         div()
             .id(("history-overlay", id))
+            .track_focus(&focus)
             .relative()
             .flex_shrink_0()
             .flex()
@@ -454,8 +462,12 @@ impl Desktop {
                     })
                     .on_click(cx.listener(move |this, _, window, cx| {
                         cx.stop_propagation();
+                        if window.last_input_was_keyboard() {
+                            focus.focus(window, cx);
+                        }
                         this.history_command(Command::Overlay(id, None), window, cx)
-                    })),
+                    }))
+                    .map(|d| self.pressable(d, label("history.overlay.remove"))),
             )
             .child(probe)
             .tooltip(|window, cx| widgets::tooltip(label("history.overlay.change"), window, cx))
@@ -471,6 +483,7 @@ impl Desktop {
                 let make = move |reading| Command::Overlay(id, Some(reading));
                 this.history_open_readings(menu, make, &anchor, window, cx);
             }))
+            .map(|d| self.pressable(d, overlay.long.clone()))
             .into_any_element()
     }
 }

@@ -2135,7 +2135,7 @@ impl Desktop {
         // move through the readings, Enter chooses, Esc closes it.
         if self.perf.history.chooser.is_some() {
             match key {
-                "escape" => self.history_close_chooser(cx),
+                "escape" => self.history_close_chooser(window, cx),
                 "up" | "down" => self.history_chooser_step(if key == "up" { -1 } else { 1 }, cx),
                 "enter" => self.history_chooser_enter(window, cx),
                 _ => return false,
@@ -2150,7 +2150,11 @@ impl Desktop {
             "up" | "down" => {
                 return self.history_table_step(if key == "up" { -1 } else { 1 }, window, cx);
             }
-            "enter" => return self.history_table_enter(window, cx),
+            // Not where a focused button has claimed it for its own click.
+            "enter" if !window.default_prevented() => {
+                return self.history_table_enter(window, cx);
+            }
+            "enter" => return false,
             _ => {}
         }
         let clock = self.history_clock();
@@ -2295,6 +2299,7 @@ impl Desktop {
                     .on_click(cx.listener(|this, _, window, cx| {
                         this.history_command(Command::Pause, window, cx)
                     }))
+                    .map(|d| self.pressable(d, label("history.live.on")))
                     .into_any_element()
             } else {
                 self.btn(
@@ -2427,6 +2432,7 @@ impl Desktop {
         div()
             .id("history-content")
             .track_scroll(&page)
+            .map(|content| scrollbar::follows_focus(content, &page, Axis::Vertical))
             .size_full()
             .min_h_0()
             .overflow_y_scroll()

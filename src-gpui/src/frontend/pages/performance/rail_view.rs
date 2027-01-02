@@ -1236,6 +1236,7 @@ impl Desktop {
         let mut list = div()
             .id("devices")
             .track_scroll(&device_list)
+            .map(|list| scrollbar::follows_focus(list, &device_list, Axis::Vertical))
             .relative()
             .w(px(side_width))
             .flex_shrink_0()
@@ -1467,6 +1468,26 @@ impl Desktop {
                     }
                 })
                 .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                .on_key_down(cx.listener({
+                    let id = device.id.clone();
+                    let device_list = device_list.clone();
+                    let top = drawn_top(index);
+                    move |this, event: &KeyDownEvent, window, cx| {
+                        if !menus::asks_for_menu(&event.keystroke) {
+                            return;
+                        }
+                        cx.stop_propagation();
+                        this.device_menu(Some(id.clone()), window, cx);
+                        // By the row, or by the edge the row is scrolled past.
+                        let list = device_list.bounds();
+                        let top = (list.top() + device_list.offset().y + top)
+                            .min(list.bottom() - height)
+                            .max(list.top());
+                        let row =
+                            Bounds::new(point(list.left(), top), size(list.size.width, height));
+                        this.place_menu_by(row, window, cx);
+                    }
+                }))
                 .on_mouse_down(
                     MouseButton::Right,
                     cx.listener({
@@ -1640,6 +1661,7 @@ impl Desktop {
         let device_card = div()
             .id("device-content")
             .track_scroll(&self.perf.device_scroll)
+            .map(|card| scrollbar::follows_focus(card, &self.perf.device_scroll, Axis::Vertical))
             .flex_1()
             .min_w_0()
             .min_h_0()

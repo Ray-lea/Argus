@@ -323,8 +323,11 @@ impl Desktop {
         let table = self.table_chrome.table.as_ref()?.read(cx);
         let scroll = table.vertical_scroll_handle.0.borrow();
         let size = scroll.last_item_size?;
-        let rows = self.process.rows.len() as f32;
-        let height = size.contents.height / rows;
+        let rows = table.delegate().laid_rows;
+        if rows == 0 {
+            return None;
+        }
+        let height = size.contents.height / rows as f32;
         let top = height * index as f32;
         let scrolled = -scroll.base_handle.offset().y;
         // Half a pixel either way for the sums' rounding.
@@ -332,26 +335,43 @@ impl Desktop {
         Some(top + slack >= scrolled && top + height <= scrolled + size.item.height + slack)
     }
     /// Where the list draws the row at `index`, scrolled as it is: where a
-    /// test presses on it (see `Tips::row_under` for the same measure).
+    /// test presses on it, and a key opens its menu. Rows are laid out to the
+    /// device pixel, as `selected_row_in_view` measures them too.
     pub(in crate::frontend) fn row_bounds(&self, index: usize, cx: &App) -> Option<Bounds<Pixels>> {
-        let list = self
-            .table_chrome
-            .table
-            .as_ref()?
-            .read(cx)
-            .delegate()
-            .list
-            .clone()?;
+        let table = self.table_chrome.table.as_ref()?.read(cx);
+        let list = table.delegate().list.clone()?;
         let viewport = list.bounds();
+        let laid_out = table.vertical_scroll_handle.0.borrow().last_item_size;
+        // A sample can change the row count between layout and a click.
+        let laid_rows = table.delegate().laid_rows;
         (index < self.process.rows.len()).then(|| {
+            let height = laid_out
+                .filter(|_| laid_rows != 0)
+                .map_or(px(ROW_HEIGHT), |size| {
+                    size.contents.height / laid_rows as f32
+                });
+            let top = viewport.top() + list.offset().y + height * index as f32;
             Bounds::new(
-                point(
-                    viewport.left(),
-                    viewport.top() + list.offset().y + px(ROW_HEIGHT * index as f32),
-                ),
-                size(viewport.size.width, px(ROW_HEIGHT)),
+                point(viewport.left(), top),
+                size(viewport.size.width, height),
             )
         })
+    }
+    /// `row_bounds` once the list has scrolled just enough to show the row
+    /// whole (`bring_into_view` with `ScrollStrategy::Nearest`).
+    pub(in crate::frontend) fn revealed_row_bounds(
+        &self,
+        index: usize,
+        cx: &App,
+    ) -> Option<Bounds<Pixels>> {
+        let mut row = self.row_bounds(index, cx)?;
+        let table = self.table_chrome.table.as_ref()?.read(cx);
+        let list = table.delegate().list.as_ref()?.bounds();
+        row.origin.y = row
+            .top()
+            .min(list.bottom() - row.size.height)
+            .max(list.top());
+        Some(row)
     }
     pub(in crate::frontend) fn table_view(
         &mut self,

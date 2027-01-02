@@ -339,6 +339,9 @@ pub(in crate::frontend) struct OverlayModalState {
     pub modal_seq: u64,
     /// Dialogs waiting for onboarding to close.
     pub queued: Vec<(dialogs::ModalKind, Value)>,
+    /// What had the keyboard when a key opened the first dialog of the stack:
+    /// it gets it back once the last one closes.
+    pub dialog_back: Option<FocusHandle>,
     /// The full-window dim shared by the dialog stack.
     pub scrim: Rc<dialogs::ScrimState>,
     pub scrim_view: Option<Entity<dialogs::Scrim>>,

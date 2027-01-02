@@ -44,8 +44,10 @@ use std::{
 use super::ImageCacheProvider;
 
 // Argus patches, in files of their own.
+mod argus_focus;
 mod argus_glide;
 mod argus_hover;
+pub use argus_focus::FocusOutline;
 
 #[cfg(feature = "stacker")]
 type StackSafe<T> = stacksafe::StackSafe<T>;
@@ -2783,6 +2785,8 @@ impl Interactivity {
                     );
                 });
 
+                // Argus patch: read before the listeners are handed over below.
+                let focus_outline = self.focus_outline(&style, window, cx);
                 window.with_element_opacity(style.opacity, |window| {
                     window.pending_hover_background = hover_background;
                     style.paint_sides(bounds, sides, window, cx, |window, cx| {
@@ -2874,6 +2878,9 @@ impl Interactivity {
                             );
                         });
                     });
+                    if let Some(outline) = focus_outline {
+                        outline.paint(bounds, &style, sides, window);
+                    }
                 });
                 if live.is_some() {
                     window.next_frame.scene.pop_transform();

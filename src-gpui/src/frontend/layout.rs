@@ -550,8 +550,14 @@ impl Desktop {
                         }
                     }
                 })
-                .on_click(cx.listener(move |this, _, window, cx| {
+                .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
                     this.act(FrontendAction::Page(page), window, cx);
+                    // A press leaves the keyboard on the entry, whose arrow
+                    // keys go to the other entries: the page is what a click
+                    // is for. From the keyboard it stays to go on from there.
+                    if !matches!(event, ClickEvent::Keyboard(_)) {
+                        this.nav.focus.focus(window, cx);
+                    }
                 }))
                 .when(page == Page::History, |tab| {
                     tab.on_hover(cx.listener(|this, hovered: &bool, window, cx| {
@@ -744,6 +750,14 @@ impl Desktop {
         let side_scroll = nav_scroll.clone();
         let side_owner = owner.clone();
         let mut items = gpui_kit::base::Tabs::new("page-navigation")
+            // ↑ and ↓ move between the entries, as they are laid out. ← and →
+            // do nothing here: the page would fold a row or move in time.
+            .axis(Axis::Vertical)
+            .on_key_down(|event, _, cx| {
+                if matches!(event.keystroke.key.as_str(), "left" | "right") {
+                    cx.stop_propagation();
+                }
+            })
             .relative()
             .flex()
             .flex_col()
@@ -751,6 +765,7 @@ impl Desktop {
             .min_h_0()
             .overflow_y_scroll()
             .track_scroll(&nav_scroll)
+            .map(|tabs| scrollbar::follows_focus(tabs, &nav_scroll, Axis::Vertical))
             .gap(px(4.))
             .when(scrolls, |tabs| tabs.pr(px(scrollbar::SIZE)))
             .on_prepaint(move |bounds, window, cx| {
