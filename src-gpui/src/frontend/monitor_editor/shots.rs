@@ -23,6 +23,12 @@ pub(super) struct Pick {
 pub(super) enum View {
     /// Its first groups: so many, with at most so many readings each.
     First(usize, usize),
+    /// The first group with a pair of rates, after its `first` group where
+    /// that is another; with at most so many readings `each`, and the pair.
+    Rates {
+        first: bool,
+        each: usize,
+    },
     /// One group, by its id.
     Group(String),
     Reading(Reading),
@@ -141,6 +147,35 @@ fn seen(all: Vec<MonitorGroup>, view: &View) -> Vec<MonitorGroup> {
                 group
             })
             .collect(),
+        View::Rates { first, each } => {
+            let pair = |group: &MonitorGroup| {
+                let rates = |of: &Reading| of.metric.paired();
+                group.readings.iter().position(rates)
+            };
+            let rates = all.iter().position(|group| pair(group).is_some());
+            let Some(rates) = rates else {
+                return if *first {
+                    seen(all, &View::First(2, *each))
+                } else {
+                    Vec::new()
+                };
+            };
+            all.into_iter()
+                .enumerate()
+                .filter(|(at, _)| *at == rates || *first && *at == 0)
+                .map(|(_, mut group)| {
+                    // Halves stand after one another in a group by hand.
+                    let least = pair(&group).map_or(1, |at| at + 1);
+                    let halved = group.readings.get(least);
+                    let halved = halved.is_some_and(|next| {
+                        next.rate.is_some() && next.whole() == group.readings[least - 1].whole()
+                    });
+                    let count = least + usize::from(halved);
+                    group.readings.truncate(count.max(*each));
+                    group
+                })
+                .collect()
+        }
         View::Group(id) => all.into_iter().filter(|group| group.id == *id).collect(),
         View::Reading(reading) => {
             let is = |of: &Reading| of == reading || of.whole() == *reading;
@@ -156,14 +191,19 @@ fn seen(all: Vec<MonitorGroup>, view: &View) -> Vec<MonitorGroup> {
 
 impl Desktop {
     /// The groups of `monitor` a picture of `view` shows; the processor and
-    /// the memory while it shows none.
+    /// the memory while it shows none, or a disk for its rates.
     fn viewed(&self, monitor: Monitor, view: &View) -> Vec<MonitorGroup> {
         let groups = seen(self.groups_now(monitor), view);
         if !groups.is_empty() {
             return groups;
         }
-        ["cpu", "memory"]
-            .into_iter()
+        let stand_in: &[&str] = match view {
+            View::Rates { first: false, .. } => &["disk"],
+            _ => &["cpu", "memory"],
+        };
+        stand_in
+            .iter()
+            .copied()
             .filter_map(|key| Some(MonitorGroup::new(key, vec![Reading::parse(key)?])))
             .collect()
     }
@@ -406,6 +446,7 @@ mod tests {
             group("cpu", &["cpu", "cpuTemperature", "cpuPower"]),
             group("memory", &["memory"]),
             group("network", &["network"]),
+            group("disk", &["diskActive", "diskTemperature", "disk"]),
         ]
     }
 
@@ -426,6 +467,16 @@ mod tests {
         let one = View::Reading(read("cpuPower"));
         assert_eq!(ids(&one), named(&[("cpu", 1)]));
         assert!(ids(&View::Group("gone".into())).is_empty());
+        let rates = |first: bool| View::Rates { first, each: 2 };
+        assert_eq!(ids(&rates(false)), named(&[("network", 1)]));
+        assert_eq!(ids(&rates(true)), named(&[("cpu", 2), ("network", 1)]));
+        // The pair shows however far down its group it is.
+        let disk = groups().split_off(3);
+        assert_eq!(seen(disk, &rates(true))[0].readings.len(), 3);
+        // Without any, the first groups stand for the styles.
+        let none = groups()[..2].to_vec();
+        assert_eq!(seen(none.clone(), &rates(true)).len(), 2);
+        assert!(seen(none, &rates(false)).is_empty());
     }
 
     #[test]

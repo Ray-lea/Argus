@@ -10,7 +10,8 @@ use argus_core::monitors::{
 /// [`Density::ALL`]; none where it has no such gap.
 fn widths(look: &DesktopMonitor, gap: Gap) -> Option<[u8; 3]> {
     let strip = look.layout == DeskLayout::Strip;
-    Some(match (look.style, gap) {
+    let style = look.shown_style();
+    Some(match (style, gap) {
         (DeskStyle::Tiles, Gap::Edge | Gap::Groups) => [5, 8, 12],
         (DeskStyle::Tiles, Gap::Inside) if strip => [6, 8, 12],
         (DeskStyle::Tiles, Gap::Inside) => [7, 10, 14],
@@ -27,6 +28,11 @@ fn widths(look: &DesktopMonitor, gap: Gap) -> Option<[u8; 3]> {
         (DeskStyle::Matrix, Gap::Rows) if !strip => [2, 4, 7],
         (DeskStyle::Matrix, _) => return None,
 
+        (DeskStyle::Plain, Gap::Edge) => [3, 4, 7],
+        (DeskStyle::Plain, Gap::Groups) => [14, 18, 24],
+        (DeskStyle::Plain, Gap::Within) => [6, 8, 11],
+        (DeskStyle::Plain, _) => return None,
+
         // The other styles make one strip.
         (_, Gap::Edge | Gap::Within) if strip => [5, 8, 12],
         (_, Gap::Groups) if strip => [4, 8, 14],
@@ -36,7 +42,7 @@ fn widths(look: &DesktopMonitor, gap: Gap) -> Option<[u8; 3]> {
         (DeskStyle::Gauges, Gap::Inside) => [7, 10, 14],
         (DeskStyle::Gauges, _) => return None,
 
-        (_, Gap::Within) if look.style == DeskStyle::List => [4, 6, 10],
+        (DeskStyle::List, Gap::Within) => [4, 6, 10],
         (DeskStyle::List | DeskStyle::Curves, Gap::Rows) => [2, 4, 7],
         (_, gap) => match (look.grouping, gap) {
             (DeskGrouping::Cards, Gap::Edge | Gap::Groups) => [4, 6, 10],
@@ -152,13 +158,14 @@ impl Spaces {
 /// what they show keeps the room it has at the usual gaps.
 pub fn panel_width(look: &DesktopMonitor) -> f32 {
     let spaces = Spaces::of(look);
-    let more = match look.style {
+    let style = look.shown_style();
+    let more = match style {
         // Two tiles a row.
         DeskStyle::Gauges => 2. * spaces.edge + spaces.groups + 4. * spaces.inside - 58.,
         DeskStyle::List | DeskStyle::Curves => 2. * spaces.beside(look.grouping) - 32.,
-        DeskStyle::Tiles | DeskStyle::Matrix => 0.,
+        DeskStyle::Tiles | DeskStyle::Matrix | DeskStyle::Plain => 0.,
     };
-    crate::monitor_projection::panel_width(look.style) + more
+    crate::monitor_projection::panel_width(style) + more
 }
 
 /// The gap between two rows as their usual height leaves it.
@@ -179,6 +186,7 @@ mod tests {
             DeskStyle::Gauges,
             DeskStyle::Tiles,
             DeskStyle::Matrix,
+            DeskStyle::Plain,
         ] {
             for layout in [DeskLayout::Panel, DeskLayout::Strip] {
                 for grouping in [
@@ -206,7 +214,7 @@ mod tests {
             if look.layout == DeskLayout::Strip {
                 continue;
             }
-            let usual = crate::monitor_projection::panel_width(look.style);
+            let usual = crate::monitor_projection::panel_width(look.shown_style());
             assert_eq!(super::panel_width(&look), usual, "{:?}", look.grouping);
             let own = matches!(look.style, DeskStyle::Tiles | DeskStyle::Matrix);
             for (density, wider) in [(Density::Compact, false), (Density::Loose, true)] {

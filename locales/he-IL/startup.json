@@ -35,6 +35,7 @@
   "column": {
     "publisher": "מפרסם",
     "location": "מיקום",
+    "user": "משתמש",
     "trigger": "טריגר"
   },
   "missing": {
@@ -67,6 +68,7 @@
     "package": "חבילת אפליקציה",
     "task": "משימה מתוזמנת"
   },
+  "registry32": "רישום (32 סיביות)",
   "trigger": {
     "boot": "אתחול",
     "logon": "התחברות",
@@ -74,5 +76,11 @@
     "daily": "יומי",
     "weekly": "שבועי",
     "monthly": "חודשי"
+  },
+  "user": {
+    "current": "משתמש נוכחי",
+    "everyone": "כל המשתמשים",
+    "system": "SYSTEM",
+    "other": "משתמש אחר"
   }
 }

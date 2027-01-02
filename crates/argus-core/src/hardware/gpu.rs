@@ -10,8 +10,10 @@
 #[cfg(windows)]
 use std::collections::HashSet;
 use std::sync::Arc;
-#[cfg(windows)]
+#[cfg(any(windows, test))]
 use std::time::Instant;
+#[cfg(windows)]
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 #[cfg(windows)]
@@ -38,8 +40,10 @@ use super::nvml::Nvml;
 #[cfg(windows)]
 use super::query::Retry;
 use super::vendor_gpu::GpuPowerSource;
+#[cfg(all(test, not(windows)))]
+use super::vendor_gpu::Pci;
 #[cfg(windows)]
-use super::vendor_gpu::{Pci, VendorGpu, VendorSlot};
+use super::vendor_gpu::{Ask, Pci, VendorGpu, VendorSlot};
 #[cfg(windows)]
 use crate::diagnostics::{startup_native, startup_phase};
 #[cfg(windows)]
@@ -80,6 +84,21 @@ pub struct GpuInfo {
     pub direct_x: Option<DirectXInfo>,
 }
 
+/// The last engine of an NVIDIA adapter: the driver's own core utilization,
+/// which also covers the CUDA work Windows counts under no engine. Like the
+/// names Windows gives its engines, this one is not translated.
+pub const NVIDIA_CORE: &str = "NVIDIA core";
+/// Stands for `NVIDIA_CORE` where engines go by their Windows node.
+pub(crate) const NVIDIA_CORE_NODE: u32 = u32::MAX;
+
+/// A process that only computes, and its share of `NVIDIA_CORE`, percent.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ComputeUse {
+    pub luid: u64,
+    pub pid: u32,
+    pub util: f32,
+}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum GpuUtilSource {
@@ -100,10 +119,10 @@ impl GpuUtilSource {
 }
 
 /// Each node owns its baseline: zero is valid and a failed query breaks the pair.
-#[cfg(windows)]
+#[cfg(any(windows, test))]
 #[derive(Default)]
 pub(super) struct NodeCounter(Option<(i64, Instant)>);
-#[cfg(windows)]
+#[cfg(any(windows, test))]
 impl NodeCounter {
     pub(super) fn sample(&mut self, running: Option<i64>, now: Instant) -> Option<f32> {
         const MAX_INTERVAL_SECS: f64 = 35.0;
@@ -132,8 +151,9 @@ pub struct GpuStats {
     /// Busiest engine, supplemented by process and GPU-core telemetry, 0–100.
     pub util: f32,
     pub util_source: GpuUtilSource,
-    /// Per engine name, aligned with `info.engines`.
-    pub engines: Vec<f32>,
+    /// Per engine name, aligned with `info.engines`. None: no reading, which
+    /// only `NVIDIA_CORE` can lack.
+    pub engines: Vec<Option<f32>>,
     #[serde(deserialize_with = "crate::serde_intern::flex_u64")]
     pub dedicated_used: u64,
     #[serde(deserialize_with = "crate::serde_intern::flex_u64")]
@@ -181,6 +201,8 @@ struct DriverReadings {
     clock_mhz: Option<f32>,
     voltage_mv: Option<u32>,
     memory_clock_mhz: Option<f32>,
+    /// The reading of `NVIDIA_CORE`.
+    core: Option<f32>,
 }
 
 #[cfg(windows)]
@@ -197,6 +219,10 @@ impl DriverReadings {
             clock_mhz: stats.clock_mhz,
             voltage_mv: stats.voltage_mv,
             memory_clock_mhz: stats.memory_clock_mhz,
+            core: stats
+                .lists_core()
+                .then(|| stats.engines.last().copied().flatten())
+                .flatten(),
         }
     }
 
@@ -211,6 +237,7 @@ impl DriverReadings {
         stats.clock_mhz = self.clock_mhz;
         stats.voltage_mv = self.voltage_mv;
         stats.memory_clock_mhz = self.memory_clock_mhz;
+        stats.set_core(self.core);
     }
 }
 
@@ -227,9 +254,36 @@ impl GpuStats {
         }
         self.include_usage(usage, GpuUtilSource::Process);
         if let Some(value) = engine.and_then(|i| self.engines.get_mut(i)) {
-            *value = value.max(usage);
+            raise(value, usage);
         }
     }
+    /// Whether the engines end with the driver's own reading.
+    #[cfg(any(windows, test))]
+    fn lists_core(&self) -> bool {
+        self.info.engines.last().is_some_and(|e| e == NVIDIA_CORE)
+    }
+    #[cfg(any(windows, test))]
+    fn set_core(&mut self, usage: Option<f32>) {
+        if self.lists_core()
+            && let Some(core) = self.engines.last_mut()
+        {
+            *core = usage;
+        }
+    }
+}
+
+fn raise(value: &mut Option<f32>, usage: f32) {
+    *value = Some(value.map_or(usage, |v| v.max(usage)));
+}
+
+/// What a sample starts from: the engine counters count up from zero, while
+/// the driver's reading is missing until it is there.
+#[cfg(any(windows, test))]
+fn unread(engines: &[String]) -> Vec<Option<f32>> {
+    engines
+        .iter()
+        .map(|e| (e != NVIDIA_CORE).then_some(0.0))
+        .collect()
 }
 
 #[cfg(windows)]
@@ -303,6 +357,8 @@ struct Adapter {
     /// alone.
     kept: DriverReadings,
     vendor: VendorSlot,
+    /// Consecutive reads in which neither WDDM nor NVML gave a temperature.
+    no_temperature: u8,
     /// The 3D engine's highest clock as last reported, MHz.
     clock_max_mhz: Option<f32>,
     /// The driver reported work that the engine counters do not show.
@@ -322,7 +378,7 @@ struct Adapter {
 /// driver is not asked, powered down or idle between reads, and while the
 /// query fails. Unknown until the driver first reports it; an adapter that
 /// starts powered down shows it once woken.
-#[cfg(windows)]
+#[cfg(any(windows, test))]
 fn hold(kept: &mut Option<f32>, read: Option<f32>) -> Option<f32> {
     if read.is_some() {
         *kept = read;
@@ -350,6 +406,8 @@ pub(crate) struct GpuTracker {
     vendor_telemetry: bool,
     needs_refresh: bool,
     empty_check_at: Instant,
+    /// Of the last sample.
+    compute: Vec<ComputeUse>,
 }
 
 // Adapter handles are process-wide kernel handles.
@@ -368,6 +426,23 @@ fn nvml_allowed(adapters: &[Adapter]) -> bool {
     )
 }
 
+/// Whether one of the NVIDIA adapters just listed was not there before: an
+/// external GPU connected, or a driver started anew, while Argus runs. NVML
+/// can then fault in its own code, seconds later and whether or not it was
+/// loaded before (#1165). No return code announces that, so NVML stays
+/// unused until Argus restarts.
+#[cfg(windows)]
+fn nvidia_arrived(previous: &[u64], mut nvidia: impl Iterator<Item = u64>) -> bool {
+    let arrived = nvidia.any(|luid| !previous.contains(&luid));
+    if arrived {
+        crate::diagnostics::warn(
+            "gpu.nvml",
+            "NVIDIA adapter connected while running; Windows GPU readings only until restart",
+        );
+    }
+    arrived
+}
+
 #[cfg(windows)]
 impl GpuTracker {
     pub(crate) fn node_engine(&self, luid: u64, node: u32) -> Option<usize> {
@@ -377,6 +452,9 @@ impl GpuTracker {
             .node_engine
             .get(node as usize)
             .copied()
+    }
+    pub(crate) fn compute_use(&self) -> &[ComputeUse] {
+        &self.compute
     }
     /// The listed adapters, with how their memory is grouped, and the ignored ones.
     pub(crate) fn adapters(&self) -> GpuAdapters {
@@ -418,6 +496,7 @@ impl GpuTracker {
             vendor_telemetry,
             needs_refresh: false,
             empty_check_at: Instant::now(),
+            compute: Vec::new(),
         }
     }
 
@@ -440,9 +519,11 @@ impl GpuTracker {
             crate::diagnostics::warn("gpu.enumerate", "adapters could not be enumerated again");
             return;
         };
-        let block_nvml = !self.nvml_blocked && !nvml_allowed(&found);
         let previous = std::mem::take(&mut self.adapters);
         let prev_luids: Vec<u64> = previous.iter().map(|a| luid_key(a.luid)).collect();
+        let nvidia = found.iter().filter(|a| a.nvidia).map(|a| luid_key(a.luid));
+        let block_nvml =
+            !self.nvml_blocked && (!nvml_allowed(&found) || nvidia_arrived(&prev_luids, nvidia));
         // Drop adapters whose kernel handle stopped answering (e.g. same-LUID TDR)
         // before reconcile so fresh handles from `found` replace them cleanly.
         let mut live_previous = Vec::with_capacity(previous.len());
@@ -519,6 +600,7 @@ impl GpuTracker {
             .map(|at| now.saturating_duration_since(at))
             .unwrap_or_default();
         self.last = Some(now);
+        self.compute.clear();
         let mut any_dead = false;
 
         // The graphics kernel's own statistics first: they show whether an
@@ -532,7 +614,7 @@ impl GpuTracker {
                     details: None,
                     util: 0.0,
                     util_source: GpuUtilSource::Windows,
-                    engines: vec![0.0; a.info.engines.len()],
+                    engines: unread(&a.info.engines),
                     dedicated_used: 0,
                     shared_used: 0,
                     temperature: None,
@@ -557,10 +639,10 @@ impl GpuTracker {
                     any_ok |= running.is_some();
                     if let Some(pct) = prev.sample(running, Instant::now()) {
                         let e = a.node_engine[node];
-                        stats.engines[e] = stats.engines[e].max(pct);
+                        raise(&mut stats.engines[e], pct);
                     }
                 }
-                stats.util = stats.engines.iter().copied().fold(0.0, f32::max);
+                stats.util = stats.engines.iter().flatten().copied().fold(0.0, f32::max);
 
                 for seg in 0..a.segments {
                     let mut q = statistics_query(D3DKMT_QUERYSTATISTICS_SEGMENT, a.luid);
@@ -604,7 +686,12 @@ impl GpuTracker {
             .iter()
             .zip(&samples)
             .filter(|(_, (_, access))| *access == Access::Read)
-            .filter_map(|(a, _)| a.pci)
+            .filter_map(|(a, _)| {
+                // One failed query is no reason to load another library, and
+                // whatever makes NVML unsafe to call may hold for NVAPI too.
+                let nvapi = a.nvidia && a.no_temperature >= 2 && !self.nvml_blocked;
+                a.pci.map(|pci| Ask { pci, nvapi })
+            })
             .collect();
         let timeout = interval.clamp(
             std::time::Duration::from_secs(1),
@@ -632,6 +719,8 @@ impl GpuTracker {
                     a.kept = DriverReadings::default();
                     a.vendor.clear(now);
                     a.driver_busy = false;
+                    // Off, the cores do no work: no reading is needed for that.
+                    stats.set_core(Some(0.0));
                     stats.low_power = true;
                     stats.clock_max_mhz = hold(&mut a.clock_max_mhz, None);
                     continue;
@@ -673,6 +762,9 @@ impl GpuTracker {
                         (stats.board_power, stats.board_power_limit) =
                             nvml.power(bus, device, function);
                         stats.power_source = stats.board_power.map(|_| GpuPowerSource::Nvml);
+                        stats.temperature = stats
+                            .temperature
+                            .or_else(|| nvml.temperature(bus, device, function));
                         if a.nvidia {
                             stats.details = nvml
                                 .details(
@@ -684,7 +776,28 @@ impl GpuTracker {
                                 .map(Arc::new);
                         }
                         if let Some(util) = nvml.utilization(bus, device, function) {
+                            let counted = stats.util > 0.0 || busy_luids.contains(luid_key(a.luid));
+                            a.gate.answered(util, counted, now);
                             stats.include_usage(util, GpuUtilSource::Nvml);
+                            if !stats.lists_core() {
+                                Arc::make_mut(&mut a.info)
+                                    .engines
+                                    .push(NVIDIA_CORE.to_owned());
+                                stats.info = a.info.clone();
+                                stats.engines.push(None);
+                            }
+                            stats.set_core(Some(util));
+                            if util > 0.0 {
+                                let now_us = SystemTime::now()
+                                    .duration_since(UNIX_EPOCH)
+                                    .map_or(0, |t| t.as_micros() as u64);
+                                let luid = luid_key(a.luid);
+                                self.compute.extend(
+                                    nvml.compute_use((bus, device, function), now_us)
+                                        .into_iter()
+                                        .map(|(pid, util)| ComputeUse { luid, pid, util }),
+                                );
+                            }
                             // Compute work can be missing from the engine
                             // counters; it is no reason to stop asking.
                             a.driver_busy = util > 0.0;
@@ -695,6 +808,10 @@ impl GpuTracker {
                                 .query(now, || nvml.has_fan(bus, device, function));
                         }
                     }
+                    a.no_temperature = match stats.temperature {
+                        Some(_) => 0,
+                        None => a.no_temperature.saturating_add(1),
+                    };
                     if let Some(rpm) = rpm {
                         stats.fan_rpm = fan_rpm(rpm, &mut a.has_fan);
                     }
@@ -1084,6 +1201,7 @@ fn describe(
             throughput: Default::default(),
             kept: DriverReadings::default(),
             vendor: VendorSlot::default(),
+            no_temperature: 0,
             clock_max_mhz: None,
             driver_busy: false,
             failed_samples: 0,
@@ -1231,6 +1349,19 @@ mod tests {
             assert!(probe.due(Access::Read));
             assert!(!probe.due(Access::Read));
         }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn only_an_nvidia_adapter_not_listed_before_has_arrived() {
+        let arrived =
+            |previous: &[u64], now: &[u64]| super::nvidia_arrived(previous, now.iter().copied());
+        // Connected again under another LUID, and for the first time.
+        assert!(arrived(&[1, 2], &[3]));
+        assert!(arrived(&[1], &[2]));
+        // Still listed, or gone.
+        assert!(!arrived(&[1, 2], &[2]));
+        assert!(!arrived(&[1, 2], &[]));
     }
 
     #[test]
@@ -1598,7 +1729,7 @@ mod tests {
             }),
             util: 1.0,
             util_source: GpuUtilSource::Windows,
-            engines: vec![1.0],
+            engines: vec![Some(1.0)],
             dedicated_used: 0,
             shared_used: 0,
             temperature: None,
@@ -1624,16 +1755,48 @@ mod tests {
         g.include_process_engine(Some(0), 98.0);
         assert_eq!(
             (g.util, g.engines[0], g.util_source),
-            (98.0, 98.0, GpuUtilSource::Process)
+            (98.0, Some(98.0), GpuUtilSource::Process)
         );
         g.include_usage(100.0, GpuUtilSource::Nvml);
         assert_eq!(
             (g.util, g.engines[0], g.util_source),
-            (100.0, 98.0, GpuUtilSource::Nvml)
+            (100.0, Some(98.0), GpuUtilSource::Nvml)
         );
         g.include_usage(f32::NAN, GpuUtilSource::Nvml);
         g.include_usage(101.0, GpuUtilSource::Nvml);
         g.include_process_engine(Some(0), f32::INFINITY);
-        assert_eq!((g.util, g.engines[0]), (100.0, 98.0));
+        assert_eq!((g.util, g.engines[0]), (100.0, Some(98.0)));
+    }
+    #[test]
+    fn a_driver_reading_that_is_missing_is_not_zero() {
+        let mut g = stats();
+        // Without the driver's engine there is nothing to set.
+        g.set_core(Some(40.0));
+        assert_eq!(g.engines, [Some(1.0)]);
+        Arc::make_mut(&mut g.info).engines.push(NVIDIA_CORE.into());
+        g.engines = unread(&g.info.engines);
+        assert_eq!(g.engines, [Some(0.0), None]);
+        g.set_core(Some(0.0));
+        assert_eq!(g.engines, [Some(0.0), Some(0.0)]);
+        // Written out and read back, both stay what they are.
+        for core in [None, Some(0.0)] {
+            g.set_core(core);
+            let json = serde_json::to_string(&g).unwrap();
+            let read: GpuStats = serde_json::from_str(&json).unwrap();
+            assert_eq!(read.engines, [Some(0.0), core]);
+        }
+    }
+    #[cfg(windows)]
+    #[test]
+    fn an_adapter_left_alone_keeps_its_last_driver_reading() {
+        for core in [None, Some(0.0)] {
+            let mut g = stats();
+            Arc::make_mut(&mut g.info).engines.push(NVIDIA_CORE.into());
+            g.engines = vec![Some(1.0), core];
+            let kept = DriverReadings::of(&g);
+            g.engines = unread(&g.info.engines);
+            kept.apply(&mut g);
+            assert_eq!(g.engines, [Some(0.0), core]);
+        }
     }
 }

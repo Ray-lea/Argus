@@ -705,3 +705,96 @@ impl NativeTable {
         )
     }
 }
+
+/// The column of the process header at `at` among the `headers` drawn last:
+/// the one under the pointer or, on the edge between two, the nearer. The
+/// fixed name lies over the columns scrolled under it.
+fn column_at(headers: &HashMap<String, Bounds<Pixels>>, at: Point<Pixels>) -> Option<String> {
+    headers
+        .iter()
+        .filter(|(_, bounds)| bounds.top() <= at.y && at.y < bounds.bottom())
+        .map(|(key, bounds)| {
+            let away = (bounds.left() - at.x).max(at.x - bounds.right());
+            (f32::from(away).max(0.), key.as_str() != "name", key)
+        })
+        .filter(|(away, ..)| *away <= EDGE_REACH)
+        .min_by(|a, b| {
+            a.0.total_cmp(&b.0)
+                .then_with(|| (a.1, a.2).cmp(&(b.1, b.2)))
+        })
+        .map(|(.., key)| key.clone())
+}
+
+impl Desktop {
+    /// The column whose header is at `at`, among those the header drew last
+    /// (`header_bounds`).
+    pub(in crate::frontend) fn header_column_at(&self, at: Point<Pixels>) -> Option<String> {
+        column_at(&self.table_chrome.header_bounds.borrow(), at)
+    }
+
+    /// Opens the header menu on a right press anywhere on the process header.
+    /// Above the table: its resize handles cover the columns' edges, 8 px
+    /// each, and keep the press from whatever lies under them.
+    pub(super) fn header_press(&self, cx: &Context<Self>) -> Option<impl IntoElement + use<>> {
+        if self.nav.page != Page::Processes {
+            return None;
+        }
+        let table = self.table_chrome.table.as_ref()?;
+        let band = table.read(cx).delegate().header_band.clone();
+        let owner = cx.entity().downgrade();
+        let press = canvas(
+            |bounds, window, _| window.insert_hitbox(bounds, HitboxBehavior::Normal),
+            move |_, hitbox, window, _| {
+                window.on_mouse_event(move |event: &MouseDownEvent, phase, window, cx| {
+                    let at = event.position;
+                    if phase != DispatchPhase::Bubble
+                        || event.button != MouseButton::Right
+                        || !hitbox.is_hovered(window)
+                        || !band.get().contains(&at)
+                    {
+                        return;
+                    }
+                    cx.stop_propagation();
+                    let owner = owner.clone();
+                    window.defer(cx, move |window, cx| {
+                        let _ = owner.update(cx, |this, cx| {
+                            // The column under the pointer, for its own items.
+                            let column = this.header_column_at(at);
+                            this.process_header_menu(column, None, window, cx)
+                        });
+                    });
+                });
+            },
+        );
+        Some(press.absolute().inset_0())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::column_at;
+    use gpui_kit::gpui::{Bounds, point, px, size};
+    use std::collections::HashMap;
+
+    #[test]
+    fn a_press_on_an_edge_is_for_the_nearer_header() {
+        // The columns scrolled sideways: part of the first is under the name.
+        let headers = HashMap::from(
+            [("name", 13., 442.), ("gpu", 427., 58.), ("net", 491., 98.)].map(
+                |(key, left, width)| {
+                    let bounds = Bounds::new(point(px(left), px(267.)), size(px(width), px(48.)));
+                    (key.to_owned(), bounds)
+                },
+            ),
+        );
+        let at = |x, y| column_at(&headers, point(px(x), px(y)));
+        assert_eq!(at(100., 290.).as_deref(), Some("name"));
+        assert_eq!(at(440., 290.).as_deref(), Some("name"));
+        assert_eq!(at(470., 290.).as_deref(), Some("gpu"));
+        assert_eq!(at(487., 290.).as_deref(), Some("gpu"));
+        assert_eq!(at(490., 290.).as_deref(), Some("net"));
+        // Past the last header, and above them all.
+        assert_eq!(at(620., 290.), None);
+        assert_eq!(at(470., 260.), None);
+    }
+}

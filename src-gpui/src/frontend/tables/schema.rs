@@ -22,6 +22,8 @@ pub(super) enum CellKind {
     StartType,
     Enabled,
     StartupLocation,
+    /// Whom a startup entry starts for.
+    StartupUser,
     StartupTrigger,
     ProcessText,
     /// Task Manager's type of a process, after a dot in the colour of its
@@ -104,6 +106,7 @@ pub(super) fn fields(page: Page, sources: columns::Sources, _available: f32) -> 
                 StartType,
                 Fixed(0.),
             ),
+            ("account", "services.column.account", Text, Fit(100., 240.)),
             (
                 "description",
                 "services.column.description",
@@ -126,6 +129,7 @@ pub(super) fn fields(page: Page, sources: columns::Sources, _available: f32) -> 
                 StartupLocation,
                 Fit(100., 280.),
             ),
+            ("user", "startup.column.user", StartupUser, Fit(80., 200.)),
             (
                 "trigger",
                 "startup.column.trigger",

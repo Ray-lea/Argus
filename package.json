@@ -33,7 +33,7 @@
     "verify": "node scripts/verify.mjs",
     "check:arm64": "cargo clippy --workspace --all-targets --target aarch64-pc-windows-msvc --target-dir target/rust-analyzer -- -D warnings",
     "check:portable": "cargo clippy --target aarch64-apple-darwin -p argus-plugin -p argus-core -p argus-view-logic -p argus-app --target-dir target/rust-analyzer -- -D warnings",
-    "check:security": "pnpm audit --audit-level low && cargo audit",
+    "check:security": "pnpm audit --audit-level low && node scripts/cargo-deny.mjs",
     "commitlint": "node scripts/release.mjs lint",
     "release": "node scripts/release.mjs bump"
   },

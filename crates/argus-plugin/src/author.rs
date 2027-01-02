@@ -44,10 +44,10 @@ pub fn template(host: &dyn Catalog, header: &Header) -> String {
 }
 
 /// The plugin with the host's present texts: those it lacks are added empty,
-/// those the host no longer has or keeps to itself are gone, and the
-/// English beside each is today's. A translation of a text that has changed
-/// keeps its old fingerprint, and so its mark, unless `accept` says that
-/// they have all been looked at.
+/// those the host no longer has are gone, and the English beside each is
+/// today's. A translation of a text that has changed keeps its old
+/// fingerprint, and so its mark, unless `accept` says that they have all
+/// been looked at.
 pub fn sync(
     bytes: &[u8],
     host: &dyn Catalog,

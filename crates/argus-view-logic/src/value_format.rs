@@ -114,6 +114,19 @@ pub fn widest(unit: Unit, format: &ValueFormat, units: ByteUnit) -> String {
     }
 }
 
+/// `widest` for the rates there are: one in gigabytes takes two decimals,
+/// but no more figures than "1023.9" or "999.9" under a hundred of them.
+pub fn widest_seen(unit: Unit, format: &ValueFormat, units: ByteUnit) -> String {
+    if format.brief || format.decimals != Decimals::Auto {
+        return widest(unit, format, units);
+    }
+    let tenths = ValueFormat {
+        decimals: Decimals::One,
+        ..*format
+    };
+    widest(unit, &tenths, units)
+}
+
 /// A rate of `bytes` a second.
 fn rate(bytes: f64, bits: bool, format: &ValueFormat, units: ByteUnit) -> String {
     if !format.brief && !format.megabytes && format.decimals == Decimals::Auto {
@@ -297,7 +310,7 @@ impl Recent {
 
 #[cfg(test)]
 mod tests {
-    use super::{Figure, Recent, Unit, widest, write};
+    use super::{Figure, Recent, Unit, widest, widest_seen, write};
     use crate::units::ByteUnit;
     use argus_core::monitors::{Decimals, ValueFormat};
 
@@ -341,6 +354,29 @@ mod tests {
         assert_eq!(widest(bits), "999.9 Mbps");
         assert_eq!(super::widest(bytes, &plain, ByteUnit::Iec), "1023.99 MiB/s");
         assert_eq!(super::widest(bytes, &plain, ByteUnit::Si), "999.99 MB/s");
+    }
+
+    #[test]
+    fn a_strip_holds_every_rate_there_is_in_less() {
+        let bytes = Unit::Rate { bits: false };
+        for units in ByteUnit::ALL {
+            let plain = ValueFormat::default();
+            let room = widest_seen(bytes, &plain, units).chars().count();
+            assert!(room < widest(bytes, &plain, units).chars().count());
+            let giga = units.multiple(crate::units::GIGA);
+            for value in [0., 999_949., 0.9999 * giga, 9.996 * giga, 99.99 * giga] {
+                let written = write(Figure { unit: bytes, value }, &plain, units);
+                assert!(written.chars().count() <= room, "{written}");
+            }
+        }
+        // The other formats keep what they have.
+        for format in [super::PRESETS[1].1, super::PRESETS[3].1] {
+            let units = ByteUnit::Traditional;
+            assert_eq!(
+                widest_seen(bytes, &format, units),
+                widest(bytes, &format, units)
+            );
+        }
     }
 
     #[test]

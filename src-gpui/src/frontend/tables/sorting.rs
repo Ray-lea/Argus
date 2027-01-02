@@ -66,6 +66,7 @@ sort_columns! {
         Pid = "pid", "pid";
         State = "state", "state";
         StartType = "startType", "start";
+        Account = "account", "account";
     }
 }
 sort_columns! {
@@ -75,6 +76,7 @@ sort_columns! {
         Publisher = "publisher", "publisher";
         Enabled = "enabled", "state";
         Location = "location", "location";
+        User = "user", "user";
         Trigger = "trigger", "trigger";
     }
 }

@@ -1719,6 +1719,27 @@ fn labels(
         };
         // A lone cell sits in the middle of the column's height.
         let top = (height - column.len() as i32 * line) / 2;
+        // Only combine the two views of the very same memory samples.
+        // Keep each label, value, hit target and overflow entry independent.
+        let share_memory = match column.as_slice() {
+            [(a, left), (b, right)] if *left != *right => {
+                let (l, r) = (&groups[*left], &groups[*right]);
+                l.tone == Tone::Memory
+                    && r.tone == Tone::Memory
+                    && look.graph(l) == BarGraph::Curve
+                    && look.graph(r) == BarGraph::Curve
+                    && l.history == r.history
+                    && matches!(
+                        (Reading::parse(&a.key), Reading::parse(&b.key)),
+                        (Some(x), Some(y)) if x.device == y.device && matches!(
+                            (x.metric, y.metric),
+                            (Metric::Memory, Metric::MemoryUsed)
+                                | (Metric::MemoryUsed, Metric::Memory)
+                        )
+                    )
+            }
+            _ => false,
+        };
         for (row, ((cell, place), tag)) in column.iter().zip(&tags).enumerate() {
             let group = &groups[*place];
             let line_top = top + row as i32 * line;
@@ -1732,10 +1753,12 @@ fn labels(
             let paint = Paint::of(cell.level).unwrap_or(group.paint());
             match look.graph(group) {
                 BarGraph::None => {}
+                BarGraph::Curve if share_memory && row != 0 => {}
                 BarGraph::Curve => {
                     let history = group.pair.get(row).unwrap_or(&group.history);
+                    let height = if share_memory { line * 2 } else { line };
                     layout.bands.push(Band {
-                        curve: [x + 1, line_top, x + width - 1, line_top + line],
+                        curve: [x + 1, line_top, x + width - 1, line_top + height],
                         history: history.clone(),
                         paint,
                     });
@@ -2354,6 +2377,26 @@ mod tests {
             history: vec![0.2, 0.6, 0.4],
             ..Group::default()
         }
+    }
+
+    #[test]
+    fn same_column_memory_graph_keeps_both_values() {
+        let mut groups = [single("M", "25%"), single("M", "4 GB")];
+        for (group, key) in groups.iter_mut().zip(["memory", "memoryUsed"]) {
+            group.tone = Tone::Memory;
+            group.cells[0].key = key.into();
+        }
+        let render = |g: &[Group]| lay_out(g, 48, 1., look(Style::Graphs), &Even, None);
+        let combined = render(&groups);
+        assert_eq!(combined.bands.len(), 1);
+        assert_eq!(values(&combined.runs).len(), 2);
+        groups.reverse();
+        assert_eq!(render(&groups).bands.len(), 1);
+        groups[0].history[0] = 0.8;
+        assert_eq!(render(&groups).bands.len(), 2);
+        groups[0].history[0] = 0.2;
+        groups[0].cells[0].key = "memoryTemperature".into();
+        assert_eq!(render(&groups).bands.len(), 2);
     }
 
     fn rates(down: &str, up: &str) -> Group {

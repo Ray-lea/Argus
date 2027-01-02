@@ -3,7 +3,10 @@
   "uptime": {
     "days": "{days} 天 {hours} 小時",
     "hours": "{hours} 小時 {minutes} 分鐘",
-    "minutes": "{minutes} 分鐘 {seconds} 秒"
+    "minutes": "{minutes} 分鐘 {seconds} 秒",
+    "shortDays": "{days}d {hours}h",
+    "shortHours": "{hours}h {minutes}m",
+    "shortMinutes": "{minutes}m {seconds}s"
   },
   "uptimeExact": "{days}<u>天</u> {clock}",
   "sinceBoot": "系統啟動時",

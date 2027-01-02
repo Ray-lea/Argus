@@ -333,7 +333,7 @@ impl Desktop {
     /// it would be without names of its own; none in a style without blocks.
     pub(super) fn group_block(&self, group: usize) -> Option<(Block, Block)> {
         let look = &self.held.settings.desktop_monitor;
-        if !look.style.blocks() {
+        if !look.shown_style().blocks() {
             return None;
         }
         let usual = DesktopMonitor {
@@ -400,7 +400,7 @@ impl Desktop {
                             && lead.key == desk_name_of(reading, 0)
                             && lead.mark.is_empty()
                             && (block.arrange == DeskArrange::Lead
-                                || look.style == DeskStyle::Matrix);
+                                || look.style != DeskStyle::Tiles);
                         if bare {
                             return vec![title_field(&usual)];
                         }

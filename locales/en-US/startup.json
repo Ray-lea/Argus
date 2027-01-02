@@ -35,6 +35,7 @@
   "column": {
     "publisher": "Publisher",
     "location": "Location",
+    "user": "User",
     "trigger": "Trigger"
   },
   "missing": {
@@ -67,6 +68,7 @@
     "package": "App package",
     "task": "Scheduled task"
   },
+  "registry32": "Registry (32-bit)",
   "trigger": {
     "boot": "Boot",
     "logon": "Logon",
@@ -74,5 +76,11 @@
     "daily": "Daily",
     "weekly": "Weekly",
     "monthly": "Monthly"
+  },
+  "user": {
+    "current": "Current user",
+    "everyone": "All users",
+    "system": "SYSTEM",
+    "other": "Other user"
   }
 }

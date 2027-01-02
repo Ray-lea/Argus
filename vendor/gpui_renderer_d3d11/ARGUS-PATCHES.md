@@ -1,12 +1,26 @@
 # Argus patches
 
+`ChartComposition::foreground` and `ChartComposition::foreground_overlay` in
+`src/chart_composition.rs` cache their surfaces by `(FrameKey, RECT)` rather
+than `FrameKey` alone (#1090). When a chart tree is detached and reinstalled on
+the same `FrameKey` after `grouped_foreground` turns on (or a software readout
+changes `Foreground::paint_bounds` between tight `ink` and 64-pixel-aligned
+`overlay_bounds`), both caches repaint for the new bounds and discard any
+same-key foreground-sampling backdrop scan instead of placing a tight-origin
+bitmap at the rounded overlay offset. `reinstalling_chart_tree_with_changed_foreground_bounds_repaints_overlay`
+in `src/scene_cache.rs` exercises the cold-start install, flat handoff, and
+same-key reinstall on WARP and verifies the repainted foreground pixels.
+
 `src/flip_check.rs` compares a small patch of a hardware back buffer before
 presentation and on its return after a complete rotation (#842). The two
 copies share one staging texture, mapped without waiting on a later draw.
 If the RGB pixels changed, `src/argus_renderer.rs` invalidates the retained
 scene and uses `src/composed_present.rs` to show clean frames on the same GPU.
 An HWND chain or a failed bitmap update requires restoring the entire back
-buffer after each flip. A device replacement starts a new check.
+buffer after each flip. A device replacement starts a new check. While
+NVIDIA's RTX Dynamic Vibrance module is loaded in the process and the device is
+an NVIDIA one, `src/driver_filter.rs` starts a passed check over once a second
+(#819): nothing tells when that filter begins to change frames.
 
 `src/retained_frame.rs` can defer a large prefix repair's copy back to the cache during a hardware animation on the composition swap chain. The current buffer is fully drawn. Only the cached texture is missing the recorded rectangle, and its key stays invalid. `src/prefix_upload.rs` unions that rectangle with the next repair, including an unchanged or reverted scene. A partial frame, active chart tree, scrolling frame or suffix sampling the background requires an up-to-date prefix. Hardware readback tests compare two and three rotating buffers, a declined flip, reversal and idle frames with full paints. A hidden composition chain separately exercises interval-zero recovery with two simulated busy results.
 

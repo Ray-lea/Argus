@@ -328,6 +328,7 @@ mod tests {
             power_usage: None,
             power_limit: None,
             utilization: None,
+            temperature: None,
             fan_count: None,
             details: Queries {
                 fields: Some(fields),
@@ -335,6 +336,7 @@ mod tests {
                 ..Default::default()
             },
             devices: vec![(1, 0, 0, std::ptr::null_mut())],
+            compute: Default::default(),
             gpu_lost: Default::default(),
         };
         let mut reader = Throughput::default();

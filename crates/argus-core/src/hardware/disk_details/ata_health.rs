@@ -159,9 +159,10 @@ pub(super) fn decode(details: &DiskDetails) -> Option<AtaHealth> {
         result.available_spare_percent = normalized(spare);
         result.spare_threshold_percent = spare.threshold.filter(|value| *value <= 100);
     }
+    // Drives without a sensor leave the attribute at zero (#1332).
     result.temperature_celsius = find(&[194, 190], AtaMetric::Temperature)
         .and_then(|attribute| raw(attribute, 1))
-        .filter(|value| *value <= 125)
+        .filter(|value| (1..=125).contains(value))
         .map(|value| value as f32);
     result.power_on_hours = find(&[9], AtaMetric::PowerOnHours)
         .and_then(|attribute| raw(attribute, profile.hours_bytes))

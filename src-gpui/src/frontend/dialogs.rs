@@ -17,7 +17,7 @@ mod support_report;
 mod toasts;
 
 pub(super) use core_picker::{CoreHost, CorePicker, chip_name};
-pub(super) use frame::{Ask, DialogFrame, Modal, ModalKind};
+pub(super) use frame::{Alt, Ask, DialogFrame, Modal, ModalKind};
 pub(in crate::frontend) use outcomes::{SHARED_HOSTS, deleted_name};
 pub(in crate::frontend::dialogs) use outcomes::{hex_code, name_of, runs_from_windows, valid_task};
 pub(super) use scrim::{Scrim, ScrimState};
@@ -106,7 +106,7 @@ impl Desktop {
         confirm: String,
         danger: bool,
         then: impl Fn(&mut Desktop, &mut Window, &mut Context<Desktop>) + 'static,
-        alt: Option<(String, widgets::Handler)>,
+        alt: Option<Alt>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -639,18 +639,18 @@ impl Desktop {
                 self.measure(id, 1).child(
                     self.dialog_footer()
                         .flex_wrap()
-                        .when_some(alt, |d, (alt_label, alt_then)| {
+                        .when_some(alt, |d, alt| {
                             d.child(
                                 self.btn(
                                     format!("modal-{id}-alt"),
-                                    alt_label,
-                                    Some("ExternalIcon"),
+                                    alt.label,
+                                    alt.icon,
                                     Tone::Plain,
                                 )
                                 .on_click(cx.listener(
                                     move |this, _, window, cx| {
                                         this.close_overlay(window, cx);
-                                        alt_then(this, window, cx);
+                                        (alt.then)(this, window, cx);
                                     },
                                 )),
                             )

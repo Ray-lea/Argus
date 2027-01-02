@@ -137,6 +137,8 @@
     "coreName": "Cœur {index}",
     "fan": "Ventilateur de carte mère {index}",
     "boardSensor": "Capteur de la carte mère",
+    "boardSkipped": "Les capteurs de la carte mère sont ignorés : le service privilégié s’est arrêté de façon inattendue pendant la dernière vérification ou peu après. Argus réessaiera après une mise à jour.",
+    "chipsetSkipped": "Le capteur de température du chipset est ignoré : le service privilégié s’est arrêté de façon inattendue pendant la dernière vérification ou peu après. Argus réessaiera après une mise à jour.",
     "fanCount": {
       "one": "{count} ventilateur",
       "many": "{count} ventilateurs",
@@ -345,7 +347,8 @@
     "enableSensors": "Activer les capteurs du noyau pour afficher les timings et températures disponibles.",
     "updateService": "Mettre à jour le service privilégié pour lire les capteurs mémoire.",
     "noTiming": "Aucun timing mémoire valide.",
-    "noTemperature": "Aucun capteur de température mémoire accessible."
+    "noTemperature": "Aucun capteur de température mémoire accessible.",
+    "temperatureSkipped": "Les capteurs de température de la mémoire sont ignorés : le service privilégié s’est arrêté de façon inattendue pendant la dernière vérification ou peu après. Argus réessaiera après une mise à jour."
   },
   "disk": {
     "performanceUnavailable": "Les compteurs de performances du disque sont temporairement indisponibles.",
@@ -544,6 +547,7 @@
       "minBadPerDie": "Blocs défectueux min. par puce",
       "maxErase": "Cycles d’effacement max.",
       "badBlocks": "Total des blocs défectueux",
+      "grownBadBlocks": "Blocs défectueux apparus",
       "programFails": "Échecs de programmation",
       "eraseFails": "Échecs d’effacement",
       "avgErase": "Cycles d’effacement moyens",
@@ -593,7 +597,9 @@
       "ipv4": "adresse IPv4",
       "ipv6": "adresse IPv6",
       "mac": "adresse physique"
-    }
+    },
+    "revealPublic": "Afficher les adresses IPv6 publiques",
+    "maskPublic": "Masquer les adresses IPv6 publiques"
   },
   "gpu": {
     "utilizationHint": "Utilise le moteur le plus actif ainsi que les relevés des processus et pilotes.",

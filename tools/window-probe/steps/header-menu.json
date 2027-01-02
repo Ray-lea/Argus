@@ -1,5 +1,5 @@
 {
-  "about": "用键盘操作进程表头菜单，通过 inspectMenu 核对“资源值”的默认页签、勾选和焦点，再打开“选择列…”对话框。右击 CPU 表头隐藏该列，核对同一位置的菜单随列变化。窄窗口横向滚动后，滚出视口的 PID 列在 inspect columns 中的 bounds 为 null，原位置的菜单对应当前列。",
+  "about": "用键盘操作进程表头菜单，通过 inspectMenu 核对“资源值”的默认页签、勾选和焦点，再打开“选择列…”对话框。右击 CPU 表头隐藏该列，核对同一位置的菜单随列变化。窄窗口横向滚动后，滚出视口的 PID 列在 inspect columns 中的 bounds 为 null，原位置的菜单对应当前列。右击 CPU 与内存两列之间的边界（由组件的调整手柄覆盖），同样打开表头菜单，并对应较近的列。",
   "steps": [
     { "note": "Process page, sorted by name: the header menu of the CPU column." },
     { "control": { "page": "processes", "sort": "name", "pointerOutside": true } },
@@ -15,6 +15,14 @@
       "expect": { "state.focus.item.label": "选择列…" } },
     { "control": { "keys": ["enter"] }, "inspect": "menu", "label": "dialog",
       "expect": { "state.open": false }, "capture": "menu-dialog" },
+    { "control": { "keys": ["escape"] } },
+
+    { "note": "A right press on the edge between CPU and memory, where the table's resize handle lies over the header: the menu of the nearer column." },
+    { "control": { "pointer": { "at": "header:cpu", "event": "context", "dx": 31 } }, "inspect": "menu", "label": "edge-left",
+      "expect": { "state.open": true, "state.items.2": "隐藏“CPU”列" } },
+    { "control": { "keys": ["escape"] } },
+    { "control": { "pointer": { "at": "header:cpu", "event": "context", "dx": 34 } }, "inspect": "menu", "label": "edge-right",
+      "expect": { "state.open": true, "state.items.2": "隐藏“内存”列" } },
     { "control": { "keys": ["escape"] } },
 
     { "note": "Hide CPU from the menu a right press on its header opens: a right press at the same place then has the menu of the column there now, not CPU's." },

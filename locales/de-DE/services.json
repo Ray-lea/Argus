@@ -54,6 +54,7 @@
   "column": {
     "display": "Dienst",
     "startType": "Starttyp",
+    "account": "Anmelden als",
     "description": "Beschreibung"
   },
   "loading": "Dienste werden gelesen…",

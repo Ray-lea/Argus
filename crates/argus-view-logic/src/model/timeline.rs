@@ -636,7 +636,7 @@ impl Timeline {
                 push_some(SeriesKey::GpuMemoryClockMhz(id.clone()), v);
             }
             for (ei, &val) in gpu.engines.iter().enumerate() {
-                if let Some(v) = finite(val) {
+                if let Some(v) = finite_opt(val) {
                     push_some(SeriesKey::GpuEngine(id.clone(), ei), v);
                 }
             }
@@ -938,6 +938,33 @@ mod tests {
             let values = t.points(&key).unwrap();
             assert_eq!(values, [(1000., Some(v)), (2000., None), (3000., Some(v))]);
         }
+    }
+
+    #[test]
+    fn an_engine_without_a_reading_breaks_its_curve_only() {
+        use argus_core::hardware::GpuStats;
+        let mut t = Timeline::new();
+        let mut s = Snapshot::default();
+        let mut gpu = GpuStats::default();
+        Arc::make_mut(&mut gpu.info).id = "test".into();
+        s.hardware.gpus.push(gpu);
+        for (i, core) in [Some(40.), None, Some(0.)].into_iter().enumerate() {
+            s.timestamp = (i as i64 + 1) * 1000;
+            s.hardware.gpus[0].engines = vec![Some(0.), core];
+            t.push(&s, 1000.);
+        }
+        let curve = |engine| {
+            t.points(&SeriesKey::GpuEngine("test".into(), engine))
+                .unwrap()
+        };
+        assert_eq!(
+            curve(0),
+            [(1000., Some(0.)), (2000., Some(0.)), (3000., Some(0.))]
+        );
+        assert_eq!(
+            curve(1),
+            [(1000., Some(40.)), (2000., None), (3000., Some(0.))]
+        );
     }
 
     #[test]

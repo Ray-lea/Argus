@@ -64,6 +64,13 @@ Argus 是 Windows 任务管理器：Rust 采集层 `argus-core`（NT 原生接�
 - 复用已有检查结果，后续只改文档、注释或提交信息时不重跑代码检查；失败或新增改动只补跑受影响项。编译检查、Clippy、开发构建按目的选择，不依次全跑。
 - 完整检查仅用于用户明确要求，或公共接口/数据格式/依赖/构建链广泛变更。发布前不在本地或 CI 上另行完整检查：推送标签后 `release.yml` 会运行 `check.yml`，通过后才发布（见 `docs/development/release.md#发布工作流中的检查`）。验证通过即可收尾，回复简述完成的验证及与本次改动直接相关的遗漏。
 
+## Issue 与 PR 审核
+
+- 审核、复核或跟进 Issue 与 PR 前先运行 `redocket next`，指定条目用 `redocket show <编号>`；沿用其中仍有效的结论与维护者决定，完成后用 `redocket submit` 写回，执行后用 `redocket done` 记录，不另建清单、审阅页或导出文件（全部命令见 `redocket help`，规则在 `.github/redocket.json`）。审核结论不等于许可：发布回复、合并与关闭须有维护者的决定。没有该命令的环境（如贡献者的电脑）跳过本节。
+- 硬件适配与读数异常的 Issue（范围见 `.github/redocket.json` 的 `direct`）直接修复并提交，无须维护者逐项决定，也不经二次复核；确有必要复核时，以 `redocket submit` 提交维护者决定。
+- 登记修复用 `redocket done --kind fix`，不填写下一步；发布后才能核对的内容登记为 `waitsFor` 为 `release` 的处理要点。多个条目用 `redocket done --file` 一次登记。无须修改代码的条目同样写回结论，不得仅在对话中说明。
+- 完成的标准：命令输出的环节与预期一致，且处理范围内没有仍在“待 AI 审核”的条目（硬件适配与读数异常用 `redocket list --direct --stage review` 核对）。
+
 ## 提交
 
 规范与流程见 `docs/development/release.md#提交信息`；发布、更新日志与工作流另见 `changelog/AGENTS.md` 与 `.github/AGENTS.md`。
@@ -85,7 +92,7 @@ Argus 是 Windows 任务管理器：Rust 采集层 `argus-core`（NT 原生接�
 ## 约定
 
 - 与用户交流使用用户语言；代码注释用英文。
-- 用户可见文字写入 `locales/`（`node scripts/locale-keys.mjs add <文案文件>` 同步全部语言；不属于已有分组的新键先在 `resources/plugin-policy.json` 归类），界面用 `theme::label` 或 `argus_core::tr!`（详见 `docs/development/i18n.md`）；日志、panic 与注释不翻译。中文文案与文档遵循书面语与用词规范（见 `docs/development/docs-style.md`）。
+- 用户可见文字写入 `locales/`（`node scripts/locale-keys.mjs add <文案文件>` 同步全部语言），界面用 `theme::label` 或 `argus_core::tr!`（详见 `docs/development/i18n.md`）；日志、panic 与注释不翻译。中文文案与文档遵循书面语与用词规范（见 `docs/development/docs-style.md`）。
 - Rust 测试不断言具体文案、不调用 `set_locale`；CI 英文 1024×768 限制见 `.github/AGENTS.md`，本地可用 `ARGUS_LOCALE=en-US cargo test --workspace` 模拟。
 - 改了行为要同步对应中文文档（`docs/`），日常不自动同步 `docs-en/`（见 `docs/AGENTS.md`）。
 - 改设置或偏好默认值不写迁移（`settings.json` 只存非默认值，分组结构体加 `#[serde(default)]`）；已保存值须随升级变更时在 `crates/argus-view-logic/src/prefs.rs` 的 `MIGRATIONS` 末尾追加一步，格式或含义变化在读取处转换，`Settings::migrate` 只放幂等修正。
@@ -98,5 +105,6 @@ Argus 是 Windows 任务管理器：Rust 采集层 `argus-core`（NT 原生接�
 - `target/` 只放构建与测试产物（会被 `start.bat clean all` 清空）；进行中的设计稿放 `design.local/<主题>/`，已结束的调查、原始数据与交付物放 `archives.local/<日期>/` 并记入其 `README.txt`（均被 `*.local` 忽略）。
 - Cargo 按文件时间戳判断重编：还原文件时用写入方式或更新时间戳，不要保留旧时间戳覆盖。
 - Windows PowerShell 5.1 会剥掉传给原生程序参数的双引号（JS 写成文件再传路径）；含中文的 `.ps1` 须存为 UTF-8 with BOM。
-- 改源文件用编辑工具（大文件先搜行号分段读取再改），不要写 node 或 shell 脚本按锚点替换（易因引号/空白不匹配导致半截写入；仅跨多文件机械替换且要求每锚点恰好匹配一次时才用脚本）。在 Git Bash 中不要用 `node -e`、`sed` 或 heredoc 写入含反引号、`$`、反斜杠的文本或长文本（先写文件再运行），传给 node 的路径写成 `C:/…`（不要用 `/c/…`），也不要运行 `python -`（会阻塞等标准输入）。
+- 改源文件用编辑工具（大文件先搜行号分段读取再改），不要写 node 或 shell 脚本按锚点替换（易因引号/空白不匹配导致半截写入；仅跨多文件机械替换且要求每锚点恰好匹配一次时才用脚本）。在 Git Bash 中不要用 `node -e`、`sed` 或 heredoc 写入含反引号、`$`、反斜杠的文本或长文本（先写文件再运行），传给 node 的路径写成 `C:/…`（不要用 `/c/…`），也不要运行没有输入内容的 `python -`（包括 `</dev/null` 与空 heredoc）：Python 3.14 会反复输出异常，直到超时。
+- 在仓库中搜索用 `git grep -n --untracked` 或 Grep 工具，二者均遵守 `.gitignore`。不要在仓库根目录运行 `grep -r`：它会遍历 `archives.local/`、`target/` 与 `node_modules/`，耗时长，且命中多份源码副本。需要查找归档时，把具体目录写作搜索路径。
 - Git Bash 会把以 `/` 开头的参数改写成路径（如 NSIS `/S`、`taskkill /PID`）：运行这类 Windows 程序用 PowerShell `Start-Process` 或设 `MSYS_NO_PATHCONV=1`。

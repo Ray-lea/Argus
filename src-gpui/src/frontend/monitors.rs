@@ -11,7 +11,7 @@ use crate::settings::{
     DeskLayout, DeskStyle, DesktopMonitor, Metric, MonitorGroup, Reading, TaskbarStyle, ValueFormat,
 };
 use argus_core::monitors::{TaskbarMonitor, in_order, own_of};
-use argus_view_logic::desk_blocks::{Block, blocks, dragged_columns, dragged_width};
+use argus_view_logic::desk_blocks::{Block, blocks, dragged_columns, dragged_width, goes_unnamed};
 use argus_view_logic::desk_spacing::{Spaces, panel_width};
 use argus_view_logic::monitor_groups::bar_shown;
 use argus_view_logic::units::ByteUnit;
@@ -377,6 +377,8 @@ fn gauges_visually_equal(
     for (index, (left, right)) in a.iter().zip(b).enumerate() {
         if left.reading != right.reading
             || left.name != right.name
+            || left.caption != right.caption
+            || left.bounds != right.bounds
             || !parts_alike(left, right)
             || left.bar != right.bar
             || left.level != right.level
@@ -396,7 +398,7 @@ fn gauges_visually_equal(
             (DeskLayout::Panel, DeskStyle::List) => left.parts.len() == 1,
             (DeskLayout::Panel, DeskStyle::Curves) => false,
             // Drawn from their blocks (`Content::alike`).
-            (DeskLayout::Panel, DeskStyle::Tiles | DeskStyle::Matrix) => false,
+            (DeskLayout::Panel, DeskStyle::Tiles | DeskStyle::Matrix | DeskStyle::Plain) => false,
         };
         if visible_bar && quantized_fraction(left.fraction) != quantized_fraction(right.fraction) {
             return false;
@@ -439,14 +441,16 @@ fn drawn<'a>(
         gauges,
         groups: grouped(gauges, &look.groups),
         curves,
-        style: look.style,
+        style: look.shown_style(),
         grouping: look.grouping,
+        value_mode: look.value_color_mode,
         corner: f32::from(look.corner),
         spaces: Spaces::of(look),
-        value_color: (look.value_color_mode == crate::settings::ColorMode::Custom)
+        value_color: (look.value_color_mode == crate::settings::DeskColorMode::Custom)
             .then(|| crate::settings::parse_hex_color(&look.value_color))
             .flatten(),
         background,
+        stacked: look.stacks(),
         spots,
     }
 }
@@ -463,10 +467,10 @@ struct Content {
 impl Content {
     /// Whether both draw the same as `settings` say.
     fn alike(&self, other: &Self, settings: &DesktopMonitor) -> bool {
-        if settings.style.blocks() {
+        let (layout, style) = (settings.layout, settings.shown_style());
+        if style.blocks() {
             return self.blocks == other.blocks;
         }
-        let (layout, style) = (settings.layout, settings.style);
         gauges_visually_equal(&self.gauges, &other.gauges, &settings.groups, layout, style)
             && curves_visually_equal(&self.curves, &other.curves, layout, style)
     }
@@ -586,7 +590,7 @@ impl DeskMonitor {
         let look = |s: &DesktopMonitor| {
             (
                 (s.layout, s.style, s.grouping, s.value_color_mode),
-                (s.background, s.zoom, s.tiles_width, s.columns),
+                (s.background, s.zoom, s.tiles_width, s.columns, s.pairs),
                 (s.density, s.gaps),
                 (s.plate, s.corner, s.align),
             )
@@ -758,7 +762,7 @@ impl Render for DeskMonitor {
         // Where the groups are drawn, for the pointer resting on them.
         let spots = desk::Spots::default();
         let strip = settings.layout == DeskLayout::Strip;
-        let (width, content) = if settings.style.blocks() {
+        let (width, content) = if settings.shown_style().blocks() {
             let shown = Shown {
                 blocks: &self.content.blocks,
                 look: settings,
@@ -995,7 +999,7 @@ impl Desktop {
         without_units(&mut gauges, &look.unitless);
         with_tones(&mut gauges, &look.tones);
         caption(&mut gauges, &look.groups);
-        if !look.style.blocks() {
+        if !look.shown_style().blocks() {
             turn(&mut gauges, &look.swapped);
         }
         gauges
@@ -1004,11 +1008,12 @@ impl Desktop {
     /// The gauges of `readings` coloured at once: what a preview shows. A
     /// value only the kernel sensors give says why it is missing.
     pub(in crate::frontend) fn preview_gauges(&self, readings: &[Reading]) -> Vec<Gauge> {
-        let mut shown = gauges(
+        let mut shown = gauges_with_disk_details(
             self.snapshot.as_deref(),
             readings,
             self.bits(),
             &self.held.settings.thresholds,
+            Some(&self.held.disk_details),
         );
         argus_view_logic::monitor_projection::mark_sensor_gaps(
             &mut shown,
@@ -1094,10 +1099,13 @@ impl Desktop {
 
     /// What the desktop monitor draws of `gauges` as `settings` say: with
     /// their recent values where it shows them.
-    fn desk_content(&self, settings: &DesktopMonitor, gauges: Vec<Gauge>) -> Content {
+    fn desk_content(&self, settings: &DesktopMonitor, mut gauges: Vec<Gauge>) -> Content {
+        if settings.layout == DeskLayout::Strip {
+            tighten(&mut gauges, &settings.format);
+        }
         let gauges = self.as_grouped(settings, gauges);
         let timeline = &self.charts.timeline;
-        if settings.style.blocks() {
+        if settings.shown_style().blocks() {
             return Content {
                 blocks: blocks(&gauges, Some(timeline), settings),
                 gauges,
@@ -1861,7 +1869,7 @@ impl Desktop {
             let at = look.position.map(|[x, y]| (x, y));
             (crate::shell::desk::work_width(at) as f32 / scale - 2. * MARGIN).max(200.)
         };
-        let (width, panel) = if look.style.blocks() {
+        let (width, panel) = if look.shown_style().blocks() {
             let shown = Shown {
                 blocks: &content.blocks,
                 look,
@@ -1948,6 +1956,7 @@ impl Desktop {
                 "background": view.settings.background,
                 "zoom": view.settings.zoom,
                 "columns": view.settings.columns,
+                "pairs": view.settings.pairs,
                 "density": view.settings.density,
                 "gaps": view.settings.gaps,
                 "groups": grouped(&view.content.gauges, &view.settings.groups).len(),

@@ -243,7 +243,8 @@
       "list": "Lista",
       "curves": "Curvas",
       "gauges": "Medidores",
-      "classic": "Clássico"
+      "classic": "Clássico",
+      "plain": "Simples"
     },
     "grouping": {
       "title": "Aparência dos grupos",
@@ -256,6 +257,8 @@
       "title": "Cor dos valores",
       "desc": "Cor dos valores no estado normal; muda conforme os limites quando excedidos.",
       "default": "Monocromática",
+      "device": "Por dispositivo",
+      "level": "Por nível",
       "custom": "Personalizada",
       "pick": "Cor"
     },
@@ -324,6 +327,13 @@
     },
     "corner": {
       "title": "Cantos arredondados"
+    },
+    "pairs": {
+      "title": "Taxas em par",
+      "desc": "Como a faixa dispõe a leitura e a gravação dos discos e o recebimento e o envio da rede.",
+      "stacked": "Em duas linhas",
+      "beside": "Lado a lado",
+      "plain": "O estilo Simples usa sempre duas linhas."
     }
   },
   "taskbar": {

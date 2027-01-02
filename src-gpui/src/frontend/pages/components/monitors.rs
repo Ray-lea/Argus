@@ -46,7 +46,7 @@ const fn moved(
     }
 }
 
-const DESKTOP: [Moved; 16] = [
+const DESKTOP: [Moved; 17] = [
     moved(
         Sheet::Order,
         "SortIcon",
@@ -63,6 +63,8 @@ const DESKTOP: [Moved; 16] = [
             "components.desktop.style.list",
             "components.desktop.style.curves",
             "components.desktop.style.gauges",
+            "components.desktop.style.classic",
+            "components.desktop.style.plain",
             "components.desktop.layout.title",
             "components.desktop.layout.strip",
         ],
@@ -84,6 +86,15 @@ const DESKTOP: [Moved; 16] = [
         "ColumnsIcon",
         "components.desktop.arrange.title",
         &[],
+    ),
+    moved(
+        Sheet::Shape,
+        "ColumnsIcon",
+        "components.desktop.pairs.title",
+        &[
+            "components.desktop.pairs.stacked",
+            "components.desktop.pairs.beside",
+        ],
     ),
     moved(
         Sheet::Shape,
@@ -308,14 +319,16 @@ impl Desktop {
         let tiles = desktop.style == DeskStyle::Tiles;
         match (monitor, title) {
             (Monitor::Desktop, "components.desktop.graph.title") => tiles,
+            (_, "components.desktop.pairs.title") => !panel && desktop.style != DeskStyle::Plain,
             (
                 Monitor::Desktop,
                 "components.desktop.arrange.title" | "components.spacing.align.title",
             ) => tiles && panel,
             (_, "components.desktop.grouping.title") => {
-                tiles || panel && matches!(desktop.style, DeskStyle::List | DeskStyle::Curves)
+                let style = desktop.shown_style();
+                tiles || panel && matches!(style, DeskStyle::List | DeskStyle::Curves)
             }
-            (_, "components.desktop.width.title") => panel && desktop.style.blocks(),
+            (_, "components.desktop.width.title") => panel && desktop.shown_style().blocks(),
             (_, "components.taskbar.rows.title") => {
                 self.held.settings.taskbar_monitor.style == TaskbarStyle::Labels
             }
@@ -397,7 +410,7 @@ impl Desktop {
                 let style = if desktop.layout == DeskLayout::Strip {
                     "strip".to_owned()
                 } else {
-                    String::from(desktop.style)
+                    String::from(desktop.shown_style())
                 };
                 (
                     desktop.enabled,

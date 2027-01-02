@@ -25,7 +25,7 @@
 
 ## AI 访问
 
-**AI 访问**分组默认关闭；配置方法、可查询与不提供的数据见[AI 访问](settings/ai-access.md)。
+**AI 访问**分组默认关闭；配置方法、可查询的内容与隐私见[AI 访问](settings/ai-access.md)。
 
 ## 更新
 

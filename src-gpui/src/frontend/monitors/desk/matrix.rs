@@ -2,15 +2,17 @@
 //! in columns, those of single values apart from those of pairs; no
 //! curves and no bars. It is as wide as its readings at their widest: with
 //! the first two of each device, with all of them, or with all in two
-//! columns; in a strip each device takes two lines. A device's mark turns
+//! columns; in a strip each device takes two lines, and so do the two rates
+//! of a pair beside its name. A device's mark turns
 //! into a ▲ once one of its readings is past a limit.
 use super::blocks::{
-    Inks, MARK_GAP, REST, Shown, figures, flow, reserved, rest, rest_width, shared_unit, warning,
-    written, written_width,
+    Inks, MARK_GAP, REST, Shown, figures, flow, reserved, rest, rest_marked, rest_width,
+    shared_unit, stacked, warning, written, written_width,
 };
+use super::stack::Lettering;
 use super::*;
 use crate::settings::{DeskColumns, Gap};
-use argus_view_logic::desk_blocks::{Block, Cell as Value};
+use argus_view_logic::desk_blocks::{Block, Cell as Value, together};
 use argus_view_logic::desk_spacing::Spaces;
 
 /// A line's height with the usual gap between lines.
@@ -37,6 +39,19 @@ const STRIP: Face = Face {
     unit: 11.5,
     display: false,
 };
+/// Rates over one another in a strip, and those after a device's first.
+const RATES: Lettering = Lettering {
+    face: MAIN,
+    weights: [FontWeight::SEMIBOLD, FontWeight::NORMAL],
+    mark: (11., FontWeight::NORMAL),
+};
+const OTHER_RATES: Lettering = Lettering {
+    face: REST,
+    weights: [FontWeight::NORMAL; 2],
+    mark: (11., FontWeight::NORMAL),
+};
+/// The two lines of a strip.
+const LINES: [f32; 2] = [17., 18.];
 
 /// The columns of some of the devices: how wide the names, the first values
 /// and each of those after them are, and what the lines take in all. A pair
@@ -365,7 +380,9 @@ pub(super) fn panel(shown: &Shown, p: &Palette, window: &Window, cx: &App) -> Di
 }
 
 /// The matrix in a strip: each device its name over its first value or
-/// pair, then its other readings over one another, two to a column.
+/// pair, then its other readings over one another, two to a column. Rates
+/// that stand over one another have a column of their own after the name,
+/// which then is over the reading that follows them.
 pub(super) fn strip(
     shown: &Shown,
     room: f32,
@@ -382,8 +399,8 @@ pub(super) fn strip(
             .flex()
             .items_baseline()
             .gap(px(6.))
-            .h(theme::font(17.))
-            .line_height(theme::font(17.))
+            .h(theme::font(LINES[0]))
+            .line_height(theme::font(LINES[0]))
     };
     let lower = || {
         div()
@@ -391,44 +408,85 @@ pub(super) fn strip(
             .items_baseline()
             .gap(px(spaces.within))
             .spaced(Gap::Within, spaces.within)
-            .h(theme::font(18.))
-            .line_height(theme::font(18.))
+            .h(theme::font(LINES[1]))
+            .line_height(theme::font(LINES[1]))
     };
+    let column = |over: Option<Div>, under: Option<Div>| {
+        div()
+            .flex()
+            .flex_col()
+            .flex_none()
+            .child(upper().children(over))
+            .child(lower().children(under))
+    };
+    let rates = |pair: [&Value; 2], letters: Lettering| {
+        div()
+            .flex()
+            .flex_col()
+            .flex_none()
+            .children(stacked(pair, letters, LINES, i, window, cx))
+    };
+    let over_each_other = shown.look.stacks();
     let blocks = shown
         .blocks
         .iter()
         .map(|block| {
-            let unit = shared_unit(&block.main);
-            let head = upper()
-                .child(i.write(block.brief.clone(), 12., FontWeight::MEDIUM, i.title()))
-                .children(
-                    unit.clone()
-                        .map(|unit| i.write(unit, 11., FontWeight::NORMAL, i.faint())),
-                );
-            let main = lower().children(block.main.iter().map(|value| {
-                let (text, widest) = if unit.is_some() {
-                    (figures(&value.text), figures(&value.widest))
-                } else {
-                    (value.text.clone(), value.widest.clone())
-                };
-                let room = written_width(&widest, STRIP, FontWeight::SEMIBOLD, window, cx);
-                first(value, &text, STRIP, i).min_w(px(mark_width(value, window, cx) + room))
-            }));
             let other = |value: &Value| {
                 rest(value, small, i).min_w(px(rest_width(value, small, window, cx)))
             };
-            let others = block.rest.chunks(2).map(|pair| {
-                // One left over stands beside the first value.
-                let (over, under) = match pair {
-                    [over, under] => (Some(over), Some(under)),
-                    rest => (None, rest.first()),
-                };
-                div()
-                    .flex()
-                    .flex_col()
-                    .child(upper().children(over.map(other)))
-                    .child(lower().children(under.map(other)))
-            });
+            // Beside a pair's name, or under it, the next reading has room.
+            let (near, after) = match (block.main.as_slice(), block.rest.as_slice()) {
+                ([one, _], [near, after @ ..]) if one.paired && !near.paired => (Some(near), after),
+                (_, after) => (None, after),
+            };
+            let unit = shared_unit(&block.main);
+            let name = i.write(block.brief.clone(), 12., FontWeight::MEDIUM, i.title());
+            let main = || {
+                lower().children(block.main.iter().map(|value| {
+                    let (text, widest) = if unit.is_some() {
+                        (figures(&value.text), figures(&value.widest))
+                    } else {
+                        (value.text.clone(), value.widest.clone())
+                    };
+                    let room = written_width(&widest, STRIP, FontWeight::SEMIBOLD, window, cx);
+                    first(value, &text, STRIP, i).min_w(px(mark_width(value, window, cx) + room))
+                }))
+            };
+            let head = match block.main.as_slice() {
+                [one, two] if one.paired && over_each_other => {
+                    let rates = rates([one, two], RATES).ml(px(3.));
+                    // The device's mark stands right before it.
+                    let under = near.map(|value| {
+                        let room = rest_width(value, small, window, cx);
+                        rest_marked(value, small, i, false).min_w(px(room))
+                    });
+                    vec![column(Some(name), under), rates]
+                }
+                _ => {
+                    let unit = unit.as_ref();
+                    let unit =
+                        unit.map(|unit| i.write(unit.clone(), 11., FontWeight::NORMAL, i.faint()));
+                    let head = upper().child(name).children(unit).children(near.map(other));
+                    vec![div().flex().flex_col().child(head).child(main())]
+                }
+            };
+            // Two to a column, one left over beside the first value; rates
+            // over one another are two already.
+            let mut others = Vec::new();
+            let mut waiting: Option<&Value> = None;
+            for (value, rate) in together(after, over_each_other) {
+                match (rate, waiting.take()) {
+                    (Some(rate), left) => {
+                        others.extend(left.map(|left| column(None, Some(other(left)))));
+                        others.push(rates([value, rate], OTHER_RATES));
+                    }
+                    (None, Some(over)) => {
+                        others.push(column(Some(other(over)), Some(other(value))));
+                    }
+                    (None, None) => waiting = Some(value),
+                }
+            }
+            others.extend(waiting.map(|left| column(None, Some(other(left)))));
             let group = div()
                 .flex()
                 .items_center()
@@ -439,11 +497,12 @@ pub(super) fn strip(
                         .flex()
                         .gap(px(spaces.within))
                         .spaced(Gap::Within, spaces.within)
-                        .child(div().flex().flex_col().child(head).child(main))
+                        .children(head)
                         .children(others),
                 );
             set_down(group, shown.spots.as_ref(), block.first.clone())
         })
         .collect();
-    flow(blocks, room, spaces.groups, spaces.edge, extent)
+    let (apart, around) = ([spaces.groups; 2], [spaces.edge; 2]);
+    flow(blocks, room, apart, around, extent)
 }

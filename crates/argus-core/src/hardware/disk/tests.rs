@@ -93,6 +93,7 @@ fn disk(index: u32) -> Disk {
             ssd: Some(true),
             removable: false,
             volumes: vec![],
+            folders: vec![],
             driver: None,
         }),
         controller: Some("stornvme".into()),
@@ -1169,7 +1170,7 @@ impl worker::DiskWorkerOps for MockOps {
         }
         worker::InitOutcome::Ready(worker::InitSuccess {
             index: self.info.index,
-            info: self.info.clone(),
+            info: Box::new(self.info.clone()),
             geometry_error,
             phase: self.phase.clone(),
             controller: Some("stornvme".into()),
@@ -1826,7 +1827,7 @@ fn transient_describe_failure_keeps_retry_and_recovers_metadata_and_temperature(
                     init_gate: None,
                     init_outcome: Some(worker::InitOutcome::Ready(worker::InitSuccess {
                         index: 4,
-                        info: initial_info.clone(),
+                        info: Box::new(initial_info.clone()),
                         geometry_error: Some(1167),
                         phase: None,
                         controller: Some("stornvme".into()),

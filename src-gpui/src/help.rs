@@ -31,13 +31,14 @@ pub enum Help {
     ServiceDamaged,
     ServiceUpdate,
     SensorDevice,
+    SkippedProbe,
     TaskmgrConflict,
     TaskmgrRegistry,
     TaskmgrBusy,
 }
 
 impl Help {
-    pub const ALL: [Help; 19] = [
+    pub const ALL: [Help; 20] = [
         Self::Folders,
         Self::FolderWritable,
         Self::FolderOwner,
@@ -54,6 +55,7 @@ impl Help {
         Self::ServiceDamaged,
         Self::ServiceUpdate,
         Self::SensorDevice,
+        Self::SkippedProbe,
         Self::TaskmgrConflict,
         Self::TaskmgrRegistry,
         Self::TaskmgrBusy,
@@ -78,6 +80,7 @@ impl Help {
             Self::ServiceDamaged => "serviceDamaged",
             Self::ServiceUpdate => "serviceUpdate",
             Self::SensorDevice => "sensorDevice",
+            Self::SkippedProbe => "skippedProbe",
             Self::TaskmgrConflict => "taskmgrConflict",
             Self::TaskmgrRegistry => "taskmgrRegistry",
             Self::TaskmgrBusy => "taskmgrBusy",
@@ -157,6 +160,10 @@ impl Help {
             Self::SensorDevice => (
                 "docs/guide/settings/kernel-sensors.md#驱动与设备的故障处理", // i18n-ignore
                 "docs-en/guide/settings/kernel-sensors.md#troubleshooting-the-driver-and-device",
+            ),
+            Self::SkippedProbe => (
+                "docs/guide/settings/kernel-sensors.md#系统卡死后跳过的硬件探测", // i18n-ignore
+                "docs-en/guide/settings/kernel-sensors.md#hardware-probes-skipped-after-a-system-hang",
             ),
             Self::TaskmgrConflict => (
                 "docs/guide/settings/task-manager.md#开启替换", // i18n-ignore

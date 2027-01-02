@@ -366,6 +366,7 @@ mod tests {
                 1.,
                 if i % 3 == 2 { vec![] } else { vec![p] },
             );
+            s.process_network = true;
             if i == 0 {
                 s.processes[0].gpu_dedicated = None;
             }

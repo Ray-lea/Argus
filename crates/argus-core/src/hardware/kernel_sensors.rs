@@ -329,6 +329,16 @@ impl SmuState {
     }
 }
 
+/// A probe the service leaves out, as it stopped uncleanly during or soon
+/// after the probe's last run.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub enum SkippedProbe {
+    Board,
+    Chipset,
+    Memory,
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct CpuFanReading {
@@ -534,6 +544,8 @@ pub struct CpuSensors {
     /// Firmware customer ID of the EC in the compatibility report, if read.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub board_ec_customer: Option<u16>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub skipped_probes: Vec<SkippedProbe>,
     pub board_fans: Vec<CpuFanReading>,
     pub board_metrics: Vec<BoardMetric>,
     /// Separate optional array so clients predating these inputs keep all

@@ -74,7 +74,16 @@ fn chart_count(engines: &[String], choice: Option<&EngineChoice>) -> usize {
 fn is_smart(choice: Option<&EngineChoice>) -> bool {
     choice.is_none_or(|c| c.smart)
 }
+/// How many engines the card has, without the driver's reading for the whole card.
+fn engine_total(engines: &[String]) -> usize {
+    engines
+        .iter()
+        .filter(|e| *e != argus_core::hardware::NVIDIA_CORE)
+        .count()
+}
 /// The engines charted, in order: under smart display the busy ones, or the first engine.
+/// The NVIDIA driver's reading for the whole card follows any of its engines, so smart
+/// display charts it only while those show nothing, as under CUDA.
 pub(super) fn shown_engines(
     engines: &[String],
     choice: Option<&EngineChoice>,
@@ -82,11 +91,14 @@ pub(super) fn shown_engines(
 ) -> Vec<String> {
     let order = arrange(engines, choice);
     if is_smart(choice) {
-        let active = order
+        let mut active = order
             .iter()
             .filter(|e| busy(e))
             .cloned()
             .collect::<Vec<_>>();
+        if active.len() > 1 {
+            active.retain(|e| e != argus_core::hardware::NVIDIA_CORE);
+        }
         return if active.is_empty() {
             order.into_iter().take(1).collect()
         } else {
@@ -719,7 +731,7 @@ impl Desktop {
                 .iter()
                 .map(|engine| save(with_engine(&engines, choice.as_ref(), slot, engine, &shown)))
                 .collect::<Vec<_>>();
-            let load = gpu.engines.get(index).copied().map(f64::from).unwrap_or(0.);
+            let load = gpu.engines.get(index).copied().flatten();
             let head = div()
                 .h(header)
                 .flex_shrink_0()
@@ -756,15 +768,17 @@ impl Desktop {
                         .items_baseline()
                         .text_size(theme::font(13.))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .child(format!("{}", load.round()))
-                        .child(
-                            div()
-                                .ml(px(1.))
-                                .text_size(theme::font(10.5))
-                                .font_weight(FontWeight::NORMAL)
-                                .text_color(p.muted)
-                                .child("%"),
-                        ),
+                        .child(load.map_or_else(missing, |load| format!("{}", load.round())))
+                        .when(load.is_some(), |head| {
+                            head.child(
+                                div()
+                                    .ml(px(1.))
+                                    .text_size(theme::font(10.5))
+                                    .font_weight(FontWeight::NORMAL)
+                                    .text_color(p.muted)
+                                    .child("%"),
+                            )
+                        }),
                 ));
             let tile = div()
                 .absolute()
@@ -1109,7 +1123,7 @@ impl Desktop {
         }
         rows.push((
             label("performance.gpu.engines"),
-            plain(engines.len().to_string()),
+            plain(engine_total(&engines).to_string()),
         ));
         if let Some(max) = gpu.clock_max_mhz.map(f64::from).filter(|v| *v != 0.) {
             rows.push((
@@ -1200,7 +1214,7 @@ fn decimal(value: f64, digits: usize) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{LAYOUTS, plan_grid, shown_engines, with_count, with_engine};
+    use super::{LAYOUTS, engine_total, plan_grid, shown_engines, with_count, with_engine};
     use gpui_kit::gpui::{px, size};
     fn names(list: &[&str]) -> Vec<String> {
         list.iter().map(|s| s.to_string()).collect()
@@ -1213,6 +1227,15 @@ mod tests {
             names(&["Copy"])
         );
         assert_eq!(shown_engines(&engines, None, |_| false), names(&["3D"]));
+        // The driver's whole-card reading stands in only for engines that show nothing.
+        let engines = names(&["3D", "Copy", argus_core::hardware::NVIDIA_CORE]);
+        assert_eq!(
+            shown_engines(&engines, None, |e| e != "Copy"),
+            names(&["3D"])
+        );
+        let core = |e: &str| e == argus_core::hardware::NVIDIA_CORE;
+        assert_eq!(shown_engines(&engines, None, core), engines[2..]);
+        assert_eq!(engine_total(&engines), 2);
     }
     #[test]
     fn choosing_an_engine_swaps_or_replaces_a_slot() {

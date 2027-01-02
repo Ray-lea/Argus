@@ -54,6 +54,7 @@
   "column": {
     "display": "שירות",
     "startType": "סוג הפעלה",
+    "account": "כניסה בתור",
     "description": "תיאור"
   },
   "loading": "קורא שירותים…",

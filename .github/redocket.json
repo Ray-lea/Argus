@@ -1,0 +1,32 @@
+{
+  "verify": { "proposals": ["close", "merge"], "priorities": ["P0", "P1"] },
+  "expireDays": 60,
+  "direct": [{ "kind": "hardware" }, { "kind": "bug", "body": "### 异常读数 / Incorrect value" }],
+  "waits": {
+    "issue": { "remind": 7, "close": 14, "label": "needs-info" },
+    "pull": { "remind": 14, "close": 21, "label": "waiting-for-author" },
+    "reminder": "reminder -->",
+    "spared": ["confirmed", "planned"],
+    "clears": ["needs-triage"],
+    "keep": [{ "kind": "hardware" }],
+    "upstream": 30,
+    "recheck": 14
+  },
+  "planned": ["planned"],
+  "interface": ["src-gpui/src/frontend/", "website/src/", "crates/argus-view-logic/"],
+  "modules": [
+    { "name": "采集层", "paths": ["crates/argus-core/"] },
+    { "name": "特权服务", "paths": ["crates/argus-service/"] },
+    { "name": "界面逻辑", "paths": ["crates/argus-view-logic/"] },
+    { "name": "宿主逻辑", "paths": ["crates/argus-app/", "crates/argus-gpui/", "crates/argus-plugin/"] },
+    { "name": "其他模块", "paths": ["crates/"] },
+    { "name": "界面", "paths": ["src-gpui/src/frontend/"] },
+    { "name": "窗口与外壳", "paths": ["src-gpui/"] },
+    { "name": "翻译", "paths": ["locales/"] },
+    { "name": "文档", "paths": ["docs/", "docs-en/", "changelog/", "*.md"] },
+    { "name": "官网", "paths": ["website/"] },
+    { "name": "第三方组件", "paths": ["vendor/"] },
+    { "name": "脚本与工具", "paths": ["scripts/", "tools/", ".github/", "packaging/"] },
+    { "name": "配置与依赖", "paths": ["*"] }
+  ]
+}

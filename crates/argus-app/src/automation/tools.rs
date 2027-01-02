@@ -4,11 +4,16 @@
 //! text: they are not interface text and do not go through `locales/`. The
 //! tools carry no `title` (clients show it to the user) for the same reason.
 
+use argus_core::inspector::Kind;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
+use super::answers::inspect::{MAX_PATHS, check_paths};
 use super::format::parse_time;
-use super::protocol::{HistorySort, ProcessMetric, ProcessSort, Query, SeriesMetrics};
+use super::protocol::{
+    ConnectionFilter, HistorySort, MAX_KEYS, MAX_POINTS, ProcessField, ProcessMetric, ProcessSort,
+    Query, SeriesMetrics,
+};
 
 const DAY_MS: i64 = 24 * 3600 * 1000;
 
@@ -36,6 +41,39 @@ fn limit_argument(default: usize, max: usize) -> Value {
     })
 }
 
+fn points_argument() -> Value {
+    json!({
+        "type": "integer",
+        "minimum": 1,
+        "maximum": MAX_POINTS,
+        "description": "Most buckets to return; 60 when left out.",
+    })
+}
+
+fn pid_argument(what: &str) -> Value {
+    json!({"type": "integer", "minimum": 0, "description": what})
+}
+
+/// One of `choices`.
+fn choice_argument<T>(choices: &[(&str, T)], what: &str) -> Value {
+    json!({"type": "string", "enum": names(choices), "description": what})
+}
+
+/// Several of `choices`.
+fn choices_argument<T>(choices: &[(&str, T)], what: &str) -> Value {
+    json!({
+        "type": "array",
+        "items": {"type": "string", "enum": names(choices)},
+        "minItems": 1,
+        "maxItems": choices.len(),
+        "description": what,
+    })
+}
+
+fn names<'a, T>(choices: &[(&'a str, T)]) -> Vec<&'a str> {
+    choices.iter().map(|(name, _)| *name).collect()
+}
+
 fn range_arguments() -> Vec<(&'static str, Value)> {
     vec![
         (
@@ -49,27 +87,38 @@ fn range_arguments() -> Vec<(&'static str, Value)> {
 const TOOLS: &[Tool] = &[
     Tool {
         name: "get_overview",
-        description: "Current state of this Windows computer as Argus measures it: CPU, memory, disks, network adapters, GPUs, NPUs, batteries, process counts, suspected handle or process leaks, and the time range of recorded history. Call it first: it also gives the computer's current local time, which the history tools take times in.",
+        description: "Current state of this Windows computer as Argus measures it: CPU, memory, disks, network adapters with their addresses, GPUs, NPUs, batteries, process counts, suspected handle or process leaks, and the time range of recorded history. Call it first: it also gives the computer's current local time, which the history tools take times in.",
         arguments: Vec::new,
         required: &[],
     },
     Tool {
         name: "list_processes",
-        description: "Running processes from Argus's latest sample, sorted by the use of one resource, highest first. CPU is percent of the whole machine; memory is the private working set. byName adds up the processes of each program (for example every chrome.exe). null means not measured, as for a process that has just started.",
+        description: "Running processes from Argus's latest sample, sorted by the use of one resource, highest first. CPU is percent of the whole machine; memory is the private working set. byName adds up the processes of each program (for example every chrome.exe); include adds each process's path, command line or account. null means not measured, as for a process that has just started, or not readable.",
         arguments: || {
             vec![
                 (
                     "sortBy",
-                    json!({"type": "string", "enum": ["cpu", "memory", "disk", "network", "gpu", "npu"], "description": "The resource to sort by; cpu when left out."}),
+                    choice_argument(RESOURCES, "The resource to sort by; cpu when left out."),
                 ),
-                ("limit", limit_argument(15, 100)),
+                ("limit", limit_argument(15, 1000)),
                 (
                     "nameContains",
                     json!({"type": "string", "description": "Only processes whose executable name or description contains this text, ignoring case."}),
                 ),
                 (
+                    "commandLineContains",
+                    json!({"type": "string", "description": "Only processes whose command line contains this text, ignoring case."}),
+                ),
+                (
                     "byName",
                     json!({"type": "boolean", "description": "One row per executable name, adding up its processes; false when left out."}),
+                ),
+                (
+                    "include",
+                    choices_argument(
+                        PROCESS_FIELDS,
+                        "What to tell of each process besides; not with byName.",
+                    ),
                 ),
             ]
         },
@@ -77,14 +126,73 @@ const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "get_process",
-        description: "Details of one running process by its PID: path, publisher, version and digital signature, parent and children, titles of its taskbar windows, CPU, memory, disk, network, GPU and NPU use, threads, handles, and whether it is elevated, suspended or in efficiency mode. null means not known or not measured, as for a process that has just started.",
+        description: "Details of one running process by its PID: path, command line, account, publisher, version and digital signature, parent and children, titles of its taskbar windows, integrity level, priorities and the logical processors it is kept to, CPU, memory, disk, network, GPU and NPU use, threads, handles, and whether it is elevated, suspended or in efficiency mode. null means not known or not measured, as for a process that has just started.",
         arguments: || {
             vec![(
                 "pid",
-                json!({"type": "integer", "minimum": 0, "description": "Process ID, as list_processes gives it."}),
+                pid_argument("Process ID, as list_processes gives it."),
             )]
         },
         required: &["pid"],
+    },
+    Tool {
+        name: "inspect_process",
+        description: "What one running process holds: its handles (with a count of each type, which shows what a handle leak is made of), open files, loaded modules (DLLs), or threads with their state, wait reason and CPU time. Without administrator rights or the Argus privileged service, Windows refuses this for processes of other accounts and elevated ones.",
+        arguments: || {
+            vec![
+                (
+                    "pid",
+                    pid_argument("Process ID, as list_processes gives it."),
+                ),
+                ("what", choice_argument(INSPECTIONS, "What to list.")),
+                (
+                    "contains",
+                    json!({"type": "string", "description": "Only entries whose path, name or type contains this text, ignoring case."}),
+                ),
+                ("limit", limit_argument(100, 5000)),
+            ]
+        },
+        required: &["pid", "what"],
+    },
+    Tool {
+        name: "find_file_users",
+        description: "The running processes that hold files open, for example to find what keeps a file from being deleted. A folder stands for the files in it. The list can be incomplete where processes cannot be read, which it then says.",
+        arguments: || {
+            vec![(
+                "paths",
+                json!({"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": MAX_PATHS, "description": "Full paths of files or folders, e.g. C:\\Data\\report.docx."}),
+            )]
+        },
+        required: &["paths"],
+    },
+    Tool {
+        name: "list_connections",
+        description: "TCP connections, listening TCP ports and UDP endpoints with their addresses and the process each belongs to, for example to find what listens on a port. tcpStates counts those matched by state.",
+        arguments: || {
+            vec![
+                (
+                    "pid",
+                    pid_argument("Only connections of this process; all when left out."),
+                ),
+                (
+                    "nameContains",
+                    json!({"type": "string", "description": "Only connections of processes whose executable name contains this text, ignoring case."}),
+                ),
+                (
+                    "port",
+                    json!({"type": "integer", "minimum": 0, "maximum": 65535, "description": "Only connections with this port at either end."}),
+                ),
+                (
+                    "state",
+                    choice_argument(
+                        TCP_STATES,
+                        "Only TCP connections in this state; listen gives the ports open for connections.",
+                    ),
+                ),
+                ("limit", limit_argument(100, 5000)),
+            ]
+        },
+        required: &[],
     },
     Tool {
         name: "list_history_metrics",
@@ -94,21 +202,18 @@ const TOOLS: &[Tool] = &[
     },
     Tool {
         name: "get_history_series",
-        description: "Supply either `keys` for up to eight metrics or `adapter` for one network adapter's receive and send rates. Returns means and maxima over at most `points` buckets and periods with no recordings. list_history_metrics gives the keys and adapter labels.",
+        description: "Supply either `keys` for up to 32 metrics or `adapter` for one network adapter's receive and send rates. Returns means and maxima over at most `points` buckets and periods with no recordings. list_history_metrics gives the keys and adapter labels.",
         arguments: || {
             let mut arguments = vec![
                 (
                     "keys",
-                    json!({"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": 8, "description": "Metric keys from list_history_metrics."}),
+                    json!({"type": "array", "items": {"type": "string"}, "minItems": 1, "maxItems": MAX_KEYS, "description": "Metric keys from list_history_metrics."}),
                 ),
                 (
                     "adapter",
                     json!({"type": "string", "minLength": 1, "description": "Exact network adapter label for this time range, e.g. Wi-Fi. Use keys if the label is ambiguous or only one direction was recorded."}),
                 ),
-                (
-                    "points",
-                    json!({"type": "integer", "minimum": 1, "maximum": 200, "description": "Most buckets to return; 60 when left out."}),
-                ),
+                ("points", points_argument()),
             ];
             arguments.extend(range_arguments());
             arguments
@@ -120,7 +225,7 @@ const TOOLS: &[Tool] = &[
         description: "Periods in the recorded history of high CPU, memory, GPU, NPU, disk or network use or high CPU temperature, newest first, each with its peak and the program that used the most; also the periods with nothing recorded.",
         arguments: || {
             let mut arguments = range_arguments();
-            arguments.push(("limit", limit_argument(20, 50)));
+            arguments.push(("limit", limit_argument(20, 500)));
             arguments
         },
         required: &[],
@@ -132,9 +237,9 @@ const TOOLS: &[Tool] = &[
             let mut arguments = range_arguments();
             arguments.push((
                 "sortBy",
-                json!({"type": "string", "enum": ["cpu", "cpuPeak", "memory", "disk", "network", "gpu", "npu"], "description": "The ranking; cpu (average) when left out."}),
+                choice_argument(RANKINGS, "The ranking; cpu (average) when left out."),
             ));
-            arguments.push(("limit", limit_argument(15, 100)));
+            arguments.push(("limit", limit_argument(15, 500)));
             arguments
         },
         required: &[],
@@ -144,18 +249,12 @@ const TOOLS: &[Tool] = &[
         description: "How one process's CPU, memory, disk, network, GPU or NPU use changed over a recorded time range, for example whether its memory keeps growing. Takes the PID from list_processes or get_history_processes, also of a process that has ended. A PID that Windows used again gives one entry for each process.",
         arguments: || {
             let mut arguments = vec![
-                (
-                    "pid",
-                    json!({"type": "integer", "minimum": 0, "description": "Process ID."}),
-                ),
+                ("pid", pid_argument("Process ID.")),
                 (
                     "metrics",
-                    json!({"type": "array", "items": {"type": "string", "enum": ["cpu", "memory", "disk", "network", "gpu", "npu"]}, "minItems": 1, "maxItems": 6, "description": "What to follow; cpu and memory when left out."}),
+                    choices_argument(RESOURCES, "What to follow; cpu and memory when left out."),
                 ),
-                (
-                    "points",
-                    json!({"type": "integer", "minimum": 1, "maximum": 200, "description": "Most buckets to return; 60 when left out."}),
-                ),
+                ("points", points_argument()),
             ];
             arguments.extend(range_arguments());
             arguments
@@ -168,14 +267,14 @@ const TOOLS: &[Tool] = &[
         arguments: || {
             vec![
                 ("at", time_argument("The moment")),
-                ("limit", limit_argument(15, 100)),
+                ("limit", limit_argument(15, 500)),
             ]
         },
         required: &["at"],
     },
     Tool {
         name: "list_services",
-        description: "Windows services with their state, start type and process ID.",
+        description: "Windows services with their state, start type and process ID; details adds what each runs, its account and description, and whether it accepts being stopped.",
         arguments: || {
             vec![
                 (
@@ -186,14 +285,41 @@ const TOOLS: &[Tool] = &[
                     "nameContains",
                     json!({"type": "string", "description": "Only services whose name or display name contains this text, ignoring case."}),
                 ),
-                ("limit", limit_argument(50, 300)),
+                (
+                    "details",
+                    json!({"type": "boolean", "description": "With each service's command, account and description; false when left out."}),
+                ),
+                ("limit", limit_argument(50, 1000)),
             ]
         },
         required: &[],
     },
     Tool {
         name: "list_startup_items",
-        description: "Programs set to start at sign-in or boot, and scheduled tasks that run at set times: whether each is enabled, what starts a scheduled task (triggers: boot, logon, time, daily, weekly, monthly), and whether changing it requires administrator rights (needsAdmin).",
+        description: "Programs set to start at sign-in or boot, and scheduled tasks that run at set times: the command each runs, whether it is enabled, what starts a scheduled task (triggers: boot, logon, time, daily, weekly, monthly), and whether changing it requires administrator rights (needsAdmin).",
+        arguments: Vec::new,
+        required: &[],
+    },
+    Tool {
+        name: "get_hardware",
+        description: "What the computer is made of and its sensor readings: mainboard and BIOS version, fans and voltages; processor model, caches, clocks, temperatures, power and what limits it now; memory modules, speed and timings; GPUs, NPUs and batteries with their condition.",
+        arguments: Vec::new,
+        required: &[],
+    },
+    Tool {
+        name: "get_disk_health",
+        description: "One disk's identity, link and health: remaining life, data written, power-on hours, temperature, errors and the SMART attributes or NVMe health log. It is read from the drive when asked, which can take seconds; ask only when the user's question is about the disk.",
+        arguments: || {
+            vec![(
+                "disk",
+                json!({"type": "integer", "minimum": 0, "description": "The disk's index, as get_overview gives it."}),
+            )]
+        },
+        required: &["disk"],
+    },
+    Tool {
+        name: "list_rules",
+        description: "The user's rules in Argus that set a program's priorities, efficiency mode or cores whenever it starts, and what each has done. They explain priorities or cores the program did not choose itself.",
         arguments: Vec::new,
         required: &[],
     },
@@ -239,6 +365,45 @@ pub enum CallError {
     /// The arguments are wrong: told to the model as the tool's result.
     Arguments(String),
 }
+
+const PROCESS_FIELDS: &[(&str, ProcessField)] = &[
+    ("path", ProcessField::Path),
+    ("commandLine", ProcessField::CommandLine),
+    ("account", ProcessField::Account),
+];
+
+const INSPECTIONS: &[(&str, Kind)] = &[
+    (Kind::Handles.key(), Kind::Handles),
+    (Kind::Files.key(), Kind::Files),
+    (Kind::Modules.key(), Kind::Modules),
+    (Kind::Threads.key(), Kind::Threads),
+];
+
+/// TCP states by the names connections carry.
+const TCP_STATES: &[(&str, &str)] = &[
+    ("listen", "listen"),
+    ("established", "established"),
+    ("synSent", "synSent"),
+    ("synReceived", "synReceived"),
+    ("finWait1", "finWait1"),
+    ("finWait2", "finWait2"),
+    ("closeWait", "closeWait"),
+    ("closing", "closing"),
+    ("lastAck", "lastAck"),
+    ("timeWait", "timeWait"),
+    ("closed", "closed"),
+];
+
+/// What the processes of a time range are ranked by.
+const RANKINGS: &[(&str, HistorySort)] = &[
+    ("cpu", HistorySort::Cpu),
+    ("cpuPeak", HistorySort::CpuPeak),
+    ("memory", HistorySort::Memory),
+    ("disk", HistorySort::Disk),
+    ("network", HistorySort::Network),
+    ("gpu", HistorySort::Gpu),
+    ("npu", HistorySort::Npu),
+];
 
 /// What processes are sorted by, and what one is followed by.
 const RESOURCES: &[(&str, ProcessSort)] = &[
@@ -291,13 +456,48 @@ pub fn query(
     };
     Ok(match name {
         "get_overview" => Query::Overview,
-        "list_processes" => Query::Processes {
-            sort: args.choice("sortBy", ProcessSort::Cpu, RESOURCES)?,
-            limit: args.limit(15, 100)?,
-            name: args.text("nameContains")?,
-            by_name: args.flag("byName")?,
-        },
+        "list_processes" => {
+            let by_name = args.flag("byName")?;
+            let include = args.choices("include", &[], PROCESS_FIELDS)?;
+            if by_name && !include.is_empty() {
+                return Err(bad(
+                    "`include` is told of single processes: leave out `byName`.",
+                ));
+            }
+            Query::Processes {
+                sort: args.choice("sortBy", ProcessSort::Cpu, RESOURCES)?,
+                limit: args.limit(15, 1000)?,
+                name: args.text("nameContains")?,
+                command_line: args.text("commandLineContains")?,
+                by_name,
+                include,
+            }
+        }
         "get_process" => Query::Process { pid: args.pid()? },
+        "inspect_process" => Query::Inspect {
+            pid: args.pid()?,
+            what: args.choice("what", Kind::Handles, INSPECTIONS)?,
+            name: args.text("contains")?,
+            limit: args.limit(100, 5000)?,
+        },
+        "find_file_users" => {
+            let paths = args.list("paths", "file or folder paths")?;
+            check_paths(&paths).map_err(bad)?;
+            Query::FileUsers { paths }
+        }
+        "list_connections" => Query::Connections {
+            filter: ConnectionFilter {
+                pid: args.whole("pid", "a process ID")?,
+                name: args.text("nameContains")?,
+                port: args.whole("port", "a port, 0 to 65535")?,
+                state: args
+                    .get("state")
+                    .map(|_| args.choice("state", "", TCP_STATES))
+                    .transpose()?
+                    .map(str::to_owned),
+            },
+            limit: args.limit(100, 5000)?,
+        },
         "list_history_metrics" => {
             let (from, to) = args.range()?;
             Query::HistoryMetrics { from, to }
@@ -306,10 +506,7 @@ pub fn query(
             let (from, to) = args.range()?;
             // A null argument counts as absent, as for every other tool.
             let metrics = match (args.get("keys"), args.get("adapter")) {
-                (Some(keys), None) => SeriesMetrics::Keys(
-                    Vec::<String>::deserialize(keys)
-                        .map_err(|_| bad("`keys` is a list of metric keys."))?,
-                ),
+                (Some(_), None) => SeriesMetrics::Keys(args.list("keys", "metric keys")?),
                 (None, Some(Value::String(name))) => SeriesMetrics::Adapter(name.clone()),
                 (None, Some(_)) => return Err(bad("`adapter` is a network adapter name.")),
                 _ => return Err(bad("Provide exactly one of `keys` or `adapter`.")),
@@ -319,7 +516,7 @@ pub fn query(
                 metrics,
                 from,
                 to,
-                points: args.count("points", 60, 200)?,
+                points: args.count("points", 60, MAX_POINTS)?,
             }
         }
         "find_history_events" => {
@@ -327,7 +524,7 @@ pub fn query(
             Query::HistoryEvents {
                 from,
                 to,
-                limit: args.limit(20, 50)?,
+                limit: args.limit(20, 500)?,
             }
         }
         "get_history_processes" => {
@@ -335,20 +532,8 @@ pub fn query(
             Query::HistoryProcesses {
                 from,
                 to,
-                sort: args.choice(
-                    "sortBy",
-                    HistorySort::Cpu,
-                    &[
-                        ("cpu", HistorySort::Cpu),
-                        ("cpuPeak", HistorySort::CpuPeak),
-                        ("memory", HistorySort::Memory),
-                        ("disk", HistorySort::Disk),
-                        ("network", HistorySort::Network),
-                        ("gpu", HistorySort::Gpu),
-                        ("npu", HistorySort::Npu),
-                    ],
-                )?,
-                limit: args.limit(15, 100)?,
+                sort: args.choice("sortBy", HistorySort::Cpu, RANKINGS)?,
+                limit: args.limit(15, 500)?,
             }
         }
         "get_process_history" => {
@@ -362,12 +547,12 @@ pub fn query(
                 )?,
                 from,
                 to,
-                points: args.count("points", 60, 200)?,
+                points: args.count("points", 60, MAX_POINTS)?,
             }
         }
         "get_history_moment" => Query::HistoryMoment {
             at: args.time("at")?.unwrap_or(now),
-            limit: args.limit(15, 100)?,
+            limit: args.limit(15, 500)?,
         },
         "list_services" => Query::Services {
             state: match args.text("state")?.as_deref() {
@@ -376,9 +561,17 @@ pub fn query(
                 Some(_) => return Err(bad("`state` is running, stopped or all.")),
             },
             name: args.text("nameContains")?,
-            limit: args.limit(50, 300)?,
+            details: args.flag("details")?,
+            limit: args.limit(50, 1000)?,
         },
         "list_startup_items" => Query::Startup,
+        "get_hardware" => Query::Hardware,
+        "get_disk_health" => Query::DiskHealth {
+            index: args
+                .whole("disk", "a disk's index")?
+                .ok_or_else(|| bad("`disk` is required."))?,
+        },
+        "list_rules" => Query::Rules,
         _ => return Err(CallError::Unknown),
     })
 }
@@ -393,16 +586,7 @@ fn chosen<T: Copy>(name: &str, text: &str, choices: &[(&str, T)]) -> Result<T, C
         .iter()
         .find(|(key, _)| key.eq_ignore_ascii_case(text))
         .map(|(_, value)| *value)
-        .ok_or_else(|| {
-            bad(format!(
-                "`{name}` is one of {}.",
-                choices
-                    .iter()
-                    .map(|(k, _)| *k)
-                    .collect::<Vec<_>>()
-                    .join(", ")
-            ))
-        })
+        .ok_or_else(|| bad(format!("`{name}` is one of {}.", names(choices).join(", "))))
 }
 
 struct Args<'a> {
@@ -443,8 +627,21 @@ impl Args<'_> {
         }
     }
 
+    /// A whole number of a type that holds every one `what` can be.
+    fn whole<T: TryFrom<i64>>(&self, name: &str, what: &str) -> Result<Option<T>, CallError> {
+        self.integer(name)?
+            .map(|n| T::try_from(n).map_err(|_| bad(format!("`{name}` is {what}."))))
+            .transpose()
+    }
+
     fn pid(&self) -> Result<u32, CallError> {
-        u32::try_from(self.integer("pid")?.unwrap_or(-1)).map_err(|_| bad("`pid` is a process ID."))
+        self.whole("pid", "a process ID")?
+            .ok_or_else(|| bad("`pid` is a process ID."))
+    }
+
+    fn list(&self, name: &str, what: &str) -> Result<Vec<String>, CallError> {
+        Vec::deserialize(self.get(name).unwrap_or(&Value::Null))
+            .map_err(|_| bad(format!("`{name}` is a list of {what}.")))
     }
 
     fn count(&self, name: &str, default: usize, max: usize) -> Result<usize, CallError> {
@@ -478,13 +675,11 @@ impl Args<'_> {
         default: &[T],
         choices: &[(&str, T)],
     ) -> Result<Vec<T>, CallError> {
-        let Some(given) = self.get(name) else {
+        if self.get(name).is_none() {
             return Ok(default.to_vec());
-        };
-        let given = Vec::<String>::deserialize(given)
-            .map_err(|_| bad(format!("`{name}` is a list of names.")))?;
+        }
         let mut list = Vec::new();
-        for text in given {
+        for text in self.list(name, "names")? {
             let value = chosen(name, &text, choices)?;
             if !list.contains(&value) {
                 list.push(value);
@@ -552,6 +747,9 @@ mod tests {
         for tool in TOOLS {
             let arguments = match tool.name {
                 "get_process" | "get_process_history" => json!({"pid": 4}),
+                "inspect_process" => json!({"pid": 4, "what": "files"}),
+                "find_file_users" => json!({"paths": [r"C:\Data\report.docx"]}),
+                "get_disk_health" => json!({"disk": 0}),
                 "get_history_series" => json!({"keys": ["cpu"]}),
                 "get_history_moment" => json!({"at": "now"}),
                 _ => json!({}),
@@ -571,7 +769,49 @@ mod tests {
                 sort: ProcessSort::Memory,
                 limit: 5,
                 name: Some("chrome".into()),
-                by_name: true
+                command_line: None,
+                by_name: true,
+                include: vec![],
+            })
+        );
+        assert_eq!(
+            ask(
+                "list_processes",
+                json!({"commandLineContains": "server.js", "include": ["commandline", "path"]})
+            ),
+            Ok(Query::Processes {
+                sort: ProcessSort::Cpu,
+                limit: 15,
+                name: None,
+                command_line: Some("server.js".into()),
+                by_name: false,
+                include: vec![ProcessField::CommandLine, ProcessField::Path],
+            })
+        );
+        assert_eq!(
+            ask(
+                "list_connections",
+                json!({"port": 443, "state": "Established", "pid": null})
+            ),
+            Ok(Query::Connections {
+                filter: ConnectionFilter {
+                    port: Some(443),
+                    state: Some("established".into()),
+                    ..Default::default()
+                },
+                limit: 100,
+            })
+        );
+        assert_eq!(
+            ask(
+                "inspect_process",
+                json!({"pid": 8, "what": "threads", "contains": "pool"})
+            ),
+            Ok(Query::Inspect {
+                pid: 8,
+                what: Kind::Threads,
+                name: Some("pool".into()),
+                limit: 100,
             })
         );
         assert_eq!(
@@ -661,7 +901,27 @@ mod tests {
             ("list_processes", json!({"sort": "cpu"})),
             ("list_processes", json!({"sortBy": "temperature"})),
             ("list_processes", json!({"limit": 0})),
-            ("list_processes", json!({"limit": 101})),
+            ("list_processes", json!({"limit": 1001})),
+            ("list_processes", json!({"include": ["environment"]})),
+            (
+                "list_processes",
+                json!({"byName": true, "include": ["path"]}),
+            ),
+            ("inspect_process", json!({"pid": 4})),
+            ("inspect_process", json!({"pid": 4, "what": "memory"})),
+            ("find_file_users", json!({"paths": []})),
+            ("find_file_users", json!({"paths": "C:\\Data"})),
+            ("find_file_users", json!({"paths": ["report.docx"]})),
+            ("find_file_users", json!({"paths": [r"\\.\PhysicalDrive0"]})),
+            (
+                "find_file_users",
+                json!({"paths": [r"\\192.0.2.10\share\report.docx"]}),
+            ),
+            ("find_file_users", json!({"paths": vec!["C:\\Data"; 21]})),
+            ("list_connections", json!({"port": 65536})),
+            ("list_connections", json!({"state": "open"})),
+            ("get_disk_health", json!({})),
+            ("get_disk_health", json!({"disk": -1})),
             ("get_process", json!({})),
             ("get_process", json!({"pid": -1})),
             ("get_process_history", json!({})),
@@ -669,7 +929,7 @@ mod tests {
                 "get_process_history",
                 json!({"pid": 4, "metrics": ["temperature"]}),
             ),
-            ("get_process_history", json!({"pid": 4, "points": 201})),
+            ("get_process_history", json!({"pid": 4, "points": 2001})),
             ("get_history_series", json!({"keys": []})),
             ("get_history_series", json!({})),
             ("get_history_series", json!({"keys": null, "adapter": null})),
@@ -681,9 +941,9 @@ mod tests {
             ),
             (
                 "get_history_series",
-                json!({"adapter": "Wi-Fi", "points": 201}),
+                json!({"adapter": "Wi-Fi", "points": 2001}),
             ),
-            ("get_history_series", json!({"keys": vec!["cpu"; 9]})),
+            ("get_history_series", json!({"keys": vec!["cpu"; 33]})),
             ("find_history_events", json!({"from": "yesterday"})),
             (
                 "find_history_events",

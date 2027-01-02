@@ -917,6 +917,7 @@ impl super::Hardware {
 mod tests {
     use super::super::CpuThread;
     use super::*;
+    use std::sync::Arc;
 
     fn clocks(
         cpu: &CpuInfo,

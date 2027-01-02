@@ -54,6 +54,7 @@
   "column": {
     "display": "Service",
     "startType": "Type de démarrage",
+    "account": "Ouvrir une session en tant que",
     "description": "Description"
   },
   "loading": "Lecture des services…",

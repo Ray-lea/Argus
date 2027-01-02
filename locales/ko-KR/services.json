@@ -54,6 +54,7 @@
   "column": {
     "display": "서비스",
     "startType": "시작 유형",
+    "account": "로그온 계정",
     "description": "설명"
   },
   "loading": "서비스 정보를 읽는 중…",

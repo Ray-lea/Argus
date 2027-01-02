@@ -27,6 +27,7 @@ mod native_runtime;
 mod packaging;
 mod platform;
 mod portable_cleanup;
+mod privilege_router;
 mod regional;
 mod restart;
 mod sampler;
