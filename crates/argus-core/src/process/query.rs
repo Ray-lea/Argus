@@ -11,8 +11,74 @@ use windows::Win32::Foundation::NTSTATUS;
 use windows::Win32::System::SystemInformation::GetSystemTimePreciseAsFileTime;
 
 const WAIT_BUDGET: Duration = Duration::from_millis(50);
+/// Slow completions in a row before a cooldown is armed: one slow reply may be
+/// a transient load spike, a steady stream of them is a host-wide kernel walk
+/// that costs its wall time on every tick.
+const SLOW_STREAK: u32 = 2;
+const SLOW_STEPS: [Duration; 3] = [
+    Duration::from_secs(2),
+    Duration::from_secs(5),
+    Duration::from_secs(7),
+];
+/// A cooldown may not stretch the next reuse past the sampler's stale
+/// threshold (`cache_expired`): the first dispatch after one reuses rows
+/// about the step plus a tick old, so the step is clamped by the spacing
+/// between accepted observations, and no cooldown is armed at spacings
+/// where the ticks alone already keep the walk cheap and rows fresh.
+const FRESH_REUSE: Duration = Duration::from_secs(10);
 const INITIAL_BYTES: usize = 512 * 1024;
 const KEEP_SPARE: Duration = Duration::from_secs(60);
+
+/// Exponential cooldown for a sustained slow kernel walk (`2s -> 5s -> 7s`).
+/// Process rows are fresher-critical, so the steps are far shorter than the
+/// disk reader's; a fast completion clears it at once.
+#[derive(Default)]
+struct SlowBackoff {
+    slow: u32,
+    until: Option<Instant>,
+}
+impl SlowBackoff {
+    fn active(&self, now: Instant) -> bool {
+        self.until.is_some_and(|until| now < until)
+    }
+
+    fn reset(&mut self) {
+        self.slow = 0;
+        self.until = None;
+    }
+
+    /// Counts a completed query by its wall time; returns the cooldown step
+    /// when the streak of slow completions arms one. `spacing` is the time
+    /// between accepted observations, which bounds what the first dispatch
+    /// after the cooldown reuses.
+    fn observe(
+        &mut self,
+        now: Instant,
+        elapsed: Duration,
+        spacing: Option<Duration>,
+    ) -> Option<Duration> {
+        if elapsed < WAIT_BUDGET {
+            self.reset();
+            return None;
+        }
+        self.slow = self.slow.saturating_add(1);
+        if self.slow < SLOW_STREAK {
+            return None;
+        }
+        let room = spacing
+            .filter(|spacing| *spacing < FRESH_REUSE / 2)
+            .map(|spacing| FRESH_REUSE.saturating_sub(spacing * 2))?;
+        let step = (*SLOW_STEPS
+            .get((self.slow - SLOW_STREAK) as usize)
+            .unwrap_or(SLOW_STEPS.last().unwrap()))
+        .min(room);
+        if step.is_zero() {
+            return None;
+        }
+        self.until = Some(now + step);
+        Some(step)
+    }
+}
 
 pub(super) struct Observation {
     pub started: Instant,
@@ -25,6 +91,8 @@ struct Reply {
     buffer: AlignedBuf,
     result: Result<usize, NTSTATUS>,
     observation: Observation,
+    /// Wall time of the query itself, measured in the worker.
+    elapsed: Duration,
 }
 enum QueryState {
     Idle,
@@ -54,6 +122,10 @@ pub(super) struct ProcessQuery {
     current: AlignedBuf,
     spare: Option<AlignedBuf>,
     last_overlap: Option<Instant>,
+    /// When the previous reply was accepted: the spacing between accepted
+    /// observations bounds what a cooldown may stretch.
+    last_accepted: Option<Instant>,
+    backoff: SlowBackoff,
     state: QueryState,
 }
 impl ProcessQuery {
@@ -85,6 +157,7 @@ impl ProcessQuery {
                 while let Ok((mut buffer, logical_cpus)) = requests.recv() {
                     let started = Instant::now();
                     let result = query(&mut buffer);
+                    let elapsed = started.elapsed();
                     let observation = Observation {
                         started,
                         cycles: SystemCycles::read(logical_cpus),
@@ -106,6 +179,7 @@ impl ProcessQuery {
                             buffer,
                             result,
                             observation,
+                            elapsed,
                         })
                         .is_err()
                     {
@@ -119,10 +193,27 @@ impl ProcessQuery {
             current: AlignedBuf::with_capacity(0),
             spare: Some(AlignedBuf::with_capacity(INITIAL_BYTES)),
             last_overlap: None,
+            last_accepted: None,
+            backoff: SlowBackoff::default(),
             state: QueryState::Idle,
         })
     }
     fn accept(&mut self, reply: Reply) -> Option<(usize, Observation)> {
+        let now = Instant::now();
+        let spacing = self.last_accepted.map(|at| now.duration_since(at));
+        self.last_accepted = Some(now);
+        // A fast completion clears the streak whether the query succeeded or
+        // not; a slow one counts either way, the kernel walk costs the same.
+        if let Some(step) = self.backoff.observe(now, reply.elapsed, spacing) {
+            diagnostics::warn(
+                "process query",
+                format!(
+                    "sustained slow walks ({} ms); pausing dispatches for {} s",
+                    reply.elapsed.as_millis(),
+                    step.as_secs()
+                ),
+            );
+        }
         match reply.result {
             Ok(returned) => {
                 self.spare = Some(std::mem::replace(&mut self.current, reply.buffer));
@@ -183,15 +274,31 @@ impl ProcessQuery {
         }
     }
     /// Starts the next process query early so the worker overlaps independent
-    /// GPU and hardware queries on the sampler thread.
+    /// GPU and hardware queries on the sampler thread. A cooldown from
+    /// sustained slow walks pauses further dispatches; the roster's cheap
+    /// queries keep process identities fresh meanwhile.
     pub fn prefetch(&mut self, logical_cpus: u32) {
         let started = Instant::now();
         self.state = match std::mem::replace(&mut self.state, QueryState::Idle) {
-            QueryState::Idle => self.dispatch(logical_cpus, started, None),
+            QueryState::Idle => {
+                if self.backoff.active(started) {
+                    QueryState::Idle
+                } else {
+                    self.dispatch(logical_cpus, started, None)
+                }
+            }
             QueryState::Delayed => match self.response.try_recv() {
                 Ok(reply) => {
                     let fallback = self.accept(reply);
-                    self.dispatch(logical_cpus, started, fallback)
+                    if self.backoff.active(started) {
+                        // Hand the just-completed reply out once, then pause.
+                        QueryState::Ready {
+                            started,
+                            reply: fallback,
+                        }
+                    } else {
+                        self.dispatch(logical_cpus, started, fallback)
+                    }
                 }
                 Err(TryRecvError::Empty) => QueryState::DelayedAt { started },
                 Err(TryRecvError::Disconnected) => {
@@ -419,5 +526,158 @@ mod tests {
         // The refresh fails at once, or late when the worker has to wait.
         replies.release();
         assert_eq!(query.read(1).map(|(_, returned, _)| returned), Some(42));
+    }
+
+    #[test]
+    fn sustained_slow_walks_pause_dispatches() {
+        let calls = Arc::new(AtomicUsize::new(0));
+        let count = calls.clone();
+        let mut query = ProcessQuery::spawn(move |buffer| {
+            let call = count.fetch_add(1, Ordering::SeqCst) + 1;
+            unsafe {
+                *buffer.as_mut_ptr().cast::<usize>() = call;
+            }
+            // Just over `WAIT_BUDGET`, so every completion counts as slow.
+            std::thread::sleep(WAIT_BUDGET + Duration::from_millis(10));
+            Ok(call)
+        })
+        .unwrap();
+        // Walk through the streak: the second slow completion arms the
+        // cooldown, and that reply is still handed out once. Poll for it
+        // instead of counting blocking reads, the worker outlasts the budget
+        // and later reads may take the nonblocking delayed path meanwhile.
+        let deadline = Instant::now() + PATIENCE;
+        let mut delivered = None;
+        while delivered != Some(2) {
+            assert!(
+                Instant::now() < deadline,
+                "the reply that arms the cooldown never arrived"
+            );
+            delivered = query
+                .read(1)
+                .map(|(buffer, _, _)| unsafe { *buffer.as_ptr().cast::<usize>() });
+        }
+        assert_eq!(calls.load(Ordering::SeqCst), 2);
+        // The cooldown holds across further reads: no fresh dispatch.
+        for _ in 0..3 {
+            assert!(query.read(1).is_none());
+        }
+        assert_eq!(calls.load(Ordering::SeqCst), 2);
+    }
+
+    #[test]
+    fn slow_backoff_arms_after_a_streak_and_clears_on_a_fast_reply() {
+        use super::SlowBackoff;
+        let mut backoff = SlowBackoff::default();
+        let now = Instant::now();
+        let second = Duration::from_secs(1);
+        // One slow completion is a spike; two arm the first step.
+        assert!(
+            backoff
+                .observe(now, Duration::from_millis(60), None)
+                .is_none()
+        );
+        assert_eq!(
+            backoff
+                .observe(now, Duration::from_millis(200), Some(second))
+                .unwrap(),
+            Duration::from_secs(2)
+        );
+        assert!(backoff.active(now + Duration::from_secs(2) - Duration::from_millis(1)));
+        assert!(!backoff.active(now + Duration::from_secs(2)));
+        // Sustained slowness deepens the cooldown up to its last step.
+        assert_eq!(
+            backoff
+                .observe(
+                    now + Duration::from_secs(2),
+                    Duration::from_millis(60),
+                    Some(second)
+                )
+                .unwrap(),
+            Duration::from_secs(5)
+        );
+        assert_eq!(
+            backoff
+                .observe(now, Duration::from_millis(60), Some(second))
+                .unwrap(),
+            Duration::from_secs(7)
+        );
+        assert_eq!(
+            backoff
+                .observe(now, Duration::from_millis(60), Some(second))
+                .unwrap(),
+            Duration::from_secs(7)
+        );
+        // A fast completion clears the streak and any cooldown.
+        assert!(
+            backoff
+                .observe(now, Duration::from_millis(10), Some(second))
+                .is_none()
+        );
+        assert_eq!(backoff.slow, 0);
+        assert!(backoff.until.is_none());
+    }
+
+    #[test]
+    fn a_cooldown_never_stretches_the_next_reuse_past_the_stale_threshold() {
+        use super::SlowBackoff;
+        let mut backoff = SlowBackoff::default();
+        let now = Instant::now();
+        // At a 5 s spacing the ticks alone keep the walk cheap and the rows
+        // fresh: no cooldown is armed.
+        let spacing = Duration::from_secs(5);
+        assert!(
+            backoff
+                .observe(now, Duration::from_millis(60), None)
+                .is_none()
+        );
+        assert!(
+            backoff
+                .observe(now, Duration::from_millis(200), Some(spacing))
+                .is_none()
+        );
+        // A 4 s spacing leaves 2 s: even the deepest step clamps to it.
+        let spacing = Duration::from_secs(4);
+        assert_eq!(
+            backoff
+                .observe(now, Duration::from_millis(60), Some(spacing))
+                .unwrap(),
+            Duration::from_secs(2)
+        );
+        assert_eq!(
+            backoff
+                .observe(now, Duration::from_millis(60), Some(spacing))
+                .unwrap(),
+            Duration::from_secs(2)
+        );
+        backoff.reset();
+        // A fresh streak arms its first step: a 1 s spacing leaves 8 s of
+        // room, so the 2 s step keeps the reuse fresh.
+        let spacing = Duration::from_secs(1);
+        assert!(
+            backoff
+                .observe(now, Duration::from_millis(60), None)
+                .is_none()
+        );
+        assert_eq!(
+            backoff
+                .observe(now, Duration::from_millis(200), Some(spacing))
+                .unwrap(),
+            Duration::from_secs(2)
+        );
+        // Sustained slowness deepens the steps, all within the room: 5 s
+        // and 7 s, whose reuse stays a step plus a tick old, still fresh.
+        assert_eq!(
+            backoff
+                .observe(now, Duration::from_millis(60), Some(spacing))
+                .unwrap(),
+            Duration::from_secs(5)
+        );
+        assert_eq!(
+            backoff
+                .observe(now, Duration::from_millis(60), Some(spacing))
+                .unwrap(),
+            Duration::from_secs(7)
+        );
     }
 }
