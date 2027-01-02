@@ -211,7 +211,6 @@
     "add": "Superponer",
     "addTitle": "Superponer una segunda lectura en el eje derecho",
     "shared": "Comparte el eje izquierdo",
-    "right": "Eje derecho",
     "remove": "Quitar la superposición",
     "change": "Cambiar la lectura superpuesta",
     "removed": "Se quitó la superposición «{name}»"

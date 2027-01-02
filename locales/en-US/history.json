@@ -209,7 +209,6 @@
     "add": "Overlay",
     "addTitle": "Overlay a second reading on the right axis",
     "shared": "Shares the left axis",
-    "right": "Right axis",
     "remove": "Remove the overlay",
     "change": "Change the overlaid reading",
     "removed": "Removed the overlay “{name}”"

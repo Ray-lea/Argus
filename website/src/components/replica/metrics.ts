@@ -209,10 +209,6 @@ export const metrics = [
 ];
 export const byMetric = Object.fromEntries(metrics.map((m) => [m.id, m]));
 export const groups = ["处理器", "内存", "存储", "网络", "显卡", "NPU", "电池", "系统"];
-// The tabs: CPU, memory, disk, network, GPU (each adapter when there are several), battery (readings.rs `tab_ids`).
-export const tabMetrics = ["cpu", "mem", "disk", "net", ...(gpus.length > 1 ? gpus.map((g) => g.id + "Util") : ["gpu"]), "npu", "battery"].map(
-  (id) => byMetric[id],
-);
 
 // The app's number formats (theme::cpu, theme::memory, charts::byte_rate…).
 export const percentText = (v: number) => (v < 0.05 ? "0" : v >= 10 ? Math.round(v).toString() : v.toFixed(1));

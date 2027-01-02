@@ -209,7 +209,6 @@
     "add": "Überlagern",
     "addTitle": "Einen zweiten Wert auf der rechten Achse überlagern",
     "shared": "Teilt die linke Achse",
-    "right": "Rechte Achse",
     "remove": "Überlagerung entfernen",
     "change": "Überlagerten Wert ändern",
     "removed": "Überlagerung „{name}“ entfernt"

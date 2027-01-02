@@ -1,5 +1,6 @@
 "use client";
 import { useSyncExternalStore } from "react";
+import type { Change, Own } from "./historyPresets";
 import type { Limits } from "./limits";
 import { adapters, disks, gpus, machine, transferred } from "./model";
 
@@ -136,12 +137,21 @@ export type MonitorKind = "desktop" | "taskbar";
 export function setMonitor<K extends MonitorKind>(kind: K, patch: Partial<WidgetPrefs[K]>) {
   setWidgets({ [kind]: { ...store.get().widgets[kind], ...patch } });
 }
+/** The history page's presets: the one on screen, the built-in ones' order, hidden tabs and changes, one's own, and whether it was said that changes are kept. */
+export type Presets = {
+  current: string;
+  order: string[];
+  hidden: string[];
+  changes: Record<string, Change>;
+  own: Own[];
+  told: boolean;
+};
 interface State {
   exited: boolean;
   widgets: WidgetPrefs;
   marks: MarkPrefs;
   paused: boolean;
-  lanes: { id: number; key: string; overlay?: string }[];
+  presets: Presets;
   recording: {
     enabled: boolean;
     until: number | null;
@@ -171,7 +181,7 @@ let state: State = {
   exited: false,
   marks: initialMarks,
   paused: false,
-  lanes: [{ id: 1, key: "cpu", overlay: "temp" }],
+  presets: { current: "cpu", order: [], hidden: [], changes: {}, own: [], told: false },
   recording: {
     enabled: true,
     until: null,

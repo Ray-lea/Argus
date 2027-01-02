@@ -10,6 +10,7 @@ import { memory, processes, readings, heat, percent, type Process } from "./mode
 import { asleep, clock, durationLabel, fill, momentLabel, rangeLabel, type Span } from "./historyTime";
 import { byteRate, thousands, type ProcessKey } from "./metrics";
 import type { MenuEntry } from "./Pages";
+import type { Order } from "./historyPresets";
 import { company } from "./Columns";
 import { processValue } from "./HistoryPlot";
 
@@ -257,6 +258,8 @@ function Sparkline({ values, color }: { values: number[]; color: string }) {
 export function HistoryTable({
   program,
   onProgram,
+  sort: order,
+  onSort,
   onMenu,
   span,
   view,
@@ -273,6 +276,9 @@ export function HistoryTable({
 }: {
   program: string | null;
   onProgram: (name: string | null) => void;
+  /** The preset's order of the table. */
+  sort: Order;
+  onSort: (order: Order) => void;
   onMenu: (event: React.MouseEvent, items: MenuEntry[]) => void;
   span: Span;
   view: Span;
@@ -289,9 +295,8 @@ export function HistoryTable({
 }) {
   const { recording, marks } = useShared();
   const [body, port] = useRowWindow();
-  const [query, setQuery] = useState(""),
-    [sort, setSort] = useState("cpu"),
-    [desc, setDesc] = useState(true);
+  const [query, setQuery] = useState("");
+  const { id: sort, desc } = order;
   const [shownKeys, setShownKeys] = useState<Record<"moment" | "range", string[] | null>>({ moment: null, range: null }),
     [showTrend, setShowTrend] = useState(true),
     [open, setOpen] = useState<string[]>([]),
@@ -385,10 +390,7 @@ export function HistoryTable({
       }))
       .sort((a, b) => (sortKey === "name" ? a.name.localeCompare(b.name) : a.values[sortKey] - b.values[sortKey]) * (desc ? -1 : 1));
   }, [rows, query, shown, sortKey, desc]);
-  const changeSort = (key: string) => {
-    setDesc(key === sortKey ? !desc : key !== "name");
-    setSort(key);
-  };
+  const changeSort = (key: string) => onSort({ id: key, desc: key === sortKey ? !desc : key !== "name" });
   const display = (c: Column, v: number) => {
     switch (c.kind) {
       case "percent":

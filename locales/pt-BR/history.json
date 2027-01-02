@@ -211,7 +211,6 @@
     "add": "Sobrepor",
     "addTitle": "Sobrepor uma segunda leitura no eixo direito",
     "shared": "Compartilha o eixo esquerdo",
-    "right": "Eixo direito",
     "remove": "Remover sobreposição",
     "change": "Alterar leitura sobreposta",
     "removed": "Sobreposição “{name}” removida"

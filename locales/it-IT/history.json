@@ -211,7 +211,6 @@
     "add": "Sovrapponi",
     "addTitle": "Sovrapponi una seconda lettura sull'asse destro",
     "shared": "Condivide l'asse sinistro",
-    "right": "Asse destro",
     "remove": "Rimuovi sovrapposizione",
     "change": "Cambia lettura sovrapposta",
     "removed": "Sovrapposizione «{name}» rimossa"

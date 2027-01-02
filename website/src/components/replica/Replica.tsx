@@ -83,6 +83,8 @@ import {
   type TypeGrouping,
   type View,
 } from "./Processes";
+import { builtInTouched, restoreBuiltIn } from "./historyPresets";
+import type { Notice } from "./History";
 import { setWidgets, store, useShared, type Page } from "./store";
 import type { MapMode } from "./Treemap";
 import { exportTable, copyEntries, listCopy, rowCopy } from "./tableActions";
@@ -222,6 +224,8 @@ interface Toast {
   actions?: { label: string; run: () => void }[];
   /** How long it stays, 4.2 s by default. */
   ms?: number;
+  /** Whether it is about the history's presets. */
+  history?: boolean;
 }
 
 type DetailsMode = "open" | "auto" | "closed";
@@ -642,6 +646,11 @@ export default function Replica({
   }, []);
   const say = (text: string, tone: Toast["tone"] = "ok", more?: Pick<Toast, "actions" | "ms">) =>
     setToast({ text, id: Date.now(), tone, ...more });
+  // What was done to the history's presets: another change takes the notice before it away.
+  const historyNotice = (notice: Notice | null) =>
+    notice
+      ? setToast({ ...notice, id: Date.now(), tone: "info", ms: 8000, history: true })
+      : setToast((toast) => (toast?.history ? null : toast));
   // Suspending and resuming in the demo overrides the sample's own state.
   const alive = useMemo(
     () =>
@@ -1519,18 +1528,6 @@ export default function Replica({
         />
         {hideToggle}
       </>
-    ) : page === "history" ? (
-      <>
-        <Button
-          className="h-follow"
-          pressed={historyAt === null}
-          icon={historyAt === null ? undefined : "arrowRight"}
-          title={historyAt === null ? "暂停跟随最新读数" : "继续跟随最新读数（右键单击图表或按 End）"}
-          onClick={()=>setHistoryAt(historyAt===null?(shared.recording.until??performance.now()/1000)-(motion!=="step"&&uiMotion&&historyRange==="5m"?(2*interval+250)/1000:0):null)}
-        >
-          {historyAt === null ? "实时" : "回到最新"}
-        </Button>
-      </>
     ) : page === "performance" && compactPerformance ? (
       <>
         {performancePages.order.map((id) =>
@@ -1807,6 +1804,16 @@ export default function Replica({
                               checked: shared.historyBand,
                               run: () => store.set({ historyBand: !shared.historyBand }),
                             },
+                            {
+                              label: "还原全部内置预设",
+                              icon: "reset" as const,
+                              disabled: !builtInTouched(shared.presets),
+                              run: () => {
+                                const before = shared.presets;
+                                store.set({ presets: restoreBuiltIn(before) });
+                                historyNotice({ text: "已还原全部内置预设", actions: [{ label: "撤销", run: () => store.set({ presets: before }) }] });
+                              },
+                            },
                             { label: "历史记录设置…", icon: "history" as const, run: () => goHistorySettings() },
                           ]
                         : []),
@@ -2037,6 +2044,8 @@ export default function Replica({
                     onCursor={setHistoryAt}
                     onRange={setHistoryRange}
                     onOpen={showPid}
+                    onNotice={historyNotice}
+                    onSettings={goHistorySettings}
                   />
                 )}
                 {page === "components" && Components && <Components tick={tick} />}

@@ -5,96 +5,128 @@
   gap: 10px;
   overflow: auto;
 }
-.h-tabs,
-.h-navigator,
-.h-lane header {
-  display: flex;
-  align-items: center;
-}
-
-/* The reading tabs (bar.rs). */
+/* The presets' tabs (presets.rs). Where they do not fit, they first leave their
+   values out, then scroll between an arrow at either end. */
 .h-tabs {
+  position: relative;
+  display: flex;
   flex: none;
-  height: 30px;
-  min-height: 30px;
+  align-items: center;
   gap: 4px;
+  height: 34px;
+}
+.h-strip {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  gap: 2px;
   overflow-x: auto;
   scrollbar-width: none;
 }
-.h-tabs > div {
+.h-tabs .h-tab {
+  position: relative;
   display: flex;
   flex: none;
   align-items: center;
   gap: 7px;
-  height: 30px;
-  padding: 0 4px 0 10px;
+  height: 34px;
+  padding: 0 10px;
   border: 1px solid transparent;
   border-radius: 6px;
   color: var(--a-ink-2);
-  white-space: nowrap;
-  cursor: pointer;
-}
-.h-tabs > div:not([data-current]):hover {
-  background: var(--a-hover-strong);
-}
-.h-tabs > div[data-current] {
-  color: var(--a-ink);
-  background: color-mix(in srgb, var(--c) 15%, transparent);
-}
-.h-tabs > div[data-overlaid] {
-  border: 1px dashed var(--c);
-}
-.h-tabs > div[data-ring] {
-  border: 1px solid var(--c);
-  box-shadow: inset 0 0 0 1px var(--c);
-}
-.h-tabs > div > button:first-child {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 0;
   font-size: calc(13px * var(--a-text));
+  white-space: nowrap;
 }
-.h-tabs > div > button:first-child > i {
+.h-tabs .h-tab[role="tab"]:not([aria-selected="true"]):hover {
+  background: var(--a-hover-strong);
+  color: var(--a-ink);
+}
+.h-tabs .h-tab[aria-selected="true"] {
+  border-color: var(--a-stroke);
+  background: var(--a-control);
+  color: var(--a-ink);
+}
+.h-tab[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: calc(50% - 8px);
+  width: 16px;
+  height: 3px;
+  border-radius: 1.5px;
+  background: var(--a-accent);
+}
+.h-tabs .h-tab[data-dragged] {
+  border-color: color-mix(in srgb, var(--a-accent) 60%, transparent);
+}
+/* Between the built-in ones and one's own. */
+.h-tab[data-split] {
+  margin-left: 11px;
+}
+.h-tab[data-split]::before {
+  content: "";
+  position: absolute;
+  left: -8px;
+  width: 1px;
+  height: 18px;
+  background: var(--a-stroke-strong);
+}
+.h-tab .h-slot {
+  color: var(--a-ink);
+}
+.h-tabs .h-tab.is-named {
+  padding: 0 8px;
+}
+.h-tab .a-input {
+  field-sizing: content;
+  flex: none;
+  min-width: 120px;
+  max-width: 260px;
+  height: 28px;
+  padding: 0 8px;
+  font-family: inherit;
+}
+.h-tab .a-input:focus {
+  outline-width: 1px;
+  outline-offset: 0;
+}
+.h-dot,
+.h-stripes i {
+  flex: none;
   width: 8px;
   height: 8px;
   border-radius: 2px;
-  background: var(--c);
+}
+.h-stripes {
+  display: flex;
   flex: none;
+  gap: 2px;
 }
-.h-tabs .h-slot {
-  color: var(--a-ink);
+.h-stripes i {
+  width: 5px;
+  height: 12px;
+  border-radius: 1.5px;
 }
-.h-tabs > div > button:last-child {
-  display: grid;
-  place-items: center;
-  width: 18px;
-  height: 18px;
-  padding: 0;
-  border-radius: 4px;
-  color: var(--a-ink-2);
-  opacity: 0;
-}
-.h-tabs > div:hover > button:last-child,
-.h-tabs > div:focus-within > button:last-child {
-  opacity: 1;
-}
-.h-tabs > div > button:last-child:hover {
-  background: var(--a-hover-strong);
+.h-changed {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--a-accent);
 }
 .h-tools {
   display: flex;
   flex: none;
   gap: 4px;
-  align-items: center;
   margin-left: auto;
-  background: var(--a-window);
-  position: sticky;
-  right: 0;
 }
-.h-tools button {
+.h-tabs .h-tool {
   display: inline-flex;
+  flex: none;
   align-items: center;
+  justify-content: center;
   gap: 4px;
   height: 30px;
   padding: 0 10px;
@@ -103,9 +135,36 @@
   font-size: calc(13px * var(--a-text));
   white-space: nowrap;
 }
-.h-tools button:hover {
+.h-tabs .h-tool.is-icon {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+}
+.h-tabs .h-tool:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.h-tabs .h-tool:not(:disabled):hover {
   background: var(--a-hover-strong);
   color: var(--a-ink);
+}
+.h-tabs[data-narrow] .h-restore span {
+  display: none;
+}
+.h-gauge {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
+.h-gauge > div {
+  display: flex;
+  gap: 2px;
+  width: max-content;
+}
+.h-gauge > div:last-child {
+  gap: 4px;
 }
 /* A value in a slot as wide as the reading's widest: right-aligned, so nothing moves. */
 .h-slot {
@@ -133,6 +192,7 @@
 }
 .h-lanes {
   position: relative;
+  user-select: none;
   display: flex;
   flex: 1;
   min-height: 0;
@@ -143,190 +203,253 @@
 }
 .h-lane {
   position: relative;
+  container: lane / size;
   display: flex;
   flex: 1 1 0;
-  min-height: 90px;
+  min-height: 46px;
   flex-direction: column;
 }
-.h-lane header {
+/* Where a lane being moved is to go. */
+.h-lane[data-carried]::after,
+.a-history-plot[data-target]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 1px dashed var(--a-accent);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--a-accent) 6%, transparent);
+  pointer-events: none;
+}
+
+/* A lane's title, one line over its plot (header.rs): what moves, changes or
+   removes the lane shows under the pointer, in places kept for it. */
+.h-title {
+  display: flex;
   flex: none;
-  height: 30px;
-  gap: 8px;
-  padding: 0 40px;
-  border-radius: 6px;
+  align-items: center;
+  height: 26px;
   font-size: calc(13px * var(--a-text));
   white-space: nowrap;
   overflow: hidden;
 }
-.h-lane[data-multi] header {
-  padding-left: 0;
-}
-.h-lane[data-active] header {
-  position: relative;
-  background: color-mix(in srgb, var(--a-accent) 15%, transparent);
-}
-.h-lane header button {
-  display: inline-flex;
+.h-title button {
+  display: flex;
+  flex: none;
   align-items: center;
+  justify-content: center;
+  height: min(22px, 100%);
   padding: 0;
+  border-radius: 4px;
+}
+.h-side {
+  display: flex;
+  flex: none;
+  align-items: center;
+  width: 48px;
+  height: 100%;
+}
+.h-side.is-start {
+  justify-content: flex-end;
+  padding-right: 4px;
+}
+.h-grip,
+.h-title :is(.h-primary .ico, .h-overlay-remove, .h-overlay-add, .h-remove) {
+  opacity: 0;
+}
+.h-lane:hover :is(.h-grip, .h-primary .ico, .h-overlay-remove, .h-overlay-add, .h-remove),
+.h-title button:focus-visible,
+.h-primary:focus-visible .ico {
+  opacity: 1;
+}
+@media (hover: none) {
+  .h-title :is(.h-grip, .h-primary .ico, .h-overlay-remove, .h-overlay-add, .h-remove) {
+    opacity: 1;
+  }
 }
 .h-grip {
   display: flex;
-  flex: none;
-  justify-content: flex-end;
-  width: 40px;
-  color: var(--a-ink-3);
+  align-items: center;
+  height: 100%;
+  color: var(--a-ink-2);
   cursor: grab;
+  touch-action: none;
 }
-.h-lane .h-primary {
+.h-title .h-primary {
   flex: 0 1 auto;
   gap: 6px;
   min-width: 0;
-  height: 24px;
-  padding: 0 6px;
-  border-radius: 5px;
+  padding-right: 2px;
   color: var(--a-ink);
   font-weight: 600;
 }
-.h-lane .h-primary:hover {
+.h-title :is(.h-primary, .h-overlay-change, .h-overlay-add, .h-overlay-remove, .h-remove):hover {
   background: var(--a-hover-strong);
 }
 .h-primary > i {
   width: 8px;
   height: 8px;
   border-radius: 2px;
-  background: var(--c);
   flex: none;
 }
-.h-primary .ico {
-  color: var(--a-ink-3);
+.h-primary > span,
+.h-overlay-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.h-primary .ico,
+.h-remove .ico,
+.h-overlay-remove .ico,
+.h-overlay-add .ico {
+  color: var(--a-ink-2);
+}
+.h-title .h-slot {
+  flex: none;
+  justify-items: start;
+}
+.h-title > .h-slot {
+  margin: 0 12px 0 4px;
+}
+/* A line high: what does not fit beside the rest wraps out of sight whole. */
+.h-extras {
+  display: flex;
+  flex: 1 1 0;
+  flex-wrap: wrap;
+  align-items: center;
+  align-content: flex-start;
+  min-width: 0;
+  height: 100%;
+  overflow: hidden;
+  color: var(--a-ink-2);
+  font-size: calc(12px * var(--a-text));
+}
+.h-extras > i {
+  width: 0;
+  height: 100%;
 }
 .h-part {
   display: flex;
   flex: none;
   align-items: center;
   gap: 5px;
-  color: var(--a-ink-2);
-  font-size: calc(12px * var(--a-text));
+  margin-right: 12px;
 }
 .h-part > i {
   width: 12px;
   height: 2px;
-  background: var(--c);
+  border-radius: 1px;
 }
 .h-part[data-second] > i {
   opacity: 0.5;
 }
 .h-part .h-slot {
-  font-weight: 400;
   color: var(--a-ink);
+  font-weight: 400;
 }
-.h-peak {
-  display: inline-grid;
-  flex: none;
-  color: var(--a-ink-3);
+.h-title .h-stat {
+  color: var(--a-ink-2);
   font-size: calc(12px * var(--a-text));
-  font-variant-numeric: tabular-nums;
+  font-weight: 400;
 }
-.h-peak > span {
-  grid-area: 1 / 1;
-}
-.h-peak > span[aria-hidden] {
-  visibility: hidden;
+.h-extras .h-stat {
+  margin-right: 10px;
 }
 .h-overlay {
-  display: inline-flex;
-  flex: none;
+  position: relative;
+  display: flex;
+  flex: 0 1 auto;
   align-items: center;
-  height: 24px;
-  padding: 0 3px 0 9px;
-  border: 1px dashed color-mix(in srgb, var(--overlay) 70%, transparent);
-  border-radius: 12px;
+  min-width: 0;
+  height: 100%;
   color: var(--a-ink-2);
-  font-size: calc(12.5px * var(--a-text));
-}
-.h-overlay:hover {
-  background: var(--a-hover);
-}
-.h-lane .h-overlay button:first-child {
-  gap: 6px;
-  color: inherit;
-}
-.h-overlay i {
-  width: 10px;
-  height: 2px;
-  background: var(--overlay);
-}
-.h-overlay .h-slot {
-  color: var(--a-ink);
-}
-.h-overlay small {
-  color: var(--a-ink-3);
-  font-size: calc(11px * var(--a-text));
-}
-.h-lane .h-overlay button:last-child {
-  justify-content: center;
-  width: 18px;
-  height: 18px;
-  margin-left: 6px;
-  border-radius: 50%;
-  color: var(--a-ink-3);
-}
-.h-lane .h-overlay button:last-child:hover {
-  background: var(--a-hover-strong);
-}
-.h-lane .h-overlay-add,
-.h-curve-chip {
-  flex: none;
-  gap: 4px;
-  height: 22px;
-  padding: 0 8px;
-  border-radius: 11px;
-  color: var(--a-ink-3);
   font-size: calc(12px * var(--a-text));
 }
-.h-lane .h-overlay-add:hover {
-  background: var(--a-hover-strong);
+.h-title .h-overlay-remove {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+}
+.h-title .h-overlay-change {
+  flex: 0 1 auto;
+  gap: 6px;
+  min-width: 0;
+  padding: 0 6px;
+}
+.h-overlay-change > i {
+  flex: none;
+  width: 10px;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--overlay);
+}
+.h-overlay-values {
+  display: flex;
+  flex: none;
+  gap: 8px;
+}
+.h-overlay b.h-slot {
   color: var(--a-ink);
+}
+/* Too narrow for both readings: its value goes before either name is cut off. */
+.h-overlay[data-tight] .h-overlay-values {
+  position: absolute;
+  visibility: hidden;
+}
+.h-title .h-overlay-add {
+  gap: 4px;
+  padding: 0 6px;
+  color: var(--a-ink-2);
+  font-size: calc(12px * var(--a-text));
+}
+.h-title .h-overlay-add:hover {
+  color: var(--a-ink);
+}
+.h-title .h-remove {
+  width: 20px;
+  height: 20px;
+  margin-left: 4px;
 }
 .h-curve-chip {
   display: inline-flex;
+  flex: none;
   align-items: center;
   gap: 6px;
+  height: 20px;
+  margin-right: 8px;
   padding: 0 2px 0 8px;
   border: 1px solid var(--a-stroke-strong);
-  color: var(--a-ink-2);
+  border-radius: 10px;
 }
 .h-curve-chip > i {
   width: 12px;
   height: 2px;
   background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--a-ink) 60%, transparent) 0 4px, transparent 4px 7px);
 }
-.h-lane .h-curve-chip button {
-  justify-content: center;
+.h-title .h-curve-chip button {
   width: 18px;
   height: 18px;
   border-radius: 50%;
 }
-.h-lane .h-curve-chip button:hover {
+.h-curve-chip button:hover {
   background: var(--a-hover);
 }
-.h-lane .h-remove {
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  margin-left: auto;
-  border-radius: 4px;
-  color: var(--a-ink-2);
+/* A low lane leaves its curve the room (`title_height`). */
+@container lane (height < 110px) {
+  .h-title {
+    height: 20px;
+  }
 }
-.h-lane .h-remove:hover {
-  background: var(--a-hover);
+/* Plots no wider than 620 px, between 48 px either side. */
+@container lane (width <= 716px) {
+  .h-overlay .h-stat {
+    display: none;
+  }
 }
 .h-divider {
   display: flex;
   flex: none;
   align-items: center;
-  height: 14px;
+  height: 8px;
   cursor: row-resize;
   touch-action: none;
 }
@@ -339,34 +462,38 @@
 .h-divider:active i {
   background: var(--a-accent);
 }
-.h-drop {
+/* A reading on its way to the lanes, and what letting it go does (dropping.rs). */
+.h-ghost {
   position: absolute;
-  inset: 32px 48px 2px;
-  display: grid;
-  place-items: center;
-  border: 1px dashed var(--a-accent);
-  border-radius: 4px;
-  background: color-mix(in srgb, var(--a-accent) 6%, transparent);
-  pointer-events: none;
-}
-.h-drop span,
-.h-toast span {
+  z-index: 46;
   display: flex;
   align-items: center;
-  gap: 4px;
-  padding: 3px 8px;
+  gap: 6px;
+  height: 26px;
+  padding: 0 8px;
   border: 1px solid var(--a-stroke-strong);
   border-radius: 5px;
   background: var(--a-flyout);
+  color: var(--a-ink);
   font-size: calc(12px * var(--a-text));
+  white-space: nowrap;
+  pointer-events: none;
 }
-.h-drop .ico {
+.h-ghost > i {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+}
+.h-ghost > span:last-child {
+  color: var(--a-ink-2);
+}
+.h-ghost > span[data-on] {
   color: var(--a-accent);
 }
 .h-toast {
   position: absolute;
   z-index: 3;
-  top: 38px;
+  top: 34px;
   left: 0;
   right: 0;
   display: flex;
@@ -374,8 +501,13 @@
   pointer-events: none;
 }
 .h-toast span {
+  display: flex;
+  align-items: center;
   padding: 4px 10px;
+  border: 1px solid var(--a-stroke-strong);
   border-radius: 6px;
+  background: var(--a-flyout);
+  font-size: calc(12px * var(--a-text));
 }
 
 /* A lane's plot between its axes' labels (GUTTER 48 either side). */
@@ -658,7 +790,9 @@
 
 /* The navigator: the range's pill, and the track with the window on it (navigator.rs). */
 .h-navigator {
+  display: flex;
   flex: none;
+  align-items: center;
   gap: 8px;
   height: 32px;
 }
@@ -684,9 +818,6 @@
   border: 1px solid var(--a-stroke);
   border-radius: 15px;
   background: var(--a-surface);
-}
-.h-track[data-paused] {
-  padding-right: 4px;
 }
 .h-nav-start,
 .h-nav-end {
@@ -748,18 +879,48 @@
   border-radius: 1.5px;
   background: var(--a-accent);
 }
-.h-track-latest {
+/* Following, a quiet mark that a click pauses, else the way back: as wide in
+   either state, and with recording off. */
+.h-navigator .h-follow {
   display: grid;
   flex: none;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  padding: 0;
-  border-radius: 50%;
-  color: var(--a-accent);
+  align-items: center;
+  justify-items: center;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--a-stroke);
+  border-radius: 15px;
+  color: var(--a-ink);
+  font-size: calc(13px * var(--a-text));
+  white-space: nowrap;
 }
-.h-track-latest:hover {
-  background: var(--a-hover);
+.h-navigator .h-follow:hover {
+  background: var(--a-hover-strong);
+}
+.h-navigator .h-follow[aria-pressed="false"] {
+  border-color: color-mix(in srgb, var(--a-accent) 60%, transparent);
+}
+.h-navigator .h-follow[data-off] {
+  color: var(--a-ink-2);
+}
+.h-follow > span {
+  grid-area: 1 / 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.h-follow > span[aria-hidden] {
+  visibility: hidden;
+}
+.h-follow i {
+  width: 8px;
+  height: 8px;
+  margin: 3px;
+  border-radius: 50%;
+  background: var(--a-net);
+}
+.h-follow[aria-pressed="false"] .ico {
+  color: var(--a-accent);
 }
 
 /* The splitter between the chart and the table. */
@@ -1052,6 +1213,11 @@ button.h-fold:hover {
   inset: 0;
   z-index: 40;
 }
+/* Not `visibility`, which would take the keys from its search box. */
+.h-chooser-layer[data-away] {
+  opacity: 0;
+  pointer-events: none;
+}
 .h-chooser-layer .h-chooser {
   position: absolute;
   display: flex;
@@ -1073,6 +1239,16 @@ button.h-fold:hover {
   gap: 6px;
   padding: 10px 10px 8px;
   border-bottom: 1px solid var(--a-stroke);
+}
+.h-chooser-title b {
+  display: block;
+  font-weight: 500;
+}
+.h-chooser-title small {
+  display: block;
+  margin-top: 2px;
+  color: var(--a-ink-2);
+  font-size: calc(12px * var(--a-text));
 }
 .h-chooser-head h3 {
   margin: 0;
@@ -1118,7 +1294,6 @@ button.h-fold:hover {
   background: var(--a-control);
   color: var(--a-ink);
 }
-.h-lane[data-active] header::before,
 .h-range-grid aside button[data-on]::before {
   content: "";
   position: absolute;
@@ -1199,24 +1374,18 @@ button.h-fold:hover {
   display: flex;
   color: var(--a-ink-3);
 }
+.h-choice > small {
+  color: var(--a-ink-2);
+  font-size: calc(12px * var(--a-text));
+}
+.h-check[data-last] {
+  color: var(--a-ink-3);
+}
 .h-check {
   display: flex;
   width: 16px;
   flex: none;
   color: var(--a-accent);
-}
-.h-choice > button {
-  display: grid;
-  place-items: center;
-  width: 24px;
-  height: 24px;
-  flex: none;
-  padding: 0;
-  border-radius: 4px;
-  color: var(--a-ink-2);
-}
-.h-choice > button:hover {
-  background: var(--a-hover-strong);
 }
 
 /* The custom range (picker.rs): 420 px, 720 with the overview. */
@@ -1622,9 +1791,6 @@ button.h-fold:hover {
   justify-content: space-between;
 }
 @container argus (max-width: 900px) {
-  .h-overlay {
-    margin-left: 0;
-  }
   .a-busy-note span:last-child {
     display: none;
   }

@@ -211,7 +211,6 @@
     "add": "Superposer",
     "addTitle": "Superposer une deuxième mesure sur l’axe de droite",
     "shared": "Partage l’axe de gauche",
-    "right": "Axe de droite",
     "remove": "Retirer la superposition",
     "change": "Changer la mesure superposée",
     "removed": "Superposition « {name} » supprimée"

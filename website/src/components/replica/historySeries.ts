@@ -106,37 +106,65 @@ export type Trace = {
   low?: number[];
   high?: number[];
 };
+type Part = { values: number[]; low: number[]; high: number[] };
+type Getter = Metric["read"];
+// A reading's mean, lowest and highest in each bucket of `times`. Its curve,
+// the navigator and its lane's title share them, for as long as those times last.
+const samples = new WeakMap<number[], Map<Getter, Part>>();
+function sampled(get: Getter, times: number[]): Part {
+  let known = samples.get(times);
+  if (!known) samples.set(times, (known = new Map()));
+  let part = known.get(get);
+  if (part) return part;
+  const step = times[1] - times[0],
+    low: number[] = [],
+    high: number[] = [];
+  const values = times.map((t) => {
+    if (asleep(t)) {
+      low.push(NaN);
+      high.push(NaN);
+      return NaN;
+    }
+    const n = Math.min(12, step);
+    let sum = 0,
+      min = Infinity,
+      max = -Infinity;
+    for (let i = 0; i < n; i++) {
+      const value = get(t + Math.floor((i * step) / n));
+      sum += value;
+      min = Math.min(min, value);
+      max = Math.max(max, value);
+    }
+    low.push(min);
+    high.push(max);
+    return sum / n;
+  });
+  known.set(get, (part = { values, low, high }));
+  return part;
+}
+// The highest and the average of a reading in the window shown, as its curve
+// has them: in buckets, the highest reading inside them (header.rs `history_window_stats`).
+export function windowStats(metric: Metric, times: number[], [start, stop]: Span) {
+  const { values, high } = sampled(metric.read, times),
+    step = times[1] - times[0];
+  let highest = -Infinity,
+    sum = 0,
+    count = 0;
+  for (const [i, t] of times.entries()) {
+    if (t + step <= start || t >= stop || !Number.isFinite(values[i])) continue;
+    highest = Math.max(highest, step >= 10 ? high[i] : values[i]);
+    sum += values[i];
+    count++;
+  }
+  return count ? { highest, average: sum / count } : null;
+}
 // A reading's lines over `times`: each point the mean of its bucket, with the
 // lowest and highest samples for the band; on the axis the app gives it, or
 // for the navigator's overview, from zero.
 export function readingTraces(metric: Metric, times: number[], band: boolean, overview = false): Trace[] {
   const step = times[1] - times[0];
   const getters = metric.second && !overview ? [metric.read, metric.second] : [metric.read];
-  const parts = getters.map((get) => {
-    const low: number[] = [],
-      high: number[] = [];
-    const values = times.map((t) => {
-      if (asleep(t)) {
-        low.push(NaN);
-        high.push(NaN);
-        return NaN;
-      }
-      const n = Math.min(12, step);
-      let sum = 0,
-        min = Infinity,
-        max = -Infinity;
-      for (let i = 0; i < n; i++) {
-        const value = get(t + Math.floor((i * step) / n));
-        sum += value;
-        min = Math.min(min, value);
-        max = Math.max(max, value);
-      }
-      low.push(min);
-      high.push(max);
-      return sum / n;
-    });
-    return { values, low, high };
-  });
+  const parts = getters.map((get) => sampled(get, times));
   const banded = band && step >= 10 && !metric.second && !overview;
   const finite = (list: number[]) => list.filter(Number.isFinite);
   const tops = finite(parts.flatMap((p) => (banded ? p.high : p.values))),

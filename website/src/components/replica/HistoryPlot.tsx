@@ -5,12 +5,12 @@ import { createPortal } from "react-dom";
 import { memory, processByPid, processes, readings, type Reading } from "./model";
 import { byMetric, byteRate, formatMetric, percentText, type Metric } from "./metrics";
 import HistoryRaster from "./HistoryRaster";
+import type { Lane } from "./historyPresets";
 import { axisLabel, readingTraces, rowsFor, type Trace } from "./historySeries";
 import { useShared } from "./store";
 import { asleep, edgeLabel, momentLabel, rangeLabel, type Span } from "./historyTime";
 import { Icon, ProcessIcon } from "./icons";
 import { localRect, scaleOf } from "./widgets";
-export type Lane = { id: number; key: string; overlay?: string };
 export function pathFor(values: number[], top: number) {
   if (values.length === 1) return "M0 " + (100 - (98 * values[0]) / top) + "H1000";
   const y = (v: number) => (100 - (98 * v) / top).toFixed(2);
@@ -24,7 +24,7 @@ export const processValue = (r: Reading, key: Metric["process"]) =>
 export const processText = (key: Metric["process"], v: number) =>
   key === "mem" ? memory(v) : key === "disk" || key === "net" ? byteRate(v) : percentText(v) + "%";
 // The highest sample inside the bucket starting at `t`.
-export function peakAt(m: Metric, t: number, step: number) {
+function peakAt(m: Metric, t: number, step: number) {
   let peak = -Infinity;
   for (let i = 0; i < Math.min(12, step); i++) peak = Math.max(peak, m.read(t + Math.floor((i * step) / Math.min(12, step))));
   return peak;
@@ -71,6 +71,7 @@ export function Plot({
   times,
   pinned,
   dragging,
+  target,
   onPick,
   onHoverTime,
   onClear,
@@ -92,6 +93,8 @@ export function Plot({
   times: number[];
   pinned: number | null;
   dragging: boolean;
+  /** Whether a reading being dragged is to go here. */
+  target: boolean;
   onPick: (n: number) => void;
   onHoverTime: (t: number | null) => void;
   onClear: () => void;
@@ -200,6 +203,7 @@ export function Plot({
         role="slider"
         tabIndex={0}
         aria-label={primary.long}
+        data-target={target || undefined}
         aria-valuemin={times[0]}
         aria-valuemax={times.at(-1)}
         aria-valuenow={pinned ?? times.at(-1)}
@@ -455,7 +459,6 @@ export function Navigator({
   following,
   change,
   reset,
-  onLatest,
 }: {
   span: Span;
   extent: Span;
@@ -468,7 +471,6 @@ export function Navigator({
   following: boolean;
   change: (s: Span) => void;
   reset: () => void;
-  onLatest: () => void;
 }) {
   const [a, b] = extent,
     length = b - a;
@@ -502,7 +504,7 @@ export function Navigator({
     el.addEventListener("lostpointercapture", done);
   };
   return (
-    <div className="h-track" data-paused={!following || undefined}>
+    <div className="h-track">
       <small className="h-nav-start" translate="no">{edgeLabel(a, length, now)}</small>
       <div className="h-mini-nav" onPointerDown={drag} onDoubleClick={reset}>
         <div className="h-nav-plot">
@@ -516,11 +518,6 @@ export function Navigator({
         </div>
       </div>
       {following ? <small className="h-nav-end">现在</small> : <small className="h-nav-end" translate="no">{edgeLabel(b, length, now)}</small>}
-      {!following && (
-        <button className="h-track-latest" title="继续跟随最新读数（右键单击图表或按 End）" onClick={onLatest}>
-          <Icon name="arrowRight" size={13} />
-        </button>
-      )}
     </div>
   );
 }

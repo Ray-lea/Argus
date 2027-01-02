@@ -203,7 +203,6 @@
     "add": "叠加",
     "addTitle": "叠加第二个读数，使用右侧纵轴",
     "shared": "共用左轴",
-    "right": "右轴",
     "remove": "取消叠加",
     "change": "更换叠加的读数",
     "removed": "已取消叠加“{name}”"

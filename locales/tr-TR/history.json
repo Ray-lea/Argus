@@ -209,7 +209,6 @@
     "add": "Bindir",
     "addTitle": "Sağ eksende ikinci bir değeri üst üste bindir",
     "shared": "Sol ekseni paylaşır",
-    "right": "Sağ eksen",
     "remove": "Bindirmeyi kaldır",
     "change": "Bindirilen değeri değiştir",
     "removed": "“{name}” bindirmesi kaldırıldı"
