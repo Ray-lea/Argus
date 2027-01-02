@@ -239,6 +239,12 @@ mod native {
         }
     }
 
+    /// Only a standard Argus needs the UAC prompt. An elevated one passes its
+    /// own token on with "open", which folders and documents also accept.
+    pub(super) fn uac_required(elevated: bool, process_elevated: bool) -> bool {
+        elevated && !process_elevated
+    }
+
     pub(super) fn activate(owner: usize, command: &str, elevated: bool) -> Result<(), TaskError> {
         if !valid(command) {
             return Err(TaskError::code("validate", 87));
@@ -280,11 +286,16 @@ mod native {
         let file = wide(file);
         let arguments = wide(arguments);
         let directory = directory.map(|p| wide(&p));
+        let verb = if uac_required(elevated, argus_core::privilege::is_elevated()) {
+            w!("runas")
+        } else {
+            w!("open")
+        };
         let mut info = SHELLEXECUTEINFOW {
             cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
             fMask: SEE_MASK_NOASYNC | SEE_MASK_NOCLOSEPROCESS | SEE_MASK_FLAG_NO_UI,
             hwnd: HWND(owner as *mut _),
-            lpVerb: if elevated { w!("runas") } else { w!("open") },
+            lpVerb: verb,
             lpFile: PCWSTR(file.as_ptr()),
             lpParameters: PCWSTR(arguments.as_ptr()),
             lpDirectory: directory
@@ -851,7 +862,7 @@ mod tests {
     use super::native::{
         HELPER_ARG, HELPER_ELEVATED, HELPER_ENVIRONMENT, Shell, ShellLaunch,
         adopt_account_environment, environment_block, environment_entries, helper_result,
-        run_worker, shell_outcome, shell_process, spawn_under,
+        run_worker, shell_outcome, shell_process, spawn_under, uac_required,
     };
     use super::*;
     #[cfg(windows)]
@@ -916,6 +927,15 @@ mod tests {
             shell_outcome(Err(TaskError::code("launch helper result", 6))),
             ShellLaunch::Done(Err(_))
         ));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn only_a_standard_argus_asks_for_elevation() {
+        assert!(uac_required(true, false));
+        assert!(!uac_required(true, true));
+        assert!(!uac_required(false, false));
+        assert!(!uac_required(false, true));
     }
 
     #[test]
