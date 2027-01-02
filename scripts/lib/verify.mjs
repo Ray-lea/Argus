@@ -56,7 +56,7 @@ export const STEP_RULES = [
   // The window that edits a monitor: its frame and preview, then its pages.
   [/^src-gpui\/src\/frontend\/monitor_editor(\.rs$|\/(parts|stage)\.rs$)/, ["monitor-editor", "monitor-stage", "monitor-groups", "monitor-looks", "monitor-spacing", "monitor-metrics", "monitor-order", "monitors", "monitor-display", "sensor-metrics", "desk-looks", "desk-tiles-settings", "taskbar-format", "taskbar-names", "taskbar-swap", "taskbar-font", "taskbar-offset"]],
   [/^src-gpui\/src\/frontend\/tool_window\.rs$/, ["rules-window", "monitor-editor"]],
-  [/^src-gpui\/src\/frontend\/monitor_editor\/home\.rs$/, ["monitor-editor", "monitor-stage", "monitor-metrics"]],
+  [/^src-gpui\/src\/frontend\/monitor_editor\/home\.rs$/, ["monitor-editor", "monitor-stage", "monitor-metrics", "monitor-spacing"]],
   // What is done on the preview itself.
   [/^src-gpui\/src\/frontend\/monitor_editor\/(card|history|tour)\.rs$|^crates\/argus-view-logic\/src\/(monitor_seams|reading_sets)\.rs$/, ["monitor-stage", "monitor-groups"]],
   [/^src-gpui\/src\/frontend\/monitor_editor\/(arrange|board)\.rs$|^crates\/argus-view-logic\/src\/monitor_(drop|groups)\.rs$|^crates\/argus-core\/src\/monitors\/groups\.rs$/, ["monitor-groups", "monitor-order", "monitor-stage"]],

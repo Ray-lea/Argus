@@ -65,6 +65,15 @@ pub struct Cell {
     pub graph: DeskGraph,
 }
 
+impl Cell {
+    /// Whether the room for its widest text is mostly wider than its value
+    /// by a digit, as of "100 %": a load, a temperature, a power.
+    pub fn spares_a_digit(&self) -> bool {
+        let digits = self.widest.chars().take_while(char::is_ascii_digit);
+        digits.count() == 3
+    }
+}
+
 /// A device's readings, or those of a group made by hand.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Block {
@@ -532,14 +541,14 @@ fn least_tile(spaces: &Spaces) -> f32 {
 const TILE_GAP: f32 = 8.;
 
 /// How wide the tiles are: `chosen`, or as much wider as those that go in a
-/// row of it at the usual gaps need where theirs are larger. Another spacing
-/// then moves no tile to another row.
+/// row of it at the usual gaps need where theirs are larger, past the widest
+/// that can be chosen too. Another spacing then moves no tile to another row.
 pub fn tiles_width(chosen: u16, spaces: &Spaces) -> f32 {
     let chosen = f32::from(chosen);
     let columns = ((chosen - TILE_GAP) / (TILE_LEAST + TILE_GAP)).floor();
     let columns = columns.max(1.);
     let needed = columns * least_tile(spaces) + (columns - 1.) * spaces.groups + 2. * spaces.edge;
-    chosen.max(needed.min(f32::from(*TILES_WIDTH.end())))
+    chosen.max(needed)
 }
 
 /// Where the tiles go in `width`, set apart as `spaces` says: the rows in
@@ -707,6 +716,15 @@ mod tests {
         assert!(!cpu.rest[0].bar && cpu.rest[1].bar);
         assert_eq!(shown[2].main.len(), 2);
         assert_eq!(shown[2].main[0].mark, "↓");
+    }
+
+    #[test]
+    fn a_load_and_a_temperature_keep_room_for_a_third_digit() {
+        let readings = ["cpu", "cpuTemperature", "cpuClock", "memoryUsed", "network"];
+        let shown = shown(&readings, &DesktopMonitor::default());
+        let spare = shown.iter().flat_map(|block| block.cells());
+        let spare = spare.map(|cell| cell.spares_a_digit()).collect::<Vec<_>>();
+        assert_eq!(spare, [true, true, false, false, false, false]);
     }
 
     #[test]

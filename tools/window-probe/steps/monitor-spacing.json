@@ -1,5 +1,5 @@
 {
-  "about": "两个监控的间距、对齐与分隔。在编辑窗口的首页单击三档间距（`density-<名称>`），打开“间距”页（锚点 `editor-tab-spacing`，检查字段 `editor.sheet`），单击滑块（`gap-<间隙>`）、恢复单项（`gap-<间隙>-reset`）、换档清除单独设定的间隙、以标签在各页之间直接切换，核对保存的设置（`monitors.desktop.density`、`monitors.desktop.gaps`、`monitors.taskbarSpacing`）、桌面监控窗口随之变大或变小，以及预览在改动时不移动。逐一捕获桌面监控的磁贴、矩阵、列表、曲线、仪表与横条在紧凑与宽松两档下的画面，任务栏监控五种样式的三档，以及大数字和标签的对齐与两种分隔。",
+  "about": "两个监控的间距、对齐与分隔。在编辑窗口的首页单击三档间距（`density-<名称>`），打开“间距”页（锚点 `editor-tab-spacing`，检查字段 `editor.sheet`），单击滑块（`gap-<间隙>`）、恢复单项（`gap-<间隙>-reset`）、换档清除单独设定的间隙、以标签在各页之间直接切换，核对保存的设置（`monitors.desktop.density`、`monitors.desktop.gaps`、`monitors.taskbarSpacing`）、桌面监控窗口随之变大或变小，以及预览在改动时不移动。逐一捕获桌面监控的磁贴、矩阵、列表、曲线、仪表与横条在紧凑与宽松两档下的画面、横条的三档选项图、任务栏监控五种样式的三档，以及大数字和标签的对齐与两种分隔。",
   "window": [1000, 760],
   "steps": [
     {"control":{"page":"components","theme":"dark","motion":"off","pointerOutside":true,"desktopMonitor":{"enabled":true,"style":"tiles","metrics":["cpu","cpuTemperature","cpuClock","memory","memoryUsed","gpu","gpuTemperature","gpuMemory","disk","diskTemperature","network"]}},"wait":1500},
@@ -50,6 +50,9 @@
     {"control":{"desktopMonitor":{"layout":"strip"}},"wait":1200,"captureWindow":{"name":"strip-loose","class":"Zed::Window","title":"桌面监控"}},
     {"control":{"desktopMonitor":{"style":"tiles"}},"wait":900,"captureWindow":{"name":"strip-tiles-loose","class":"Zed::Window","title":"桌面监控"}},
     {"control":{"desktopMonitor":{"style":"matrix"}},"wait":900,"captureWindow":{"name":"strip-matrix-loose","class":"Zed::Window","title":"桌面监控"}},
+    {"control":{"desktopMonitor":{"style":"plain"}},"wait":900,"captureWindow":{"name":"strip-plain-loose","class":"Zed::Window","title":"桌面监控"}},
+    {"control":{"desktopMonitor":{"density":"compact"}},"wait":900,"captureWindow":{"name":"strip-plain-compact","class":"Zed::Window","title":"桌面监控"}},
+    {"control":{"in":"editor","reveal":"density-loose"},"wait":400,"captureWindow":{"name":"home-strip-dark","class":"Zed::Window","title":"编辑桌面监控"}},
     {"note":"The taskbar's: its styles at each density."},
     {"control":{"taskbarMonitor":{"enabled":true,"place":"tray","style":"labels","metrics":["cpu","cpuTemperature","memory","gpu","gpuTemperature","network","disk"]}},"wait":1500,"inspect":"layout","label":"bar","expect":{"monitors.taskbarSpacing":{"density":"standard","gaps":{},"align":"auto","separator":"none"},"monitors.taskbarCut":[]}},
     {"captureWindow":{"name":"labels-standard","class":"ArgusTestTaskbar"}},

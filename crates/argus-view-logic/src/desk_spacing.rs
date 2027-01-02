@@ -12,47 +12,52 @@ fn widths(look: &DesktopMonitor, gap: Gap) -> Option<[u8; 3]> {
     let strip = look.layout == DeskLayout::Strip;
     let style = look.shown_style();
     Some(match (style, gap) {
-        (DeskStyle::Tiles, Gap::Edge | Gap::Groups) => [5, 8, 12],
-        (DeskStyle::Tiles, Gap::Inside) if strip => [6, 8, 12],
-        (DeskStyle::Tiles, Gap::Inside) => [7, 10, 14],
-        (DeskStyle::Tiles, Gap::Within) if strip => [5, 8, 12],
-        (DeskStyle::Tiles, Gap::Within) => [8, 12, 16],
-        (DeskStyle::Tiles, Gap::Rows) if !strip => [2, 4, 7],
+        (DeskStyle::Tiles, Gap::Edge) if strip => [3, 8, 12],
+        (DeskStyle::Tiles, Gap::Groups) if strip => [3, 8, 18],
+        (DeskStyle::Tiles, Gap::Edge | Gap::Groups) => [3, 8, 14],
+        (DeskStyle::Tiles, Gap::Inside) if strip => [5, 8, 12],
+        (DeskStyle::Tiles, Gap::Inside) => [6, 10, 16],
+        (DeskStyle::Tiles, Gap::Within) if strip => [3, 8, 16],
+        (DeskStyle::Tiles, Gap::Within) => [6, 12, 20],
+        (DeskStyle::Tiles, Gap::Rows) if !strip => [2, 4, 8],
 
-        (DeskStyle::Matrix, Gap::Edge) if strip => [4, 6, 10],
-        (DeskStyle::Matrix, Gap::Edge) => [6, 9, 13],
-        (DeskStyle::Matrix, Gap::Groups) if strip => [4, 6, 12],
+        (DeskStyle::Matrix, Gap::Edge) if strip => [3, 6, 11],
+        (DeskStyle::Matrix, Gap::Edge) => [5, 9, 15],
+        (DeskStyle::Matrix, Gap::Groups) if strip => [2, 6, 18],
         // Between the two halves of the lines.
-        (DeskStyle::Matrix, Gap::Groups) => [10, 14, 20],
-        (DeskStyle::Matrix, Gap::Within) => [4, 6, 10],
-        (DeskStyle::Matrix, Gap::Rows) if !strip => [2, 4, 7],
+        (DeskStyle::Matrix, Gap::Groups) => [9, 14, 24],
+        (DeskStyle::Matrix, Gap::Within) => [3, 6, 14],
+        (DeskStyle::Matrix, Gap::Rows) if !strip => [2, 4, 8],
         (DeskStyle::Matrix, _) => return None,
 
-        (DeskStyle::Plain, Gap::Edge) => [3, 4, 7],
-        (DeskStyle::Plain, Gap::Groups) => [14, 18, 24],
-        (DeskStyle::Plain, Gap::Within) => [6, 8, 11],
+        // Nothing but room sets its devices apart, and the room a value
+        // keeps for a longer one adds to every gap.
+        (DeskStyle::Plain, Gap::Edge) => [2, 4, 8],
+        (DeskStyle::Plain, Gap::Groups) => [7, 14, 24],
+        (DeskStyle::Plain, Gap::Within) => [2, 6, 12],
         (DeskStyle::Plain, _) => return None,
 
         // The other styles make one strip.
-        (_, Gap::Edge | Gap::Within) if strip => [5, 8, 12],
-        (_, Gap::Groups) if strip => [4, 8, 14],
+        (_, Gap::Edge) if strip => [3, 8, 12],
+        (_, Gap::Within) if strip => [4, 8, 15],
+        (_, Gap::Groups) if strip => [2, 8, 18],
         (_, _) if strip => return None,
 
-        (DeskStyle::Gauges, Gap::Edge | Gap::Groups | Gap::Within) => [4, 6, 10],
-        (DeskStyle::Gauges, Gap::Inside) => [7, 10, 14],
+        (DeskStyle::Gauges, Gap::Edge | Gap::Groups | Gap::Within) => [3, 6, 12],
+        (DeskStyle::Gauges, Gap::Inside) => [6, 10, 16],
         (DeskStyle::Gauges, _) => return None,
 
-        (DeskStyle::List, Gap::Within) => [4, 6, 10],
-        (DeskStyle::List | DeskStyle::Curves, Gap::Rows) => [2, 4, 7],
+        (DeskStyle::List, Gap::Within) => [3, 6, 12],
+        (DeskStyle::List | DeskStyle::Curves, Gap::Rows) => [2, 4, 8],
         (_, gap) => match (look.grouping, gap) {
-            (DeskGrouping::Cards, Gap::Edge | Gap::Groups) => [4, 6, 10],
-            (DeskGrouping::Cards, Gap::Inside) => [7, 10, 14],
-            (DeskGrouping::Stripes, Gap::Edge) => [7, 10, 14],
-            (DeskGrouping::Stripes, Gap::Groups) => [8, 12, 18],
-            (DeskGrouping::Rules, Gap::Edge) => [9, 12, 16],
-            (DeskGrouping::Rules, Gap::Groups) => [10, 16, 24],
-            (DeskGrouping::Plain, Gap::Edge) => [9, 12, 16],
-            (DeskGrouping::Plain, Gap::Groups) => [8, 12, 18],
+            (DeskGrouping::Cards, Gap::Edge | Gap::Groups) => [3, 6, 12],
+            (DeskGrouping::Cards, Gap::Inside) => [6, 10, 16],
+            (DeskGrouping::Stripes, Gap::Edge) => [5, 10, 16],
+            (DeskGrouping::Stripes, Gap::Groups) => [6, 12, 22],
+            (DeskGrouping::Rules, Gap::Edge) => [7, 12, 18],
+            (DeskGrouping::Rules, Gap::Groups) => [7, 16, 24],
+            (DeskGrouping::Plain, Gap::Edge) => [7, 12, 18],
+            (DeskGrouping::Plain, Gap::Groups) => [6, 12, 22],
             _ => return None,
         },
     })
@@ -107,6 +112,9 @@ pub struct Spaces {
     pub inside: f32,
     pub rows: f32,
     pub within: f32,
+    /// The room a device of the strip of names over values has of its own on
+    /// either side, over `groups`: the line between two stands in it.
+    pub beside_line: f32,
     /// How much wider the gaps between the readings of a device are than
     /// usual, for those of them that are narrower or wider than `within`.
     part: f32,
@@ -123,8 +131,17 @@ impl Spaces {
             inside: width(Gap::Inside),
             rows: width(Gap::Rows),
             within,
+            beside_line: match look.density {
+                Density::Compact => 5.,
+                Density::Standard | Density::Loose => BESIDE_LINE,
+            },
             part: within / usual,
         }
+    }
+
+    /// The room left and right of that strip, beside its devices' own.
+    pub fn ends(&self) -> f32 {
+        (self.edge + 3. - self.beside_line).max(0.)
     }
 
     /// A gap between readings of a device that is `usual` wide as they are
@@ -167,6 +184,9 @@ pub fn panel_width(look: &DesktopMonitor) -> f32 {
     };
     crate::monitor_projection::panel_width(style) + more
 }
+
+/// The room on either side of a line between two devices.
+const BESIDE_LINE: f32 = 9.;
 
 /// The gap between two rows as their usual height leaves it.
 const ROWS: f32 = 4.;
@@ -250,6 +270,34 @@ mod tests {
                 set.gaps.set(gap, Some(standard));
                 assert_eq!(desk_gap(&set, gap), Some(standard));
             }
+        }
+    }
+
+    #[test]
+    fn densities_are_told_apart_at_a_glance() {
+        for look in looks() {
+            for gap in [Gap::Groups, Gap::Within] {
+                let Some(widths) = widths(&look, gap) else {
+                    continue;
+                };
+                let [compact, standard, loose] = widths.map(f32::from);
+                let name = format!("{:?} {:?} {gap:?}", look.style, look.layout);
+                assert!(compact <= standard * 0.67, "{name} {:?}", look.grouping);
+                assert!(loose >= standard * 1.5, "{name} {:?}", look.grouping);
+            }
+        }
+    }
+
+    #[test]
+    fn a_strip_with_lines_ends_as_far_from_its_edge_at_every_density() {
+        for density in Density::ALL {
+            let spaces = Spaces::of(&DesktopMonitor {
+                style: DeskStyle::List,
+                layout: DeskLayout::Strip,
+                density,
+                ..DesktopMonitor::default()
+            });
+            assert_eq!(spaces.ends() + spaces.beside_line, spaces.edge + 3.);
         }
     }
 

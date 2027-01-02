@@ -1251,7 +1251,7 @@ pub(in crate::frontend) fn strip(
                 .items_center()
                 .gap(px(spaces.within))
                 .spaced(Gap::Within, spaces.within)
-                .px(px(9.))
+                .px(px(spaces.beside_line))
                 .when(first.bar, |group| {
                     group.child(
                         div()
@@ -1299,7 +1299,7 @@ pub(in crate::frontend) fn strip(
         .gap(px(spaces.groups))
         .py(px(spaces.edge))
         // Each group has some room of its own beside it.
-        .px(px((spaces.edge - 6.).max(0.)))
+        .px(px(spaces.ends()))
         .children(groups)
         .child(
             canvas(
@@ -1312,7 +1312,7 @@ pub(in crate::frontend) fn strip(
                         .map(|group| f32::from(group.right()))
                         .fold(f32::from(bounds.left()), f32::max);
                     extent.set(Some((
-                        right - f32::from(bounds.left()) + (spaces.edge - 6.).max(0.),
+                        right - f32::from(bounds.left()) + spaces.ends(),
                         f32::from(bounds.size.height),
                     )));
                     placed.clone()

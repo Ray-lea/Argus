@@ -39,7 +39,12 @@ const RATES: Lettering = Lettering {
     mark: (10.5, FontWeight::NORMAL),
 };
 
-/// ▲ before a device, in the room between it and the one before.
+/// After two rates, and after a value as wide as the room it keeps: about
+/// what others keep for a third digit, for what follows to look as far away.
+const AFTER: f32 = 6.;
+
+/// ▲ before a device, in the room between it and the one before: nearer to
+/// its name where that is narrow.
 const WARNING: f32 = 7.;
 const BEFORE: f32 = 9.;
 
@@ -89,7 +94,12 @@ fn group(block: &Block, i: &Inks, spaces: &Spaces, window: &Window, cx: &App) ->
             false => (OTHERS, FontWeight::NORMAL, &quiet),
         };
         let room = |of: &str| written_width(&text(of), face, weight, window, cx);
-        let room = room(&value.widest).max(room(&value.text));
+        let (widest, now) = (room(&value.widest), room(&value.text));
+        // Words that stand for a value take more than it keeps.
+        let room = match value.spares_a_digit() && now <= widest {
+            true => widest,
+            false => widest.max(now) + AFTER,
+        };
         let mark = text_width(&value.mark, NAME, FontWeight::NORMAL, false, window, cx);
         let mark = if mark > 0. { mark + MARK_GAP } else { 0. };
         let drawn = div()
@@ -107,7 +117,12 @@ fn group(block: &Block, i: &Inks, spaces: &Spaces, window: &Window, cx: &App) ->
     };
     let rates = |one: &Value, other: &Value| {
         let lines = stacked([one, other], RATES, [LINE / 2.; 2], i, window, cx);
-        div().flex().flex_col().flex_none().children(lines)
+        div()
+            .flex()
+            .flex_col()
+            .flex_none()
+            .pr(px(AFTER))
+            .children(lines)
     };
     let values = together(block.cells(), true);
     // Beside two lines of rates the others keep to the middle.
@@ -145,7 +160,7 @@ fn group(block: &Block, i: &Inks, spaces: &Spaces, window: &Window, cx: &App) ->
         .child(line)
         .children(alarm(block, i).map(|mark| {
             mark.absolute()
-                .left(px(-BEFORE))
+                .left(px(-(spaces.groups + 1.).clamp(WARNING + 1., BEFORE)))
                 .top_0()
                 .bottom_0()
                 .my_auto()

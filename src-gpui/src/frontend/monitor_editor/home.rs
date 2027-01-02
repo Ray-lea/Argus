@@ -146,14 +146,19 @@ impl Desktop {
         // The panel of these is as wide with few readings as with many.
         let wide = !strip && !desktop.shown_style().blocks();
         let of_desktop = monitor == Monitor::Desktop;
-        // Drawn as large as each other, for the gaps to compare.
+        // Drawn as large as each other, for the gaps to compare; strips under
+        // one another, for their lengths to.
         let frame = Frame {
             whole: false,
-            least: if of_desktop && wide { PANEL } else { 150. },
+            least: match of_desktop {
+                true if strip => room,
+                true if wide => PANEL,
+                _ => 150.,
+            },
             ..Frame::new(room, high)
         };
-        // Two groups, for what is between them; all of both in a strip.
-        let view = View::First(2, if of_desktop && strip { 1 } else { 2 });
+        // Two groups, for what is between them and between their readings.
+        let view = View::First(2, 2);
         let choices = self.editor_picks("density", choices, &view, frame, window, cx);
         self.headed(heading, Vec::new(), choices)
     }
