@@ -554,6 +554,16 @@ pub fn set_test_taskbar_length(length: Option<i32>) {
     }
 }
 
+/// Makes a test instance's stand-in taskbars `height` logical pixels tall
+/// across their edge, or 48 for none, and the taskbar monitor looks for its
+/// room on them again.
+pub fn set_test_taskbar_height(height: Option<i32>) {
+    taskbar::set_test_height(height);
+    if let Some(monitor) = RUNTIME.taskbar.lock().unwrap().as_ref() {
+        monitor.look();
+    }
+}
+
 /// The readings the taskbar monitor has no room for, by their keys as
 /// saved, in its order: all of them while none fits, none while it is not
 /// on a taskbar.

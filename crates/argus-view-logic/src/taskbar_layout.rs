@@ -14,9 +14,10 @@
 //! The live taskbar keeps the widest reading seen in the last minute
 //! (`Reserve`). Curve tiles and static previews use the sample for the
 //! selected format (`Cell::widest`). The sizes follow the
-//! taskbar's height (`size_scale`).
-//! Curves, capsules and figures need two rows of text; a lower taskbar
-//! shows labels.
+//! taskbar's height (`size_scale`; capsules, whose pill follows it too,
+//! down to a lower bound on a much lower one, `pill_scale`).
+//! Curves and figures need two rows of text; a lower taskbar
+//! shows labels, capsules shrinking instead.
 //!
 //! A vertical taskbar stacks the readings down its width instead, in each
 //! of the five styles (`lay_out_column`, in `column`). Where the taskbar
@@ -919,6 +920,14 @@ pub fn size_scale(height: i32, scale: f32) -> f32 {
     scale * (height as f32 / (48. * scale)).clamp(0.85, 1.25)
 }
 
+/// `size_scale` down to a lower floor, for the one style whose pill and
+/// text follow the bar's height (`capsules`) rather than two fixed rows:
+/// a much lower taskbar shrinks it instead of the floor keeping it
+/// oversized in a bar it barely fits.
+pub fn pill_scale(height: i32, scale: f32) -> f32 {
+    scale * (height as f32 / (48. * scale)).clamp(0.6, 1.25)
+}
+
 /// A value's figure and its unit: "12.4" and " MB/s", the unit drawn
 /// smaller and quieter. A value with more figures after its first unit (an
 /// uptime) stays whole; an unknown value's dash counts as a figure.
@@ -1024,6 +1033,7 @@ pub(super) fn curve_paint(group: &Group) -> Paint {
 #[derive(Default)]
 pub struct Reserve {
     font: i32,
+    scale: u32,
     widths: HashMap<String, VecDeque<(Instant, i32)>>,
 }
 
@@ -1045,12 +1055,16 @@ struct Room {
 }
 
 impl Reserve {
-    /// Drops widths measured at another font size (a change of text size,
-    /// DPI or taskbar thickness), and those of values no longer shown for a
-    /// minute: of a reading removed, renamed or written another way.
-    pub(super) fn start(&mut self, font: i32, now: Instant) {
-        if self.font != font {
+    /// Drops widths measured at another font size or scale (a change of text
+    /// size, DPI or taskbar thickness), and those of values no longer shown
+    /// for a minute: of a reading removed, renamed or written another way.
+    /// The scale matters alongside `font` because sizes like the capsule's
+    /// 14 px value can change while the rounded `font` stays put.
+    pub(super) fn start(&mut self, font: i32, scale: f32, now: Instant) {
+        let scale = scale.to_bits();
+        if self.font != font || self.scale != scale {
             self.font = font;
+            self.scale = scale;
             self.widths.clear();
         }
         self.widths.retain(|_, seen| {
@@ -1125,14 +1139,28 @@ pub fn lay_out_within(
     room: i32,
 ) -> Layout {
     let low = height < (36. * scale).round() as i32;
-    let style = if low { Style::Labels } else { look.style };
+    // Capsules are one row of text in a pill clamped to the bar's height
+    // (`capsules`), so a lower taskbar shrinks them (`pill_scale`)
+    // instead of downgrading them to labels, which would leave nothing of
+    // the pill and dot the user chose. The two-row styles still go to
+    // labels, as their rows have no room to follow the bar down.
+    let pill = look.style == Style::Capsules;
+    let style = if low && !pill {
+        Style::Labels
+    } else {
+        look.style
+    };
     let look = Look {
         style,
-        bare: low,
+        bare: low && !pill,
         ..look
     };
     let bar_scale = scale;
-    let scale = size_scale(height, scale) * look.size.factor();
+    let scale = (if low && pill {
+        pill_scale(height, scale)
+    } else {
+        size_scale(height, scale)
+    }) * look.size.factor();
     let px = |logical: f32| (logical * scale).round() as i32;
     let insides = groups
         .iter()
@@ -1157,7 +1185,7 @@ pub fn lay_out_within(
             ..Layout::default()
         };
         if let Some((reserve, now)) = reserve.as_mut() {
-            reserve.start(layout.font, *now);
+            reserve.start(layout.font, scale, *now);
         }
         let reserve = reserve
             .as_mut()
@@ -3638,6 +3666,35 @@ mod tests {
     }
 
     #[test]
+    fn a_low_taskbar_shrinks_capsules_instead_of_downgrading_them() {
+        // Windows 11 26H2's "small" taskbar: 32 px on a 125% display
+        // (issue 1271).
+        let groups = vec![single("CPU", "1%")];
+        let low = lay_out(&groups, 32, 1.25, look(Style::Capsules), &Even, None);
+        assert_eq!(low.pills.len(), 1, "the capsule kept its pill");
+        let pill = low.pills[0].rect;
+        // The pill follows the bar down instead of the 0.85 floor: at
+        // pill_scale's 0.6 it is 23 px, centred in the bar.
+        assert_eq!(pill[3] - pill[1], 23);
+        assert!(pill[1] >= 0 && pill[3] <= 32);
+        // The text follows too, instead of the floor's 15 px.
+        assert!(values(&low.runs)[0].size < 15);
+        // The dot stays inside its pill.
+        let dot = low.pills[0].dot.unwrap().0;
+        assert!(dot[1] > pill[1] as f32 && dot[1] < pill[3] as f32);
+        // The two-row styles still downgrade to labels on the same bar:
+        // two-row graphs keep their curves in `bands`, not in `tiles`, so
+        // an empty `bands` is what rules out their curves still showing.
+        let graphs = lay_out(&groups, 32, 1.25, look(Style::Graphs), &Even, None);
+        assert!(graphs.tiles.is_empty());
+        assert!(
+            graphs.bands.is_empty(),
+            "graphs kept their curves on a low taskbar"
+        );
+        assert_eq!(graphs.font, font_size(size_scale(32, 1.25)));
+    }
+
+    #[test]
     fn compact_layout_keeps_all_readings_and_shortens_both_orientations() {
         let groups = [
             keyed(single("CPU", "45%"), "cpu"),
@@ -4318,6 +4375,45 @@ mod tests {
             Some((&mut Reserve::default(), start + Duration::from_secs(71))),
         );
         assert_eq!(small.width, fresh_small.width);
+    }
+
+    #[test]
+    fn capsules_remeasure_widths_when_their_value_size_changes_with_height() {
+        use super::Reserve;
+        use std::time::Instant;
+        // Even ignores size; count each character at its drawn size so the
+        // 33 -> 32 px change of the capsule's value size is visible in widths.
+        struct Proportional;
+        impl Fonts for Proportional {
+            fn width(&self, text: &str, size: i32, _value: bool) -> i32 {
+                text.chars().count() as i32 * size
+            }
+            fn cap(&self, size: i32) -> f32 {
+                Even.cap(size)
+            }
+        }
+        let now = Instant::now();
+        let mut reserve = Reserve::default();
+        let at = |height: i32, reserve: &mut Reserve| {
+            lay_out(
+                &[single("CPU", "74%")],
+                height,
+                1.,
+                look(Style::Capsules),
+                &Proportional,
+                Some((reserve, now)),
+            )
+        };
+        let taller = at(33, &mut reserve);
+        assert!(!reserve.widths.is_empty());
+        let shorter = at(32, &mut reserve);
+        let fresh = at(32, &mut Reserve::default());
+        // font_size(scale) stays 10 from 33 to 32 px, while the capsule's
+        // 14 px value shrinks from 10 to 9 px: widths kept from the taller
+        // bar would be too wide and could hide a reading that now fits.
+        assert_eq!(taller.font, shorter.font);
+        assert!(taller.width > fresh.width);
+        assert_eq!(shorter.width, fresh.width);
     }
 
     #[test]

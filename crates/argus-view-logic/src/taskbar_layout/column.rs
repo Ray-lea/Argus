@@ -64,7 +64,7 @@ pub fn lay_out_column(
         };
     }
     if let Some((reserve, now)) = reserve.as_mut() {
-        reserve.start(layout.font, *now);
+        reserve.start(layout.font, scale, *now);
     }
     let style = look.style;
     let (key, reserve) = match style {

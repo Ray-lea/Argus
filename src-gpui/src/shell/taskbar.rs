@@ -164,6 +164,9 @@ static TEST_EDGE: Mutex<Edge> = Mutex::new(Edge::Bottom);
 /// How long a test's stand-in taskbars are along their edge, logical
 /// pixels; none for as long as the display, at most 1280.
 static TEST_LENGTH: Mutex<Option<i32>> = Mutex::new(None);
+/// How tall a test's stand-in taskbars are across their edge, logical
+/// pixels; none for the shell's 48.
+static TEST_HEIGHT: Mutex<Option<i32>> = Mutex::new(None);
 
 /// Puts a test's stand-in taskbars on another edge of the primary display;
 /// they are made again there at the monitor's next look.
@@ -175,6 +178,12 @@ pub(crate) fn set_test_edge(edge: Edge) {
 /// long as they were for none, at the monitor's next look.
 pub(crate) fn set_test_length(length: Option<i32>) {
     *TEST_LENGTH.lock().unwrap() = length;
+}
+
+/// Makes a test's stand-in taskbars `height` logical pixels tall, or 48
+/// for none, at the monitor's next look.
+pub(crate) fn set_test_height(height: Option<i32>) {
+    *TEST_HEIGHT.lock().unwrap() = height;
 }
 
 /// The readings the monitor has no room for (`CUT`).
@@ -542,6 +551,8 @@ struct Worker {
     stand_in_edge: Edge,
     /// How long the stand-ins were made, logical pixels (`TEST_LENGTH`).
     stand_in_length: Option<i32>,
+    /// How tall the stand-ins were made, logical pixels (`TEST_HEIGHT`).
+    stand_in_height: Option<i32>,
     window: Option<HWND>,
     painter: Option<Painter>,
     scratch: PaintScratch,
@@ -966,6 +977,7 @@ impl Worker {
             stand_ins: Vec::new(),
             stand_in_edge: Edge::Bottom,
             stand_in_length: None,
+            stand_in_height: None,
             window: None,
             painter: None,
             scratch: PaintScratch::default(),
@@ -1011,6 +1023,7 @@ impl Worker {
     fn stand_ins(&mut self) -> &[(String, HWND)] {
         let edge = *TEST_EDGE.lock().unwrap();
         let length = *TEST_LENGTH.lock().unwrap();
+        let test_height = *TEST_HEIGHT.lock().unwrap();
         let displays = if super::displays::testing() {
             super::displays::displays()
         } else {
@@ -1027,6 +1040,7 @@ impl Worker {
         let current = self.stand_ins.len() == keys.len().max(1)
             && self.stand_in_edge == edge
             && self.stand_in_length == length
+            && self.stand_in_height == test_height
             && self.stand_ins.iter().all(|(_, window)| alive(*window))
             && self
                 .stand_ins
@@ -1038,6 +1052,7 @@ impl Worker {
         }
         let kept = if self.stand_in_edge == edge
             && self.stand_in_length == length
+            && self.stand_in_height == test_height
             && !self.stand_ins.is_empty()
         {
             let (_, window) = self.stand_ins.remove(0);
@@ -1063,9 +1078,15 @@ impl Worker {
             length.map_or(display.min(px(most)), |length| px(length as f32))
         };
         let (width, height) = if vertical {
-            (px(48.), along(whole.bottom - whole.top, 900.))
+            (
+                test_height.map_or(px(48.), |height| px(height as f32)),
+                along(whole.bottom - whole.top, 900.),
+            )
         } else {
-            (along(whole.right - whole.left, 1280.), px(48.))
+            (
+                along(whole.right - whole.left, 1280.),
+                test_height.map_or(px(48.), |height| px(height as f32)),
+            )
         };
         // The tray: at the right end of a horizontal stand-in, at the bottom
         // of a vertical one. A vertical one also has the shell's hidden
@@ -1079,6 +1100,7 @@ impl Worker {
         let start = [0, height / 2 - px(90.), width, px(33.)];
         self.stand_in_edge = edge;
         self.stand_in_length = length;
+        self.stand_in_height = test_height;
         let keys = if keys.is_empty() {
             vec![String::new()]
         } else {
