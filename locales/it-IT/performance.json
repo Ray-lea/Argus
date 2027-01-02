@@ -38,7 +38,9 @@
     },
     "view": {
       "overall": "Utilizzo complessivo",
-      "logical": "Processori logici"
+      "logical": "Processori logici",
+      "numa": "Nodi NUMA",
+      "numaLogical": "Processori logici NUMA"
     },
     "filter": {
       "all": "Tutti i core",
@@ -65,6 +67,12 @@
     "kernelTime": "Tempo kernel",
     "showCoreMetrics": "Mostra metriche per core",
     "showKernelTime": "Mostra tempo kernel",
+    "numaNode": "Nodo NUMA {node}",
+    "numaProcessors": {
+      "one": "{count} processore logico",
+      "many": "{count} processori logici",
+      "other": "{count} processori logici"
+    },
     "coreTip": "Processore logico {index}, core fisico {core}",
     "coreTipP": "Processore logico {index}, core fisico {core} (P-core)",
     "coreTipE": "Processore logico {index}, core fisico {core} (E-core)",

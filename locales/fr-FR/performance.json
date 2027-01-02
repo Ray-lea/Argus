@@ -38,7 +38,9 @@
     },
     "view": {
       "overall": "Vue globale",
-      "logical": "Vue multicœur"
+      "logical": "Vue multicœur",
+      "numa": "Nœuds NUMA",
+      "numaLogical": "Processeurs logiques NUMA"
     },
     "filter": {
       "all": "Tous les cœurs",
@@ -65,6 +67,12 @@
     "kernelTime": "Temps du noyau",
     "showCoreMetrics": "Afficher les mesures par cœur",
     "showKernelTime": "Afficher le temps du noyau",
+    "numaNode": "Nœud NUMA {node}",
+    "numaProcessors": {
+      "one": "{count} processeur logique",
+      "many": "{count} processeurs logiques",
+      "other": "{count} processeurs logiques"
+    },
     "coreTip": "Processeur logique {index}, cœur physique {core}",
     "coreTipP": "Processeur logique {index}, cœur physique {core} (cœur P)",
     "coreTipE": "Processeur logique {index}, cœur physique {core} (cœur E)",

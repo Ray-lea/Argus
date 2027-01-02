@@ -44,6 +44,10 @@ pub enum SeriesKey {
     SystemCpuKernel,
     CoreCpu(usize),
     CoreKernel(usize),
+    /// A NUMA node's mean processor usage, by node number.
+    NumaNodeCpu(u16),
+    /// The kernel portion of a NUMA node's mean processor usage.
+    NumaNodeKernel(u16),
     SystemMemUsed,
     TotalsDisk,
     TotalsNetwork,
@@ -162,6 +166,15 @@ impl SeriesKey {
                 }
                 if let Some(rest) = key.strip_prefix("derived.boardFan.") {
                     return rest.parse::<u8>().ok().map(Self::BoardFan);
+                }
+                if let Some(rest) = key.strip_prefix("derived.numaNode.") {
+                    let (node, metric) = rest.rsplit_once('.')?;
+                    let node = node.parse::<u16>().ok()?;
+                    return match metric {
+                        "cpu" => Some(Self::NumaNodeCpu(node)),
+                        "kernel" => Some(Self::NumaNodeKernel(node)),
+                        _ => None,
+                    };
                 }
                 if let Some(rest) = key.strip_prefix("process.") {
                     let (id, metric) = rest.rsplit_once('.')?;
@@ -552,6 +565,17 @@ impl Timeline {
         push_some(SeriesKey::SystemMemUsed, sys.mem_used as f64);
 
         let hw = &snapshot.hardware;
+        // Each NUMA node's own mean, for the views that group the logical
+        // processors by node: a node's curve is the mean of its processors,
+        // never a share of the machine's total.
+        for node in crate::numa::nodes(&hw.cpu) {
+            if let Some(v) = crate::numa::utilization(&node, &sys.cores) {
+                push_some(SeriesKey::NumaNodeCpu(node.node), f64::from(v));
+            }
+            if let Some(v) = crate::numa::kernel_share(&node, &sys.core_kernel) {
+                push_some(SeriesKey::NumaNodeKernel(node.node), f64::from(v));
+            }
+        }
         if let Some(v) = hw.cpu_mhz.map(f64::from) {
             push_some(SeriesKey::CpuMhz, v);
         }
@@ -914,6 +938,77 @@ mod tests {
     use super::*;
     use argus_core::{ProcessBirthMs, ProcessRow};
     use std::sync::Arc;
+
+    #[test]
+    fn numa_node_series_are_each_nodes_own_mean() {
+        use argus_core::hardware::{CpuInfo, CpuThread};
+        let mut t = Timeline::new();
+        let mut s = Snapshot::default();
+        let mut cpu = CpuInfo::default();
+        // Two processors on node 0 and one on node 1.
+        cpu.threads = [(0u16, 0u8, 0u16), (0, 1, 0), (0, 2, 1)]
+            .map(|(group, processor, node)| CpuThread {
+                group,
+                processor,
+                node: Some(node),
+                ..Default::default()
+            })
+            .to_vec();
+        s.hardware.cpu = Arc::new(cpu);
+        for (i, (cores, kernel)) in [
+            ([10f32, 30., 80.], [2f32, 6., 40.]),
+            ([20., 40., 60.], [4., 8., 30.]),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            s.timestamp = (i as i64 + 1) * 1000;
+            s.system.cores = cores.map(Some).to_vec();
+            s.system.core_kernel = kernel.map(Some).to_vec();
+            t.push(&s, 1000.);
+        }
+        for (key, expected) in [
+            (
+                SeriesKey::NumaNodeCpu(0),
+                [(1000., Some(20.)), (2000., Some(30.))],
+            ),
+            (
+                SeriesKey::NumaNodeCpu(1),
+                [(1000., Some(80.)), (2000., Some(60.))],
+            ),
+            (
+                SeriesKey::NumaNodeKernel(0),
+                [(1000., Some(4.)), (2000., Some(6.))],
+            ),
+            (
+                SeriesKey::NumaNodeKernel(1),
+                [(1000., Some(40.)), (2000., Some(30.))],
+            ),
+        ] {
+            assert_eq!(t.points(&key).unwrap(), expected, "{key:?}");
+        }
+        // The keys the chart layer asks for.
+        assert_eq!(
+            SeriesKey::parse("derived.numaNode.0.cpu"),
+            Some(SeriesKey::NumaNodeCpu(0))
+        );
+        assert_eq!(
+            SeriesKey::parse("derived.numaNode.1.kernel"),
+            Some(SeriesKey::NumaNodeKernel(1))
+        );
+        assert_eq!(SeriesKey::parse("derived.numaNode.0.memory"), None);
+        // No node for a processor: no node series at all.
+        let mut t = Timeline::new();
+        let mut s = Snapshot::default();
+        let mut cpu = CpuInfo::default();
+        cpu.threads = vec![CpuThread::default()];
+        s.hardware.cpu = Arc::new(cpu);
+        s.timestamp = 1_000;
+        s.system.cores = vec![Some(10.)];
+        t.push(&s, 1000.);
+        assert!(!t.samples.contains_key(&SeriesKey::NumaNodeCpu(0)));
+        assert!(!t.samples.contains_key(&SeriesKey::NumaNodeKernel(0)));
+    }
 
     #[test]
     fn gpu_detail_power_uses_adapter_id_and_preserves_idle_gaps() {

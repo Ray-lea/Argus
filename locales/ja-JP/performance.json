@@ -34,7 +34,9 @@
     },
     "view": {
       "overall": "全体表示",
-      "logical": "マルチコア表示"
+      "logical": "マルチコア表示",
+      "numa": "NUMA ノード",
+      "numaLogical": "NUMA 論理プロセッサ"
     },
     "filter": {
       "all": "すべてのコア",
@@ -61,6 +63,10 @@
     "kernelTime": "カーネル時間",
     "showCoreMetrics": "コアごとの指標を表示",
     "showKernelTime": "カーネル時間を表示",
+    "numaNode": "NUMA ノード {node}",
+    "numaProcessors": {
+      "other": "{count} 論理プロセッサ"
+    },
     "coreTip": "論理プロセッサ {index}、物理コア {core}",
     "coreTipP": "論理プロセッサ {index}、物理コア {core}（P-core）",
     "coreTipE": "論理プロセッサ {index}、物理コア {core}（E-core）",

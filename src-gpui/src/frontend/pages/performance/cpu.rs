@@ -8,7 +8,7 @@ use charts::{ChartHeight, Line, Look, MetricFormat, Scale};
 /// Whether the CPU graphs draw kernel time under the usage curves.
 pub(in crate::frontend) const KERNEL_TIME: &str = "cpuKernelTime";
 /// Allow captions above the logical processor graphs wherever they fit.
-const CORE_CAPTIONS: &str = "cpuCoreCaptions";
+pub(super) const CORE_CAPTIONS: &str = "cpuCoreCaptions";
 /// The kernel time of one logical processor: a fainter line in the
 /// processor's colour (the cards are too small for dashes), over an area
 /// that deepens the usage curve's own.
@@ -25,10 +25,10 @@ const CORE_GRID_COMFORT: f32 = 300.;
 /// above the chart frame (none while hidden); whether the caption and the
 /// frequency are drawn at all (also while they fade out).
 #[derive(Clone, Copy)]
-struct CardCaption {
-    row: Pixels,
-    shown: bool,
-    detail: bool,
+pub(super) struct CardCaption {
+    pub(super) row: Pixels,
+    pub(super) shown: bool,
+    pub(super) detail: bool,
 }
 
 /// A logical processor's core type on a hybrid CPU, as `hardware.cpu.threads`
@@ -129,7 +129,7 @@ pub(in crate::frontend::pages::performance) fn has_die_temperature(
 
 impl Desktop {
     /// The overall graph draws its dashed line and legend in six steps.
-    fn overall_kernel_layer(
+    pub(super) fn overall_kernel_layer(
         &self,
         shown: bool,
         window: &mut Window,
@@ -162,15 +162,26 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let logical = self.perf.cpu_mode == CpuMode::Logical;
+        let mode = self.effective_cpu_mode();
+        // The views that draw the logical processors' cards: the core type and
+        // the captions go with them.
+        let grid = matches!(mode, CpuMode::Logical | CpuMode::NumaLogical);
+        // The NUMA views group processors Windows places in NUMA nodes: no
+        // choice of another machine's hardware would show anything.
+        let numa = self.numa_available();
         let mut items = CpuMode::ALL
             .iter()
-            .map(|&mode| {
+            .copied()
+            .filter(|choice| match choice {
+                CpuMode::Numa | CpuMode::NumaLogical => numa,
+                _ => true,
+            })
+            .map(|choice| {
                 MenuItem::new(
-                    label(&format!("performance.cpu.view.{mode}")),
-                    FrontendAction::CpuMode(mode),
+                    label(&format!("performance.cpu.view.{choice}")),
+                    FrontendAction::CpuMode(choice),
                 )
-                .checked(self.perf.cpu_mode == mode)
+                .checked(mode == choice)
             })
             .collect::<Vec<_>>();
         let kinds = self
@@ -178,7 +189,7 @@ impl Desktop {
             .as_deref()
             .map(|snap| CoreKind::present(&snap.hardware.cpu))
             .unwrap_or_default();
-        if logical && !kinds.is_empty() {
+        if grid && !kinds.is_empty() {
             let filter = self.core_filter(&kinds);
             items.push(MenuItem::separator());
             items.extend(
@@ -194,7 +205,7 @@ impl Desktop {
             );
         }
         items.push(MenuItem::separator());
-        if logical {
+        if grid {
             let shown = self.prefs.get(CORE_CAPTIONS, true);
             items.push(
                 MenuItem::new(
@@ -213,6 +224,26 @@ impl Desktop {
             .checked(shown),
         );
         self.open_popup(items, window, cx);
+    }
+
+    /// The CPU view on show. A NUMA view needs the processors of more than one
+    /// NUMA node: without them (another machine's preference, or Windows
+    /// reporting one node) the overall graph shows, as a hybrid core type
+    /// this CPU lacks shows every core.
+    pub(super) fn effective_cpu_mode(&self) -> CpuMode {
+        let mode = self.perf.cpu_mode;
+        match mode {
+            CpuMode::Numa | CpuMode::NumaLogical if !self.numa_available() => CpuMode::Overall,
+            _ => mode,
+        }
+    }
+
+    /// Whether the processor's logical processors lie in more than one NUMA
+    /// node, as Windows reports them.
+    pub(super) fn numa_available(&self) -> bool {
+        self.snapshot
+            .as_deref()
+            .is_some_and(|snap| argus_view_logic::numa::is_numa(&snap.hardware.cpu))
     }
 
     pub(super) fn cpu_view(&self, window: &mut Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
@@ -251,8 +282,10 @@ impl Desktop {
         let kinds = CoreKind::present(cpu);
         let hybrid = !kinds.is_empty();
         let filter = self.core_filter(&kinds);
-        let logical = self.perf.cpu_mode == CpuMode::Logical;
-        out.push(self.cpu_graphs(logical, hybrid, &filter, window, cx));
+        let mode = self.effective_cpu_mode();
+        // The views that draw the logical processors' cards.
+        let grid = matches!(mode, CpuMode::Logical | CpuMode::NumaLogical);
+        out.push(self.cpu_graphs(mode, hybrid, &filter, window, cx));
         // Live figures.
         let mut stats = vec![
             self.stat(
@@ -433,7 +466,7 @@ impl Desktop {
         // scroll instead (by some 60 px in a 1240 × 800 window). The
         // temperature figure still says why and leads to the setting
         // (`sensor_stat`).
-        if !logical {
+        if !grid {
             out.extend(self.cpu_sensor_bar(cx).map(|bar| {
                 div()
                     .mt(px(18.))
@@ -480,15 +513,17 @@ impl Desktop {
             .into_any_element()
     }
 
-    /// The CPU chart area: the overall graph or the logical processors' grid.
-    /// Another graph cross-fades in from a slight zoom (`cpu_motion`): the
-    /// outgoing one stays drawn over it where it was, fading out quickly. The
-    /// area is laid out once in its new arrangement; the zoom and fades are
-    /// live transforms, so their frames replay the page's paint rather than
-    /// render it, and the chart layer draws the curves inside them.
+    /// The CPU chart area: the overall graph, the logical processors' grid, or
+    /// the processors grouped by NUMA node. Another graph cross-fades in from a
+    /// slight zoom (`cpu_motion`): the outgoing one stays drawn over it where
+    /// it was, fading out quickly. The area is laid out once in its new
+    /// arrangement; the zoom and fades are live transforms, so their frames
+    /// replay the page's paint rather than render it, and the chart layer draws
+    /// the curves inside them. The NUMA views show at once: they are neither of
+    /// the two graphs the switch fades between.
     fn cpu_graphs(
         &self,
-        logical: bool,
+        mode: CpuMode,
         hybrid: bool,
         filter: &str,
         window: &mut Window,
@@ -497,12 +532,19 @@ impl Desktop {
         let animate = !cx.reduce_motion();
         let shown = self.prefs.get(KERNEL_TIME, true);
         let motions = self.charts.live_motions.clone();
+        let logical = mode == CpuMode::Logical;
+        // Whether the area draws the logical processors' cards, whose kernel
+        // time layer follows the setting in both grid views.
+        let grid = matches!(mode, CpuMode::Logical | CpuMode::NumaLogical);
+        // Whether the area shows one of the two graphs a view switch fades
+        // between.
+        let chart = matches!(mode, CpuMode::Overall | CpuMode::Logical);
         let fade = window.use_keyed_state("cpu-core-kernel-fade", cx, |_, _| {
             kernel_fade::Fade::new(shown, &motions)
         });
         let done = self.render_page_later(cx);
         let kernel = fade.update(cx, |fade, _| {
-            fade.update(shown, logical && animate, &motions, done)
+            fade.update(shown, grid && animate, &motions, done)
         });
         let switch = window.use_keyed_state("cpu-view-switch", cx, |_, _| {
             cpu_motion::ViewSwitch::default()
@@ -510,14 +552,22 @@ impl Desktop {
         let cores = window.use_keyed_state("cpu-core-motion", cx, |_, _| {
             cpu_motion::CoreMotion::default()
         });
+        if !chart {
+            switch.update(cx, |switch, _| switch.hide(&motions));
+            cores.update(cx, |cores, _| cores.reset(&motions));
+        }
         let drawn = {
             let cores = cores.read(cx);
             (cores.drawn(&motions), cores.drawn_caption(&motions))
         };
         let done = self.render_page_later(cx);
-        let leaving = switch.update(cx, |switch, _| {
-            switch.update(logical, animate, &motions, || drawn, done)
-        });
+        let leaving = chart
+            .then(|| {
+                switch.update(cx, |switch, _| {
+                    switch.update(logical, animate, &motions, || drawn, done)
+                })
+            })
+            .flatten();
         let (area, ghost, ghost_cards, ghost_caption) = {
             let switch = switch.read(cx);
             (
@@ -536,20 +586,27 @@ impl Desktop {
             let _lives = incoming.as_ref().map(|live| {
                 crate::frontend::state::ChartLivesGuard::push(&self.charts.lives, live.clone())
             });
-            if logical {
-                let (graphs, placed) = self.core_grid(hybrid, filter, &kernel, &cores, window, cx);
-                // A grid shown for the first time places its cards once it knows
-                // its size, a frame later: the switch begins when they are drawn.
-                if placed {
-                    let done = self.render_page_later(cx);
-                    switch.update(cx, |switch, _| switch.ready(&motions, done));
-                } else {
-                    switch.update(cx, |switch, _| switch.wait());
+            match mode {
+                CpuMode::Logical => {
+                    let (graphs, placed) =
+                        self.core_grid(hybrid, filter, &kernel, &cores, window, cx);
+                    // A grid shown for the first time places its cards once it knows
+                    // its size, a frame later: the switch begins when they are drawn.
+                    if placed {
+                        let done = self.render_page_later(cx);
+                        switch.update(cx, |switch, _| switch.ready(&motions, done));
+                    } else {
+                        switch.update(cx, |switch, _| switch.wait());
+                    }
+                    graphs
                 }
-                graphs
-            } else {
-                cores.update(cx, |cores, _| cores.reset(&motions));
-                self.cpu_overall_chart(self.overall_kernel_layer(shown, window, cx), cx)
+                CpuMode::Overall => {
+                    cores.update(cx, |cores, _| cores.reset(&motions));
+                    self.cpu_overall_chart(self.overall_kernel_layer(shown, window, cx), cx)
+                }
+                CpuMode::Numa | CpuMode::NumaLogical => {
+                    self.numa_graphs(mode, hybrid, filter, &kernel, window, cx)
+                }
             }
         };
         let graphs = div()
@@ -950,7 +1007,7 @@ impl Desktop {
     /// number, frequency and load, as `core_card` draws them) on one line,
     /// and with the caption short of the frequency, at the widest these take
     /// for the `visible` processors.
-    fn core_caption_widths(
+    pub(super) fn core_caption_widths(
         &self,
         hybrid: bool,
         visible: &[usize],
@@ -996,7 +1053,7 @@ impl Desktop {
     /// rearrange (`moving`), each is drawn inside its live transforms;
     /// `interactive` cards carry their tooltips (not those of a grid fading out).
     #[allow(clippy::too_many_arguments)]
-    fn core_layout(
+    pub(super) fn core_layout(
         &self,
         hybrid: bool,
         kernel: &kernel_fade::Layer,
@@ -1073,7 +1130,7 @@ impl Desktop {
     /// card zooms and fades, its caption's two ends follow the card's top
     /// corners and its chart frame stretches to the card, its curve with it.
     #[allow(clippy::too_many_arguments)]
-    fn core_card(
+    pub(super) fn core_card(
         &self,
         index: usize,
         card: cpu_motion::Card,
@@ -1290,7 +1347,12 @@ impl Desktop {
         let cell = if interactive {
             // Twenty and more cards draw their captions with every sample: the
             // boxes are plain (nothing in them listens), and the tooltip text
-            // is written only while it shows (`CoreHint`).
+            // is written only while it shows (`CoreHint`). What this card
+            // shows now is kept for a tooltip that stays open over it.
+            self.perf
+                .card_captions
+                .borrow_mut()
+                .insert(index, caption_kind(caption));
             core_tooltip(cell.id(("core-cell", index)), index, cx.weak_entity()).into_any_element()
         } else {
             cell.into_any_element()
@@ -1322,8 +1384,10 @@ impl Desktop {
 struct CoreTip {
     snapshot: Option<Arc<argus_core::Snapshot>>,
     index: usize,
-    /// What the grid's captions show (`perf.core_caption`); the tooltip
-    /// tells what they leave out.
+    /// What the card's caption shows now, as the grid drew it in its latest
+    /// frame; the tooltip tells what it leaves out. Each card has its own:
+    /// another view (a NUMA node's grid, say) may caption the same processor
+    /// differently.
     caption: model::CoreCaption,
     /// The kernel time layer is shown.
     kernel: bool,
@@ -1422,6 +1486,18 @@ impl CoreTip {
     }
 }
 
+/// What a card's caption shows as its tooltip reads it: the tooltip tells what
+/// its own card's caption leaves out, which another view's grid may not.
+fn caption_kind(caption: CardCaption) -> model::CoreCaption {
+    if !caption.shown {
+        model::CoreCaption::Hidden
+    } else if caption.detail {
+        model::CoreCaption::Full
+    } else {
+        model::CoreCaption::Short
+    }
+}
+
 /// Where the tooltip of a processor's card reads what it tells.
 trait CoreSource: Clone + 'static {
     /// Processor `index`'s tooltip by what the page shows now; none once the
@@ -1440,10 +1516,27 @@ impl CoreSource for WeakEntity<Desktop> {
         Some(CoreTip {
             snapshot: desktop.snapshot.clone(),
             index,
-            caption: desktop.perf.core_caption.get(),
+            // What the card shows now, as each grid drew it at its latest
+            // frame: an open tooltip outlives a caption that hides.
+            caption: live_caption(
+                &desktop.perf.card_captions.borrow(),
+                desktop.perf.core_caption.get(),
+                index,
+            ),
             kernel: desktop.prefs.get(KERNEL_TIME, true),
         })
     }
+}
+
+/// What the tooltip of processor `index` reads of its caption: what the card
+/// shows in the grid's latest frame, or the grid's own caption for a card that
+/// frame did not draw.
+fn live_caption(
+    cards: &HashMap<usize, model::CoreCaption>,
+    grid: model::CoreCaption,
+    index: usize,
+) -> model::CoreCaption {
+    cards.get(&index).copied().unwrap_or(grid)
 }
 
 /// `cell`, processor `index`'s card, with its tooltip (`CoreHint`), which
@@ -1509,13 +1602,16 @@ impl<S: CoreSource> Render for CoreHint<S> {
 
 #[cfg(test)]
 mod tests {
-    use super::{CoreHint, CoreSource, CoreTip, core_tooltip, model::CoreCaption};
+    use super::{
+        CardCaption, CoreHint, CoreSource, CoreTip, caption_kind, core_tooltip, live_caption,
+        model::CoreCaption,
+    };
     use gpui_test::{
         AnyView, App, AppContext as _, Context, EntityId, InteractiveElement as _, IntoElement,
         Modifiers, ParentElement as _, Render, Styled as _, TestAppContext, VisualTestContext,
         Window, WindowHandle, div, point, px,
     };
-    use std::{cell::RefCell, rc::Rc, sync::Arc, time::Duration};
+    use std::{cell::RefCell, collections::HashMap, rc::Rc, sync::Arc, time::Duration};
 
     fn with_load(load: f32) -> Arc<argus_core::Snapshot> {
         let mut snapshot = argus_core::Snapshot::default();
@@ -1569,6 +1665,8 @@ mod tests {
     }
 
     impl CoreSource for Page {
+        // What the page shows now: an open tooltip follows the caption as the
+        // grid last drew it, not what it showed when the tooltip appeared.
         fn read(&self, index: usize, _: &App) -> Option<CoreTip> {
             Some(CoreTip {
                 index,
@@ -1666,12 +1764,18 @@ mod tests {
         assert_eq!(short, page.tip().text());
 
         // The grid lays its cards out without captions (more processors, a
-        // smaller window): the tooltip tells the load they no longer show.
+        // smaller window) while the tooltip stays open: it reads the caption
+        // the grid shows now, and tells the load the cards no longer show.
         page.show(sample.clone(), CoreCaption::Hidden);
         draw(&mut cx, window);
         let hidden = drawn(&mut cx, &page).0;
         assert_eq!(hidden, page.tip().text());
         assert_eq!(hidden.lines().count(), short.lines().count() + 1);
+        assert_eq!(
+            page.hints.borrow().len(),
+            1,
+            "the open tooltip is read again, not built again"
+        );
 
         // The captions come back: the tooltip leaves the load to them.
         page.show(sample, CoreCaption::Short);
@@ -1684,5 +1788,46 @@ mod tests {
         let typed = drawn(&mut cx, &page).0;
         assert_eq!(typed, page.tip().text());
         assert_ne!(typed.lines().next(), short.lines().next());
+    }
+
+    #[test]
+    fn an_open_tooltip_reads_the_caption_the_card_shows_now() {
+        // The card shows a short caption when its tooltip appears...
+        assert_eq!(
+            caption_kind(CardCaption {
+                row: px(22.),
+                shown: true,
+                detail: false,
+            }),
+            CoreCaption::Short
+        );
+        let mut cards = HashMap::from([(7usize, CoreCaption::Short)]);
+        assert_eq!(
+            live_caption(&cards, CoreCaption::Full, 7),
+            CoreCaption::Short
+        );
+
+        // ...and a hidden one once the grid has laid its cards out again with
+        // no room for captions: the tooltip follows the card, not the caption
+        // it was built with. The grid's own caption is left as it was.
+        assert_eq!(
+            caption_kind(CardCaption {
+                row: px(0.),
+                shown: false,
+                detail: false,
+            }),
+            CoreCaption::Hidden
+        );
+        cards.insert(7, CoreCaption::Hidden);
+        assert_eq!(
+            live_caption(&cards, CoreCaption::Full, 7),
+            CoreCaption::Hidden
+        );
+        // A card the latest frame did not draw (its node's section gone) reads
+        // the grid's caption.
+        assert_eq!(
+            live_caption(&cards, CoreCaption::Full, 8),
+            CoreCaption::Full
+        );
     }
 }

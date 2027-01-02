@@ -104,12 +104,16 @@ named_choice! {
 }
 
 named_choice! {
-    /// What the CPU graphs draw: the processor as a whole, or each logical
-    /// processor.
+    /// What the CPU graphs draw: the processor as a whole, each logical
+    /// processor, or the processors by NUMA node.
     pub enum CpuMode {
         #[default]
         Overall = "overall",
         Logical = "logical",
+        /// Each NUMA node's processors as a block of its own.
+        Numa = "numa",
+        /// Each NUMA node's logical processors as a grid in its block.
+        NumaLogical = "numaLogical",
     }
 }
 
@@ -167,7 +171,9 @@ mod tests {
         assert_eq!(ProcessView::saved("grid"), ProcessView::Apps);
         assert_eq!(ProcessView::saved("tree"), ProcessView::Tree);
         assert_eq!(ConnectionView::saved(""), ConnectionView::List);
-        assert_eq!(CpuMode::saved("numa"), CpuMode::Overall);
+        assert_eq!(CpuMode::saved("cluster"), CpuMode::Overall);
+        assert_eq!(CpuMode::saved("numa"), CpuMode::Numa);
+        assert_eq!(CpuMode::saved("numaLogical"), CpuMode::NumaLogical);
         assert_eq!(DevicePage::saved("details"), DevicePage::Details);
     }
 }

@@ -4,6 +4,7 @@ mod app_card;
 mod battery_npu;
 mod cpu;
 mod cpu_motion;
+mod cpu_numa;
 mod disk;
 mod disk_details;
 mod engines;
@@ -241,7 +242,8 @@ impl Desktop {
             "selected": devices.get(selected).map(|device| device.id.as_str()),
             "appCard": card.and_then(|card| card.read(cx).inspect()),
             "kernelTime": self.prefs.get(KERNEL_TIME, true),
-            "cpuMode": self.perf.cpu_mode,
+            "cpuMode": self.effective_cpu_mode(),
+            "numa": self.numa_test_state(),
             "coreFilter": self.core_filter(&kinds),
             "sensorScroll": self.sensor_scroll_state(),
             "overallSeries": self.chart_series("cpu-overall-plot"),

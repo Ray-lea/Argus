@@ -223,6 +223,7 @@ fn processors(s: &mut Source) -> Option<crate::cores::Layout> {
                         s.u8() as u16 % 4
                     }
                 }),
+                node: s.option(|s| s.u8() as u16 % 3),
             });
         }
     }

@@ -973,6 +973,7 @@ mod tests {
                         efficient: kind > 0,
                         low_power: kind == 2,
                         l3,
+                        node: None,
                     });
                 }
                 core += 1;

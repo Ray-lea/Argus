@@ -167,6 +167,11 @@ pub(in crate::frontend) struct PerformanceState {
     pub core_grid_size: Rc<Cell<(Size<Pixels>, Pixels)>>,
     pub core_columns: Cell<usize>,
     pub core_caption: Cell<model::CoreCaption>,
+    /// What each logical processor's card shows in its caption, as the grid
+    /// drew the cards in its latest frame. An open tooltip outlives a caption
+    /// that hides, so it reads this rather than what its card showed when it
+    /// appeared.
+    pub card_captions: RefCell<HashMap<usize, model::CoreCaption>>,
     /// The history subpage shown, the system's or the observation's
     /// (`HistoryState::source`).
     pub history: pages::history::HistoryState,

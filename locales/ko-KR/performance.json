@@ -30,7 +30,9 @@
     },
     "view": {
       "overall": "전체 사용률",
-      "logical": "논리 프로세서별"
+      "logical": "논리 프로세서별",
+      "numa": "NUMA 노드",
+      "numaLogical": "NUMA 논리 프로세서"
     },
     "filter": {
       "all": "모든 코어",
@@ -57,6 +59,8 @@
     "kernelTime": "커널 시간",
     "showCoreMetrics": "코어별 지표 표시",
     "showKernelTime": "커널 시간 표시",
+    "numaNode": "NUMA 노드 {node}",
+    "numaProcessors": "{count}개의 논리 프로세서",
     "coreTip": "논리 프로세서 {index}, 물리 코어 {core}",
     "coreTipP": "논리 프로세서 {index}, 물리 코어 {core} (P 코어)",
     "coreTipE": "논리 프로세서 {index}, 물리 코어 {core} (E 코어)",

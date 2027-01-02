@@ -36,7 +36,9 @@
     },
     "view": {
       "overall": "Gesamtansicht",
-      "logical": "Mehrkernansicht"
+      "logical": "Mehrkernansicht",
+      "numa": "NUMA-Knoten",
+      "numaLogical": "Logische NUMA-Prozessoren"
     },
     "filter": {
       "all": "Alle Kerne",
@@ -63,6 +65,11 @@
     "kernelTime": "Kernelzeit",
     "showCoreMetrics": "Messwerte je Kern anzeigen",
     "showKernelTime": "Kernelzeit anzeigen",
+    "numaNode": "NUMA-Knoten {node}",
+    "numaProcessors": {
+      "one": "{count} logischer Prozessor",
+      "other": "{count} logische Prozessoren"
+    },
     "coreTip": "Logischer Prozessor {index}, physischer Kern {core}",
     "coreTipP": "Logischer Prozessor {index}, physischer Kern {core} (P-Kern)",
     "coreTipE": "Logischer Prozessor {index}, physischer Kern {core} (E-Kern)",

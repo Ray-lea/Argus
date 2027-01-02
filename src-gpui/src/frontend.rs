@@ -685,6 +685,7 @@ impl Desktop {
                 core_grid_size: Rc::new(Cell::new((size(px(0.), px(0.)), px(0.)))),
                 core_columns: Cell::new(0),
                 core_caption: Cell::new(model::CoreCaption::Full),
+                card_captions: RefCell::new(HashMap::new()),
                 history: Default::default(),
                 history_parked: pages::history::HistoryState::watch(),
                 history_glide_queued: false,

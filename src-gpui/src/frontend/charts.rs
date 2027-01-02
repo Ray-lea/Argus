@@ -2407,6 +2407,7 @@ pub(super) fn series_format(key: &str) -> MetricFormat {
     let field = key.rsplit('.').next().unwrap_or(key);
     if key.contains(".engines.")
         || key.contains(".cores.")
+        || key.contains(".numaNode.")
         || matches!(
             field,
             "cpu" | "cpuKernel" | "util" | "percent" | "active" | "battery" | "gpu" | "npu"

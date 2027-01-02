@@ -127,7 +127,7 @@ test("a frontend file runs its step files; one no rule names runs localization",
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/dialogs/frame.rs"), ["localization", "toast-over-dialog"]);
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/dialogs/toasts.rs"), ["localization", "toast-over-dialog", "restore-notice"]);
   assert.deepEqual(stepFilesFor("src-gpui/src/frontend/charts/sprites.rs"), ["performance-menus", "cpu-cores", "gpu-low-power", "desk-live"]);
-  assert.deepEqual(stepFilesFor("src-gpui/src/frontend/pages/performance/cpu.rs"), ["performance-menus", "cpu-cores", "device-order", "device-drag-scroll", "gpu-low-power"]);
+  assert.deepEqual(stepFilesFor("src-gpui/src/frontend/pages/performance/cpu.rs"), ["performance-menus", "cpu-cores", "cpu-numa", "device-order", "device-drag-scroll", "gpu-low-power"]);
   for (const file of ["pages/performance/app_card", "pages/performance/rail_view", "tray/detail"]) {
     assert(stepFilesFor(`src-gpui/src/frontend/${file}.rs`).includes("device-apps"));
   }

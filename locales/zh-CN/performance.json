@@ -30,7 +30,9 @@
     },
     "view": {
       "overall": "整体视图",
-      "logical": "多核视图"
+      "logical": "多核视图",
+      "numa": "NUMA 总体视图",
+      "numaLogical": "NUMA 多核视图"
     },
     "filter": {
       "all": "全部核心",
@@ -57,6 +59,8 @@
     "kernelTime": "内核时间",
     "showCoreMetrics": "显示每核指标",
     "showKernelTime": "显示内核时间",
+    "numaNode": "NUMA 节点 {node}",
+    "numaProcessors": "{count} 个逻辑处理器",
     "coreTip": "逻辑处理器 {index}，物理核心 {core}",
     "coreTipP": "逻辑处理器 {index}，物理核心 {core}（性能核）",
     "coreTipE": "逻辑处理器 {index}，物理核心 {core}（能效核）",

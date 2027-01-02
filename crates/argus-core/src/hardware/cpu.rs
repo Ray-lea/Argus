@@ -154,6 +154,11 @@ pub struct CpuThread {
     pub low_power: bool,
     /// The level-3 cache serving it, counted in `CpuInfo::l3_caches`.
     pub l3: Option<u16>,
+    /// The NUMA node whose processors include it, as Windows reports them
+    /// (`RelationNumaNodeEx`, or `GetNumaProcessorNodeEx` where that record is
+    /// missing); none when Windows gives no node for it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub node: Option<u16>,
 }
 
 #[cfg(any(windows, test))]
@@ -325,6 +330,9 @@ impl CpuInfo {
         for ((node, group), mut mask) in masks {
             while mask != 0 {
                 let index = self.thread_index(group, mask.trailing_zeros() as u8);
+                if let (Some(index), Ok(node)) = (index, u16::try_from(node)) {
+                    self.threads[index].node = Some(node);
+                }
                 self.counter_threads.entry(node).or_default().push(index);
                 mask &= mask - 1;
             }
@@ -611,7 +619,41 @@ pub fn cpu_info() -> CpuInfo {
     }
     info.classify_cores(core_classes, &served, intel_core_type);
     info.index_numa_threads(numa_masks);
+    fill_missing_numa_nodes(&mut info);
     info
+}
+
+/// Assigns a node to processors the NUMA records did not cover. A system with
+/// more than one processor group reports each node's processors per group
+/// through `RelationNumaNodeEx`; where only one mask per node comes back, ask
+/// Windows for the node of each remaining group and processor rather than
+/// leave the mapping partial.
+#[cfg(windows)]
+fn fill_missing_numa_nodes(info: &mut CpuInfo) {
+    if !info.threads.iter().any(|thread| thread.node.is_none()) {
+        return;
+    }
+    for thread in &mut info.threads {
+        if thread.node.is_none() {
+            thread.node = numa_node_of(thread.group, thread.processor);
+        }
+    }
+}
+
+/// The node of one processor, as `GetNumaProcessorNodeEx` reports it.
+#[cfg(windows)]
+fn numa_node_of(group: u16, processor: u8) -> Option<u16> {
+    use windows::Win32::System::Kernel::PROCESSOR_NUMBER;
+    use windows::Win32::System::Threading::GetNumaProcessorNodeEx;
+    let number = PROCESSOR_NUMBER {
+        Group: group,
+        Number: processor,
+        Reserved: 0,
+    };
+    let mut node = 0u16;
+    unsafe { GetNumaProcessorNodeEx(&number, &mut node) }
+        .ok()
+        .map(|()| node)
 }
 
 #[cfg(any(windows, test))]
@@ -1003,6 +1045,54 @@ mod tests {
         assert_eq!(cpu.counter_index("7,3"), Some(3));
         assert_eq!(cpu.counter_index("3,0"), Some(2));
         assert_eq!(cpu.counter_index("7,_Total"), None);
+    }
+
+    #[test]
+    fn numa_nodes_span_more_than_one_processor_group() {
+        // 72 logical processors: a full group 0 and the eight of group 1.
+        let mut cpu = CpuInfo {
+            threads: (0u16..2)
+                .flat_map(|group| {
+                    let count = if group == 0 { 64 } else { 8 };
+                    (0..count).map(move |processor| CpuThread {
+                        group,
+                        processor,
+                        ..Default::default()
+                    })
+                })
+                .collect(),
+            ..Default::default()
+        };
+        cpu.index_numa_threads([((0, 0), usize::MAX), ((1, 1), 0xff)].into());
+        assert!(
+            cpu.threads[..64]
+                .iter()
+                .all(|thread| thread.node == Some(0))
+        );
+        assert!(
+            cpu.threads[64..]
+                .iter()
+                .all(|thread| thread.node == Some(1))
+        );
+        assert!(cpu.threads.iter().all(|thread| thread.node.is_some()));
+    }
+
+    #[test]
+    fn processors_missing_from_the_numa_records_keep_no_node() {
+        let mut cpu = CpuInfo {
+            threads: [(0u16, 1u8), (1, 5)]
+                .map(|(group, processor)| CpuThread {
+                    group,
+                    processor,
+                    ..Default::default()
+                })
+                .to_vec(),
+            ..Default::default()
+        };
+        cpu.index_numa_threads([((2, 0), 1 << 1)].into());
+        assert_eq!(cpu.threads[0].node, Some(2));
+        // Left for the `GetNumaProcessorNodeEx` fallback.
+        assert_eq!(cpu.threads[1].node, None);
     }
 
     #[cfg(windows)]

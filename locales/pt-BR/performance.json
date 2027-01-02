@@ -38,7 +38,9 @@
     },
     "view": {
       "overall": "Utilização geral",
-      "logical": "Processadores lógicos"
+      "logical": "Processadores lógicos",
+      "numa": "Nós NUMA",
+      "numaLogical": "Processadores lógicos NUMA"
     },
     "filter": {
       "all": "Todos os núcleos",
@@ -65,6 +67,12 @@
     "kernelTime": "Tempo de kernel",
     "showCoreMetrics": "Mostrar métricas por núcleo",
     "showKernelTime": "Mostrar tempos de kernel",
+    "numaNode": "Nó NUMA {node}",
+    "numaProcessors": {
+      "one": "{count} processador lógico",
+      "many": "{count} processadores lógicos",
+      "other": "{count} processadores lógicos"
+    },
     "coreTip": "Processador lógico {index}, núcleo físico {core}",
     "coreTipP": "Processador lógico {index}, núcleo físico {core} (núcleo P)",
     "coreTipE": "Processador lógico {index}, núcleo físico {core} (núcleo E)",

@@ -30,7 +30,9 @@
     },
     "view": {
       "overall": "整體檢視",
-      "logical": "多核心檢視"
+      "logical": "多核心檢視",
+      "numa": "NUMA 整體檢視",
+      "numaLogical": "NUMA 多核心檢視"
     },
     "filter": {
       "all": "全部核心",
@@ -57,6 +59,8 @@
     "kernelTime": "核心時間",
     "showCoreMetrics": "顯示各核心指標",
     "showKernelTime": "顯示核心時間",
+    "numaNode": "NUMA 節點 {node}",
+    "numaProcessors": "{count} 個邏輯處理器",
     "coreTip": "邏輯處理器 {index}，實體核心 {core}",
     "coreTipP": "邏輯處理器 {index}，實體核心 {core}（效能核心）",
     "coreTipE": "邏輯處理器 {index}，實體核心 {core}（效率核心）",
