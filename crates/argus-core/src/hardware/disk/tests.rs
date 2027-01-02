@@ -34,6 +34,57 @@ fn last_read(tracker: &DiskTracker, key: &str) -> Option<u64> {
     slot(tracker, key)?.last_stats.as_ref()?.read
 }
 
+/// Builds a tracker with an empty Storage Spaces pool map so fixtures never
+/// depend on pools attached to the machine running the tests.
+fn tracker_with_sources(
+    topology: Box<dyn TopologySource>,
+    volumes: volume_probe::VolumeMapper,
+    watcher: Option<discovery::InterfaceWatcher>,
+    init_budget: Duration,
+    sample_budget: Duration,
+) -> DiskTracker {
+    let mut tracker =
+        DiskTracker::with_sources(topology, volumes, watcher, init_budget, sample_budget);
+    tracker.pool_source = Box::new(|_| Arc::new(HashMap::new()));
+    tracker
+}
+
+#[test]
+fn disk_info_deserializes_without_pool_fields() {
+    let json = r#"{"index":4,"model":"Contoso NVMe","size":1024,"bus":"nvme","ssd":true,"removable":false,"volumes":["C:"]}"#;
+    let info: DiskInfo = serde_json::from_str(json).expect("old snapshots stay readable");
+    assert_eq!(info.index, 4);
+    assert_eq!(info.volumes, vec!["C:"]);
+    assert!(!info.storage_pool);
+    assert!(info.pool_id.is_empty());
+}
+
+#[test]
+fn disk_info_serializes_pool_fields_in_camel_case() {
+    const POOL_A: &str = "11111111-2222-4333-8444-555555555555";
+    let info = DiskInfo {
+        index: 7,
+        storage_pool: true,
+        pool_id: POOL_A.to_owned(),
+        ..Default::default()
+    };
+    let value = serde_json::to_value(&info).unwrap();
+    assert_eq!(value["storagePool"], serde_json::json!(true));
+    assert_eq!(value["poolId"], POOL_A);
+    let roundtrip: DiskInfo = serde_json::from_value(value).unwrap();
+    assert_eq!(roundtrip, info);
+
+    // Non-pool disks omit the empty pool id to keep snapshots compact.
+    let plain = DiskInfo {
+        index: 8,
+        ..Default::default()
+    };
+    let plain_value = serde_json::to_value(&plain).unwrap();
+    assert!(plain_value.get("poolId").is_none());
+    let plain_roundtrip: DiskInfo = serde_json::from_value(plain_value).unwrap();
+    assert_eq!(plain_roundtrip, plain);
+}
+
 /// In a folder of its own: programs that hold the temporary folder open keep
 /// others from renaming directly in it.
 pub(super) struct FileFixture {
@@ -93,6 +144,8 @@ fn disk(index: u32) -> Disk {
             ssd: Some(true),
             removable: false,
             volumes: vec![],
+            storage_pool: false,
+            pool_id: String::new(),
             folders: vec![],
             driver: None,
         }),
@@ -270,7 +323,7 @@ fn enumeration_pauses_during_query_remove_and_retirement_drops_the_disk() {
     let scans = Arc::new(AtomicUsize::new(0));
     let vol_scans = Arc::new(AtomicUsize::new(0));
     let info = (*disk(42).info).clone();
-    let mut tracker = DiskTracker::with_sources(
+    let mut tracker = tracker_with_sources(
         Box::new(FakeTopology::single_with_phase(info, phase, scans.clone())),
         volume_probe::VolumeMapper::with_backends(
             Box::new({
@@ -1120,6 +1173,149 @@ impl MockOps {
 }
 
 #[test]
+fn pool_membership_sync_updates_published_snapshots() {
+    let (tx, rx) = std::sync::mpsc::channel();
+    let mut info = unknown_disk(4, vec![]);
+    info.history_id = "pool-member-fixture".into();
+    let mut slot = worker::DiskSlot::spawn(
+        1,
+        worker::DiskTarget::Legacy {
+            index: 4,
+            dos_target: "test".into(),
+        },
+        Box::new(MockOps::simple(info)),
+        tx,
+        |_, message| message,
+    )
+    .unwrap();
+    let worker::WorkerMessage::Init(init) = rx.recv_timeout(PATIENCE).unwrap() else {
+        panic!("expected init");
+    };
+    slot.apply_init(init);
+    slot.apply_sample(worker::SampleReply {
+        output: worker::SampleOutput {
+            read: Some(4096),
+            write: Some(1024),
+            ..Default::default()
+        },
+        elapsed: Duration::from_millis(1),
+        observed: Instant::now(),
+    });
+    // Initially a standalone disk in both live stats and cached stats.
+    assert!(!slot.snapshot(Instant::now()).unwrap().info.storage_pool);
+    assert!(slot.last_stats.is_some());
+
+    let first_pool = "11111111-2222-4333-8444-555555555555";
+    let second_pool = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+    slot.sync_pool(Some(first_pool));
+    let live = slot.snapshot(Instant::now()).unwrap();
+    assert!(live.info.storage_pool);
+    assert_eq!(live.info.pool_id, first_pool);
+    assert_eq!(slot.last_stats.as_ref().unwrap().info.pool_id, first_pool);
+
+    // Disk number reused by a member of another pool: published metadata moves too.
+    slot.sync_pool(Some(second_pool));
+    let moved = slot.snapshot(Instant::now()).unwrap();
+    assert_eq!(moved.info.pool_id, second_pool);
+    assert_eq!(moved.read, Some(4096));
+    assert_eq!(slot.last_stats.as_ref().unwrap().info.pool_id, second_pool);
+
+    // Leaves all pools: falls back to a standalone ungrouped disk.
+    slot.sync_pool(None);
+    let ungrouped = slot.snapshot(Instant::now()).unwrap();
+    assert!(!ungrouped.info.storage_pool);
+    assert!(ungrouped.info.pool_id.is_empty());
+    // An empty pool id is treated the same as no pool at all.
+    slot.sync_pool(Some(second_pool));
+    slot.sync_pool(Some(""));
+    let empty_id = slot.snapshot(Instant::now()).unwrap();
+    assert!(!empty_id.info.storage_pool);
+    assert!(empty_id.info.pool_id.is_empty());
+    drop(slot);
+
+    // A Storage Spaces virtual disk keeps the pool GUID from its own descriptor.
+    let (tx, rx) = std::sync::mpsc::channel();
+    let mut virtual_info = unknown_disk(17, vec!["E:".into()]);
+    virtual_info.bus = "spaces";
+    virtual_info.pool_id = first_pool.into();
+    let mut virtual_slot = worker::DiskSlot::spawn(
+        2,
+        worker::DiskTarget::Legacy {
+            index: 17,
+            dos_target: "virtual-test".into(),
+        },
+        Box::new(MockOps::simple(virtual_info)),
+        tx,
+        |_, message| message,
+    )
+    .unwrap();
+    let worker::WorkerMessage::Init(init) = rx.recv_timeout(PATIENCE).unwrap() else {
+        panic!("expected init");
+    };
+    virtual_slot.apply_init(init);
+    virtual_slot.sync_pool(Some(second_pool));
+    virtual_slot.sync_pool(None);
+    let virtual_now = virtual_slot.snapshot(Instant::now()).unwrap();
+    assert!(!virtual_now.info.storage_pool);
+    assert_eq!(virtual_now.info.pool_id, first_pool);
+}
+
+#[test]
+fn pool_sync_clears_cached_snapshot_after_describe_resets_metadata() {
+    let (tx, rx) = std::sync::mpsc::channel();
+    let mut info = unknown_disk(4, vec![]);
+    info.history_id = "pool-reset-fixture".into();
+    let mut slot = worker::DiskSlot::spawn(
+        1,
+        worker::DiskTarget::Legacy {
+            index: 4,
+            dos_target: "test".into(),
+        },
+        Box::new(MockOps::simple(info)),
+        tx,
+        |_, message| message,
+    )
+    .unwrap();
+    let worker::WorkerMessage::Init(init) = rx.recv_timeout(PATIENCE).unwrap() else {
+        panic!("expected init");
+    };
+    slot.apply_init(init);
+    slot.apply_sample(worker::SampleReply {
+        output: worker::SampleOutput {
+            read: Some(4096),
+            ..Default::default()
+        },
+        elapsed: Duration::from_millis(1),
+        observed: Instant::now(),
+    });
+    let pool = "11111111-2222-4333-8444-555555555555";
+    slot.sync_pool(Some(pool));
+    assert_eq!(slot.last_stats.as_ref().unwrap().info.pool_id, pool);
+
+    // A delayed describe reply resets the live metadata to default pool
+    // fields while the cached sample snapshot keeps the old membership.
+    slot.apply_describe(worker::DescribeReply {
+        outcome: worker::DescribeOutcome::Updated {
+            info: Box::new(unknown_disk(4, vec![])),
+            geometry_error: None,
+            temperature_supported: false,
+        },
+        elapsed: Duration::from_millis(1),
+        finished_at: Instant::now(),
+    });
+    assert!(!slot.info.as_deref().unwrap().storage_pool);
+    assert_eq!(slot.last_stats.as_ref().unwrap().info.pool_id, pool);
+
+    // The pool map cleared: the live metadata already has default pool
+    // fields, but the cached snapshot must still drop the old membership.
+    slot.sync_pool(None);
+    let published = slot.snapshot(Instant::now()).unwrap();
+    assert!(!published.info.storage_pool);
+    assert!(published.info.pool_id.is_empty());
+    assert_eq!(published.read, Some(4096));
+}
+
+#[test]
 fn late_capacity_updates_the_snapshot_without_losing_counters_or_volumes() {
     let (tx, rx) = std::sync::mpsc::channel();
     let mut info = unknown_disk(4, vec!["D:".into()]);
@@ -1168,14 +1364,14 @@ impl worker::DiskWorkerOps for MockOps {
         if let Some(outcome) = self.init_outcome.take() {
             return outcome;
         }
-        worker::InitOutcome::Ready(worker::InitSuccess {
+        worker::InitOutcome::Ready(Box::new(worker::InitSuccess {
             index: self.info.index,
             info: Box::new(self.info.clone()),
             geometry_error,
             phase: self.phase.clone(),
             controller: Some("stornvme".into()),
             temperature_supported: false,
-        })
+        }))
     }
 
     fn refresh_describe(&mut self) -> worker::DescribeOutcome {
@@ -1183,12 +1379,12 @@ impl worker::DiskWorkerOps for MockOps {
             && let Ok(outcome) = rx.recv()
         {
             if let worker::DescribeOutcome::Updated { ref info, .. } = outcome {
-                self.info = info.clone();
+                self.info = info.as_ref().clone();
             }
             return outcome;
         }
         worker::DescribeOutcome::Updated {
-            info: self.info.clone(),
+            info: Box::new(self.info.clone()),
             geometry_error: None,
             temperature_supported: false,
         }
@@ -1262,7 +1458,7 @@ fn prime_returns_after_counters_and_the_first_snapshot_has_temperature_and_rates
         ops.sample_gate = gate.take();
         Box::new(ops)
     });
-    let mut tracker = DiskTracker::with_sources(
+    let mut tracker = tracker_with_sources(
         Box::new(topology),
         empty_volumes(),
         None,
@@ -1311,7 +1507,7 @@ fn stalled_disk_init_does_not_delay_healthy_disks_or_exceed_budget() {
         (2, r"\Device\Harddisk2\DR2".into()),
         (3, r"\Device\Harddisk3\DR3".into()),
     ]));
-    let mut tracker = DiskTracker::with_sources(
+    let mut tracker = tracker_with_sources(
         Box::new(FakeTopology {
             interfaces,
             dos,
@@ -1400,7 +1596,7 @@ fn stalled_disk_sample_does_not_block_healthy_disks_and_clears_stale_rates() {
             controller: Some("USBSTOR".into()),
         },
     ]));
-    let mut tracker = DiskTracker::with_sources(
+    let mut tracker = tracker_with_sources(
         Box::new(FakeTopology {
             interfaces,
             dos: Arc::new(Mutex::new(vec![])),
@@ -1503,7 +1699,7 @@ fn stalled_volume_letter_does_not_block_healthy_volumes_or_disks() {
             controller: Some("USBSTOR".into()),
         },
     ]));
-    let mut tracker = DiskTracker::with_sources(
+    let mut tracker = tracker_with_sources(
         Box::new(FakeTopology {
             interfaces,
             dos: Arc::new(Mutex::new(vec![])),
@@ -1638,7 +1834,7 @@ fn pigeonhole_skips_legacy_probe_while_setupdi_disk_is_hung() {
         (1, r"\Device\Harddisk1\DR1".into()),
     ]));
     let dos_handle = dos.clone();
-    let mut tracker = DiskTracker::with_sources(
+    let mut tracker = tracker_with_sources(
         Box::new(FakeTopology {
             interfaces,
             dos,
@@ -1695,7 +1891,7 @@ fn dropping_tracker_returns_immediately_while_workers_are_blocked() {
     let disk_rx = Arc::new(Mutex::new(Some(disk_rx)));
     let vol_rx = Arc::new(Mutex::new(Some(vol_rx)));
     let d3 = (*disk(3).info).clone();
-    let mut tracker = DiskTracker::with_sources(
+    let mut tracker = tracker_with_sources(
         Box::new(FakeTopology {
             interfaces: Arc::new(Mutex::new(vec![discovery::InterfaceEntry {
                 key: "hung".into(),
@@ -1758,7 +1954,7 @@ fn startup_with_mixed_setupdi_and_legacy_disks_avoids_double_probing() {
         (0, r"\Device\Harddisk0\DR0".into()),
         (5, r"\Device\RamDisk5".into()),
     ]));
-    let mut tracker = DiskTracker::with_sources(
+    let mut tracker = tracker_with_sources(
         Box::new(FakeTopology {
             interfaces,
             dos,
@@ -1815,7 +2011,7 @@ fn transient_describe_failure_keeps_retry_and_recovers_metadata_and_temperature(
         path: "d4".into(),
         controller: Some("stornvme".into()),
     }]));
-    let mut tracker = DiskTracker::with_sources(
+    let mut tracker = tracker_with_sources(
         Box::new(FakeTopology {
             interfaces,
             dos: Arc::new(Mutex::new(vec![])),
@@ -1825,14 +2021,14 @@ fn transient_describe_failure_keeps_retry_and_recovers_metadata_and_temperature(
                     info: initial_info.clone(),
                     phase: None,
                     init_gate: None,
-                    init_outcome: Some(worker::InitOutcome::Ready(worker::InitSuccess {
+                    init_outcome: Some(worker::InitOutcome::Ready(Box::new(worker::InitSuccess {
                         index: 4,
                         info: Box::new(initial_info.clone()),
                         geometry_error: Some(1167),
                         phase: None,
                         controller: Some("stornvme".into()),
                         temperature_supported: false,
-                    })),
+                    }))),
                     describe_outcomes: desc_rx.lock().unwrap().take(),
                     sample_gate: None,
                     sample_count: sample_count_factory.clone(),
@@ -1865,7 +2061,7 @@ fn transient_describe_failure_keeps_retry_and_recovers_metadata_and_temperature(
     // Subsequent successful RefreshDescribe restores metadata, temperature flag, and sampling.
     desc_tx
         .send(worker::DescribeOutcome::Updated {
-            info: recovered.clone(),
+            info: Box::new(recovered.clone()),
             geometry_error: None,
             temperature_supported: true,
         })
@@ -1905,7 +2101,7 @@ fn pnp_change_during_query_remove_is_preserved_until_resume() {
     let interfaces_handle = interfaces.clone();
     let watcher = discovery::InterfaceWatcher::fixture();
 
-    let mut tracker = DiskTracker::with_sources(
+    let mut tracker = tracker_with_sources(
         Box::new(FakeTopology {
             interfaces,
             dos: Arc::new(Mutex::new(vec![])),
@@ -1996,7 +2192,7 @@ fn removable_media_ejection_and_insertion_update_visibility() {
         path: "card".into(),
         controller: Some("RTSPER".into()),
     }]));
-    let mut tracker = DiskTracker::with_sources(
+    let mut tracker = tracker_with_sources(
         Box::new(FakeTopology {
             interfaces,
             dos: Arc::new(Mutex::new(vec![])),
@@ -2035,7 +2231,7 @@ fn removable_media_ejection_and_insertion_update_visibility() {
     // RefreshDescribe sees size=0 + code 21 (no_media): reader hides cleanly.
     desc_tx
         .send(worker::DescribeOutcome::Updated {
-            info: empty_reader.clone(),
+            info: Box::new(empty_reader.clone()),
             geometry_error: Some(21),
             temperature_supported: false,
         })
@@ -2048,7 +2244,7 @@ fn removable_media_ejection_and_insertion_update_visibility() {
     reinserted.size = 128_000_000_000;
     desc_tx
         .send(worker::DescribeOutcome::Updated {
-            info: reinserted,
+            info: Box::new(reinserted),
             geometry_error: None,
             temperature_supported: false,
         })
@@ -2073,7 +2269,7 @@ fn legacy_target_replacement_respawns_worker_and_volume_only_fallback_works() {
     ]));
     let dos_handle = dos.clone();
 
-    let mut tracker = DiskTracker::with_sources(
+    let mut tracker = tracker_with_sources(
         Box::new(FakeTopology {
             interfaces: Arc::new(Mutex::new(vec![])),
             dos,
@@ -2143,6 +2339,229 @@ fn legacy_target_replacement_respawns_worker_and_volume_only_fallback_works() {
         );
         std::thread::sleep(Duration::from_millis(10));
     }
+}
+
+#[test]
+fn volume_only_fallback_keeps_pool_membership() {
+    use std::sync::{Arc, Mutex, atomic::AtomicUsize};
+    const POOL_A: &str = "11111111-2222-4333-8444-555555555555";
+
+    let mut tracker = DiskTracker::with_sources(
+        Box::new(FakeTopology {
+            interfaces: Arc::new(Mutex::new(vec![])),
+            dos: Arc::new(Mutex::new(vec![(7, r"\Device\ProtectedDisk7".into())])),
+            scans: Arc::new(AtomicUsize::new(0)),
+            factory: Box::new(|_| {
+                let info = (*disk(7).info).clone();
+                Box::new(MockOps {
+                    init_outcome: Some(worker::InitOutcome::Failed {
+                        index: Some(7),
+                        stage: "disk.open",
+                        code: 5,
+                    }),
+                    ..MockOps::simple(info)
+                })
+            }),
+        }),
+        volume_probe::VolumeMapper::with_backends(
+            Box::new(|| {
+                let mut arr: [Option<String>; 26] = std::array::from_fn(|_| None);
+                arr[6] = Some(r"\Device\HarddiskVolume7".into());
+                arr
+            }),
+            Arc::new(|letter| match letter {
+                "G:" => volume_probe::LetterOutcome::Disks(vec![7]),
+                _ => volume_probe::LetterOutcome::NotLocal,
+            }),
+        ),
+        None,
+        PATIENCE,
+        PATIENCE,
+    );
+    tracker.pool_source = {
+        let pool = POOL_A.to_owned();
+        Box::new(move |_| Arc::new(HashMap::from([(7u32, pool.clone())])))
+    };
+
+    let sample = tracker.sample();
+    let fallback = sample
+        .iter()
+        .find(|d| d.info.index == 7)
+        .expect("volume-only disk stays listed");
+    assert_eq!(fallback.info.volumes, vec!["G:"]);
+    assert!(fallback.info.storage_pool);
+    assert_eq!(fallback.info.pool_id, POOL_A);
+}
+
+#[test]
+fn legacy_disk_number_reuse_without_pnp_forces_pool_map_refresh() {
+    use std::sync::{Arc, Mutex, atomic::AtomicUsize};
+    const POOL_A: &str = "11111111-2222-4333-8444-555555555555";
+    const POOL_B: &str = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+
+    let dos = Arc::new(Mutex::new(vec![(7, r"\Device\RamDiskA".to_owned())]));
+    let mut tracker = DiskTracker::with_sources(
+        Box::new(FakeTopology {
+            interfaces: Arc::new(Mutex::new(vec![])),
+            dos: dos.clone(),
+            scans: Arc::new(AtomicUsize::new(0)),
+            factory: Box::new(move |target| {
+                let worker::DiskTarget::Legacy { dos_target, .. } = target else {
+                    unreachable!("legacy target expected")
+                };
+                let mut info = unknown_disk(7, vec![]);
+                info.size = 64 << 30;
+                info.model = dos_target.clone();
+                Box::new(MockOps::simple(info))
+            }),
+        }),
+        volume_probe::VolumeMapper::with_backends(
+            Box::new(|| std::array::from_fn(|_| None)),
+            Arc::new(|_| volume_probe::LetterOutcome::NotLocal),
+        ),
+        None,
+        PATIENCE,
+        PATIENCE,
+    );
+
+    // Models `PoolCache` with a live 15 s TTL: only `force` consults the OS for
+    // fresh pool membership; a non-forced read inside the TTL returns its cache.
+    let source_pool = Arc::new(Mutex::new(POOL_A.to_owned()));
+    let cached_pool = Arc::new(Mutex::new(POOL_A.to_owned()));
+    let forces = Arc::new(Mutex::new(Vec::<bool>::new()));
+    tracker.pool_source = {
+        let source_pool = source_pool.clone();
+        let cached_pool = cached_pool.clone();
+        let forces = forces.clone();
+        Box::new(move |force| {
+            forces.lock().unwrap().push(force);
+            if force {
+                *cached_pool.lock().unwrap() = source_pool.lock().unwrap().clone();
+            }
+            let mut map = HashMap::new();
+            map.insert(7, cached_pool.lock().unwrap().clone());
+            Arc::new(map)
+        })
+    };
+    tracker.pool_map = (tracker.pool_source)(true);
+
+    let first = tracker.sample();
+    let initial = first
+        .iter()
+        .find(|d| d.info.index == 7)
+        .expect("disk 7 listed before replacement");
+    assert_eq!(initial.info.pool_id, POOL_A);
+    assert!(initial.info.storage_pool);
+
+    // The device behind PhysicalDrive7 is replaced with a member of pool B,
+    // without a PnP notification. A TTL-bound cache still serves pool A.
+    dos.lock().unwrap()[0].1 = r"\Device\RamDiskB".into();
+    *source_pool.lock().unwrap() = POOL_B.to_owned();
+    let stale = (tracker.pool_source)(false);
+    assert_eq!(stale.get(&7).map(String::as_str), Some(POOL_A));
+    forces.lock().unwrap().clear();
+
+    // Zero-PnP legacy reconciliation detects the DOS target change and must
+    // refresh the pool map before publishing the replacement's membership.
+    tracker.reconcile_legacy(false);
+    let deadline = Instant::now() + PATIENCE;
+    let replaced = loop {
+        let next = tracker.sample();
+        if let Some(disk) = next
+            .iter()
+            .find(|d| d.info.index == 7 && d.info.model == r"\Device\RamDiskB")
+        {
+            break disk.info.clone();
+        }
+        assert!(
+            Instant::now() < deadline,
+            "replaced disk never reported updated metadata"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    };
+    assert!(
+        forces.lock().unwrap().contains(&true),
+        "replacement must force pool refresh"
+    );
+    assert_eq!(replaced.pool_id, POOL_B);
+    assert!(replaced.storage_pool);
+}
+
+#[test]
+fn pool_refresh_consumes_dirty_once_and_never_triple_refreshes() {
+    use super::pool_refresh_mode;
+
+    // PnP flag already set while slots also changed: still one forced refresh,
+    // and because `sample` consumed `pool_map_dirty` unconditionally, the next
+    // unchanged sample refreshes nothing (no third forced pass either).
+    assert_eq!(pool_refresh_mode(true, true, true), Some(true));
+    assert_eq!(pool_refresh_mode(false, false, false), None);
+    // Non-PnP slot replacement forces once; periodic reconcile uses TTL cache.
+    assert_eq!(pool_refresh_mode(false, true, false), Some(true));
+    assert_eq!(pool_refresh_mode(false, false, true), Some(false));
+
+    use std::sync::{Arc, Mutex};
+    const POOL_A: &str = "11111111-2222-4333-8444-555555555555";
+    let dos = Arc::new(Mutex::new(vec![(7, r"\Device\RamDiskA".to_owned())]));
+    let mut tracker = DiskTracker::with_sources(
+        Box::new(FakeTopology {
+            interfaces: Arc::new(Mutex::new(vec![])),
+            dos: dos.clone(),
+            scans: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
+            factory: Box::new(|target| {
+                let worker::DiskTarget::Legacy { dos_target, .. } = target else {
+                    unreachable!("legacy target expected")
+                };
+                let mut info = unknown_disk(7, vec![]);
+                info.size = 64 << 30;
+                info.model = dos_target.clone();
+                Box::new(MockOps::simple(info))
+            }),
+        }),
+        volume_probe::VolumeMapper::with_backends(
+            Box::new(|| std::array::from_fn(|_| None)),
+            Arc::new(|_| volume_probe::LetterOutcome::NotLocal),
+        ),
+        None,
+        PATIENCE,
+        PATIENCE,
+    );
+    let calls = Arc::new(Mutex::new(Vec::<bool>::new()));
+    tracker.pool_source = {
+        let calls = calls.clone();
+        Box::new(move |force| {
+            calls.lock().unwrap().push(force);
+            let mut map = HashMap::new();
+            map.insert(7, POOL_A.to_owned());
+            Arc::new(map)
+        })
+    };
+
+    // Construction's `reconcile_interfaces` must not refresh `pool_map` on
+    // its own; the first `sample` performs the single forced refresh.
+    assert!(calls.lock().unwrap().is_empty());
+    let _ = tracker.sample();
+    let after_first = calls.lock().unwrap().clone();
+    assert_eq!(after_first.iter().filter(|&&f| f).count(), 1);
+
+    // Replace the legacy disk without PnP, then run reconciliation explicitly
+    // (records dirty) followed by samples: exactly one more forced refresh
+    // overall and no lingering dirty refresh on unchanged samples.
+    dos.lock().unwrap()[0].1 = r"\Device\RamDiskB".into();
+    calls.lock().unwrap().clear();
+    tracker.reconcile_interfaces(Instant::now(), true);
+    assert!(
+        calls.lock().unwrap().is_empty(),
+        "reconcile_interfaces itself must not refresh pool map"
+    );
+    let _ = tracker.sample();
+    let _ = tracker.sample();
+    let calls_after = calls.lock().unwrap().clone();
+    assert_eq!(
+        calls_after,
+        vec![true],
+        "expected exactly one forced refresh, got {calls_after:?}"
+    );
 }
 
 #[test]
