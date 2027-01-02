@@ -1665,6 +1665,71 @@ mod tests {
     }
 
     #[test]
+    fn arm64_emi_gpu_rail_never_attributes_to_a_single_discrete_gpu() {
+        use super::super::{CpuInfo, CpuPower, Hardware, MeterPowerOrigin};
+        let mut discrete = stats();
+        Arc::get_mut(&mut discrete.info).unwrap().name = "Discrete GPU".into();
+        Arc::get_mut(&mut discrete.info).unwrap().integrated = false;
+        let mut hw = Hardware {
+            cpu: Arc::new(CpuInfo {
+                vendor: "Qualcomm Technologies Inc".into(),
+                sockets: 1,
+                ..Default::default()
+            }),
+            power: CpuPower {
+                graphics: Some(0.05),
+                ..Default::default()
+            },
+            meter_power_origin: MeterPowerOrigin {
+                graphics: true,
+                graphics_emi: true,
+                ..Default::default()
+            },
+            gpus: vec![discrete],
+            ..Default::default()
+        };
+        hw.supplement_integrated_gpu();
+        assert_eq!(hw.gpus[0].board_power, None);
+        assert_eq!(hw.gpus[0].power_source, None);
+    }
+
+    #[test]
+    fn arm64_emi_npu_power_requires_meter_origin() {
+        use super::super::{
+            CpuInfo, CpuPower, Hardware, MeterPowerOrigin, NpuPowerSource, NpuStats,
+        };
+        let mut hw = Hardware {
+            cpu: Arc::new(CpuInfo {
+                vendor: "Qualcomm Technologies Inc".into(),
+                sockets: 1,
+                ..Default::default()
+            }),
+            power: CpuPower {
+                npu: Some(0.4),
+                ..Default::default()
+            },
+            npus: vec![NpuStats {
+                id: "72145".into(),
+                name: "Hexagon NPU".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        hw.supplement_integrated_gpu();
+        assert_eq!(
+            (hw.npus[0].power_watts, hw.npus[0].power_source),
+            (None, None)
+        );
+        hw.meter_power_origin = MeterPowerOrigin {
+            npu: true,
+            ..Default::default()
+        };
+        hw.supplement_integrated_gpu();
+        assert_eq!(hw.npus[0].power_watts, Some(0.4));
+        assert_eq!(hw.npus[0].power_source, Some(NpuPowerSource::EnergyMeter));
+    }
+
+    #[test]
     fn ambiguous_or_multi_socket_graphics_do_not_receive_package_sensor_values() {
         let mut hw = integrated_fixture();
         hw.gpus.push(hw.gpus[1].clone());

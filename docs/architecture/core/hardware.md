@@ -78,9 +78,9 @@ ARM64 上特权服务只读取白名单（当前 `QCOM0C5A`）内的 Qualcomm AC
 
 核心功耗及平台供电轨的来源按以下规则选择：
 
-- 存在 RAPL 封装或核心计量时，只用 RAPL。存在 RAPL `PP1` 或 `DRAM` 计量时，同样不与 EMI 轨道混用。
+- 存在 RAPL 封装或核心计量时，只用 RAPL；ARM64 的 EMI 模式只把以 `RAPL_` 开头的轨道视为 RAPL 计量。存在 RAPL `PP1` 或 `DRAM` 计量时，同样不与 EMI 轨道混用。
 - ARM64 上没有对应 RAPL 计量时，按 Microsoft 的 EMI 计量命名规范不区分大小写匹配。`CPU`、`GPU`、`NPU`、`MEMORY` 与 `SOC` 各自优先取同名轨道，缺失时合计对应 `*_` 子轨道；`SYSTEM` 优先于 `SYS` 写入整机功耗。
-- 其余有效非 `_Total` 轨道（如 `PSU_USB`、`USBC_TOTAL`、`INFRA`、`MULTIMEDIA`、`ROP`）按原始名称保留在有界映射（最多 64 项）与诊断日志中，不归入 CPU 封装功耗。
+- 全部有效非 `_Total` 的 EMI 轨道按原始名称保留在有界映射（最多 64 项）与诊断日志中，不归入 CPU 封装功耗。映射包括 `CPU`、`GPU`、`NPU`、`MEMORY`、`SOC`、`SYSTEM`/`SYS` 等已映射域，以及 `PSU_USB`、`USBC_TOTAL`、`INFRA`、`MULTIMEDIA`、`ROP` 等其余轨道；RAPL 轨道按对应域处理，不写入该映射。
 - x64 不用上述 EMI 规则：缺少 Windows RAPL 计量时，由内核传感器的 RAPL MSR 补齐，两种来源不混用。
 
 每个进程在第二次读到 PDH 数据时记录一行 `sensor sources`，列出全部能量计量的名称和原始读数；当时没有列出计量器、之后才出现的，出现时再记一行。

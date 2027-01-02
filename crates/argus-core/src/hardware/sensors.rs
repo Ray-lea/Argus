@@ -171,7 +171,19 @@ impl CpuPower {
         let (mut rapl_cpu, mut rapl_graphics, mut rapl_memory) = (false, false, false);
         let mut fold = |name: &str, milliwatts: f64| {
             let cpu = component_rail(name, "CPU").filter(|_| emi_rails);
-            let is_rapl = match (cpu, name.rsplit('_').next()) {
+            // Only x64 (EMI disabled) keeps the legacy bare suffix matching
+            // such as `CPU_PKG`; EMI mode requires an explicit `RAPL_` prefix
+            // so vendor rails like `MEMORY_DRAM` or `SOC_PKG` stay EMI rails.
+            let rapl_domain = if !emi_rails
+                || name
+                    .get(..5)
+                    .is_some_and(|prefix| prefix.eq_ignore_ascii_case("RAPL_"))
+            {
+                name.rsplit('_').next()
+            } else {
+                None
+            };
+            let is_rapl = match (cpu, rapl_domain) {
                 (Some(true), _) => {
                     add_watts(&mut cpu_whole, name, milliwatts);
                     false
@@ -357,7 +369,10 @@ fn bounded_meter_name(raw: &str) -> String {
 #[cfg(windows)]
 fn log_sources(meters: &[(String, Option<f64>)], source: PowerSource) {
     static LOGGED: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
-    let level = if meters.iter().any(|(name, _)| name != "_Total") {
+    let level = if meters
+        .iter()
+        .any(|(name, _)| !name.eq_ignore_ascii_case("_Total"))
+    {
         2
     } else {
         1
@@ -1969,6 +1984,38 @@ mod tests {
         let many: Vec<(String, f64)> = (0..80).map(|i| (format!("RAIL_{i:02}"), 100.0)).collect();
         let (p, _, _) = CpuPower::from_meters_with_origin(&many, true);
         assert_eq!(p.rails.len(), MAX_EMI_RAILS);
+    }
+
+    #[test]
+    fn arm64_emi_rails_do_not_use_bare_rapl_suffixes() {
+        let (p, source, graphics_emi) = CpuPower::from_meters_with_origin(
+            &values(&[
+                ("CPU_CLUSTER_0", 5_000.0),
+                ("MEMORY_DRAM", 1_000.0),
+                ("GPU_PP1", 2_000.0),
+                ("SOC_PKG", 3_000.0),
+            ]),
+            true,
+        );
+        assert_eq!(source, PowerSource::CpuRails);
+        assert_eq!(p.package, None);
+        assert_eq!(p.cores, Some(5.0));
+        assert_eq!(p.memory, Some(1.0));
+        assert_eq!(p.graphics, Some(2.0));
+        assert_eq!(p.soc, Some(3.0));
+        assert!(graphics_emi);
+        for name in ["MEMORY_DRAM", "GPU_PP1", "SOC_PKG"] {
+            assert!(p.rails.contains_key(name), "{name}");
+        }
+
+        // Explicit `RAPL_` prefix (ASCII case-insensitive) still marks RAPL domains.
+        let (p, source, graphics_emi) = CpuPower::from_meters_with_origin(
+            &values(&[("rapl_package0_PKG", 7_000.0), ("CPU_CLUSTER_0", 5_000.0)]),
+            true,
+        );
+        assert_eq!(source, PowerSource::Rapl);
+        assert_eq!((p.package, p.cores), (Some(7.0), None));
+        assert!(!graphics_emi);
     }
 
     #[test]

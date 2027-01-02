@@ -951,7 +951,8 @@ pub(super) fn catalogue(
                 Unit::Watts,
                 Axis::Auto,
             )
-            .of_device(&device, "gpuPower");
+            .of_device(&device, "gpuPower")
+            .trend("npu");
             power.recorded = true;
             out.push(power);
         }

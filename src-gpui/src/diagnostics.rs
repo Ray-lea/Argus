@@ -137,6 +137,7 @@ fn token_kind() -> &'static str {
 }
 
 static HARDWARE_LOGGED: AtomicBool = AtomicBool::new(false);
+static POWER_RAILS_LOGGED: AtomicBool = AtomicBool::new(false);
 /// Samples so far without per-process network; `u32::MAX` once it was there.
 static WITHOUT_NETWORK: AtomicU32 = AtomicU32::new(0);
 
@@ -170,6 +171,7 @@ pub fn log_hardware_once(s: &Snapshot) {
             s.local_network
         );
     }
+    log_power_rails_once(s);
     if HARDWARE_LOGGED.swap(true, Ordering::Relaxed) {
         return;
     }
@@ -244,24 +246,6 @@ pub fn log_hardware_once(s: &Snapshot) {
             if n.util.is_some() { "yes" } else { "none" },
         );
     }
-    if !hw.power.rails.is_empty() {
-        let names = hw
-            .power
-            .rails
-            .keys()
-            .map(|name| hardware_label(name))
-            .collect::<Vec<_>>()
-            .join(", ");
-        log::info!(
-            "power rails: count={}; mapped(graphics={}, npu={}, memory={}, system={}, soc={}); rails=[{names}]",
-            hw.power.rails.len(),
-            hw.power.graphics.is_some(),
-            hw.power.npu.is_some(),
-            hw.power.memory.is_some(),
-            hw.power.system.is_some(),
-            hw.power.soc.is_some(),
-        );
-    }
     log::info!(
         "devices: {} disk(s), {} with temperature; {} network adapter(s); {} battery(ies); per-process network: {}; local={:?}",
         hw.disks.len(),
@@ -276,6 +260,31 @@ pub fn log_hardware_once(s: &Snapshot) {
             "not in the first sample"
         },
         s.local_network,
+    );
+}
+
+/// The Energy Meter rails often arrive a sample after the first snapshot;
+/// log their summary once they first appear.
+fn log_power_rails_once(s: &Snapshot) {
+    let hw = &s.hardware;
+    if hw.power.rails.is_empty() || POWER_RAILS_LOGGED.swap(true, Ordering::Relaxed) {
+        return;
+    }
+    let names = hw
+        .power
+        .rails
+        .keys()
+        .map(|name| hardware_label(name))
+        .collect::<Vec<_>>()
+        .join(", ");
+    log::info!(
+        "power rails: count={}; mapped(graphics={}, npu={}, memory={}, system={}, soc={}); rails=[{names}]",
+        hw.power.rails.len(),
+        hw.power.graphics.is_some(),
+        hw.power.npu.is_some(),
+        hw.power.memory.is_some(),
+        hw.power.system.is_some(),
+        hw.power.soc.is_some(),
     );
 }
 

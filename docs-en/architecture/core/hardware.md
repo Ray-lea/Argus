@@ -76,11 +76,12 @@ Energy-meter PDH queries run on a background thread, waiting at most 50 ms per s
 
 The host [pauses periodic sampling](../host.md#sampling-scheduling) during system suspend. On Modern Standby devices, turning off the console display also pauses sampling unless a Remote Desktop session is connected. Dimming has no effect. Outstanding calls finish on their original threads. On resume, the energy meter worker rebuilds its query, establishes a baseline on the first pass and discards pre-pause caches and late results.
 
-Core power source selection follows these rules:
+Core power and platform rail selection follows these rules:
 
-- When RAPL package or core meters exist, use RAPL only.
-- On ARM64 when neither exists, follow Microsoft's EMI meter naming convention: use the `CPU` meter as core power, or sum `CPU_*` meters if no `CPU` meter exists.
-- On x64, do not apply that fallback: when Windows RAPL meters are absent, RAPL MSRs from kernel sensors fill in, and the two sources are not mixed.
+- When RAPL package or core meters exist, use RAPL only; in EMI mode, only rails starting with `RAPL_` count as RAPL meters. When RAPL `PP1` or `DRAM` meters exist, do not mix them with EMI rails either.
+- On ARM64 when no corresponding RAPL meter exists, match Microsoft's EMI meter naming convention case-insensitively. `CPU`, `GPU`, `NPU`, `MEMORY`, and `SOC` each prefer an exact-name rail and otherwise sum their `*_` sub-rails; `SYSTEM` takes precedence over `SYS` for whole-system power.
+- All valid non-`_Total` EMI rails (including the mapped domains above and the remaining platform rails such as `PSU_USB`, `USBC_TOTAL`, `INFRA`, `MULTIMEDIA`, and `ROP`) are retained by raw name in a bounded map (at most 64 entries) and in diagnostics logs, and are never folded into CPU package power. RAPL rails are mapped to their domains and are not stored in this map.
+- On x64, do not apply the EMI rules above: when Windows RAPL meters are absent, RAPL MSRs from kernel sensors fill in, and the two sources are not mixed.
 
 Each process logs a single `sensor sources` line on its second PDH read, listing the names and raw values of all energy meters; if no meters were present then and some appear later, another line is logged when they appear.
 
@@ -98,7 +99,7 @@ Energy-meter querying stops permanently if it encounters an unimplemented interf
 
 The ARM64 snapshot contains package temperature, optional SoC temperature, the ACPI critical trip point, and physical-core placeholders (for Windows clocks and idle classes); it contains no per-core temperature, voltage, effective clock, or internal clock readings.
 
-Integrated GPU fields and PP1 power are merged once during `SnapshotBuilder::seal`, mapped to the sole Intel adapter at PCI `0:2:0` on single-socket Intel systems and combined by source with readings from the graphics driver.
+Integrated GPU fields, PP1 power, and ARM64 EMI GPU/NPU power are merged once during `SnapshotBuilder::seal`. Single-socket Intel systems map to the sole Intel adapter at PCI `0:2:0`. Single-socket ARM64 systems map the EMI `GPU` rail to the sole integrated/SoC GPU (`GpuPowerSource::EnergyMeter`) and the EMI `NPU` rail to the sole NPU (`NpuPowerSource::EnergyMeter`). Native driver power readings always take precedence; ambiguous devices receive no attribution, and history keeps the same-frame deduplication rules.
 
 ## Memory controller
 

@@ -140,8 +140,6 @@ impl Hardware {
             let integrated_count = self.gpus.iter().filter(|g| g.info.integrated).count();
             if integrated_count == 1 {
                 self.gpus.iter_mut().find(|g| g.info.integrated)
-            } else if integrated_count == 0 && self.gpus.len() == 1 {
-                self.gpus.first_mut()
             } else {
                 None
             }
@@ -157,7 +155,12 @@ impl Hardware {
         if self.npus.len() != 1 {
             return;
         }
-        let watts = self.power.npu.filter(valid);
+        let watts = self
+            .meter_power_origin
+            .npu
+            .then_some(self.power.npu)
+            .flatten()
+            .filter(valid);
         let npu = &mut self.npus[0];
         if npu.power_watts.is_none() || npu.power_source == Some(NpuPowerSource::EnergyMeter) {
             npu.power_watts = watts;
