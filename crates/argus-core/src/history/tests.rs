@@ -16,6 +16,7 @@ mod minute_merge;
 mod reader_robustness;
 mod reader_shortcuts;
 mod recorded_frames;
+mod recording_off;
 // Moving records takes the folder's lease, which only Windows has.
 #[cfg(windows)]
 mod retention;

@@ -237,17 +237,9 @@ pub(super) fn visit_gaps(
             Some((d, p.clone(), index(&p)?))
         })
         .collect();
-    let older = || {
-        all[..first]
-            .iter()
-            .rev()
-            .find_map(|&d| index(&day_path(dir, d))?.gap_end())
-    };
-    let newer = || {
-        all[end..]
-            .iter()
-            .find_map(|&d| index(&day_path(dir, d))?.gap_start())
-    };
+    let load = |&d: &i64| index(&day_path(dir, d));
+    let older = || edge_before(all[..first].iter().rev().filter_map(load));
+    let newer = || start_after(all[end..].iter().filter_map(load));
     visit_gaps_core(dir, &in_range, older, newer, from, to, &mut visit);
 }
 
@@ -291,68 +283,135 @@ fn visit_gaps_loaded(
     };
     let older = || {
         let all = listed();
-        all[..all.partition_point(|e| e.day < lo_day)]
-            .iter()
-            .rev()
-            .find_map(|e| index_entry(e)?.gap_end())
+        let days = &all[..all.partition_point(|e| e.day < lo_day)];
+        edge_before(days.iter().rev().filter_map(index_entry))
     };
     let newer = || {
         let all = listed();
-        all[all.partition_point(|e| e.day <= hi_day)..]
-            .iter()
-            .find_map(|e| index_entry(e)?.gap_start())
+        let days = &all[all.partition_point(|e| e.day <= hi_day)..];
+        start_after(days.iter().filter_map(index_entry))
     };
     visit_gaps_core(dir, in_range, older, newer, from, to, visit);
+}
+
+/// The last frame of `days`, newest first, and the markers since it: a day
+/// may hold markers alone.
+fn edge_before(days: impl Iterator<Item = Arc<Index>>) -> Option<Edge> {
+    let mut later = Vec::new();
+    for idx in days {
+        if let Some(edge) = idx.gap_end() {
+            return Some(edge.then(later.into_iter().rev().flatten().collect()));
+        }
+        later.push(idx.head_marks.clone());
+    }
+    None
+}
+
+/// The first frame of `days`, oldest first, and the markers before it.
+fn start_after(days: impl Iterator<Item = Arc<Index>>) -> (Vec<Stamp>, Option<Stamp>) {
+    let mut marks = Vec::new();
+    for idx in days {
+        marks.extend_from_slice(&idx.head_marks);
+        if let Some(s) = idx.gap_start() {
+            return (marks, Some(s));
+        }
+    }
+    (marks, None)
 }
 
 fn visit_gaps_core(
     dir: &Path,
     in_range: &[(i64, PathBuf, Arc<Index>)],
-    older: impl Fn() -> Option<(Stamp, u8)>,
-    newer: impl FnOnce() -> Option<Stamp>,
+    older: impl Fn() -> Option<Edge>,
+    newer: impl FnOnce() -> (Vec<Stamp>, Option<Stamp>),
     from: i64,
     to: i64,
     mut visit: impl FnMut(Gap) -> bool,
 ) {
-    let mut prev = None;
-    let crossing = |a: Option<(Stamp, u8)>, b: Option<Stamp>| {
-        gap(a?, b?).filter(|g| g.from <= to && g.to >= from)
-    };
+    // A merged day tells its part of a gap that started before it.
+    let mut held: Option<Gap> = None;
+    let whole = visit_gap_parts(dir, in_range, older, newer, from, to, |g| {
+        if let Some(h) = &mut held
+            && h.to == g.from
+            && h.reason == g.reason
+        {
+            h.to = g.to;
+            return true;
+        }
+        held.replace(g).is_none_or(&mut visit)
+    });
+    if whole && let Some(g) = held {
+        visit(g);
+    }
+}
+
+/// Returns whether `visit` took them all.
+fn visit_gap_parts(
+    dir: &Path,
+    in_range: &[(i64, PathBuf, Arc<Index>)],
+    older: impl Fn() -> Option<Edge>,
+    newer: impl FnOnce() -> (Vec<Stamp>, Option<Stamp>),
+    from: i64,
+    to: i64,
+    mut visit: impl FnMut(Gap) -> bool,
+) -> bool {
+    let crossing = |g: &Gap| g.from <= to && g.to >= from;
+    let mut prev: Option<Edge> = None;
+    // The markers since `prev`.
+    let mut marks = Vec::new();
     for (_, _, idx) in in_range {
-        if let Some(s) = idx.gap_start() {
-            if prev.is_none() && s.ts >= from {
-                prev = older();
-            }
-            if let Some(g) = crossing(prev, Some(s))
-                && !visit(g)
-            {
-                return;
-            }
-            prev = idx.gap_end();
+        marks.extend_from_slice(&idx.head_marks);
+        let Some(s) = idx.gap_start() else {
+            continue;
+        };
+        if prev.is_none() && s.ts >= from {
+            prev = older();
         }
+        let marks = std::mem::take(&mut marks);
+        let edge = match prev {
+            Some(edge) => Some(edge.then(marks)),
+            None => Edge::opening(marks),
+        };
+        if let Some(edge) = edge
+            && !(edge.gaps(Some(s)).0.into_iter())
+                .filter(crossing)
+                .all(&mut visit)
+        {
+            return false;
+        }
+        prev = idx.gap_end();
         let begin = idx.gaps.partition_point(|g| g.to < from);
-        for &g in idx.gaps[begin..].iter().take_while(|g| g.from <= to) {
-            if !visit(g) {
-                return;
-            }
+        if !(idx.gaps[begin..].iter().copied())
+            .take_while(|g| g.from <= to)
+            .all(&mut visit)
+        {
+            return false;
         }
     }
-    if let Some((a, version)) = prev.or_else(&older).filter(|(s, _)| s.ts + s.span <= to) {
-        let next = newer();
-        let session = live(dir).first.filter(|s| s.ts > a.ts);
-        let next = session
-            .filter(|s| next.is_none_or(|b| s.ts < b.ts))
-            .or(next);
-        if let Some(g) = crossing(Some((a, version)), next) {
-            visit(g);
-        } else if next.is_none() && a.stop == 2 && a.ts + a.span < to {
-            visit(Gap {
-                from: a.ts + a.span,
-                to,
-                reason: "off",
-            });
-        }
+    let prev = prev.or_else(&older);
+    if prev.as_ref().is_some_and(|edge| edge.end() > to) {
+        return true;
     }
+    let (later, next) = newer();
+    marks.extend(later);
+    let edge = match prev {
+        Some(edge) => Some(edge.then(marks)),
+        None => Edge::opening(marks),
+    };
+    let Some(edge) = edge.filter(|edge| edge.end() <= to) else {
+        return true;
+    };
+    let session = live(dir).first.filter(|s| s.ts >= edge.end());
+    let next = session
+        .filter(|s| next.is_none_or(|b| s.ts < b.ts))
+        .or(next);
+    let (gaps, off) = edge.gaps(next);
+    let off = off.filter(|&start| start < to).map(|from| Gap {
+        from,
+        to,
+        reason: "off",
+    });
+    gaps.into_iter().chain(off).filter(crossing).all(visit)
 }
 
 pub fn series(

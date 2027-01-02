@@ -477,7 +477,8 @@ pub(in crate::history) fn merge_day_v6(dir: &Path, day: i64, cap: u32) -> io::Re
         blocks.qroll.flush(&idx.catalog, &mut out)?;
 
         let mut tail_buf = Vec::with_capacity(256);
-        for g in &idx.gaps {
+        let (gaps, edges) = idx.merged_gaps().ok_or_else(invalid)?;
+        for g in &gaps {
             let mut data = g.from.to_le_bytes().to_vec();
             data.extend_from_slice(&g.to.to_le_bytes());
             data.push(match g.reason {
@@ -489,11 +490,7 @@ pub(in crate::history) fn merge_day_v6(dir: &Path, day: i64, cap: u32) -> io::Re
             });
             write_v5_packet(&mut tail_buf, V6_GAP, &data);
         }
-        let edges = encode_v6_edges([
-            idx.first.ok_or_else(invalid)?,
-            idx.last.ok_or_else(invalid)?,
-        ]);
-        write_v5_packet(&mut tail_buf, V6_EDGES, &edges);
+        write_v5_packet(&mut tail_buf, V6_EDGES, &encode_v6_edges(edges));
         write_v5_packet(&mut tail_buf, V6_SEALED, V6_SEAL);
         out.write_all(&tail_buf)?;
         out.flush()?;

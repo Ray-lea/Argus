@@ -162,7 +162,7 @@ pub(super) fn parse_v6_block_header(mut p: &[u8]) -> Option<(u32, u16, u32, u32)
     Some((start_ms, mask, sys_len, proc_len))
 }
 
-/// The day's first and last frame (`V6_EDGES`).
+/// Where the day's records start and end (`V6_EDGES`, `Index::merged_gaps`).
 fn encode_v6_edges(edges: [Stamp; 2]) -> Vec<u8> {
     let mut out = Vec::with_capacity(40);
     for s in edges {

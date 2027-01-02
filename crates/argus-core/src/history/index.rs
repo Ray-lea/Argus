@@ -6,6 +6,7 @@ use super::*;
 
 mod cache;
 mod decoded_sys;
+mod edge;
 mod load;
 mod scan_legacy;
 mod scan_v5;
@@ -24,6 +25,7 @@ pub(super) use decoded_sys::{
     CachedDecodedSys, SysRowScratch, V5DecodedSysChunk, V5SysChunkSlot, V6SysBlockSlot,
     cached_sys_chunk, cached_sys_columns,
 };
+pub(super) use edge::Edge;
 pub(super) use load::{index, index_entry, indexes_in, load_day_entries};
 #[cfg(test)]
 pub(super) use {load::HIST_FULL_READS, tails::set_test_before_tail_read};
@@ -193,6 +195,9 @@ pub(super) struct Index {
     pub(super) gaps: Vec<Gap>,
     pub(super) first: Option<Stamp>,
     pub(super) last: Option<Stamp>,
+    /// The markers before the first frame and after the last one (v5).
+    pub(super) head_marks: Vec<Stamp>,
+    pub(super) tail_marks: Vec<Stamp>,
     pub(super) v5_start_marker: Option<i64>,
     pub(super) boot: i64,
     pub(super) proc_end: u64,
@@ -291,17 +296,20 @@ impl Index {
     pub(super) fn gap_start(&self) -> Option<Stamp> {
         self.edges.map(|e| e[0]).or(self.first)
     }
-    pub(super) fn gap_end(&self) -> Option<(Stamp, u8)> {
-        let last = self.edges.map(|e| e[1]).or(self.last)?;
-        Some((last, self.version))
-    }
 
     /// Takes `s` as the day's next frame, noting the gap before it.
     pub(super) fn push_stamp(&mut self, s: Stamp) {
-        if let Some(prev) = self.last
-            && let Some(g) = gap((prev, self.version), s)
-        {
-            self.gaps.push(g);
+        if let Some(last) = self.last {
+            if self.tail_marks.is_empty() {
+                self.gaps.extend(gap((last, self.version), s));
+            } else {
+                let edge = Edge {
+                    last,
+                    version: self.version,
+                    marks: std::mem::take(&mut self.tail_marks),
+                };
+                self.gaps.extend(edge.gaps(Some(s)).0);
+            }
         }
         self.first
             .get_or_insert_with(|| s.first_edge(self.v5_start_marker));
@@ -349,6 +357,8 @@ impl Index {
         self.masks.shrink_to_fit();
         self.labels.shrink_to_fit();
         self.gaps.shrink_to_fit();
+        self.head_marks.shrink_to_fit();
+        self.tail_marks.shrink_to_fit();
         self.catalog.rows.shrink_to_fit();
         self.catalog.offsets.shrink_to_fit();
         self.catalog.by_key.shrink_to_fit();
@@ -377,6 +387,8 @@ impl Index {
                 .map(|r| r.bands.heap_cost())
                 .sum::<usize>()
             + self.gaps.capacity() * std::mem::size_of::<Gap>()
+            + (self.head_marks.capacity() + self.tail_marks.capacity())
+                * std::mem::size_of::<Stamp>()
             + self
                 .ids
                 .iter()

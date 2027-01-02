@@ -18,7 +18,7 @@ use argus_core::Collector;
 use argus_core::Snapshot;
 use argus_core::history;
 #[cfg(any(windows, test))]
-use argus_core::history::HistoryRecorder;
+use argus_core::history::{HistoryRecorder, RecordingOff};
 #[cfg(windows)]
 use argus_core::power::PowerTracker;
 use argus_core::watch::{WatchAction, WatchError, WatchRecorder, WatchView};
@@ -528,6 +528,8 @@ impl Sampler {
                 let mut subscriber: Option<Channel<Snapshot>> = None;
                 let mut window: Option<Probe> = None;
                 let mut history: Option<HistoryRecorder> = None;
+                // Since when this run has not been recording.
+                let mut history_off: Option<RecordingOff> = None;
                 let mut watch = WatchSlot::default();
                 let mut maintenance = Maintenance::start();
                 let mut history_options = history::HistoryOptions::default();
@@ -659,10 +661,13 @@ impl Sampler {
                                     recorder.stop(dir.is_none());
                                 }
                                 history = dir.map(|p| {
-                                    let mut rec = HistoryRecorder::start(p);
+                                    let mut rec = HistoryRecorder::start(p, history_off.take());
                                     rec.configure(history_options.recording);
                                     rec
                                 });
+                            }
+                            if history.is_none() {
+                                history_off.get_or_insert_with(RecordingOff::now);
                             }
                             continue;
                         }

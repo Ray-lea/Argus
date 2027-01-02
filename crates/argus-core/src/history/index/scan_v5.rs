@@ -302,26 +302,31 @@ impl Index {
                 let frame = self.v5_frame_count as usize;
                 return self.record_dictionary(tag, p, total, frame, scratch);
             }
-            v5::V5_MARKER if p.len() == 25 => match p[0] {
-                1 => {
-                    self.boot = i64::from_le_bytes(field(p, 9)?);
-                    if self.first.is_none() {
-                        self.v5_start_marker = Some(i64::from_le_bytes(field(p, 1)?));
+            v5::V5_MARKER if p.len() == 25 => {
+                let clock = |at| Some(i64::from_le_bytes(field(p, at)?));
+                let (ts, boot, awake) = (clock(1)?, clock(9)?, clock(17)?);
+                match p[0] {
+                    1 => {
+                        self.boot = boot;
+                        if self.first.is_none() {
+                            self.v5_start_marker = Some(ts);
+                        }
+                        // A new start may be the only boundary after a crash.
+                        if let Some(last) = &mut self.last
+                            && last.stop == 0
+                        {
+                            last.stop = 1;
+                        }
                     }
-                    // A new start may be the only boundary after a crash.
-                    if let Some(last) = &mut self.last
-                        && last.stop == 0
-                    {
-                        last.stop = 1;
+                    2 | 3 => {
+                        if let Some(s) = &mut self.last {
+                            s.stop = p[0];
+                        }
                     }
+                    _ => return None,
                 }
-                2 | 3 => {
-                    if let Some(s) = &mut self.last {
-                        s.stop = p[0];
-                    }
-                }
-                _ => return None,
-            },
+                self.push_mark(p[0], ts, boot, awake);
+            }
             v5::V5_SYS_ROLL => {
                 if !self.disordered
                     && let Some(r) = v5::parse_v5_sys_roll(p, self)
