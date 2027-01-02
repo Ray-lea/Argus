@@ -218,13 +218,13 @@ NVMe 硬盘使用标准接口，不需要按型号适配。SATA 硬盘与 USB �
 | 东芝／铠侠 | TR150、TR200、TL100、EXCERIA SATA；THNSNC、THNSNJ、THNSNK、KSG60、HK4R THNSN8960PCSE |
 | SK hynix | Gold S31、SC311、SC313、SC401 |
 | 浦科特 | M3、M5、M6、M7V、M8V、S2G |
-| 威刚 | SP550、SP900（固件 `5.0.7b`）、SU630、SU635、SU650、SU655、SU800、SU900 |
+| 威刚 | SP550、SP580（固件 `XA003R17`）、SP900（固件 `5.0.7b`）、SU630、SU635、SU650、SU655、SU800、SU900 |
 | 致态 | SC001 Active、SC001 XT |
 | Lexar | NS100、NQ100 |
 | PNY | CS900、CS1311、CS2211、Elite 移动固态硬盘 |
 | Patriot | Blast、Blaze、Burst、Burst Elite、Flare、Ignite |
 | Goodram | CX400、Iridium Pro、IRDM |
-| 惠普 | S600、S700 |
+| 惠普 | S600、S650 1920GB（固件 `W0419B0`）、S700 |
 | HPE | MK0800GCTZB 800 GB、VK0480GDJXV 480 GB、VK1920GFLKL 1.92 TB（固件 `HPG0`） |
 | 海康威视 | E100、E200PRO/PLP 1 TB（固件 `A10XEK15`） |
 | 金泰克 | tigo SSD 120GB |
@@ -238,6 +238,7 @@ NVMe 硬盘使用标准接口，不需要按型号适配。SATA 硬盘与 USB �
 | 宏碁 | RE100 512 GB（固件 `SN21803`） |
 | 金百达 | KINGBANK KP330（固件 `X0806A0`） |
 | 台电 | Teclast 512GB SSD（固件 `HT3414B2`） |
+| 七彩虹 | SL500 512GB（固件 `HP5A21A7`） |
 | faspeed | K5-240G（固件 `02000007`） |
 | CF500 | CF500 256GB TLC（固件 `VG110018`） |
 | Q600S | Q600S 512GB（固件 `X0122A0`） |
@@ -257,7 +258,7 @@ PM851a mSATA 还需提供寿命和累计读写属性。闪迪 Ultra Plus、SSD P
 - **SK hynix**：不提供累计读写。
 - **HPE MK0800GCTZB、VK0480GDJXV** 的 SMART 属性提供剩余寿命、温度和通电时间。**Phison SSO512GTLC9-SBC-4、Phison SATA SSD** 的 SMART 属性提供累计写入。使用 Windows 自带的 `storahci` 驱动直连、逻辑扇区为 512 字节时，打开磁盘详情还会从设备统计补读缺少的主机累计读写量。设备未提供有效计数时相应项目留空。
 - **致态 SC001 XT 2 TB**：部分固件提供剩余寿命、温度和通电统计，累计读写可在 SMART 属性表中查看原始值。
-- **Lexar NS100**、**Teclast 512GB SSD**、**faspeed K5-240G**、**SCCTS-602-128G SSD**：不提供剩余寿命。
+- **Lexar NS100**、**Teclast 512GB SSD**、**七彩虹 SL500 512GB**、**faspeed K5-240G**、**SCCTS-602-128G SSD**：不提供剩余寿命。
 - **固件以 `S9` 开头的群联主控型号**：不提供累计读写。
 
 各型号的主控、单位与依据见[ATA 健康数据](../../architecture/core/disk-details.md#ata-健康数据)。

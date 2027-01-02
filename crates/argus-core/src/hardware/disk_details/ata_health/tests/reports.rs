@@ -160,6 +160,42 @@ fn sc001_active_without_a7_uses_normalized_e7_and_counts_sectors() {
 }
 
 #[test]
+fn sc001_xt_1tb_counts_sectors_as_crystaldiskinfo_shows() {
+    // #1364: 4,137 GB written, 8,899 GB read and 22 degrees.
+    let disk = reported_ssd(
+        "ZHITAI SC001 XT 1000GB",
+        "ZTA02002",
+        vec![
+            attribute(9, 100, 1893),
+            attribute(12, 100, 389),
+            attribute(170, 100, 100),
+            attribute(168, 100, 0),
+            attribute(169, 100, 196_614),
+            attribute(173, 200, 0x0004_009a_001c),
+            attribute(187, 100, 0),
+            attribute(192, 100, 26),
+            attribute(190, 22, 0x0027_000b_0016),
+            attribute(206, 200, 4),
+            attribute(207, 200, 154),
+            attribute(208, 200, 28),
+            attribute(231, 100, 0),
+            attribute(233, 100, 24_275),
+            attribute(234, 100, 6_420_221),
+            attribute(241, 100, 8_676_344_390),
+            attribute(242, 100, 18_663_344_816),
+        ],
+    );
+    let health = disk.ata_health.as_ref().unwrap();
+    assert_eq!(health.remaining_life_percent, Some(100));
+    assert_eq!(health.temperature_celsius, Some(22.));
+    assert_eq!(health.power_on_hours.unwrap().0, 1893);
+    assert_eq!(health.unsafe_shutdowns.unwrap().0, 26);
+    assert_eq!(health.host_written_bytes.unwrap().0 >> 30, 4137);
+    assert_eq!(health.host_read_bytes.unwrap().0 >> 30, 8899);
+    require_firmware_and_attribute(disk, 231);
+}
+
+#[test]
 fn sc001_xt_2tb_preserves_unverified_host_counters_as_raw_attributes() {
     let mut attributes = [168, 169, 170, 173, 206, 207, 208, 233, 234]
         .map(|id| attribute(id, 100, 0))
@@ -541,6 +577,14 @@ fn smi_oem_uses_raw_life_and_counts_host_io_separately_from_nand() {
         ("M.2 SSD 1TB", "V1021B0", 100, 173_528, 190_037, 144_576), // #1289
         ("KINGBANK KP330", "X0806A0", 100, 115_198, 218_932, 145_366), // #1304
         ("Q600S 512GB", "X0122A0", 99, 418_997, 824_861, 398_884), // #1339
+        (
+            "HP SSD S650 1920GB",
+            "W0419B0",
+            99,
+            635_589,
+            746_813,
+            1_808_806,
+        ), // #1384
     ] {
         let mut disk = smi_drive(model, firmware, life, writes, reads, nand);
         let health = decode(&disk).unwrap();

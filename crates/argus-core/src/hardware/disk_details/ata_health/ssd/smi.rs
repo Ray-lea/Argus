@@ -5,17 +5,21 @@ use super::{AtaAttribute, Drive, MIB_32, Profile, normalized, raw};
 /// These OEMs use raw A9 and 32 MiB F1/F2 counters (CrystalDiskInfo
 /// IsSsdSiliconMotion). Require the firmware and the full attribute block.
 const OEM: &[(&str, &str)] = &[
-    ("SSD 1TB", "HPS2227P"),         // #974
-    ("ROMSIA A400128G", "T0910A0"),  // #1007
-    ("SATA SSD", "U0409A0"),         // #1020
-    ("TIGO SSD 120GB", "R0724A0"),   // #1094
-    ("TEAM T253X6002T", "U0817A0"),  // #1186
-    ("NETAC SSD 512GB", "HCS2426H"), // #1214
-    ("NETAC SSD 256GB", "U0430A0"),  // #1258
-    ("M.2 SSD 1TB", "V1021B0"),      // #1289
-    ("KINGBANK KP330", "X0806A0"),   // #1304
-    ("Q600S 512GB", "X0122A0"),      // #1339
+    ("SSD 1TB", "HPS2227P"),           // #974
+    ("ROMSIA A400128G", "T0910A0"),    // #1007
+    ("SATA SSD", "U0409A0"),           // #1020
+    ("TIGO SSD 120GB", "R0724A0"),     // #1094
+    ("TEAM T253X6002T", "U0817A0"),    // #1186
+    ("NETAC SSD 512GB", "HCS2426H"),   // #1214
+    ("NETAC SSD 256GB", "U0430A0"),    // #1258
+    ("M.2 SSD 1TB", "V1021B0"),        // #1289
+    ("KINGBANK KP330", "X0806A0"),     // #1304
+    ("Q600S 512GB", "X0122A0"),        // #1339
+    (SP580, "XA003R17"),               // #1365
+    ("HP SSD S650 1920GB", "W0419B0"), // #1384
 ];
+
+const SP580: &str = "ADATA SP580";
 
 /// Drives in CrystalDiskInfo's attribute order without NAND writes (F5).
 struct WithoutNand {
@@ -49,6 +53,14 @@ const WITHOUT_NAND: &[WithoutNand] = &[
     WithoutNand {
         model: "TECLAST 512GB SSD",
         firmware: "HT3414B2",
+        prefix: ORDERED,
+        life_ids: &[],
+    },
+    // #1372: a new drive whose rated count (A8) is zero. Other SL500
+    // releases named HP* keep A9 at 100 after up to 37 average erases.
+    WithoutNand {
+        model: "COLORFUL SL500 512GB",
+        firmware: "HP5A21A7",
         prefix: ORDERED,
         life_ids: &[],
     },
@@ -150,9 +162,19 @@ pub(super) fn profile(drive: &Drive<'_>) -> Option<Profile> {
     };
     if oem {
         result.life = oem_life;
-    } else if [("ADATA SU800", "02K0S86D"), ("ADATA SU650", "XD0R024F")]
-        .iter()
-        .any(|&(name, rev)| model == name && drive.firmware.eq_ignore_ascii_case(rev))
+        // #1365: A0 repeats the reallocated count (05), so it is not a
+        // separate count of uncorrectable errors.
+        if model == SP580 {
+            result.error_ids = &[];
+        }
+    } else if [
+        ("ADATA SU800", "02K0S86D"),
+        ("ADATA SU650", "XD0R024F"),
+        // Public reports: raw A9 is 99 after 40 and 45 average erases.
+        ("ADATA SU650", "XA003R17"),
+    ]
+    .iter()
+    .any(|&(name, rev)| model == name && drive.firmware.eq_ignore_ascii_case(rev))
     {
         result.life = adata_life;
     }

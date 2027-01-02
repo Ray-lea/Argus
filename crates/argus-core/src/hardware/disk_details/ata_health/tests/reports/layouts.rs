@@ -129,6 +129,96 @@ fn teclast_does_not_report_a_life_that_contradicts_its_erase_count() {
 }
 
 #[test]
+fn colorful_sl500_keeps_life_unknown_and_counts_32_mib() {
+    // #1372: in GiB, the reads would exceed what SATA can carry within the
+    // first hour of the drive.
+    let disk = report(
+        "Colorful SL500 512GB",
+        "HP5A21A7",
+        &[
+            1, 5, 9, 12, 160, 161, 163, 164, 165, 166, 167, 168, 169, 175, 176, 177, 178, 181, 182,
+            192, 194, 195, 196, 197, 198, 199, 232, 241, 242,
+        ],
+        &[
+            (12, 2),
+            (161, 100),
+            (163, 5545),
+            (169, 100),
+            (192, 1),
+            (194, 40),
+            (232, 100),
+            (241, 6),
+            (242, 10_422),
+        ],
+    );
+    check(
+        &disk,
+        Expected {
+            life: None,
+            temperature: Some(40.),
+            hours: 0,
+            shutdowns: 1,
+            writes: 6 * MIB_32,
+            reads: Some(10_422 * MIB_32),
+        },
+    );
+    require_order(disk.clone());
+    require_firmware_and_attribute(disk, 242);
+}
+
+#[test]
+fn adata_sp580_takes_raw_life_and_leaves_a_repeated_count_alone() {
+    // #1365: CrystalDiskInfo shows 98%, 28,272 GB written and 53,963 GB read.
+    // A0 equals the reallocated count, so it says nothing about errors.
+    let disk = report(
+        "ADATA SP580",
+        "XA003R17",
+        &[
+            1, 5, 9, 12, 160, 161, 163, 164, 165, 166, 167, 148, 149, 150, 151, 159, 168, 169, 177,
+            181, 182, 192, 194, 195, 196, 199, 232, 241, 242, 245,
+        ],
+        &[
+            (5, 1944),
+            (9, 7016),
+            (12, 1668),
+            (160, 1944),
+            (161, 100),
+            (163, 146),
+            (164, 83_864),
+            (165, 135),
+            (166, 12),
+            (167, 84),
+            (168, 405),
+            (169, 98),
+            (192, 125),
+            (194, 34),
+            (196, 30),
+            (199, 30),
+            (232, 100),
+            (241, 904_734),
+            (242, 1_726_828),
+            (245, 1_529_296),
+        ],
+    );
+    check(
+        &disk,
+        Expected {
+            life: Some(98),
+            temperature: Some(34.),
+            hours: 7016,
+            shutdowns: 125,
+            writes: 904_734 * MIB_32,
+            reads: Some(1_726_828 * MIB_32),
+        },
+    );
+    assert_eq!(904_734 * MIB_32 / GIB, 28_272);
+    assert_eq!(1_726_828 * MIB_32 / GIB, 53_963);
+    let health = disk.ata_health.as_ref().unwrap();
+    assert!(health.uncorrectable_errors.is_none());
+    require_firmware_and_attribute(disk, 245);
+}
+
+#[test]
 fn faspeed_k5_without_a9_keeps_life_unknown() {
     // #1287. CrystalDiskInfo in #1286 shows 5,883 GB for a count of 188,272.
     let disk = report(

@@ -39,6 +39,8 @@ fn smi_raw_a9_is_scoped_to_confirmed_model_and_firmware() {
         ("ADATA SU650", "XD0R024F", 100, 98, 98),
         ("ADATA SU650", "XD0R024F", 86, 14, 86),
         ("ADATA SU650", "XD0R024F", 100, 0, 100),
+        ("ADATA SU650", "XA003R17", 100, 99, 99),
+        ("ADATA SU650", "XA003R17", 100, 100, 100),
         ("ADATA SU650", "OTHER", 100, 98, 100),
         ("ADATA SU900", "02K0S86D", 100, 77, 100),
     ] {

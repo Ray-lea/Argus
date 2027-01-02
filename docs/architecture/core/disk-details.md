@@ -180,7 +180,7 @@ USB 硬盘盒中的 NVMe 硬盘经 USB→PCIe 桥接芯片连接。Windows 的 U
 | 群联 S10、S11 | 231 号的原始值 | GiB |
 | 慧荣，指定型号和固件的贴牌硬盘 | 169 号的原始值，范围为 0–100 | 32 MiB |
 
-smartmontools 与 CrystalDiskInfo 的单位不一致时，累计读写保持未知，例如固件以 `S9` 开头的群联型号。采用慧荣属性布局的贴牌硬盘须匹配下表的型号与固件，并提供 160、161、163–169、241、242 和 245 号属性。长城 GW500 240GB、长城 T30 512GB、Teclast 512GB SSD 与 faspeed K5-240G 缺少 245 号属性，改为核对 241、242 号属性及属性表开头各项的顺序。
+smartmontools 与 CrystalDiskInfo 的单位不一致时，累计读写保持未知，例如固件以 `S9` 开头的群联型号。采用慧荣属性布局的贴牌硬盘须匹配下表的型号与固件，并提供 160、161、163–169、241、242 和 245 号属性。长城 GW500 240GB、长城 T30 512GB、Teclast 512GB SSD、七彩虹 SL500 512GB 与 faspeed K5-240G 缺少 245 号属性，改为核对 241、242 号属性及属性表开头各项的顺序。
 
 温度属性的原始值为零时按缺测处理。没有温度传感器的硬盘会保留该属性并固定填零，例如 [报告 1332](https://github.com/Ray-lea/Argus/issues/1332) 中的 Teclast 512GB SSD。
 
@@ -215,6 +215,7 @@ smartmontools 与 CrystalDiskInfo 的单位不一致时，累计读写保持未�
 | 致态 SC001 Active 1 TB | 固件 `ZT014200`、缺少 167 号属性且有 206–208 号擦除计数等 | [报告 1311](https://github.com/Ray-lea/Argus/issues/1311) 的 231 号归一化值，主机读写以 512 字节计。[同固件样本](https://github.com/linuxhw/SMART/blob/cd6494d06b41f16820ff4268cb9edbb77565190e/SSD/ZHITAI/SC001/SC001%20Active%201TB%20SSD/3E0D2FD6A9A7)的写入计数与平均擦除次数仅在此单位下相符 |
 | 宏碁 RE100 512 GB | 固件 `SN21803` 与联芸属性组合 | [报告 1336](https://github.com/Ray-lea/Argus/issues/1336) 取 231 号归一化值。该固件缺少 233、234 号属性，按联芸的第二种属性布局以 GiB 计量主机读写 |
 | 致态 SC001 XT 2 TB | 固件 `ZTA02001`、缺少 167 号属性且有 206–208 号擦除计数等 | [报告 1063](https://github.com/Ray-lea/Argus/issues/1063) 的 231 号归一化值，累计读写保留原始值 |
+| 致态 SC001 XT 1 TB | 固件 `ZTA02002`、缺少 167 号属性且有 206–208 号擦除计数等 | [报告 1364](https://github.com/Ray-lea/Argus/issues/1364) 的 231 号归一化值，主机读写以 512 字节计，与报告中的 CrystalDiskInfo 读数相符 |
 | SSD 1TB | 固件 `HPS2227P` 与慧荣属性组合 | [报告 974](https://github.com/Ray-lea/Argus/issues/974) 的寿命、主机读写与 HWiNFO 对照 |
 | ROMSIA A400128G | 固件 `T0910A0` 与慧荣属性组合 | [报告 1007](https://github.com/Ray-lea/Argus/issues/1007) 的慧荣属性布局 |
 | SATA SSD | 固件 `U0409A0` 与慧荣属性组合 | [报告 1020](https://github.com/Ray-lea/Argus/issues/1020) 的慧荣属性布局 |
@@ -222,11 +223,14 @@ smartmontools 与 CrystalDiskInfo 的单位不一致时，累计读写保持未�
 | 长城 GW500 240GB | 固件 `HP3C09B3`，前 20 项符合 [CrystalDiskInfo 的属性顺序](https://github.com/hiyohiyo/CrystalDiskInfo/blob/99f885efb57bd98ccce8c2c24188f93c81383cec/AtaSmart.cpp#L5937-L5956) | [报告 1121](https://github.com/Ray-lea/Argus/issues/1121) 缺少 245 号属性，寿命取 169 号原始值，主机读写以 32 MiB 计 |
 | 长城 T30 512GB | 固件 `HP3C09B8`，前 20 项与 GW500 240GB 相同 | [报告 1335](https://github.com/Ray-lea/Argus/issues/1335) 的寿命与计数单位同 GW500 240GB，另见[同固件样本](https://github.com/linuxhw/SMART/blob/cd6494d06b41f16820ff4268cb9edbb77565190e/SSD/KOOTION/X12/X12%20SSD%20512GB/114FA4EDFCC8) |
 | Teclast 512GB SSD | 固件 `HT3414B2`，前 20 项与 GW500 240GB 相同 | [报告 1332](https://github.com/Ray-lea/Argus/issues/1332) 平均擦除 137 次后，169 号原始值仍为 100，[同固件样本](https://github.com/linuxhw/SMART/blob/cd6494d06b41f16820ff4268cb9edbb77565190e/SSD/Patriot/P210/P210%20128GB/44339C5C7CF2)也是如此，因此缺少寿命。主机读写以 32 MiB 计 |
+| 七彩虹 SL500 512GB | 固件 `HP5A21A7`，前 20 项与 GW500 240GB 相同 | [报告 1372](https://github.com/Ray-lea/Argus/issues/1372) 的额定擦除次数为零。[同系列样本](https://github.com/linuxhw/SMART/blob/cd6494d06b41f16820ff4268cb9edbb77565190e/SSD/Colorful/SL500/SL500%201TB/7400DB90C1C4)平均擦除 37 次后，169 号原始值仍为 100，因此缺少寿命。主机读写以 32 MiB 计 |
 | faspeed K5-240G | 固件 `02000007`，前 14 项依次为 1、5、9、12、160、161、163–167、172、173、192 号 | [报告 1287](https://github.com/Ray-lea/Argus/issues/1287) 缺少 169 号属性，不提供寿命。241、242 号计数按 32 MiB 换算，与 [CrystalDiskInfo 截图](https://github.com/Ray-lea/Argus/issues/1286)相符 |
 | Netac SSD 256GB | 固件 `U0430A0` 与慧荣属性组合 | [报告 1258](https://github.com/Ray-lea/Argus/issues/1258) 取 169 号原始值，主机读写以 32 MiB 计，另见[同固件样本](https://github.com/linuxhw/SMART/blob/cd6494d06b41f16820ff4268cb9edbb77565190e/SSD/Netac/SSD/SSD%20256GB/B724EC17C89B) |
 | M.2 SSD 1TB | 固件 `V1021B0` 与慧荣属性组合 | [报告 1289](https://github.com/Ray-lea/Argus/issues/1289) 取 169 号原始值，主机读写以 32 MiB 计，另见[同固件样本](https://github.com/linuxhw/SMART/blob/cd6494d06b41f16820ff4268cb9edbb77565190e/SSD/China/SSD/SSD%201TB/EDEE76E299DA) |
 | KINGBANK KP330 | 固件 `X0806A0` 与慧荣属性组合 | [报告 1304](https://github.com/Ray-lea/Argus/issues/1304) 取 169 号原始值，主机读写以 32 MiB 计，另见[同固件样本](https://github.com/linuxhw/SMART/blob/cd6494d06b41f16820ff4268cb9edbb77565190e/SSD/SKIHOTAR/SSD%20K350/SSD%20K350%20512GB/7F170E1EBEDA) |
 | Q600S 512GB | 固件 `X0122A0` 与慧荣属性组合 | [报告 1339](https://github.com/Ray-lea/Argus/issues/1339) 取 169 号原始值，主机读写以 32 MiB 计，另见[同固件样本](https://github.com/linuxhw/SMART/blob/cd6494d06b41f16820ff4268cb9edbb77565190e/SSD/QOPP/Q600/Q600S%20512GB/36F2548D62FC) |
+| HP SSD S650 1920GB | 固件 `W0419B0` 与慧荣属性组合 | [报告 1384](https://github.com/Ray-lea/Argus/issues/1384) 取 169 号原始值，主机读写以 32 MiB 计。[同固件样本](https://github.com/linuxhw/SMART/blob/cd6494d06b41f16820ff4268cb9edbb77565190e/SSD/HP/SSD%20S650/SSD%20S650%20480GB/0FFCCE7EDC48)平均擦除 185 次后，归一化值仍为 100，原始值为 96 |
+| 威刚 SP580 | 固件 `XA003R17` 与慧荣属性组合 | [报告 1365](https://github.com/Ray-lea/Argus/issues/1365) 取 169 号原始值，主机读写以 32 MiB 计，与 CrystalDiskInfo 相符。160 号与重映射计数相同，仅保留原值 |
 
 HPE VK1920GFLKL 的两份公开样本均使用 512 字节逻辑扇区。[第一份](https://github.com/linuxhw/SMART/blob/cd6494d06b41f16820ff4268cb9edbb77565190e/SSD/SK%20hynix/VK1920/VK1920GFLKL/7754425A8B50#L91-L94)的[设备统计](https://github.com/linuxhw/SMART/blob/cd6494d06b41f16820ff4268cb9edbb77565190e/SSD/SK%20hynix/VK1920/VK1920GFLKL/7754425A8B50#L156-L158)为写入 348.29 GiB、读取 3,150.87 GiB，取整数部分与 241、242 号计数相符。[第二份](https://github.com/linuxhw/SMART/blob/cd6494d06b41f16820ff4268cb9edbb77565190e/SSD/SK%20hynix/VK1920/VK1920GFLKL/85C48913A1F8#L91-L93)的[设备统计](https://github.com/linuxhw/SMART/blob/cd6494d06b41f16820ff4268cb9edbb77565190e/SSD/SK%20hynix/VK1920/VK1920GFLKL/85C48913A1F8#L167-L169)同样吻合。
 

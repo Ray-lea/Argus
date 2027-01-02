@@ -112,10 +112,12 @@ pub(super) fn profile(drive: &Drive<'_>) -> Option<Profile> {
         return None;
     }
     // #1063 and #1311 lack A7. E7 reports remaining life. Nobody has
-    // confirmed the F1/F2 unit of the XT release. The Active release counts
+    // confirmed the F1/F2 unit of the 2 TB XT. The Active release counts
     // sectors: its D0 (average erases) rules out 32 MiB and GiB.
+    // #1364: the 1 TB XT counts sectors too, as CrystalDiskInfo shows.
     let unit = match (model, firmware.as_str()) {
         ("ZHITAI SC001 XT 2000GB", "ZTA02001") => Some(None),
+        ("ZHITAI SC001 XT 1000GB", "ZTA02002") => Some(Some(512)),
         ("ZHITAI SC001 ACTIVE 1TB SSD", "ZT014200") => Some(Some(512)),
         _ => None,
     };
