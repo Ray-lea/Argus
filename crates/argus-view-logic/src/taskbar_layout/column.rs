@@ -5,8 +5,8 @@
 //! - labels: the name over the value;
 //! - figures: the same, the figure larger;
 //! - curves: a tile per reading, its name and value over its recent curve;
-//! - graphs: a curve's tile, as the labels' two rows need a horizontal
-//!   taskbar;
+//! - graphs: the same as labels, with each reading's recent curve behind its
+//!   lines (and each rate of a pair with its own);
 //! - capsules: a capsule per reading, a dot in its device's colour before
 //!   its name.
 //!
@@ -34,8 +34,8 @@ use std::time::Instant;
 
 /// Lays out `groups` in `look` down a vertical taskbar `width` pixels wide
 /// at `scale`, its sizes following the width as a horizontal taskbar's
-/// follow its height (`size_scale`); labels, capsules and figures keep
-/// recent widths in `reserve` when given one. Only the readings that
+/// follow its height (`size_scale`); labels, graphs, capsules and figures
+/// keep recent widths in `reserve` when given one. Only the readings that
 /// fit in `room` pixels down the taskbar show, the first ones. Nothing to
 /// show, or a taskbar too narrow, leaves the layout empty (no width).
 pub fn lay_out_column(
@@ -68,12 +68,12 @@ pub fn lay_out_column(
     }
     let style = look.style;
     let (key, reserve) = match style {
-        Style::Labels => ("column-labels", reserve),
+        Style::Labels | Style::Graphs => ("column-labels", reserve),
         Style::Figures => ("column-figures", reserve),
         Style::Capsules => ("column-capsules", reserve),
         // A curve's tile keeps the room of its widest value, as on a
         // horizontal taskbar.
-        Style::Curves | Style::Graphs => ("column-curves", None),
+        Style::Curves => ("column-curves", None),
     };
     let px = |logical: f32| (logical * scale).round() as i32;
     let mut column = Column {
@@ -99,9 +99,9 @@ pub fn lay_out_column(
         first: 0,
     };
     let pad = match style {
-        Style::Labels => column.labels(groups),
+        Style::Labels | Style::Graphs => column.labels(groups),
         Style::Figures => column.figures(groups),
-        Style::Curves | Style::Graphs => column.curves(groups),
+        Style::Curves => column.curves(groups),
         Style::Capsules => column.capsules(groups),
     };
     // The readings that fit, each whole (a tile or a capsule each), and
@@ -401,15 +401,21 @@ impl<F: Fonts> Column<'_, F> {
         }
     }
 
-    /// A bar for how far `group`'s value goes, under what is laid out.
-    fn bar(&mut self, group: &Group, paint: Paint) {
+    /// A bar for how far `group`'s value (or one rate of a pair) goes, under
+    /// what is laid out.
+    fn bar_for(&mut self, group: &Group, row: Option<usize>, paint: Paint) {
         let top = self.y + self.px(2.).max(1);
         self.y = top + self.px(3.).max(1);
         self.layout.meters.push(Meter {
             rect: [self.left, top, self.right, self.y],
-            share: group.share(None),
+            share: group.share(row),
             paint,
         });
+    }
+
+    /// A bar for how far `group`'s value goes, under what is laid out.
+    fn bar(&mut self, group: &Group, paint: Paint) {
+        self.bar_for(group, None, paint);
     }
 
     /// A reading's sizes from their logical pixels.
@@ -684,13 +690,20 @@ impl<F: Fonts> Column<'_, F> {
         self.y += height;
     }
 
-    /// A pair of rates, each under its arrow, a
-    /// little apart.
-    fn rates(&mut self, group: &Group, sizes: Sizes) {
+    /// A pair of rates, each under its arrow, a little apart; when `draw`
+    /// is set, each rate gets its own curve behind its lines or bar under
+    /// them.
+    fn rates_drawn(&mut self, group: &Group, sizes: Sizes, draw: bool) {
+        let graph = if draw {
+            self.look.graph(group)
+        } else {
+            BarGraph::None
+        };
         for (row, cell) in group.cells.iter().enumerate() {
             if row > 0 {
                 self.y += self.px(self.look.gap_or(Gap::Within, [1., 3., 5.]));
             }
+            let row_top = self.y;
             let (lbl_paint, lbl_shade) = label_paint(self.look, group);
             let name = Name {
                 text: &cell.label,
@@ -700,7 +713,26 @@ impl<F: Fonts> Column<'_, F> {
                 dot: None,
             };
             self.reading(cell, name, value_paint(cell, group, self.look), sizes);
+            let paint = Paint::of(cell.level).unwrap_or(group.paint());
+            match graph {
+                BarGraph::None => {}
+                BarGraph::Curve => {
+                    let history = group.pair.get(row).unwrap_or(&group.history);
+                    self.layout.bands.push(Band {
+                        curve: [self.left, row_top, self.right, self.y],
+                        history: history.clone(),
+                        paint,
+                    });
+                }
+                BarGraph::Bar => self.bar_for(group, Some(row), paint),
+            }
         }
+    }
+
+    /// A pair of rates, each under its arrow, a
+    /// little apart.
+    fn rates(&mut self, group: &Group, sizes: Sizes) {
+        self.rates_drawn(group, sizes, false);
     }
 
     /// The reading of the group at `place` laid out: where it ends, for the
@@ -768,10 +800,10 @@ impl<F: Fonts> Column<'_, F> {
                         dot: None,
                     };
                     self.reading(cell, name, value_paint(cell, group, self.look), sizes);
+                    self.draw(group, top);
                 }
-                _ => self.rates(group, sizes),
+                _ => self.rates_drawn(group, sizes, true),
             }
-            self.draw(group, top);
             self.light_text(group, top);
             before = group.cells.last();
             self.ended(place, group);
@@ -1096,7 +1128,7 @@ mod tests {
                 let [lit_left, lit_top, lit_right, lit_bottom] = lit.bounds();
                 assert!(top <= lit_top && lit_bottom <= bottom, "{style:?} {key}");
                 match style {
-                    Style::Curves | Style::Graphs => assert_eq!(lit.shape, Shape::Tile),
+                    Style::Curves => assert_eq!(lit.shape, Shape::Tile),
                     Style::Capsules => assert_eq!(lit.shape, Shape::Pill),
                     // Across the whole width: the drawing keeps it clear of
                     // the taskbar's edges.
@@ -1481,5 +1513,81 @@ mod tests {
         assert_eq!(run(&medium, "41").paint, Paint::Monochrome);
         assert_eq!(run(&large, "41").paint, Paint::Tone(Tone::Cpu));
         assert_eq!(run(&large, "12.4").paint, Paint::Tone(Tone::Network));
+    }
+
+    #[test]
+    fn graphs_puts_a_band_behind_each_reading_and_each_rate_down_the_column() {
+        use crate::taskbar_layout::Level;
+
+        let mut net = rates("12.4 MB/s", "860 KB/s");
+        net.pair = vec![vec![0.1, 0.8], vec![0.3, 0.5]];
+        net.cells[0].level = Level::High;
+
+        let clock = single("Clock", "4.52 GHz", "8.88 GHz", Tone::Cpu);
+        let groups = vec![single("CPU", "41%", "100%", Tone::Cpu), clock, net];
+
+        // Narrow 48 px column: rates move their unit up beside the arrow, and
+        // "Clock" moves "GHz" onto a line of its own under the figure. Every
+        // reading and each rate gets its own band spanning its lines.
+        let narrow = lay_out_column(&groups, 48, 1., Style::Graphs, &Scaled, None);
+        assert!(narrow.tiles.is_empty() && narrow.pills.is_empty());
+        assert_eq!(narrow.bands.len(), 4);
+        assert_eq!(narrow.bands[0].paint, Paint::Tone(Tone::Cpu));
+        assert_eq!(narrow.bands[1].paint, Paint::Tone(Tone::Cpu));
+        assert_eq!(narrow.bands[2].paint, Paint::High);
+        assert_eq!(narrow.bands[2].history, [0.1, 0.8]);
+        assert_eq!(narrow.bands[3].paint, Paint::Tone(Tone::Network));
+        assert_eq!(narrow.bands[3].history, [0.3, 0.5]);
+        // Bands stay within the column margins and do not overlap vertically.
+        for band in &narrow.bands {
+            assert_eq!((band.curve[0], band.curve[2]), (4, 44));
+            assert!(band.curve[1] < band.curve[3]);
+        }
+        for pair in narrow.bands.windows(2) {
+            assert!(pair[0].curve[3] < pair[1].curve[1], "{pair:?}");
+        }
+        // The 3-line "Clock / 4.52 / GHz" band is taller than 2-line "CPU / 41%".
+        let cpu_h = narrow.bands[0].curve[3] - narrow.bands[0].curve[1];
+        let clock_h = narrow.bands[1].curve[3] - narrow.bands[1].curve[1];
+        assert!(clock_h > cpu_h);
+
+        // Truncating the pair of rates drops both of their bands together.
+        let short = lay_out_in(
+            &groups,
+            48,
+            1.,
+            look(Style::Graphs),
+            &Scaled,
+            None,
+            narrow.height - 1,
+        );
+        assert_eq!(short.cut, ["network"]);
+        assert_eq!(short.bands.len(), 2);
+
+        // Too narrow (< 32 px) degrades cleanly to empty with no bands.
+        let too_narrow = lay_out_column(&groups, 30, 1., Style::Graphs, &Scaled, None);
+        assert_eq!(too_narrow.width, 0);
+        assert!(too_narrow.bands.is_empty());
+
+        // Vertical graphs keeps recent value widths in Reserve, like labels.
+        let mut reserve = Reserve::default();
+        let start = Instant::now();
+        let mut lay = |cpu: &str, seconds: u64| {
+            lay_out_column(
+                &[single("CPU", cpu, "100%", Tone::Cpu)],
+                94,
+                1.25,
+                Style::Graphs,
+                &Scaled,
+                Some((&mut reserve, start + Duration::from_secs(seconds))),
+            )
+        };
+        let initial = right(run(&lay("7%", 0), "%"));
+        let grown = right(run(&lay("100%", 5), "%"));
+        let held_wide = right(run(&lay("7%", 30), "%"));
+        let shrunk = right(run(&lay("7%", 66), "%"));
+        assert!(grown > initial);
+        assert_eq!(held_wide, grown);
+        assert_eq!(shrunk, initial);
     }
 }

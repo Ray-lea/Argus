@@ -74,9 +74,7 @@ impl Look {
     /// its own, that has its own.
     pub(super) fn inside(self, group: &Group, vertical: bool) -> f32 {
         let own = match self.style {
-            Style::Labels | Style::Figures => false,
-            // Down a vertical taskbar it shows tiles.
-            Style::Graphs => vertical,
+            Style::Labels | Style::Graphs | Style::Figures => false,
             Style::Curves | Style::Capsules => true,
         };
         if own {
@@ -274,12 +272,11 @@ mod tests {
 
                         let down = |room| lay_out_column(&groups, 62, 1., look, &Half, None, room);
                         let whole = down(i32::MAX);
-                        let tiles = style == Style::Graphs;
-                        check(&whole, plates(5, tiles), &what);
+                        check(&whole, plates(5, false), &what);
                         for room in (1..=whole.height).rev().step_by(9) {
                             let cut = down(room);
                             assert!(cut.height <= room, "{what} in {room}: {}", cut.height);
-                            check(&cut, plates(5 - cut.cut.len(), tiles), &what);
+                            check(&cut, plates(5 - cut.cut.len(), false), &what);
                         }
                     }
                 }

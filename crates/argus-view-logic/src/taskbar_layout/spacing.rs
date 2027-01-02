@@ -29,15 +29,15 @@ fn widths(style: Style, gap: Gap, vertical: bool) -> Option<Widths> {
         },
         (Gap::Unit, false) if text => [0., 1., 2.],
         (Gap::Rows, false) if text || style == Style::Figures => [ROWS, ROWS, 6.],
-        (Gap::Edge, true) if matches!(style, Style::Labels | Style::Figures) => [2., 6., 10.],
+        (Gap::Edge, true) if text || style == Style::Figures => [2., 6., 10.],
         (Gap::Edge, true) => [2., 4., 7.],
         (Gap::Groups, true) => match style {
-            Style::Labels => [1., 3., 8.],
+            Style::Labels | Style::Graphs => [1., 3., 8.],
             Style::Figures => [2., 4., 10.],
             _ => [1., 2., 6.],
         },
         (Gap::Within, true) => match style {
-            Style::Labels => [1., 3., 5.],
+            Style::Labels | Style::Graphs => [1., 3., 5.],
             Style::Figures => [2., 4., 6.],
             _ => [1., 2., 4.],
         },
@@ -69,11 +69,9 @@ pub fn gap_width(look: Look, gap: Gap, vertical: bool) -> Option<u8> {
 
 /// Whether the readings of `style` have a side to keep to, on a horizontal
 /// or a vertical taskbar: tiles and capsules are as wide as what is on them.
-pub fn aligns(style: Style, vertical: bool) -> bool {
+pub fn aligns(style: Style, _vertical: bool) -> bool {
     match style {
-        Style::Labels | Style::Figures => true,
-        // Down a vertical taskbar it shows tiles.
-        Style::Graphs => !vertical,
+        Style::Labels | Style::Graphs | Style::Figures => true,
         Style::Curves | Style::Capsules => false,
     }
 }
