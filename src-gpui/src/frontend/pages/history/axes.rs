@@ -256,6 +256,12 @@ impl Desktop {
         let empty = Points::default();
         let points = points.unwrap_or(&empty);
         let mut left = reading.map_or((0., 100.), |r| r.axis_range(points, from, to, end, banded));
+        if let Some(reading) = reading
+            && reading.compares_combined_rate()
+            && self.perf.history.curve.is_some()
+        {
+            left.1 = left.1.max(reading.combined_rate_top(points, from, to, end));
+        }
         let overlay = lane
             .overlay
             .as_deref()

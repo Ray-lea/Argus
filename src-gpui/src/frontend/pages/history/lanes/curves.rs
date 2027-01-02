@@ -92,14 +92,27 @@ impl Desktop {
                 .layer(true),
             );
         }
+        let combined = reading.compares_combined_rate() && self.perf.history.curve.is_some();
+        if combined {
+            series.push(
+                charts::Series::new(
+                    String::new(),
+                    points.sum_line(&reading.keys[0], &reading.keys[1], end),
+                    reading.color,
+                    format,
+                )
+                .fill(0.22)
+                .source(source("combined")),
+            );
+        }
         series.push(
             charts::Series::new(
                 String::new(),
                 points.line(reading.main_key(), Part::Mean, end, |v| v),
-                reading.color,
+                reading.color.opacity(if combined { 0.5 } else { 1. }),
                 format,
             )
-            .fill(0.22)
+            .fill(if combined { 0. } else { 0.22 })
             .source(source("main")),
         );
         if reading.is_pair() && points.has(&reading.keys[1]) {
@@ -107,7 +120,7 @@ impl Desktop {
                 charts::Series::new(
                     String::new(),
                     points.line(&reading.keys[1], Part::Mean, end, |v| v),
-                    reading.color.opacity(0.5),
+                    reading.color.opacity(if combined { 0.3 } else { 0.5 }),
                     format,
                 )
                 .fill(0.)
