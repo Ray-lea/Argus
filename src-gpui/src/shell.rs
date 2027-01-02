@@ -391,6 +391,13 @@ pub(crate) fn dark_frame(hwnd: HWND, dark: bool) {
     }
 }
 
+/// Reasserts the main window's DWM dark-mode attribute after GPUI processes
+/// `WM_SETTINGCHANGE` (`ImmersiveColorSet`), so an explicit light or dark
+/// theme keeps its own Mica backdrop instead of following Windows.
+pub(super) fn sync_frame_theme(app: &Host, hwnd: HWND) {
+    dark_frame(hwnd, dark(app.settings().get().theme));
+}
+
 /// Re-evaluates system theme on `WM_SETTINGCHANGE`, skipping GPUI wakeups when
 /// the app uses an explicit theme or `AppsUseLightTheme` did not change.
 pub(super) fn sync_system_theme(app: &Host) {
