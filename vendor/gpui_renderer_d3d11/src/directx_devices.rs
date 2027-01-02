@@ -241,6 +241,7 @@ fn get_dxgi_factory(debug_layer_available: bool) -> Result<IDXGIFactory6> {
 pub(super) fn get_adapter(
     dxgi_factory: &IDXGIFactory6,
     debug_layer_available: bool,
+    request: gpui::WindowsGraphicsRequest,
     software_only: bool,
     excluded: &[u64],
 ) -> Result<(
@@ -252,11 +253,8 @@ pub(super) fn get_adapter(
     for adapter_index in 0.. {
         let adapter: IDXGIAdapter1 = unsafe { dxgi_factory.EnumAdapters(adapter_index)?.cast()? };
         let desc = unsafe { adapter.GetDesc1() };
-        let software = desc
-            .as_ref()
-            .is_ok_and(|desc| desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32 != 0);
         // The software rasterizer is listed after the hardware adapters.
-        if software_only && !software {
+        if !adapter_selection::matches_pass(desc.as_ref().ok(), software_only) {
             continue;
         }
         if adapter_selection::is_excluded(desc.as_ref().ok(), excluded) {
@@ -270,7 +268,7 @@ pub(super) fn get_adapter(
             continue;
         }
         if let Ok(selected) =
-            try_adapter(adapter_index, adapter, desc, software, debug_layer_available)
+            try_adapter(adapter_index, adapter, desc, request, debug_layer_available)
         {
             return Ok(selected);
         }
@@ -283,7 +281,7 @@ pub(super) fn try_adapter(
     adapter_index: u32,
     adapter: IDXGIAdapter1,
     desc: windows::core::Result<DXGI_ADAPTER_DESC1>,
-    software: bool,
+    request: gpui::WindowsGraphicsRequest,
     debug_layer_available: bool,
 ) -> Result<(
     IDXGIAdapter1,
@@ -295,9 +293,11 @@ pub(super) fn try_adapter(
     if !quiet && let Ok(desc) = desc {
         log::info!(
             target: "argus::graphics",
-            "DirectX adapter initialization; index={adapter_index}; vendor_id=0x{:04X}; device_id=0x{:04X}; software={software}",
+            "DirectX adapter initialization; index={adapter_index}; vendor_id=0x{:04X}; device_id=0x{:04X}; flags=0x{:08X}; software={}",
             desc.VendorId,
             desc.DeviceId,
+            desc.Flags,
+            adapter_selection::is_software(&desc),
         );
     }
     // Check to see whether the adapter supports Direct3D 11 and create
@@ -317,7 +317,8 @@ pub(super) fn try_adapter(
             if !quiet {
                 log::info!(
                     target: "argus::graphics",
-                    "DirectX adapter selected; index={adapter_index}; feature_level=0x{:04X}; display_outputs={}",
+                    "DirectX adapter selected; index={adapter_index}; {}; renderer=d3d11; feature_level=0x{:04X}; display_outputs={}",
+                    adapter_selection::selection_details(request, desc.as_ref().ok()),
                     feature_level.0 as u32,
                     device_fallback::display_outputs(&adapter),
                 );

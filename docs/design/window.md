@@ -40,7 +40,7 @@ Windows 启动参数 `--opaque-window` 选用绑定到 HWND 的不透明交换�
 
 可见的合成窗口保留原设备的合成目标与最后一帧（`Retired`），待新设备提交第一帧后再换到新的交换链，切换期间不出现空白画面。待绑定到视觉树的状态（`swapchain_bind_pending`）与 `Retired` 旧资源分离记录：若在首次呈现完成前最小化或隐藏窗口，旧设备纹理与交换链立即释放，恢复显示后的首帧仍按待绑定标记挂载新交换链，不会留下空白窗口。原先已隐藏或最小化的窗口、`--opaque-window` 的窗口直接先释放原设备的资源。
 
-软件渲染设备同样使用曲线合成图层，见[软件渲染时的合成](charts.md#软件渲染时的合成)。诊断日志的启动记录包含 `hardware_acceleration` 与 `graphics_adapter`，适配器记录包含 `software`。
+软件渲染设备同样使用曲线合成图层，见[软件渲染时的合成](charts.md#软件渲染时的合成)。诊断日志的启动记录包含 `hardware_acceleration` 与 `graphics_adapter`。`DirectX adapter selected` 记录原始请求（`requested`）和最终选中的适配器。厂商和设备编号相同的适配器也可能有不同的 DXGI 标志（`flags`）。软件标记（`software`）取自 `DXGI_ADAPTER_FLAG_SOFTWARE`。读不到适配器描述时记录 `description=unavailable`。
 
 ## 局部重绘与画面清晰度
 
