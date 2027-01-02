@@ -1023,7 +1023,7 @@ impl Worker {
     fn stand_ins(&mut self) -> &[(String, HWND)] {
         let edge = *TEST_EDGE.lock().unwrap();
         let length = *TEST_LENGTH.lock().unwrap();
-        let height = *TEST_HEIGHT.lock().unwrap();
+        let test_height = *TEST_HEIGHT.lock().unwrap();
         let displays = if super::displays::testing() {
             super::displays::displays()
         } else {
@@ -1040,7 +1040,7 @@ impl Worker {
         let current = self.stand_ins.len() == keys.len().max(1)
             && self.stand_in_edge == edge
             && self.stand_in_length == length
-            && self.stand_in_height == height
+            && self.stand_in_height == test_height
             && self.stand_ins.iter().all(|(_, window)| alive(*window))
             && self
                 .stand_ins
@@ -1052,7 +1052,7 @@ impl Worker {
         }
         let kept = if self.stand_in_edge == edge
             && self.stand_in_length == length
-            && self.stand_in_height == height
+            && self.stand_in_height == test_height
             && !self.stand_ins.is_empty()
         {
             let (_, window) = self.stand_ins.remove(0);
@@ -1079,13 +1079,13 @@ impl Worker {
         };
         let (width, height) = if vertical {
             (
-                height.map_or(px(48.), |height| px(height as f32)),
+                test_height.map_or(px(48.), |height| px(height as f32)),
                 along(whole.bottom - whole.top, 900.),
             )
         } else {
             (
                 along(whole.right - whole.left, 1280.),
-                height.map_or(px(48.), |height| px(height as f32)),
+                test_height.map_or(px(48.), |height| px(height as f32)),
             )
         };
         // The tray: at the right end of a horizontal stand-in, at the bottom
@@ -1100,7 +1100,7 @@ impl Worker {
         let start = [0, height / 2 - px(90.), width, px(33.)];
         self.stand_in_edge = edge;
         self.stand_in_length = length;
-        self.stand_in_height = *TEST_HEIGHT.lock().unwrap();
+        self.stand_in_height = test_height;
         let keys = if keys.is_empty() {
             vec![String::new()]
         } else {
