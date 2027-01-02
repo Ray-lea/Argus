@@ -2183,9 +2183,12 @@ impl Desktop {
             .text_color(color)
             // The reading, then the pause button at the end: the button stays
             // where it is as the reading changes length with the state.
+            // `overflow_hidden` clips to a rectangle, so each button rounds
+            // its own outer end to fit inside the border.
             .child(
                 Button::new("status-interval")
                     .h_full()
+                    .rounded_l(px(9.))
                     .pl(px(7.))
                     .pr(px(6.))
                     .flex()
@@ -2210,6 +2213,7 @@ impl Desktop {
             .child(
                 Button::new("status-pause")
                     .h_full()
+                    .rounded_r(px(9.))
                     .px(px(6.))
                     .flex()
                     .items_center()
