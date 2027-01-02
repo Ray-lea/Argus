@@ -816,7 +816,9 @@
       "copyConfig": "Копіювати конфігурацію",
       "copyCommand": "Копіювати команду",
       "config": "Конфігурація MCP",
-      "command": "команда"
+      "command": "команда",
+      "formatJson": "JSON",
+      "formatToml": "TOML"
     },
     "prompt": {
       "title": "Дозволити клієнту ШІ налаштувати підключення",

@@ -796,7 +796,9 @@
       "copyConfig": "Konfiguration kopieren",
       "copyCommand": "Befehl kopieren",
       "config": "MCP-Konfiguration",
-      "command": "Befehl"
+      "command": "Befehl",
+      "formatJson": "JSON",
+      "formatToml": "TOML"
     },
     "prompt": {
       "title": "Einrichtung durch den KI-Client",

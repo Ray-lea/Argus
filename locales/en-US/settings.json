@@ -796,7 +796,9 @@
       "copyConfig": "Copy configuration",
       "copyCommand": "Copy command",
       "config": "MCP configuration",
-      "command": "command"
+      "command": "command",
+      "formatJson": "JSON",
+      "formatToml": "TOML"
     },
     "prompt": {
       "title": "Let the AI client set it up",

@@ -806,7 +806,9 @@
       "copyConfig": "Copier la configuration",
       "copyCommand": "Copier la commande",
       "config": "configuration MCP",
-      "command": "commande"
+      "command": "commande",
+      "formatJson": "JSON",
+      "formatToml": "TOML"
     },
     "prompt": {
       "title": "Configuration par le client IA",

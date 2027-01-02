@@ -806,7 +806,9 @@
       "copyConfig": "העתק תצורה",
       "copyCommand": "העתק פקודה",
       "config": "קטע התצורה של MCP",
-      "command": "טקסט הפקודה"
+      "command": "טקסט הפקודה",
+      "formatJson": "JSON",
+      "formatToml": "TOML"
     },
     "prompt": {
       "title": "הגדרה על ידי לקוח ה-AI",

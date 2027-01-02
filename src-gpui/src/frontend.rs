@@ -407,6 +407,8 @@ struct Desktop {
     /// Settings commands waiting for the one in flight to answer, in the
     /// order they were made (`backend::admission`).
     settings_queue: backend::settings_edit::SettingsQueue,
+    /// The copy format for this window only; existing clients use JSON.
+    ai_toml: bool,
     /// When the host asked to quit, if the settings changes made before
     /// were still being saved (`quit_when_settled`).
     quit_asked: Option<Instant>,
@@ -594,6 +596,7 @@ impl Desktop {
             trace: Default::default(),
             pending: HashMap::new(),
             settings_queue: Default::default(),
+            ai_toml: false,
             quit_asked: None,
             adapter_listing: Default::default(),
             next_request: 0,

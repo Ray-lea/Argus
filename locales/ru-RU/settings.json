@@ -816,7 +816,9 @@
       "copyConfig": "Копировать конфигурацию",
       "copyCommand": "Копировать команду",
       "config": "конфигурация MCP",
-      "command": "команда"
+      "command": "команда",
+      "formatJson": "JSON",
+      "formatToml": "TOML"
     },
     "prompt": {
       "title": "Настройка силами ИИ-клиента",

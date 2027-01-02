@@ -766,7 +766,9 @@
       "copyConfig": "複製設定",
       "copyCommand": "複製命令",
       "config": " MCP 設定",
-      "command": "啟動命令"
+      "command": "啟動命令",
+      "formatJson": "JSON",
+      "formatToml": "TOML"
     },
     "prompt": {
       "title": "交給 AI 設定",

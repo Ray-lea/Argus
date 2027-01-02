@@ -796,7 +796,9 @@
       "copyConfig": "Yapılandırmayı kopyala",
       "copyCommand": "Komutu kopyala",
       "config": "MCP yapılandırması",
-      "command": "Komut"
+      "command": "Komut",
+      "formatJson": "JSON",
+      "formatToml": "TOML"
     },
     "prompt": {
       "title": "Yapay zekâ istemcisinin kurmasına izin verin",

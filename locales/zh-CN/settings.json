@@ -766,7 +766,9 @@
       "copyConfig": "复制配置",
       "copyCommand": "复制命令",
       "config": " MCP 配置",
-      "command": "启动命令"
+      "command": "启动命令",
+      "formatJson": "JSON",
+      "formatToml": "TOML"
     },
     "prompt": {
       "title": "交给 AI 配置",

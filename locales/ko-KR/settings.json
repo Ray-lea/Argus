@@ -766,7 +766,9 @@
       "copyConfig": "구성 복사",
       "copyCommand": "명령 복사",
       "config": "MCP 구성",
-      "command": "명령"
+      "command": "명령",
+      "formatJson": "JSON",
+      "formatToml": "TOML"
     },
     "prompt": {
       "title": "AI 클라이언트에 설정 맡기기",

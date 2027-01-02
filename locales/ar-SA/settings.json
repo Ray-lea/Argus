@@ -836,7 +836,9 @@
       "copyConfig": "نسخ الإعدادات",
       "copyCommand": "نسخ الأمر",
       "config": "إعدادات MCP",
-      "command": "الأمر"
+      "command": "الأمر",
+      "formatJson": "JSON",
+      "formatToml": "TOML"
     },
     "prompt": {
       "title": "دع عميل الذكاء الاصطناعي يجري الإعداد",

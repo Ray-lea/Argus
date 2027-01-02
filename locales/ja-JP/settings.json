@@ -774,7 +774,9 @@
       "copyConfig": "構成をコピー",
       "copyCommand": "コマンドをコピー",
       "config": "MCP 構成",
-      "command": "コマンド"
+      "command": "コマンド",
+      "formatJson": "JSON",
+      "formatToml": "TOML"
     },
     "prompt": {
       "title": "AI クライアントに設定を任せる",
