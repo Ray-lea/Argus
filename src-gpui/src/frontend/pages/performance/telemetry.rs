@@ -130,6 +130,60 @@ const CORE_TABLE: &str = "core-readings";
 const LIMIT_TABLE: &str = "package-limits";
 const IDLE_TABLE: &str = "idle-readings";
 
+/// Which CPU power curves the current reading can draw.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct PowerChart {
+    package: bool,
+    cores: bool,
+}
+/// One power curve: its timeline key, legend label and whether it is secondary.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct PowerLine {
+    key: &'static str,
+    label: &'static str,
+    dashed: bool,
+}
+impl PowerChart {
+    fn of(power: &argus_core::hardware::CpuPower) -> Self {
+        Self {
+            package: power.package.is_some(),
+            cores: power.cores.is_some(),
+        }
+    }
+    fn any(self) -> bool {
+        self.package || self.cores
+    }
+    /// The series summarized in the card header: package when present, else cores.
+    fn summary_series(self) -> Option<model::SeriesKey> {
+        if self.package {
+            Some(model::SeriesKey::PowerPackage)
+        } else if self.cores {
+            Some(model::SeriesKey::PowerCores)
+        } else {
+            None
+        }
+    }
+    /// Only the curves with a current reading. Cores become secondary only beside a package.
+    fn lines(self) -> Vec<PowerLine> {
+        let mut lines = Vec::new();
+        if self.package {
+            lines.push(PowerLine {
+                key: "hardware.power.package",
+                label: "performance.cpu.powerSeries.package",
+                dashed: false,
+            });
+        }
+        if self.cores {
+            lines.push(PowerLine {
+                key: "hardware.power.cores",
+                label: "performance.cpu.powerSeries.cores",
+                dashed: self.package,
+            });
+        }
+        lines
+    }
+}
+
 fn reading(value: Option<f64>, digits: usize) -> String {
     value
         .filter(|v| v.is_finite())
@@ -350,8 +404,8 @@ impl Desktop {
             .samples
             .contains_key(&model::SeriesKey::CpuTemperature)
             .then_some(model::CPU_TEMPERATURE_SERIES);
-        let package = hw.power.package.map(f64::from);
-        if temperature.is_some() || package.is_some() {
+        let power = PowerChart::of(&hw.power);
+        if temperature.is_some() || power.any() {
             let span = charts::span_label(self.interval);
             let series = |key: model::SeriesKey| {
                 self.charts
@@ -375,8 +429,8 @@ impl Desktop {
                         "°C",
                     )
                 }),
-                package.and_then(|_| {
-                    let list = series(model::SeriesKey::PowerPackage);
+                power.summary_series().and_then(|key| {
+                    let list = series(key);
                     if list.is_empty() {
                         return None;
                     }
@@ -385,7 +439,7 @@ impl Desktop {
                     Some(range(low, high, "W"))
                 }),
             ]);
-            let title = label(match (temperature.is_some(), package.is_some()) {
+            let title = label(match (temperature.is_some(), power.any()) {
                 (false, _) => "performance.cpu.charts.power",
                 (true, false) => "performance.cpu.charts.temperature",
                 (true, true) => "performance.cpu.charts.both",
@@ -397,9 +451,8 @@ impl Desktop {
                 .unwrap_or_else(|| window.viewport_size().height);
             let chart_height = px((f32::from(card) * 0.22).clamp(110., 220.));
             // Each chart needs room for its label and scale on the same line.
-            let beside = temperature.is_some()
-                && package.is_some()
-                && card_width >= 2. * 160. * text_scale + 16.;
+            let beside =
+                temperature.is_some() && power.any() && card_width >= 2. * 160. * text_scale + 16.;
             let mut pair = div()
                 .grid()
                 .grid_cols(if beside { 2 } else { 1 })
@@ -418,26 +471,26 @@ impl Desktop {
                     ),
                 );
             }
-            if package.is_some() {
-                pair = pair.child(
-                    self.chart_view(
-                        "cpu-power",
-                        &[
-                            Line::new("hardware.power.package", p.cpu)
-                                .label(label("performance.cpu.powerSeries.package")),
-                            Line::new("hardware.power.cores", p.cpu)
-                                .dashed()
-                                .label(label("performance.cpu.powerSeries.cores")),
-                        ],
-                        Some(Scale::Round {
-                            floor: 5.,
-                            unit: "W",
-                        }),
-                        chart_height,
-                        Look::boxed(label("performance.cpu.power")).format(MetricFormat::Watts),
-                        cx,
-                    ),
-                );
+            let lines = power
+                .lines()
+                .into_iter()
+                .map(|line| {
+                    let styled = Line::new(line.key, p.cpu).label(label(line.label));
+                    if line.dashed { styled.dashed() } else { styled }
+                })
+                .collect::<Vec<_>>();
+            if !lines.is_empty() {
+                pair = pair.child(self.chart_view(
+                    "cpu-power",
+                    &lines,
+                    Some(Scale::Round {
+                        floor: 5.,
+                        unit: "W",
+                    }),
+                    chart_height,
+                    Look::boxed(label("performance.cpu.power")).format(MetricFormat::Watts),
+                    cx,
+                ));
             }
             cards.push(
                 self.card(
@@ -453,13 +506,16 @@ impl Desktop {
 
         if let Some(sensors) = sensors {
             if let Some(groups) = self.sensor_groups(sensors, card_width, cx) {
-                cards.push(self.card(
-                    label("performance.cpu.telemetryTitle"),
-                    None,
-                    Some(self.sensor_summary(sensors, package)).filter(|s| !s.is_empty()),
-                    false,
-                    groups,
-                ));
+                cards.push(
+                    self.card(
+                        label("performance.cpu.telemetryTitle"),
+                        None,
+                        Some(self.sensor_summary(sensors, cpu_power(&hw.power)))
+                            .filter(|s| !s.is_empty()),
+                        false,
+                        groups,
+                    ),
+                );
             }
             let cores = &sensors.cores;
             if !cores.is_empty()
@@ -588,7 +644,11 @@ impl Desktop {
             .children(cards)
             .into_any_element()
     }
-    fn sensor_summary(&self, sensors: &model::PresentedCpuSensors, package: Option<f64>) -> String {
+    fn sensor_summary(
+        &self,
+        sensors: &model::PresentedCpuSensors,
+        power: Option<(f64, &'static str)>,
+    ) -> String {
         let temperature = sensors
             .control_celsius
             .or(sensors.package_celsius)
@@ -620,13 +680,7 @@ impl Desktop {
                         )
                     })
                 }),
-            package.map(|w| {
-                format!(
-                    "{} {} W",
-                    label("performance.cpu.packagePower"),
-                    reading(Some(w), 1)
-                )
-            }),
+            power.map(|(watts, source)| format!("{} {} W", label(source), reading(Some(watts), 1))),
         ])
     }
     /// A reading: small label, larger value with its unit.
@@ -1231,5 +1285,80 @@ impl Desktop {
             );
         }
         body.into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{PowerChart, PowerLine};
+    use argus_core::hardware::CpuPower;
+    use argus_view_logic::model::SeriesKey;
+
+    fn package_line() -> PowerLine {
+        PowerLine {
+            key: "hardware.power.package",
+            label: "performance.cpu.powerSeries.package",
+            dashed: false,
+        }
+    }
+    fn cores_line(dashed: bool) -> PowerLine {
+        PowerLine {
+            key: "hardware.power.cores",
+            label: "performance.cpu.powerSeries.cores",
+            dashed,
+        }
+    }
+
+    #[test]
+    fn arm64_core_only_power_keeps_the_power_chart_and_summarizes_cores() {
+        let core_only = PowerChart::of(&CpuPower {
+            package: None,
+            cores: Some(13.93),
+            ..Default::default()
+        });
+        assert!(core_only.any());
+        assert_eq!(core_only.summary_series(), Some(SeriesKey::PowerCores));
+        assert_eq!(core_only.lines(), vec![cores_line(false)]);
+
+        // A valid zero is still a core power curve; it must not hide the chart.
+        let zero = PowerChart::of(&CpuPower {
+            package: None,
+            cores: Some(0.0),
+            ..Default::default()
+        });
+        assert!(zero.any());
+        assert_eq!(zero.summary_series(), Some(SeriesKey::PowerCores));
+        assert_eq!(zero.lines(), vec![cores_line(false)]);
+    }
+
+    #[test]
+    fn package_and_cores_keep_the_package_summary_and_dashed_cores() {
+        let both = PowerChart::of(&CpuPower {
+            package: Some(88.4),
+            cores: Some(73.1),
+            ..Default::default()
+        });
+        assert!(both.any());
+        assert_eq!(both.summary_series(), Some(SeriesKey::PowerPackage));
+        assert_eq!(both.lines(), vec![package_line(), cores_line(true)]);
+    }
+
+    #[test]
+    fn package_only_shows_no_cores_curve_and_other_power_is_not_cpu_power() {
+        let package_only = PowerChart::of(&CpuPower {
+            package: Some(42.0),
+            ..Default::default()
+        });
+        assert!(package_only.any());
+        assert_eq!(package_only.summary_series(), Some(SeriesKey::PowerPackage));
+        assert_eq!(package_only.lines(), vec![package_line()]);
+
+        let none = PowerChart::of(&CpuPower {
+            graphics: Some(3.0),
+            ..Default::default()
+        });
+        assert!(!none.any());
+        assert_eq!(none.summary_series(), None);
+        assert!(none.lines().is_empty());
     }
 }
