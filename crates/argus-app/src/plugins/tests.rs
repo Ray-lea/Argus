@@ -29,7 +29,7 @@ impl Place {
         Self(path)
     }
     fn store(&self) -> PluginStore {
-        PluginStore::new(&self.0.join("dev.argus.test")).unwrap()
+        PluginStore::new(&self.0.join("dev.argus.test"))
     }
     fn kept(&self) -> PathBuf {
         self.0
@@ -129,6 +129,46 @@ fn a_file_under_a_name_of_its_own_is_not_used() {
         assert!(matches!(store.remove(name), Err(PluginFailure::Missing)));
     }
     assert!(place.kept().join("nl.argusplugin").exists());
+}
+
+/// The user may keep Argus's data folder on another drive, behind a link.
+#[test]
+fn a_moved_data_folder_is_used_and_a_link_inside_it_is_refused() {
+    #[cfg(windows)]
+    use folder::tests::junction as link;
+    #[cfg(windows)]
+    use fs::remove_dir as unlink;
+    #[cfg(not(windows))]
+    use fs::remove_file as unlink;
+    #[cfg(not(windows))]
+    let link = |link: &Path, target: &Path| std::os::unix::fs::symlink(target, link).unwrap();
+
+    let place = Place::new("moved");
+    let moved = place.0.join("moved");
+    fs::create_dir(&moved).unwrap();
+    let own = place.0.join("dev.argus.test");
+    link(&own, &moved);
+    let store = place.store();
+    assert!(store.list(&Host).unwrap().is_empty());
+    let source = place.file("contoso.nl", "1.0.0", "Pagina");
+    store.add(&read_file(&source, &Host).unwrap()).unwrap();
+    let language = moved.join("plugins").join("language");
+    assert!(language.join(kept_name("contoso.nl")).exists());
+    assert!(store.load("contoso.nl", &Host).is_ok());
+    let listed = store.list(&Host).unwrap();
+    store.remove(&listed[0].file).unwrap();
+    assert!(store.list(&Host).unwrap().is_empty());
+
+    fs::remove_dir(&language).unwrap();
+    let elsewhere = place.0.join("elsewhere");
+    fs::create_dir(&elsewhere).unwrap();
+    link(&language, &elsewhere);
+    assert!(matches!(store.list(&Host), Err(PluginFailure::Linked)));
+    let candidate = read_file(&source, &Host).unwrap();
+    assert!(matches!(store.add(&candidate), Err(PluginFailure::Linked)));
+    assert_eq!(fs::read_dir(&elsewhere).unwrap().count(), 0);
+    unlink(&language).unwrap();
+    unlink(&own).unwrap();
 }
 
 #[test]
