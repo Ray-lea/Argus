@@ -925,13 +925,36 @@ impl Desktop {
                 .gap_x(px(GROUP_GAP))
                 // A shorter list keeps its row spacing.
                 .items_start()
-                .child(self.info_list(identity_rows))
-                .child(self.info_list(link_rows))
+                .child(self.disk_info_list(identity_rows))
+                .child(self.disk_info_list(link_rows))
                 .into_any_element()
         } else {
-            self.info_list(identity_rows.into_iter().chain(link_rows).collect())
+            self.disk_info_list(identity_rows.into_iter().chain(link_rows).collect())
         };
         self.card(label("performance.disk.device"), None, None, false, body)
+    }
+    /// Device identities and links may contain long, unbroken strings. Keep
+    /// both columns within their own grid track so neighbours cannot overlap.
+    fn disk_info_list(&self, rows: Vec<(String, AnyElement)>) -> AnyElement {
+        div()
+            .min_w_0()
+            .w_full()
+            .grid()
+            .grid_cols(2)
+            .gap_x(px(20.))
+            .gap_y(px(6.))
+            .items_start()
+            .children(rows.into_iter().flat_map(|(name, value)| {
+                [
+                    div()
+                        .min_w_0()
+                        .text_color(self.nav.palette.muted)
+                        .child(name)
+                        .into_any_element(),
+                    div().min_w_0().max_w_full().child(value).into_any_element(),
+                ]
+            }))
+            .into_any_element()
     }
     /// The serial number, hidden until asked for: pages like this one end up
     /// in screenshots.
@@ -954,17 +977,22 @@ impl Desktop {
         let shown = *state.read(cx);
         let owner = cx.entity().downgrade();
         div()
+            .min_w_0()
             .flex()
+            .flex_wrap()
             .items_baseline()
-            .gap(px(10.))
-            .child(if shown {
+            .gap_x(px(10.))
+            .gap_y(px(4.))
+            .child(div().min_w_0().max_w_full().child(if shown {
                 serial.to_owned()
             } else {
                 "•".repeat(12)
-            })
+            }))
             .child(
                 div()
                     .id(SharedString::from(format!("disk-serial-toggle-{index}")))
+                    .flex_shrink_0()
+                    .whitespace_nowrap()
                     .text_size(theme::font(12.))
                     .text_color(p.accent)
                     .cursor_pointer()
