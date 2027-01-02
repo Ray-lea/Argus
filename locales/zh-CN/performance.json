@@ -578,8 +578,8 @@
       "ipv6": " IPv6 地址",
       "mac": "物理地址"
     },
-    "revealPublic": "显示公网 IPv6 地址",
-    "maskPublic": "隐藏公网 IPv6 地址"
+    "revealIpv6": "显示 IPv6 地址",
+    "maskIpv6": "隐藏 IPv6 地址"
   },
   "gpu": {
     "utilizationHint": "取最忙引擎并结合进程与驱动读数。",

@@ -590,8 +590,8 @@
       "ipv6": "IPv6 address",
       "mac": "physical address"
     },
-    "revealPublic": "Show public IPv6 addresses",
-    "maskPublic": "Hide public IPv6 addresses"
+    "revealIpv6": "Show IPv6 addresses",
+    "maskIpv6": "Hide IPv6 addresses"
   },
   "gpu": {
     "utilizationHint": "Uses the busiest engine alongside process and driver readings.",

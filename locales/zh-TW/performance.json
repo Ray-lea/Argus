@@ -578,8 +578,8 @@
       "ipv6": " IPv6 位址",
       "mac": "實體位址"
     },
-    "revealPublic": "顯示公用 IPv6 位址",
-    "maskPublic": "隱藏公用 IPv6 位址"
+    "revealIpv6": "顯示 IPv6 位址",
+    "maskIpv6": "隱藏 IPv6 位址"
   },
   "gpu": {
     "utilizationHint": "取最忙碌引擎並結合處理程序與驅動程式讀數。",

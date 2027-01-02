@@ -578,8 +578,8 @@
       "ipv6": "IPv6 주소",
       "mac": "물리적 주소"
     },
-    "revealPublic": "공인 IPv6 주소 표시",
-    "maskPublic": "공인 IPv6 주소 숨기기"
+    "revealIpv6": "IPv6 주소 표시",
+    "maskIpv6": "IPv6 주소 숨기기"
   },
   "gpu": {
     "utilizationHint": "가장 바쁜 엔진을 기준으로 프로세스 및 드라이버 수치를 함께 반영합니다.",

@@ -598,8 +598,8 @@
       "ipv6": "adresse IPv6",
       "mac": "adresse physique"
     },
-    "revealPublic": "Afficher les adresses IPv6 publiques",
-    "maskPublic": "Masquer les adresses IPv6 publiques"
+    "revealIpv6": "Afficher les adresses IPv6",
+    "maskIpv6": "Masquer les adresses IPv6"
   },
   "gpu": {
     "utilizationHint": "Utilise le moteur le plus actif ainsi que les relevés des processus et pilotes.",

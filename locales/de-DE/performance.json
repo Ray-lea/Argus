@@ -593,8 +593,8 @@
       "ipv6": "IPv6-Adresse",
       "mac": "Physikalische Adresse"
     },
-    "revealPublic": "Öffentliche IPv6-Adressen anzeigen",
-    "maskPublic": "Öffentliche IPv6-Adressen ausblenden"
+    "revealIpv6": "IPv6-Adressen anzeigen",
+    "maskIpv6": "IPv6-Adressen ausblenden"
   },
   "gpu": {
     "utilizationHint": "Basiert auf der am stärksten ausgelasteten Engine sowie Prozess- und Treiberwerten.",
