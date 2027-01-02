@@ -523,9 +523,12 @@
       "game": "Oyun modu",
       "trigger": "Oyun modunu başlat",
       "exempt": "Hariç tut",
-      "gameHint": "Bu uygulama çalışırken uygun diğer uygulamalar verimlilik çekirdeklerine taşınır. Son oyun kapandığında önceki sınırlar geri yüklenir.",
+      "gameHint": "Uygulama çalışırken oyun modunu başlatır. Yalnızca etkin kuralı Normal olan diğer uygun uygulamalar E-cores üzerine taşınır. Hariç tutulanlar, etkin kuralı olmayanlar ve modu başlatan diğer oyunlar etkilenmez. Son oyun kapandığında önceki sınırlar geri yüklenir.",
       "launchCores": "Başlangıçta CPU çekirdekleri",
-      "secondsPrompt": "Saniye (1 veya daha büyük tam sayı)"
+      "secondsPrompt": "Saniye (1 veya daha büyük tam sayı)",
+      "normalHint": "Uygulama kendi kuralını izler. Argus, oyun modunda uygulamayı geçici olarak verimlilik çekirdeklerine (E-cores) taşır. Mod sona erdiğinde önceki CPU sınırlarını geri yükler.",
+      "excludeHint": "Oyun modunda uygulamanın kendi CPU ayarlarını korur. Varsayılan seçenektir. Yayın, kayıt ve kararlı performans gerektiren uygulamalar için uygundur.",
+      "hybrid": "Hibrit bir CPU üzerinde arka plan uygulamalarını E-cores üzerine taşımak performans çekirdeklerini (P-cores) boşaltır. Oyunun kendi çekirdekleri değişmez. CPU sınırlayıcıysa CPU çekirdekleri altında P-cores seçeneğini deneyin. FPS artabilir ve takılmalar azalabilir. Bazı oyunlar tüm çekirdeklerde daha iyi çalışır."
     },
     "brief": {
       "priority": "Öncelik: {level}",
@@ -550,7 +553,18 @@
     "split": "Ayrı kurallar",
     "manageAc": "Prize takılıyken kuralları yönet…",
     "manageBattery": "Pil kurallarını yönet…",
-    "powerNote": "Argus, güç kablosunu takıp çıkardığınızda listeyi otomatik olarak değiştirir. İki listeyi de istediğiniz zaman düzenleyebilirsiniz."
+    "powerNote": "Argus, güç kablosunu takıp çıkardığınızda listeyi otomatik olarak değiştirir. İki listeyi de istediğiniz zaman düzenleyebilirsiniz.",
+    "check": {
+      "verified": "Doğrulandı",
+      "unknown": "Tüm ayarlar doğrulanamadı",
+      "mismatch": "Ayarlar uyuşmuyor",
+      "partial": "Kısmen uygulandı",
+      "denied": "Erişim reddedildi",
+      "changed": "Doğrulamadan sonra değişti",
+      "idle": "Etkin eşleşme yok",
+      "details": "İstenen → Gerçek",
+      "effective": "Etkin CPU’lar"
+    }
   },
   "update": {
     "error": "Güncelleme ayarları kaydedilemedi: {error}",

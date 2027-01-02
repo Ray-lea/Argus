@@ -532,9 +532,12 @@
       "game": "Modalità gioco",
       "trigger": "Attiva modalità gioco",
       "exempt": "Escludi",
-      "gameHint": "Durante l’esecuzione di questa app le altre app idonee usano i core efficienti. I limiti precedenti vengono ripristinati alla chiusura dell’ultimo gioco.",
+      "gameHint": "Attiva la modalità gioco mentre l’app è in esecuzione. Solo le altre app idonee con una regola attiva su Normale passano agli E-cores. Le app escluse, quelle senza regola attiva e gli altri giochi che attivano la modalità restano invariati. I limiti vengono ripristinati alla chiusura dell’ultimo gioco.",
       "launchCores": "Core CPU all’avvio",
-      "secondsPrompt": "Secondi (numero intero da 1 in su)"
+      "secondsPrompt": "Secondi (numero intero da 1 in su)",
+      "normalHint": "L’app segue la propria regola. Durante la modalità gioco Argus la sposta temporaneamente sui core efficienti (E-cores), poi ripristina i limiti di CPU precedenti.",
+      "excludeHint": "Mantiene le impostazioni CPU dell’app in modalità gioco. È l’opzione predefinita, consigliata per streaming, registrazione e app che richiedono prestazioni costanti.",
+      "hybrid": "Con una CPU ibrida, spostare le app in background sugli E-cores libera i core ad alte prestazioni (P-cores). Il gioco mantiene i propri core. Se la CPU limita il gioco, prova P-cores in Core CPU. Può aumentare gli FPS e ridurre gli scatti. Alcuni giochi rendono meglio con tutti i core."
     },
     "brief": {
       "priority": "Priorità: {level}",
@@ -559,7 +562,18 @@
     "split": "Regole separate",
     "manageAc": "Gestisci regole con alimentazione da rete…",
     "manageBattery": "Gestisci regole a batteria…",
-    "powerNote": "Argus cambia elenco automaticamente quando colleghi o scolleghi l’alimentatore. Puoi modificare entrambi gli elenchi in qualsiasi momento."
+    "powerNote": "Argus cambia elenco automaticamente quando colleghi o scolleghi l’alimentatore. Puoi modificare entrambi gli elenchi in qualsiasi momento.",
+    "check": {
+      "verified": "Verificato",
+      "unknown": "Verifica incompleta",
+      "mismatch": "Impostazioni diverse",
+      "partial": "Applicata in parte",
+      "denied": "Accesso negato",
+      "changed": "Modifica dopo la verifica",
+      "idle": "Nessun processo corrispondente attivo",
+      "details": "Richiesto → Effettivo",
+      "effective": "CPU effettive"
+    }
   },
   "update": {
     "error": "Impossibile salvare le impostazioni di aggiornamento: {error}",

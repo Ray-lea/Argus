@@ -241,13 +241,28 @@ fn custom_launch_then_default_and_pid_reuse() {
     assert_eq!(m.limits[&1].affinity, mask(15));
 }
 
+fn normal(name: &str) -> ProcessRule {
+    let mut r = rule(name);
+    r.schedule.game = GameMode::Normal;
+    r
+}
+
 fn gaming() -> Machine {
     let mut r = rule("game.exe");
     r.schedule.game = GameMode::Trigger;
     let mut e = rule("chat.exe");
     e.schedule.game = GameMode::Exempt;
     let mut m = Machine::default();
-    m.engine.set_rules(vec![r, e], Some(&cpu()));
+    m.engine.set_rules(
+        vec![
+            r,
+            e,
+            normal("app.exe"),
+            normal("browser.exe"),
+            normal("system.exe"),
+        ],
+        Some(&cpu()),
+    );
     m
 }
 
@@ -300,7 +315,7 @@ fn no_efficiency_cores_or_multiple_groups_leave_other_apps_alone() {
         let mut r = rule("game.exe");
         r.schedule.game = GameMode::Trigger;
         let mut m = Machine::default();
-        m.engine.set_rules(vec![r], Some(&cpu));
+        m.engine.set_rules(vec![r, normal("app.exe")], Some(&cpu));
         m.tick(&[target(1, "app.exe"), target(4, "game.exe")], 2000, None);
         assert_eq!(m.writes, 0);
     }
@@ -423,6 +438,160 @@ fn preview_power_overrides_migrate_once_into_full_rules() {
         argus_core::rules::read_rules(serde_json::to_value(&lists).unwrap()).unwrap(),
         lists
     );
+}
+
+#[test]
+fn only_an_enabled_normal_rule_opts_in() {
+    let mut m = Machine::default();
+    let mut game = rule("game.exe");
+    game.schedule.game = GameMode::Trigger;
+    let mut disabled = normal("disabled.exe");
+    disabled.enabled = false;
+    let mut default = rule("default.exe");
+    assert_eq!(default.schedule.game, GameMode::Exempt);
+    default.priority = Some(argus_core::actions::Priority::High);
+    let on = normal("enabled.exe");
+    let json = serde_json::to_value(&on).unwrap();
+    assert_eq!(json["schedule"]["game"], "normal");
+    assert_eq!(serde_json::from_value::<ProcessRule>(json).unwrap(), on);
+    m.engine
+        .set_rules(vec![game, disabled, default, on], Some(&cpu()));
+    let apps = [
+        target(1, "game.exe"),
+        target(2, "disabled.exe"),
+        target(3, "default.exe"),
+        target(4, "enabled.exe"),
+        target(5, "unlisted.exe"),
+    ];
+    m.tick(&apps, 2000, None);
+    assert_eq!(m.writes, 1);
+    assert_eq!(m.limits[&4].affinity, mask(48));
+    assert_eq!(m.actions.len(), 1);
+    assert_eq!(
+        m.actions[0].priority,
+        Some(argus_core::actions::Priority::High)
+    );
+    m.engine.set_rules(Vec::new(), Some(&cpu()));
+    m.tick(&apps, 3000, None);
+    assert!(m.limits[&4].is_free());
+}
+
+#[test]
+fn verification_tracks_later_changes_without_reapplying() {
+    use argus_core::actions::{ActionError, Priority};
+    use argus_core::rules::{PowerValues, Reading, RuleState};
+    let mut m = Machine::default();
+    let mut r = rule("game.exe");
+    r.priority = Some(Priority::High);
+    m.engine.set_rules(vec![r], Some(&cpu()));
+    let apps = [target(1, "game.exe")];
+    m.tick(&apps, 1000, None);
+    for (time, priority, state) in [
+        (1000, Some(Priority::High), RuleState::Verified),
+        (4000, Some(Priority::Normal), RuleState::Overridden),
+        (11000, None, RuleState::Unknown),
+        (31000, Some(Priority::High), RuleState::Verified),
+        (61000, Some(Priority::Normal), RuleState::Overridden),
+    ] {
+        m.tick(&apps, time, None);
+        m.engine.verify_due(time, |_, _, _| {
+            Ok(Reading {
+                values: PowerValues {
+                    priority,
+                    ..Default::default()
+                },
+                limits: None,
+            })
+        });
+        assert_eq!(m.engine.stats()["game.exe"].live[0].state, state);
+        m.engine
+            .verify_due(time + 500, |_, _, _| panic!("early check"));
+    }
+    m.engine
+        .verify_due(91000, |_, _, _| Err(ActionError::NotFound));
+    assert!(m.engine.stats()["game.exe"].live.is_empty());
+    assert_eq!(m.actions.len(), 1);
+}
+
+#[test]
+fn verification_uses_the_current_power_and_game_phase() {
+    use argus_core::rules::{Reading, RulePhase, RulePower, RuleState};
+    let mut app = normal("app.exe");
+    app.schedule.power = RulePower::PluggedIn;
+    app.schedule.seconds = 5;
+    app.cores = Some(affinity(CoreChoice::Performance));
+    let mut dc = rule("app.exe");
+    dc.id = "dc".into();
+    dc.schedule.power = RulePower::Battery;
+    dc.cores = Some(affinity(CoreChoice::Performance));
+    let mut game = rule("game.exe");
+    game.schedule.game = GameMode::Trigger;
+    let apps = [target(1, "app.exe"), target(2, "game.exe")];
+    let mut m = Machine::default();
+    m.engine.set_rules(vec![app, dc, game], Some(&cpu()));
+    for (at, plugged, count, id, phase, expected) in [
+        (2000, true, 1, "app.exe", RulePhase::Launch, 0),
+        (6000, true, 1, "app.exe", RulePhase::Normal, 15),
+        (7000, true, 2, "app.exe", RulePhase::Gaming, 48),
+        (8000, false, 2, "dc", RulePhase::Normal, 15),
+        (9000, true, 2, "app.exe", RulePhase::Gaming, 48),
+        (10000, true, 1, "app.exe", RulePhase::Normal, 15),
+    ] {
+        m.tick(&apps[..count], at, Some(plugged));
+        let now = m.limits.get(&1).cloned().unwrap_or_default();
+        m.engine.verify_due(at, |_, _, _| {
+            Ok(Reading {
+                limits: Some(now.clone()),
+                ..Default::default()
+            })
+        });
+        let stats = m.engine.stats();
+        let check = &stats[id].live[0];
+        assert_eq!(check.phase, phase);
+        assert_eq!(check.state, RuleState::Verified);
+        assert_eq!(now.affinity, mask(expected));
+    }
+}
+
+#[test]
+fn denied_partial_and_unconfirmed_settings_have_distinct_states() {
+    use argus_core::actions::{ActionError, Priority};
+    use argus_core::rules::{PowerValues, Reading, RuleState};
+    for (denied, efficiency, state) in [
+        (true, None, RuleState::Denied),
+        (true, Some(true), RuleState::Partial),
+        (false, Some(false), RuleState::Mismatch),
+    ] {
+        let mut r = rule("game.exe");
+        r.priority = Some(Priority::High);
+        r.efficiency = Some(true);
+        let mut engine = RuleEngine::default();
+        engine.set_rules(vec![r], Some(&cpu()));
+        engine.apply_snapshot(
+            &[target(1, "game.exe")],
+            1000,
+            None,
+            |_, _, _| {
+                if denied {
+                    Err(ActionError::AccessDenied)
+                } else {
+                    Ok(RuleOutcome::Applied)
+                }
+            },
+            |_, _, _| unreachable!(),
+        );
+        engine.verify_due(1000, |_, _, _| {
+            Ok(Reading {
+                values: PowerValues {
+                    priority: Some(Priority::Normal),
+                    efficiency,
+                    ..Default::default()
+                },
+                limits: None,
+            })
+        });
+        assert_eq!(engine.stats()["game.exe"].live[0].state, state);
+    }
 }
 
 #[test]

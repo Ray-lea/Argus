@@ -532,9 +532,12 @@
       "game": "Modo de juego",
       "trigger": "Activar modo de juego",
       "exempt": "Excluir",
-      "gameHint": "Mientras se ejecuta esta aplicación, las demás aplicaciones compatibles usan núcleos de eficiencia. Al cerrar el último juego se restauran los límites anteriores.",
+      "gameHint": "Activa el modo de juego mientras se ejecuta la aplicación. Solo pasan a E-cores las demás aplicaciones aptas con una regla activa en Normal. Las excluidas, las que no tienen reglas activas y otros juegos que activan el modo no cambian. Los límites se restauran al cerrar el último juego.",
       "launchCores": "Núcleos de CPU al iniciar",
-      "secondsPrompt": "Segundos (número entero a partir de 1)"
+      "secondsPrompt": "Segundos (número entero a partir de 1)",
+      "normalHint": "Se aplica la regla de esta aplicación. En modo de juego, Argus la mueve temporalmente a los núcleos de eficiencia (E-cores). Al terminar, restaura sus límites de CPU anteriores.",
+      "excludeHint": "Conserva los ajustes de CPU de la aplicación en modo de juego. Es la opción predeterminada, útil para emisiones, grabaciones y aplicaciones que necesitan un rendimiento estable.",
+      "hybrid": "En una CPU híbrida, mover tareas de fondo a E-cores libera núcleos de rendimiento (P-cores). El modo no cambia los núcleos del juego. Si la CPU limita el rendimiento, prueba P-cores en Núcleos de CPU. Puede mejorar los FPS y reducir tirones. Algunos juegos funcionan mejor con todos los núcleos."
     },
     "brief": {
       "priority": "Prioridad: {level}",
@@ -559,7 +562,18 @@
     "split": "Reglas separadas",
     "manageAc": "Gestionar reglas con corriente…",
     "manageBattery": "Gestionar reglas con batería…",
-    "powerNote": "Argus cambia de lista al conectar o desconectar la alimentación. Puedes editar ambas listas en cualquier momento."
+    "powerNote": "Argus cambia de lista al conectar o desconectar la alimentación. Puedes editar ambas listas en cualquier momento.",
+    "check": {
+      "verified": "Verificado",
+      "unknown": "No se pudo verificar todo",
+      "mismatch": "Los ajustes no coinciden",
+      "partial": "Aplicación parcial",
+      "denied": "Acceso denegado",
+      "changed": "Cambios tras la verificación",
+      "idle": "Sin coincidencias activas",
+      "details": "Solicitado → Actual",
+      "effective": "CPU efectivas"
+    }
   },
   "update": {
     "error": "No se pudo guardar la configuración de actualización: {error}",

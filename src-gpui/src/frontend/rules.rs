@@ -18,6 +18,7 @@ use gpui_kit::component::ActiveTheme as _;
 mod editor;
 mod list;
 mod programs;
+mod verification;
 
 #[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
 pub(in crate::frontend) enum CoreSlot {
@@ -137,6 +138,9 @@ pub(in crate::frontend) struct Rules {
     /// Why the rules could not be saved.
     error: Option<String>,
     polled: Option<Instant>,
+    game_help: bool,
+    detail: Option<String>,
+    warned: std::collections::HashSet<(String, u32, i64)>,
     list_scroll: ScrollHandle,
     editor_scroll: ScrollHandle,
     programs_scroll: UniformListScrollHandle,
@@ -324,7 +328,10 @@ impl Desktop {
     /// The window is gone: what waits is saved.
     fn rules_closed(&mut self, cx: &mut Context<Self>) {
         self.save_rule_cores(cx);
-        self.rules = Rules::default();
+        self.rules = Rules {
+            warned: std::mem::take(&mut self.rules.warned),
+            ..Default::default()
+        };
         cx.notify();
     }
 
@@ -359,6 +366,21 @@ impl Desktop {
     /// Follows the main window and the clock: what the rules have done, and
     /// how long the last one deleted can be brought back.
     pub(in crate::frontend) fn tick_rules(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.rules.polled.is_none_or(|at| at.elapsed() >= POLL)
+            && (self.rules.window().is_some()
+                || self.held.settings.rules.iter().any(ProcessRule::is_active))
+            && !self.awaits(&Answer::RuleStats)
+        {
+            self.announce_rule_failures(window);
+            self.rules.polled = Some(Instant::now());
+            self.request(
+                crate::app_command::AppCommand::RuleStats,
+                Some(Answer::RuleStats),
+                crate::app_command::RequestMeta::default(),
+                window,
+                cx,
+            );
+        }
         let Some(handle) = self.rules.window() else {
             return;
         };
@@ -370,16 +392,6 @@ impl Desktop {
                 let _ = handle.update(cx, |_, window, _| window.remove_window());
             });
             return;
-        }
-        if self.rules.polled.is_none_or(|at| at.elapsed() >= POLL) {
-            self.rules.polled = Some(Instant::now());
-            self.request(
-                crate::app_command::AppCommand::RuleStats,
-                Some(Answer::RuleStats),
-                crate::app_command::RequestMeta::default(),
-                window,
-                cx,
-            );
         }
         let removed = self.rules.removed.as_ref();
         if removed.is_some_and(|removed| removed.when.elapsed() >= UNDO_FOR) {
@@ -802,6 +814,11 @@ impl Desktop {
     fn rules_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let control = event.keystroke.modifiers == Modifiers::control();
         match event.keystroke.key.as_str() {
+            "escape" if self.rules.game_help || self.rules.detail.is_some() => {
+                self.rules.game_help = false;
+                self.rules.detail = None;
+                self.notify_rules(cx);
+            }
             "escape" if self.rules.adding => {
                 self.rules.adding = false;
                 self.notify_rules(cx);

@@ -192,7 +192,10 @@ impl RuleRunner {
                             && control.pending.is_none()
                             && control.version == version
                         {
-                            if watch_power || engine.launch_pending() {
+                            if watch_power
+                                || engine.launch_pending()
+                                || engine.verification_pending()
+                            {
                                 let (guard, timeout) = state
                                     .1
                                     .wait_timeout(control, Duration::from_secs(1))
@@ -267,6 +270,7 @@ impl RuleRunner {
                             argus_core::actions::temporary_cores(pid, created, change)
                         },
                     );
+                    engine.verify_due(now, argus_core::actions::observe_rule);
                     let mut control = state.0.lock().unwrap();
                     if control.version == current {
                         control.stats = engine.stats();

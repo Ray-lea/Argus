@@ -532,9 +532,12 @@
       "game": "Mode jeu",
       "trigger": "Activer le mode jeu",
       "exempt": "Exclure",
-      "gameHint": "Pendant l’exécution de cette application, les autres applications éligibles utilisent les cœurs efficaces. Les limites précédentes sont restaurées à la fermeture du dernier jeu.",
+      "gameHint": "Active le mode jeu pendant l’exécution de cette application. Seules les autres applications admissibles avec une règle active réglée sur Normale passent sur les E-cores. Les exclusions, les applications sans règle active et les autres déclencheurs restent inchangés. Les limites sont rétablies à la fermeture du dernier jeu.",
       "launchCores": "Cœurs CPU au lancement",
-      "secondsPrompt": "Secondes (nombre entier à partir de 1)"
+      "secondsPrompt": "Secondes (nombre entier à partir de 1)",
+      "normalHint": "Cette application suit sa règle. En mode jeu, Argus la déplace temporairement sur les cœurs économes (E-cores), puis rétablit ses limites de CPU à la fin du mode jeu.",
+      "excludeHint": "Conserve les réglages de CPU de cette application en mode jeu. Cette option par défaut convient à la diffusion, à l’enregistrement et aux applications exigeant des performances stables.",
+      "hybrid": "Sur un CPU hybride, déplacer les applications en arrière-plan vers les E-cores libère des cœurs performants (P-cores). Le jeu garde ses propres réglages. Si le CPU limite le jeu, essayez les P-cores sous Cœurs du CPU. Cela peut améliorer les FPS et réduire les saccades. Certains jeux préfèrent tous les cœurs."
     },
     "brief": {
       "priority": "Priorité : {level}",
@@ -559,7 +562,18 @@
     "split": "Règles distinctes",
     "manageAc": "Gérer les règles sur secteur…",
     "manageBattery": "Gérer les règles sur batterie…",
-    "powerNote": "Argus change de liste quand vous branchez ou débranchez le chargeur. Vous pouvez modifier les deux listes à tout moment."
+    "powerNote": "Argus change de liste quand vous branchez ou débranchez le chargeur. Vous pouvez modifier les deux listes à tout moment.",
+    "check": {
+      "verified": "Vérifié",
+      "unknown": "Vérification incomplète",
+      "mismatch": "Réglages différents",
+      "partial": "Application partielle",
+      "denied": "Accès refusé",
+      "changed": "Modification après vérification",
+      "idle": "Aucune correspondance active",
+      "details": "Demandé → Réel",
+      "effective": "CPU effectifs"
+    }
   },
   "update": {
     "error": "Impossible d’enregistrer les paramètres de mise à jour : {error}",

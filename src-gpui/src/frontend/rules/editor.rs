@@ -4,7 +4,6 @@ use super::list::{IO_PRIORITIES, MEMORY_PRIORITIES, PRIORITIES};
 use super::*;
 use crate::frontend::dialogs::{SHARED_HOSTS, chip_name};
 use argus_core::actions::Priority;
-use argus_core::rules::RuleStats;
 use argus_view_logic::cores::Means;
 use widgets::{ButtonExt, Tone};
 
@@ -280,12 +279,13 @@ impl Desktop {
                             .child(
                                 div()
                                     .text_color(p.muted)
-                                    .child(rule_done(rule, stats.copied().unwrap_or_default())),
+                                    .child(verification::summary(rule, stats)),
                             ),
                     )
                     .child(toggle)
                     .child(delete),
             )
+            .children(self.verification_details(rule, stats, cx))
             .children(path)
             .children(shared)
     }
@@ -348,6 +348,24 @@ impl Desktop {
                             .font_weight(theme::LABEL_WEIGHT)
                             .child(title.clone()),
                     )
+                    .when(key == "game", |row| {
+                        row.child(
+                            self.btn("rules-game-info", "", Some("InfoIcon"), Tone::Ghost)
+                                .accessibility_label(label("settings.rules.cores.hybrid"))
+                                .tooltip(|window, cx| {
+                                    widgets::wrapping_tooltip(
+                                        label("settings.rules.cores.hybrid").into(),
+                                        px(350.),
+                                        window,
+                                        cx,
+                                    )
+                                })
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.rules.game_help = !this.rules.game_help;
+                                    this.notify_rules(cx);
+                                })),
+                        )
+                    })
                     .children(desc.map(|desc| {
                         div()
                             .flex_1()
@@ -382,7 +400,18 @@ impl Desktop {
             keeps,
             then,
         } = choice;
+        let help = match (card, key.as_str()) {
+            ("game", "normal") => Some("settings.rules.cores.normalHint"),
+            ("game", "trigger") => Some("settings.rules.cores.gameHint"),
+            ("game", "exempt") => Some("settings.rules.cores.excludeHint"),
+            _ => None,
+        };
         self.btn(format!("rules-{card}-{key}"), name, glyph, Tone::Plain)
+            .when_some(help, |button, key| {
+                button.tooltip(move |window, cx| {
+                    widgets::wrapping_tooltip(label(key).into(), px(350.), window, cx)
+                })
+            })
             // Keeping things as they are sets nothing: it stands back from
             // the choices that do.
             .when(on && keeps, |choice| {
@@ -617,8 +646,9 @@ impl Desktop {
             .child(self.rule_cores_card(CoreSlot::Base, window, cx))
             .child(game)
             .children(
-                (rule.schedule.game == GameMode::Trigger)
-                    .then(|| self.rule_remark("InfoIcon", label("settings.rules.cores.gameHint"))),
+                self.rules
+                    .game_help
+                    .then(|| self.rule_remark("InfoIcon", label("settings.rules.cores.hybrid"))),
             )
             .into_any_element()
     }
@@ -813,37 +843,4 @@ impl Desktop {
             )
             .into_any_element()
     }
-}
-
-/// What the rule has done so far, in a line.
-fn rule_done(rule: &ProcessRule, stats: RuleStats) -> String {
-    if !rule.acts() {
-        return label("settings.rules.summary.noAction");
-    }
-    if !rule.enabled {
-        return label("settings.rules.summary.disabled");
-    }
-    let RuleStats {
-        applied,
-        limited,
-        denied,
-        failed,
-    } = stats;
-    let parts: Vec<String> = [
-        (applied, "settings.rules.summary.applied"),
-        (limited, "settings.rules.summary.limited"),
-        (denied, "settings.rules.summary.denied"),
-        (failed, "settings.rules.summary.failed"),
-    ]
-    .into_iter()
-    .filter(|(count, _)| *count > 0)
-    .map(|(count, key)| argus_core::i18n::format(key, &[("count", &count.to_string())]))
-    .collect();
-    if parts.is_empty() {
-        return label("settings.rules.summary.notSeen");
-    }
-    tr!(
-        "settings.rules.summary.sentence",
-        parts = parts.join(&label("settings.rules.summary.separator"))
-    )
 }

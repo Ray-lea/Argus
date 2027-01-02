@@ -14,10 +14,12 @@ use crate::identity::ProcessBirthMs;
 
 mod cores;
 mod schedule;
+mod verification;
 pub use cores::{CoreChoice, RuleCores, Unfit};
 pub use schedule::{
     GameMode, PowerValues, RulePower, RuleSchedule, RuleTarget, read_rules, split_rules,
 };
+pub use verification::{Reading, RuleCheck, RulePhase, RuleState};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -81,7 +83,8 @@ impl ProcessRule {
 
 /// What a rule asks of a process on this machine: its cores as the processors
 /// they are here, and nothing where the processor has no such cores.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
 pub struct RuleActions {
     pub priority: Option<Priority>,
     pub efficiency: Option<bool>,
@@ -140,9 +143,11 @@ pub enum RuleOutcome {
 }
 
 /// What a rule has done since Argus started (or since it was last edited).
-#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct RuleStats {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub live: Vec<RuleCheck>,
     pub applied: u32,
     /// Processes that something else keeps to other cores than the rule's.
     pub limited: u32,
@@ -173,9 +178,13 @@ impl RuleEngine {
                 (rule, actions)
             })
             .collect();
+        let has_trigger = rules
+            .iter()
+            .any(|(r, _)| r.enabled && r.schedule.game == GameMode::Trigger);
         self.by_name.clear();
         for (i, (rule, actions)) in rules.iter().enumerate() {
-            if rule.enabled && (!actions.is_empty() || rule.schedule.acts()) {
+            // Normal is an explicit opt-in even with no other settings.
+            if rule.enabled && (has_trigger || !actions.is_empty() || rule.schedule.acts()) {
                 // The first rule for a name wins.
                 self.by_name
                     .entry(rule.schedule.power)
@@ -437,6 +446,7 @@ mod tests {
             limited: 1,
             denied: 1,
             failed: 1,
+            ..Default::default()
         };
         assert_eq!(engine.stats()["rule"], counted);
         // The same rule goes on counting, an edited one starts again.

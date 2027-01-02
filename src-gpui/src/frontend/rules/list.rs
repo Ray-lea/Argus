@@ -38,7 +38,7 @@ pub(super) const MEMORY_PRIORITIES: [(MemoryPriority, &str); 5] = [
 ];
 
 /// The name of `level` among `levels`.
-fn level<T: PartialEq>(levels: &[(T, &str)], level: &T) -> String {
+pub(super) fn level<T: PartialEq>(levels: &[(T, &str)], level: &T) -> String {
     let found = levels.iter().find(|(known, _)| known == level);
     found.map_or_else(|| label("format.missing"), |(_, key)| label(key))
 }
@@ -73,8 +73,8 @@ impl Desktop {
                 "settings.rules.cores.trigger",
             ),
             (
-                rule.schedule.game == argus_core::rules::GameMode::Exempt,
-                "settings.rules.cores.exempt",
+                rule.schedule.game == argus_core::rules::GameMode::Normal,
+                "settings.rules.cores.game",
             ),
         ] {
             if set {
@@ -243,8 +243,15 @@ impl Desktop {
         let (_, process) = logic::running(processes.unwrap_or_default(), &rule.name);
         let stats = self.held.rule_stats.get();
         let stats = stats.and_then(|stats| stats.get(&rule.id));
-        let refused = rule.enabled && stats.is_some_and(|s| s.denied + s.failed + s.limited > 0);
-        let brief = if rule.enabled {
+        let refused =
+            rule.enabled && stats.is_some_and(|s| s.live.iter().any(|c| c.state.warning()));
+        let brief = if rule.enabled && stats.is_some_and(|s| !s.live.is_empty()) {
+            format!(
+                "{} · {}",
+                verification::summary(rule, stats),
+                self.rule_brief(rule)
+            )
+        } else if rule.enabled {
             self.rule_brief(rule)
         } else {
             format!(

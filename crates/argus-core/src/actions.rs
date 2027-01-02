@@ -360,6 +360,40 @@ pub fn set_cores(
     read_limits(handle.0, &map).ok_or(ActionError::Failed)
 }
 
+/// Read only the requested fields through one identity-checked, query-only
+/// handle. Do not request elevation or substitute the requested value on error.
+#[cfg(windows)]
+pub fn observe_rule(
+    pid: u32,
+    created: ProcessBirthMs,
+    expected: &crate::rules::RuleActions,
+) -> Result<crate::rules::Reading, ActionError> {
+    let birth = UnixBirthMs::try_from(created).map_err(|_| ActionError::NotFound)?;
+    let handle = open_with_policy_inner(
+        pid,
+        InstancePolicy::Verified(birth),
+        PROCESS_QUERY_LIMITED_INFORMATION,
+        true,
+    )?;
+    let h = handle.0;
+    Ok(crate::rules::Reading {
+        values: crate::rules::PowerValues {
+            priority: expected
+                .priority
+                .and_then(|_| Priority::from_class(unsafe { GetPriorityClass(h) })),
+            efficiency: expected
+                .efficiency
+                .and_then(|_| crate::process::query_efficiency(h)),
+            io_priority: expected.io_priority.and_then(|_| io_priority(h)),
+            memory_priority: expected.memory_priority.and_then(|_| memory_priority(h)),
+        },
+        limits: expected
+            .cores
+            .as_ref()
+            .and_then(|_| read_limits(h, core_map()?.as_ref())),
+    })
+}
+
 /// Temporary rules only touch verified, non-critical process instances.
 #[cfg(windows)]
 pub fn temporary_cores(

@@ -65,9 +65,9 @@ pub fn split_rules(rules: &mut Vec<ProcessRule>) {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum GameMode {
-    #[default]
     Normal,
     Trigger,
+    #[default]
     Exempt,
 }
 
@@ -108,7 +108,7 @@ impl RuleSchedule {
         self.plugged_in.is_some()
             || self.battery.is_some()
             || self.seconds != 0
-            || self.game != GameMode::Normal
+            || self.game != GameMode::Exempt
     }
 }
 
@@ -124,7 +124,8 @@ pub struct RuleTarget {
     pub observed: PowerValues,
 }
 
-#[derive(Clone, Copy, Default)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct PowerValues {
     pub priority: Option<Priority>,
     pub efficiency: Option<bool>,
@@ -214,6 +215,7 @@ enum Phase {
 
 #[derive(Default)]
 struct Instance {
+    watch: Option<Box<verification::Watch>>,
     index: Option<usize>,
     has_path: bool,
     phase: Phase,
@@ -232,6 +234,7 @@ pub(super) struct Scheduler {
     choices: Vec<Choices>,
     efficient: Option<CoreChange>,
     pub(super) launching: bool,
+    pub(super) watching: bool,
 }
 
 impl Scheduler {
@@ -381,6 +384,41 @@ impl Instance {
 }
 
 impl RuleEngine {
+    /// Only the rule worker performs these reads. No verification path
+    /// calls execute or retries an action that another program changed.
+    pub fn verify_due(
+        &mut self,
+        now: i64,
+        mut read: impl FnMut(u32, ProcessBirthMs, &RuleActions) -> Result<Reading, ActionError>,
+    ) {
+        for stats in self.stats.values_mut() {
+            stats.live.clear()
+        }
+        self.schedule.watching = false;
+        for row in self.schedule.live.values_mut() {
+            let (Some(index), Some(watch)) = (row.index, row.watch.as_mut()) else {
+                continue;
+            };
+            if !watch.check(now, &mut read) {
+                row.watch = None;
+                continue;
+            }
+            self.schedule.watching |= watch.due != i64::MAX;
+            self.stats
+                .entry(self.rules[index].0.id.clone())
+                .or_default()
+                .live
+                .push(watch.report.clone());
+        }
+        for stats in self.stats.values_mut() {
+            stats.live.sort_by_key(|c| c.pid);
+        }
+    }
+
+    pub fn verification_pending(&self) -> bool {
+        self.schedule.watching
+    }
+
     pub fn launch_pending(&self) -> bool {
         self.schedule.launching
     }
@@ -453,10 +491,10 @@ impl RuleEngine {
             let state = scheduler.live.get_mut(&(t.pid, t.created)).unwrap();
             let fresh = std::mem::take(&mut state.fresh);
             let entry = state.index.map(|i| (&self.rules[i], &scheduler.choices[i]));
-            let game = entry.map_or(GameMode::Normal, |((r, _), _)| r.schedule.game);
+            let game = entry.map(|((r, _), _)| r.schedule.game);
             let (phase, next) = if trigger.is_some()
                 && t.eligible
-                && game == GameMode::Normal
+                && game == Some(GameMode::Normal)
                 && scheduler.efficient.is_some()
             {
                 (Phase::Gaming, scheduler.efficient.as_ref())
@@ -512,10 +550,42 @@ impl RuleEngine {
                 if applied != Ok(RuleOutcome::Applied) {
                     result = applied
                 }
-            } else if !temporary {
+            }
+            state.watch = entry.map(|((rule, base), _)| {
+                let mut expected = base.clone();
+                let phase = match state.phase {
+                    Phase::Launch => RulePhase::Launch,
+                    Phase::Gaming => RulePhase::Gaming,
+                    _ if rule.schedule.game == GameMode::Trigger && t.eligible => {
+                        RulePhase::Trigger
+                    }
+                    _ => RulePhase::Normal,
+                };
+                if let Some(change) = next {
+                    expected.cores = Some(change.clone());
+                    // Game mode intentionally preserves an existing E-core subset.
+                    if gaming
+                        && result == Ok(RuleOutcome::Applied)
+                        && let Some((_, last)) = &state.saved
+                    {
+                        expected.cores = Some(CoreChange {
+                            sets: Some(last.sets.clone()),
+                            affinity: Some(last.affinity.clone()),
+                        });
+                    }
+                }
+                Box::new(verification::Watch::new(
+                    t,
+                    expected,
+                    phase,
+                    result == Err(ActionError::AccessDenied),
+                    now_ms,
+                ))
+            });
+            if actions.is_empty() && !temporary {
                 continue;
             }
-            let Some(index) = (if gaming { trigger } else { state.index }) else {
+            let Some(index) = state.index else {
                 continue;
             };
             let stats = self
