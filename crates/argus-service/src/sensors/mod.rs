@@ -37,6 +37,22 @@ use std::sync::Arc;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
+/// An unavailable sensor frame in a shape every producer agrees on. On ARM64
+/// the sensor backend is always the ACPI thermal-zone reader, so even an
+/// unavailable frame keeps that source instead of falling back to MSR.
+#[cfg(target_arch = "aarch64")]
+fn unavailable_sensors(state: SensorState) -> CpuSensors {
+    CpuSensors {
+        package_source: Some(argus_core::hardware::CpuSensorSource::Acpi),
+        ..CpuSensors::unavailable(state)
+    }
+}
+
+#[cfg(not(target_arch = "aarch64"))]
+fn unavailable_sensors(state: SensorState) -> CpuSensors {
+    CpuSensors::unavailable(state)
+}
+
 /// Why the processor's readers could not open. Kept above the x64-only PawnIO
 /// modules so ARM64 and other targets can report unsupported/error states
 /// without compiling those modules or embedding their signed binaries.
@@ -54,7 +70,7 @@ impl Closed {
     pub fn frame(self) -> CpuSensors {
         CpuSensors {
             unsupported_cpu: self.unsupported,
-            ..CpuSensors::unavailable(self.state)
+            ..unavailable_sensors(self.state)
         }
     }
 }
@@ -173,7 +189,7 @@ impl SensorMonitor {
         self.reader
             .snapshot()
             .map(|frame| (*frame).clone())
-            .unwrap_or_else(|| CpuSensors::unavailable(SensorState::Pending))
+            .unwrap_or_else(|| unavailable_sensors(SensorState::Pending))
     }
 
     pub fn table_reference(
@@ -217,7 +233,9 @@ fn combine_package(
 ) -> CpuSensors {
     use argus_core::hardware::CpuMetricKind as Kind;
     let Some(package) = package else {
-        return detail.map(|frame| (*frame).clone()).unwrap_or_default();
+        return detail
+            .map(|frame| (*frame).clone())
+            .unwrap_or_else(|| unavailable_sensors(SensorState::Pending));
     };
     if package.state != SensorState::Ready {
         return detail
@@ -228,7 +246,7 @@ fn combine_package(
     let mut frame = detail
         .filter(|frame| frame.state == SensorState::Ready)
         .map(|frame| (*frame).clone())
-        .unwrap_or_default();
+        .unwrap_or_else(|| unavailable_sensors(SensorState::Pending));
     frame.state = SensorState::Ready;
     frame.package_celsius = package.package_celsius;
     frame.package_source = package.package_source;
@@ -293,7 +311,7 @@ impl crate::snapshot::Source for NativeSource {
         if self.package_only && self.affinity.is_none() {
             self.affinity = cpu::Affinity::set(0, 0);
             if self.affinity.is_none() {
-                return CpuSensors::unavailable(SensorState::NoData);
+                return unavailable_sensors(SensorState::NoData);
             }
         }
         let version = if self.reader.is_none() {
@@ -360,15 +378,10 @@ impl crate::snapshot::Source for NativeSource {
                 Err(closed) => self.closed = closed,
             }
         }
-        let mut frame = self
-            .reader
+        self.reader
             .as_mut()
             .map(soc::QcomReader::sample)
-            .unwrap_or_else(|| self.closed.frame());
-        // ARM64's sensor backend is always the ACPI thermal-zone reader. Keep
-        // that marker even when no temperature is available this round.
-        frame.package_source = Some(argus_core::hardware::CpuSensorSource::Acpi);
-        frame
+            .unwrap_or_else(|| self.closed.frame())
     }
     fn idle(&mut self) {
         self.reader = None;
@@ -384,7 +397,7 @@ impl crate::snapshot::Source for NativeSource {
 impl crate::snapshot::Source for NativeSource {
     type Value = CpuSensors;
     fn read(&mut self) -> CpuSensors {
-        CpuSensors::unavailable(SensorState::Unsupported)
+        unavailable_sensors(SensorState::Unsupported)
     }
     fn idle(&mut self) {}
 }
@@ -470,9 +483,9 @@ impl SensorClient {
                         "kernel sensors unavailable",
                         "no running, authorized service",
                     );
-                    CpuSensors::unavailable(SensorState::ServiceUnavailable)
+                    unavailable_sensors(SensorState::ServiceUnavailable)
                 }
-                Err(_) => CpuSensors::unavailable(SensorState::ServiceUnavailable),
+                Err(_) => unavailable_sensors(SensorState::ServiceUnavailable),
             }
         })
     }
@@ -528,7 +541,7 @@ impl SensorClient {
                 .poll_latest()
                 .filter(|c| c.received.elapsed() < stale_after.max(Duration::from_secs(1)) * 3)
                 .map(|c| (*c.value).clone())
-                .unwrap_or_default(),
+                .unwrap_or_else(|| unavailable_sensors(SensorState::Pending)),
         );
         if snapshot
             .hardware
@@ -961,6 +974,67 @@ mod tests {
     }
 
     #[test]
+    fn unavailable_frames_keep_the_acpi_source_on_arm64() {
+        use argus_core::hardware::CpuSensorSource;
+        let expected = if cfg!(target_arch = "aarch64") {
+            Some(CpuSensorSource::Acpi)
+        } else {
+            None
+        };
+        for state in [
+            SensorState::Pending,
+            SensorState::ServiceUnavailable,
+            SensorState::DriverUnavailable,
+            SensorState::ModuleRejected,
+            SensorState::Unsupported,
+            SensorState::NoData,
+        ] {
+            let frame = unavailable_sensors(state);
+            assert_eq!(frame.state, state);
+            assert_eq!(frame.package_source, expected, "{state:?}");
+        }
+        let closed = Closed::from(SensorState::ServiceUnavailable).frame();
+        assert_eq!(closed.state, SensorState::ServiceUnavailable);
+        assert_eq!(closed.package_source, expected);
+        let unsupported = Closed::from(UnsupportedCpu::Family).frame();
+        assert_eq!(unsupported.state, SensorState::Unsupported);
+        assert_eq!(unsupported.unsupported_cpu, Some(UnsupportedCpu::Family));
+        assert_eq!(unsupported.package_source, expected);
+
+        // Cold monitor and client frames go through the same helper.
+        let mut monitor = SensorMonitor::disabled();
+        let frame = monitor.snapshot();
+        assert_eq!(frame.state, SensorState::Pending);
+        assert_eq!(frame.package_source, expected);
+        let (release, gate) = mpsc::channel::<()>();
+        let mut client = SensorClient::with_reader(move || {
+            let _ = gate.recv_timeout(PATIENCE);
+            unavailable_sensors(SensorState::ServiceUnavailable)
+        });
+        let mut snapshot = empty_snapshot();
+        client.enrich(&mut snapshot, true, SECOND, SECOND);
+        let frame = snapshot.hardware.cpu_sensors.as_ref().unwrap();
+        assert_eq!(frame.state, SensorState::Pending);
+        assert_eq!(frame.package_source, expected);
+        // A stale cached frame without a replacement also uses the helper.
+        client.last = Some((Instant::now(), SECOND));
+        *client.poller.cache().lock().unwrap() = Some(crate::poller::CachedSnapshot {
+            received: Instant::now() - Duration::from_secs(30),
+            value: Arc::new(CpuSensors {
+                state: SensorState::Ready,
+                package_celsius: Some(77.0),
+                ..Default::default()
+            }),
+        });
+        client.enrich(&mut snapshot, true, SECOND, SECOND);
+        let frame = snapshot.hardware.cpu_sensors.as_ref().unwrap();
+        assert_eq!(frame.state, SensorState::Pending);
+        assert_eq!(frame.package_source, expected);
+        release.send(()).unwrap();
+        monitor.reader.stop_and_join();
+    }
+
+    #[test]
     fn enrich_fills_missing_clocks_and_power_and_keeps_zero_sensor_readings() {
         use argus_core::hardware::{CpuCoreSensors, CpuMetricKind, CpuSensorSource, CpuThread};
         let mut client =
@@ -1040,9 +1114,15 @@ mod tests {
     fn disconnected_reader_returns_without_driver_access() {
         // Far below what a cold request waits for a reader.
         let started = Instant::now();
+        let frame = SensorMonitor::disabled().snapshot();
+        assert_eq!(frame.state, SensorState::Pending);
         assert_eq!(
-            SensorMonitor::disabled().snapshot().state,
-            SensorState::Pending
+            frame.package_source,
+            if cfg!(target_arch = "aarch64") {
+                Some(argus_core::hardware::CpuSensorSource::Acpi)
+            } else {
+                None
+            }
         );
         assert!(started.elapsed() < PATIENCE / 2);
     }

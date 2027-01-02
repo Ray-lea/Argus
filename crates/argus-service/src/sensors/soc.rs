@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 
 #[cfg(target_arch = "aarch64")]
 use super::Closed;
+use super::unavailable_sensors;
 use argus_core::hardware::{
     CpuCoreSensors, CpuInfo, CpuMetricKind, CpuSensorSource, CpuSensors, SensorState,
     UnsupportedCpu,
@@ -387,13 +388,6 @@ fn core_placeholders(cpu: &CpuInfo) -> Vec<CpuCoreSensors> {
     cores.into_values().collect()
 }
 
-fn acpi_unavailable(state: SensorState) -> CpuSensors {
-    CpuSensors {
-        package_source: Some(CpuSensorSource::Acpi),
-        ..CpuSensors::unavailable(state)
-    }
-}
-
 fn frame_from_readings(
     readings: &[ZoneReading],
     cores: &[CpuCoreSensors],
@@ -401,7 +395,7 @@ fn frame_from_readings(
 ) -> CpuSensors {
     let summary = aggregate(readings, allow_auxiliary_fallback);
     if summary.package_celsius.is_none() && summary.soc_celsius.is_none() {
-        return acpi_unavailable(SensorState::NoData);
+        return unavailable_sensors(SensorState::NoData);
     }
     let mut frame = CpuSensors {
         state: SensorState::Ready,
@@ -736,7 +730,7 @@ mod platform {
                         }
                     }
                 }
-                return acpi_unavailable(SensorState::NoData);
+                return super::super::unavailable_sensors(SensorState::NoData);
             }
             self.last_error = None;
             self.reconnect.reset();

@@ -487,17 +487,29 @@ mod tests {
         // An unavailable ARM64 frame still carries the ACPI backend marker,
         // so the picker neither invents an MSR package-watt reading nor labels
         // the missing package temperature as MSR.
-        hardware.cpu_sensors = Some(CpuSensors {
-            package_source: Some(CpuSensorSource::Acpi),
-            ..CpuSensors::unavailable(SensorState::NoData)
-        });
-        let readings = super::choices(&hardware, &[]);
-        let pick = |key: &str| readings.iter().find(|r| r.metric == key).unwrap();
-        assert_eq!(pick("packageCelsius").source, "acpi");
-        assert_eq!(pick("packageCelsius").value, None);
-        assert_eq!(pick("packageCelsius").state, "noData");
-        assert!(readings.iter().all(|r| r.metric != "packageWatts"));
-        assert!(readings.iter().all(|r| r.source != "msr"));
+        for state in [
+            SensorState::Pending,
+            SensorState::ServiceUnavailable,
+            SensorState::DriverUnavailable,
+            SensorState::ModuleRejected,
+            SensorState::Unsupported,
+            SensorState::NoData,
+        ] {
+            hardware.cpu_sensors = Some(CpuSensors {
+                package_source: Some(CpuSensorSource::Acpi),
+                ..CpuSensors::unavailable(state)
+            });
+            let readings = super::choices(&hardware, &[]);
+            let pick = |key: &str| readings.iter().find(|r| r.metric == key).unwrap();
+            assert_eq!(pick("packageCelsius").source, "acpi", "{state:?}");
+            assert_eq!(pick("packageCelsius").value, None, "{state:?}");
+            assert_eq!(pick("packageCelsius").state, state.as_str(), "{state:?}");
+            assert!(
+                readings.iter().all(|r| r.metric != "packageWatts"),
+                "{state:?}"
+            );
+            assert!(readings.iter().all(|r| r.source != "msr"), "{state:?}");
+        }
     }
 
     #[test]
