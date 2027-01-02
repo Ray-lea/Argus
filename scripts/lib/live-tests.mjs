@@ -118,6 +118,7 @@ export const GROUPS = [
     about: "activation, keep-on-top and window motion with real windows on an inactive desktop",
     cargo: ["-p", "argus", "--lib"],
     tests: [
+      "activation::pressure_tests::a_topmost_window_parked_at_the_minimized_position_does_not_raise_a_restoring_window",
       "activation::pressure_tests::an_unresponsive_topmost_window_does_not_cover_an_explicitly_activated_window",
       "activation::pressure_tests::deactivation_keeps_the_newly_active_normal_window_above_argus",
       "activation::pressure_tests::deactivation_to_desktop_hosts_keeps_argus_above_the_desktop",
