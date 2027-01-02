@@ -369,6 +369,11 @@
 | `device` | 性能页选中的设备标识 |
 | `performance` | 性能页列出与隐藏的设备、显示名称的设备（`named`）及顺序、CPU 图表的视图与核心网格、内核时间、传感器表格滚动位置与磁盘详情 |
 | `performance.appCard` | 仅模拟快照：悬停卡片的设备标识（`device`）、应用排名（`listed`）和缺测提示（`unavailable`）。卡片未显示时为 `null` |
+| `performance.pinnedUnit` | 当前性能页对应的硬件单元标识；`pinnedTimestamp` 为 `null` 时仍标识当前单元，电池视图为 `null` |
+| `performance.pinnedTimestamp` | 当前单元固定的采样时间戳（Unix 毫秒）；实时模式下为 `null` |
+| `performance.unitPanelCompact` | 性能页进程归因面板是否使用紧凑单行模式 |
+| `performance.unitPanelFilter` | 性能页进程归因面板筛选框的当前文字 |
+| `performance.unitPanelRows` | 当前单元活动采样筛选后的进程数（含未渲染面板的视图，如 CPU 详情） |
 | `cpuPlot` | CPU 概览曲线区的边界数组，依次为左、上、宽、高；未绘制时为 `null` |
 | `performanceScrollY` | 性能页详情卡片的纵向滚动范围，为 0 时内容无需滚动 |
 | `performanceCardHeight` | 性能页详情卡片的内容高度，首次布局前为 `null` |

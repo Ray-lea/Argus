@@ -757,5 +757,31 @@
     "serial": "シリアル番号",
     "manufactured": "製造日",
     "wornNote": "満充電容量が設計容量の {percent}% に低下しています。"
+  },
+  "unitPanel": {
+    "liveTitle": "{unit} を使用しているプロセス",
+    "pinnedTitle": "{time} 時点で {unit} を使用していたプロセス",
+    "clickHint": "グラフをクリックして過去のサンプルを確認",
+    "backToLive": "ライブに戻る",
+    "empty": "このサンプルでは {unit} を使用していたアクティブなプロセスはありません。",
+    "exited": "終了済み",
+    "suspended": "中断中",
+    "inspect": "表示",
+    "suspend": "中断",
+    "resume": "再開",
+    "stop": "終了",
+    "gpuCompute": "コンピュート",
+    "gpuMemory": "専用メモリ",
+    "pid": "PID {pid}",
+    "pinnedBadge": "{time} 固定",
+    "filterPlaceholder": "プロセスを絞り込み…",
+    "noMatches": "\"{query}\" に一致するプロセスがありません。",
+    "compact": "コンパクト",
+    "detailed": "詳細",
+    "inspectAria": "{name} を表示",
+    "suspendAria": "{name} を中断",
+    "resumeAria": "{name} を再開",
+    "stopAria": "{name} を終了",
+    "allGpuMemory": "アプリの専用メモリはすべての GPU の合計です。"
   }
 }

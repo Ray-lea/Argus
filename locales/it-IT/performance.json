@@ -769,5 +769,31 @@
     "serial": "Numero di serie",
     "manufactured": "Data di produzione",
     "wornNote": "La capacità a carica completa è scesa al {percent}% della capacità di progetto."
+  },
+  "unitPanel": {
+    "liveTitle": "Processi che usano {unit}",
+    "pinnedTitle": "Processi che usavano {unit} alle {time}",
+    "clickHint": "Fai clic sul grafico per esaminare campioni precedenti",
+    "backToLive": "Torna al live",
+    "empty": "Nessun processo attivo ha registrato utilizzo di {unit} in questo campione.",
+    "exited": "Terminato",
+    "suspended": "Sospeso",
+    "inspect": "Ispeziona",
+    "suspend": "Sospendi",
+    "resume": "Riprendi",
+    "stop": "Arresta",
+    "gpuCompute": "Calcolo",
+    "gpuMemory": "Memoria dedicata",
+    "pid": "PID {pid}",
+    "pinnedBadge": "Fissato {time}",
+    "filterPlaceholder": "Filtra processi…",
+    "noMatches": "Nessun processo corrisponde a \"{query}\".",
+    "compact": "Compatto",
+    "detailed": "Dettagliato",
+    "inspectAria": "Ispeziona {name}",
+    "suspendAria": "Sospendi {name}",
+    "resumeAria": "Riprendi {name}",
+    "stopAria": "Arresta {name}",
+    "allGpuMemory": "La memoria dedicata per app è il totale su tutte le GPU."
   }
 }

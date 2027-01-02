@@ -745,5 +745,31 @@
     "serial": "序號",
     "manufactured": "製造日期",
     "wornNote": "完全充電容量已降至設計容量的 {percent}%。"
+  },
+  "unitPanel": {
+    "liveTitle": "正在使用 {unit} 的處理程序",
+    "pinnedTitle": "{time} 時使用 {unit} 的處理程序",
+    "clickHint": "點擊曲線可檢視歷史取樣",
+    "backToLive": "返回即時",
+    "empty": "該取樣點未記錄到顯著使用 {unit} 的活動處理程序。",
+    "exited": "已結束",
+    "suspended": "已暫停",
+    "inspect": "定位",
+    "suspend": "暫停",
+    "resume": "繼續",
+    "stop": "結束",
+    "gpuCompute": "運算",
+    "gpuMemory": "專用記憶體",
+    "pid": "PID {pid}",
+    "pinnedBadge": "已固定 {time}",
+    "filterPlaceholder": "篩選處理程序…",
+    "noMatches": "沒有符合「{query}」的處理程序。",
+    "compact": "精簡",
+    "detailed": "詳細",
+    "inspectAria": "定位 {name}",
+    "suspendAria": "暫停 {name}",
+    "resumeAria": "繼續 {name}",
+    "stopAria": "結束 {name}",
+    "allGpuMemory": "應用程式視訊記憶體用量依全部 GPU 合計。"
   }
 }

@@ -608,6 +608,7 @@ mod tests {
             prewarming: false,
             raster_span: None,
             corner: 0.,
+            pinned_at: None,
         }
     }
     #[cfg(target_os = "windows")]

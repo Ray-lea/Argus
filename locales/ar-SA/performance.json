@@ -780,5 +780,31 @@
     "serial": "الرقم التسلسلي",
     "manufactured": "تاريخ التصنيع",
     "wornNote": "انخفضت سعة الشحن الكامل إلى {percent}% من السعة التصميمية."
+  },
+  "unitPanel": {
+    "liveTitle": "العمليات التي تستخدم {unit}",
+    "pinnedTitle": "العمليات التي استخدمت {unit} عند {time}",
+    "clickHint": "انقر على الرسم البياني لفحص العينات السابقة",
+    "backToLive": "العودة إلى المباشر",
+    "empty": "لم تُسجّل عمليات نشطة استخداماً لـ {unit} في هذه العينة.",
+    "exited": "مُنهى",
+    "suspended": "معلّق",
+    "inspect": "فحص",
+    "suspend": "تعليق",
+    "resume": "استئناف",
+    "stop": "إيقاف",
+    "gpuCompute": "الحوسبة",
+    "gpuMemory": "الذاكرة المخصصة",
+    "pid": "PID {pid}",
+    "pinnedBadge": "مثبّت {time}",
+    "filterPlaceholder": "تصفية العمليات…",
+    "noMatches": "لا توجد عمليات تطابق \"{query}\".",
+    "compact": "مضغوط",
+    "detailed": "مفصّل",
+    "inspectAria": "فحص {name}",
+    "suspendAria": "تعليق {name}",
+    "resumeAria": "استئناف {name}",
+    "stopAria": "إيقاف {name}",
+    "allGpuMemory": "الذاكرة المخصصة للتطبيق هي الإجمالي عبر جميع وحدات GPU."
   }
 }

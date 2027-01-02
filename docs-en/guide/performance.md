@@ -188,6 +188,21 @@ All mini-charts except the enlarged first engine share a size. Drag the divider 
 
 When Windows powers down an idle GPU, **Power state** displays "Sleeping", leaving temperature, fan speed, clocks, voltage, and power blank so querying does not wake the GPU; the row disappears once the GPU resumes work. For details, see [Low-power GPUs](hardware-data.md#low-power-gpus).
 
+## Graph Click and Process Attribution
+
+On the CPU, Memory, Disk, Network, GPU, and NPU views, a panel beneath the chart lists the top processes using that device. GPU views attribute usage separately for engine charts and dedicated memory charts; the Battery view omits this panel.
+
+Use the following controls to inspect past samples and manage processes:
+
+- **Pin a sample**: Click or drag horizontally along the curve to pin any sample within the last 60 seconds.
+- **Step between samples**: Press the Left or Right arrow key while not typing to move sample by sample. Escape first clears a nonempty filter, or is consumed by an empty focused filter, while keeping the sample pinned; pressing Escape again returns to live updates, and **Back to live** unpins directly.
+- **Filter and density**: Filter rows by process name or PID. Toggle **Compact** or **Detailed** layout; the choice persists across restarts.
+- **Process actions**: Click **Inspect** to jump to the row on the **Processes** page. Click **Suspend** (**Resume**) or **Stop** to open the standard confirmation dialog; actions are disabled for exited or protected processes.
+
+Processes that exit after a sample remain listed as "Exited" with action buttons disabled. When no process matches the filter or recorded usage at that sample, the panel displays an explanation.
+
+Per-application disk rates, network rates, and dedicated GPU memory are totaled across all adapters of that type, while GPU engine and NPU attribution apply to the selected adapter.
+
 ## Curves and Scales
 
 Disk and network curves select preset scale tiers based on peak values, starting at 100 KB/s and 100 Kbps respectively (100 KB/s when using byte units); see [Rate scales](../design/charts.md#rate-scales) for all tiers. Other dynamic scales such as power round to clean integers or tens.

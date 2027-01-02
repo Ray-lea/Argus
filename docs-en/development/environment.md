@@ -102,6 +102,8 @@ With mock snapshots, `inspectLayout.tableCsv` contains exported table data and `
 
 On the CPU details page, `inspectLayout.performance.sensorScroll` gives the horizontal offsets of the three sensor tables and the page's vertical offset.
 
+On the Performance page, `inspectLayout.performance` also exposes `pinnedUnit` (identifies the active unit even when `pinnedTimestamp` is `null`, except on Battery where it is `null`), `pinnedTimestamp` (pinned Unix ms or `null`), `unitPanelCompact`, `unitPanelFilter`, and `unitPanelRows`.
+
 ## Language
 
 `ARGUS_LOCALE` takes a locale tag such as `en-US`. It controls dev-script prompt language and the initial locale of processes without a configured language (`cargo test`, handle-scan child processes).

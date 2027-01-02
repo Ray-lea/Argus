@@ -760,5 +760,31 @@
     "serial": "Serial number",
     "manufactured": "Manufacture date",
     "wornNote": "Full charge capacity is down to {percent}% of design capacity."
+  },
+  "unitPanel": {
+    "liveTitle": "Processes using {unit}",
+    "pinnedTitle": "Processes using {unit} at {time}",
+    "clickHint": "Click graph to inspect past samples",
+    "backToLive": "Back to live",
+    "empty": "No active processes recorded {unit} usage at this sample.",
+    "exited": "Exited",
+    "suspended": "Suspended",
+    "inspect": "Inspect",
+    "suspend": "Suspend",
+    "resume": "Resume",
+    "stop": "Stop",
+    "gpuCompute": "Compute",
+    "gpuMemory": "Dedicated memory",
+    "pid": "PID {pid}",
+    "pinnedBadge": "Pinned {time}",
+    "filterPlaceholder": "Filter processes…",
+    "noMatches": "No processes match \"{query}\".",
+    "compact": "Compact",
+    "detailed": "Detailed",
+    "inspectAria": "Inspect {name}",
+    "suspendAria": "Suspend {name}",
+    "resumeAria": "Resume {name}",
+    "stopAria": "Stop {name}",
+    "allGpuMemory": "Application dedicated memory is totaled across all GPU adapters."
   }
 }

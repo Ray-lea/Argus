@@ -370,6 +370,17 @@ impl Desktop {
                 plain(units.figure(reserved, MEGA, 0)),
             ));
         }
+        let mem_unit = argus_view_logic::unit_history::PerformanceUnit::Memory;
+        let mem_look = self.unit_chart_look(
+            "memory-usage",
+            mem_unit.clone(),
+            Look::boxed(label("performance.memory.usage"))
+                .top(format!("{} {}", gb(total), gb_symbol()))
+                .format(MetricFormat::Gigabytes)
+                .min_height(px(MAIN_MIN)),
+            false,
+            cx,
+        );
         vec![
             head,
             self.chart_view(
@@ -377,15 +388,20 @@ impl Desktop {
                 &[Line::new("system.memUsed", p.memory)],
                 Some(Scale::Fixed(total.max(1.))),
                 ChartHeight::Fill,
-                Look::boxed(label("performance.memory.usage"))
-                    .top(format!("{} {}", gb(total), gb_symbol()))
-                    .format(MetricFormat::Gigabytes)
-                    .min_height(px(MAIN_MIN)),
+                mem_look,
                 cx,
             ),
             bar.into_any_element(),
             legend.into_any_element(),
             self.perf_stats(stats, rows, false, window),
+            self.unit_process_panel(
+                mem_unit,
+                label("common.resource.memory"),
+                p.memory,
+                None,
+                window,
+                cx,
+            ),
         ]
     }
 }

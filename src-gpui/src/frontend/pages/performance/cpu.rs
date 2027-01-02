@@ -442,6 +442,14 @@ impl Desktop {
                     .into_any_element()
             }));
         }
+        out.push(self.unit_process_panel(
+            argus_view_logic::unit_history::PerformanceUnit::Cpu,
+            label("common.resource.cpu"),
+            self.nav.palette.cpu,
+            None,
+            window,
+            cx,
+        ));
         out
     }
 
@@ -657,11 +665,9 @@ impl Desktop {
                     .layer(),
             );
         }
-        self.chart_view(
+        let look = self.unit_chart_look(
             "cpu-overall-plot",
-            &lines,
-            Some(Scale::Fixed(100.)),
-            ChartHeight::Fill,
+            argus_view_logic::unit_history::PerformanceUnit::Cpu,
             Look::boxed(label("performance.cpu.utilizationChart"))
                 .top("100%")
                 .format(MetricFormat::RoundPercent)
@@ -673,6 +679,15 @@ impl Desktop {
                     (label("performance.cpu.kernelTime"), true),
                 ])
                 .legend_fade(1, kernel),
+            false,
+            cx,
+        );
+        self.chart_view(
+            "cpu-overall-plot",
+            &lines,
+            Some(Scale::Fixed(100.)),
+            ChartHeight::Fill,
+            look,
             cx,
         )
     }
@@ -1141,17 +1156,29 @@ impl Desktop {
                     .layer(),
                 );
             }
+            let look = Look {
+                frame: true,
+                layer_opacity: kernel.opacity.clone(),
+                min_height: Some(px(1.)),
+                ..Look::default()
+            };
+            let look = if interactive {
+                self.unit_chart_look(
+                    &format!("cpu-{index}"),
+                    argus_view_logic::unit_history::PerformanceUnit::Cpu,
+                    look,
+                    false,
+                    cx,
+                )
+            } else {
+                look
+            };
             self.chart_view(
                 &format!("cpu-{index}"),
                 &lines,
                 Some(Scale::Fixed(100.)),
                 ChartHeight::Fill,
-                Look {
-                    frame: true,
-                    layer_opacity: kernel.opacity.clone(),
-                    min_height: Some(px(1.)),
-                    ..Look::default()
-                },
+                look,
                 cx,
             )
         };

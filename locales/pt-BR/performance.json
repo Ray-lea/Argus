@@ -769,5 +769,31 @@
     "serial": "Número de série",
     "manufactured": "Data de fabricação",
     "wornNote": "A capacidade de carga completa caiu para {percent}% da capacidade nominal."
+  },
+  "unitPanel": {
+    "liveTitle": "Processos usando {unit}",
+    "pinnedTitle": "Processos usando {unit} às {time}",
+    "clickHint": "Clique no gráfico para inspecionar amostras anteriores",
+    "backToLive": "Voltar ao tempo real",
+    "empty": "Nenhum processo ativo registrou uso de {unit} nesta amostra.",
+    "exited": "Encerrado",
+    "suspended": "Suspenso",
+    "inspect": "Inspecionar",
+    "suspend": "Suspender",
+    "resume": "Retomar",
+    "stop": "Parar",
+    "gpuCompute": "Computação",
+    "gpuMemory": "Memória dedicada",
+    "pid": "PID {pid}",
+    "pinnedBadge": "Fixado {time}",
+    "filterPlaceholder": "Filtrar processos…",
+    "noMatches": "Nenhum processo corresponde a \"{query}\".",
+    "compact": "Compacto",
+    "detailed": "Detalhado",
+    "inspectAria": "Inspecionar {name}",
+    "suspendAria": "Suspender {name}",
+    "resumeAria": "Retomar {name}",
+    "stopAria": "Parar {name}",
+    "allGpuMemory": "A memória dedicada por aplicativo é o total em todos os adaptadores GPU."
   }
 }

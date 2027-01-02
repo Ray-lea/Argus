@@ -521,6 +521,16 @@ impl Desktop {
             map[&model_name] = next.to_json();
             FrontendAction::Preference("gpuEngines".into(), map)
         };
+        let gpu_focus = self
+            .perf
+            .gpu_unit_focus
+            .get(&device.stable)
+            .cloned()
+            .unwrap_or_default();
+        let gpu_compute_unit =
+            argus_view_logic::unit_history::PerformanceUnit::GpuCompute(device.stable.clone());
+        let gpu_memory_unit =
+            argus_view_logic::unit_history::PerformanceUnit::GpuMemory(device.stable.clone());
         let mut out = vec![head];
         if engines.len() > 1 {
             // The drop-down list opens under the button, not at the pointer.
@@ -715,16 +725,30 @@ impl Desktop {
                 window,
                 cx,
             );
+            let engine_unit = argus_view_logic::unit_history::PerformanceUnit::GpuEngine(
+                device.stable.clone(),
+                name.clone(),
+            );
+            let engine_selected = matches!(
+                gpu_focus,
+                crate::frontend::state::GpuUnitFocus::Compute
+            ) || matches!(&gpu_focus, crate::frontend::state::GpuUnitFocus::Engine(active) if active == name);
             let chart = self.chart_view(
                 &format!("gpu-engine-{index}"),
                 &[Line::new(format!("{prefix}.engines.{index}"), p.gpu)],
                 Some(Scale::Fixed(100.)),
                 ChartHeight::Fill,
-                Look {
-                    frame: true,
-                    min_height: Some(px(1.)),
-                    ..Look::default()
-                },
+                self.unit_chart_look(
+                    &format!("gpu-engine-{index}"),
+                    engine_unit,
+                    Look {
+                        frame: true,
+                        min_height: Some(px(1.)),
+                        ..Look::default()
+                    },
+                    engine_selected,
+                    cx,
+                ),
                 cx,
             );
             let actions = engines
@@ -833,16 +857,24 @@ impl Desktop {
                     cx.notify();
                 }
             }));
-        let mut memory_chart = |id: &str, key: &str, caption: &str, total: f64| {
+        let mut memory_chart = |id: &str, key: &str, caption: &str, total: f64, clickable: bool| {
+            let look = Look::boxed(label(caption))
+                .top(format!("{} {}", gb(total), gb_symbol()))
+                .format(MetricFormat::Gigabytes)
+                .min_height(px(SMALL_MIN));
+            let look = if clickable {
+                let mem_selected =
+                    matches!(gpu_focus, crate::frontend::state::GpuUnitFocus::Memory);
+                self.unit_chart_look(id, gpu_memory_unit.clone(), look, mem_selected, cx)
+            } else {
+                look
+            };
             self.chart_view(
                 id,
                 &[Line::new(format!("{prefix}.{key}"), p.gpu)],
                 Some(Scale::Fixed(if total > 0. { total } else { 1. })),
                 ChartHeight::Fill,
-                Look::boxed(label(caption))
-                    .top(format!("{} {}", gb(total), gb_symbol()))
-                    .format(MetricFormat::Gigabytes)
-                    .min_height(px(SMALL_MIN)),
+                look,
                 cx,
             )
         };
@@ -858,12 +890,14 @@ impl Desktop {
                 "dedicatedUsed",
                 "performance.gpu.dedicatedMemory",
                 info.dedicated_total as f64,
+                true,
             )))
             .child(div().flex().flex_col().child(memory_chart(
                 "gpu-memory-shared",
                 "sharedUsed",
                 "performance.gpu.sharedMemory",
                 info.shared_total as f64,
+                false,
             )));
         let move_state = share_state.clone();
         let drop_state = share_state;
@@ -1198,6 +1232,34 @@ impl Desktop {
                 "performance.gpu.kernelEnable"
             })));
         }
+        let (active_gpu_unit, gpu_panel_label) = match &gpu_focus {
+            crate::frontend::state::GpuUnitFocus::Memory => {
+                (gpu_memory_unit, label("performance.gpu.dedicatedMemory"))
+            }
+            crate::frontend::state::GpuUnitFocus::Engine(engine) => (
+                argus_view_logic::unit_history::PerformanceUnit::GpuEngine(
+                    device.stable.clone(),
+                    engine.clone(),
+                ),
+                format!(
+                    "{} {} · {engine}",
+                    label("common.resource.gpu"),
+                    device.index
+                ),
+            ),
+            crate::frontend::state::GpuUnitFocus::Compute => (
+                gpu_compute_unit,
+                format!("{} {}", label("common.resource.gpu"), device.index),
+            ),
+        };
+        out.push(self.unit_process_panel(
+            active_gpu_unit,
+            gpu_panel_label,
+            p.gpu,
+            Some((device.stable.clone(), gpu_focus)),
+            window,
+            cx,
+        ));
         out
     }
 }

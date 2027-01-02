@@ -148,6 +148,15 @@ pub(in crate::frontend) struct NetworkListState {
     pub connection_building: Option<lists::ConnectionInputs>,
 }
 
+/// Active inspected sub-unit for a GPU on the Performance page.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(in crate::frontend) enum GpuUnitFocus {
+    #[default]
+    Compute,
+    Memory,
+    Engine(String),
+}
+
 /// Performance, vitals, and history/watch page state.
 pub(in crate::frontend) struct PerformanceState {
     pub device: String,
@@ -158,6 +167,19 @@ pub(in crate::frontend) struct PerformanceState {
     pub disk_raw_hex: bool,
     /// Currently open disk details subpage, if one is open.
     pub disk_details_open: Option<DiskDetailsOpen>,
+    /// Bounded ~60s per-unit process attribution history for clickable Performance charts.
+    pub unit_history: argus_view_logic::unit_history::UnitHistory,
+    /// Currently pinned historical attribution sample per hardware unit.
+    pub pinned_samples: HashMap<
+        argus_view_logic::unit_history::PerformanceUnit,
+        argus_view_logic::unit_history::UnitSample,
+    >,
+    /// Active inspected sub-unit per GPU (`Compute`, `Memory`, or specific `Engine`).
+    pub gpu_unit_focus: HashMap<String, GpuUnitFocus>,
+    /// Whether the Performance unit process panel uses compact single-line rows.
+    pub unit_panel_compact: bool,
+    /// Owning chart ID and starting X coordinate while left-drag scrubbing a Performance chart.
+    pub chart_scrub_origin: Rc<RefCell<Option<(String, Pixels)>>>,
     pub sidebar_width: PanelSize,
     /// Viewport height less performance card content height, as last laid out.
     pub card_chrome: Rc<Cell<Option<Pixels>>>,

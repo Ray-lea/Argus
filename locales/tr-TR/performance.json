@@ -760,5 +760,31 @@
     "serial": "Seri numarası",
     "manufactured": "Üretim tarihi",
     "wornNote": "Tam şarj kapasitesi, tasarım kapasitesinin %{percent} düzeyine düştü."
+  },
+  "unitPanel": {
+    "liveTitle": "{unit} kullanan işlemler",
+    "pinnedTitle": "{time} zamanında {unit} kullanan işlemler",
+    "clickHint": "Geçmiş örnekleri incelemek için grafiğe tıklayın",
+    "backToLive": "Canlıya dön",
+    "empty": "Bu örnekte {unit} kullanımı kaydeden etkin işlem yok.",
+    "exited": "Sonlandırıldı",
+    "suspended": "Askıya alındı",
+    "inspect": "İncele",
+    "suspend": "Askıya al",
+    "resume": "Sürdür",
+    "stop": "Durdur",
+    "gpuCompute": "Hesaplama",
+    "gpuMemory": "Adanmış bellek",
+    "pid": "PID {pid}",
+    "pinnedBadge": "Sabitlendi {time}",
+    "filterPlaceholder": "İşlemleri filtrele…",
+    "noMatches": "\"{query}\" ile eşleşen işlem yok.",
+    "compact": "Sıkışık",
+    "detailed": "Ayrıntılı",
+    "inspectAria": "{name} öğesini incele",
+    "suspendAria": "{name} öğesini askıya al",
+    "resumeAria": "{name} öğesini sürdür",
+    "stopAria": "{name} öğesini durdur",
+    "allGpuMemory": "Uygulama ayrılmış belleği tüm GPU'ların toplamıdır."
   }
 }

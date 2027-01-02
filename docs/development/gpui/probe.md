@@ -59,6 +59,7 @@
 | [`touch-input.json`](../../../tools/window-probe/steps/touch-input.json) | 用隔离窗口复核进程树、点按选中、重新排序后的长按目标、菜单、图表、150% 界面缩放下的页面滚动及滚动条拖动与取消 |
 | [`cpu-sensors.json`](../../../tools/window-probe/steps/cpu-sensors.json) | 核对 CPU 详情的传感器分组，用 `inspectLayout.performance.sensorScroll` 检查各表独立横向滚动和页面纵向滚动 |
 | [`device-apps.json`](../../../tools/window-probe/steps/device-apps.json) | 用模拟快照检查性能页设备悬停卡片的应用排序、缺少网络数据时的提示，以及打开和关闭设备菜单时卡片的隐藏与恢复 |
+| [`unit-attribution.json`](../../../tools/window-probe/steps/unit-attribution.json) | 检查性能页曲线单击固定、步进、拖动定位、紧凑切换与 GPU 单元选择 |
 | `cargo test -p argus --test image_atlas_edges` | 在始终隐藏的窗口中读取 GPU 绘制结果，检查放大、缩小、半透明及单纹素图片的四条边 |
 | `cargo test -p argus --test display_reentry` | 检查显示器回调在窗口更新期间重入、连续通知合并、原生嵌套消息循环及窗口关闭后的延迟处理 |
 | `cargo test -p argus --test frame_reentry` | 检查应用更新期间到达的帧请求推迟到更新之后，已排队的下一帧回调不丢失 |
@@ -70,5 +71,7 @@
 | `pnpm test:hold` | 以隐藏的隔离实例运行开发脚本，检查暂停期间的文件变更不触发重建、解除后只重建一次，以及此后的变更立即重建 |
 
 `image_atlas_edges` 在测试图块周围放置高对比度颜色，验证线性采样保持在图块边界内，防止放大的图像边缘混入相邻图标。`display_reentry` 示例保持窗口隐藏，不更改显示器设置。`backdrop-fallback.json` 使用 `ARGUS_TEST_BACKDROP_BUILD=22000`（见[环境变量](../environment.md#测试实例)），`inspectLayout` 输出 `systemBackdrop` 与 `backgroundAlpha`。`pnpm test:hold` 在 `vendor/` 下短暂写入一个不参与构建的标记文件。
+
+`unit-attribution.json` 断言 `inspectLayout.performance` 中的 `pinnedUnit`、`pinnedTimestamp` 与 `unitPanelCompact`。GPU 步骤仅核对选中的单元。电池视图下 `pinnedUnit` 为 `null`。
 
 README 预览图与使用指南截图脚本的用法与生成规则见 [README 素材](../README.md#readme-素材)与[使用指南截图](../README.md#使用指南截图)。

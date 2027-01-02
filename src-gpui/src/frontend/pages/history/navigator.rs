@@ -392,6 +392,7 @@ impl Desktop {
             prewarming: false,
             raster_span: drawn.1,
             corner: STEP_CORNER,
+            pinned_at: None,
         }
     }
 

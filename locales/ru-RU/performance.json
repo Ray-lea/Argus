@@ -775,5 +775,31 @@
     "serial": "Серийный номер",
     "manufactured": "Дата изготовления",
     "wornNote": "Ёмкость при полной зарядке снизилась до {percent}% от проектной."
+  },
+  "unitPanel": {
+    "liveTitle": "Процессы, использующие {unit}",
+    "pinnedTitle": "Процессы, использовавшие {unit} в {time}",
+    "clickHint": "Нажмите на график, чтобы просмотреть прошлые точки",
+    "backToLive": "К текущим данным",
+    "empty": "В этой точке нет активных процессов с использованием {unit}.",
+    "exited": "Завершён",
+    "suspended": "Приостановлен",
+    "inspect": "Открыть",
+    "suspend": "Пауза",
+    "resume": "Возобновить",
+    "stop": "Остановить",
+    "gpuCompute": "Вычисления",
+    "gpuMemory": "Выделенная память",
+    "pid": "PID {pid}",
+    "pinnedBadge": "Закреплено {time}",
+    "filterPlaceholder": "Фильтр процессов…",
+    "noMatches": "Нет процессов, соответствующих «{query}».",
+    "compact": "Компактно",
+    "detailed": "Подробно",
+    "inspectAria": "Открыть {name}",
+    "suspendAria": "Приостановить {name}",
+    "resumeAria": "Возобновить {name}",
+    "stopAria": "Остановить {name}",
+    "allGpuMemory": "Выделенная память приложения суммируется по всем GPU."
   }
 }
