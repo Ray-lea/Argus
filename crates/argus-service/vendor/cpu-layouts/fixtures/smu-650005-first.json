@@ -1,0 +1,43 @@
+{
+  "version": "0x650005",
+  "bytes": 2936,
+  "cpu": {
+    "family": 26,
+    "model": 96,
+    "cores": 8
+  },
+  "memorySpeed": 7500,
+  "referenceOffsetMs": 182,
+  "packageIntervalMs": 537,
+  "readings": {
+    "packageWatts": 6.88,
+    "controlCelsius": 34.63,
+    "ccdCelsius": [],
+    "coreWatts": [
+      0.02,
+      0.32,
+      0.18,
+      0.04,
+      0.0,
+      0.11,
+      0.18,
+      0.22
+    ],
+    "coreMhz": [
+      3782.68,
+      3283.65,
+      4740.83,
+      3283.65,
+      4740.83,
+      3283.65,
+      4740.83,
+      3283.65
+    ]
+  },
+  "unverified": {
+    "fabricMhz": 890.91,
+    "uncoreMhz": 727.27,
+    "memoryMhz": 1454.55,
+    "socVoltage": 0.77
+  }
+}

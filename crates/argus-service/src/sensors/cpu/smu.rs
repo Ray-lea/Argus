@@ -2,6 +2,7 @@
 //! no arbitrary mailbox command, address or physical-memory access is exposed.
 mod dragon_range;
 pub(super) use dragon_range::incomplete_sample;
+mod krackan_point;
 mod power_header;
 
 use std::sync::OnceLock;
@@ -324,6 +325,7 @@ fn decode(layout: &Layout, table: &[f32], frame: &mut CpuSensors, cores: &[CoreS
     // Named fields corroborated by the pinned LibreHardwareMonitor and RyzenAdj decoders.
     let fields: &[(Kind, usize, f64, f64)] = match layout.version {
         0x540108 | 0x540208 => dragon_range::FIELDS,
+        0x650005 => krackan_point::FIELDS,
         0x621202 => &[
             (Kind::PptLimitWatts, 0, 1.0, 2000.0),
             (Kind::PptWatts, 1, 0.0, 2000.0),
@@ -399,12 +401,15 @@ fn decode(layout: &Layout, table: &[f32], frame: &mut CpuSensors, cores: &[CoreS
     known_smu::decode(layout.version, table, frame, cores);
     known_smu::percentages(frame);
     let dragon = dragon_range::CoreBlock::new(layout.version, table, cores);
+    let krackan = krackan_point::CoreBlock::new(layout.version, table, cores);
     for reading in &mut frame.cores {
         let Some(core) = cores.iter().find(|c| c.core == reading.core) else {
             continue;
         };
         let Some(slot) = core.smu_slot else { continue };
         if let Some(block) = &dragon {
+            block.apply(slot, reading);
+        } else if let Some(block) = &krackan {
             block.apply(slot, reading);
         } else if layout.version == 0x621202 && slot < 16 {
             reading.celsius = at(table, (333 + slot) as i32 * 4, 1.0, 125.0);
@@ -532,7 +537,7 @@ mod tests {
         assert!(
             !layouts()
                 .iter()
-                .any(|l| matches!(l.version, 0x620 | 0x650005 | 0x621201))
+                .any(|l| matches!(l.version, 0x620 | 0x650006 | 0x621201))
         );
     }
 

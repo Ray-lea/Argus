@@ -61,7 +61,7 @@ Family 17h–1Ah 均可读取 SMN 温度、每核及封装能量与 APERF／MPER
 | Ryzen 7045HX、8040HX 系列移动版 | Dragon Range，部分表版本支持封装读数、每核温度、功耗与 C 状态驻留率 |
 | Ryzen 8000G 系列 | Phoenix 桌面版 |
 | Ryzen 9000 桌面版，含 Ryzen 9 9950X | Granite Ridge |
-| Ryzen AI 300 系列 | Strix Point |
+| Ryzen AI 300 系列 | Strix Point；Krackan Point 部分表版本支持封装读数、每核温度、功耗与 C 状态驻留率 |
 | Ryzen AI 9 HX 470 | 部分固件支持 PPT、TDC、EDC 上限和当前值 |
 | Threadripper 7000、9000 系列 | Storm Peak、Shimada Peak |
 
@@ -71,7 +71,7 @@ SMU 表的版本随 BIOS 变化，同一处理器更新 BIOS 后可能使用尚�
 
 - Ryzen 1000、2000 桌面版与 Threadripper 1000、2000。
 - Ryzen 7040、8040 移动版常见的表版本。
-- Ryzen AI Max，以及 Ryzen AI 300 系列中的 Krackan Point。
+- Ryzen AI Max，以及 Krackan Point 尚未适配的表版本。
 - Van Gogh 掌机处理器。
 
 Zen 4／Zen 5 的供电电压取自 SVI3 遥测字段。存在禁用核心的型号（如 6 核或 12 核配置）自动跳过禁用槽位，不将无效槽位计作真实核心读数。精确版本清单与位图实现见[SMU 与主板传感器](../../architecture/privileged-service/sensors.md#smu-与主板传感器)。
