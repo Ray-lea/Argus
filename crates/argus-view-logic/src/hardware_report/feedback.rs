@@ -1,7 +1,9 @@
 //! A fixed reading selected by the user. No polling, raw tables or device identifiers.
 use super::one_line;
 use argus_core::hardware::disk_details::{AtaMetric, DiskDetails};
-use argus_core::hardware::{CpuMetricKind as Kind, Hardware, SensorState, model_code};
+use argus_core::hardware::{
+    CpuMetricKind as Kind, CpuSensorSource, Hardware, SensorState, model_code,
+};
 use serde_json::{Value, json};
 use std::sync::OnceLock;
 
@@ -210,13 +212,17 @@ fn add_cpu(hardware: &Hardware, identity: &str, out: &mut Vec<Reading>) {
             }
             out.push(item);
         };
-        add(
-            "packageWatts",
-            "performance.cpu.packagePower",
-            "W",
-            "msr",
-            s.package_watts,
-        );
+        // ARM64 has no MSR package-energy reader; an empty Windows/ACPI
+        // package-watt slot must not be labelled as an MSR reading.
+        if !(s.package_source == Some(CpuSensorSource::Acpi) && s.package_watts.is_none()) {
+            add(
+                "packageWatts",
+                "performance.cpu.packagePower",
+                "W",
+                "msr",
+                s.package_watts,
+            );
+        }
         let package_source = match s.package_source {
             Some(source) => source.as_str(),
             None if cpu.vendor == "AuthenticAMD" => "smn",
@@ -473,6 +479,7 @@ mod tests {
         assert_eq!(pick("criticalTripCelsius").source, "acpi");
         assert_eq!(pick("criticalTripCelsius").value.as_deref(), Some("115"));
         assert!(readings.iter().all(|r| r.metric != "thermalLimitCelsius"));
+        assert!(readings.iter().all(|r| r.metric != "packageWatts"));
         assert_eq!(pick("core0.clock").source, "windows");
         assert!(readings.iter().all(|r| r.metric != "core0.temperature"));
     }

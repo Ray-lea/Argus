@@ -261,7 +261,11 @@ struct CpuPdhRequest {
 
 #[cfg(windows)]
 struct CpuPdhReading {
+    /// `Actual Frequency` only; `Processor Frequency` is a static base speed.
     direct_clocks: Option<(Option<u32>, Vec<u32>)>,
+    /// Static `Processor Frequency` values, used only after actual clocks and
+    /// the performance-percentage fallback are both unavailable.
+    processor_clocks: Option<(Option<u32>, Vec<u32>)>,
     perf: Vec<(String, f64)>,
     idle: Vec<CpuIdle>,
 }
@@ -319,23 +323,28 @@ impl CpuPdhState {
         if !self.query.collect() {
             return SampleOutcome::keep(None);
         }
-        let direct_clocks = if self.core_freq.is_some() || self.core_freq_processor.is_some() {
-            let mut actual = Vec::new();
-            let mut processor = Vec::new();
-            if let Some(c) = self.core_freq {
-                pdh::each_uncapped(c, &mut self.buf, |name, value| {
-                    actual.push((name.to_owned(), value));
-                });
-            }
-            if let Some(c) = self.core_freq_processor {
-                pdh::each_uncapped(c, &mut self.buf, |name, value| {
-                    processor.push((name.to_owned(), value));
-                });
-            }
-            Some(direct_clocks(&self.cpu, &actual, &processor))
-        } else {
-            None
-        };
+        let (direct_clocks, processor_clocks) =
+            if self.core_freq.is_some() || self.core_freq_processor.is_some() {
+                let mut actual = Vec::new();
+                let mut processor = Vec::new();
+                if let Some(c) = self.core_freq {
+                    pdh::each_uncapped(c, &mut self.buf, |name, value| {
+                        actual.push((name.to_owned(), value));
+                    });
+                }
+                if let Some(c) = self.core_freq_processor {
+                    pdh::each_uncapped(c, &mut self.buf, |name, value| {
+                        processor.push((name.to_owned(), value));
+                    });
+                }
+                (
+                    self.core_freq.map(|_| parse_clocks(&self.cpu, &actual)),
+                    self.core_freq_processor
+                        .map(|_| parse_clocks(&self.cpu, &processor)),
+                )
+            } else {
+                (None, None)
+            };
         let mut perf = Vec::new();
         if req.need_perf
             && let Some(c) = self.core_perf
@@ -365,6 +374,7 @@ impl CpuPdhState {
         }
         SampleOutcome::keep(Some(CpuPdhReading {
             direct_clocks,
+            processor_clocks,
             perf,
             idle,
         }))
@@ -687,21 +697,29 @@ impl Sensors {
             .map(|reading| reading.value);
         #[cfg(test)]
         {
-            self.last_perf = cpu_reading.map_or_else(Vec::new, |reading| reading.perf.clone());
+            self.last_perf = cpu_reading
+                .as_ref()
+                .map_or_else(Vec::new, |reading| reading.perf.clone());
         }
         if let Some(hv) = hv_reading {
             hv_clock::log_comparison(&self.cpu, hv, raw_measured.as_ref());
             out.cpu_mhz = Some(hv.overall);
             out.core_mhz = hv.cores.clone();
         } else {
+            let processor_fallback = cpu_reading
+                .as_ref()
+                .and_then(|reading| reading.processor_clocks.clone())
+                .unwrap_or_else(|| (None, vec![0; self.cpu.threads.len()]));
             let measured = raw_measured.unwrap_or_else(|| {
                 cpu_reading
+                    .as_ref()
                     .and_then(|reading| reading.direct_clocks.clone())
                     .unwrap_or_else(|| (None, vec![0; self.cpu.threads.len()]))
             });
             (out.cpu_mhz, out.core_mhz) = finish_clocks_each(
                 &self.cpu,
                 measured,
+                processor_fallback,
                 || {
                     self.nominal_mhz
                         .get_or_init(|| {
@@ -713,7 +731,7 @@ impl Sensors {
                         .as_slice()
                 },
                 |visit| {
-                    if let Some(reading) = cpu_reading {
+                    if let Some(reading) = &cpu_reading {
                         for (name, value) in &reading.perf {
                             visit(name, *value);
                         }
@@ -728,7 +746,7 @@ impl Sensors {
         {
             self.hv_clocks = None;
         }
-        if let Some(reading) = cpu_reading {
+        if let Some(reading) = &cpu_reading {
             out.idle = reading.idle.clone();
         }
         if let (Some(worker), Some(epoch)) = (&mut self.energy_pdh, power_epoch) {
@@ -804,31 +822,16 @@ fn clock_total(total: Option<u32>, cores: &[u32], logical: u32) -> Option<u32> {
 }
 
 #[cfg(any(windows, test))]
-fn direct_clocks(
-    cpu: &CpuInfo,
-    actual: &[(String, f64)],
-    processor: &[(String, f64)],
-) -> (Option<u32>, Vec<u32>) {
+fn parse_clocks(cpu: &CpuInfo, values: &[(String, f64)]) -> (Option<u32>, Vec<u32>) {
     let mut cores = vec![0; cpu.threads.len()];
-    let mut actual_total = None;
-    let mut processor_total = None;
-    for (name, value) in actual {
+    let mut total = None;
+    for (name, value) in values {
         if name == "_Total" {
-            actual_total = valid_mhz(*value);
+            total = valid_mhz(*value);
         } else if let Some(index) = cpu.counter_index(name) {
             cores[index] = valid_mhz(*value).unwrap_or(0);
         }
     }
-    for (name, value) in processor {
-        if name == "_Total" {
-            processor_total = valid_mhz(*value);
-        } else if let Some(index) = cpu.counter_index(name)
-            && cores[index] == 0
-        {
-            cores[index] = valid_mhz(*value).unwrap_or(0);
-        }
-    }
-    let total = actual_total.or(processor_total);
     (clock_total(total, &cores, cpu.logical), cores)
 }
 
@@ -836,10 +839,11 @@ fn direct_clocks(
 fn finish_clocks<'a>(
     cpu: &CpuInfo,
     measured: (Option<u32>, Vec<u32>),
+    processor: (Option<u32>, Vec<u32>),
     references: impl FnOnce() -> &'a [Option<u32>],
     performance: impl FnOnce() -> Vec<(String, f64)>,
 ) -> (Option<u32>, Vec<u32>) {
-    finish_clocks_each(cpu, measured, references, |visit| {
+    finish_clocks_each(cpu, measured, processor, references, |visit| {
         for (name, value) in performance() {
             visit(&name, value);
         }
@@ -850,6 +854,7 @@ fn finish_clocks<'a>(
 fn finish_clocks_each<'a>(
     cpu: &CpuInfo,
     (total, mut cores): (Option<u32>, Vec<u32>),
+    (processor_total, processor_cores): (Option<u32>, Vec<u32>),
     references: impl FnOnce() -> &'a [Option<u32>],
     performance: impl FnOnce(&mut dyn FnMut(&str, f64)),
 ) -> (Option<u32>, Vec<u32>) {
@@ -861,11 +866,11 @@ fn finish_clocks_each<'a>(
         );
     }
 
-    let mut any = false;
+    let mut perf_any = false;
     let mut references = Some(references);
     let mut nominal_mhz: Option<&[Option<u32>]> = None;
     let mut common: Option<u32> = None;
-    let mut fallback_total = None;
+    let mut perf_total = None;
     let mut apply = |name: &str, value: f64| {
         let refs = *nominal_mhz.get_or_insert_with(|| {
             let r = (references.take().unwrap())();
@@ -876,10 +881,10 @@ fn finish_clocks_each<'a>(
             });
             r
         });
-        any = true;
+        perf_any = true;
         let scaled = |base: u32| valid_mhz(f64::from(base) * value / 100.0);
         if name == "_Total" {
-            fallback_total = common.and_then(scaled);
+            perf_total = common.and_then(scaled);
         } else if let Some(index) = cpu.counter_index(name)
             && cores[index] == 0
             && let Some(base) = refs.get(index).copied().flatten()
@@ -888,9 +893,20 @@ fn finish_clocks_each<'a>(
         }
     };
     performance(&mut apply);
-    if !any {
-        return (total, cores);
+    // Static `Processor Frequency` is only the last fallback for entries that
+    // neither Actual Frequency nor performance percentages could fill.
+    for (index, value) in cores.iter_mut().enumerate() {
+        if *value == 0
+            && let Some(static_mhz) = processor_cores.get(index).copied()
+        {
+            *value = static_mhz;
+        }
     }
+    let fallback_total = if perf_any {
+        perf_total
+    } else {
+        processor_total
+    };
     (
         total.or_else(|| clock_total(fallback_total, &cores, cpu.logical)),
         cores,
@@ -963,7 +979,24 @@ mod tests {
     ) -> (Option<u32>, Vec<u32>) {
         finish_clocks(
             cpu,
-            direct_clocks(cpu, actual, &[]),
+            parse_clocks(cpu, actual),
+            (None, vec![0; cpu.threads.len()]),
+            || nominal,
+            performance,
+        )
+    }
+
+    fn clocks_with_processor(
+        cpu: &CpuInfo,
+        actual: &[(String, f64)],
+        processor: &[(String, f64)],
+        nominal: &[Option<u32>],
+        performance: impl FnOnce() -> Vec<(String, f64)>,
+    ) -> (Option<u32>, Vec<u32>) {
+        finish_clocks(
+            cpu,
+            parse_clocks(cpu, actual),
+            parse_clocks(cpu, processor),
             || nominal,
             performance,
         )
@@ -1071,18 +1104,20 @@ mod tests {
         let cpu = cpu(2);
         let processor = values(&[("0,0", 1100.0), ("0,1", 900.0), ("_Total", 1000.0)]);
         let actual = values(&[("0,0", 3800.0), ("0,1", 0.0), ("_Total", 3300.0)]);
+        assert_eq!(parse_clocks(&cpu, &actual), (Some(3300), vec![3800, 0]));
         assert_eq!(
-            direct_clocks(&cpu, &actual, &processor),
-            (Some(3300), vec![3800, 900])
-        );
-        assert_eq!(
-            direct_clocks(&cpu, &[], &processor),
+            parse_clocks(&cpu, &processor),
             (Some(1000), vec![1100, 900])
         );
-        assert_eq!(direct_clocks(&cpu, &[], &[]), (None, vec![0, 0]));
+        assert_eq!(parse_clocks(&cpu, &[]), (None, vec![0, 0]));
+        // Static Processor Frequency is the last fallback, not a direct clock.
+        let references = [performance_reference(&cpu); 2];
+        assert_eq!(
+            clocks_with_processor(&cpu, &[], &processor, &references, Vec::new),
+            (Some(1000), vec![1100, 900])
+        );
         let performance = values(&[("0,0", 160.0), ("0,1", 120.0), ("_Total", 140.0)]);
         assert_eq!(performance_reference(&cpu), Some(2500));
-        let references = [performance_reference(&cpu); 2];
         assert_eq!(
             clocks(&cpu, &[], &references, || performance.clone()),
             (Some(3500), vec![4000, 3000])
@@ -1103,6 +1138,31 @@ mod tests {
         mixed.sockets = 1;
         mixed.hybrid = true;
         assert_eq!(performance_reference(&mixed), None);
+    }
+
+    #[test]
+    fn static_processor_frequency_does_not_mask_performance_turbo() {
+        let cpu = cpu(2);
+        let base = values(&[("0,0", 2500.0), ("0,1", 2500.0), ("_Total", 2500.0)]);
+        let performance = values(&[("0,0", 160.0), ("0,1", 160.0), ("_Total", 160.0)]);
+        let references = [performance_reference(&cpu); 2];
+        // No Actual Frequency; Processor Frequency only reports static base.
+        assert_eq!(
+            clocks_with_processor(&cpu, &[], &base, &references, || performance.clone()),
+            (Some(4000), vec![4000, 4000])
+        );
+        // Only when performance is unavailable does the static base remain.
+        assert_eq!(
+            clocks_with_processor(&cpu, &[], &base, &references, Vec::new),
+            (Some(2500), vec![2500, 2500])
+        );
+        // A parked core missing from Actual Frequency gets the performance
+        // value, not the static base frequency.
+        let partial = values(&[("0,0", 3000.0), ("_Total", 3000.0)]);
+        assert_eq!(
+            clocks_with_processor(&cpu, &partial, &base, &references, || performance),
+            (Some(3000), vec![3000, 4000])
+        );
     }
 
     #[test]

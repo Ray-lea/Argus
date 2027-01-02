@@ -610,8 +610,9 @@ pub(super) fn service_device_version() -> Result<Option<u32>> {
 
 /// Ping metadata only: never start a service or load a sensor module.
 pub(crate) fn running_device_version() -> Option<u32> {
-    // Only the service/elevated helper may open the admin-only device.
-    if !argus_core::privilege::is_elevated() {
+    // ARM64 never probes PawnIO, and only the service/elevated helper may
+    // open the admin-only device.
+    if !super::SUPPORTED || !argus_core::privilege::is_elevated() {
         return None;
     }
     let service = open(SERVICE_QUERY_STATUS).ok()??;
@@ -627,6 +628,9 @@ pub(crate) fn running_device_version() -> Option<u32> {
 /// wait at most `WAIT_BUDGET` and never jam the bounded IPC worker pool.
 pub(crate) fn cached_running_device_version() -> Option<u32> {
     const WAIT_BUDGET: Duration = Duration::from_millis(150);
+    if !super::SUPPORTED {
+        return None;
+    }
 
     struct Cache {
         value: Option<u32>,

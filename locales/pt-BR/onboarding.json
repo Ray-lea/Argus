@@ -50,7 +50,8 @@
       "tune": "Definir prioridade e Modo de eficiência (inclusive por meio de regras), além das prioridades de I/O e memória",
       "inspect": "Consultar nomes de usuário, arquivos em uso e atividade de rede e disco por processo, além de dados SMART dos discos",
       "control": "Controlar e excluir serviços do Windows e encerrar conexões de rede",
-      "sensors": "Fornecer acesso aos sensores do kernel (o driver é ativado separadamente)"
+      "sensors": "Fornecer acesso aos sensores do kernel (o driver é ativado separadamente)",
+      "sensorsAcpi": "Lê a temperatura da zona térmica do processador pelo serviço privilegiado (sem instalar drivers)"
     },
     "risk": "Somente cópias verificadas do Argus nesta conta do Windows podem usar o serviço. Essas ações dispensam nova confirmação e podem interferir no antivírus ou nos backups. Baixe o Argus de uma fonte confiável.",
     "replace": "As próximas etapas oferecem os sensores do kernel e a substituição do Gerenciador de Tarefas.",
@@ -59,6 +60,7 @@
   "sensors": {
     "title": "Sensores do kernel (opcional)",
     "body": "Lê os sensores internos do processador para complementar dados de temperatura e potência.",
+    "bodyAcpi": "Lê a temperatura da zona térmica do processador sem instalar drivers; dados de consumo do processador não estão incluídos.",
     "install": "A permissão de administrador será solicitada quando for necessário instalar ou iniciar o PawnIO.",
     "checking": "Verificando status",
     "enabled": "Ativado",
@@ -66,7 +68,8 @@
     "needsService": "Instale e inicie o serviço privilegiado primeiro. Se um serviço existente não conseguir conectar, atualize-o em Configurações.",
     "configureService": "Configurar serviço privilegiado",
     "enable": "Ativar sensores do kernel",
-    "manage": "Visualize as leituras na página Desempenho e desative os sensores em Configurações → Permissões. Desativá-los não desinstala o driver compartilhado."
+    "manage": "Visualize as leituras na página Desempenho e desative os sensores em Configurações → Permissões. Desativá-los não desinstala o driver compartilhado.",
+    "manageAcpi": "Veja as leituras na página Desempenho e desative os sensores em Configurações → Permissões; nenhum driver compartilhado é instalado ou removido."
   },
   "taskManager": {
     "title": "Substituir o Gerenciador de Tarefas (opcional)",

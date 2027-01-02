@@ -15,7 +15,7 @@ CPU 与主板各项数据的来源如下：
 | CPU 占用 | Windows 空闲周期计数、处理器时钟和进程周期计数 | 按空闲线程未用的时钟周期计算，见[CPU 占用](#cpu-占用) |
 | 累计 CPU 时间、内核占用 | Windows 用户态与内核态时间计数 | 保留系统原始时间口径；系统计时粒度可使短时运行的累计时间差量与占用率换算值产生差异 |
 | CPU 标识 | CPUID、Windows 硬件注册表、处理器拓扑 API | 厂商、家族／型号／步进、微码、硬件指令集、物理核心与逻辑处理器、缓存 |
-| CPU 频率 | Windows 性能计数器（ARM64 使用 `Actual Frequency` 与 `Processor Frequency`）；内核 MSR（x64） | 整体、逻辑处理器与每核的频率，见[CPU 频率](#cpu-频率) |
+| CPU 频率 | Windows 性能计数器（ARM64 主用 `Actual Frequency`）；内核 MSR（x64） | 整体、逻辑处理器与每核的频率；ARM64 回退顺序见 [CPU 频率](#cpu-频率) |
 | CPU 基准速度 | Windows 处理器电源接口，缺失时使用 CPUID `0x16` | 指针悬停在读数上可查看来源 |
 | CPU 空闲状态 | Windows `Processor Information`、已映射的 AMD SMU 表 | Windows 的 C1／C2／C3 表示系统空闲类别；支持的 AMD 处理器另列 SMU 的 C0／C1／CC6 |
 | CPU 限制状态 | Intel `IA32_THERM_STATUS`、封装热状态 MSR 与核心性能限制原因 MSR | 温度、PROCHOT、临界温度、功耗及支持的电流／跨域限制；支持的型号另分 PL1、PL2 等原因，见 [Intel 处理器](hardware-support/supported.md#intel-处理器)。当前位与历史锁存位分别呈现，读取不清除记录 |
@@ -51,7 +51,7 @@ Intel 混合架构处理器启用内核传感器后，优先显示按活跃时�
 - 缺少整体读数时，对完整的逻辑处理器读数求均值。
 - 速度仍不可用时，性能页显示“—”。
 
-ARM64 上 Windows 的 `Processor Information` 第 33、34 号原始计数器基本停在标称频率附近。Argus 在该架构直接使用 PDH 的 `Actual Frequency`，缺失的逻辑处理器由 `Processor Frequency` 补齐。两者都不可用时才回退到标称频率与性能百分比。每核频率沿用这些 Windows 读数，有效频率、倍频与 C0 等没有数据源的列保持缺测。
+ARM64 上 Windows 的 `Processor Information` 第 33、34 号原始计数器基本停在标称频率附近。Argus 在该架构直接使用 PDH 的 `Actual Frequency`，缺失项先用性能百分比与标称频率换算；只有性能百分比也不可用时，才以 `Processor Frequency` 的静态基频兜底。每核频率沿用这些 Windows 读数，有效频率、倍频与 C0 等没有数据源的列保持缺测。
 
 详情中的有效频率按 APERF 计数的时间差单独计算，每核的有效频率与 C0 为所属逻辑线程的平均值；休眠或计数器重置后重新建立基线。
 
@@ -69,7 +69,9 @@ CPU 温度取自处理器内部传感器，需开启**设置 → 权限 → 内�
 
 ARM64 上特权服务只读取白名单内的 Qualcomm ACPI 热区，当前为 `QCOM0C5A` 设备。其他 ARM64 机型或白名单外的 Qualcomm HID（如 ASUS X2 上出现的 `QCOM0F5A`、`QCOM0F59`、`QCOM0FE7`）暂不支持。服务按 WMI 类 `MSAcpi_ThermalZoneTemperature` 的精确对象路径读取，不枚举该类，也不查询 `ACPI\ThermalZone` 设备。
 
-存在有效 `_PSV` 或 `_CRT` 的保护热区（如 `TZ99`）最高有效读数作为封装温度，最低有效 `_CRT` 作为“临界温度（ACPI）”。`_PSV` 与 `_CRT` 均为零的风扇控制热区（如 `TZ98`）只作为 SoC 温度，不参与封装温度上限。每核温度、电压、有效频率和 C0 等没有数据源的字段保持缺测，不伪造读数。每核频率与 Windows 空闲类别仍由宿主的普通权限采样补齐。白名单按硬件 ID 生效，尚未逐固件版本核对同一 ID 的低 `_PSV` 变更，属于残余风险。
+存在有效 `_PSV`（70–125 °C）或 `_CRT`（60–125 °C 且不低于当前温度）的保护热区（如 `TZ99`）最高有效读数作为封装温度，最低有效 `_CRT` 作为“临界温度（ACPI）”。`_PSV` 与 `_CRT` 均为零的风扇控制热区（如 `TZ98`）只作为 SoC 温度，不参与封装温度上限。
+
+异常低 `_PSV` 的热区会在记录诊断后被停用，之后不再轮询。每核温度、电压、有效频率和 C0 等没有数据源的字段保持缺测，不伪造读数。每核频率与 Windows 空闲类别仍由宿主的普通权限采样补齐。白名单按硬件 ID 生效，尚未逐固件版本核对同一 ID 的低 `_PSV` 变更，属于残余风险。
 
 AMD Ryzen 和 Threadripper 的封装、控制及各 CCD 温度短暂缺测时，各自沿用最近 3 秒内的有效读数；托盘或最小化时采样间隔较长，单次缺测仍沿用上一次的读数。
 

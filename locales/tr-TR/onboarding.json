@@ -50,7 +50,8 @@
       "tune": "Öncelik ve verimlilik modunu (kurallarla da), I/O ve bellek önceliğini ayarlama",
       "inspect": "İşlem başına kullanıcı adını, dosya kilitlerini, ağ ve disk trafiğini ve disklerin SMART verilerini görme",
       "control": "Windows hizmetlerini denetleme ve silme, ağ bağlantılarını kapatma",
-      "sensors": "Çekirdek sensörlerine erişim sağlama (sürücü ayrıca etkinleştirilir)"
+      "sensors": "Çekirdek sensörlerine erişim sağlama (sürücü ayrıca etkinleştirilir)",
+      "sensorsAcpi": "Ayrıcalıklı hizmet aracılığıyla işlemci termal bölgesi sıcaklığını okur (sürücü yüklenmez)"
     },
     "risk": "Hizmeti yalnızca bu Windows hesabında çalışan doğrulanmış Argus kopyaları kullanabilir. Yeniden onay gerektirmeyen bu işlemler güvenlik yazılımlarını veya yedeklemeleri aksatabilir. Argus’u güvenilir bir kaynaktan indirin.",
     "replace": "Sonraki adımlar çekirdek sensörlerini ve Görev Yöneticisi değiştirmesini sunar.",
@@ -59,6 +60,7 @@
   "sensors": {
     "title": "Çekirdek sensörleri (isteğe bağlı)",
     "body": "Sıcaklık ve güç verileri için işlemcinin dahili sensörlerini okuyun.",
+    "bodyAcpi": "Sürücü yüklemeden işlemci termal bölgesi sıcaklığını okur; işlemci güç verileri dahil değildir.",
     "install": "PawnIO'nun yüklenmesi veya başlatılması gerektiğinde yönetici izni istenir.",
     "checking": "Durum denetleniyor",
     "enabled": "Etkin",
@@ -66,7 +68,8 @@
     "needsService": "Önce ayrıcalıklı hizmeti yükleyip başlatın. Bağlanamayan mevcut bir hizmet Ayarlar'dan güncellenebilir.",
     "configureService": "Hizmeti ayarla",
     "enable": "Çekirdek sensörlerini etkinleştir",
-    "manage": "Değerleri Performans sayfasında görüntüleyin; sensörleri Ayarlar → İzinler'den kapatın. Kapatmak, paylaşılan sürücüyü kaldırmaz."
+    "manage": "Değerleri Performans sayfasında görüntüleyin; sensörleri Ayarlar → İzinler'den kapatın. Kapatmak, paylaşılan sürücüyü kaldırmaz.",
+    "manageAcpi": "Performans sayfasında okumaları görüntüleyin ve Ayarlar → İzinler bölümünde sensörleri kapatın; paylaşılan bir sürücü yüklenmez veya kaldırılmaz."
   },
   "taskManager": {
     "title": "Görev Yöneticisi'ni değiştir (isteğe bağlı)",

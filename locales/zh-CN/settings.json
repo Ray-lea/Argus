@@ -680,6 +680,7 @@
     "driver": "PawnIO 官网",
     "repair": "修复驱动",
     "preparing": "正在准备驱动，请完成可能出现的管理员授权；首次安装需要下载文件。",
+    "preparingAcpi": "正在检查特权服务，无需下载或安装驱动。",
     "needService": "先安装特权服务，再打开此项开关。",
     "driverUnavailable": "PawnIO 驱动不可用或无法访问。单击“修复驱动”重新检查、安装或启动驱动。",
     "moduleRejected": "PawnIO 拒绝传感器模块。单击“修复驱动”检查或更新官方驱动。",

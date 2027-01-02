@@ -707,6 +707,7 @@
     "driver": "PawnIO website",
     "repair": "Repair driver",
     "preparing": "Preparing the driver. Complete the administrator prompt if shown; the first installation downloads a package.",
+    "preparingAcpi": "Checking the privileged service; no driver download or installation is needed.",
     "needService": "Install the privileged service first, then turn this on.",
     "driverUnavailable": "PawnIO driver unavailable or inaccessible. Click “Repair driver” to recheck, reinstall, or start it.",
     "moduleRejected": "PawnIO rejected the sensor module. Click “Repair driver” to check or update the official driver.",

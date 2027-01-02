@@ -7,10 +7,13 @@
 //! read names one exact object path; the thermal-zone class is never
 //! enumerated and no filter or query is sent for any other zone.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::time::{Duration, Instant};
 
+use super::Closed;
 use argus_core::hardware::{
     CpuCoreSensors, CpuInfo, CpuMetricKind, CpuSensorSource, CpuSensors, SensorState,
+    UnsupportedCpu,
 };
 
 /// Qualcomm ACPI thermal-zone hardware IDs verified to have safe `_PSV`
@@ -23,8 +26,16 @@ use argus_core::hardware::{
 const SAFE_THERMAL_HIDS: &[&str] = &["QCOM0C5A"];
 const WMI_CLASS: &str = "MSAcpi_ThermalZoneTemperature";
 const MAX_ZONES: usize = 16;
-const MIN_TRIP_CELSIUS: f32 = 20.0;
+const MAX_DEVICE_LIST_CHARS: usize = 64 * 1024;
+/// Below this, a passive or critical trip point is outside the supported
+/// thermal-protection range (Intel's own MSR validation uses 50–125 °C).
+const MIN_TRIP_CELSIUS: f32 = 60.0;
+/// Passive trip points below this can trigger firmware throttling from a
+/// single `_TMP` read (issue #218 uses 323 K = 49.85 °C). Such a zone is
+/// blacklisted at runtime after the first read instead of polled again.
+const MIN_SAFE_PASSIVE_CELSIUS: f32 = 70.0;
 const MAX_TRIP_CELSIUS: f32 = 125.0;
+const RETRY: Duration = Duration::from_secs(30);
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct ZoneReading {
@@ -34,6 +45,15 @@ struct ZoneReading {
     /// is auxiliary and never supplies the package temperature limit.
     thermal_protection: bool,
     critical_celsius: Option<f32>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum ZoneParse {
+    Reading(ZoneReading),
+    /// A non-zero `_PSV` outside the safe range: stop polling this zone.
+    UnsafePassive(f32),
+    /// Missing/invalid current temperature, inactive zone, or no usable data.
+    Ignored,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -75,6 +95,51 @@ fn select_safe_zones<'a>(ids: impl IntoIterator<Item = &'a str>) -> Vec<String> 
     zones
 }
 
+fn device_list_fits(chars: u32) -> bool {
+    chars > 0 && chars as usize <= MAX_DEVICE_LIST_CHARS
+}
+
+/// Decode the double-NUL-terminated UTF-16 device-ID list returned by
+/// `CM_Get_Device_ID_ListW`.
+fn parse_multi_string(ids: &[u16]) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut start = 0;
+    while start < ids.len() && ids[start] != 0 {
+        let Some(len) = ids[start..].iter().position(|&c| c == 0) else {
+            break;
+        };
+        if let Ok(text) = String::from_utf16(&ids[start..start + len]) {
+            out.push(text);
+        }
+        start += len + 1;
+    }
+    out
+}
+
+/// Reconnect backoff for a WMI transport that stopped answering.
+#[derive(Default)]
+struct ReconnectBackoff {
+    last_attempt: Option<Instant>,
+}
+
+impl ReconnectBackoff {
+    fn due(&mut self, now: Instant) -> bool {
+        if self
+            .last_attempt
+            .is_none_or(|at| now.saturating_duration_since(at) >= RETRY)
+        {
+            self.last_attempt = Some(now);
+            true
+        } else {
+            false
+        }
+    }
+
+    fn reset(&mut self) {
+        self.last_attempt = None;
+    }
+}
+
 /// The exact WMI object path for one thermal-zone instance.
 fn object_path(instance_name: &str) -> String {
     let escaped = instance_name.replace('\\', "\\\\").replace('"', "\\\"");
@@ -89,23 +154,45 @@ fn tenths_kelvin_to_celsius(raw: u32) -> Option<f32> {
     (celsius.is_finite() && (-20.0..=150.0).contains(&celsius)).then_some(celsius as f32)
 }
 
+fn raw_trip_celsius(raw: Option<u32>) -> Option<f32> {
+    raw.filter(|raw| *raw != 0 && *raw != u32::MAX)
+        .map(|raw| (raw as f64 / 10.0 - 273.15) as f32)
+        .filter(|c| c.is_finite())
+}
+
 fn valid_trip(raw: Option<u32>) -> Option<f32> {
-    raw.and_then(tenths_kelvin_to_celsius)
-        .filter(|c| (MIN_TRIP_CELSIUS..=MAX_TRIP_CELSIUS).contains(c))
+    raw_trip_celsius(raw).filter(|c| (MIN_TRIP_CELSIUS..=MAX_TRIP_CELSIUS).contains(c))
 }
 
 fn parse_zone(
     current: Option<u32>,
     passive: Option<u32>,
     critical: Option<u32>,
-) -> Option<ZoneReading> {
-    let current_celsius = tenths_kelvin_to_celsius(current?)?;
-    let passive_celsius = valid_trip(passive);
-    let raw_critical = valid_trip(critical);
-    // A protection zone can expose either threshold; `_PSV` alone is enough.
-    let thermal_protection = passive_celsius.is_some() || raw_critical.is_some();
-    let critical_celsius = raw_critical.filter(|c| *c >= current_celsius);
-    Some(ZoneReading {
+    active: Option<bool>,
+) -> ZoneParse {
+    // Block a low passive trip point before considering the current
+    // temperature or Active flag, so an unsafe instance is never polled again
+    // even if its current temperature is missing or it reports inactive.
+    let passive_raw = raw_trip_celsius(passive);
+    if let Some(passive_celsius) = passive_raw
+        && !(MIN_SAFE_PASSIVE_CELSIUS..=MAX_TRIP_CELSIUS).contains(&passive_celsius)
+    {
+        return ZoneParse::UnsafePassive(passive_celsius);
+    }
+    let Some(current_celsius) = current.and_then(tenths_kelvin_to_celsius) else {
+        return ZoneParse::Ignored;
+    };
+    // An explicit inactive flag (the WMI `Active` boolean) means this zone is
+    // not a live source; missing Active is tolerated for compatibility.
+    if active == Some(false) {
+        return ZoneParse::Ignored;
+    }
+    let passive_ok = passive_raw.is_some();
+    let critical_celsius = valid_trip(critical).filter(|c| *c >= current_celsius);
+    // A critical trip below the current temperature is not a valid protection
+    // threshold, so it must not mark the zone as thermal protection either.
+    let thermal_protection = passive_ok || critical_celsius.is_some();
+    ZoneParse::Reading(ZoneReading {
         current_celsius,
         thermal_protection,
         critical_celsius,
@@ -193,28 +280,25 @@ fn frame_from_readings(readings: &[ZoneReading], cores: &[CpuCoreSensors]) -> Cp
 #[cfg(target_arch = "aarch64")]
 mod platform {
     use super::*;
-    use std::time::{Duration, Instant};
     use windows::Win32::Devices::DeviceAndDriverInstallation::{
-        CM_GETIDLIST_DONOTGENERATE, CM_GETIDLIST_FILTER_PRESENT, CM_Get_Device_ID_List_SizeW,
-        CM_Get_Device_ID_ListW, CR_BUFFER_SMALL, CR_SUCCESS,
+        CM_GETIDLIST_DONOTGENERATE, CM_GETIDLIST_FILTER_ENUMERATOR, CM_GETIDLIST_FILTER_PRESENT,
+        CM_Get_Device_ID_List_SizeW, CM_Get_Device_ID_ListW, CR_BUFFER_SMALL, CR_SUCCESS,
     };
     use windows::Win32::Foundation::RPC_E_CHANGED_MODE;
     use windows::Win32::System::Com::{
         CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx,
         CoInitializeSecurity, CoSetProxyBlanket, CoUninitialize, EOAC_NONE,
-        RPC_C_AUTHN_LEVEL_DEFAULT, RPC_C_IMP_LEVEL_IMPERSONATE,
+        RPC_C_AUTHN_LEVEL_PKT_PRIVACY, RPC_C_IMP_LEVEL_IMPERSONATE,
     };
     use windows::Win32::System::Variant::{
-        VARIANT, VT_I1, VT_I2, VT_I4, VT_I8, VT_INT, VT_UI1, VT_UI2, VT_UI4, VT_UI8, VT_UINT,
-        VariantClear,
+        VARIANT, VT_BOOL, VT_I1, VT_I2, VT_I4, VT_I8, VT_INT, VT_UI1, VT_UI2, VT_UI4, VT_UI8,
+        VT_UINT, VariantClear,
     };
     use windows::Win32::System::Wmi::{
         IWbemClassObject, IWbemContext, IWbemLocator, IWbemServices, WBEM_FLAG_RETURN_WBEM_COMPLETE,
     };
     use windows::core::{BSTR, GUID, PCWSTR, w};
 
-    const RETRY: Duration = Duration::from_secs(30);
-    const MAX_DEVICE_LIST_BYTES: usize = 64 * 1024;
     const CLSID_WBEM_LOCATOR: GUID = GUID::from_u128(0x4590f811_1d3a_11d0_891f_00aa004b2e24);
 
     fn win_code(error: windows::core::Error) -> u32 {
@@ -244,29 +328,20 @@ mod platform {
         }
     }
 
-    fn parse_multi_string(ids: &[u16]) -> Vec<String> {
-        let mut out = Vec::new();
-        let mut start = 0;
-        while start < ids.len() && ids[start] != 0 {
-            let Some(len) = ids[start..].iter().position(|&c| c == 0) else {
-                break;
-            };
-            if let Ok(text) = String::from_utf16(&ids[start..start + len]) {
-                out.push(text);
-            }
-            start += len + 1;
-        }
-        out
-    }
-
     pub(super) fn discover_zones() -> Vec<String> {
-        const FLAGS: u32 = CM_GETIDLIST_FILTER_PRESENT | CM_GETIDLIST_DONOTGENERATE;
+        const FLAGS: u32 = CM_GETIDLIST_FILTER_ENUMERATOR
+            | CM_GETIDLIST_FILTER_PRESENT
+            | CM_GETIDLIST_DONOTGENERATE;
+        // Without CM_GETIDLIST_FILTER_ENUMERATOR the filter is ignored and
+        // Windows returns every PnP device on the machine. With it, "ACPI"
+        // limits the list to ACPI devices, and select_safe_zones then applies
+        // the exact QCOM0C5A hardware-ID whitelist.
         for _ in 0..3 {
             let mut size = 0;
             if unsafe { CM_Get_Device_ID_List_SizeW(&mut size, w!("ACPI"), FLAGS) } != CR_SUCCESS {
                 return Vec::new();
             }
-            if size == 0 || size as usize > MAX_DEVICE_LIST_BYTES {
+            if !device_list_fits(size) {
                 return Vec::new();
             }
             let mut ids = vec![0u16; size as usize];
@@ -312,6 +387,22 @@ mod platform {
         number
     }
 
+    fn property_bool(object: &IWbemClassObject, name: PCWSTR) -> Option<bool> {
+        let mut value = VARIANT::default();
+        let result = unsafe { object.Get(name, 0, &mut value, None, None) };
+        let answer = if result.is_ok() {
+            let vt = unsafe { value.Anonymous.Anonymous.vt };
+            match vt {
+                VT_BOOL => Some(unsafe { value.Anonymous.Anonymous.Anonymous.boolVal.0 != 0 }),
+                _ => None,
+            }
+        } else {
+            None
+        };
+        let _ = unsafe { VariantClear(&mut value) };
+        answer
+    }
+
     pub(super) struct WmiZones {
         // Release the COM interfaces before the apartment on drop.
         services: IWbemServices,
@@ -326,7 +417,7 @@ mod platform {
                     -1,
                     None,
                     None,
-                    RPC_C_AUTHN_LEVEL_DEFAULT,
+                    RPC_C_AUTHN_LEVEL_PKT_PRIVACY,
                     RPC_C_IMP_LEVEL_IMPERSONATE,
                     None,
                     EOAC_NONE,
@@ -354,27 +445,28 @@ mod platform {
                 )
             }
             .map_err(win_code)?;
-            let _ = unsafe {
+            unsafe {
                 CoSetProxyBlanket(
                     &services,
                     10, // RPC_C_AUTHN_WINNT
                     0,  // RPC_C_AUTHZ_NONE
                     PCWSTR::null(),
-                    RPC_C_AUTHN_LEVEL_DEFAULT,
+                    RPC_C_AUTHN_LEVEL_PKT_PRIVACY,
                     RPC_C_IMP_LEVEL_IMPERSONATE,
                     None,
                     EOAC_NONE,
                 )
-            };
+            }
+            .map_err(win_code)?;
             Ok(Self {
                 services,
                 _com: com,
             })
         }
 
-        /// Reads one exact instance; Ok(None) means the object existed but
-        /// carried no valid temperature.
-        pub(super) fn read(&self, instance_name: &str) -> Result<Option<ZoneReading>, u32> {
+        /// Reads one exact instance. `ZoneParse::Ignored` means the object
+        /// existed but was inactive or carried no valid temperature.
+        pub(super) fn read(&self, instance_name: &str) -> Result<ZoneParse, u32> {
             let path = object_path(instance_name);
             let mut object: Option<IWbemClassObject> = None;
             unsafe {
@@ -388,28 +480,33 @@ mod platform {
             }
             .map_err(win_code)?;
             let Some(object) = object else {
-                return Ok(None);
+                return Ok(ZoneParse::Ignored);
             };
             let current = property_number(&object, w!("CurrentTemperature"));
             let passive = property_number(&object, w!("PassiveTripPoint"));
             let critical = property_number(&object, w!("CriticalTripPoint"));
-            Ok(parse_zone(current, passive, critical))
+            let active = property_bool(&object, w!("Active"));
+            Ok(parse_zone(current, passive, critical, active))
         }
     }
 
     pub(in crate::sensors) struct QcomReader {
         zones: Vec<String>,
+        blocked: BTreeSet<String>,
         wmi: WmiZones,
         cores: Vec<CpuCoreSensors>,
         last_discovery: Instant,
         last_error: Option<u32>,
+        reconnect: ReconnectBackoff,
     }
 
     impl QcomReader {
-        pub fn open() -> Result<Self, SensorState> {
+        pub fn open() -> Result<Self, Closed> {
             let zones = discover_zones();
             if zones.is_empty() {
-                return Err(SensorState::Unsupported);
+                // Report the processor family so the UI offers its hardware
+                // adaptation report, matching other unsupported CPUs.
+                return Err(UnsupportedCpu::Family.into());
             }
             let cpu = argus_core::hardware::cpu_info();
             let cores = core_placeholders(&cpu);
@@ -423,15 +520,17 @@ mod platform {
                             argus_core::diagnostics::code(code)
                         ),
                     );
-                    return Err(SensorState::NoData);
+                    return Err(SensorState::NoData.into());
                 }
             };
             Ok(Self {
                 zones,
+                blocked: BTreeSet::new(),
                 wmi,
                 cores,
                 last_discovery: Instant::now(),
                 last_error: None,
+                reconnect: ReconnectBackoff::default(),
             })
         }
 
@@ -443,34 +542,72 @@ mod platform {
                     self.zones = zones;
                 }
             }
+            let now = Instant::now();
             let mut readings = Vec::with_capacity(self.zones.len());
             let mut first_error = None;
             for zone in &self.zones {
+                if self.blocked.contains(zone) {
+                    continue;
+                }
                 match self.wmi.read(zone) {
-                    Ok(Some(reading)) => readings.push(reading),
-                    Ok(None) => {}
+                    Ok(ZoneParse::Reading(reading)) => readings.push(reading),
+                    Ok(ZoneParse::UnsafePassive(passive)) => {
+                        if self.blocked.insert(zone.clone()) {
+                            argus_core::diagnostics::warn(
+                                "qcom thermal zone blocked",
+                                format!(
+                                    "reason=unsafe_passive; passive_celsius={passive:.1}; zone={zone}"
+                                ),
+                            );
+                        }
+                    }
+                    Ok(ZoneParse::Ignored) => {}
                     Err(code) => {
                         first_error = first_error.or(Some(code));
                     }
                 }
             }
             if readings.is_empty() {
-                if let Some(code) = first_error
-                    && self.last_error != Some(code)
-                {
-                    self.last_error = Some(code);
-                    argus_core::diagnostics::warn(
-                        "qcom thermal WMI",
-                        format!(
-                            "stage=read; result={}; zones={}",
-                            argus_core::diagnostics::code(code),
-                            self.zones.len()
-                        ),
-                    );
+                if let Some(code) = first_error {
+                    if self.last_error != Some(code) {
+                        self.last_error = Some(code);
+                        argus_core::diagnostics::warn(
+                            "qcom thermal WMI",
+                            format!(
+                                "stage=read; result={}; zones={}",
+                                argus_core::diagnostics::code(code),
+                                self.zones.len()
+                            ),
+                        );
+                    }
+                    // A whole round of transport errors (for example after
+                    // Winmgmt restarts or resume) cannot recover on the old
+                    // COM proxy. Reconnect on a bounded backoff.
+                    if self.reconnect.due(now) {
+                        match WmiZones::open() {
+                            Ok(wmi) => {
+                                self.wmi = wmi;
+                                self.last_error = None;
+                            }
+                            Err(code) => {
+                                if self.last_error != Some(code) {
+                                    self.last_error = Some(code);
+                                    argus_core::diagnostics::warn(
+                                        "qcom thermal WMI",
+                                        format!(
+                                            "stage=reconnect; result={}",
+                                            argus_core::diagnostics::code(code)
+                                        ),
+                                    );
+                                }
+                            }
+                        }
+                    }
                 }
                 return CpuSensors::unavailable(SensorState::NoData);
             }
             self.last_error = None;
+            self.reconnect.reset();
             frame_from_readings(&readings, &self.cores)
         }
     }
@@ -546,23 +683,64 @@ mod tests {
         );
     }
 
+    fn parsed(current: Option<u32>, passive: Option<u32>, critical: Option<u32>) -> ZoneParse {
+        parse_zone(current, passive, critical, Some(true))
+    }
+
+    fn zone(current: Option<u32>, passive: Option<u32>, critical: Option<u32>) -> ZoneReading {
+        match parsed(current, passive, critical) {
+            ZoneParse::Reading(reading) => reading,
+            other => panic!("expected a reading, got {other:?}"),
+        }
+    }
+
     #[test]
     fn zone_values_use_tenths_kelvin_and_reject_sentinels() {
-        let reading = parse_zone(Some(3000), Some(0), Some(0)).unwrap();
+        let reading = zone(Some(3000), Some(0), Some(0));
         close(reading.current_celsius, 26.85);
         assert_eq!(reading.critical_celsius, None);
         assert!(!reading.thermal_protection);
 
         // QCOM0C5A TZ99: _PSV = 378K, _CRT = 388K.
-        let reading = parse_zone(Some(3500), Some(3780), Some(3880)).unwrap();
+        let reading = zone(Some(3500), Some(3780), Some(3880));
         close(reading.current_celsius, 76.85);
         close(reading.critical_celsius.unwrap(), 114.85);
         assert!(reading.thermal_protection);
 
         // A valid passive trip point alone still marks a protection zone.
-        let reading = parse_zone(Some(3500), Some(3780), Some(0)).unwrap();
+        let reading = zone(Some(3500), Some(3780), Some(0));
         assert!(reading.thermal_protection);
         assert_eq!(reading.critical_celsius, None);
+
+        // Missing Active is tolerated; an explicit false marks the zone inactive.
+        assert!(matches!(
+            parse_zone(Some(3000), Some(3780), Some(3880), None),
+            ZoneParse::Reading(_)
+        ));
+        assert_eq!(
+            parse_zone(Some(3000), Some(3780), Some(3880), Some(false)),
+            ZoneParse::Ignored
+        );
+
+        // Low non-zero _PSV is unsafe and must be blocked from polling.
+        match parse_zone(Some(3000), Some(3230), Some(3880), Some(true)) {
+            ZoneParse::UnsafePassive(value) => close(value, 49.85),
+            other => panic!("expected unsafe passive, got {other:?}"),
+        }
+        match parse_zone(Some(3000), Some(3400), Some(3880), Some(true)) {
+            ZoneParse::UnsafePassive(value) => close(value, 66.85),
+            other => panic!("expected unsafe passive, got {other:?}"),
+        }
+        // Even an inactive or temperature-less object with a low _PSV is
+        // blocked from future polling.
+        assert!(matches!(
+            parsed(Some(3000), Some(500), Some(3880)),
+            ZoneParse::UnsafePassive(_)
+        ));
+        assert!(matches!(
+            parsed(None, Some(3230), Some(3880)),
+            ZoneParse::UnsafePassive(_)
+        ));
 
         for (current, passive, critical) in [
             (None, Some(0), Some(3880)),
@@ -572,24 +750,66 @@ mod tests {
             (Some(5000), Some(0), Some(3880)),
         ] {
             assert_eq!(
-                parse_zone(current, passive, critical),
-                None,
+                parsed(current, passive, critical),
+                ZoneParse::Ignored,
                 "{current:?}/{passive:?}/{critical:?}"
             );
         }
-        let reading = parse_zone(Some(3000), Some(3000), Some(3500)).unwrap();
+        let reading = zone(Some(3000), Some(3780), Some(3500));
         close(reading.critical_celsius.unwrap(), 76.85);
+        // An invalid critical trip point must not mark the zone as protection.
         for (current, passive, critical) in [
             (Some(3000), Some(0), Some(2500)),
             (Some(3900), Some(0), Some(3500)),
             (Some(3000), Some(0), Some(1500)),
         ] {
-            let reading = parse_zone(current, passive, critical).unwrap();
+            let reading = zone(current, passive, critical);
             assert_eq!(
                 reading.critical_celsius, None,
                 "{current:?}/{passive:?}/{critical:?}"
             );
+            assert!(!reading.thermal_protection);
         }
+    }
+
+    #[test]
+    fn device_id_list_parsing_and_bounds_are_platform_independent() {
+        let utf16 = |items: &[&str]| -> Vec<u16> {
+            let mut out = Vec::new();
+            for item in items {
+                out.extend(item.encode_utf16());
+                out.push(0);
+            }
+            out.push(0);
+            out
+        };
+        assert_eq!(
+            parse_multi_string(&utf16(&[r"ACPI\QCOM0C5A\1", r"ACPI\QCOM0C5A\64"])),
+            [r"ACPI\QCOM0C5A\1", r"ACPI\QCOM0C5A\64"]
+        );
+        assert!(parse_multi_string(&[0, 0]).is_empty());
+        assert!(parse_multi_string(&[]).is_empty());
+        // A truncated last string without a terminator is ignored.
+        let truncated = [b'A' as u16, b'C' as u16];
+        assert!(parse_multi_string(&truncated).is_empty());
+
+        assert!(!device_list_fits(0));
+        assert!(device_list_fits(1));
+        assert!(device_list_fits(MAX_DEVICE_LIST_CHARS as u32));
+        assert!(!device_list_fits(MAX_DEVICE_LIST_CHARS as u32 + 1));
+    }
+
+    #[test]
+    fn reconnect_backoff_waits_a_full_retry_window_and_resets_after_success() {
+        let mut backoff = ReconnectBackoff::default();
+        let start = Instant::now();
+        assert!(backoff.due(start));
+        assert!(!backoff.due(start + RETRY / 2));
+        assert!(!backoff.due(start + RETRY - Duration::from_millis(1)));
+        assert!(backoff.due(start + RETRY));
+        assert!(!backoff.due(start + RETRY + Duration::from_secs(1)));
+        backoff.reset();
+        assert!(backoff.due(start + RETRY));
     }
 
     fn reading(current: f32, thermal_protection: bool, critical: Option<f32>) -> ZoneReading {
@@ -688,12 +908,12 @@ mod tests {
     fn parse_zone_fan_control_tz98_and_protection_tz99_match_documented_layout() {
         // TZ98: SoCTj fan-control zone, _PSV = 0, _AC0 = 323K. The active
         // trip point is not a protection limit and must not mark the zone.
-        let fan = parse_zone(Some(3300), Some(0), Some(0)).unwrap();
+        let fan = zone(Some(3300), Some(0), Some(0));
         assert!(!fan.thermal_protection);
         assert_eq!(fan.critical_celsius, None);
 
         // TZ99: _PSV = 378K, _CRT = 388K, _TC1 = 4, _TC2 = 3.
-        let protection = parse_zone(Some(3500), Some(3780), Some(3880)).unwrap();
+        let protection = zone(Some(3500), Some(3780), Some(3880));
         assert!(protection.thermal_protection);
         close(protection.critical_celsius.unwrap(), 114.85);
 

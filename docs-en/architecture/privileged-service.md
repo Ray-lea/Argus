@@ -227,6 +227,8 @@ Authorization covers builds signed by the same key. The private key is released 
 
 The service uses protocol version 16 (`PROTOCOL = 16`). It supports `Reply::ProtocolMismatch { protocol }`, I/O and memory priority, available cores (`Cores`), service deletion and registry startup-type writes for packaged services. The unchanged pipe name and version 1 Ping envelope allow the host to discover older services and prompt for updates. Other requests reject mismatched versions, unknown operations and unknown fields.
 
+Version 16 adds the `packageSource` field, the `smn` and `acpi` values of `CpuSensorSource`, and the `criticalTripCelsius` metric to distinguish Intel/AMD package temperatures from ARM64 ACPI thermal-zone readings. Older services leave `packageSource` unset, and older clients never parse the new enum values.
+
 Error replies carry no localized text. System call failures return an HRESULT via `ActionError::Os { code }`, and the UI looks up the Windows system message preferring the UI language and falling back to the account's display language if that language pack is not installed (see [System Messages](../development/i18n.md#system-messages)). Other server-side failures return `ActionError::Failed`, recording the cause in service diagnostics.
 
 Requests are capped at 16 KiB and replies at 1 MiB (to accommodate cumulative network counters and handle results), with up to 8 concurrent requests. Timeouts are:

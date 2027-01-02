@@ -67,6 +67,7 @@ const FOREIGN_DRIVER_DRIVER_PATH: u32 = 0x2000_0111;
 const FOREIGN_DRIVER_THIRD_PARTY_LOCATION: u32 = 0x2000_0112;
 const FOREIGN_DRIVER_IDENTITY: u32 = 0x2000_0113;
 const NOT_READY: u32 = 0x2000_0105;
+const UNSUPPORTED: u32 = 50;
 const UNSAFE_DRIVER_PATH: u32 = 0x2000_0106;
 const WRITABLE_DRIVER_STORE: u32 = 0x2000_0107;
 const UNSAFE_SETUP_PATH: u32 = 0x2000_0108;
@@ -553,6 +554,9 @@ fn install_package(
 /// `replace`: the user agreed to replace a registration other software made
 /// outside the official folders (`REPLACE_ARG`).
 pub(crate) fn run_helper(replace: bool) -> Result<()> {
+    if !SUPPORTED {
+        return Err(UNSUPPORTED);
+    }
     if !argus_core::privilege::is_elevated() {
         return Err(5);
     }
@@ -794,6 +798,16 @@ mod tests {
     };
     use super::*;
     use std::path::PathBuf;
+
+    #[test]
+    fn arm64_never_probes_or_installs_pawnio() {
+        if !SUPPORTED {
+            assert_eq!(run_helper(false), Err(UNSUPPORTED));
+            assert_eq!(run_helper(true), Err(UNSUPPORTED));
+            assert_eq!(super::probe::running_device_version(), None);
+            assert_eq!(cached_running_device_version(), None);
+        }
+    }
 
     #[test]
     #[ignore = "Read-only check of the locally installed PawnIO driver"]

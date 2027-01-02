@@ -17,6 +17,7 @@ mod smu;
 pub(super) mod smu_sample;
 mod telemetry;
 
+use super::Closed;
 use crate::platform::locks::{Bus, BusLock};
 use crate::util::Handle;
 use argus_core::hardware::{
@@ -267,40 +268,6 @@ impl Identity {
     #[cfg(not(target_arch = "x86_64"))]
     fn current() -> Option<Self> {
         None
-    }
-}
-
-/// Why the processor's readers could not open.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(super) struct Closed {
-    state: SensorState,
-    unsupported: Option<UnsupportedCpu>,
-}
-
-impl Closed {
-    pub fn frame(self) -> CpuSensors {
-        CpuSensors {
-            unsupported_cpu: self.unsupported,
-            ..CpuSensors::unavailable(self.state)
-        }
-    }
-}
-
-impl From<SensorState> for Closed {
-    fn from(state: SensorState) -> Self {
-        Self {
-            state,
-            unsupported: None,
-        }
-    }
-}
-
-impl From<UnsupportedCpu> for Closed {
-    fn from(reason: UnsupportedCpu) -> Self {
-        Self {
-            state: SensorState::Unsupported,
-            unsupported: Some(reason),
-        }
     }
 }
 

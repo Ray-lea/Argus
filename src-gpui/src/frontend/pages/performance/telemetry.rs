@@ -278,7 +278,7 @@ impl Desktop {
             label("performance.cpu.thermalSource"),
             plain(if !has_die_temperature(hw) {
                 label("performance.cpu.thermalNone")
-            } else if hw.cpu_sensors.as_ref().and_then(|s| s.package_source)
+            } else if sensors.and_then(|s| s.package_source)
                 == Some(argus_core::hardware::CpuSensorSource::Acpi)
             {
                 label("performance.cpu.acpiSource")
@@ -452,13 +452,15 @@ impl Desktop {
         }
 
         if let Some(sensors) = sensors {
-            cards.push(self.card(
-                label("performance.cpu.telemetryTitle"),
-                None,
-                Some(self.sensor_summary(sensors, package)).filter(|s| !s.is_empty()),
-                false,
-                self.sensor_groups(sensors, card_width, cx),
-            ));
+            if let Some(groups) = self.sensor_groups(sensors, card_width, cx) {
+                cards.push(self.card(
+                    label("performance.cpu.telemetryTitle"),
+                    None,
+                    Some(self.sensor_summary(sensors, package)).filter(|s| !s.is_empty()),
+                    false,
+                    groups,
+                ));
+            }
             let cores = &sensors.cores;
             if !cores.is_empty()
                 && !columns_of(&CORE_COLUMNS, cores, &self.charts.sensor_layout).is_empty()
@@ -680,7 +682,7 @@ impl Desktop {
         sensors: &model::PresentedCpuSensors,
         width: f32,
         cx: &mut Context<Self>,
-    ) -> AnyElement {
+    ) -> Option<AnyElement> {
         let p = self.nav.palette;
         let metadata = metric_metadata();
         let metrics = &sensors.metrics;
@@ -791,6 +793,21 @@ impl Desktop {
                 groups.push((title, readings));
             }
         }
+        let hint = (sensors.state == argus_core::hardware::SensorState::Ready)
+            .then(|| self.support_hint(hardware_support::SupportScope::Processor, cx))
+            .flatten();
+        // A table that is not decoded is one of the gaps.
+        let status = sensors.smu_state.and_then(|state| {
+            use argus_core::hardware::SmuState;
+            match state {
+                SmuState::Ready | SmuState::UnsupportedTable => None,
+                SmuState::Pending => Some(label("performance.cpu.smuPending")),
+                _ => Some(label("performance.cpu.smuUnavailable")),
+            }
+        });
+        if groups.is_empty() && status.is_none() && hint.is_none() {
+            return None;
+        }
         // Size each group by the readings it shows, including known gaps.
         const GROUP_GAP: f32 = 24.;
         let column_width = f32::from(theme::font(STAT_MIN));
@@ -824,33 +841,23 @@ impl Desktop {
             }
             body = body.child(row);
         }
-        let hint = (sensors.state == argus_core::hardware::SensorState::Ready)
-            .then(|| self.support_hint(hardware_support::SupportScope::Processor, cx))
-            .flatten();
-        // A table that is not decoded is one of the gaps.
-        let status = sensors.smu_state.and_then(|state| {
-            use argus_core::hardware::SmuState;
-            match state {
-                SmuState::Ready | SmuState::UnsupportedTable => None,
-                SmuState::Pending => Some(label("performance.cpu.smuPending")),
-                _ => Some(label("performance.cpu.smuUnavailable")),
-            }
-        });
-        div()
-            .flex()
-            .flex_col()
-            .when_some(status, |d, status| {
-                d.child(
-                    div()
-                        .mb(px(12.))
-                        .text_size(theme::font(12.))
-                        .text_color(p.muted)
-                        .child(status),
-                )
-            })
-            .children(hint.map(|hint| div().mb(px(12.)).child(hint)))
-            .child(body)
-            .into_any_element()
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .when_some(status, |d, status| {
+                    d.child(
+                        div()
+                            .mb(px(12.))
+                            .text_size(theme::font(12.))
+                            .text_color(p.muted)
+                            .child(status),
+                    )
+                })
+                .children(hint.map(|hint| div().mb(px(12.)).child(hint)))
+                .child(body)
+                .into_any_element(),
+        )
     }
     /// Independent table offsets and the surrounding page's position for UI tests.
     pub(super) fn sensor_scroll_state(&self) -> Value {

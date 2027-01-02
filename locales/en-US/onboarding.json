@@ -50,7 +50,8 @@
       "tune": "Set priority and efficiency mode (also through rules), and I/O and memory priority",
       "inspect": "View user names, file locks, network and disk activity per process, and disk SMART data",
       "control": "Control and delete Windows services, and close network connections",
-      "sensors": "Provide access to kernel sensors (the driver is enabled separately)"
+      "sensors": "Provide access to kernel sensors (the driver is enabled separately)",
+      "sensorsAcpi": "Read processor thermal-zone temperatures through the privileged service (no driver installed)"
     },
     "risk": "Only verified copies of Argus running under this Windows account can use the service. These actions need no further approval and can disrupt security software or backups. Use Argus from a trusted source.",
     "replace": "The following steps offer kernel sensors and Task Manager replacement.",
@@ -59,6 +60,7 @@
   "sensors": {
     "title": "Kernel sensors (optional)",
     "body": "Read the processor's internal sensors for temperature and power data.",
+    "bodyAcpi": "Read processor thermal-zone temperatures without installing a driver; processor power data is not included.",
     "install": "Administrator permission is requested when PawnIO needs to be installed or started.",
     "checking": "Checking status",
     "enabled": "Enabled",
@@ -66,7 +68,8 @@
     "needsService": "Install and start the privileged service first. An existing service that cannot connect can be updated in Settings.",
     "configureService": "Set up service",
     "enable": "Enable kernel sensors",
-    "manage": "View readings on the Performance page and turn sensors off in Settings → Permissions. Turning them off does not uninstall the shared driver."
+    "manage": "View readings on the Performance page and turn sensors off in Settings → Permissions. Turning them off does not uninstall the shared driver.",
+    "manageAcpi": "View readings on the Performance page and turn sensors off in Settings → Permissions; no shared driver is installed or removed."
   },
   "taskManager": {
     "title": "Replace Task Manager (optional)",

@@ -34,7 +34,8 @@ impl Desktop {
             return vec![];
         };
         let Some(data) = hw.memory_sensors.as_deref() else {
-            if !self.kernel_sensors_supported() {
+            if !self.kernel_sensors_supported() || !crate::platform::PAWNIO_SENSOR_DRIVER_SUPPORTED
+            {
                 return vec![];
             }
             let state = hw.cpu_sensors.as_ref().map(|c| c.state).unwrap_or_default();

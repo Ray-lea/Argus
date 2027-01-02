@@ -716,6 +716,7 @@
     "driver": "Site do PawnIO",
     "repair": "Reparar driver",
     "preparing": "Preparando o driver. Conclua a solicitação de permissão de administrador, se exibida; a primeira instalação requer o download de arquivos.",
+    "preparingAcpi": "Verificando o serviço privilegiado; não é necessário baixar nem instalar drivers.",
     "needService": "Instale primeiro o serviço privilegiado e depois ative esta opção.",
     "driverUnavailable": "Driver PawnIO indisponível ou inacessível. Clique em “Reparar driver” para verificar novamente, reinstalar ou iniciar o driver.",
     "moduleRejected": "O PawnIO rejeitou o módulo de sensor. Clique em “Reparar driver” para verificar ou atualizar o driver oficial.",

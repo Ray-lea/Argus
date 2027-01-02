@@ -227,6 +227,8 @@ Program Files\Argus Privileged\
 
 协议为第 16 版（`PROTOCOL = 16`），包含 `Reply::ProtocolMismatch { protocol }`、I/O 与内存优先级及可用核心（`Cores`）操作、删除服务及写入应用包服务的注册表启动类型。管道名称和第 1 版 Ping 信封保持不变，以便发现旧服务并提示更新。其他请求拒绝不匹配的版本、未知操作和未知字段。
 
+第 16 版新增 `packageSource` 字段，`CpuSensorSource` 增加 `smn` 与 `acpi` 来源，同时新增 `criticalTripCelsius` 指标，以区分 Intel/AMD 封装温度与 ARM64 ACPI 热区温度。旧服务不填 `packageSource`，旧客户端也不会解析新枚举值。
+
 失败的回复不携带文字。系统调用的失败以 `ActionError::Os { code }` 返回 HRESULT，界面按错误码查询系统消息，优先使用界面语言，Windows 未安装该语言时使用界面所在账户的显示语言（见[系统消息](../development/i18n.md#系统消息)）。服务一侧另有原因的失败返回 `ActionError::Failed`，原因记入服务的诊断。
 
 请求上限仍为 16 KiB，回复上限为 1 MiB，以容纳网络累计计数和句柄结果；最多同时处理 8 个请求。各项超时如下：

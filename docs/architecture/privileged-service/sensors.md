@@ -10,13 +10,17 @@ ARM64 上没有内嵌的 PawnIO 处理器模块。特权服务通过精确的 WM
 
 服务不枚举该 WMI 类，不查询 `ACPI\ThermalZone` 设备，也不查询 PDH 的 `\Thermal Zone Information(*)`。部分固件在通用 ACPI 热区保留了低 `_PSV` 阈值，读取 `_TMP` 会触发内置被动限频循环（issue #218）。
 
-每个实例单独读取当前温度、`PassiveTripPoint` 与 `CriticalTripPoint`。存在有效 `_PSV` 或 `_CRT`（20–125 °C）的热区视为保护热区。`QCOM0C5A` 上 `_SB.TZ99`（`_PSV = 378K`、`_CRT = 388K`）属于此类。最高有效温度作为 `package_celsius`，最低有效 `_CRT` 作为 `CriticalTripCelsius`（“临界温度（ACPI）”），不与 Intel TjMax／AMD TjMax 的 `ThermalLimitCelsius` 混用。
+每个实例单独读取当前温度、`PassiveTripPoint`、`CriticalTripPoint` 与 `Active`。有效 `_PSV` 要求在 70–125 °C，有效 `_CRT` 要求在 60–125 °C 且不低于当前温度；只有合法 `_PSV` 或通过校验的 `_CRT` 才把热区视为保护热区。`QCOM0C5A` 上 `_SB.TZ99`（`_PSV = 378K`、`_CRT = 388K`）属于此类。
+
+保护热区的最高有效温度作为 `package_celsius`，最低有效 `_CRT` 作为 `CriticalTripCelsius`（“临界温度（ACPI）”），不与 Intel TjMax／AMD TjMax 的 `ThermalLimitCelsius` 混用。`Active` 明确为假的实例忽略；`_CRT` 低于当前温度时不计作有效保护阈值。
 
 `_SB.TZ98`（SoCTj 风扇控制热区，`_PSV = 0`、`_CRT = 0`、`_AC0 ≈ 323K`）没有保护阈值，只将有效温度作为 `SocCelsius`，不参与封装温度上限。若设备没有任何保护热区，风扇控制热区只在封装温度中显示，不复制到 `SocCelsius`，也不提供临界阈值。
 
+读到非零但不在安全范围内的 `_PSV` 时，服务记录诊断并将该实例加入运行时忽略集合，之后不再轮询。设备枚举只列出 ACPI 设备，并按白名单过滤精确硬件 ID。
+
 每核温度、电压、有效频率等没有数据源的字段保持缺测。物理核心条目只作为占位，让宿主填入 Windows 频率与空闲类别。`CpuSensorSource` 的 `acpi` 标明该来源与 x64 的 MSR／SMN／SMU／SVI 区分。
 
-白名单只包含已在实机核对 `_PSV` 与热区职责的设备。ASUS X2 等机型上出现的其他 Qualcomm HID（`QCOM0F5A`、`QCOM0F59`、`QCOM0FE7`）暂不读取；新增 HID 或改为动态支持前，必须先核对对应固件的 `_PSV`、`_CRT` 与热区职责。白名单按硬件 ID 生效，无法在首次读取前识别同 ID 不同固件版本的低 `_PSV` 变更，这是仍保留的残余风险。
+白名单只包含已在实机核对 `_PSV` 与热区职责的设备。ASUS X2 等机型上出现的其他 Qualcomm HID（`QCOM0F5A`、`QCOM0F59`、`QCOM0FE7`）暂不读取；新增 HID 或改为动态支持前，必须先核对对应固件的 `_PSV`、`_CRT` 与热区职责。白名单按硬件 ID 生效，无法在首次读取前识别同 ID 不同固件版本的低 `_PSV` 变更；首次读取仍可能触发一次固件限频，之后才会被运行时熔断，这是保留的残余风险。
 
 ## PawnIO 模块
 

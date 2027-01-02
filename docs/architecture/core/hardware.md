@@ -50,7 +50,7 @@ Intel 混合架构处理器收到就绪的内核传感器帧后，`sensors/hybri
 
 `clock.rs` 在标准权限下通过 Windows PCW 读取 CPU 整体和各逻辑处理器的原始频率计数。它按实例配对连续样本，并处理 32 位基数回绕及实例替换。`sensors.rs` 合并这些频率读数，PCW 与 PDH 查询相互独立。已启用内核传感器时，可用物理核心时钟补齐对应线程。通过任务管理器入口冷启动时，首份快照照常使用 PCW 频率。若后台的 PDH 查询尚未就绪，依赖该查询的频率、空闲驻留时间和功耗读数在后续采样中补齐。
 
-ARM64 上 Windows 的 `Processor Information` 第 33、34 号原始计数器基本停留在标称频率附近。`sensors.rs` 在该架构不打开 PCW 原始查询，改为通过 PDH 读取 `\Processor Information(*)\Actual Frequency`。缺失的逻辑处理器再由 `\Processor Information(*)\Processor Frequency` 补齐；两项都没有时才回退到标称频率与 `% Processor Performance`。
+ARM64 上 Windows 的 `Processor Information` 第 33、34 号原始计数器基本停留在标称频率附近。`sensors.rs` 在该架构不打开 PCW 原始查询，改为通过 PDH 读取 `\Processor Information(*)\Actual Frequency`。缺失项先用 `% Processor Performance` 与标称频率换算；只有性能百分比也不可用时，才以 `\Processor Information(*)\Processor Frequency` 的静态基频兜底。
 
 Windows 10 22H2 的 `Processor Information` 提供第 33、34 号计数器，其英文名称目录缺少 `Actual Frequency`。该版本的任务管理器按编号查询 PCW，取两次采样的 `Δ33 / Δ34` 得到 MHz。Argus 使用相同的来源和算法，优先采用 `_Total` 的整体读数。
 

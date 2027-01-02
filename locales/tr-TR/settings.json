@@ -707,6 +707,7 @@
     "driver": "PawnIO web sitesi",
     "repair": "Sürücüyü onar",
     "preparing": "Sürücü hazırlanıyor. Gösterilirse yönetici istemini tamamlayın; ilk yükleme bir paket indirir.",
+    "preparingAcpi": "Ayrıcalıklı hizmet denetleniyor; sürücü indirmek veya yüklemek gerekmez.",
     "needService": "Önce ayrıcalıklı hizmeti yükleyin, ardından bunu etkinleştirin.",
     "driverUnavailable": "PawnIO sürücüsü kullanılamıyor veya erişilemiyor. Yeniden denetlemek, yeniden yüklemek veya başlatmak için “Sürücüyü onar” seçeneğine tıklayın.",
     "moduleRejected": "PawnIO sensör modülünü reddetti. Resmi sürücüyü denetlemek veya güncellemek için “Sürücüyü onar” seçeneğine tıklayın.",

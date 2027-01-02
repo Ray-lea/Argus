@@ -28,14 +28,19 @@ pub(in crate::frontend) fn sensors_view(
     service_state: Option<ServiceState>,
     driver_supported: bool,
 ) -> SensorsView {
-    let repair = enabled
+    let repair = driver_supported
+        && enabled
         && matches!(
             sensor_state,
             Some(SensorState::DriverUnavailable | SensorState::ModuleRejected)
         );
     if busy {
         return SensorsView {
-            status: Some("settings.sensors.preparing"),
+            status: Some(if driver_supported {
+                "settings.sensors.preparing"
+            } else {
+                "settings.sensors.preparingAcpi"
+            }),
             runtime_error: None,
             repair,
             need_service: false,
@@ -51,6 +56,21 @@ pub(in crate::frontend) fn sensors_view(
             runtime_error: None,
             repair: false,
             need_service: service_state == Some(ServiceState::NotInstalled),
+        };
+    }
+    if !driver_supported
+        && matches!(
+            sensor_state,
+            Some(SensorState::DriverUnavailable | SensorState::ModuleRejected)
+        )
+    {
+        // These PawnIO states cannot occur on ARM64; never show driver
+        // repair or PawnIO errors there if an old/foreign reply carries one.
+        return SensorsView {
+            status: Some("performance.cpu.sensorState.noData"),
+            runtime_error: None,
+            repair: false,
+            need_service: false,
         };
     }
     match sensor_state {
@@ -1634,6 +1654,41 @@ mod tests {
                 need_service: true,
             }
         );
+        // ARM64 preparation checks the service only: no driver repair/status.
+        assert_eq!(
+            sensors_view(
+                true,
+                true,
+                Some(SensorState::DriverUnavailable),
+                false,
+                Some(ServiceState::Running),
+                false,
+            ),
+            SensorsView {
+                status: Some("settings.sensors.preparingAcpi"),
+                runtime_error: None,
+                repair: false,
+                need_service: false,
+            }
+        );
+        for state in [SensorState::DriverUnavailable, SensorState::ModuleRejected] {
+            assert_eq!(
+                sensors_view(
+                    true,
+                    false,
+                    Some(state),
+                    false,
+                    Some(ServiceState::Running),
+                    false,
+                ),
+                SensorsView {
+                    status: Some("performance.cpu.sensorState.noData"),
+                    runtime_error: None,
+                    repair: false,
+                    need_service: false,
+                }
+            );
+        }
         for (state, key) in [
             (
                 Some(SensorState::NoData),

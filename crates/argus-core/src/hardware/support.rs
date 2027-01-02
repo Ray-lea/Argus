@@ -4,7 +4,7 @@
 //! hardware find each other.
 
 use super::disk_details::{DiskDetails, UnsupportedDisk};
-use super::{CpuInfo, CpuMetric, CpuSensors, Hardware, SensorState, SmuState};
+use super::{CpuInfo, CpuMetric, CpuSensorSource, CpuSensors, Hardware, SensorState, SmuState};
 use serde::{Deserialize, Serialize};
 
 /// Why no reading of a whole processor is supported.
@@ -237,6 +237,15 @@ fn memory_gap(hardware: &Hardware) -> Option<SupportGap> {
     const KINDS: [&str; 6] = ["DDR3", "DDR4", "DDR5", "LPDDR3", "LPDDR4", "LPDDR5"];
     let cpu = &hardware.cpu;
     let kind = hardware.memory.kind.as_deref()?;
+    // ARM64 ACPI frames have no memory controller path even if a stale cache
+    // carries an unsupported memory frame.
+    if hardware
+        .cpu_sensors
+        .as_ref()
+        .is_some_and(|s| s.package_source == Some(CpuSensorSource::Acpi))
+    {
+        return None;
+    }
     let unsupported = hardware.memory_sensors.as_deref()?.timing_state == SensorState::Unsupported;
     (unsupported && cpu.sockets == 1 && KINDS.contains(&kind)).then(|| SupportGap::Memory {
         kind: kind.to_owned(),
@@ -536,6 +545,44 @@ mod tests {
                 "{state:?}"
             );
         }
+    }
+
+    #[test]
+    fn arm64_qualcomm_without_a_supported_thermal_zone_reports_processor_not_memory() {
+        let mut hardware = with_memory(SensorState::Unsupported, Some("LPDDR5"));
+        hardware.cpu = std::sync::Arc::new(cpu("Qualcomm", 0, 0, 1));
+        hardware.cpu_sensors = Some(CpuSensors {
+            unsupported_cpu: Some(UnsupportedCpu::Family),
+            ..CpuSensors::unavailable(SensorState::Unsupported)
+        });
+        let gaps = support_gaps(&hardware);
+        assert_eq!(gaps.len(), 1);
+        assert!(gaps[0].reportable());
+        match &gaps[0] {
+            SupportGap::Processor {
+                reason: UnsupportedCpu::Family,
+                code,
+            } => assert!(code.starts_with("cpu:Qualcomm:"), "{code}"),
+            other => panic!("expected a reportable processor family gap, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn acpi_package_temperature_suppresses_stale_memory_gap() {
+        let mut hardware = with_memory(SensorState::Unsupported, Some("LPDDR5"));
+        hardware.cpu = std::sync::Arc::new(cpu("Qualcomm", 0, 0, 1));
+        hardware.cpu_sensors = Some(CpuSensors {
+            state: SensorState::Ready,
+            package_celsius: Some(55.0),
+            package_source: Some(CpuSensorSource::Acpi),
+            ..Default::default()
+        });
+        let gaps = support_gaps(&hardware);
+        assert!(
+            gaps.iter()
+                .all(|gap| !matches!(gap, SupportGap::Memory { .. })),
+            "{gaps:?}"
+        );
     }
 
     fn disk(value: serde_json::Value) -> DiskDetails {

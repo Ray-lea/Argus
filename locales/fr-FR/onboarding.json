@@ -50,7 +50,8 @@
       "tune": "Régler la priorité et le mode d’efficacité (y compris par des règles), ainsi que les priorités d’I/O et mémoire",
       "inspect": "Afficher le nom d’utilisateur, les fichiers ouverts et l’activité réseau et disque par processus, ainsi que les données SMART des disques",
       "control": "Contrôler et supprimer les services Windows, et fermer les connexions réseau",
-      "sensors": "Accéder aux capteurs du noyau ; le pilote est activé séparément"
+      "sensors": "Accéder aux capteurs du noyau ; le pilote est activé séparément",
+      "sensorsAcpi": "Lit la température de la zone thermique du processeur via le service privilégié (aucun pilote installé)"
     },
     "risk": "Seules les copies vérifiées d’Argus de ce compte Windows peuvent utiliser le service. Ces actions sans nouvelle confirmation peuvent perturber l’antivirus ou les sauvegardes. Téléchargez Argus depuis une source fiable.",
     "replace": "Les étapes suivantes proposent les capteurs du noyau et le remplacement du Gestionnaire des tâches.",
@@ -59,6 +60,7 @@
   "sensors": {
     "title": "Capteurs du noyau (facultatif)",
     "body": "Lire les capteurs internes du processeur pour obtenir la température et la puissance.",
+    "bodyAcpi": "Lit la température de la zone thermique du processeur sans installer de pilote ; les données de consommation du processeur ne sont pas incluses.",
     "install": "Une autorisation d’administrateur est demandée si PawnIO doit être installé ou démarré.",
     "checking": "Vérification de l’état",
     "enabled": "Activé",
@@ -66,7 +68,8 @@
     "needsService": "Installez et démarrez d’abord le service privilégié. Si un service existant ne se connecte pas, mettez-le à jour dans les paramètres.",
     "configureService": "Configurer le service",
     "enable": "Activer les capteurs du noyau",
-    "manage": "Consultez les mesures sur la page Performances et désactivez les capteurs dans Paramètres → Autorisations. Le pilote partagé reste installé lorsque les capteurs sont désactivés."
+    "manage": "Consultez les mesures sur la page Performances et désactivez les capteurs dans Paramètres → Autorisations. Le pilote partagé reste installé lorsque les capteurs sont désactivés.",
+    "manageAcpi": "Consultez les mesures sur la page Performances et désactivez les capteurs dans Paramètres → Autorisations ; aucun pilote partagé n’est installé ni supprimé."
   },
   "taskManager": {
     "title": "Remplacer le Gestionnaire des tâches (facultatif)",

@@ -1,21 +1,81 @@
 //! Leased sensor reader in the SYSTEM service, and a nonblocking GUI client.
 //! IPC accepts only a snapshot request, never an address, module, or write.
 
+#[cfg(any(target_arch = "x86_64", test))]
 #[cfg_attr(not(target_arch = "x86_64"), allow(dead_code))]
 mod cpu;
+#[cfg_attr(not(target_arch = "x86_64"), allow(dead_code))]
 pub(crate) mod guard;
 mod memory;
 #[cfg(any(target_arch = "aarch64", test))]
 mod soc;
 
+#[cfg(any(target_arch = "x86_64", test))]
 pub(crate) use cpu::smu_sample::{sample as sample_smu_table, with_candidates};
 
+#[cfg(not(any(target_arch = "x86_64", test)))]
+pub(crate) fn sample_smu_table(
+    _readings: impl Fn(Instant, Duration) -> Option<(Instant, CpuSensors)>,
+) -> argus_core::hardware::SmuTableSample {
+    argus_core::hardware::SmuTableSample {
+        state: argus_core::hardware::SmuSampleState::NotNeeded,
+        ..Default::default()
+    }
+}
+
+#[cfg(not(any(target_arch = "x86_64", test)))]
+pub(crate) fn with_candidates(
+    sample: argus_core::hardware::SmuTableSample,
+) -> argus_core::hardware::SmuTableSample {
+    sample
+}
+
 use crate::poller::HostSnapshotPoller;
-use argus_core::hardware::{CpuSensors, SensorState};
+use argus_core::hardware::{CpuSensors, SensorState, UnsupportedCpu};
 use std::sync::Arc;
 #[cfg(test)]
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
+
+/// Why the processor's readers could not open. Kept above the x64-only PawnIO
+/// modules so ARM64 and other targets can report unsupported/error states
+/// without compiling those modules or embedding their signed binaries.
+#[cfg_attr(
+    not(any(target_arch = "x86_64", target_arch = "aarch64")),
+    allow(dead_code)
+)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct Closed {
+    state: SensorState,
+    unsupported: Option<UnsupportedCpu>,
+}
+
+impl Closed {
+    pub fn frame(self) -> CpuSensors {
+        CpuSensors {
+            unsupported_cpu: self.unsupported,
+            ..CpuSensors::unavailable(self.state)
+        }
+    }
+}
+
+impl From<SensorState> for Closed {
+    fn from(state: SensorState) -> Self {
+        Self {
+            state,
+            unsupported: None,
+        }
+    }
+}
+
+impl From<UnsupportedCpu> for Closed {
+    fn from(reason: UnsupportedCpu) -> Self {
+        Self {
+            state: SensorState::Unsupported,
+            unsupported: Some(reason),
+        }
+    }
+}
 
 /// The longest the host goes between sensor requests: its slowest sampling
 /// cadence, 30 s in the tray or minimized (`BACKGROUND_INTERVALS` in
@@ -206,8 +266,10 @@ fn combine_package(
 
 #[derive(Default)]
 struct NativeSource {
+    #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
     attempt: Option<Instant>,
-    closed: cpu::Closed,
+    #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+    closed: Closed,
     #[cfg(target_arch = "x86_64")]
     reader: Option<cpu::CpuReader>,
     #[cfg(target_arch = "x86_64")]
@@ -216,7 +278,7 @@ struct NativeSource {
     package_only: bool,
     #[cfg(target_arch = "x86_64")]
     affinity: Option<cpu::Affinity>,
-    #[cfg(not(target_arch = "x86_64"))]
+    #[cfg(target_arch = "aarch64")]
     reader: Option<soc::QcomReader>,
 }
 
@@ -268,7 +330,7 @@ impl crate::snapshot::Source for NativeSource {
         self.reader = None;
         self.attempt = None;
         self.driver_version = None;
-        self.closed = cpu::Closed::default();
+        self.closed = Closed::default();
         self.affinity = None;
     }
 }
@@ -276,7 +338,7 @@ impl crate::snapshot::Source for NativeSource {
 /// ARM64 processors have no PawnIO module. The service reads the verified
 /// Qualcomm ACPI thermal zones instead; missing per-core and voltage fields
 /// stay absent rather than being filled with defaults.
-#[cfg(not(target_arch = "x86_64"))]
+#[cfg(target_arch = "aarch64")]
 impl crate::snapshot::Source for NativeSource {
     type Value = CpuSensors;
     fn read(&mut self) -> CpuSensors {
@@ -289,9 +351,9 @@ impl crate::snapshot::Source for NativeSource {
             match soc::QcomReader::open() {
                 Ok(reader) => {
                     self.reader = Some(reader);
-                    self.closed = cpu::Closed::default();
+                    self.closed = Closed::default();
                 }
-                Err(state) => self.closed = state.into(),
+                Err(closed) => self.closed = closed,
             }
         }
         self.reader
@@ -302,8 +364,19 @@ impl crate::snapshot::Source for NativeSource {
     fn idle(&mut self) {
         self.reader = None;
         self.attempt = None;
-        self.closed = cpu::Closed::default();
+        self.closed = Closed::default();
     }
+}
+
+/// Any other Windows architecture has no kernel sensor backend yet. Avoid
+/// borrowing x64 PawnIO or ARM64 QcomReader items that are not compiled there.
+#[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
+impl crate::snapshot::Source for NativeSource {
+    type Value = CpuSensors;
+    fn read(&mut self) -> CpuSensors {
+        CpuSensors::unavailable(SensorState::Unsupported)
+    }
+    fn idle(&mut self) {}
 }
 
 /// The sampled error alone ("device not found") cannot tell a stopped,

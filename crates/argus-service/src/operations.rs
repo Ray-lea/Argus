@@ -92,7 +92,7 @@ pub fn execute(operation: Operation, context: &Context, client_pid: u32) -> Repl
         }
         Operation::SensorSnapshot {} => {
             let mut frame = context.sensors.snapshot();
-            frame.memory_snapshot_available = true;
+            frame.memory_snapshot_available = crate::driver::SUPPORTED;
             frame.skipped_probes = crate::sensors::guard::skipped();
             return Reply::Sensors(Box::new(frame));
         }
@@ -223,6 +223,19 @@ mod tests {
         let valid = r#"{"op":"suspend","pid":1234,"create_time":1,"suspend":true"#;
         assert!(serde_json::from_str::<Operation>(&format!("{valid}}}")).is_ok());
         assert!(serde_json::from_str::<Operation>(&format!(r#"{valid},"tree":true}}"#)).is_err());
+    }
+
+    #[test]
+    fn sensor_snapshot_advertises_memory_only_where_its_reader_exists() {
+        let reply = execute(Operation::SensorSnapshot {}, &Context::testing(), 123);
+        let Reply::Sensors(frame) = reply else {
+            panic!("expected sensors reply");
+        };
+        assert_eq!(
+            frame.memory_snapshot_available,
+            cfg!(target_arch = "x86_64")
+        );
+        assert_eq!(frame.memory_snapshot_available, crate::driver::SUPPORTED);
     }
 
     #[test]

@@ -716,6 +716,7 @@
     "driver": "Site Web PawnIO",
     "repair": "Réparer le pilote",
     "preparing": "Préparation du pilote. Confirmez la demande d’autorisation d’administrateur si elle apparaît ; la première installation nécessite le téléchargement de fichiers.",
+    "preparingAcpi": "Vérification du service privilégié ; aucun téléchargement ni installation de pilote n’est nécessaire.",
     "needService": "Installez d’abord le service privilégié, puis activez cette option.",
     "driverUnavailable": "Pilote PawnIO indisponible ou inaccessible. Cliquez sur « Réparer le pilote » pour le revérifier, le réinstaller ou le démarrer.",
     "moduleRejected": "PawnIO a rejeté le module de capteur. Cliquez sur « Réparer le pilote » pour vérifier ou mettre à jour le pilote officiel.",
