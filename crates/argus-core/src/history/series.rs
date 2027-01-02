@@ -91,7 +91,7 @@ struct Bucket {
     bands: Vec<Band>,
 }
 impl Bucket {
-    fn new(ts: i64, span: i64, n: usize) -> Self {
+    fn new(ts: i64, span: i64, bands: Vec<Band>) -> Self {
         Self {
             ts,
             span,
@@ -99,7 +99,7 @@ impl Bucket {
             frame: 0,
             peak: 0,
             max: f64::NEG_INFINITY,
-            bands: vec![Band::default(); n],
+            bands,
         }
     }
     fn update(&mut self, frame: i64, peak: f64, values: impl Iterator<Item = f64>) {
@@ -123,7 +123,7 @@ impl Bucket {
             }
         }
     }
-    fn emit(self, out: &mut HistorySeries) {
+    fn emit(&self, out: &mut HistorySeries) {
         // Raw samples and clock changes can produce more timestamps than aligned bins.
         if out.ts.len() >= MAX_BUCKETS || (out.ts.len() + 1) * self.bands.len() > MAX_QUERY_CELLS {
             return;
@@ -136,7 +136,7 @@ impl Bucket {
         }
         out.frame.push(self.frame);
         out.peak.push(self.peak);
-        for (b, col) in self.bands.into_iter().zip(out.series.values_mut()) {
+        for (b, col) in self.bands.iter().zip(out.series.values_mut()) {
             col.mean.push((b.n > 0).then(|| b.sum / f64::from(b.n)));
             if out.bucket >= 10_000 || self.span >= MINUTE_MS || !col.low.is_empty() {
                 if col.low.len() + 1 < col.mean.len() {
@@ -197,12 +197,15 @@ fn bucket_at<'a>(
     span: i64,
     n: usize,
 ) -> &'a mut Bucket {
-    if acc.as_ref().is_some_and(|b| b.ts != ts)
-        && let Some(b) = acc.take()
-    {
+    let b = acc.get_or_insert_with(|| Bucket::new(ts, span, vec![Band::default(); n]));
+    if b.ts != ts {
         b.emit(out);
+        // The channel order and count stay fixed throughout a query.
+        let mut bands = std::mem::take(&mut b.bands);
+        bands.fill(Band::default());
+        *b = Bucket::new(ts, span, bands);
     }
-    acc.get_or_insert_with(|| Bucket::new(ts, span, n))
+    b
 }
 
 pub(super) fn align(ts: i64, origin: i64, bucket: i64) -> i64 {
@@ -632,6 +635,29 @@ fn read_series(
 mod tests {
     use super::*;
     use crate::history::tests::{snapshot, temp_dir};
+
+    #[test]
+    fn a_missing_reading_does_not_inherit_the_previous_buckets_values() {
+        let mut out = HistorySeries {
+            bucket: 10_000,
+            series: [("cpu".into(), Column::default())].into(),
+            ..Default::default()
+        };
+        let mut acc = None;
+        let first = bucket_at(&mut acc, &mut out, 10_000, 10_000, 1);
+        first.update(11_000, 90., [90.].into_iter());
+        first.update(16_000, 30., [30.].into_iter());
+        let next = bucket_at(&mut acc, &mut out, 20_000, 10_000, 1);
+        next.update(21_000, 10., [f64::NAN].into_iter());
+        next.emit(&mut out);
+
+        assert_eq!(out.frame, [11_000, 21_000]);
+        assert_eq!(out.peak, [11_000, 21_000]);
+        let cpu = &out.series["cpu"];
+        assert_eq!(cpu.mean, [Some(60.), None]);
+        assert_eq!(cpu.low, [Some(30.), None]);
+        assert_eq!(cpu.high, [Some(90.), None]);
+    }
 
     #[test]
     fn a_wide_plot_streams_the_same_values_without_retaining_raw_frames() {
