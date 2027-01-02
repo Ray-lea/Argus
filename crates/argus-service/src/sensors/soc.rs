@@ -8,6 +8,7 @@
 //! enumerated and no filter or query is sent for any other zone.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use super::Closed;
@@ -35,6 +36,7 @@ const MIN_TRIP_CELSIUS: f32 = 60.0;
 /// blacklisted at runtime after the first read instead of polled again.
 const MIN_SAFE_PASSIVE_CELSIUS: f32 = 70.0;
 const MAX_TRIP_CELSIUS: f32 = 125.0;
+const MAX_BLOCKED_ZONES: usize = MAX_ZONES * 4;
 const RETRY: Duration = Duration::from_secs(30);
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -173,9 +175,11 @@ fn parse_zone(
     // Block a low passive trip point before considering the current
     // temperature or Active flag, so an unsafe instance is never polled again
     // even if its current temperature is missing or it reports inactive.
+    // High sentinel values (> 125 °C, such as 0xFFFF) mean a disabled trip
+    // point, not a low-PSV hazard, and only make the passive threshold unused.
     let passive_raw = raw_trip_celsius(passive);
     if let Some(passive_celsius) = passive_raw
-        && !(MIN_SAFE_PASSIVE_CELSIUS..=MAX_TRIP_CELSIUS).contains(&passive_celsius)
+        && passive_celsius < MIN_SAFE_PASSIVE_CELSIUS
     {
         return ZoneParse::UnsafePassive(passive_celsius);
     }
@@ -187,7 +191,8 @@ fn parse_zone(
     if active == Some(false) {
         return ZoneParse::Ignored;
     }
-    let passive_ok = passive_raw.is_some();
+    let passive_ok =
+        passive_raw.is_some_and(|c| (MIN_SAFE_PASSIVE_CELSIUS..=MAX_TRIP_CELSIUS).contains(&c));
     let critical_celsius = valid_trip(critical).filter(|c| *c >= current_celsius);
     // A critical trip below the current temperature is not a valid protection
     // threshold, so it must not mark the zone as thermal protection either.
@@ -232,6 +237,84 @@ fn aggregate(readings: &[ZoneReading]) -> Aggregated {
         package_celsius,
         soc_celsius,
         critical_celsius: critical,
+    }
+}
+
+/// Runtime set of instances that must never be polled again in this service
+/// process, shared across `QcomReader` reconnects and 65-second idle leases.
+#[derive(Clone, Default)]
+pub(super) struct BlockedZones(Arc<Mutex<BTreeSet<String>>>);
+
+impl BlockedZones {
+    pub(super) fn contains(&self, zone: &str) -> bool {
+        self.0
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .contains(zone)
+    }
+
+    pub(super) fn insert(&self, zone: &str) -> bool {
+        let mut zones = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        if zones.contains(zone) || zones.len() >= MAX_BLOCKED_ZONES {
+            return false;
+        }
+        zones.insert(zone.to_owned())
+    }
+
+    #[cfg(test)]
+    fn len(&self) -> usize {
+        self.0.lock().unwrap_or_else(|e| e.into_inner()).len()
+    }
+}
+
+struct ZoneRound {
+    readings: Vec<ZoneReading>,
+    first_error: Option<u32>,
+    newly_blocked: Vec<(String, f32)>,
+}
+
+/// One polling round over the discovered instances. Blocked ones are never
+/// read again; low-PSV ones are added to the shared blocked set.
+fn collect_zone_round(
+    zones: &[String],
+    blocked: &BlockedZones,
+    mut read: impl FnMut(&str) -> Result<ZoneParse, u32>,
+) -> ZoneRound {
+    let mut round = ZoneRound {
+        readings: Vec::with_capacity(zones.len()),
+        first_error: None,
+        newly_blocked: Vec::new(),
+    };
+    for zone in zones {
+        if blocked.contains(zone) {
+            continue;
+        }
+        match read(zone) {
+            Ok(ZoneParse::Reading(reading)) => round.readings.push(reading),
+            Ok(ZoneParse::UnsafePassive(passive)) => {
+                if blocked.insert(zone) {
+                    round.newly_blocked.push((zone.clone(), passive));
+                }
+            }
+            Ok(ZoneParse::Ignored) => {}
+            Err(code) => round.first_error = round.first_error.or(Some(code)),
+        }
+    }
+    round
+}
+
+fn round_needs_reconnect(round: &ZoneRound, backoff: &mut ReconnectBackoff, now: Instant) -> bool {
+    round.readings.is_empty() && round.first_error.is_some() && backoff.due(now)
+}
+
+/// Why an ARM64 processor without a verified thermal zone is unsupported.
+/// Qualcomm matches x64's unsupported-vendor semantics; other ARM vendors
+/// keep the family reason.
+fn unsupported_arm_reason(vendor: &str) -> UnsupportedCpu {
+    if vendor.to_ascii_lowercase().contains("qualcomm") {
+        UnsupportedCpu::Vendor
+    } else {
+        UnsupportedCpu::Family
     }
 }
 
@@ -492,7 +575,7 @@ mod platform {
 
     pub(in crate::sensors) struct QcomReader {
         zones: Vec<String>,
-        blocked: BTreeSet<String>,
+        blocked: BlockedZones,
         wmi: WmiZones,
         cores: Vec<CpuCoreSensors>,
         last_discovery: Instant,
@@ -501,14 +584,12 @@ mod platform {
     }
 
     impl QcomReader {
-        pub fn open() -> Result<Self, Closed> {
+        pub fn open(blocked: BlockedZones) -> Result<Self, Closed> {
+            let cpu = argus_core::hardware::cpu_info();
             let zones = discover_zones();
             if zones.is_empty() {
-                // Report the processor family so the UI offers its hardware
-                // adaptation report, matching other unsupported CPUs.
-                return Err(UnsupportedCpu::Family.into());
+                return Err(unsupported_arm_reason(&cpu.vendor).into());
             }
-            let cpu = argus_core::hardware::cpu_info();
             let cores = core_placeholders(&cpu);
             let wmi = match WmiZones::open() {
                 Ok(wmi) => wmi,
@@ -525,7 +606,7 @@ mod platform {
             };
             Ok(Self {
                 zones,
-                blocked: BTreeSet::new(),
+                blocked,
                 wmi,
                 cores,
                 last_discovery: Instant::now(),
@@ -543,32 +624,15 @@ mod platform {
                 }
             }
             let now = Instant::now();
-            let mut readings = Vec::with_capacity(self.zones.len());
-            let mut first_error = None;
-            for zone in &self.zones {
-                if self.blocked.contains(zone) {
-                    continue;
-                }
-                match self.wmi.read(zone) {
-                    Ok(ZoneParse::Reading(reading)) => readings.push(reading),
-                    Ok(ZoneParse::UnsafePassive(passive)) => {
-                        if self.blocked.insert(zone.clone()) {
-                            argus_core::diagnostics::warn(
-                                "qcom thermal zone blocked",
-                                format!(
-                                    "reason=unsafe_passive; passive_celsius={passive:.1}; zone={zone}"
-                                ),
-                            );
-                        }
-                    }
-                    Ok(ZoneParse::Ignored) => {}
-                    Err(code) => {
-                        first_error = first_error.or(Some(code));
-                    }
-                }
+            let round = collect_zone_round(&self.zones, &self.blocked, |zone| self.wmi.read(zone));
+            for (zone, passive) in &round.newly_blocked {
+                argus_core::diagnostics::warn(
+                    "qcom thermal zone blocked",
+                    format!("reason=unsafe_passive; passive_celsius={passive:.1}; zone={zone}"),
+                );
             }
-            if readings.is_empty() {
-                if let Some(code) = first_error {
+            if round.readings.is_empty() {
+                if let Some(code) = round.first_error {
                     if self.last_error != Some(code) {
                         self.last_error = Some(code);
                         argus_core::diagnostics::warn(
@@ -583,7 +647,7 @@ mod platform {
                     // A whole round of transport errors (for example after
                     // Winmgmt restarts or resume) cannot recover on the old
                     // COM proxy. Reconnect on a bounded backoff.
-                    if self.reconnect.due(now) {
+                    if round_needs_reconnect(&round, &mut self.reconnect, now) {
                         match WmiZones::open() {
                             Ok(wmi) => {
                                 self.wmi = wmi;
@@ -608,7 +672,7 @@ mod platform {
             }
             self.last_error = None;
             self.reconnect.reset();
-            frame_from_readings(&readings, &self.cores)
+            frame_from_readings(&round.readings, &self.cores)
         }
     }
 }
@@ -741,6 +805,16 @@ mod tests {
             parsed(None, Some(3230), Some(3880)),
             ZoneParse::UnsafePassive(_)
         ));
+        // High sentinel/disabled values (> 125 °C, e.g. 0xFFFF) are not a
+        // low-PSV hazard: they are ignored as passive thresholds, not blocked.
+        let reading = zone(Some(3000), Some(0xFFFF), Some(0));
+        assert_eq!(reading.critical_celsius, None);
+        assert!(!reading.thermal_protection);
+        let reading = zone(Some(3000), Some(4000), Some(0));
+        assert!(!reading.thermal_protection);
+        let reading = zone(Some(3000), Some(0xFFFF), Some(3780));
+        assert!(reading.thermal_protection);
+        close(reading.critical_celsius.unwrap(), 104.85);
 
         for (current, passive, critical) in [
             (None, Some(0), Some(3880)),
@@ -810,6 +884,101 @@ mod tests {
         assert!(!backoff.due(start + RETRY + Duration::from_secs(1)));
         backoff.reset();
         assert!(backoff.due(start + RETRY));
+    }
+
+    #[test]
+    fn blocked_zones_are_shared_across_clones_and_bounded() {
+        let blocked = BlockedZones::default();
+        assert!(blocked.insert(r"ACPI\QCOM0C5A\1_0"));
+        let clone = blocked.clone();
+        assert!(clone.contains(r"ACPI\QCOM0C5A\1_0"));
+        assert!(!clone.insert(r"ACPI\QCOM0C5A\1_0"));
+        for index in 0..MAX_BLOCKED_ZONES + 8 {
+            clone.insert(&format!("zone-{index}"));
+        }
+        assert_eq!(blocked.len(), MAX_BLOCKED_ZONES);
+        assert!(blocked.contains(r"ACPI\QCOM0C5A\1_0"));
+    }
+
+    #[test]
+    fn round_skips_blocked_zones_blocks_low_psv_and_waits_before_reconnect() {
+        let blocked = BlockedZones::default();
+        assert!(blocked.insert("already-blocked"));
+        let zones = vec![
+            "thermal".to_owned(),
+            "already-blocked".to_owned(),
+            "unsafe".to_owned(),
+        ];
+        let mut calls = Vec::new();
+        let round = collect_zone_round(&zones, &blocked, |id| {
+            calls.push(id.to_owned());
+            match id {
+                "thermal" => Ok(ZoneParse::Reading(zone(Some(3500), Some(3780), Some(3880)))),
+                "unsafe" => Ok(ZoneParse::UnsafePassive(49.85)),
+                other => panic!("blocked zone was read: {other}"),
+            }
+        });
+        assert_eq!(calls, ["thermal", "unsafe"]);
+        assert_eq!(round.readings.len(), 1);
+        assert_eq!(round.first_error, None);
+        assert_eq!(round.newly_blocked.len(), 1);
+        assert_eq!(round.newly_blocked[0].0, "unsafe");
+        assert!(blocked.contains("unsafe"));
+        // Next round skips both blocked zones and only reads the live one.
+        calls.clear();
+        let next = collect_zone_round(&zones, &blocked, |id| {
+            calls.push(id.to_owned());
+            match id {
+                "thermal" => Ok(ZoneParse::Reading(zone(Some(3500), Some(3780), Some(3880)))),
+                other => panic!("blocked zone was read: {other}"),
+            }
+        });
+        assert_eq!(calls, ["thermal"]);
+        assert_eq!(next.readings.len(), 1);
+
+        let error_round = ZoneRound {
+            readings: Vec::new(),
+            first_error: Some(0x8004_1015),
+            newly_blocked: Vec::new(),
+        };
+        let mut backoff = ReconnectBackoff::default();
+        let now = Instant::now();
+        assert!(round_needs_reconnect(&error_round, &mut backoff, now));
+        assert!(!round_needs_reconnect(
+            &error_round,
+            &mut backoff,
+            now + Duration::from_secs(1)
+        ));
+        assert!(round_needs_reconnect(
+            &error_round,
+            &mut backoff,
+            now + RETRY
+        ));
+        let successful = ZoneRound {
+            readings: round.readings,
+            first_error: Some(0x8004_1015),
+            newly_blocked: Vec::new(),
+        };
+        let mut fresh = ReconnectBackoff::default();
+        assert!(!round_needs_reconnect(&successful, &mut fresh, now));
+        let no_error = ZoneRound {
+            readings: Vec::new(),
+            first_error: None,
+            newly_blocked: Vec::new(),
+        };
+        let mut fresh = ReconnectBackoff::default();
+        assert!(!round_needs_reconnect(&no_error, &mut fresh, now));
+    }
+
+    #[test]
+    fn arm64_unsupported_reason_distinguishes_qualcomm_vendor() {
+        assert_eq!(
+            unsupported_arm_reason("Qualcomm Technologies Inc"),
+            UnsupportedCpu::Vendor
+        );
+        assert_eq!(unsupported_arm_reason("qualcomm"), UnsupportedCpu::Vendor);
+        assert_eq!(unsupported_arm_reason("ARM"), UnsupportedCpu::Family);
+        assert_eq!(unsupported_arm_reason("MediaTek"), UnsupportedCpu::Family);
     }
 
     fn reading(current: f32, thermal_protection: bool, critical: Option<f32>) -> ZoneReading {

@@ -799,14 +799,13 @@ mod tests {
     use super::*;
     use std::path::PathBuf;
 
+    #[cfg(not(target_arch = "x86_64"))]
     #[test]
-    fn arm64_never_probes_or_installs_pawnio() {
-        if !SUPPORTED {
-            assert_eq!(run_helper(false), Err(UNSUPPORTED));
-            assert_eq!(run_helper(true), Err(UNSUPPORTED));
-            assert_eq!(super::probe::running_device_version(), None);
-            assert_eq!(cached_running_device_version(), None);
-        }
+    fn non_x64_never_probes_or_installs_pawnio() {
+        assert_eq!(run_helper(false), Err(UNSUPPORTED));
+        assert_eq!(run_helper(true), Err(UNSUPPORTED));
+        assert_eq!(super::probe::running_device_version(), None);
+        assert_eq!(cached_running_device_version(), None);
     }
 
     #[test]

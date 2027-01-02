@@ -552,7 +552,7 @@ mod tests {
         let mut hardware = with_memory(SensorState::Unsupported, Some("LPDDR5"));
         hardware.cpu = std::sync::Arc::new(cpu("Qualcomm", 0, 0, 1));
         hardware.cpu_sensors = Some(CpuSensors {
-            unsupported_cpu: Some(UnsupportedCpu::Family),
+            unsupported_cpu: Some(UnsupportedCpu::Vendor),
             ..CpuSensors::unavailable(SensorState::Unsupported)
         });
         let gaps = support_gaps(&hardware);
@@ -560,10 +560,10 @@ mod tests {
         assert!(gaps[0].reportable());
         match &gaps[0] {
             SupportGap::Processor {
-                reason: UnsupportedCpu::Family,
+                reason: UnsupportedCpu::Vendor,
                 code,
             } => assert!(code.starts_with("cpu:Qualcomm:"), "{code}"),
-            other => panic!("expected a reportable processor family gap, got {other:?}"),
+            other => panic!("expected a reportable processor vendor gap, got {other:?}"),
         }
     }
 

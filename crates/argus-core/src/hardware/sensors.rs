@@ -866,7 +866,6 @@ fn finish_clocks_each<'a>(
         );
     }
 
-    let mut perf_any = false;
     let mut references = Some(references);
     let mut nominal_mhz: Option<&[Option<u32>]> = None;
     let mut common: Option<u32> = None;
@@ -881,7 +880,6 @@ fn finish_clocks_each<'a>(
             });
             r
         });
-        perf_any = true;
         let scaled = |base: u32| valid_mhz(f64::from(base) * value / 100.0);
         if name == "_Total" {
             perf_total = common.and_then(scaled);
@@ -893,22 +891,22 @@ fn finish_clocks_each<'a>(
         }
     };
     performance(&mut apply);
-    // Static `Processor Frequency` is only the last fallback for entries that
-    // neither Actual Frequency nor performance percentages could fill.
-    for (index, value) in cores.iter_mut().enumerate() {
-        if *value == 0
-            && let Some(static_mhz) = processor_cores.get(index).copied()
-        {
-            *value = static_mhz;
+    // Static `Processor Frequency` is only a whole-frame fallback when neither
+    // Actual Frequency nor performance percentages produced any valid value.
+    // Never fill parked/missing cores or overwrite a dynamic `_Total`.
+    let has_dynamic = total.is_some() || perf_total.is_some() || cores.iter().any(|&v| v > 0);
+    if !has_dynamic {
+        for (index, value) in cores.iter_mut().enumerate() {
+            if *value == 0
+                && let Some(static_mhz) = processor_cores.get(index).copied()
+            {
+                *value = static_mhz;
+            }
         }
+        return (clock_total(processor_total, &cores, cpu.logical), cores);
     }
-    let fallback_total = if perf_any {
-        perf_total
-    } else {
-        processor_total
-    };
     (
-        total.or_else(|| clock_total(fallback_total, &cores, cpu.logical)),
+        total.or_else(|| clock_total(perf_total, &cores, cpu.logical)),
         cores,
     )
 }
@@ -1151,17 +1149,34 @@ mod tests {
             clocks_with_processor(&cpu, &[], &base, &references, || performance.clone()),
             (Some(4000), vec![4000, 4000])
         );
-        // Only when performance is unavailable does the static base remain.
+        // `_Total`-only performance still wins over the static base; cores
+        // without a valid reading stay unknown (`0`) instead of being
+        // backfilled with static `Processor Frequency`.
+        let total_only = values(&[("_Total", 160.0)]);
+        assert_eq!(
+            clocks_with_processor(&cpu, &[], &base, &references, || total_only),
+            (Some(4000), vec![0, 0])
+        );
+        // Only when performance is entirely unavailable does static base fill
+        // the whole frame.
         assert_eq!(
             clocks_with_processor(&cpu, &[], &base, &references, Vec::new),
             (Some(2500), vec![2500, 2500])
         );
-        // A parked core missing from Actual Frequency gets the performance
-        // value, not the static base frequency.
-        let partial = values(&[("0,0", 3000.0), ("_Total", 3000.0)]);
+        // A parked core with Actual=0 and Perf=0% stays parked, even though a
+        // static Processor Frequency value exists.
+        let actual = values(&[("0,0", 3000.0), ("0,1", 0.0)]);
+        let perf_zero = values(&[("0,0", 120.0), ("0,1", 0.0)]);
         assert_eq!(
-            clocks_with_processor(&cpu, &partial, &base, &references, || performance),
-            (Some(3000), vec![3000, 4000])
+            clocks_with_processor(&cpu, &actual, &base, &references, || perf_zero),
+            (None, vec![3000, 0])
+        );
+        // A callback that produces no valid reading still allows the static
+        // fallback (no false `perf_any`).
+        let invalid = values(&[("_Total", f64::NAN), ("0,0", 0.0), ("0,1", 0.0)]);
+        assert_eq!(
+            clocks_with_processor(&cpu, &[], &base, &references, || invalid),
+            (Some(2500), vec![2500, 2500])
         );
     }
 

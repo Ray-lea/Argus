@@ -280,6 +280,10 @@ struct NativeSource {
     affinity: Option<cpu::Affinity>,
     #[cfg(target_arch = "aarch64")]
     reader: Option<soc::QcomReader>,
+    /// Runtime-low-PSV blacklist. Kept across `idle()` so destroying the
+    /// reader after a 65-second lease never re-enables a dangerous zone.
+    #[cfg(target_arch = "aarch64")]
+    blocked: soc::BlockedZones,
 }
 
 #[cfg(target_arch = "x86_64")]
@@ -348,7 +352,7 @@ impl crate::snapshot::Source for NativeSource {
                 .is_none_or(|at| at.elapsed() >= Duration::from_secs(30))
         {
             self.attempt = Some(Instant::now());
-            match soc::QcomReader::open() {
+            match soc::QcomReader::open(self.blocked.clone()) {
                 Ok(reader) => {
                     self.reader = Some(reader);
                     self.closed = Closed::default();
@@ -365,6 +369,7 @@ impl crate::snapshot::Source for NativeSource {
         self.reader = None;
         self.attempt = None;
         self.closed = Closed::default();
+        // `blocked` intentionally survives the lease.
     }
 }
 
@@ -612,6 +617,18 @@ mod tests {
     use crate::snapshot::tests::{Callback, PATIENCE, POLICY};
 
     const SECOND: Duration = Duration::from_secs(1);
+
+    #[cfg(target_arch = "aarch64")]
+    #[test]
+    fn native_source_idle_keeps_runtime_blocked_zones() {
+        use crate::snapshot::Source as _;
+        let mut source = NativeSource::default();
+        assert!(source.blocked.insert(r"ACPI\QCOM0C5A\1_0"));
+        source.idle();
+        assert!(source.blocked.contains(r"ACPI\QCOM0C5A\1_0"));
+        source.idle();
+        assert!(source.blocked.contains(r"ACPI\QCOM0C5A\1_0"));
+    }
 
     pub(super) fn empty_snapshot() -> argus_core::Snapshot {
         argus_core::Snapshot {
