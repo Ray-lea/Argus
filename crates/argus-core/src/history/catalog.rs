@@ -144,16 +144,33 @@ fn meter_is_current(hw: &crate::hardware::Hardware, timestamp: i64) -> bool {
         })
 }
 
-/// A GPU's board power for history: missing while it is the processor
-/// graphics' Energy Meter reading and only repeats an earlier sample's.
+/// A GPU's board power for history: missing while it is an Energy Meter
+/// reading (RAPL PP1 or ARM64 EMI `GPU` rail) and only repeats an earlier
+/// sample's.
 fn recorded_gpu_power(
     hw: &crate::hardware::Hardware,
     g: &crate::hardware::GpuStats,
     timestamp: i64,
 ) -> Option<f64> {
-    let from_meter = g.power_source == Some(crate::hardware::GpuPowerSource::Rapl)
-        && hw.meter_power_origin.graphics;
+    let from_meter = matches!(
+        g.power_source,
+        Some(crate::hardware::GpuPowerSource::Rapl | crate::hardware::GpuPowerSource::EnergyMeter)
+    ) && hw.meter_power_origin.graphics;
     g.board_power
+        .filter(|_| !from_meter || meter_is_current(hw, timestamp))
+        .map(f64::from)
+}
+
+/// An NPU's power for history: missing while it is an Energy Meter reading and
+/// only repeats an earlier sample's.
+fn recorded_npu_power(
+    hw: &crate::hardware::Hardware,
+    n: &crate::hardware::NpuStats,
+    timestamp: i64,
+) -> Option<f64> {
+    let from_meter = n.power_source == Some(crate::hardware::NpuPowerSource::EnergyMeter)
+        && hw.meter_power_origin.npu;
+    n.power_watts
         .filter(|_| !from_meter || meter_is_current(hw, timestamp))
         .map(f64::from)
 }
@@ -413,6 +430,16 @@ pub(super) fn readings(catalog: &mut Catalog, s: &Snapshot, groups: RecordGroups
                 Some(&id),
                 load(npu),
             );
+            if npu.power_watts.is_some() {
+                set(
+                    &format!("npu.{id}.power"),
+                    "watts",
+                    "npu",
+                    &npu.name,
+                    Some(&id),
+                    recorded_npu_power(hw, npu, s.timestamp),
+                );
+            }
         }
     }
     let bs = &hw.batteries;
@@ -685,6 +712,7 @@ mod tests {
                 cores: Some(20.0),
                 graphics: Some(4.0),
                 memory: None,
+                ..Default::default()
             },
             ..Default::default()
         };
@@ -695,7 +723,11 @@ mod tests {
             package: true,
             cores: true,
             graphics: true,
+            graphics_emi: false,
             memory: false,
+            npu: true,
+            system: false,
+            soc: false,
         };
         assert_eq!(recorded_cpu_power(&hw, 0), None);
         // The cores stand in without a package reading, by their own mark.
@@ -709,13 +741,17 @@ mod tests {
         hw.meter_power_origin.cores = true;
         assert_eq!(recorded_cpu_power(&hw, 0), Some(35.0));
 
-        // Only processor graphics power taken from the meter repeats.
+        // Only processor/EMI graphics power taken from the meter repeats.
         let gpu = |source| GpuStats {
             board_power: Some(4.0),
             power_source: Some(source),
             ..Default::default()
         };
         assert_eq!(recorded_gpu_power(&hw, &gpu(GpuPowerSource::Rapl), 0), None);
+        assert_eq!(
+            recorded_gpu_power(&hw, &gpu(GpuPowerSource::EnergyMeter), 0),
+            None
+        );
         for source in [GpuPowerSource::RaplMsr, GpuPowerSource::Igcl] {
             assert_eq!(recorded_gpu_power(&hw, &gpu(source), 0), Some(4.0));
         }
@@ -724,6 +760,21 @@ mod tests {
             recorded_gpu_power(&hw, &gpu(GpuPowerSource::Rapl), 0),
             Some(4.0)
         );
+        assert_eq!(
+            recorded_gpu_power(&hw, &gpu(GpuPowerSource::EnergyMeter), 0),
+            Some(4.0)
+        );
+
+        let npu = crate::hardware::NpuStats {
+            id: "1".into(),
+            name: "NPU".into(),
+            power_watts: Some(1.5),
+            power_source: Some(crate::hardware::NpuPowerSource::EnergyMeter),
+            ..Default::default()
+        };
+        assert_eq!(recorded_npu_power(&hw, &npu, 0), None);
+        hw.meter_power_origin.first_request_ms = Some(0);
+        assert_eq!(recorded_npu_power(&hw, &npu, 0), Some(1.5));
     }
 
     #[test]

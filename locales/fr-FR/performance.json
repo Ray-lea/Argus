@@ -104,6 +104,7 @@
     "thermalSource": "Source de température",
     "thermalNone": "Non disponible",
     "driverSource": "Capteurs de processeur (PawnIO)",
+    "acpiSource": "Zone thermique du processeur (ACPI)",
     "driverStatus": "Capteurs du noyau",
     "controlTemperature": "Température de contrôle (Tctl)",
     "coreVoltage": "Tension d’alimentation des cœurs",
@@ -201,6 +202,7 @@
       "pl2Seconds": "Fenêtre temporelle PL2",
       "tdpWatts": "Puissance thermique nominale",
       "thermalLimitCelsius": "Limite de température",
+      "criticalTripCelsius": "Seuil critique (ACPI)",
       "averageMhz": "Fréquence moyenne des cœurs",
       "effectiveMhz": "Horloge effective moyenne",
       "busMhz": "Horloge de référence",
@@ -684,7 +686,8 @@
       "igcl": "Intel IGCL · Domaine de puissance GPU",
       "igclChip": "Intel IGCL · Puce GPU",
       "rapl": "Windows RAPL · GPU intégré",
-      "raplMsr": "Intel RAPL MSR · GPU intégré"
+      "raplMsr": "Intel RAPL MSR · GPU intégré",
+      "energyMeter": "Windows Energy Meter · GPU"
     },
     "policy": "Politique de fréquence",
     "lastPolicy": "Limites du dernier intervalle",
@@ -730,7 +733,10 @@
     "utilization": "Utilisation",
     "sharedMemory": "Mémoire partagée",
     "totalMemory": "Mémoire totale",
-    "physicalLocation": "Emplacement physique"
+    "physicalLocation": "Emplacement physique",
+    "sources": {
+      "energyMeter": "Windows Energy Meter · NPU"
+    }
   },
   "battery": {
     "title": "Batterie",

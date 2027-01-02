@@ -118,7 +118,7 @@ fn main() {
             serde_json::to_string(g.info.as_ref()).expect("GPU metadata")
         );
         println!(
-            "GPU {:?} id={} dedicated {}/{} MB shared {}/{} MB temp {:?} (max {:?}) fan {:?} power {:?}% board {:?}/{:?} W clock {:?}/{:?} MHz {:?} mV mem {:?} MHz",
+            "GPU {:?} id={} dedicated {}/{} MB shared {}/{} MB temp {:?} (max {:?}) fan {:?} power {:?}% board {:?}/{:?} W ({:?}) clock {:?}/{:?} MHz {:?} mV mem {:?} MHz",
             g.info.name,
             g.info.id,
             g.dedicated_used >> 20,
@@ -131,6 +131,7 @@ fn main() {
             g.power,
             g.board_power,
             g.board_power_limit,
+            g.power_source,
             g.clock_mhz,
             g.clock_max_mhz,
             g.voltage_mv,

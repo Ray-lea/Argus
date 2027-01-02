@@ -110,6 +110,7 @@
     "thermalSource": "مصدر درجة الحرارة",
     "thermalNone": "غير متاح",
     "driverSource": "مستشعرات المعالج (PawnIO)",
+    "acpiSource": "المنطقة الحرارية للمعالج (ACPI)",
     "driverStatus": "مستشعرات النواة",
     "controlTemperature": "درجة حرارة التحكم (Tctl)",
     "coreVoltage": "جهد تغذية النواة",
@@ -213,6 +214,7 @@
       "pl2Seconds": "نافذة زمن PL2",
       "tdpWatts": "طاقة التصميم الحراري",
       "thermalLimitCelsius": "حد درجة الحرارة",
+      "criticalTripCelsius": "نقطة الحرارة الحرجة (ACPI)",
       "averageMhz": "متوسط تردد النواة",
       "effectiveMhz": "متوسط التردد الفعّال",
       "busMhz": "التردد الأساسي",
@@ -695,7 +697,8 @@
       "igcl": "Intel IGCL · نطاق طاقة GPU",
       "igclChip": "Intel IGCL · شريحة GPU",
       "rapl": "Windows RAPL · الرسومات المدمجة",
-      "raplMsr": "Intel RAPL MSR · الرسومات المدمجة"
+      "raplMsr": "Intel RAPL MSR · الرسومات المدمجة",
+      "energyMeter": "Windows Energy Meter · GPU"
     },
     "policy": "سياسة التردد",
     "lastPolicy": "قيود الفترة السابقة",
@@ -741,7 +744,10 @@
     "utilization": "الاستخدام",
     "sharedMemory": "الذاكرة المشتركة",
     "totalMemory": "إجمالي الذاكرة",
-    "physicalLocation": "الموقع الفعلي"
+    "physicalLocation": "الموقع الفعلي",
+    "sources": {
+      "energyMeter": "Windows Energy Meter · NPU"
+    }
   },
   "battery": {
     "title": "البطارية",

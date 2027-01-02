@@ -42,6 +42,11 @@ pub(crate) use probe::{cached_running_device_version, device_version};
 /// just `MIDR_EL1`, the CPU identity the registry already provides.
 pub const SUPPORTED: bool = cfg!(target_arch = "x86_64");
 
+/// Whether the privileged service can supply CPU sensor frames on this
+/// target: PawnIO modules on x86_64, or the fixed ACPI thermal-zone reader on
+/// ARM64. The PawnIO driver itself is still x86_64 only.
+pub const SENSORS_SUPPORTED: bool = cfg!(any(target_arch = "x86_64", target_arch = "aarch64"));
+
 pub(crate) const MANAGE_ARG: &str = "--argus-sensor-driver-manage";
 /// As `MANAGE_ARG`, after the user agreed to replace a PawnIO registration
 /// other software made outside the official folders (`ensure_ready`).
@@ -62,6 +67,7 @@ const FOREIGN_DRIVER_DRIVER_PATH: u32 = 0x2000_0111;
 const FOREIGN_DRIVER_THIRD_PARTY_LOCATION: u32 = 0x2000_0112;
 const FOREIGN_DRIVER_IDENTITY: u32 = 0x2000_0113;
 const NOT_READY: u32 = 0x2000_0105;
+const UNSUPPORTED: u32 = 50;
 const UNSAFE_DRIVER_PATH: u32 = 0x2000_0106;
 const WRITABLE_DRIVER_STORE: u32 = 0x2000_0107;
 const UNSAFE_SETUP_PATH: u32 = 0x2000_0108;
@@ -548,6 +554,9 @@ fn install_package(
 /// `replace`: the user agreed to replace a registration other software made
 /// outside the official folders (`REPLACE_ARG`).
 pub(crate) fn run_helper(replace: bool) -> Result<()> {
+    if !SUPPORTED {
+        return Err(UNSUPPORTED);
+    }
     if !argus_core::privilege::is_elevated() {
         return Err(5);
     }
@@ -687,10 +696,15 @@ fn preparation_plan(replace: bool) -> Result<Plan> {
 /// `replace` only after the user agreed to replace the registration that
 /// `DriverError::replaceable` reported; the official setup then takes it over.
 pub fn ensure_ready(replace: bool) -> std::result::Result<(), DriverError> {
-    if !SUPPORTED {
+    if !SENSORS_SUPPORTED {
         return Err(DriverError::Unsupported);
     }
     require_service()?;
+    if !SUPPORTED {
+        // ARM64 reads verified ACPI thermal zones through the service only.
+        let _ = replace;
+        return Ok(());
+    }
     let install_dir = crate::layout::root().ok();
     let map_code = |code| error_from_code(code, install_dir.as_deref());
     if preparation_plan(replace).map_err(map_code)? == Plan::Ready {
@@ -784,6 +798,15 @@ mod tests {
     };
     use super::*;
     use std::path::PathBuf;
+
+    #[cfg(not(target_arch = "x86_64"))]
+    #[test]
+    fn non_x64_never_probes_or_installs_pawnio() {
+        assert_eq!(run_helper(false), Err(UNSUPPORTED));
+        assert_eq!(run_helper(true), Err(UNSUPPORTED));
+        assert_eq!(super::probe::running_device_version(), None);
+        assert_eq!(cached_running_device_version(), None);
+    }
 
     #[test]
     #[ignore = "Read-only check of the locally installed PawnIO driver"]

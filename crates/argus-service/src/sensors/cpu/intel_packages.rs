@@ -2,7 +2,7 @@
 //! Intel package MSRs follow the executing processor. Each socket needs
 //! its own target temperature and RAPL energy baseline.
 use super::{Affinity, Identity, Module, counters::EnergyCounter, energy_unit, intel_temperature};
-use argus_core::hardware::{CpuInfo, CpuSensors};
+use argus_core::hardware::{CpuInfo, CpuSensorSource, CpuSensors};
 use std::time::Instant;
 
 pub(super) fn supported(id: Identity) -> bool {
@@ -93,6 +93,7 @@ impl Dual {
             .flatten()
             .copied()
             .reduce(f32::max);
+        frame.package_source = frame.package_celsius.map(|_| CpuSensorSource::Msr);
         frame.package_watts = watts[0].zip(watts[1]).map(|(a, b)| a + b);
     }
 }
@@ -221,6 +222,23 @@ mod tests {
         }
         dual.collect(CPU, &mut frame, |_| None);
         assert_eq!(frame.socket_celsius, [None, None]);
-        assert!(frame.package_celsius.is_none() && frame.package_watts.is_none());
+        assert!(frame.package_celsius.is_none() && frame.package_source.is_none());
+        assert!(frame.package_watts.is_none());
+
+        // A valid reading also records the package temperature source.
+        dual.collect(CPU, &mut frame, |_| {
+            Some(Registers {
+                target: Some(100 << 16),
+                thermal: Some((1 << 31) | (30 << 16)),
+                energy: None,
+                unit: None,
+                at: start,
+            })
+        });
+        assert_eq!(frame.package_celsius, Some(70.));
+        assert_eq!(
+            frame.package_source,
+            Some(argus_core::hardware::CpuSensorSource::Msr)
+        );
     }
 }

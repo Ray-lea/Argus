@@ -3,7 +3,9 @@
 //! for the CPU's temperature reads as a fault of Argus's own, when the
 //! sensors are only off, as they are until turned on (#448).
 
-use argus_core::hardware::{BoardMetricKind, CpuSensors, SensorState, SkippedProbe};
+use argus_core::hardware::{
+    BoardMetricKind, CpuSensorSource, CpuSensors, SensorState, SkippedProbe,
+};
 
 /// Why the kernel sensors give no reading.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -15,6 +17,12 @@ pub enum SensorGap {
     Failing(SensorState),
     /// This build or this processor gives no such reading.
     Unsupported,
+}
+
+fn acpi_package_temporarily_missing(sensors: &CpuSensors) -> bool {
+    sensors.state == SensorState::Ready
+        && sensors.package_source == Some(CpuSensorSource::Acpi)
+        && sensors.package_celsius.is_none()
 }
 
 impl SensorGap {
@@ -49,6 +57,12 @@ impl SensorGap {
         sensors: Option<&CpuSensors>,
     ) -> Option<Self> {
         match Self::of(supported, enabled, sensors) {
+            // An ARM64 protection zone can fail for one round while the
+            // fan-control zone still reports SoC temperature. The package
+            // reading is then temporarily missing, not unsupported hardware.
+            None if sensors.is_some_and(acpi_package_temporarily_missing) => {
+                Some(Self::Failing(SensorState::NoData))
+            }
             None if sensors.is_some_and(|s| s.state == SensorState::Ready) => {
                 Some(Self::Unsupported)
             }
@@ -203,6 +217,11 @@ mod tests {
         let gap = SensorGap::of(true, true, Some(&read(SensorState::NoData))).unwrap();
         assert!(gap.failing());
         assert_eq!(gap.remedy(), None);
+        assert_eq!(gap.word(), "common.sensorGap.failing");
+        assert_eq!(
+            SensorGap::for_missing(true, true, Some(&read(SensorState::NoData))),
+            Some(SensorGap::Failing(SensorState::NoData))
+        );
     }
 
     #[test]
@@ -221,6 +240,76 @@ mod tests {
         );
         assert_eq!(SensorGap::Unsupported.remedy(), None);
         assert!(!SensorGap::Unsupported.failing());
+    }
+
+    #[test]
+    fn a_failed_acpi_package_zone_while_soc_reads_is_temporarily_missing() {
+        use argus_core::hardware::CpuMetricKind;
+        let mut sensors = CpuSensors {
+            state: SensorState::Ready,
+            package_source: Some(CpuSensorSource::Acpi),
+            ..Default::default()
+        };
+        sensors.metric(CpuMetricKind::SocCelsius, Some(52.0), CpuSensorSource::Acpi);
+        assert_eq!(SensorGap::of(true, true, Some(&sensors)), None);
+        let gap = SensorGap::for_missing(true, true, Some(&sensors)).unwrap();
+        assert_eq!(gap, SensorGap::Failing(SensorState::NoData));
+        assert_eq!(gap.word(), "common.sensorGap.failing");
+        assert_eq!(gap.remedy(), None);
+        assert!(gap.failing());
+        assert_eq!(sensors.value(CpuMetricKind::SocCelsius), Some(52.0));
+        let package_only_missing = CpuSensors {
+            state: SensorState::Ready,
+            package_source: Some(CpuSensorSource::Acpi),
+            ..Default::default()
+        };
+        assert_eq!(
+            SensorGap::for_missing(true, true, Some(&package_only_missing)),
+            Some(SensorGap::Failing(SensorState::NoData))
+        );
+
+        // A ready ACPI frame that still provides package temperature keeps
+        // other missing readings classified as unsupported.
+        let ready = CpuSensors {
+            state: SensorState::Ready,
+            package_celsius: Some(55.0),
+            package_source: Some(CpuSensorSource::Acpi),
+            ..Default::default()
+        };
+        assert_eq!(
+            SensorGap::for_missing(true, true, Some(&ready)),
+            Some(SensorGap::Unsupported)
+        );
+
+        // Intel/AMD and legacy frames without the ACPI backend keep their
+        // existing unsupported classification.
+        for source in [
+            None,
+            Some(CpuSensorSource::Msr),
+            Some(CpuSensorSource::Smn),
+            Some(CpuSensorSource::Smu),
+        ] {
+            let sensors = CpuSensors {
+                state: SensorState::Ready,
+                package_source: source,
+                ..Default::default()
+            };
+            assert_eq!(
+                SensorGap::for_missing(true, true, Some(&sensors)),
+                Some(SensorGap::Unsupported),
+                "{source:?}"
+            );
+        }
+
+        // An entirely unavailable ACPI frame still reports temporary failure.
+        let unavailable = CpuSensors {
+            package_source: Some(CpuSensorSource::Acpi),
+            ..read(SensorState::NoData)
+        };
+        assert_eq!(
+            SensorGap::for_missing(true, true, Some(&unavailable)),
+            Some(SensorGap::Failing(SensorState::NoData))
+        );
     }
 
     #[test]

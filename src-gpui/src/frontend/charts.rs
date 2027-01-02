@@ -2398,7 +2398,13 @@ fn smooth_run(points: &[(f64, f64)]) -> Vec<(f64, f64)> {
 }
 
 pub(super) fn series_format(key: &str) -> MetricFormat {
-    if key.starts_with("hardware.power.") || key.ends_with("Watts") {
+    if key.starts_with("hardware.power.")
+        || key.ends_with("Watts")
+        || matches!(
+            key.rsplit('.').next(),
+            Some("boardPower" | "instantPower" | "averagePower")
+        )
+    {
         return MetricFormat::Unit("W", 1);
     }
     if key.ends_with("Celsius") {
@@ -2430,6 +2436,9 @@ fn series_name(snapshot: Option<&argus_core::Snapshot>, key: &str) -> String {
         "packageCelsius" => "common.resource.temperature",
         "packageWatts" | "package" => "performance.cpu.packagePower",
         "cores" if key.starts_with("hardware.power.") => "performance.cpu.corePower",
+        "memory" if key.starts_with("hardware.power.") => "performance.gpu.power",
+        "npu" if key.starts_with("hardware.power.") => "performance.gpu.power",
+        "boardPower" | "powerWatts" => "performance.gpu.power",
         "cpu" => "common.resource.cpu",
         "cpuKernel" => "performance.cpu.kernel",
         "mem" | "memUsed" => "common.resource.memory",

@@ -50,7 +50,8 @@
       "tune": "Ajustar la prioridad y el modo de eficiencia (también mediante reglas), y la prioridad de I/O y de memoria",
       "inspect": "Consultar el usuario, los archivos en uso y la actividad de red y disco de cada proceso, y los datos SMART de los discos",
       "control": "Controlar y eliminar servicios de Windows y cerrar conexiones de red",
-      "sensors": "Acceder a los sensores del kernel; el controlador se activa por separado"
+      "sensors": "Acceder a los sensores del kernel; el controlador se activa por separado",
+      "sensorsAcpi": "Lee la temperatura de la zona térmica del procesador mediante el servicio con privilegios (sin instalar controladores)"
     },
     "risk": "Solo las copias verificadas de Argus de esta cuenta de Windows pueden usar el servicio. Estas acciones no requieren otra confirmación y pueden afectar al antivirus o a las copias de seguridad. Obtenga Argus de una fuente fiable.",
     "replace": "Los siguientes pasos permiten activar sensores del kernel y sustituir el Administrador de tareas.",
@@ -59,6 +60,7 @@
   "sensors": {
     "title": "Sensores del kernel (opcional)",
     "body": "Leer los sensores internos del procesador para obtener datos de temperatura y potencia.",
+    "bodyAcpi": "Lee la temperatura de la zona térmica del procesador sin instalar controladores; no incluye datos de consumo del procesador.",
     "install": "Se solicita autorización de administrador cuando es necesario instalar o iniciar PawnIO.",
     "checking": "Comprobando estado",
     "enabled": "Habilitado",
@@ -66,7 +68,8 @@
     "needsService": "Primero instale e inicie el servicio privilegiado. Si un servicio existente no se conecta, puede actualizarlo en Configuración.",
     "configureService": "Configurar servicio",
     "enable": "Activar sensores del kernel",
-    "manage": "Consulte las lecturas en Rendimiento y desactive los sensores en Configuración → Permisos. El controlador compartido permanece instalado al desactivarlos."
+    "manage": "Consulte las lecturas en Rendimiento y desactive los sensores en Configuración → Permisos. El controlador compartido permanece instalado al desactivarlos.",
+    "manageAcpi": "Consulta las lecturas en la página Rendimiento y desactiva los sensores en Configuración → Permisos; no se instala ni quita ningún controlador compartido."
   },
   "taskManager": {
     "title": "Sustituir el Administrador de tareas (opcional)",

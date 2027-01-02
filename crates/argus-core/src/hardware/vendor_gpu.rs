@@ -43,6 +43,7 @@ pub enum GpuPowerSource {
     Rapl,
     RaplMsr,
     AdlGfx,
+    EnergyMeter,
 }
 
 impl GpuPowerSource {
@@ -56,6 +57,7 @@ impl GpuPowerSource {
             Self::IgclChip => "igclChip",
             Self::Rapl => "rapl",
             Self::RaplMsr => "raplMsr",
+            Self::EnergyMeter => "energyMeter",
         }
     }
 }

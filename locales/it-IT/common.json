@@ -91,6 +91,7 @@
     "offReason": "Attivare in Impostazioni → Autorizzazioni; è richiesto il servizio privilegiato.",
     "offTitle": "Attivare i sensori del kernel per mostrare la temperatura della CPU",
     "offBody": "Lettura dai sensori interni del processore, che aggiungono anche temperature per core, tensioni e limiti di potenza. Richiede il servizio privilegiato e un'approvazione una tantum per installare il driver PawnIO.",
+    "offBodyAcpi": "Legge la temperatura della zona termica del processore. Richiede il servizio con privilegi; non serve installare driver.",
     "failingTitle": "I sensori del kernel non sono disponibili",
     "unsupportedTitle": "Impossibile leggere la temperatura della CPU su questo processore",
     "chosenOff": "Le letture con questo contrassegno mostrano «{word}» finché i sensori del kernel non vengono attivati.",

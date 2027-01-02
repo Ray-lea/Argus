@@ -8,7 +8,11 @@ use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::{fs::File, io::Read};
 
-use argus_core::{Snapshot, collector::LocalNetworkState, hardware::GpuPowerSource};
+use argus_core::{
+    Snapshot,
+    collector::LocalNetworkState,
+    hardware::{GpuPowerSource, NpuPowerSource},
+};
 use sha2::{Digest, Sha256};
 use windows::Win32::Foundation::{CloseHandle, HANDLE};
 use windows::Win32::Security::{
@@ -133,6 +137,7 @@ fn token_kind() -> &'static str {
 }
 
 static HARDWARE_LOGGED: AtomicBool = AtomicBool::new(false);
+static POWER_RAILS_LOGGED: AtomicBool = AtomicBool::new(false);
 /// Samples so far without per-process network; `u32::MAX` once it was there.
 static WITHOUT_NETWORK: AtomicU32 = AtomicU32::new(0);
 
@@ -166,6 +171,7 @@ pub fn log_hardware_once(s: &Snapshot) {
             s.local_network
         );
     }
+    log_power_rails_once(s);
     if HARDWARE_LOGGED.swap(true, Ordering::Relaxed) {
         return;
     }
@@ -200,6 +206,7 @@ pub fn log_hardware_once(s: &Snapshot) {
                 Some(GpuPowerSource::IgclChip) => "watts (IGCL chip)",
                 Some(GpuPowerSource::Rapl) => "watts (Intel RAPL graphics)",
                 Some(GpuPowerSource::RaplMsr) => "watts (Intel RAPL graphics MSR)",
+                Some(GpuPowerSource::EnergyMeter) => "watts (Windows Energy Meter GPU)",
                 None => "watts (source unavailable)",
             }
         } else if g.power.is_some() {
@@ -208,7 +215,7 @@ pub fn log_hardware_once(s: &Snapshot) {
             "none"
         };
         log::info!(
-            "gpu: {}; model=\"{}\"; temperature: {}; power: {power}; clock: {}; intel_integrated={}; kernel_sensor_supported={}; low_power={}",
+            "gpu: {}; model=\"{}\"; temperature: {}; power: {power}; clock: {}; intel_integrated={}; integrated={}; kernel_sensor_supported={}; low_power={}",
             index,
             hardware_label(&g.info.name),
             if g.temperature.is_some() {
@@ -218,8 +225,25 @@ pub fn log_hardware_once(s: &Snapshot) {
             },
             if g.clock_mhz.is_some() { "yes" } else { "none" },
             g.info.intel_integrated,
+            g.info.integrated,
             g.kernel_sensor_supported,
             g.low_power,
+        );
+    }
+    for (index, n) in hw.npus.iter().enumerate() {
+        let power = if n.power_watts.is_some() {
+            match n.power_source {
+                Some(NpuPowerSource::EnergyMeter) => "watts (Windows Energy Meter NPU)",
+                None => "watts (source unavailable)",
+            }
+        } else {
+            "none"
+        };
+        log::info!(
+            "npu: {}; model=\"{}\"; utilization: {}; power: {power}",
+            index,
+            hardware_label(&n.name),
+            if n.util.is_some() { "yes" } else { "none" },
         );
     }
     log::info!(
@@ -236,6 +260,31 @@ pub fn log_hardware_once(s: &Snapshot) {
             "not in the first sample"
         },
         s.local_network,
+    );
+}
+
+/// The Energy Meter rails often arrive a sample after the first snapshot;
+/// log their summary once they first appear.
+fn log_power_rails_once(s: &Snapshot) {
+    let hw = &s.hardware;
+    if hw.power.rails.is_empty() || POWER_RAILS_LOGGED.swap(true, Ordering::Relaxed) {
+        return;
+    }
+    let names = hw
+        .power
+        .rails
+        .keys()
+        .map(|name| hardware_label(name))
+        .collect::<Vec<_>>()
+        .join(", ");
+    log::info!(
+        "power rails: count={}; mapped(graphics={}, npu={}, memory={}, system={}, soc={}); rails=[{names}]",
+        hw.power.rails.len(),
+        hw.power.graphics.is_some(),
+        hw.power.npu.is_some(),
+        hw.power.memory.is_some(),
+        hw.power.system.is_some(),
+        hw.power.soc.is_some(),
     );
 }
 

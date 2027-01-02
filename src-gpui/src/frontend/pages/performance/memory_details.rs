@@ -1,6 +1,7 @@
 //! The firmware's Memory Device records, compared in slot order.
 use super::*;
 use argus_core::hardware::{MemoryInfo, MemorySlot};
+use charts::{Line, Look, MetricFormat, Scale};
 mod sensors;
 
 pub(super) fn speed_label(info: &MemoryInfo) -> String {
@@ -60,9 +61,39 @@ impl Desktop {
         &self,
         info: &MemoryInfo,
         window: &Window,
-        cx: &Context<Self>,
+        cx: &mut Context<Self>,
     ) -> AnyElement {
         let mut blocks = self.memory_sensor_cards(window, cx);
+        if let Some(watts) = self
+            .snapshot
+            .as_deref()
+            .and_then(|s| s.hardware.power.memory)
+            .map(f64::from)
+            .filter(|v| v.is_finite())
+        {
+            let height = self
+                .perf_card_height(window)
+                .unwrap_or_else(|| window.viewport_size().height);
+            let plot = self.chart_view(
+                "memory-detail-power",
+                &[Line::new("hardware.power.memory", self.nav.palette.memory)
+                    .label(label("performance.gpu.power"))],
+                Some(Scale::Round {
+                    floor: 5.,
+                    unit: "W",
+                }),
+                px((f32::from(height) * 0.22).clamp(110., 220.)),
+                Look::boxed(String::new()).format(MetricFormat::Watts),
+                cx,
+            );
+            blocks.push(self.card(
+                label("performance.cpu.charts.power"),
+                None,
+                Some(format!("{} W", units::watts(watts))),
+                false,
+                plot,
+            ));
+        }
         blocks.push(self.slot_table(info, window, cx));
         div()
             .flex()

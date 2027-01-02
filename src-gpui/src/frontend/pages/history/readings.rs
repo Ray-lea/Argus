@@ -939,6 +939,23 @@ pub(super) fn catalogue(
         reading.recorded = true;
         reading.adapter = multi.then(|| format!("npu.{id}"));
         out.push(reading);
+        let power_key = format!("npu.{id}.power");
+        if has(&power_key) {
+            let long = named("history.device.gpuPower", &name);
+            let mut power = Reading::new(
+                &power_key,
+                long.clone(),
+                long,
+                Group::Npu,
+                p.group_users[0],
+                Unit::Watts,
+                Axis::Auto,
+            )
+            .of_device(&device, "gpuPower")
+            .trend("npu");
+            power.recorded = true;
+            out.push(power);
+        }
     }
 
     // Battery.

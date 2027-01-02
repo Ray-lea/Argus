@@ -13,6 +13,22 @@ pub(in crate::frontend::pages::performance) fn npu_percent(
         .map(|v| v.clamp(0., 100.).round() as u64)
 }
 
+/// Valid NPU power in watts (preserving `0.0`), or `None` when absent.
+pub(in crate::frontend::pages::performance) fn npu_power_watts(
+    npu: &argus_core::hardware::NpuStats,
+) -> Option<f64> {
+    npu.power_watts.map(f64::from).filter(|v| v.is_finite())
+}
+
+/// Locale key naming the source of `NpuStats::power_watts`, if present.
+pub(in crate::frontend::pages::performance) fn npu_power_source_key(
+    npu: &argus_core::hardware::NpuStats,
+) -> Option<String> {
+    npu_power_watts(npu)?;
+    npu.power_source
+        .map(|source| format!("performance.npu.sources.{}", source.as_str()))
+}
+
 pub(super) fn battery_state(state: &str) -> String {
     label(&format!("performance.battery.state.{state}"))
 }
@@ -55,6 +71,7 @@ impl Desktop {
             return Vec::new();
         };
         let util = npu_percent(npu);
+        let power = npu_power_watts(npu);
         let info = npu.info.as_deref();
         let memory = |key: &str, used: Option<u64>, total: Option<u64>| {
             if used.is_none() && total.is_none() {
@@ -68,7 +85,7 @@ impl Desktop {
                 None,
             )
         };
-        let stats = vec![
+        let mut stats = vec![
             self.stat(
                 label("performance.npu.utilization"),
                 util.map(|v| v.to_string()).unwrap_or_else(missing),
@@ -86,27 +103,43 @@ impl Desktop {
                 info.and_then(|i| i.memory_total),
             ),
         ];
-        let specs = [
-            (
-                "performance.gpu.driverVersion",
-                info.and_then(|i| i.driver_version.as_deref()),
-            ),
-            (
-                "performance.gpu.driverDate",
-                info.and_then(|i| i.driver_date.as_deref()),
-            ),
-            (
-                "performance.npu.physicalLocation",
-                info.and_then(|i| i.physical_location.as_deref()),
-            ),
-        ]
-        .into_iter()
-        .map(|(key, value)| {
-            let text = or_missing(value.unwrap_or_default().trim());
-            (label(key), div().child(text).into_any_element())
-        })
-        .collect();
-        vec![
+        if let Some(watts) = power {
+            stats.push(self.stat(
+                label("performance.gpu.power"),
+                units::watts(watts),
+                Some("W".into()),
+                None,
+            ));
+        }
+        let mut specs: Vec<(String, AnyElement)> = Vec::new();
+        if let Some(source_key) = npu_power_source_key(npu) {
+            specs.push((
+                label("performance.gpu.powerSource"),
+                div().child(label(&source_key)).into_any_element(),
+            ));
+        }
+        specs.extend(
+            [
+                (
+                    "performance.gpu.driverVersion",
+                    info.and_then(|i| i.driver_version.as_deref()),
+                ),
+                (
+                    "performance.gpu.driverDate",
+                    info.and_then(|i| i.driver_date.as_deref()),
+                ),
+                (
+                    "performance.npu.physicalLocation",
+                    info.and_then(|i| i.physical_location.as_deref()),
+                ),
+            ]
+            .into_iter()
+            .map(|(key, value)| {
+                let text = or_missing(value.unwrap_or_default().trim());
+                (label(key), div().child(text).into_any_element())
+            }),
+        );
+        let mut out = vec![
             self.perf_head(device.title.clone(), Some(device.model.clone()), None),
             self.chart_view(
                 "npu-utilization",
@@ -119,11 +152,40 @@ impl Desktop {
                 Look::boxed(label("performance.npu.utilizationChart"))
                     .top("100%")
                     .format(MetricFormat::RoundPercent)
-                    .min_height(px(MAIN_MIN)),
+                    .min_height(px(if power.is_some() { HALF_MIN } else { MAIN_MIN })),
                 cx,
             ),
-            self.perf_stats(stats, specs, false, window),
-        ]
+        ];
+        if power.is_some() {
+            out.push(
+                div()
+                    .mt(px(18.))
+                    .flex_1()
+                    .flex()
+                    .flex_col()
+                    .child(
+                        self.chart_view(
+                            "npu-power",
+                            &[Line::new(
+                                format!("hardware.npus.{}.powerWatts", device.index),
+                                p.npu,
+                            )],
+                            Some(Scale::Round {
+                                floor: 5.,
+                                unit: "W",
+                            }),
+                            ChartHeight::Fill,
+                            Look::boxed(label("performance.gpu.power"))
+                                .format(MetricFormat::Watts)
+                                .min_height(px(HALF_MIN)),
+                            cx,
+                        ),
+                    )
+                    .into_any_element(),
+            );
+        }
+        out.push(self.perf_stats(stats, specs, false, window));
+        out
     }
 
     pub(super) fn battery_view(

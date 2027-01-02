@@ -14,6 +14,7 @@ mod hybrid;
 mod worker;
 
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 #[cfg(windows)]
 use std::{cell::OnceCell, sync::Arc, time::Instant};
 #[cfg(windows)]
@@ -32,12 +33,14 @@ use crate::util::AlignedBuf;
 #[cfg(windows)]
 use worker::{BoundedWorker, SampleOutcome};
 
-/// CPU power domains, in watts; None when no valid reading is available.
-/// RAPL meters (`RAPL_Package0_PKG` and so on) give every domain. An ARM64 PC,
-/// such as a Snapdragon one, has no RAPL and may name its energy meter rails
-/// after Microsoft's EMI rail taxonomy; its `CPU` rails then give the cores
-/// (see `CPU_RAILS`). Other rails (`GPU`, `NPU`, ...) are not attributed to a
-/// device.
+/// CPU and platform power domains, in watts; None when no valid reading is
+/// available. RAPL meters (`RAPL_Package0_PKG` and so on) give CPU/iGPU/DRAM
+/// domains on x64. An ARM64 PC, such as a Snapdragon one, has no RAPL and may
+/// name its energy meter rails after Microsoft's EMI rail taxonomy (or vendor
+/// rails such as `CPU_CLUSTER_*`, `GPU`, `NPU`, `MEMORY`, `SOC`, `SYS`/`SYSTEM`,
+/// `PSU_USB`, `USBC_TOTAL`, `INFRA`, `MULTIMEDIA`, `ROP`): mapped domains feed
+/// the corresponding fields, and every valid non-`_Total` EMI rail is kept in
+/// `rails`.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct CpuPower {
@@ -45,9 +48,23 @@ pub struct CpuPower {
     pub package: Option<f32>,
     /// CPU cores only.
     pub cores: Option<f32>,
-    /// Integrated graphics.
+    /// Integrated graphics (RAPL `PP1` or ARM64 EMI `GPU` / `GPU_*`).
     pub graphics: Option<f32>,
+    /// Memory power (RAPL `DRAM` or ARM64 EMI `MEMORY` / `MEMORY_*`).
     pub memory: Option<f32>,
+    /// NPU power (ARM64 EMI `NPU` / `NPU_*`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub npu: Option<f32>,
+    /// Whole-system power (ARM64 EMI `SYSTEM` or `SYS`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub system: Option<f32>,
+    /// SoC power rail (ARM64 EMI `SOC` / `SOC_*`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub soc: Option<f32>,
+    /// All valid ARM64 EMI rails reported by Windows Energy Meter, in watts,
+    /// keyed by bounded raw rail name (capped to 64 entries).
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub rails: BTreeMap<String, f32>,
 }
 
 /// Power domains supplied by the meter, and the request time on first
@@ -59,19 +76,36 @@ pub struct MeterPowerOrigin {
     pub package: bool,
     pub cores: bool,
     pub graphics: bool,
+    /// Whether `graphics` came from an ARM64 EMI `GPU` rail rather than RAPL `PP1`.
+    pub graphics_emi: bool,
     pub memory: bool,
+    pub npu: bool,
+    pub system: bool,
+    pub soc: bool,
+}
+
+#[cfg(any(windows, test))]
+#[derive(Debug, Clone, Default)]
+pub(super) struct MeterSample {
+    pub power: CpuPower,
+    pub graphics_emi: bool,
 }
 
 #[cfg(windows)]
 impl MeterPowerOrigin {
-    /// Every reading in `power`.
-    fn of(power: &CpuPower, first_request_ms: Option<i64>) -> Self {
+    /// Every reading in `sample`.
+    fn of(sample: &MeterSample, first_request_ms: Option<i64>) -> Self {
+        let power = &sample.power;
         Self {
             first_request_ms,
             package: power.package.is_some(),
             cores: power.cores.is_some(),
             graphics: power.graphics.is_some(),
+            graphics_emi: sample.graphics_emi && power.graphics.is_some(),
             memory: power.memory.is_some(),
+            npu: power.npu.is_some(),
+            system: power.system.is_some(),
+            soc: power.soc.is_some(),
         }
     }
 }
@@ -85,17 +119,31 @@ enum PowerSource {
     None,
 }
 
-/// Whether `CPU` energy meter rails may stand in for missing RAPL CPU meters.
+/// Whether EMI energy meter rails (`CPU`, `GPU`, `NPU`, `MEMORY`, `SOC`,
+/// `SYSTEM`/`SYS`, etc.) are mapped in place of missing RAPL meters.
 /// Not on x64: there the kernel sensors fill a missing Windows RAPL meter from
 /// the RAPL MSRs, and package and core power must come from one measurement.
 #[cfg(any(windows, test))]
 const CPU_RAILS: bool = cfg!(not(target_arch = "x86_64"));
+
+/// Maximum EMI rail entries retained in `CpuPower::rails`, matching `source_list`.
+#[cfg(any(windows, test))]
+const MAX_EMI_RAILS: usize = 64;
 
 #[cfg(any(windows, test))]
 impl CpuPower {
     /// One sample of `\Energy Meter(*)\Power`, in milliwatts per instance.
     #[cfg(test)]
     fn from_meters(meters: &[(String, f64)], cpu_rails: bool) -> (Self, PowerSource) {
+        let (power, source, _) = Self::from_meters_with_origin(meters, cpu_rails);
+        (power, source)
+    }
+
+    #[cfg(test)]
+    fn from_meters_with_origin(
+        meters: &[(String, f64)],
+        cpu_rails: bool,
+    ) -> (Self, PowerSource, bool) {
         let mut iter = meters.iter().map(|(name, mw)| (name.as_str(), *mw));
         Self::from_each(
             |f| {
@@ -109,63 +157,169 @@ impl CpuPower {
 
     fn from_each(
         visit: impl FnOnce(&mut dyn FnMut(&str, f64)),
-        cpu_rails: bool,
-    ) -> (Self, PowerSource) {
+        emi_rails: bool,
+    ) -> (Self, PowerSource, bool) {
         let mut power = Self::default();
-        // Microsoft's taxonomy: a rail named exactly `CPU` is the whole
-        // component; without one, the `CPU_*` rails add up.
-        let (mut whole, mut parts) = (None, None);
-        let mut rapl_cpu = false;
+        // Microsoft's taxonomy: a rail named exactly `<COMPONENT>` is the whole
+        // component; without one, the `<COMPONENT>_*` sub-rails add up.
+        let (mut cpu_whole, mut cpu_parts) = (None, None);
+        let (mut gpu_whole, mut gpu_parts) = (None, None);
+        let (mut npu_whole, mut npu_parts) = (None, None);
+        let (mut mem_whole, mut mem_parts) = (None, None);
+        let (mut soc_whole, mut soc_parts) = (None, None);
+        let (mut system_exact, mut sys_exact) = (None, None);
+        let (mut rapl_cpu, mut rapl_graphics, mut rapl_memory) = (false, false, false);
         let mut fold = |name: &str, milliwatts: f64| {
-            let rail = cpu_rail(name).filter(|_| cpu_rails);
-            let slot = match (rail, name.rsplit('_').next()) {
-                (Some(true), _) => &mut whole,
-                (Some(false), _) => &mut parts,
+            let cpu = component_rail(name, "CPU").filter(|_| emi_rails);
+            // Only x64 (EMI disabled) keeps the legacy bare suffix matching
+            // such as `CPU_PKG`; EMI mode requires an explicit `RAPL_` prefix
+            // so vendor rails like `MEMORY_DRAM` or `SOC_PKG` stay EMI rails.
+            let rapl_domain = if !emi_rails
+                || name
+                    .get(..5)
+                    .is_some_and(|prefix| prefix.eq_ignore_ascii_case("RAPL_"))
+            {
+                name.rsplit('_').next()
+            } else {
+                None
+            };
+            let is_rapl = match (cpu, rapl_domain) {
+                (Some(true), _) => {
+                    add_watts(&mut cpu_whole, name, milliwatts);
+                    false
+                }
+                (Some(false), _) => {
+                    add_watts(&mut cpu_parts, name, milliwatts);
+                    false
+                }
                 (None, Some(domain @ ("PKG" | "PP0"))) => {
                     rapl_cpu = true;
-                    if domain == "PKG" {
+                    let slot = if domain == "PKG" {
                         &mut power.package
                     } else {
                         &mut power.cores
-                    }
+                    };
+                    add_watts(slot, name, milliwatts);
+                    true
                 }
-                (None, Some("PP1")) => &mut power.graphics,
-                (None, Some("DRAM")) => &mut power.memory,
-                _ => return,
+                (None, Some("PP1")) => {
+                    rapl_graphics = true;
+                    add_watts(&mut power.graphics, name, milliwatts);
+                    true
+                }
+                (None, Some("DRAM")) => {
+                    rapl_memory = true;
+                    add_watts(&mut power.memory, name, milliwatts);
+                    true
+                }
+                _ => false,
             };
-            add_watts(slot, name, milliwatts);
+            if emi_rails && !is_rapl {
+                if let Some(whole) = component_rail(name, "GPU") {
+                    add_watts(
+                        if whole {
+                            &mut gpu_whole
+                        } else {
+                            &mut gpu_parts
+                        },
+                        name,
+                        milliwatts,
+                    );
+                } else if let Some(whole) = component_rail(name, "NPU") {
+                    add_watts(
+                        if whole {
+                            &mut npu_whole
+                        } else {
+                            &mut npu_parts
+                        },
+                        name,
+                        milliwatts,
+                    );
+                } else if let Some(whole) = component_rail(name, "MEMORY") {
+                    add_watts(
+                        if whole {
+                            &mut mem_whole
+                        } else {
+                            &mut mem_parts
+                        },
+                        name,
+                        milliwatts,
+                    );
+                } else if let Some(whole) = component_rail(name, "SOC") {
+                    add_watts(
+                        if whole {
+                            &mut soc_whole
+                        } else {
+                            &mut soc_parts
+                        },
+                        name,
+                        milliwatts,
+                    );
+                } else if name.eq_ignore_ascii_case("SYSTEM") {
+                    add_watts(&mut system_exact, name, milliwatts);
+                } else if name.eq_ignore_ascii_case("SYS") {
+                    add_watts(&mut sys_exact, name, milliwatts);
+                }
+                record_emi_rail(&mut power.rails, name, milliwatts);
+            }
         };
         visit(&mut fold);
+        let mut graphics_emi = false;
+        if emi_rails {
+            if !rapl_graphics {
+                power.graphics = gpu_whole.or(gpu_parts);
+                graphics_emi = power.graphics.is_some();
+            }
+            if !rapl_memory {
+                power.memory = mem_whole.or(mem_parts);
+            }
+            power.npu = npu_whole.or(npu_parts);
+            power.soc = soc_whole.or(soc_parts);
+            power.system = system_exact.or(sys_exact);
+        }
         // A RAPL package or core meter decides, even while its reading is
         // invalid: CPU power never mixes RAPL with another meter.
         if rapl_cpu {
-            return (power, PowerSource::Rapl);
+            return (power, PowerSource::Rapl, graphics_emi);
         }
-        power.cores = whole.or(parts);
+        power.cores = cpu_whole.or(cpu_parts);
         let source = if power.cores.is_some() {
             PowerSource::CpuRails
         } else {
             PowerSource::None
         };
-        (power, source)
+        (power, source, graphics_emi)
     }
 }
 
-/// `Some(true)` for a rail named `CPU`, `Some(false)` for `CPU_*`, ignoring case.
+/// `Some(true)` for a rail named `<component>`, `Some(false)` for
+/// `<component>_*` (with a non-empty suffix), ignoring ASCII case.
 #[cfg(any(windows, test))]
-fn cpu_rail(name: &str) -> Option<bool> {
-    if name.eq_ignore_ascii_case("CPU") {
+fn component_rail(name: &str, component: &str) -> Option<bool> {
+    if name.eq_ignore_ascii_case(component) {
         return Some(true);
     }
-    let prefix = name.get(..4)?;
-    (prefix.eq_ignore_ascii_case("CPU_") && name.len() > 4).then_some(false)
+    let len = component.len();
+    let prefix = name.get(..len)?;
+    let sep = name.as_bytes().get(len)?;
+    (prefix.eq_ignore_ascii_case(component) && *sep == b'_' && name.len() > len + 1)
+        .then_some(false)
+}
+
+#[cfg(any(windows, test))]
+fn valid_watts(name: &str, milliwatts: f64) -> Option<f32> {
+    // PDH already checked counter status. Zero is a valid idle reading,
+    // not an absent domain; invalid readings must not turn into zero.
+    if !milliwatts.is_finite() || milliwatts < 0.0 || name.eq_ignore_ascii_case("_Total") {
+        return None;
+    }
+    let watts = milliwatts / 1000.0;
+    (watts <= f64::from(f32::MAX)).then_some(watts as f32)
 }
 
 #[cfg(any(windows, test))]
 fn add_watts(slot: &mut Option<f32>, name: &str, milliwatts: f64) {
-    // PDH already checked counter status. Zero is a valid idle reading,
-    // not an absent domain; invalid readings must not turn into zero.
-    if !milliwatts.is_finite() || milliwatts < 0.0 || name == "_Total" {
+    if valid_watts(name, milliwatts).is_none() {
         return;
     }
     // Several packages or rails add up.
@@ -173,6 +327,38 @@ fn add_watts(slot: &mut Option<f32>, name: &str, milliwatts: f64) {
     if watts <= f64::from(f32::MAX) {
         *slot = Some(watts as f32);
     }
+}
+
+#[cfg(any(windows, test))]
+fn record_emi_rail(rails: &mut BTreeMap<String, f32>, name: &str, milliwatts: f64) {
+    let Some(watts) = valid_watts(name, milliwatts) else {
+        return;
+    };
+    let key = bounded_meter_name(name);
+    if key.is_empty() {
+        return;
+    }
+    if let Some(existing) = rails.get_mut(&key) {
+        let sum = f64::from(*existing) + milliwatts / 1000.0;
+        if sum <= f64::from(f32::MAX) {
+            *existing = sum as f32;
+        }
+    } else if rails.len() < MAX_EMI_RAILS {
+        rails.insert(key, watts);
+    }
+}
+
+#[cfg(any(windows, test))]
+fn bounded_meter_name(raw: &str) -> String {
+    let mut name = String::new();
+    for c in raw.chars().take(64) {
+        if c.is_control() {
+            name.extend(c.escape_default());
+        } else {
+            name.push(c);
+        }
+    }
+    name
 }
 
 /// One line per process with every energy meter Windows reports, the raw
@@ -183,7 +369,10 @@ fn add_watts(slot: &mut Option<f32>, name: &str, milliwatts: f64) {
 #[cfg(windows)]
 fn log_sources(meters: &[(String, Option<f64>)], source: PowerSource) {
     static LOGGED: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
-    let level = if meters.iter().any(|(name, _)| name != "_Total") {
+    let level = if meters
+        .iter()
+        .any(|(name, _)| !name.eq_ignore_ascii_case("_Total"))
+    {
         2
     } else {
         1
@@ -210,21 +399,17 @@ fn log_sources(meters: &[(String, Option<f64>)], source: PowerSource) {
 #[cfg(any(windows, test))]
 fn source_list<T>(items: &[(String, T)], value: impl Fn(&T) -> String) -> String {
     const MAX: usize = 64;
-    let items: Vec<_> = items.iter().filter(|(name, _)| name != "_Total").collect();
+    let items: Vec<_> = items
+        .iter()
+        .filter(|(name, _)| !name.eq_ignore_ascii_case("_Total"))
+        .collect();
     if items.is_empty() {
         return "none".into();
     }
     let mut out = Vec::with_capacity(items.len().min(MAX) + 1);
     for (raw, v) in items.iter().take(MAX) {
         // Names come from firmware and drivers: bound and escape them.
-        let mut name = String::new();
-        for c in raw.chars().take(64) {
-            if c.is_control() {
-                name.extend(c.escape_default());
-            } else {
-                name.push(c);
-            }
-        }
+        let name = bounded_meter_name(raw);
         out.push(format!("{name}={}", value(v)));
     }
     if items.len() > MAX {
@@ -261,7 +446,11 @@ struct CpuPdhRequest {
 
 #[cfg(windows)]
 struct CpuPdhReading {
+    /// `Actual Frequency` only; `Processor Frequency` is a static base speed.
     direct_clocks: Option<(Option<u32>, Vec<u32>)>,
+    /// Static `Processor Frequency` values, used only after actual clocks and
+    /// the performance-percentage fallback are both unavailable.
+    processor_clocks: Option<(Option<u32>, Vec<u32>)>,
     perf: Vec<(String, f64)>,
     idle: Vec<CpuIdle>,
 }
@@ -272,6 +461,7 @@ struct CpuPdhState {
     query: Query,
     buf: AlignedBuf,
     core_freq: Option<PDH_HCOUNTER>,
+    core_freq_processor: Option<PDH_HCOUNTER>,
     core_perf: Option<PDH_HCOUNTER>,
     idle: [Option<PDH_HCOUNTER>; 3],
 }
@@ -280,10 +470,13 @@ struct CpuPdhState {
 impl CpuPdhState {
     fn open(cpu: Arc<CpuInfo>, need_direct_freq: bool) -> Option<Self> {
         let query = Query::open()?;
-        let core_freq = if need_direct_freq {
-            query.add(w!(r"\Processor Information(*)\Actual Frequency"))
+        let (core_freq, core_freq_processor) = if need_direct_freq {
+            (
+                query.add(w!(r"\Processor Information(*)\Actual Frequency")),
+                query.add(w!(r"\Processor Information(*)\Processor Frequency")),
+            )
         } else {
-            None
+            (None, None)
         };
         let core_perf = query.add(w!(r"\Processor Information(*)\% Processor Performance"));
         let idle = [
@@ -291,7 +484,11 @@ impl CpuPdhState {
             query.add(w!(r"\Processor Information(*)\% C2 Time")),
             query.add(w!(r"\Processor Information(*)\% C3 Time")),
         ];
-        if core_freq.is_none() && core_perf.is_none() && idle.iter().all(Option::is_none) {
+        if core_freq.is_none()
+            && core_freq_processor.is_none()
+            && core_perf.is_none()
+            && idle.iter().all(Option::is_none)
+        {
             return None;
         }
         // Rate counters need a first collection to have something to diff against.
@@ -301,6 +498,7 @@ impl CpuPdhState {
             query,
             buf: AlignedBuf::with_capacity(16 * 1024),
             core_freq,
+            core_freq_processor,
             core_perf,
             idle,
         })
@@ -310,18 +508,28 @@ impl CpuPdhState {
         if !self.query.collect() {
             return SampleOutcome::keep(None);
         }
-        let direct_clocks = self.core_freq.map(|c| {
-            let mut cores = vec![0; self.cpu.threads.len()];
-            let mut total = None;
-            pdh::each_uncapped(c, &mut self.buf, |name, value| {
-                if name == "_Total" {
-                    total = valid_mhz(value);
-                } else if let Some(index) = self.cpu.counter_index(name) {
-                    cores[index] = valid_mhz(value).unwrap_or(0);
+        let (direct_clocks, processor_clocks) =
+            if self.core_freq.is_some() || self.core_freq_processor.is_some() {
+                let mut actual = Vec::new();
+                let mut processor = Vec::new();
+                if let Some(c) = self.core_freq {
+                    pdh::each_uncapped(c, &mut self.buf, |name, value| {
+                        actual.push((name.to_owned(), value));
+                    });
                 }
-            });
-            (clock_total(total, &cores, self.cpu.logical), cores)
-        });
+                if let Some(c) = self.core_freq_processor {
+                    pdh::each_uncapped(c, &mut self.buf, |name, value| {
+                        processor.push((name.to_owned(), value));
+                    });
+                }
+                (
+                    self.core_freq.map(|_| parse_clocks(&self.cpu, &actual)),
+                    self.core_freq_processor
+                        .map(|_| parse_clocks(&self.cpu, &processor)),
+                )
+            } else {
+                (None, None)
+            };
         let mut perf = Vec::new();
         if req.need_perf
             && let Some(c) = self.core_perf
@@ -351,6 +559,7 @@ impl CpuPdhState {
         }
         SampleOutcome::keep(Some(CpuPdhReading {
             direct_clocks,
+            processor_clocks,
             perf,
             idle,
         }))
@@ -428,18 +637,18 @@ fn sample_meters(
     now: std::time::Instant,
     collect: impl FnOnce() -> bool,
     list: impl FnOnce(&mut dyn FnMut(&str, Option<f64>)) -> bool,
-) -> Option<(MeterListing, CpuPower, PowerSource)> {
+) -> Option<(MeterListing, MeterSample, PowerSource)> {
     if !watch.due(now) {
         return None;
     }
     let mut listing = MeterListing::CollectFailed;
-    let (mut power, mut source) = (CpuPower::default(), PowerSource::None);
+    let (mut power, mut source, mut graphics_emi) = (CpuPower::default(), PowerSource::None, false);
     if collect() {
         let (mut returned, mut meters) = (false, false);
-        (power, source) = CpuPower::from_each(
+        (power, source, graphics_emi) = CpuPower::from_each(
             |fold| {
                 returned = list(&mut |name: &str, value: Option<f64>| {
-                    meters |= name != "_Total";
+                    meters |= !name.eq_ignore_ascii_case("_Total");
                     if let Some(milliwatts) = value {
                         fold(name, milliwatts);
                     }
@@ -455,9 +664,16 @@ fn sample_meters(
     }
     watch.record(now, listing);
     if listing != MeterListing::Listed {
-        (power, source) = (CpuPower::default(), PowerSource::None);
+        (power, source, graphics_emi) = (CpuPower::default(), PowerSource::None, false);
     }
-    Some((listing, power, source))
+    Some((
+        listing,
+        MeterSample {
+            power,
+            graphics_emi,
+        },
+        source,
+    ))
 }
 
 #[cfg(windows)]
@@ -530,7 +746,7 @@ impl EnergyPdhState {
         true
     }
 
-    fn sample(&mut self, epoch: energy::Epoch) -> SampleOutcome<CpuPower> {
+    fn sample(&mut self, epoch: energy::Epoch) -> SampleOutcome<MeterSample> {
         let now = Instant::now();
         if self.counter.is_none()
             && self.watch.due(now)
@@ -547,7 +763,7 @@ impl EnergyPdhState {
         let buf = &mut self.buf;
         let keep = !self.logged;
         let mut listed = Vec::new();
-        let Some((listing, power, source)) = sample_meters(
+        let Some((listing, sample, source)) = sample_meters(
             &mut self.watch,
             now,
             || query.collect(),
@@ -578,7 +794,7 @@ impl EnergyPdhState {
                 }
             }
         }
-        SampleOutcome::keep((listing == MeterListing::Listed).then_some(power))
+        SampleOutcome::keep((listing == MeterListing::Listed).then_some(sample))
     }
 }
 
@@ -600,7 +816,14 @@ pub(crate) struct Sensors {
 impl Sensors {
     pub fn new(cpu: Arc<CpuInfo>) -> Self {
         let hv_clocks = hv_clock::spawn(cpu.clone());
-        let raw_clocks = clock::Query::open(&cpu);
+        // ARM64's raw Processor Information numerator/base stays near the
+        // nominal clock; the named Actual/Processor Frequency counters follow
+        // load. Use those direct PDH readings there instead.
+        let raw_clocks = if cfg!(target_arch = "x86_64") {
+            clock::Query::open(&cpu)
+        } else {
+            None
+        };
         let need_direct_freq = raw_clocks.is_none();
         let cpu_for_pdh = cpu.clone();
         let cpu_pdh = BoundedWorker::spawn(
@@ -666,21 +889,29 @@ impl Sensors {
             .map(|reading| reading.value);
         #[cfg(test)]
         {
-            self.last_perf = cpu_reading.map_or_else(Vec::new, |reading| reading.perf.clone());
+            self.last_perf = cpu_reading
+                .as_ref()
+                .map_or_else(Vec::new, |reading| reading.perf.clone());
         }
         if let Some(hv) = hv_reading {
             hv_clock::log_comparison(&self.cpu, hv, raw_measured.as_ref());
             out.cpu_mhz = Some(hv.overall);
             out.core_mhz = hv.cores.clone();
         } else {
+            let processor_fallback = cpu_reading
+                .as_ref()
+                .and_then(|reading| reading.processor_clocks.clone())
+                .unwrap_or_else(|| (None, vec![0; self.cpu.threads.len()]));
             let measured = raw_measured.unwrap_or_else(|| {
                 cpu_reading
+                    .as_ref()
                     .and_then(|reading| reading.direct_clocks.clone())
                     .unwrap_or_else(|| (None, vec![0; self.cpu.threads.len()]))
             });
             (out.cpu_mhz, out.core_mhz) = finish_clocks_each(
                 &self.cpu,
                 measured,
+                processor_fallback,
                 || {
                     self.nominal_mhz
                         .get_or_init(|| {
@@ -692,7 +923,7 @@ impl Sensors {
                         .as_slice()
                 },
                 |visit| {
-                    if let Some(reading) = cpu_reading {
+                    if let Some(reading) = &cpu_reading {
                         for (name, value) in &reading.perf {
                             visit(name, *value);
                         }
@@ -707,7 +938,7 @@ impl Sensors {
         {
             self.hv_clocks = None;
         }
-        if let Some(reading) = cpu_reading {
+        if let Some(reading) = &cpu_reading {
             out.idle = reading.idle.clone();
         }
         if let (Some(worker), Some(epoch)) = (&mut self.energy_pdh, power_epoch) {
@@ -734,15 +965,15 @@ fn meter_request_ms() -> i64 {
 /// The display values and the origin of each meter-supplied domain.
 #[cfg(windows)]
 fn meter_power(
-    reading: Option<worker::Reading<'_, (i64, CpuPower)>>,
+    reading: Option<worker::Reading<'_, (i64, MeterSample)>>,
 ) -> (CpuPower, MeterPowerOrigin) {
     let Some(reading) = reading else {
         return Default::default();
     };
-    let (request_ms, power) = reading.value;
+    let (request_ms, sample) = reading.value;
     (
-        power.clone(),
-        MeterPowerOrigin::of(power, reading.new.then_some(*request_ms)),
+        sample.power.clone(),
+        MeterPowerOrigin::of(sample, reading.new.then_some(*request_ms)),
     )
 }
 
@@ -782,11 +1013,11 @@ fn clock_total(total: Option<u32>, cores: &[u32], logical: u32) -> Option<u32> {
     Some(((sum + cores.len() as u64 / 2) / cores.len() as u64) as u32)
 }
 
-#[cfg(test)]
-fn pdh_clocks(cpu: &CpuInfo, actual: &[(String, f64)]) -> (Option<u32>, Vec<u32>) {
+#[cfg(any(windows, test))]
+fn parse_clocks(cpu: &CpuInfo, values: &[(String, f64)]) -> (Option<u32>, Vec<u32>) {
     let mut cores = vec![0; cpu.threads.len()];
     let mut total = None;
-    for (name, value) in actual {
+    for (name, value) in values {
         if name == "_Total" {
             total = valid_mhz(*value);
         } else if let Some(index) = cpu.counter_index(name) {
@@ -800,10 +1031,11 @@ fn pdh_clocks(cpu: &CpuInfo, actual: &[(String, f64)]) -> (Option<u32>, Vec<u32>
 fn finish_clocks<'a>(
     cpu: &CpuInfo,
     measured: (Option<u32>, Vec<u32>),
+    processor: (Option<u32>, Vec<u32>),
     references: impl FnOnce() -> &'a [Option<u32>],
     performance: impl FnOnce() -> Vec<(String, f64)>,
 ) -> (Option<u32>, Vec<u32>) {
-    finish_clocks_each(cpu, measured, references, |visit| {
+    finish_clocks_each(cpu, measured, processor, references, |visit| {
         for (name, value) in performance() {
             visit(&name, value);
         }
@@ -814,6 +1046,7 @@ fn finish_clocks<'a>(
 fn finish_clocks_each<'a>(
     cpu: &CpuInfo,
     (total, mut cores): (Option<u32>, Vec<u32>),
+    (processor_total, processor_cores): (Option<u32>, Vec<u32>),
     references: impl FnOnce() -> &'a [Option<u32>],
     performance: impl FnOnce(&mut dyn FnMut(&str, f64)),
 ) -> (Option<u32>, Vec<u32>) {
@@ -825,11 +1058,10 @@ fn finish_clocks_each<'a>(
         );
     }
 
-    let mut any = false;
     let mut references = Some(references);
     let mut nominal_mhz: Option<&[Option<u32>]> = None;
     let mut common: Option<u32> = None;
-    let mut fallback_total = None;
+    let mut perf_total = None;
     let mut apply = |name: &str, value: f64| {
         let refs = *nominal_mhz.get_or_insert_with(|| {
             let r = (references.take().unwrap())();
@@ -840,10 +1072,9 @@ fn finish_clocks_each<'a>(
             });
             r
         });
-        any = true;
         let scaled = |base: u32| valid_mhz(f64::from(base) * value / 100.0);
         if name == "_Total" {
-            fallback_total = common.and_then(scaled);
+            perf_total = common.and_then(scaled);
         } else if let Some(index) = cpu.counter_index(name)
             && cores[index] == 0
             && let Some(base) = refs.get(index).copied().flatten()
@@ -852,11 +1083,22 @@ fn finish_clocks_each<'a>(
         }
     };
     performance(&mut apply);
-    if !any {
-        return (total, cores);
+    // Static `Processor Frequency` is only a whole-frame fallback when neither
+    // Actual Frequency nor performance percentages produced any valid value.
+    // Never fill parked/missing cores or overwrite a dynamic `_Total`.
+    let has_dynamic = total.is_some() || perf_total.is_some() || cores.iter().any(|&v| v > 0);
+    if !has_dynamic {
+        for (index, value) in cores.iter_mut().enumerate() {
+            if *value == 0
+                && let Some(static_mhz) = processor_cores.get(index).copied()
+            {
+                *value = static_mhz;
+            }
+        }
+        return (clock_total(processor_total, &cores, cpu.logical), cores);
     }
     (
-        total.or_else(|| clock_total(fallback_total, &cores, cpu.logical)),
+        total.or_else(|| clock_total(perf_total, &cores, cpu.logical)),
         cores,
     )
 }
@@ -925,7 +1167,29 @@ mod tests {
         nominal: &[Option<u32>],
         performance: impl FnOnce() -> Vec<(String, f64)>,
     ) -> (Option<u32>, Vec<u32>) {
-        finish_clocks(cpu, pdh_clocks(cpu, actual), || nominal, performance)
+        finish_clocks(
+            cpu,
+            parse_clocks(cpu, actual),
+            (None, vec![0; cpu.threads.len()]),
+            || nominal,
+            performance,
+        )
+    }
+
+    fn clocks_with_processor(
+        cpu: &CpuInfo,
+        actual: &[(String, f64)],
+        processor: &[(String, f64)],
+        nominal: &[Option<u32>],
+        performance: impl FnOnce() -> Vec<(String, f64)>,
+    ) -> (Option<u32>, Vec<u32>) {
+        finish_clocks(
+            cpu,
+            parse_clocks(cpu, actual),
+            parse_clocks(cpu, processor),
+            || nominal,
+            performance,
+        )
     }
 
     fn cpu(threads: u8) -> CpuInfo {
@@ -1028,9 +1292,22 @@ mod tests {
     #[test]
     fn homogeneous_fallback_preserves_turbo_and_fills_only_missing_readings() {
         let cpu = cpu(2);
+        let processor = values(&[("0,0", 1100.0), ("0,1", 900.0), ("_Total", 1000.0)]);
+        let actual = values(&[("0,0", 3800.0), ("0,1", 0.0), ("_Total", 3300.0)]);
+        assert_eq!(parse_clocks(&cpu, &actual), (Some(3300), vec![3800, 0]));
+        assert_eq!(
+            parse_clocks(&cpu, &processor),
+            (Some(1000), vec![1100, 900])
+        );
+        assert_eq!(parse_clocks(&cpu, &[]), (None, vec![0, 0]));
+        // Static Processor Frequency is the last fallback, not a direct clock.
+        let references = [performance_reference(&cpu); 2];
+        assert_eq!(
+            clocks_with_processor(&cpu, &[], &processor, &references, Vec::new),
+            (Some(1000), vec![1100, 900])
+        );
         let performance = values(&[("0,0", 160.0), ("0,1", 120.0), ("_Total", 140.0)]);
         assert_eq!(performance_reference(&cpu), Some(2500));
-        let references = [performance_reference(&cpu); 2];
         assert_eq!(
             clocks(&cpu, &[], &references, || performance.clone()),
             (Some(3500), vec![4000, 3000])
@@ -1051,6 +1328,48 @@ mod tests {
         mixed.sockets = 1;
         mixed.hybrid = true;
         assert_eq!(performance_reference(&mixed), None);
+    }
+
+    #[test]
+    fn static_processor_frequency_does_not_mask_performance_turbo() {
+        let cpu = cpu(2);
+        let base = values(&[("0,0", 2500.0), ("0,1", 2500.0), ("_Total", 2500.0)]);
+        let performance = values(&[("0,0", 160.0), ("0,1", 160.0), ("_Total", 160.0)]);
+        let references = [performance_reference(&cpu); 2];
+        // No Actual Frequency; Processor Frequency only reports static base.
+        assert_eq!(
+            clocks_with_processor(&cpu, &[], &base, &references, || performance.clone()),
+            (Some(4000), vec![4000, 4000])
+        );
+        // `_Total`-only performance still wins over the static base; cores
+        // without a valid reading stay unknown (`0`) instead of being
+        // backfilled with static `Processor Frequency`.
+        let total_only = values(&[("_Total", 160.0)]);
+        assert_eq!(
+            clocks_with_processor(&cpu, &[], &base, &references, || total_only),
+            (Some(4000), vec![0, 0])
+        );
+        // Only when performance is entirely unavailable does static base fill
+        // the whole frame.
+        assert_eq!(
+            clocks_with_processor(&cpu, &[], &base, &references, Vec::new),
+            (Some(2500), vec![2500, 2500])
+        );
+        // A parked core with Actual=0 and Perf=0% stays parked, even though a
+        // static Processor Frequency value exists.
+        let actual = values(&[("0,0", 3000.0), ("0,1", 0.0)]);
+        let perf_zero = values(&[("0,0", 120.0), ("0,1", 0.0)]);
+        assert_eq!(
+            clocks_with_processor(&cpu, &actual, &base, &references, || perf_zero),
+            (None, vec![3000, 0])
+        );
+        // A callback that produces no valid reading still allows the static
+        // fallback (no false `perf_any`).
+        let invalid = values(&[("_Total", f64::NAN), ("0,0", 0.0), ("0,1", 0.0)]);
+        assert_eq!(
+            clocks_with_processor(&cpu, &[], &base, &references, || invalid),
+            (Some(2500), vec![2500, 2500])
+        );
     }
 
     #[test]
@@ -1278,14 +1597,18 @@ mod tests {
                 cpu.logical
             );
             if path != "performance percentage" {
-                let [(n0, b0), (n1, b1)] =
-                    sensors.raw_clocks.as_ref().unwrap().total_pair().unwrap();
-                let delta = u128::from(n1.checked_sub(n0).unwrap());
-                let base = u128::from(b1.wrapping_sub(b0));
-                assert_ne!(base, 0);
-                let mhz = ((delta + base / 2) / base) as u32;
-                println!("_Total: delta33={delta} delta34={base} rounded_mhz={mhz}");
-                assert_eq!(sample.cpu_mhz, Some(mhz));
+                if let Some(raw) = sensors.raw_clocks.as_ref()
+                    && let Some([(n0, b0), (n1, b1)]) = raw.total_pair()
+                {
+                    let delta = u128::from(n1.checked_sub(n0).unwrap());
+                    let base = u128::from(b1.wrapping_sub(b0));
+                    assert_ne!(base, 0);
+                    let mhz = ((delta + base / 2) / base) as u32;
+                    println!("_Total: delta33={delta} delta34={base} rounded_mhz={mhz}");
+                    assert_eq!(sample.cpu_mhz, Some(mhz));
+                } else {
+                    println!("direct clocks: selected={:?}", sample.cpu_mhz);
+                }
             } else {
                 // The percentages of the collection the sample used: another
                 // query collected at another time averages another interval.
@@ -1344,7 +1667,7 @@ mod tests {
             list,
         );
         assert_eq!(called.get(), sample.is_some());
-        sample.map(|(listing, power, _)| (listing, power.package))
+        sample.map(|(listing, sample, _)| (listing, sample.power.package))
     }
 
     /// A failed collection, an array PDH does not return, an empty one and
@@ -1542,6 +1865,160 @@ mod tests {
     }
 
     #[test]
+    fn arm64_emi_rails_map_additional_domains_and_keep_raw_rails() {
+        // Live Snapdragon X Elite style set: CPU clusters, GPU, SYS, PSU_USB, USBC_TOTAL (0 mW).
+        let (p, source, graphics_emi) = CpuPower::from_meters_with_origin(
+            &values(&[
+                ("CPU_CLUSTER_0", 9_410.0),
+                ("CPU_CLUSTER_1", 700.0),
+                ("CPU_CLUSTER_2", 780.0),
+                ("GPU", 40.0),
+                ("PSU_USB", 25_160.0),
+                ("SYS", 25_910.0),
+                ("USBC_TOTAL", 0.0),
+                ("_Total", 99_999.0),
+            ]),
+            true,
+        );
+        assert_eq!(source, PowerSource::CpuRails);
+        assert!(graphics_emi);
+        assert_eq!(p.package, None);
+        assert!((p.cores.unwrap() - 10.89).abs() < 0.01);
+        assert_eq!(p.graphics, Some(0.04));
+        assert_eq!(p.npu, None);
+        assert_eq!(p.memory, None);
+        assert_eq!(p.soc, None);
+        assert_eq!(p.system, Some(25.91));
+        assert_eq!(p.rails.get("PSU_USB"), Some(&25.16));
+        assert_eq!(p.rails.get("USBC_TOTAL"), Some(&0.0));
+        assert_eq!(p.rails.get("SYS"), Some(&25.91));
+        assert_eq!(p.rails.get("GPU"), Some(&0.04));
+        assert!(!p.rails.contains_key("_Total"));
+
+        // Extended Qualcomm / Microsoft EMI rails: exact component wins over sub-rails,
+        // `SYSTEM` wins over `SYS`, and 0 mW baselines are retained as `Some(0.0)`.
+        let (p, _, graphics_emi) = CpuPower::from_meters_with_origin(
+            &values(&[
+                ("gpu_0", 1_500.0),
+                ("gpu", 0.0),
+                ("npu_0", 250.0),
+                ("NPU", 0.0),
+                ("memory_0", 500.0),
+                ("MEMORY_1", 750.0),
+                ("soc_0", 300.0),
+                ("SOC", 1_200.0),
+                ("SYS", 18_000.0),
+                ("SYSTEM", 20_000.0),
+                ("INFRA", 600.0),
+                ("MULTIMEDIA", 0.0),
+                ("ROP", 100.0),
+                ("BAD_NEG", -5.0),
+                ("BAD_NAN", f64::NAN),
+                ("_total", 123_456.0),
+            ]),
+            true,
+        );
+        assert!(graphics_emi);
+        assert_eq!(p.graphics, Some(0.0));
+        assert_eq!(p.npu, Some(0.0));
+        assert_eq!(p.memory, Some(1.25));
+        assert_eq!(p.soc, Some(1.2));
+        assert_eq!(p.system, Some(20.0));
+        assert_eq!(p.rails.get("INFRA"), Some(&0.6));
+        assert_eq!(p.rails.get("MULTIMEDIA"), Some(&0.0));
+        assert_eq!(p.rails.get("ROP"), Some(&0.1));
+        assert!(!p.rails.contains_key("BAD_NEG"));
+        assert!(!p.rails.contains_key("BAD_NAN"));
+        assert!(!p.rails.contains_key("_total"));
+
+        // Sub-rails sum when no exact component rail exists.
+        let (p, _, graphics_emi) = CpuPower::from_meters_with_origin(
+            &values(&[
+                ("GPU_CORE", 500.0),
+                ("GPU_MEM", 250.0),
+                ("NPU_0", 100.0),
+                ("NPU_1", 400.0),
+            ]),
+            true,
+        );
+        assert!(graphics_emi);
+        assert_eq!(p.graphics, Some(0.75));
+        assert_eq!(p.npu, Some(0.5));
+
+        // RAPL PP1 and DRAM take precedence over EMI GPU/MEMORY and clear `graphics_emi`.
+        let (p, _, graphics_emi) = CpuPower::from_meters_with_origin(
+            &values(&[
+                ("RAPL_Package0_PP1", 3_000.0),
+                ("GPU", 9_000.0),
+                ("RAPL_Package0_DRAM", 2_000.0),
+                ("MEMORY", 8_000.0),
+            ]),
+            true,
+        );
+        assert!(!graphics_emi);
+        assert_eq!(p.graphics, Some(3.0));
+        assert_eq!(p.memory, Some(2.0));
+
+        // x64 (`emi_rails = false`) ignores all ARM64 EMI rails and leaves `rails` empty.
+        let (p, source, graphics_emi) = CpuPower::from_meters_with_origin(
+            &values(&[
+                ("CPU_CLUSTER_0", 5_000.0),
+                ("GPU", 1_000.0),
+                ("NPU", 500.0),
+                ("MEMORY", 1_000.0),
+                ("SOC", 2_000.0),
+                ("SYS", 25_000.0),
+                ("PSU_USB", 25_000.0),
+            ]),
+            false,
+        );
+        assert_eq!(source, PowerSource::None);
+        assert!(!graphics_emi);
+        assert_eq!(
+            (p.cores, p.graphics, p.npu, p.memory, p.soc, p.system),
+            (None, None, None, None, None, None)
+        );
+        assert!(p.rails.is_empty());
+
+        // `rails` is bounded to `MAX_EMI_RAILS` entries.
+        let many: Vec<(String, f64)> = (0..80).map(|i| (format!("RAIL_{i:02}"), 100.0)).collect();
+        let (p, _, _) = CpuPower::from_meters_with_origin(&many, true);
+        assert_eq!(p.rails.len(), MAX_EMI_RAILS);
+    }
+
+    #[test]
+    fn arm64_emi_rails_do_not_use_bare_rapl_suffixes() {
+        let (p, source, graphics_emi) = CpuPower::from_meters_with_origin(
+            &values(&[
+                ("CPU_CLUSTER_0", 5_000.0),
+                ("MEMORY_DRAM", 1_000.0),
+                ("GPU_PP1", 2_000.0),
+                ("SOC_PKG", 3_000.0),
+            ]),
+            true,
+        );
+        assert_eq!(source, PowerSource::CpuRails);
+        assert_eq!(p.package, None);
+        assert_eq!(p.cores, Some(5.0));
+        assert_eq!(p.memory, Some(1.0));
+        assert_eq!(p.graphics, Some(2.0));
+        assert_eq!(p.soc, Some(3.0));
+        assert!(graphics_emi);
+        for name in ["MEMORY_DRAM", "GPU_PP1", "SOC_PKG"] {
+            assert!(p.rails.contains_key(name), "{name}");
+        }
+
+        // Explicit `RAPL_` prefix (ASCII case-insensitive) still marks RAPL domains.
+        let (p, source, graphics_emi) = CpuPower::from_meters_with_origin(
+            &values(&[("rapl_package0_PKG", 7_000.0), ("CPU_CLUSTER_0", 5_000.0)]),
+            true,
+        );
+        assert_eq!(source, PowerSource::Rapl);
+        assert_eq!((p.package, p.cores), (Some(7.0), None));
+        assert!(!graphics_emi);
+    }
+
+    #[test]
     fn x64_reads_rapl_suffixes_and_ignores_cpu_rails() {
         let meters = values(&[
             ("CPU", 4_000.0),
@@ -1596,7 +2073,7 @@ mod tests {
     /// provider blocks is up to the test (`hold_replies`); a poll that waits
     /// for a reply until then waits as long as the worker takes.
     #[cfg(windows)]
-    fn energy_meter() -> worker::BoundedWorker<i64, (i64, CpuPower)> {
+    fn energy_meter() -> worker::BoundedWorker<i64, (i64, MeterSample)> {
         const PATIENCE: std::time::Duration = std::time::Duration::from_secs(60);
         worker::BoundedWorker::spawn_with_limits(
             "test-energy-history",
@@ -1610,9 +2087,12 @@ mod tests {
                 let package = Some(if *reads == 1 { 40.0 } else { 10.0 });
                 worker::SampleOutcome::keep(Some((
                     request_ms,
-                    CpuPower {
-                        package,
-                        ..Default::default()
+                    MeterSample {
+                        power: CpuPower {
+                            package,
+                            ..Default::default()
+                        },
+                        graphics_emi: false,
                     },
                 )))
             },
@@ -1624,7 +2104,7 @@ mod tests {
     /// sample in history; returns the package power the view shows.
     #[cfg(windows)]
     fn record_meter_sample(
-        meter: &mut worker::BoundedWorker<i64, (i64, CpuPower)>,
+        meter: &mut worker::BoundedWorker<i64, (i64, MeterSample)>,
         history: &mut crate::history::HistoryRecorder,
         timestamp: i64,
     ) -> Option<f32> {

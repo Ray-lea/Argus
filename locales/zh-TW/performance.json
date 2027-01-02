@@ -96,6 +96,7 @@
     "thermalSource": "溫度來源",
     "thermalNone": "無法使用",
     "driverSource": "處理器內部感測器（PawnIO）",
+    "acpiSource": "處理器熱區（ACPI）",
     "driverStatus": "核心感測器",
     "controlTemperature": "控制溫度（Tctl）",
     "coreVoltage": "核心供電電壓",
@@ -185,6 +186,7 @@
       "pl2Seconds": "PL2 時間範圍",
       "tdpWatts": "標稱熱設計功耗",
       "thermalLimitCelsius": "溫度上限",
+      "criticalTripCelsius": "臨界溫度（ACPI）",
       "averageMhz": "平均核心時脈",
       "effectiveMhz": "平均有效時脈",
       "busMhz": "基準時脈",
@@ -329,7 +331,7 @@
     "temperatures": "記憶體溫度",
     "addressHint": "依感測器位址顯示，插槽位置未知。",
     "enableSensors": "開啟核心感測器後可讀取支援的記憶體時序和溫度。",
-    "updateService": "目前的特權服務不支援記憶體感測器，請更新服務。",
+    "updateService": "目前的特殊權限服務不支援記憶體感測器，請更新服務。",
     "noTiming": "未取得有效的記憶體時序。",
     "noTemperature": "未偵測到可讀取的記憶體溫度感測器。",
     "temperatureSkipped": "上次偵測記憶體溫度感測器期間或之後不久，特殊權限服務意外停止，目前版本不再偵測。更新 Argus 後會重試。"
@@ -660,7 +662,8 @@
       "igcl": "Intel IGCL · GPU 電源網域",
       "igclChip": "Intel IGCL · GPU 晶片",
       "rapl": "Windows RAPL · 內顯",
-      "raplMsr": "Intel RAPL MSR · 內顯"
+      "raplMsr": "Intel RAPL MSR · 內顯",
+      "energyMeter": "Windows 能量計量 · GPU"
     },
     "policy": "頻率策略",
     "lastPolicy": "上個取樣週期的限制",
@@ -706,7 +709,10 @@
     "utilization": "使用率",
     "sharedMemory": "共用記憶體",
     "totalMemory": "記憶體總計",
-    "physicalLocation": "實體位置"
+    "physicalLocation": "實體位置",
+    "sources": {
+      "energyMeter": "Windows 能量計量 · NPU"
+    }
   },
   "battery": {
     "title": "電池",

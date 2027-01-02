@@ -79,6 +79,10 @@ pub struct GpuInfo {
     pub temperature_max: Option<f32>,
     /// Intel's processor graphics at PCI 0:2:0, verified by vendor ID.
     pub intel_integrated: bool,
+    /// SoC or integrated graphics adapter (Intel processor graphics, unified-memory,
+    /// hybrid-integrated, or ACPI-enumerated non-discrete adapter).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub integrated: bool,
     pub driver_version: Option<String>,
     pub driver_date: Option<String>,
     pub direct_x: Option<DirectXInfo>,
@@ -1163,15 +1167,20 @@ fn describe(
         None => "no device",
     });
     let (direct_x, probe) = direct_x.initialize(|| metadata.direct_x(luid));
+    let intel_integrated = processor_graphics(vendor, pci);
+    let instance_id = driver.device.as_ref().map(power::Device::instance_id);
+    let integrated = intel_integrated
+        || is_integrated_adapter(
+            adapter_type,
+            memory == GpuMemoryLayout::Unified,
+            instance_id.as_deref(),
+        );
     Some((
         Adapter {
             handle: a.hAdapter,
             luid,
             info: Arc::new(GpuInfo {
-                history_id: driver
-                    .device
-                    .as_ref()
-                    .map(|device| device.instance_id())
+                history_id: instance_id
                     .or_else(|| pci.map(|(bus, dev, func)| format!("pci-{bus}-{dev}-{func}"))),
                 id: (((luid.HighPart as u32 as u64) << 32) | luid.LowPart as u64).to_string(),
                 name: if name.is_empty() { "GPU".into() } else { name },
@@ -1180,7 +1189,8 @@ fn describe(
                 shared_total: sizes.SharedSystemMemorySize,
                 engines,
                 temperature_max: max_temperature(has_caps, caps.TemperatureMax),
-                intel_integrated: processor_graphics(vendor, pci),
+                intel_integrated,
+                integrated,
                 driver_version: driver.version,
                 driver_date: driver.date,
                 direct_x,
@@ -1215,6 +1225,29 @@ fn describe(
 #[cfg(any(windows, test))]
 fn processor_graphics(vendor: Option<u32>, pci: Option<Pci>) -> bool {
     vendor == Some(0x8086) && pci == Some((0, 2, 0))
+}
+
+/// Integrated or SoC graphics adapter: never a `HybridDiscrete` card; matches
+/// `HybridIntegrated`, unified-memory adapters, or ACPI-enumerated SoC GPUs
+/// (such as Qualcomm Adreno on ARM64).
+#[cfg(any(windows, test))]
+fn is_integrated_adapter(
+    adapter_type: u32,
+    unified_memory: bool,
+    instance_id: Option<&str>,
+) -> bool {
+    const HYBRID_DISCRETE: u32 = 0x10;
+    const HYBRID_INTEGRATED: u32 = 0x20;
+    if adapter_type & HYBRID_DISCRETE != 0 {
+        return false;
+    }
+    if adapter_type & HYBRID_INTEGRATED != 0 || unified_memory {
+        return true;
+    }
+    instance_id.is_some_and(|id| {
+        id.get(..5)
+            .is_some_and(|prefix| prefix.eq_ignore_ascii_case("ACPI\\"))
+    })
 }
 
 /// A unified-memory (integrated) adapter puts all of its memory, the system
@@ -1628,6 +1661,204 @@ mod tests {
     }
 
     #[test]
+    fn integrated_adapter_detection_handles_acpi_unified_and_hybrid_flags() {
+        assert!(is_integrated_adapter(
+            0,
+            false,
+            Some(r"ACPI\VEN_QCOM&DEV_0C36\0")
+        ));
+        assert!(is_integrated_adapter(
+            0,
+            false,
+            Some(r"acpi\ven_qcom&dev_0c36\0")
+        ));
+        assert!(is_integrated_adapter(
+            0,
+            true,
+            Some(r"PCI\VEN_1002&DEV_1500")
+        ));
+        assert!(is_integrated_adapter(0x20, false, None));
+        assert!(!is_integrated_adapter(
+            0x10,
+            true,
+            Some(r"ACPI\VEN_QCOM&DEV_0C36\0")
+        ));
+        assert!(!is_integrated_adapter(
+            0,
+            false,
+            Some(r"PCI\VEN_10DE&DEV_28E0")
+        ));
+    }
+
+    #[test]
+    fn arm64_emi_gpu_and_npu_rails_attribute_safely_and_keep_zero_baseline() {
+        use super::super::{
+            CpuInfo, CpuPower, Hardware, MeterPowerOrigin, NpuPowerSource, NpuStats,
+        };
+
+        let mut adreno = stats();
+        Arc::get_mut(&mut adreno.info).unwrap().name = "Adreno 741".into();
+        Arc::get_mut(&mut adreno.info).unwrap().integrated = true;
+        let mut discrete = stats();
+        Arc::get_mut(&mut discrete.info).unwrap().name = "Discrete GPU".into();
+        discrete.board_power = Some(45.0);
+        discrete.power_source = Some(GpuPowerSource::Nvml);
+
+        let mut hw = Hardware {
+            cpu: Arc::new(CpuInfo {
+                vendor: "Qualcomm Technologies Inc".into(),
+                sockets: 1,
+                ..Default::default()
+            }),
+            power: CpuPower {
+                cores: Some(10.5),
+                graphics: Some(0.0),
+                npu: Some(0.0),
+                system: Some(26.0),
+                ..Default::default()
+            },
+            meter_power_origin: MeterPowerOrigin {
+                graphics: true,
+                graphics_emi: true,
+                npu: true,
+                ..Default::default()
+            },
+            gpus: vec![adreno.clone(), discrete.clone()],
+            npus: vec![NpuStats {
+                id: "72145".into(),
+                name: "Hexagon NPU".into(),
+                util: Some(0.0),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        hw.supplement_integrated_gpu();
+        // Zero-watt baselines stay visible and attributed only to the integrated GPU and single NPU.
+        assert_eq!(hw.gpus[0].board_power, Some(0.0));
+        assert_eq!(hw.gpus[0].power_source, Some(GpuPowerSource::EnergyMeter));
+        assert_eq!(hw.gpus[0].temperature, None);
+        assert_eq!(hw.gpus[0].voltage_mv, None);
+        assert_eq!(hw.gpus[1].board_power, Some(45.0));
+        assert_eq!(hw.gpus[1].power_source, Some(GpuPowerSource::Nvml));
+        assert_eq!(hw.npus[0].power_watts, Some(0.0));
+        assert_eq!(hw.npus[0].power_source, Some(NpuPowerSource::EnergyMeter));
+
+        // Disappearing EMI rails clear previous EnergyMeter readings cleanly.
+        hw.power.graphics = None;
+        hw.power.npu = None;
+        hw.supplement_integrated_gpu();
+        assert_eq!(
+            (hw.gpus[0].board_power, hw.gpus[0].power_source),
+            (None, None)
+        );
+        assert_eq!(
+            (hw.npus[0].power_watts, hw.npus[0].power_source),
+            (None, None)
+        );
+
+        // Native driver readings on the integrated GPU take precedence over Energy Meter.
+        hw.power.graphics = Some(1.5);
+        hw.gpus[0].board_power = Some(2.0);
+        hw.gpus[0].power_source = Some(GpuPowerSource::AdlGfx);
+        hw.supplement_integrated_gpu();
+        assert_eq!(hw.gpus[0].board_power, Some(2.0));
+        assert_eq!(hw.gpus[0].power_source, Some(GpuPowerSource::AdlGfx));
+
+        // Ambiguous GPUs or NPUs (two integrated GPUs, or two NPUs) do not receive EMI rails.
+        let mut ambiguous = Hardware {
+            cpu: hw.cpu.clone(),
+            power: CpuPower {
+                graphics: Some(1.2),
+                npu: Some(0.8),
+                ..Default::default()
+            },
+            meter_power_origin: hw.meter_power_origin,
+            gpus: vec![adreno.clone(), adreno],
+            npus: vec![
+                NpuStats {
+                    id: "1".into(),
+                    name: "NPU 0".into(),
+                    ..Default::default()
+                },
+                NpuStats {
+                    id: "2".into(),
+                    name: "NPU 1".into(),
+                    ..Default::default()
+                },
+            ],
+            ..Default::default()
+        };
+        ambiguous.supplement_integrated_gpu();
+        assert!(ambiguous.gpus.iter().all(|g| g.board_power.is_none()));
+        assert!(ambiguous.npus.iter().all(|n| n.power_watts.is_none()));
+    }
+
+    #[test]
+    fn arm64_emi_gpu_rail_never_attributes_to_a_single_discrete_gpu() {
+        use super::super::{CpuInfo, CpuPower, Hardware, MeterPowerOrigin};
+        let mut discrete = stats();
+        Arc::get_mut(&mut discrete.info).unwrap().name = "Discrete GPU".into();
+        Arc::get_mut(&mut discrete.info).unwrap().integrated = false;
+        let mut hw = Hardware {
+            cpu: Arc::new(CpuInfo {
+                vendor: "Qualcomm Technologies Inc".into(),
+                sockets: 1,
+                ..Default::default()
+            }),
+            power: CpuPower {
+                graphics: Some(0.05),
+                ..Default::default()
+            },
+            meter_power_origin: MeterPowerOrigin {
+                graphics: true,
+                graphics_emi: true,
+                ..Default::default()
+            },
+            gpus: vec![discrete],
+            ..Default::default()
+        };
+        hw.supplement_integrated_gpu();
+        assert_eq!(hw.gpus[0].board_power, None);
+        assert_eq!(hw.gpus[0].power_source, None);
+    }
+
+    #[test]
+    fn arm64_emi_npu_power_requires_meter_origin() {
+        use super::super::{
+            CpuInfo, CpuPower, Hardware, MeterPowerOrigin, NpuPowerSource, NpuStats,
+        };
+        let mut hw = Hardware {
+            cpu: Arc::new(CpuInfo {
+                vendor: "Qualcomm Technologies Inc".into(),
+                sockets: 1,
+                ..Default::default()
+            }),
+            power: CpuPower {
+                npu: Some(0.4),
+                ..Default::default()
+            },
+            npus: vec![NpuStats {
+                id: "72145".into(),
+                name: "Hexagon NPU".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        hw.supplement_integrated_gpu();
+        assert_eq!(
+            (hw.npus[0].power_watts, hw.npus[0].power_source),
+            (None, None)
+        );
+        hw.meter_power_origin = MeterPowerOrigin {
+            npu: true,
+            ..Default::default()
+        };
+        hw.supplement_integrated_gpu();
+        assert_eq!(hw.npus[0].power_watts, Some(0.4));
+        assert_eq!(hw.npus[0].power_source, Some(NpuPowerSource::EnergyMeter));
+    }
+
+    #[test]
     fn ambiguous_or_multi_socket_graphics_do_not_receive_package_sensor_values() {
         let mut hw = integrated_fixture();
         hw.gpus.push(hw.gpus[1].clone());
@@ -1723,6 +1954,7 @@ mod tests {
                 engines: vec!["3D".into()],
                 temperature_max: None,
                 intel_integrated: false,
+                integrated: false,
                 driver_version: None,
                 driver_date: None,
                 direct_x: None,

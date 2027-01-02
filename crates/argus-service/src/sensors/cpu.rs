@@ -17,6 +17,7 @@ mod smu;
 pub(super) mod smu_sample;
 mod telemetry;
 
+use super::Closed;
 use crate::platform::locks::{Bus, BusLock};
 use crate::util::Handle;
 use argus_core::hardware::{
@@ -270,40 +271,6 @@ impl Identity {
     }
 }
 
-/// Why the processor's readers could not open.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(super) struct Closed {
-    state: SensorState,
-    unsupported: Option<UnsupportedCpu>,
-}
-
-impl Closed {
-    pub fn frame(self) -> CpuSensors {
-        CpuSensors {
-            unsupported_cpu: self.unsupported,
-            ..CpuSensors::unavailable(self.state)
-        }
-    }
-}
-
-impl From<SensorState> for Closed {
-    fn from(state: SensorState) -> Self {
-        Self {
-            state,
-            unsupported: None,
-        }
-    }
-}
-
-impl From<UnsupportedCpu> for Closed {
-    fn from(reason: UnsupportedCpu) -> Self {
-        Self {
-            state: SensorState::Unsupported,
-            unsupported: Some(reason),
-        }
-    }
-}
-
 /// The module that reads this processor, or why none does.
 fn module_for(id: Option<Identity>, sockets: u32) -> Result<(Identity, &'static [u8]), Closed> {
     let id = id.ok_or(UnsupportedCpu::Vendor)?;
@@ -535,6 +502,7 @@ impl CpuReader {
                 {
                     frame.package_celsius =
                         target.and_then(|target| intel_temperature(status, target));
+                    frame.package_source = frame.package_celsius.map(|_| CpuSensorSource::Msr);
                     frame.limits = intel::limits(status, self.id.thermal, true);
                 }
                 if self.perf_limits.get() {

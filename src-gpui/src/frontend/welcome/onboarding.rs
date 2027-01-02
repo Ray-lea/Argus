@@ -884,8 +884,14 @@ impl Desktop {
                                 .into_iter()
                                 .filter(|f| sensors_supported || *f != "sensors")
                                 .map(|f| {
-                                    label(&format!("onboarding.privilege.features.{f}"))
-                                        .into_any_element()
+                                    let key = if f == "sensors"
+                                        && !crate::platform::PAWNIO_SENSOR_DRIVER_SUPPORTED
+                                    {
+                                        "onboarding.privilege.features.sensorsAcpi".to_owned()
+                                    } else {
+                                        format!("onboarding.privilege.features.{f}")
+                                    };
+                                    label(&key).into_any_element()
                                 })
                                 .collect(),
                         ),
@@ -912,7 +918,11 @@ impl Desktop {
                 let checking =
                     !self.held.privilege.came() || self.overlay.busy.contains("privilege");
                 let state = if busy {
-                    label("settings.sensors.preparing")
+                    label(if crate::platform::PAWNIO_SENSOR_DRIVER_SUPPORTED {
+                        "settings.sensors.preparing"
+                    } else {
+                        "settings.sensors.preparingAcpi"
+                    })
                 } else if checking {
                     label("onboarding.sensors.checking")
                 } else if enabled {
@@ -923,7 +933,11 @@ impl Desktop {
                 let hint = if !ready {
                     Some(label("onboarding.sensors.needsService"))
                 } else if enabled {
-                    Some(label("onboarding.sensors.manage"))
+                    Some(label(if crate::platform::PAWNIO_SENSOR_DRIVER_SUPPORTED {
+                        "onboarding.sensors.manage"
+                    } else {
+                        "onboarding.sensors.manageAcpi"
+                    }))
                 } else {
                     None
                 };
@@ -959,9 +973,20 @@ impl Desktop {
                 } else {
                     None
                 };
+                let sensors_body = if crate::platform::PAWNIO_SENSOR_DRIVER_SUPPORTED {
+                    "onboarding.sensors.body"
+                } else {
+                    "onboarding.sensors.bodyAcpi"
+                };
                 body = body
-                    .child(self.onboarding_heading("BoltIcon", "sensors"))
-                    .child(self.onboarding_note(label("onboarding.sensors.install"), false))
+                    .child(self.onboarding_heading_text(
+                        "BoltIcon",
+                        label("onboarding.sensors.title"),
+                        Some(label(sensors_body)),
+                    ))
+                    .when(crate::platform::PAWNIO_SENSOR_DRIVER_SUPPORTED, |d| {
+                        d.child(self.onboarding_note(label("onboarding.sensors.install"), false))
+                    })
                     .child(
                         self.state_row(self.onboarding_state(state, busy, enabled, hint), control),
                     )

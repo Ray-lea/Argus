@@ -1,8 +1,24 @@
 # Reading kernel sensors
 
-The privileged service reads processor, integrated GPU, memory and motherboard sensors through fixed PawnIO modules. This page covers module scope, caches, counter baselines and hardware probe safeguards. See [Supported hardware](../../guide/hardware-support/supported.md) for models.
+The privileged service reads processor, integrated GPU, memory and motherboard sensors through fixed PawnIO modules on x64, and reads processor temperature through exact ACPI thermal-zone objects on ARM64. This page covers module scope, ARM64 thermal-zone semantics, caches, counter baselines and hardware probe safeguards. See [Supported hardware](../../guide/hardware-support/supported.md) for models.
 
 `SensorSnapshot {}` uses the same protocol version and token verification and rejects extra fields. The service returns fixed-schema temperature, voltage, current, power, clock, limit status, per-core readings, fan speeds, and motherboard sensor readings. Modules, registers, and IOCTLs are fixed server-side.
+
+## ARM64 Processor Temperature
+
+ARM64 has no embedded PawnIO processor modules. The privileged service reads the ACPI thermal-zone class `MSAcpi_ThermalZoneTemperature` through exact WMI object paths and accepts only PnP hardware IDs on the product whitelist (currently `QCOM0C5A`). Instances are discovered dynamically from present PnP devices; instance numbers are never hardcoded.
+
+The service never enumerates that WMI class, never queries `ACPI\ThermalZone` devices, and never queries PDH `\Thermal Zone Information(*)`. Some firmware leaves low `_PSV` thresholds on generic ACPI zones; reading `_TMP` there can trigger the built-in passive throttling loop (issue #218).
+
+Each instance is read individually for the current temperature, `PassiveTripPoint`, `CriticalTripPoint`, and `Active`. Valid `_PSV` values must be 70–125 °C, and valid `_CRT` values must be 60–125 °C and no lower than the current temperature. Only a valid `_PSV` or a validated `_CRT` marks a zone as thermal protection; `_SB.TZ99` (`_PSV = 378K`, `_CRT = 388K`) on `QCOM0C5A` is one.
+
+The highest valid protection-zone temperature becomes `package_celsius`, and the lowest valid `_CRT` becomes `CriticalTripCelsius` ("Critical trip point (ACPI)"), never the Intel/AMD TjMax `ThermalLimitCelsius`. Zones explicitly marked inactive by `Active` are ignored; a `_CRT` below the current temperature is not a valid protection threshold. `_SB.TZ98` (the SoCTj fan-control zone, `_PSV = 0`, `_CRT = 0`, `_AC0 ≈ 323K`) has no protection threshold and contributes only its valid temperature as `SocCelsius`, never the package temperature limit. Only a device confirmed to expose no protection zone uses the fan-control zone as the package reading, without duplicating it into `SocCelsius` and without a critical limit; when a protection zone fails or its role is not yet known, package temperature stays missing rather than falling back to the fan-control reading.
+
+A non-zero `_PSV` below the safe lower bound (70 °C) is logged as a diagnostic and that instance is added to a runtime ignore set so it is never polled again. High sentinel values above 125 °C are treated only as disabled passive thresholds, not as unsafe. Device enumeration lists only the ACPI enumerator and filters exact hardware IDs against the whitelist.
+
+Per-core temperatures, voltage, effective clocks, and other fields without a data source stay absent. Physical-core entries are placeholders so the host can fill Windows clocks and idle classes. `CpuSensorSource::acpi` marks the source separately from x64 MSR/SMN/SMU/SVI sources; the marker remains on frames without a valid temperature so the host never presents missing ARM64 package readings as MSR.
+
+The whitelist contains only devices whose `_PSV` values and zone roles were verified on hardware. Other Qualcomm HIDs seen on systems such as ASUS X2 (`QCOM0F5A`, `QCOM0F59`, `QCOM0FE7`) are not read. Adding an HID or supporting them dynamically requires verifying the firmware's `_PSV`, `_CRT`, and zone roles first. The whitelist matches hardware IDs only and cannot detect a low-`_PSV` change in another firmware revision of the same ID before the first read; the first read may still trigger one firmware throttling episode before runtime blocking, which remains a residual risk.
 
 ## PawnIO Modules
 
@@ -40,7 +56,7 @@ GT/media activity rates do not overwrite Windows engine utilization. Integrated 
 
 ## Readings and Counter Baselines
 
-**Kernel sensors** is off by default. On the first request, the service opens an already-installed PawnIO device. The collection thread never installs or starts the driver. Module-load failures retry after 30 seconds—or immediately if driver presence or version changes—and modules are released after 65 seconds without requests.
+**Kernel sensors** is off by default. On x64, the service opens an already-installed PawnIO device on the first request and the collection thread never installs or starts the driver; on ARM64 it never accesses PawnIO and only reads whitelisted Qualcomm ACPI thermal zones. On x64, module-load failures retry after 30 seconds—or immediately if driver presence or version changes—and modules are released after 65 seconds without requests.
 
 Delta baselines for energy, APERF/MPERF, and integrated GPU activity counters stay valid across gaps up to 65 seconds. That 65-second window covers the host's longest background interval (30 seconds) missing one tick plus request jitter, so readings while minimized or in the tray still report power and effective clocks. Longer gaps (such as sleep) reset baselines.
 

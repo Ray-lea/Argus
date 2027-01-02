@@ -402,7 +402,10 @@ fn overview(sources: &dyn Sources) -> Result<Value, Refused> {
         "networkAdapters": adapters,
         "gpus": gpus,
         "npus": hardware.npus.iter().enumerate().map(|(index, n)| json!({
-            "index": index, "name": n.name, "utilizationPercent": round_opt(n.util)
+            "index": index,
+            "name": n.name,
+            "utilizationPercent": round_opt(n.util),
+            "watts": round_opt(n.power_watts),
         })).collect::<Vec<_>>(),
         "batteries": batteries,
         "processes": {

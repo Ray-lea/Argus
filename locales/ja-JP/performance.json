@@ -100,6 +100,7 @@
     "thermalSource": "温度源",
     "thermalNone": "利用不可",
     "driverSource": "プロセッサーセンサー（PawnIO）",
+    "acpiSource": "プロセッサーのサーマルゾーン（ACPI）",
     "driverStatus": "カーネル センサー",
     "controlTemperature": "制御温度（Tctl）",
     "coreVoltage": "コア電源電圧",
@@ -193,6 +194,7 @@
       "pl2Seconds": "PL2 時間枠",
       "tdpWatts": "公称熱設計電力",
       "thermalLimitCelsius": "温度制限",
+      "criticalTripCelsius": "臨界トリップ温度（ACPI）",
       "averageMhz": "平均コアクロック",
       "effectiveMhz": "平均実効クロック",
       "busMhz": "基準クロック",
@@ -672,7 +674,8 @@
       "igcl": "Intel IGCL・GPU パワードメイン",
       "igclChip": "Intel IGCL・GPUチップ",
       "rapl": "Windows RAPL・内蔵 GPU",
-      "raplMsr": "Intel RAPL MSR・内蔵 GPU"
+      "raplMsr": "Intel RAPL MSR・内蔵 GPU",
+      "energyMeter": "Windows Energy Meter・GPU"
     },
     "policy": "クロック制御",
     "lastPolicy": "前回の区間の制限",
@@ -718,7 +721,10 @@
     "utilization": "使用率",
     "sharedMemory": "共有メモリ",
     "totalMemory": "合計メモリ",
-    "physicalLocation": "物理的な場所"
+    "physicalLocation": "物理的な場所",
+    "sources": {
+      "energyMeter": "Windows Energy Meter・NPU"
+    }
   },
   "battery": {
     "title": "バッテリー",

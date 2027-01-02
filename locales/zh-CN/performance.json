@@ -96,6 +96,7 @@
     "thermalSource": "温度来源",
     "thermalNone": "不可用",
     "driverSource": "处理器内部传感器（PawnIO）",
+    "acpiSource": "处理器热区（ACPI）",
     "driverStatus": "内核传感器",
     "controlTemperature": "控制温度（Tctl）",
     "coreVoltage": "核心供电电压",
@@ -185,6 +186,7 @@
       "pl2Seconds": "PL2 时间窗口",
       "tdpWatts": "标称热设计功耗",
       "thermalLimitCelsius": "温度上限",
+      "criticalTripCelsius": "临界温度（ACPI）",
       "averageMhz": "平均核心频率",
       "effectiveMhz": "平均有效频率",
       "busMhz": "基准时钟",
@@ -660,7 +662,8 @@
       "igcl": "Intel IGCL · GPU 电源域",
       "igclChip": "Intel IGCL · GPU 芯片",
       "rapl": "Windows RAPL · 核显",
-      "raplMsr": "Intel RAPL MSR · 核显"
+      "raplMsr": "Intel RAPL MSR · 核显",
+      "energyMeter": "Windows 能量计量 · GPU"
     },
     "policy": "频率策略",
     "lastPolicy": "上个采样周期的限制",
@@ -706,7 +709,10 @@
     "utilization": "利用率",
     "sharedMemory": "共享内存",
     "totalMemory": "总内存",
-    "physicalLocation": "物理位置"
+    "physicalLocation": "物理位置",
+    "sources": {
+      "energyMeter": "Windows 能量计量 · NPU"
+    }
   },
   "battery": {
     "title": "电池",

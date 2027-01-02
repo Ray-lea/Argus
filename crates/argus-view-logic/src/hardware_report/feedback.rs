@@ -1,7 +1,9 @@
 //! A fixed reading selected by the user. No polling, raw tables or device identifiers.
 use super::one_line;
 use argus_core::hardware::disk_details::{AtaMetric, DiskDetails};
-use argus_core::hardware::{CpuMetricKind as Kind, Hardware, SensorState, model_code};
+use argus_core::hardware::{
+    CpuMetricKind as Kind, CpuSensorSource, Hardware, SensorState, model_code,
+};
 use serde_json::{Value, json};
 use std::sync::OnceLock;
 
@@ -210,22 +212,28 @@ fn add_cpu(hardware: &Hardware, identity: &str, out: &mut Vec<Reading>) {
             }
             out.push(item);
         };
-        add(
-            "packageWatts",
-            "performance.cpu.packagePower",
-            "W",
-            "msr",
-            s.package_watts,
-        );
+        // ARM64 has no MSR package-energy reader. Its ACPI frames keep the
+        // package source even when no temperature is available, so omit the
+        // empty package-watt slot instead of labelling it as an MSR reading.
+        if !(s.package_source == Some(CpuSensorSource::Acpi) && s.package_watts.is_none()) {
+            add(
+                "packageWatts",
+                "performance.cpu.packagePower",
+                "W",
+                "msr",
+                s.package_watts,
+            );
+        }
+        let package_source = match s.package_source {
+            Some(source) => source.as_str(),
+            None if cpu.vendor == "AuthenticAMD" => "smn",
+            None => "msr",
+        };
         add(
             "packageCelsius",
             "performance.cpu.columnTemperature",
             "°C",
-            if cpu.vendor == "AuthenticAMD" {
-                "smn"
-            } else {
-                "msr"
-            },
+            package_source,
             s.package_celsius,
         );
         if s.control_celsius.is_some() {
@@ -431,6 +439,116 @@ pub fn choices(hardware: &Hardware, disks: &[&DiskDetails]) -> Vec<Reading> {
 mod tests {
     use super::*;
     use argus_core::hardware::{BoardMetric, BoardMetricKind as Board, CpuFanReading, CpuSensors};
+
+    #[test]
+    fn arm64_acpi_temperature_reports_its_source_and_keeps_missing_core_temperature() {
+        use argus_core::hardware::{CpuCoreSensors, CpuMetric, CpuSensorSource};
+        use std::sync::Arc;
+        let mut hardware = Hardware::default();
+        let cpu = Arc::make_mut(&mut hardware.cpu);
+        cpu.vendor = "Qualcomm Technologies Inc".into();
+        cpu.name = "Contoso ARM CPU".into();
+        hardware.cpu_sensors = Some(CpuSensors {
+            state: SensorState::Ready,
+            package_celsius: Some(55.5),
+            package_source: Some(CpuSensorSource::Acpi),
+            metrics: vec![
+                CpuMetric {
+                    kind: Kind::SocCelsius,
+                    value: 55.5,
+                    source: CpuSensorSource::Acpi,
+                },
+                CpuMetric {
+                    kind: Kind::CriticalTripCelsius,
+                    value: 115.0,
+                    source: CpuSensorSource::Acpi,
+                },
+            ],
+            cores: vec![CpuCoreSensors {
+                core: 0,
+                clock_mhz: Some(2400.0),
+                clock_from_windows: true,
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+        let readings = super::choices(&hardware, &[]);
+        let pick = |key: &str| readings.iter().find(|r| r.metric == key).unwrap();
+        assert_eq!(pick("packageCelsius").value.as_deref(), Some("55.5"));
+        assert_eq!(pick("packageCelsius").source, "acpi");
+        assert_eq!(pick("socCelsius").source, "acpi");
+        assert_eq!(pick("criticalTripCelsius").source, "acpi");
+        assert_eq!(pick("criticalTripCelsius").value.as_deref(), Some("115"));
+        assert!(readings.iter().all(|r| r.metric != "thermalLimitCelsius"));
+        assert!(readings.iter().all(|r| r.metric != "packageWatts"));
+        assert_eq!(pick("core0.clock").source, "windows");
+        assert!(readings.iter().all(|r| r.metric != "core0.temperature"));
+
+        // An unavailable ARM64 frame still carries the ACPI backend marker,
+        // so the picker neither invents an MSR package-watt reading nor labels
+        // the missing package temperature as MSR.
+        for state in [
+            SensorState::Pending,
+            SensorState::ServiceUnavailable,
+            SensorState::DriverUnavailable,
+            SensorState::ModuleRejected,
+            SensorState::Unsupported,
+            SensorState::NoData,
+        ] {
+            hardware.cpu_sensors = Some(CpuSensors {
+                package_source: Some(CpuSensorSource::Acpi),
+                ..CpuSensors::unavailable(state)
+            });
+            let readings = super::choices(&hardware, &[]);
+            let pick = |key: &str| readings.iter().find(|r| r.metric == key).unwrap();
+            assert_eq!(pick("packageCelsius").source, "acpi", "{state:?}");
+            assert_eq!(pick("packageCelsius").value, None, "{state:?}");
+            assert_eq!(pick("packageCelsius").state, state.as_str(), "{state:?}");
+            assert!(
+                readings.iter().all(|r| r.metric != "packageWatts"),
+                "{state:?}"
+            );
+            assert!(readings.iter().all(|r| r.source != "msr"), "{state:?}");
+        }
+    }
+
+    #[test]
+    fn package_temperature_source_prefers_explicit_source_and_keeps_legacy_fallback() {
+        use argus_core::hardware::CpuSensorSource;
+        use std::sync::Arc;
+        let mut hardware = Hardware::default();
+        let cpu = Arc::make_mut(&mut hardware.cpu);
+        cpu.vendor = "AuthenticAMD".into();
+        cpu.name = "Contoso AMD CPU".into();
+        let package = |source: Option<CpuSensorSource>| CpuSensors {
+            state: SensorState::Ready,
+            package_celsius: Some(61.0),
+            package_source: source,
+            ..Default::default()
+        };
+        hardware.cpu_sensors = Some(package(Some(CpuSensorSource::Smn)));
+        let readings = super::choices(&hardware, &[]);
+        let reading = readings
+            .iter()
+            .find(|r| r.metric == "packageCelsius")
+            .unwrap();
+        assert_eq!(reading.source, "smn");
+        hardware.cpu_sensors = Some(package(Some(CpuSensorSource::Msr)));
+        let readings = super::choices(&hardware, &[]);
+        let reading = readings
+            .iter()
+            .find(|r| r.metric == "packageCelsius")
+            .unwrap();
+        assert_eq!(reading.source, "msr");
+        // Older services leave the source unset; keep the vendor fallback.
+        hardware.cpu_sensors = Some(package(None));
+        let readings = super::choices(&hardware, &[]);
+        let reading = readings
+            .iter()
+            .find(|r| r.metric == "packageCelsius")
+            .unwrap();
+        assert_eq!(reading.source, "smn");
+    }
 
     #[test]
     fn board_input_choices_keep_their_units_channel_keys_and_distinct_labels() {

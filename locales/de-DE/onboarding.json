@@ -50,7 +50,8 @@
       "tune": "CPU-, I/O- und Speicherpriorität sowie Effizienzmodus setzen, auch per Regel",
       "inspect": "Benutzernamen, Dateisperren, Netzwerk- und Datenträgerzugriffe pro Prozess sowie SMART-Daten anzeigen",
       "control": "Windows-Dienste steuern und löschen sowie Netzwerkverbindungen schließen",
-      "sensors": "Zugriff auf Kernelsensoren bereitstellen; der Treiber wird separat aktiviert"
+      "sensors": "Zugriff auf Kernelsensoren bereitstellen; der Treiber wird separat aktiviert",
+      "sensorsAcpi": "Liest Prozessor-Thermalzonentemperaturen über den privilegierten Dienst (ohne Treiberinstallation)"
     },
     "risk": "Nur geprüfte Argus-Kopien in diesem Windows-Konto können den Dienst nutzen. Diese Aktionen erfordern keine erneute Freigabe und können Schutzprogramme oder Backups stören. Argus nur aus vertrauenswürdigen Quellen beziehen.",
     "replace": "In den nächsten Schritten können Kernelsensoren und die Task-Manager-Ersetzung eingerichtet werden.",
@@ -59,6 +60,7 @@
   "sensors": {
     "title": "Kernelsensoren (optional)",
     "body": "Interne Prozessorsensoren für Temperatur- und Leistungsdaten auslesen.",
+    "bodyAcpi": "Liest Prozessor-Thermalzonentemperaturen ohne Treiberinstallation; Prozessorleistungsdaten sind nicht enthalten.",
     "install": "Wenn PawnIO installiert oder gestartet werden muss, wird eine Administratorfreigabe angefordert.",
     "checking": "Status wird geprüft",
     "enabled": "Aktiviert",
@@ -66,7 +68,8 @@
     "needsService": "Zuerst den privilegierten Dienst installieren und starten. Ein vorhandener Dienst ohne Verbindung kann in den Einstellungen aktualisiert werden.",
     "configureService": "Dienst einrichten",
     "enable": "Kernelsensoren aktivieren",
-    "manage": "Messwerte werden unter Leistung angezeigt. Die Sensoren lassen sich unter Einstellungen → Berechtigungen deaktivieren; der gemeinsam genutzte Treiber bleibt installiert."
+    "manage": "Messwerte werden unter Leistung angezeigt. Die Sensoren lassen sich unter Einstellungen → Berechtigungen deaktivieren; der gemeinsam genutzte Treiber bleibt installiert.",
+    "manageAcpi": "Zeigt Messwerte auf der Seite „Leistung“ an und schaltet die Sensoren unter Einstellungen → Berechtigungen aus; kein gemeinsamer Treiber wird installiert oder entfernt."
   },
   "taskManager": {
     "title": "Task-Manager ersetzen (optional)",

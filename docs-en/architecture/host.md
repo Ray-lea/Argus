@@ -22,7 +22,7 @@ At entry, the main process raises its priority to `HIGH_PRIORITY_CLASS`. The sam
 
 `crates/argus-app` serves as the UI-independent application layer, defining the `PrivilegeRouter`, `ShellPort`, `GraphicsPort`, and `DialogPromptPort` ports in `ports.rs`. `commands.rs` returns `AppActionError`, the settings module is split into `settings/{store,monitors,graphics,transfer}.rs`, and UI preferences are persisted by `FilePreferenceStore` in `preferences.rs`.
 
-`crates/argus-service` uses [protocol version 15](privileged-service.md#protocol-version-and-limits) with `Reply::ProtocolMismatch`. `VerifiedService` caches the verified service PID and synchronization handle for 5 seconds. `HostSnapshotPoller<T>` provides nonblocking workers and double-buffered caches for network, disk and sensor clients. The local account lookup thread requests missing [process user names](privileged-service.md#process-user-names) as needed.
+`crates/argus-service` uses [protocol version 16](privileged-service.md#protocol-version-and-limits) with `Reply::ProtocolMismatch`. `VerifiedService` caches the verified service PID and synchronization handle for 5 seconds. `HostSnapshotPoller<T>` provides nonblocking workers and double-buffered caches for network, disk and sensor clients. The local account lookup thread requests missing [process user names](privileged-service.md#process-user-names) as needed.
 
 Service and driver maintenance is handled by `ServiceState`, `ManageServiceAction`, `install/{scm,health,tx,uac}.rs`, `driver/{probe,plan}.rs`, `pe_version.rs`, and `uac.rs`. They return structured `ServiceIssue`, `DriverError`, `AdminError`, and `HandleFailure` values to the host.
 

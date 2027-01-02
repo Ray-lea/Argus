@@ -58,6 +58,21 @@ pub struct NpuInfo {
     pub physical_location: Option<String>,
 }
 
+/// Where `NpuStats::power_watts` came from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum NpuPowerSource {
+    EnergyMeter,
+}
+
+impl NpuPowerSource {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::EnergyMeter => "energyMeter",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct NpuStats {
@@ -74,6 +89,11 @@ pub struct NpuStats {
     /// Resident bytes across all segments, including shared memory.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub memory_used: Option<u64>,
+    /// Measured power, W; `None` when no reading is available.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub power_watts: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub power_source: Option<NpuPowerSource>,
 }
 
 #[cfg(windows)]
@@ -330,6 +350,8 @@ mod ops {
                 info: Some(self.info.clone()),
                 shared_used: resident.map(|m| m.shared),
                 memory_used: resident.map(|m| m.total),
+                power_watts: None,
+                power_source: None,
             }
         }
     }
@@ -421,6 +443,23 @@ mod tests {
         assert_eq!(info.memory_total, Some(12 << 30));
         assert_eq!(info.shared_total, Some(8 << 30));
         assert_eq!(serde_json::to_value(current).unwrap(), data["npus"][1]);
+    }
+
+    #[test]
+    fn npu_power_fields_round_trip_and_omit_when_absent() {
+        let powered = NpuStats {
+            id: "72145".into(),
+            name: "Hexagon NPU".into(),
+            util: Some(0.0),
+            power_watts: Some(0.0),
+            power_source: Some(NpuPowerSource::EnergyMeter),
+            ..Default::default()
+        };
+        let json = serde_json::to_value(&powered).unwrap();
+        assert_eq!(json["powerWatts"], serde_json::json!(0.0));
+        assert_eq!(json["powerSource"], serde_json::json!("energyMeter"));
+        let decoded: NpuStats = serde_json::from_value(json).unwrap();
+        assert_eq!(decoded, powered);
     }
 
     #[test]

@@ -104,6 +104,7 @@
     "thermalSource": "מקור הטמפרטורה",
     "thermalNone": "לא זמין",
     "driverSource": "חיישני מעבד (PawnIO)",
+    "acpiSource": "אזור תרמי של המעבד (ACPI)",
     "driverStatus": "חיישני ליבת המערכת",
     "controlTemperature": "טמפרטורת בקרה (Tctl)",
     "coreVoltage": "מתח אספקת הליבה",
@@ -201,6 +202,7 @@
       "pl2Seconds": "חלון זמן PL2",
       "tdpWatts": "הספק תכנון תרמי",
       "thermalLimitCelsius": "מגבלת טמפרטורה",
+      "criticalTripCelsius": "נקודת סף קריטית (ACPI)",
       "averageMhz": "תדר ליבה ממוצע",
       "effectiveMhz": "תדר אפקטיבי ממוצע",
       "busMhz": "תדר בסיס",
@@ -680,7 +682,8 @@
       "igcl": "Intel IGCL · תחום ההספק של ה-GPU",
       "igclChip": "Intel IGCL · שבב ה-GPU",
       "rapl": "Windows RAPL · GPU משולב",
-      "raplMsr": "Intel RAPL MSR · GPU משולב"
+      "raplMsr": "Intel RAPL MSR · GPU משולב",
+      "energyMeter": "Windows Energy Meter · GPU"
     },
     "policy": "מדיניות תדר",
     "lastPolicy": "מגבלות במרווח האחרון",
@@ -726,7 +729,10 @@
     "utilization": "ניצול",
     "sharedMemory": "זיכרון משותף",
     "totalMemory": "סך הזיכרון",
-    "physicalLocation": "מיקום פיזי"
+    "physicalLocation": "מיקום פיזי",
+    "sources": {
+      "energyMeter": "Windows Energy Meter · NPU"
+    }
   },
   "battery": {
     "title": "סוללה",

@@ -106,6 +106,7 @@
     "thermalSource": "Источник температуры",
     "thermalNone": "Недоступно",
     "driverSource": "Датчики процессора (PawnIO)",
+    "acpiSource": "Тепловая зона процессора (ACPI)",
     "driverStatus": "Датчики ядра",
     "controlTemperature": "Управляющая температура (Tctl)",
     "coreVoltage": "Напряжение питания ядра",
@@ -205,6 +206,7 @@
       "pl2Seconds": "Временное окно PL2",
       "tdpWatts": "Номинальная тепловая мощность",
       "thermalLimitCelsius": "Предел температуры",
+      "criticalTripCelsius": "Критическая точка (ACPI)",
       "averageMhz": "Средняя частота ядер",
       "effectiveMhz": "Средняя эффективная тактовая частота",
       "busMhz": "Опорная частота",
@@ -690,7 +692,8 @@
       "igcl": "Intel IGCL · домен питания GPU",
       "igclChip": "Intel IGCL · чип GPU",
       "rapl": "Windows RAPL · встроенный GPU",
-      "raplMsr": "Intel RAPL MSR · встроенный GPU"
+      "raplMsr": "Intel RAPL MSR · встроенный GPU",
+      "energyMeter": "Windows Energy Meter · GPU"
     },
     "policy": "Управление частотой",
     "lastPolicy": "Ограничения за интервал",
@@ -736,7 +739,10 @@
     "utilization": "Загрузка",
     "sharedMemory": "Общая память",
     "totalMemory": "Всего памяти",
-    "physicalLocation": "Физическое расположение"
+    "physicalLocation": "Физическое расположение",
+    "sources": {
+      "energyMeter": "Windows Energy Meter · NPU"
+    }
   },
   "battery": {
     "title": "Батарея",

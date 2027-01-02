@@ -1,5 +1,8 @@
 //! Controller and DIMM samples follow the host clock independently of the active page.
-use super::{HostSnapshotPoller, SensorMonitor, cpu};
+#[cfg(any(target_arch = "x86_64", test))]
+use super::cpu;
+use super::{HostSnapshotPoller, SensorMonitor};
+#[cfg(any(target_arch = "x86_64", test))]
 use crate::snapshot::{Policy, Reader};
 use argus_core::hardware::{MemorySensors, SensorState};
 use std::{
@@ -13,6 +16,7 @@ const PERIOD: Duration = Duration::from_secs(2);
 const MAX_AGE: Duration = Duration::from_secs(5);
 // Allow for transport jitter between two polls. At expiry wait for the new
 // sample on the dedicated client thread, not for another polling interval.
+#[cfg(any(target_arch = "x86_64", test))]
 const CACHE: Duration = Duration::from_millis(1500);
 /// The reader keeps its modules, the sensors found on the bus and the scan
 /// and retry backoffs for as long as the CPU readers do:
@@ -20,6 +24,7 @@ const CACHE: Duration = Duration::from_millis(1500);
 /// (`COUNTER_GAP`). A 15 s lease lapsed between two requests at the 30 s
 /// background cadence, so each one reopened the modules and scanned the bus
 /// from cold.
+#[cfg(any(target_arch = "x86_64", test))]
 const POLICY: Policy = Policy {
     period: CACHE,
     max_age: CACHE,
@@ -42,11 +47,17 @@ impl SensorMonitor {
         monitor
     }
 
+    #[cfg(any(target_arch = "x86_64", test))]
     pub(crate) fn memory(&self) -> Option<MemorySensors> {
         let reader = self.memory.as_ref()?.get_or_init(|| {
             Reader::spawn("argus-memory-sensors", POLICY, cpu::memory::Source::default)
         });
         reader.snapshot().as_deref().cloned()
+    }
+
+    #[cfg(not(any(target_arch = "x86_64", test)))]
+    pub(crate) fn memory(&self) -> Option<MemorySensors> {
+        None
     }
 }
 

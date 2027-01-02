@@ -276,10 +276,14 @@ impl Desktop {
         }
         rows.push((
             label("performance.cpu.thermalSource"),
-            plain(if has_die_temperature(hw) {
-                label("performance.cpu.driverSource")
-            } else {
+            plain(if !has_die_temperature(hw) {
                 label("performance.cpu.thermalNone")
+            } else if sensors.and_then(|s| s.package_source)
+                == Some(argus_core::hardware::CpuSensorSource::Acpi)
+            {
+                label("performance.cpu.acpiSource")
+            } else {
+                label("performance.cpu.driverSource")
             }),
         ));
         if let Some(sensors) = sensors {
@@ -346,8 +350,8 @@ impl Desktop {
             .samples
             .contains_key(&model::SeriesKey::CpuTemperature)
             .then_some(model::CPU_TEMPERATURE_SERIES);
-        let package = hw.power.package.map(f64::from);
-        if temperature.is_some() || package.is_some() {
+        let power = model::PowerChart::of(&hw.power);
+        if temperature.is_some() || power.any() {
             let span = charts::span_label(self.interval);
             let series = |key: model::SeriesKey| {
                 self.charts
@@ -371,8 +375,8 @@ impl Desktop {
                         "°C",
                     )
                 }),
-                package.and_then(|_| {
-                    let list = series(model::SeriesKey::PowerPackage);
+                power.summary_series().and_then(|key| {
+                    let list = series(key);
                     if list.is_empty() {
                         return None;
                     }
@@ -381,7 +385,7 @@ impl Desktop {
                     Some(range(low, high, "W"))
                 }),
             ]);
-            let title = label(match (temperature.is_some(), package.is_some()) {
+            let title = label(match (temperature.is_some(), power.any()) {
                 (false, _) => "performance.cpu.charts.power",
                 (true, false) => "performance.cpu.charts.temperature",
                 (true, true) => "performance.cpu.charts.both",
@@ -393,9 +397,8 @@ impl Desktop {
                 .unwrap_or_else(|| window.viewport_size().height);
             let chart_height = px((f32::from(card) * 0.22).clamp(110., 220.));
             // Each chart needs room for its label and scale on the same line.
-            let beside = temperature.is_some()
-                && package.is_some()
-                && card_width >= 2. * 160. * text_scale + 16.;
+            let beside =
+                temperature.is_some() && power.any() && card_width >= 2. * 160. * text_scale + 16.;
             let mut pair = div()
                 .grid()
                 .grid_cols(if beside { 2 } else { 1 })
@@ -414,26 +417,26 @@ impl Desktop {
                     ),
                 );
             }
-            if package.is_some() {
-                pair = pair.child(
-                    self.chart_view(
-                        "cpu-power",
-                        &[
-                            Line::new("hardware.power.package", p.cpu)
-                                .label(label("performance.cpu.powerSeries.package")),
-                            Line::new("hardware.power.cores", p.cpu)
-                                .dashed()
-                                .label(label("performance.cpu.powerSeries.cores")),
-                        ],
-                        Some(Scale::Round {
-                            floor: 5.,
-                            unit: "W",
-                        }),
-                        chart_height,
-                        Look::boxed(label("performance.cpu.power")).format(MetricFormat::Watts),
-                        cx,
-                    ),
-                );
+            let lines = power
+                .lines()
+                .into_iter()
+                .map(|line| {
+                    let styled = Line::new(line.key, p.cpu).label(label(line.label));
+                    if line.dashed { styled.dashed() } else { styled }
+                })
+                .collect::<Vec<_>>();
+            if !lines.is_empty() {
+                pair = pair.child(self.chart_view(
+                    "cpu-power",
+                    &lines,
+                    Some(Scale::Round {
+                        floor: 5.,
+                        unit: "W",
+                    }),
+                    chart_height,
+                    Look::boxed(label("performance.cpu.power")).format(MetricFormat::Watts),
+                    cx,
+                ));
             }
             cards.push(
                 self.card(
@@ -448,13 +451,18 @@ impl Desktop {
         }
 
         if let Some(sensors) = sensors {
-            cards.push(self.card(
-                label("performance.cpu.telemetryTitle"),
-                None,
-                Some(self.sensor_summary(sensors, package)).filter(|s| !s.is_empty()),
-                false,
-                self.sensor_groups(sensors, card_width, cx),
-            ));
+            if let Some(groups) = self.sensor_groups(sensors, card_width, cx) {
+                cards.push(
+                    self.card(
+                        label("performance.cpu.telemetryTitle"),
+                        None,
+                        Some(self.sensor_summary(sensors, cpu_power(&hw.power)))
+                            .filter(|s| !s.is_empty()),
+                        false,
+                        groups,
+                    ),
+                );
+            }
             let cores = &sensors.cores;
             if !cores.is_empty()
                 && !columns_of(&CORE_COLUMNS, cores, &self.charts.sensor_layout).is_empty()
@@ -582,7 +590,11 @@ impl Desktop {
             .children(cards)
             .into_any_element()
     }
-    fn sensor_summary(&self, sensors: &model::PresentedCpuSensors, package: Option<f64>) -> String {
+    fn sensor_summary(
+        &self,
+        sensors: &model::PresentedCpuSensors,
+        power: Option<(f64, &'static str)>,
+    ) -> String {
         let temperature = sensors
             .control_celsius
             .or(sensors.package_celsius)
@@ -614,13 +626,7 @@ impl Desktop {
                         )
                     })
                 }),
-            package.map(|w| {
-                format!(
-                    "{} {} W",
-                    label("performance.cpu.packagePower"),
-                    reading(Some(w), 1)
-                )
-            }),
+            power.map(|(watts, source)| format!("{} {} W", label(source), reading(Some(watts), 1))),
         ])
     }
     /// A reading: small label, larger value with its unit.
@@ -676,7 +682,7 @@ impl Desktop {
         sensors: &model::PresentedCpuSensors,
         width: f32,
         cx: &mut Context<Self>,
-    ) -> AnyElement {
+    ) -> Option<AnyElement> {
         let p = self.nav.palette;
         let metadata = metric_metadata();
         let metrics = &sensors.metrics;
@@ -761,9 +767,11 @@ impl Desktop {
                     };
                     let source = match metric.source {
                         argus_core::hardware::CpuSensorSource::Smu => "SMU",
+                        argus_core::hardware::CpuSensorSource::Smn => "SMN",
                         argus_core::hardware::CpuSensorSource::Svi2 => "SVI2",
                         argus_core::hardware::CpuSensorSource::Svi3 => "SVI3",
                         argus_core::hardware::CpuSensorSource::Msr => "MSR",
+                        argus_core::hardware::CpuSensorSource::Acpi => "ACPI",
                     };
                     let tip = tr!("performance.cpu.source", source = source);
                     readings.push(
@@ -784,6 +792,21 @@ impl Desktop {
             if !readings.is_empty() {
                 groups.push((title, readings));
             }
+        }
+        let hint = (sensors.state == argus_core::hardware::SensorState::Ready)
+            .then(|| self.support_hint(hardware_support::SupportScope::Processor, cx))
+            .flatten();
+        // A table that is not decoded is one of the gaps.
+        let status = sensors.smu_state.and_then(|state| {
+            use argus_core::hardware::SmuState;
+            match state {
+                SmuState::Ready | SmuState::UnsupportedTable => None,
+                SmuState::Pending => Some(label("performance.cpu.smuPending")),
+                _ => Some(label("performance.cpu.smuUnavailable")),
+            }
+        });
+        if groups.is_empty() && status.is_none() && hint.is_none() {
+            return None;
         }
         // Size each group by the readings it shows, including known gaps.
         const GROUP_GAP: f32 = 24.;
@@ -818,33 +841,23 @@ impl Desktop {
             }
             body = body.child(row);
         }
-        let hint = (sensors.state == argus_core::hardware::SensorState::Ready)
-            .then(|| self.support_hint(hardware_support::SupportScope::Processor, cx))
-            .flatten();
-        // A table that is not decoded is one of the gaps.
-        let status = sensors.smu_state.and_then(|state| {
-            use argus_core::hardware::SmuState;
-            match state {
-                SmuState::Ready | SmuState::UnsupportedTable => None,
-                SmuState::Pending => Some(label("performance.cpu.smuPending")),
-                _ => Some(label("performance.cpu.smuUnavailable")),
-            }
-        });
-        div()
-            .flex()
-            .flex_col()
-            .when_some(status, |d, status| {
-                d.child(
-                    div()
-                        .mb(px(12.))
-                        .text_size(theme::font(12.))
-                        .text_color(p.muted)
-                        .child(status),
-                )
-            })
-            .children(hint.map(|hint| div().mb(px(12.)).child(hint)))
-            .child(body)
-            .into_any_element()
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .when_some(status, |d, status| {
+                    d.child(
+                        div()
+                            .mb(px(12.))
+                            .text_size(theme::font(12.))
+                            .text_color(p.muted)
+                            .child(status),
+                    )
+                })
+                .children(hint.map(|hint| div().mb(px(12.)).child(hint)))
+                .child(body)
+                .into_any_element(),
+        )
     }
     /// Independent table offsets and the surrounding page's position for UI tests.
     pub(super) fn sensor_scroll_state(&self) -> Value {

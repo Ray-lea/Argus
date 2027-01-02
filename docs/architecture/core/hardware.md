@@ -50,6 +50,8 @@ Intel 混合架构处理器收到就绪的内核传感器帧后，`sensors/hybri
 
 `clock.rs` 在标准权限下通过 Windows PCW 读取 CPU 整体和各逻辑处理器的原始频率计数。它按实例配对连续样本，并处理 32 位基数回绕及实例替换。`sensors.rs` 合并这些频率读数，PCW 与 PDH 查询相互独立。已启用内核传感器时，可用物理核心时钟补齐对应线程。通过任务管理器入口冷启动时，首份快照照常使用 PCW 频率。若后台的 PDH 查询尚未就绪，依赖该查询的频率、空闲驻留时间和功耗读数在后续采样中补齐。
 
+ARM64 上 Windows 的 `Processor Information` 第 33、34 号原始计数器基本停留在标称频率附近。`sensors.rs` 在该架构不打开 PCW 原始查询，改为通过 PDH 读取 `\Processor Information(*)\Actual Frequency`。缺失项先用 `% Processor Performance` 与标称频率换算；只有性能百分比也不可用时，才以 `\Processor Information(*)\Processor Frequency` 的静态基频兜底。
+
 Windows 10 22H2 的 `Processor Information` 提供第 33、34 号计数器，其英文名称目录缺少 `Actual Frequency`。该版本的任务管理器按编号查询 PCW，取两次采样的 `Δ33 / Δ34` 得到 MHz。Argus 使用相同的来源和算法，优先采用 `_Total` 的整体读数。
 
 逻辑处理器实例名中的两个数字分别为 NUMA 节点编号和节点内序号，通过缓存的节点亲和掩码映射到核心拓扑。机制见 [Windows PCW 机制](https://learn.microsoft.com/en-us/windows-hardware/drivers/devtest/kernel-mode-performance-monitoring)与 [Windows NUMA 拓扑接口](https://learn.microsoft.com/en-us/windows/win32/api/sysinfoapi/nf-sysinfoapi-getlogicalprocessorinformationex)。
@@ -68,15 +70,18 @@ CPU 基准速度经 `NtPowerInformation` 读取各活跃处理器组的 `MaxMhz`
 
 `sensors.rs` 使用 PDH 采集空闲驻留时间和功耗，不查询 `\Thermal Zone Information(*)`。部分笔记本固件在默认不轮询的 ACPI 热区中保留了较低的参考阈值（如 `_PSV = 323K`、`_CRT = 363K`）；用户态读取会触发 `_TMP` 求值，唤醒内核被动限频循环直至重启。CPU 温度仅由[内核传感器](#内核传感器)提供。功耗按域合计多个封装的有效读数，保留有效零值，过滤缺失、负数和非有限值。
 
+ARM64 上特权服务只读取白名单（当前 `QCOM0C5A`）内的 Qualcomm ACPI 热区，按精确 WMI 对象路径读取，不枚举热区类，也不触碰 `ACPI\ThermalZone`。保护热区（有效 `_PSV`/`_CRT`，如 `TZ99`）取最高温度作为封装温度、最低 `_CRT` 作为 `CriticalTripCelsius`；风扇控制热区（如 `TZ98`）只作为 `SocCelsius`。确认无保护热区时，风扇控制热区才代作封装温度且不写入 `SocCelsius`。保护热区失败或未知时封装温度缺测。每核温度、电压、有效频率等缺测。
+
 能量计量的 PDH 查询在后台线程执行，每次采样至多等候 50 ms，未及时返回的读数留给下一次采样取走。提供程序迟缓期间，界面沿用最近一次读数，自读数取得起最长 10 秒。历史按请求发起时刻确定所属的 5 秒帧，只接纳在该帧首次交付的读数。跨帧晚到或重复显示的 CPU 功耗和计量器核显功耗在历史中记为缺测。内核传感器补上的功耗照常记录。
 
 系统挂起时，宿主[暂停周期采样](../host.md#采样调度)。支持现代待机的设备还会在控制台显示器关闭时暂停，调暗亮度不触发暂停，远程桌面连接期间也不因控制台熄屏而暂停。已发出的调用在原线程返回。恢复后，能量计量工作线程重建查询，首轮建立基线，丢弃暂停前的缓存和迟到结果。
 
-核心功耗的来源按以下规则选择：
+核心功耗及平台供电轨的来源按以下规则选择：
 
-- 存在 RAPL 封装或核心计量时，只用 RAPL。
-- ARM64 上两者都没有时，按 Microsoft 的 EMI 计量命名规范，以 `CPU` 计量作为核心功耗；没有 `CPU` 计量时取 `CPU_*` 之和。
-- x64 不用上一条规则：缺少 Windows RAPL 计量时，由内核传感器的 RAPL MSR 补齐，两种来源不混用。
+- 存在 RAPL 封装或核心计量时，只用 RAPL；ARM64 的 EMI 模式只把以 `RAPL_` 开头的轨道视为 RAPL 计量。存在 RAPL `PP1` 或 `DRAM` 计量时，同样不与 EMI 轨道混用。
+- ARM64 上没有对应 RAPL 计量时，按 Microsoft 的 EMI 计量命名规范不区分大小写匹配。`CPU`、`GPU`、`NPU`、`MEMORY` 与 `SOC` 各自优先取同名轨道，缺失时合计对应 `*_` 子轨道；`SYSTEM` 优先于 `SYS` 写入整机功耗。
+- 全部有效非 `_Total` 的 EMI 轨道按原始名称保留在有界映射（最多 64 项）与诊断日志中，不归入 CPU 封装功耗。映射包括 `CPU`、`GPU`、`NPU`、`MEMORY`、`SOC`、`SYSTEM`/`SYS` 等已映射域，以及 `PSU_USB`、`USBC_TOTAL`、`INFRA`、`MULTIMEDIA`、`ROP` 等其余轨道；RAPL 轨道按对应域处理，不写入该映射。
+- x64 不用上述 EMI 规则：缺少 Windows RAPL 计量时，由内核传感器的 RAPL MSR 补齐，两种来源不混用。
 
 每个进程在第二次读到 PDH 数据时记录一行 `sensor sources`，列出全部能量计量的名称和原始读数；当时没有列出计量器、之后才出现的，出现时再记一行。
 
@@ -92,7 +97,9 @@ CPU 基准速度经 `NtPowerInformation` 读取各活跃处理器组的 `MaxMhz`
 - 主板风扇、电源轨和温度
 - 可选的核显温度、频率与 VID
 
-核显字段与 PP1 功耗仅在 `SnapshotBuilder::seal` 封口阶段执行一次合并，映射到单插槽 Intel 系统中 PCI `0:2:0` 上唯一的 Intel 适配器，并与显卡驱动提供的读数按来源合并。
+ARM64 的快照包含封装温度、可选的 SoC 温度、ACPI 临界温度与物理核心占位（供宿主填入 Windows 频率与空闲类别）；不包含每核温度、电压、有效频率或内部频率读数。
+
+核显字段、PP1 功耗与 ARM64 EMI 显卡／NPU 功耗仅在 `SnapshotBuilder::seal` 封口阶段合并一次。单插槽 Intel 系统映射到 PCI `0:2:0` 上唯一的 Intel 适配器。单插槽 ARM64 系统将 EMI `GPU` 轨道映射到唯一的核显／SoC 显卡（`GpuPowerSource::EnergyMeter`），将 EMI `NPU` 轨道映射到唯一的 NPU（`NpuPowerSource::EnergyMeter`）。驱动原生功耗读数始终优先，多设备歧义时不归属，历史记录沿用同帧去重规则。
 
 ## 内存控制器
 
@@ -213,7 +220,15 @@ DDR5 CUDIMM、CSODIMM 和 CAMM 沿用 DIMM 与 SODIMM 的 SPD5118 探测，模�
 
 占用率结合有效的进程引擎读数与 NVIDIA 核心利用率，并注明来源。适配器最高温度同时识别十分之一摄氏度与整摄氏度口径，风扇转速过滤 `0xFFFF` 等未接线哨兵值。PCI 地址用于匹配厂商设备。
 
+### 显卡名称
+
 `gpu/metadata.rs` 在枚举时读取驱动版本、INF 驱动日期和用于排序的 PnP 位置标志。PnP 属性与 DXGI 适配器均按完整 LUID 匹配。显卡名称取自 D3DKMT 的 `AdapterString`。若 AMD 显卡仅报告“AMD Radeon(TM) Graphics”等通用名称，且唯一匹配到一个设备，Argus 依次检查设备描述、设备名称和驱动描述。找到 Radeon PRO 系列型号时采用首个匹配的名称，否则保留原名。名称和驱动信息保存在共享的 `GpuInfo` 中，供周期采样复用。
+
+Qualcomm 显卡若报告 “Adreno 741” 等纯数字内部代号，Argus 会读取设备属性中的正式名称并原样采用，与任务管理器一致，例如 `Qualcomm(R) Adreno(TM) X1-85 GPU`，不清洗 `(R)`、`(TM)` 或末尾 `GPU`。
+
+不同型号按实际设备名称显示，例如 `Qualcomm(R) Adreno(TM) X1-45 GPU`；缺少可用正式名称时保留原代号。原始 `AdapterString` 保存在 `GpuInfo.reported_name` 中，供已保存的设备键继续匹配。
+
+### DirectX 与 Smooth Motion
 
 启动时，采集器在首份快照之后首次读取显卡驱动时查询 DirectX 能力。独立显卡持续休眠时，DirectX 版本一行保持未知，等显卡唤醒后再查询，避免为读取版本而唤醒显卡。查询使用 Direct3D 12 的空设备输出探测最高功能级别，失败时查询 Direct3D 11。结果保存在 `GpuInfo` 中，缺失字段保持未知。
 

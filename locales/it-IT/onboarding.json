@@ -50,7 +50,8 @@
       "tune": "Impostare priorità e modalità efficienza (anche tramite regole) e priorità di I/O e memoria",
       "inspect": "Visualizzare nome utente, file bloccati e attività di rete e disco per processo e dati SMART dei dischi",
       "control": "Controllare ed eliminare i servizi di Windows e chiudere le connessioni di rete",
-      "sensors": "Fornire l'accesso ai sensori del kernel (il driver viene attivato separatamente)"
+      "sensors": "Fornire l'accesso ai sensori del kernel (il driver viene attivato separatamente)",
+      "sensorsAcpi": "Legge la temperatura della zona termica del processore tramite il servizio con privilegi (nessun driver installato)"
     },
     "risk": "Solo le copie verificate di Argus in questo account Windows possono usare il servizio. Queste operazioni non richiedono altre conferme e possono interferire con l'antivirus o i backup. Scaricare Argus da fonti affidabili.",
     "replace": "I passaggi successivi propongono i sensori del kernel e la sostituzione di Gestione attività.",
@@ -59,6 +60,7 @@
   "sensors": {
     "title": "Sensori kernel (opzionale)",
     "body": "Leggono i sensori interni del processore per ottenere dati su temperatura e potenza.",
+    "bodyAcpi": "Legge la temperatura della zona termica del processore senza installare driver; i dati di consumo del processore non sono inclusi.",
     "install": "Viene richiesta l'autorizzazione di amministratore quando PawnIO deve essere installato o avviato.",
     "checking": "Verifica stato",
     "enabled": "Abilitato",
@@ -66,7 +68,8 @@
     "needsService": "Installare e avviare prima il servizio privilegiato. Un servizio esistente che non riesce a connettersi può essere aggiornato nelle Impostazioni.",
     "configureService": "Configura servizio",
     "enable": "Abilita i sensori del kernel",
-    "manage": "Visualizzare le letture nella pagina Prestazioni e disattivare i sensori in Impostazioni → Autorizzazioni. La disattivazione non disinstalla il driver condiviso."
+    "manage": "Visualizzare le letture nella pagina Prestazioni e disattivare i sensori in Impostazioni → Autorizzazioni. La disattivazione non disinstalla il driver condiviso.",
+    "manageAcpi": "Visualizza le letture nella pagina Prestazioni e disattiva i sensori in Impostazioni → Autorizzazioni; nessun driver condiviso viene installato o rimosso."
   },
   "taskManager": {
     "title": "Sostituisci Gestione attività (opzionale)",

@@ -50,6 +50,8 @@ Each thread's operating frequency is `TSC × ΔActual / ΔReference`. Overall sp
 
 `clock.rs` reads raw overall and per-logical-processor frequency counters via Windows PCW with standard permissions. It pairs consecutive samples by instance and handles 32-bit base wraparound and instance replacement. `sensors.rs` merges these frequency readings, keeping PCW and PDH queries independent. When kernel sensors are enabled, physical core clocks can fill in their corresponding threads. During a cold start via a Task Manager entry point, the first snapshot uses PCW frequencies as usual; if the background PDH query is not yet ready, frequencies, idle-state residency, and power readings that depend on it are filled in on subsequent samples.
 
+On ARM64, Windows `Processor Information` raw counters 33 and 34 stay near the nominal frequency. `sensors.rs` does not open the raw PCW query on that architecture and instead reads `\Processor Information(*)\Actual Frequency` through PDH. Missing items are first derived from `% Processor Performance` and nominal frequency; only when performance percentages are also unavailable does `\Processor Information(*)\Processor Frequency` provide its static base speed as the last fallback.
+
 On Windows 10 22H2, `Processor Information` exposes counters 33 and 34, whose English name catalog omits `Actual Frequency`. Task Manager on that version queries PCW by counter ID and computes MHz from `Δ33 / Δ34` across two samples. Argus uses the same source and formula, preferring `_Total` for the overall reading.
 
 The two numbers in a logical processor instance name are the NUMA node index and the within-node index, mapped to core topology via cached node affinity masks. See [Windows PCW](https://learn.microsoft.com/en-us/windows-hardware/drivers/devtest/kernel-mode-performance-monitoring) and [Windows NUMA topology API](https://learn.microsoft.com/en-us/windows/win32/api/sysinfoapi/nf-sysinfoapi-getlogicalprocessorinformationex).
@@ -68,15 +70,18 @@ For structure definitions, see [phnt performance domain query structures](https:
 
 `sensors.rs` collects idle-state residency and power via PDH and does not query `\Thermal Zone Information(*)`. Some laptop firmware leaves low reference thresholds (such as `_PSV = 323K`, `_CRT = 363K`) in ACPI thermal zones that are not polled by default; user-mode reads trigger `_TMP` evaluation and wake the kernel passive throttling loop until reboot. CPU temperature is provided exclusively by [Kernel sensors](#kernel-sensors). Power sums valid readings across multiple packages per domain, keeping valid zeros and filtering missing, negative, and non-finite values.
 
+On ARM64, the privileged service reads only Qualcomm ACPI zones within the whitelist (currently `QCOM0C5A`). It enumerates only PnP devices matching the whitelist and reads each via exact `MSAcpi_ThermalZoneTemperature` object paths, never enumerating the class and never touching `ACPI\ThermalZone` (which may contain low-`_PSV` zones). Protection zones with a valid `_PSV` or `_CRT` (such as `TZ99`) supply the highest valid package temperature and the lowest valid `_CRT` as `CriticalTripCelsius`; fan-control zones without protection thresholds (such as `TZ98`) supply only `SocCelsius` and never the package limit. Only a device confirmed to expose no protection zone uses a fan-control zone as package temperature without duplicating it into `SocCelsius`; when a protection zone fails or its role is not yet known, package temperature stays missing while the fan-control zone remains `SocCelsius`. Per-core temperatures, voltage, effective clocks, and similar fields without a data source stay missing.
+
 Energy-meter PDH queries run on a background thread, waiting at most 50 ms per sample and leaving late readings for the next sample. While the provider is slow, the UI keeps the last reading for up to 10 seconds from when it was obtained. History assigns readings to the 5-second frame in which the request was issued and accepts only readings delivered for the first time in that frame. CPU power and meter-reported integrated GPU power that arrive in a later frame or are merely repeated are recorded as missing in history; power filled in by kernel sensors is recorded normally.
 
 The host [pauses periodic sampling](../host.md#sampling-scheduling) during system suspend. On Modern Standby devices, turning off the console display also pauses sampling unless a Remote Desktop session is connected. Dimming has no effect. Outstanding calls finish on their original threads. On resume, the energy meter worker rebuilds its query, establishes a baseline on the first pass and discards pre-pause caches and late results.
 
-Core power source selection follows these rules:
+Core power and platform rail selection follows these rules:
 
-- When RAPL package or core meters exist, use RAPL only.
-- On ARM64 when neither exists, follow Microsoft's EMI meter naming convention: use the `CPU` meter as core power, or sum `CPU_*` meters if no `CPU` meter exists.
-- On x64, do not apply that fallback: when Windows RAPL meters are absent, RAPL MSRs from kernel sensors fill in, and the two sources are not mixed.
+- When RAPL package or core meters exist, use RAPL only; in EMI mode, only rails starting with `RAPL_` count as RAPL meters. When RAPL `PP1` or `DRAM` meters exist, do not mix them with EMI rails either.
+- On ARM64 when no corresponding RAPL meter exists, match Microsoft's EMI meter naming convention case-insensitively. `CPU`, `GPU`, `NPU`, `MEMORY`, and `SOC` each prefer an exact-name rail and otherwise sum their `*_` sub-rails; `SYSTEM` takes precedence over `SYS` for whole-system power.
+- All valid non-`_Total` EMI rails (including the mapped domains above and the remaining platform rails such as `PSU_USB`, `USBC_TOTAL`, `INFRA`, `MULTIMEDIA`, and `ROP`) are retained by raw name in a bounded map (at most 64 entries) and in diagnostics logs, and are never folded into CPU package power. RAPL rails are mapped to their domains and are not stored in this map.
+- On x64, do not apply the EMI rules above: when Windows RAPL meters are absent, RAPL MSRs from kernel sensors fill in, and the two sources are not mixed.
 
 Each process logs a single `sensor sources` line on its second PDH read, listing the names and raw values of all energy meters; if no meters were present then and some appear later, another line is logged when they appear.
 
@@ -92,7 +97,9 @@ Energy-meter querying stops permanently if it encounters an unimplemented interf
 - Motherboard fans, voltage rails, and temperatures
 - Optional integrated GPU temperature, clock, and VID
 
-Integrated GPU fields and PP1 power are merged once during `SnapshotBuilder::seal`, mapped to the sole Intel adapter at PCI `0:2:0` on single-socket Intel systems and combined by source with readings from the graphics driver.
+The ARM64 snapshot contains package temperature, optional SoC temperature, the ACPI critical trip point, and physical-core placeholders (for Windows clocks and idle classes); it contains no per-core temperature, voltage, effective clock, or internal clock readings.
+
+Integrated GPU fields, PP1 power, and ARM64 EMI GPU/NPU power are merged once during `SnapshotBuilder::seal`. Single-socket Intel systems map to the sole Intel adapter at PCI `0:2:0`. Single-socket ARM64 systems map the EMI `GPU` rail to the sole integrated/SoC GPU (`GpuPowerSource::EnergyMeter`) and the EMI `NPU` rail to the sole NPU (`NpuPowerSource::EnergyMeter`). Native driver power readings always take precedence; ambiguous devices receive no attribution, and history keeps the same-frame deduplication rules.
 
 ## Memory controller
 
@@ -190,7 +197,11 @@ Enumeration records unlisted adapters (software renderers, display-only, compute
 
 Utilization combines valid per-process engine readings with NVIDIA core utilization and records the source. Adapter max temperature recognizes both tenths of a degree Celsius and whole degrees Celsius, and fan speed filters out unconnected sentinel values such as `0xFFFF`. PCI addresses are used to match vendor devices.
 
-`gpu/metadata.rs` reads the driver version, INF driver date and PnP location flags used for sorting during enumeration. PnP properties and DXGI adapters match by full LUID. The GPU name comes from D3DKMT's `AdapterString`. For generic AMD names such as “AMD Radeon(TM) Graphics” with exactly one matching device, Argus checks the device description, device name and driver description in that order. It uses the first Radeon PRO W series model name found, otherwise it keeps the original. Shared `GpuInfo` stores the name and driver information for periodic sampling.
+### GPU names
+
+`gpu/metadata.rs` reads the driver version, INF driver date and PnP location flags used for sorting during enumeration. PnP properties and DXGI adapters match by full LUID. The GPU name comes from D3DKMT's `AdapterString`. For generic AMD names such as “AMD Radeon(TM) Graphics” with exactly one matching device, Argus checks the device description, device name and driver description in that order; it uses the first Radeon PRO W series model name found, otherwise it keeps the original. For Qualcomm adapters that report an internal numeric code such as “Adreno 741”, Argus reads the same PnP properties and adopts the official device name verbatim, matching Task Manager, such as `Qualcomm(R) Adreno(TM) X1-85 GPU`, without stripping `(R)`, `(TM)`, or the trailing `GPU`. Other models display their actual device name, such as `Qualcomm(R) Adreno(TM) X1-45 GPU`, and the original code remains when no usable official name is available. The original `AdapterString` is kept in `GpuInfo.reported_name` so saved device keys keep matching. Shared `GpuInfo` stores the name and driver information for periodic sampling.
+
+### DirectX and Smooth Motion
 
 At startup, the collector queries DirectX capabilities on the first GPU driver read after the initial snapshot. While a discrete GPU remains asleep, the DirectX version row stays unknown until the GPU wakes, avoiding waking the adapter just to read its version. Probing checks the highest feature level using a Direct3D 12 null device output, falling back to Direct3D 11 on failure. Results are stored in `GpuInfo`, with missing fields kept unknown.
 

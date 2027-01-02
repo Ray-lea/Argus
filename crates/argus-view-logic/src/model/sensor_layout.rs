@@ -59,6 +59,7 @@ pub struct PresentedLimit {
 pub struct PresentedCpuSensors {
     pub state: SensorState,
     pub package_celsius: Option<f32>,
+    pub package_source: Option<CpuSensorSource>,
     pub socket_celsius: Vec<Option<f32>>,
     pub control_celsius: Option<f32>,
     pub core_temperatures: Vec<CoreTemperature>,
@@ -263,6 +264,7 @@ impl SensorFieldMask {
         Some(PresentedCpuSensors {
             state: current.state,
             package_celsius: current.package_celsius,
+            package_source: current.package_source,
             socket_celsius: if self.has_field("socketCelsius") {
                 (0..2)
                     .map(|i| current.socket_celsius.get(i).copied().flatten())
@@ -352,6 +354,31 @@ mod tests {
         Arc::make_mut(&mut hw.cpu).sockets = 1;
         mask.observe(&hw);
         assert!(mask.current().unwrap().socket_celsius.is_empty());
+    }
+
+    #[test]
+    fn acpi_package_source_survives_missing_values_without_faking_temperature() {
+        let mut mask = SensorFieldMask::default();
+        let mut hw = Hardware {
+            cpu_sensors: Some(CpuSensors {
+                state: SensorState::Ready,
+                package_celsius: Some(55.0),
+                package_source: Some(CpuSensorSource::Acpi),
+                ..Default::default()
+            }),
+            ..Default::default()
+        };
+        mask.observe(&hw);
+        let shown = mask.current().unwrap();
+        assert_eq!(shown.package_source, Some(CpuSensorSource::Acpi));
+        assert_eq!(shown.package_celsius, Some(55.0));
+
+        hw.cpu_sensors = Some(CpuSensors::unavailable(SensorState::NoData));
+        mask.observe(&hw);
+        let shown = mask.current().unwrap();
+        assert_eq!(shown.state, SensorState::NoData);
+        assert_eq!(shown.package_source, None);
+        assert_eq!(shown.package_celsius, None);
     }
 
     #[test]

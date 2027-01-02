@@ -103,6 +103,8 @@ pub enum CpuMetricKind {
     Pl2Seconds,
     TdpWatts,
     ThermalLimitCelsius,
+    /// ACPI `_CRT` critical trip point, not an Intel TjMax or AMD TjMax.
+    CriticalTripCelsius,
     AverageMhz,
     EffectiveMhz,
     BusMhz,
@@ -176,6 +178,7 @@ impl CpuMetricKind {
             Self::Pl2Seconds => "pl2Seconds",
             Self::TdpWatts => "tdpWatts",
             Self::ThermalLimitCelsius => "thermalLimitCelsius",
+            Self::CriticalTripCelsius => "criticalTripCelsius",
             Self::AverageMhz => "averageMhz",
             Self::EffectiveMhz => "effectiveMhz",
             Self::BusMhz => "busMhz",
@@ -200,8 +203,12 @@ pub enum CpuSensorSource {
     #[default]
     Msr,
     Smu,
+    /// AMD SMN register read through the privileged service.
+    Smn,
     Svi2,
     Svi3,
+    /// ACPI thermal zone read by the privileged service (ARM64 QCOM path).
+    Acpi,
 }
 
 impl CpuSensorSource {
@@ -209,8 +216,10 @@ impl CpuSensorSource {
         match self {
             Self::Msr => "msr",
             Self::Smu => "smu",
+            Self::Smn => "smn",
             Self::Svi2 => "svi2",
             Self::Svi3 => "svi3",
+            Self::Acpi => "acpi",
         }
     }
 }
@@ -513,6 +522,9 @@ pub struct CpuSensors {
     /// Older builds sharing this development protocol have no memory operation.
     pub memory_snapshot_available: bool,
     pub package_celsius: Option<f32>,
+    /// Where `package_celsius` came from; older services leave it unset.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub package_source: Option<CpuSensorSource>,
     /// One entry per physical package in CpuInfo::core_sockets order.
     /// A missed reading keeps its position. Single-socket replies omit it.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -721,5 +733,52 @@ mod tests {
             fan.header = Some(invalid.into());
             assert_eq!(fan.header_name(), None);
         }
+    }
+
+    #[test]
+    fn package_temperature_source_is_optional_and_new_source_roundtrips() {
+        let legacy: CpuSensors =
+            serde_json::from_str(r#"{"packageCelsius":61.5,"state":"ready"}"#).unwrap();
+        assert_eq!(legacy.package_source, None);
+        assert!(
+            serde_json::to_value(&legacy)
+                .unwrap()
+                .get("packageSource")
+                .is_none()
+        );
+        let frame = CpuSensors {
+            state: SensorState::Ready,
+            package_celsius: Some(54.25),
+            package_source: Some(CpuSensorSource::Acpi),
+            metrics: vec![CpuMetric {
+                kind: CpuMetricKind::CriticalTripCelsius,
+                value: 115.0,
+                source: CpuSensorSource::Acpi,
+            }],
+            ..Default::default()
+        };
+        let bytes = serde_json::to_vec(&frame).unwrap();
+        let decoded: CpuSensors = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(decoded.package_source, Some(CpuSensorSource::Acpi));
+        assert_eq!(decoded.package_celsius, Some(54.25));
+        assert_eq!(
+            decoded.value(CpuMetricKind::CriticalTripCelsius),
+            Some(115.0)
+        );
+        let wire = serde_json::to_value(&frame).unwrap();
+        assert_eq!(wire["packageSource"], "acpi");
+        assert_eq!(wire["metrics"][0]["kind"], "criticalTripCelsius");
+        assert_eq!(wire["metrics"][0]["source"], "acpi");
+
+        let amd = CpuSensors {
+            state: SensorState::Ready,
+            package_celsius: Some(61.0),
+            package_source: Some(CpuSensorSource::Smn),
+            ..Default::default()
+        };
+        let decoded: CpuSensors =
+            serde_json::from_slice(&serde_json::to_vec(&amd).unwrap()).unwrap();
+        assert_eq!(decoded.package_source, Some(CpuSensorSource::Smn));
+        assert_eq!(serde_json::to_value(&amd).unwrap()["packageSource"], "smn");
     }
 }

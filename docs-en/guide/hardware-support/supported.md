@@ -16,7 +16,7 @@ Argus targets consumer products released since 2010. Detection and available rea
 | NVMe drive | Windows inbox NVMe driver | Standard interface across models |
 | GPU | Graphics driver | Fields exposed by the driver |
 
-Kernel sensors support single-socket x64 PCs and the dual-socket Xeon platforms listed below. ARM64 PCs use the data that Windows and drivers provide. For sources and calculations, see [Hardware data sources and limits](../hardware-data.md).
+Kernel sensors support single-socket x64 PCs and the dual-socket Xeon platforms listed below. ARM64 PCs use the privileged service to read whitelisted (currently `QCOM0C5A`) Qualcomm ACPI protection zones and provide optional SoC temperature and the ACPI critical trip point; other Qualcomm HIDs are not supported yet. ARM64 uses Windows data for clocks and power. For sources and calculations, see [Hardware data sources and limits](../hardware-data.md).
 
 ## Processors
 

@@ -161,7 +161,8 @@ impl PortableIntegrationState {
 
 impl Desktop {
     pub(in crate::frontend) fn portable_integration_state(&self) -> PortableIntegrationState {
-        let pawnio_note = self.kernel_sensors_supported()
+        let pawnio_note = crate::platform::PAWNIO_SENSOR_DRIVER_SUPPORTED
+            && self.kernel_sensors_supported()
             && (self.held.settings.kernel_sensors || self.held.settings.sensor_setup_pending);
         PortableIntegrationState::inspect(
             self.held

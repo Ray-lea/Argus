@@ -1,13 +1,13 @@
 //! Keep the blocking PDH provider on its original worker across suspend.
 //! A request, its baseline and even a cached answer belong to one awake epoch.
 use super::{
-    BoundedWorker, CpuPower, EnergyPdhState, Instant, MeterPowerOrigin, SampleOutcome, meter_power,
-    meter_request_ms, worker,
+    BoundedWorker, CpuPower, EnergyPdhState, Instant, MeterPowerOrigin, MeterSample, SampleOutcome,
+    meter_power, meter_request_ms, worker,
 };
 pub(super) use crate::standby::{Epoch, active};
 use crate::standby::{POWER, Power};
 
-type Reply = (Epoch, (i64, CpuPower));
+type Reply = (Epoch, (i64, MeterSample));
 pub(super) type Worker = BoundedWorker<(Epoch, i64), Reply>;
 
 pub(super) fn spawn() -> Option<Worker> {
@@ -84,9 +84,12 @@ mod tests {
             before,
             (
                 123,
-                CpuPower {
-                    package: Some(42.),
-                    ..Default::default()
+                MeterSample {
+                    power: CpuPower {
+                        package: Some(42.),
+                        ..Default::default()
+                    },
+                    graphics_emi: false,
                 },
             ),
         );

@@ -96,6 +96,7 @@
     "thermalSource": "온도 측정 소스",
     "thermalNone": "읽을 수 없음",
     "driverSource": "프로세서 내부 센서(PawnIO)",
+    "acpiSource": "프로세서 열 영역(ACPI)",
     "driverStatus": "커널 센서",
     "controlTemperature": "제어 온도(Tctl)",
     "coreVoltage": "코어 공급 전압",
@@ -185,6 +186,7 @@
       "pl2Seconds": "PL2 적용 시간",
       "tdpWatts": "열 설계 전력",
       "thermalLimitCelsius": "온도 한도",
+      "criticalTripCelsius": "임계 트립 온도(ACPI)",
       "averageMhz": "평균 코어 클럭",
       "effectiveMhz": "평균 유효 클럭",
       "busMhz": "기준 클럭",
@@ -329,7 +331,7 @@
     "temperatures": "메모리 온도",
     "addressHint": "센서 주소로 표시합니다. 슬롯 위치는 알 수 없습니다.",
     "enableSensors": "커널 센서를 켜면 지원되는 메모리 타이밍과 온도를 확인할 수 있습니다.",
-    "updateService": "메모리 센서를 읽으려면 권한 서비스를 업데이트하세요.",
+    "updateService": "메모리 센서를 읽으려면 특권 서비스를 업데이트하세요.",
     "noTiming": "유효한 메모리 타이밍이 없습니다.",
     "noTemperature": "읽을 수 있는 메모리 온도 센서가 없습니다.",
     "temperatureSkipped": "지난번 메모리 온도 센서를 확인하는 도중이나 확인한 직후에 특권 서비스가 예기치 않게 중단되어 확인을 건너뜁니다. Argus를 업데이트하면 다시 시도합니다."
@@ -660,7 +662,8 @@
       "igcl": "Intel IGCL · GPU 전원 도메인",
       "igclChip": "Intel IGCL · GPU 칩",
       "rapl": "Windows RAPL · 내장 GPU",
-      "raplMsr": "Intel RAPL MSR · 내장 GPU"
+      "raplMsr": "Intel RAPL MSR · 내장 GPU",
+      "energyMeter": "Windows Energy Meter · GPU"
     },
     "policy": "클럭 정책",
     "lastPolicy": "직전 구간의 제한",
@@ -706,7 +709,10 @@
     "utilization": "사용률",
     "sharedMemory": "공유 메모리",
     "totalMemory": "전체 메모리",
-    "physicalLocation": "물리적 위치"
+    "physicalLocation": "물리적 위치",
+    "sources": {
+      "energyMeter": "Windows Energy Meter · NPU"
+    }
   },
   "battery": {
     "title": "배터리",
