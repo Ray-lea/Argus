@@ -85,10 +85,13 @@ AMD Ryzen 和 Threadripper 的封装、控制及各 CCD 温度短暂缺测时，
 
 双路至强沿用 Windows 提供的封装功耗。该计量缺失时，内核传感器分别计算两个插槽的功耗，两路均有效才显示合计值。
 
-ARM64 电脑（如骁龙）没有 RAPL 封装或核心计量时，按 Microsoft 的[计量命名规范](https://learn.microsoft.com/windows-hardware/drivers/powermeter/rail_naming)读取：
+ARM64 电脑（如骁龙）没有 RAPL 封装或核心计量时，按 Microsoft 的[计量命名规范](https://learn.microsoft.com/windows-hardware/drivers/powermeter/rail_naming)动态探测可用轨道：
 
 - 名为 `CPU` 的计量作为核心功耗，没有时取各 `CPU_*` 计量之和。
-- `GPU`、`NPU` 等其他计量暂不对应到设备。
+- 名为 `GPU`（或 `GPU_*` 之和）的计量作为核显功耗，显示在 GPU 概览与详情页，来源标为 **Windows 能量计量 · GPU**。
+- 名为 `NPU`（或 `NPU_*` 之和）的计量作为 NPU 功耗，显示在 NPU 页面与概况带，来源标为 **Windows 能量计量 · NPU**。
+- 名为 `MEMORY`（或 `MEMORY_*` 之和）的计量作为内存功耗，显示在内存页。
+- `SYSTEM`/`SYS`、`SOC` 以及 `PSU_USB`、`USBC_TOTAL`、`INFRA`、`MULTIMEDIA`、`ROP` 等其余平台轨道保留在数据模型与诊断日志中，不混入 CPU 封装功耗；机器未提供某条轨道时自动省略，有效零瓦读数与缺测分开处理。
 
 #### 内核传感器读数
 
@@ -212,8 +215,8 @@ GPU 与 NPU 各项数据的来源如下：
 | 数据 | 来源 | 说明 |
 | --- | --- | --- |
 | GPU | D3DKMT、PnP 驱动属性与 DXGI 查询；AMD ADL2、Intel IGCL、NVIDIA NVML | 引擎利用率、显存、温度、频率与驱动信息，见[GPU 读数](#gpu-读数) |
-| GPU 功耗（瓦） | NVIDIA NVML、AMD ADL2、Intel IGCL | 板卡或芯片功耗，见[GPU 功耗](#gpu-功耗) |
-| NPU | DXCore（`DXCORE_HARDWARE_TYPE_ATTRIBUTE_NPU`）与 D3DKMT 节点计时 | 性能页、概况带、监控组件和历史页使用每块 NPU 最忙节点的利用率；空闲时显示 0%，缺少有效读数时显示“—” |
+| GPU 功耗（瓦） | NVIDIA NVML、AMD ADL2、Intel IGCL、Windows RAPL／能量计量 | 板卡、芯片或核显功耗，见[GPU 功耗](#gpu-功耗) |
+| NPU | DXCore（`DXCORE_HARDWARE_TYPE_ATTRIBUTE_NPU`）与 D3DKMT 节点计时；ARM64 可选 Windows 能量计量 | 性能页、概况带、监控组件和历史页使用每块 NPU 最忙节点的利用率；空闲时显示 0%，缺少有效读数时显示“—”；系统提供 `NPU` 能量计量轨道时同时显示功耗（W）与来源 |
 | NPU 内存 | DXCore 容量与 D3DKMT 分段驻留量 | [性能页](performance.md#npu)显示所选设备的共享内存和总内存 |
 | NPU 驱动与位置 | 计算加速器的 PnP 属性 | 驱动版本、INF 驱动日期和物理位置按设备匹配 |
 | 每进程 GPU | 性能计数器 `GPU Engine` 与 `GPU Process Memory`（与系统任务管理器同源） | 进程在每个引擎上的占用和使用的 GPU 内存；标准权限即可读取所有进程 |
@@ -257,6 +260,7 @@ NVML、ADL2 与 IGCL 均从 System32 加载厂商库，按 PCI 总线、设备�
 - NVML 提供板卡功耗和限制。支持时，详情页以实线显示 1 秒平均功耗，虚线显示瞬时功耗。仅有一项时使用实线。
 - AMD 独显优先显示板卡功耗，其次为芯片功耗。AMD 核显只显示驱动单独报告的图形核心功耗，缺少可靠瓦数读数（如部分 Ryzen 7000/9000 核显）时仅显示 Windows 提供的 TDP 百分比。
 - IGCL 优先对单一 GPU 电源域的微焦耳计数与设备时间求差，并读取启用的持续功耗限制。电源域不可用时，可由受支持的 GPU 芯片能量和时间差分补充。核显不采用 IGCL 功耗，见 [Intel 显卡](hardware-support/supported.md#intel-显卡)。
+- ARM64 平台缺少厂商功耗接口时，读取 Windows `Energy Meter` 的 `GPU` 轨道作为核显功耗，并在概览与详情页标明来源；不伪造温度、频率或电压读数。
 
 界面分别标明电源域与芯片来源，缺测或计数重置后重新建立基线。
 

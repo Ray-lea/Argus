@@ -679,7 +679,8 @@
       "igcl": "Intel IGCL · תחום ההספק של ה-GPU",
       "igclChip": "Intel IGCL · שבב ה-GPU",
       "rapl": "Windows RAPL · GPU משולב",
-      "raplMsr": "Intel RAPL MSR · GPU משולב"
+      "raplMsr": "Intel RAPL MSR · GPU משולב",
+      "energyMeter": "Windows Energy Meter · GPU"
     },
     "policy": "מדיניות תדר",
     "lastPolicy": "מגבלות במרווח האחרון",
@@ -725,7 +726,10 @@
     "utilization": "ניצול",
     "sharedMemory": "זיכרון משותף",
     "totalMemory": "סך הזיכרון",
-    "physicalLocation": "מיקום פיזי"
+    "physicalLocation": "מיקום פיזי",
+    "sources": {
+      "energyMeter": "Windows Energy Meter · NPU"
+    }
   },
   "battery": {
     "title": "סוללה",

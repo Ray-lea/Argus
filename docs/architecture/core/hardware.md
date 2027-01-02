@@ -76,11 +76,12 @@ ARM64 上特权服务只读取白名单（当前 `QCOM0C5A`）内的 Qualcomm AC
 
 系统挂起时，宿主[暂停周期采样](../host.md#采样调度)。支持现代待机的设备还会在控制台显示器关闭时暂停，调暗亮度不触发暂停，远程桌面连接期间也不因控制台熄屏而暂停。已发出的调用在原线程返回。恢复后，能量计量工作线程重建查询，首轮建立基线，丢弃暂停前的缓存和迟到结果。
 
-核心功耗的来源按以下规则选择：
+核心功耗及平台供电轨的来源按以下规则选择：
 
-- 存在 RAPL 封装或核心计量时，只用 RAPL。
-- ARM64 上两者都没有时，按 Microsoft 的 EMI 计量命名规范，以 `CPU` 计量作为核心功耗；没有 `CPU` 计量时取 `CPU_*` 之和。
-- x64 不用上一条规则：缺少 Windows RAPL 计量时，由内核传感器的 RAPL MSR 补齐，两种来源不混用。
+- 存在 RAPL 封装或核心计量时，只用 RAPL。存在 RAPL `PP1` 或 `DRAM` 计量时，同样不与 EMI 轨道混用。
+- ARM64 上没有对应 RAPL 计量时，按 Microsoft 的 EMI 计量命名规范不区分大小写匹配。`CPU`、`GPU`、`NPU`、`MEMORY` 与 `SOC` 各自优先取同名轨道，缺失时合计对应 `*_` 子轨道；`SYSTEM` 优先于 `SYS` 写入整机功耗。
+- 其余有效非 `_Total` 轨道（如 `PSU_USB`、`USBC_TOTAL`、`INFRA`、`MULTIMEDIA`、`ROP`）按原始名称保留在有界映射（最多 64 项）与诊断日志中，不归入 CPU 封装功耗。
+- x64 不用上述 EMI 规则：缺少 Windows RAPL 计量时，由内核传感器的 RAPL MSR 补齐，两种来源不混用。
 
 每个进程在第二次读到 PDH 数据时记录一行 `sensor sources`，列出全部能量计量的名称和原始读数；当时没有列出计量器、之后才出现的，出现时再记一行。
 
@@ -98,7 +99,7 @@ ARM64 上特权服务只读取白名单（当前 `QCOM0C5A`）内的 Qualcomm AC
 
 ARM64 的快照包含封装温度、可选的 SoC 温度、ACPI 临界温度与物理核心占位（供宿主填入 Windows 频率与空闲类别）；不包含每核温度、电压、有效频率或内部频率读数。
 
-核显字段与 PP1 功耗仅在 `SnapshotBuilder::seal` 封口阶段执行一次合并，映射到单插槽 Intel 系统中 PCI `0:2:0` 上唯一的 Intel 适配器，并与显卡驱动提供的读数按来源合并。
+核显字段、PP1 功耗与 ARM64 EMI 显卡／NPU 功耗仅在 `SnapshotBuilder::seal` 封口阶段合并一次。单插槽 Intel 系统映射到 PCI `0:2:0` 上唯一的 Intel 适配器。单插槽 ARM64 系统将 EMI `GPU` 轨道映射到唯一的核显／SoC 显卡（`GpuPowerSource::EnergyMeter`），将 EMI `NPU` 轨道映射到唯一的 NPU（`NpuPowerSource::EnergyMeter`）。驱动原生功耗读数始终优先，多设备歧义时不归属，历史记录沿用同帧去重规则。
 
 ## 内存控制器
 

@@ -683,7 +683,8 @@
       "igcl": "Intel IGCL · dominio potenza GPU",
       "igclChip": "Intel IGCL · chip GPU",
       "rapl": "Windows RAPL · GPU integrata",
-      "raplMsr": "Intel RAPL MSR · GPU integrata"
+      "raplMsr": "Intel RAPL MSR · GPU integrata",
+      "energyMeter": "Windows Energy Meter · GPU"
     },
     "policy": "Criterio frequenze",
     "lastPolicy": "Limiti nell'ultimo intervallo",
@@ -729,7 +730,10 @@
     "utilization": "Utilizzo",
     "sharedMemory": "Memoria condivisa",
     "totalMemory": "Memoria totale",
-    "physicalLocation": "Posizione fisica"
+    "physicalLocation": "Posizione fisica",
+    "sources": {
+      "energyMeter": "Windows Energy Meter · NPU"
+    }
   },
   "battery": {
     "title": "Batteria",

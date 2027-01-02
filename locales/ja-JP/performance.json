@@ -671,7 +671,8 @@
       "igcl": "Intel IGCL・GPU パワードメイン",
       "igclChip": "Intel IGCL・GPUチップ",
       "rapl": "Windows RAPL・内蔵 GPU",
-      "raplMsr": "Intel RAPL MSR・内蔵 GPU"
+      "raplMsr": "Intel RAPL MSR・内蔵 GPU",
+      "energyMeter": "Windows Energy Meter・GPU"
     },
     "policy": "クロック制御",
     "lastPolicy": "前回の区間の制限",
@@ -717,7 +718,10 @@
     "utilization": "使用率",
     "sharedMemory": "共有メモリ",
     "totalMemory": "合計メモリ",
-    "physicalLocation": "物理的な場所"
+    "physicalLocation": "物理的な場所",
+    "sources": {
+      "energyMeter": "Windows Energy Meter・NPU"
+    }
   },
   "battery": {
     "title": "バッテリー",

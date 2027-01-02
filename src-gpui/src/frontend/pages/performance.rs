@@ -17,7 +17,9 @@ mod rail_view;
 mod telemetry;
 
 pub(in crate::frontend) use app_card::AppCard;
-use battery_npu::{battery_state, npu_percent};
+#[cfg(test)]
+use battery_npu::npu_power_source_key;
+use battery_npu::{battery_state, npu_percent, npu_power_watts};
 use charts::{ChartHeight, Line, Look, MetricFormat, Scale};
 use cpu::{CoreKind, has_die_temperature};
 pub(in crate::frontend) use cpu::{KERNEL_TIME, cpu_power, cpu_temperature};
@@ -732,8 +734,8 @@ impl Desktop {
 #[cfg(test)]
 mod tests {
     use super::{
-        Palette, StatsLayout, available_devices, cpu_power, npu_percent, selected_device,
-        stats_layout,
+        Palette, StatsLayout, available_devices, cpu_power, npu_percent, npu_power_source_key,
+        npu_power_watts, selected_device, stats_layout,
     };
 
     #[test]
@@ -744,6 +746,7 @@ mod tests {
             cores: Some(73.1),
             graphics: Some(2.0),
             memory: None,
+            ..Default::default()
         };
         assert_eq!(
             cpu_power(&both),
@@ -754,6 +757,7 @@ mod tests {
             cores: Some(12.5),
             graphics: None,
             memory: None,
+            ..Default::default()
         };
         assert_eq!(cpu_power(&cores), Some((12.5, "performance.cpu.corePower")));
         // A valid zero is a reading; graphics power is not the CPU's.
@@ -915,5 +919,32 @@ mod tests {
             }),
             Some(0)
         );
+    }
+
+    #[test]
+    fn npu_power_helpers_preserve_zero_baseline_and_source_key() {
+        use argus_core::hardware::{NpuPowerSource, NpuStats};
+        let absent = NpuStats::default();
+        assert_eq!(npu_power_watts(&absent), None);
+        assert_eq!(npu_power_source_key(&absent), None);
+
+        let zero = NpuStats {
+            power_watts: Some(0.0),
+            power_source: Some(NpuPowerSource::EnergyMeter),
+            ..Default::default()
+        };
+        assert_eq!(npu_power_watts(&zero), Some(0.0));
+        assert_eq!(
+            npu_power_source_key(&zero).as_deref(),
+            Some("performance.npu.sources.energyMeter")
+        );
+
+        let nan = NpuStats {
+            power_watts: Some(f32::NAN),
+            power_source: Some(NpuPowerSource::EnergyMeter),
+            ..Default::default()
+        };
+        assert_eq!(npu_power_watts(&nan), None);
+        assert_eq!(npu_power_source_key(&nan), None);
     }
 }

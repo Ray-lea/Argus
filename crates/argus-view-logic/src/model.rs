@@ -3173,6 +3173,92 @@ mod tests {
     }
 
     #[test]
+    fn arm64_emi_power_series_record_without_package_and_preserve_zero_baselines() {
+        use argus_core::hardware::{CpuPower, GpuInfo, GpuPowerSource, GpuStats, NpuPowerSource};
+        use std::sync::Arc;
+
+        let mut timeline = Timeline::new();
+        let mut gpu_info = GpuInfo::default();
+        gpu_info.id = "70103".into();
+        gpu_info.name = "Adreno 741".into();
+        gpu_info.integrated = true;
+        let snapshot = Snapshot {
+            timestamp: 1000,
+            hardware: Hardware {
+                power: CpuPower {
+                    package: None,
+                    cores: Some(10.5),
+                    graphics: Some(0.0),
+                    memory: Some(0.0),
+                    npu: Some(0.0),
+                    system: Some(26.0),
+                    soc: Some(1.25),
+                    ..Default::default()
+                },
+                gpus: vec![GpuStats {
+                    info: Arc::new(gpu_info),
+                    board_power: Some(0.0),
+                    power_source: Some(GpuPowerSource::EnergyMeter),
+                    ..Default::default()
+                }],
+                npus: vec![NpuStats {
+                    id: "72145".into(),
+                    name: "Hexagon NPU".into(),
+                    util: Some(0.0),
+                    power_watts: Some(0.0),
+                    power_source: Some(NpuPowerSource::EnergyMeter),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        timeline.push(&snapshot, 60_000.);
+
+        assert!(timeline.points(&SeriesKey::PowerPackage).is_none());
+        assert_eq!(
+            timeline.points(&SeriesKey::PowerCores).unwrap(),
+            [(1000., Some(10.5))]
+        );
+        assert_eq!(
+            timeline.points(&SeriesKey::PowerMemory).unwrap(),
+            [(1000., Some(0.0))]
+        );
+        assert_eq!(
+            timeline.points(&SeriesKey::PowerNpu).unwrap(),
+            [(1000., Some(0.0))]
+        );
+        assert_eq!(
+            timeline.points(&SeriesKey::PowerSystem).unwrap(),
+            [(1000., Some(26.0))]
+        );
+        assert_eq!(
+            timeline.points(&SeriesKey::PowerSoc).unwrap(),
+            [(1000., Some(1.25))]
+        );
+        assert_eq!(
+            SeriesKey::from_path(&snapshot, "hardware.gpus.0.boardPower"),
+            Some(SeriesKey::GpuBoardPower("70103".into()))
+        );
+        assert_eq!(
+            timeline
+                .points(&SeriesKey::GpuBoardPower("70103".into()))
+                .unwrap(),
+            [(1000., Some(0.0))]
+        );
+        assert_eq!(
+            SeriesKey::from_path(&snapshot, "hardware.npus.0.powerWatts"),
+            Some(SeriesKey::NpuPower("72145".into()))
+        );
+        assert_eq!(
+            timeline
+                .points(&SeriesKey::NpuPower("72145".into()))
+                .unwrap(),
+            [(1000., Some(0.0))]
+        );
+    }
+
+    #[test]
     fn folded_search_pid_prefix_and_path_normalization_avoid_allocations_without_changing_matches()
     {
         assert!(contains_folded("System Idle Process", "idle"));

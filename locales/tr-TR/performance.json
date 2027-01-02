@@ -674,7 +674,8 @@
       "igcl": "Intel IGCL · GPU güç alanı",
       "igclChip": "Intel IGCL · GPU yongası",
       "rapl": "Windows RAPL · tümleşik GPU",
-      "raplMsr": "Intel RAPL MSR · tümleşik GPU"
+      "raplMsr": "Intel RAPL MSR · tümleşik GPU",
+      "energyMeter": "Windows Energy Meter · GPU"
     },
     "policy": "Frekans ilkesi",
     "lastPolicy": "Son aralıktaki sınırlar",
@@ -720,7 +721,10 @@
     "utilization": "Kullanım",
     "sharedMemory": "Paylaşılan bellek",
     "totalMemory": "Toplam bellek",
-    "physicalLocation": "Fiziksel konum"
+    "physicalLocation": "Fiziksel konum",
+    "sources": {
+      "energyMeter": "Windows Energy Meter · NPU"
+    }
   },
   "battery": {
     "title": "Pil",

@@ -684,7 +684,8 @@
       "igcl": "Intel IGCL · домен живлення GPU",
       "igclChip": "Intel IGCL · чип GPU",
       "rapl": "Windows RAPL · вбудована графіка",
-      "raplMsr": "Intel RAPL MSR · вбудована графіка"
+      "raplMsr": "Intel RAPL MSR · вбудована графіка",
+      "energyMeter": "Windows Energy Meter · GPU"
     },
     "policy": "Керування частотою",
     "lastPolicy": "Обмеження за інтервал",
@@ -730,7 +731,10 @@
     "utilization": "Використання",
     "sharedMemory": "Спільна пам’ять",
     "totalMemory": "Загальна пам’ять",
-    "physicalLocation": "Фізичне розташування"
+    "physicalLocation": "Фізичне розташування",
+    "sources": {
+      "energyMeter": "Windows Energy Meter · NPU"
+    }
   },
   "battery": {
     "title": "Акумулятор",

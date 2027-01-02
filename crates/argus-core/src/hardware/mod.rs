@@ -57,7 +57,7 @@ pub use kernel_sensors::{
 pub use memory::memory_info;
 pub use memory::{MemoryInfo, MemorySensors, MemorySlot, MemoryTemperature, MemoryTiming};
 pub use net::{NicInfo, NicStats};
-pub use npu::{NpuInfo, NpuStats};
+pub use npu::{NpuInfo, NpuPowerSource, NpuStats};
 pub use sensors::{CpuIdle, CpuPower, MeterPowerOrigin};
 #[cfg(windows)]
 pub use smooth_motion::smooth_motion_enabled;
@@ -111,12 +111,61 @@ pub fn intel_mchbar_supported(cpu: &CpuInfo) -> bool {
 }
 
 impl Hardware {
-    /// PP1 belongs to the processor graphics, never to a discrete Intel card.
-    /// Require a single socket and an unambiguous hardware identity.
+    /// Attributes package-level and EMI energy meter rails (`PP1`, ARM64 `GPU`,
+    /// ARM64 `NPU`) and Comet Lake integrated-GPU sensors to their matching
+    /// adapters. Require a single socket and an unambiguous hardware identity;
+    /// native driver power readings always win.
     pub fn supplement_integrated_gpu(&mut self) {
-        if self.cpu.vendor != "GenuineIntel" || self.cpu.sockets != 1 {
+        if self.cpu.sockets != 1 {
             return;
         }
+        let valid = |v: &f32| v.is_finite() && (0.0..=1000.0).contains(v);
+
+        if self.cpu.vendor == "GenuineIntel" {
+            self.supplement_intel_integrated_gpu(valid);
+        } else {
+            self.supplement_emi_gpu(valid);
+        }
+        self.supplement_emi_npu(valid);
+    }
+
+    fn supplement_emi_gpu(&mut self, valid: impl Fn(&f32) -> bool + Copy) {
+        let watts = self
+            .meter_power_origin
+            .graphics_emi
+            .then_some(self.power.graphics)
+            .flatten()
+            .filter(valid);
+        let target = {
+            let integrated_count = self.gpus.iter().filter(|g| g.info.integrated).count();
+            if integrated_count == 1 {
+                self.gpus.iter_mut().find(|g| g.info.integrated)
+            } else if integrated_count == 0 && self.gpus.len() == 1 {
+                self.gpus.first_mut()
+            } else {
+                None
+            }
+        };
+        let Some(gpu) = target else { return };
+        if gpu.board_power.is_none() || gpu.power_source == Some(GpuPowerSource::EnergyMeter) {
+            gpu.board_power = watts;
+            gpu.power_source = watts.map(|_| GpuPowerSource::EnergyMeter);
+        }
+    }
+
+    fn supplement_emi_npu(&mut self, valid: impl Fn(&f32) -> bool + Copy) {
+        if self.npus.len() != 1 {
+            return;
+        }
+        let watts = self.power.npu.filter(valid);
+        let npu = &mut self.npus[0];
+        if npu.power_watts.is_none() || npu.power_source == Some(NpuPowerSource::EnergyMeter) {
+            npu.power_watts = watts;
+            npu.power_source = watts.map(|_| NpuPowerSource::EnergyMeter);
+        }
+    }
+
+    fn supplement_intel_integrated_gpu(&mut self, valid: impl Fn(&f32) -> bool + Copy) {
         let mut matches = self.gpus.iter_mut().filter(|g| g.info.intel_integrated);
         let Some(gpu) = matches.next() else { return };
         if matches.next().is_some() {
@@ -128,7 +177,6 @@ impl Hardware {
                 Some(GpuPowerSource::Rapl | GpuPowerSource::RaplMsr)
             )
         {
-            let valid = |v: &f32| v.is_finite() && (0.0..=1000.0).contains(v);
             let direct = self
                 .cpu_sensors
                 .as_ref()

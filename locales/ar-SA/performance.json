@@ -694,7 +694,8 @@
       "igcl": "Intel IGCL · نطاق طاقة GPU",
       "igclChip": "Intel IGCL · شريحة GPU",
       "rapl": "Windows RAPL · الرسومات المدمجة",
-      "raplMsr": "Intel RAPL MSR · الرسومات المدمجة"
+      "raplMsr": "Intel RAPL MSR · الرسومات المدمجة",
+      "energyMeter": "Windows Energy Meter · GPU"
     },
     "policy": "سياسة التردد",
     "lastPolicy": "قيود الفترة السابقة",
@@ -740,7 +741,10 @@
     "utilization": "الاستخدام",
     "sharedMemory": "الذاكرة المشتركة",
     "totalMemory": "إجمالي الذاكرة",
-    "physicalLocation": "الموقع الفعلي"
+    "physicalLocation": "الموقع الفعلي",
+    "sources": {
+      "energyMeter": "Windows Energy Meter · NPU"
+    }
   },
   "battery": {
     "title": "البطارية",

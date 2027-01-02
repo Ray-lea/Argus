@@ -77,6 +77,10 @@ fn policy_text(policy: GpuPolicy) -> String {
         .join(&label("common.listSeparator"))
 }
 
+fn gpu_has_power_card(gpu: &GpuStats, d: &GpuDetails) -> bool {
+    gpu.board_power.is_some() || d.instant_watts.is_some() || d.average_watts.is_some()
+}
+
 impl Desktop {
     pub(super) fn gpu_details(
         &self,
@@ -204,7 +208,7 @@ impl Desktop {
             cards.push(self.card(label(title), None, None, false, body));
         }
 
-        if gpu.board_power.is_some() || d.instant_watts.is_some() || d.average_watts.is_some() {
+        if gpu_has_power_card(gpu, d) {
             let mut lines = Vec::new();
             let mut legend = Vec::new();
             // Older NVML drivers report instantaneous power via the generic
@@ -266,11 +270,14 @@ impl Desktop {
                     .legend(legend),
                 cx,
             );
+            let power_source = gpu
+                .power_source
+                .map(|s| label(&format!("performance.gpu.sources.{}", s.as_str())));
             cards.push(
                 self.card(
                     label("performance.cpu.charts.power"),
                     None,
-                    None,
+                    power_source,
                     false,
                     div()
                         .flex()
@@ -360,7 +367,20 @@ impl Desktop {
 
 #[cfg(test)]
 mod tests {
-    use super::{GpuPolicy, columns, policy_names};
+    use super::{GpuDetails, GpuPolicy, GpuStats, columns, gpu_has_power_card, policy_names};
+    use argus_core::hardware::GpuPowerSource;
+
+    #[test]
+    fn gpu_details_power_card_shows_for_energy_meter_zero_baseline_without_vendor_details() {
+        let blank = GpuDetails::default();
+        assert!(!gpu_has_power_card(&GpuStats::default(), &blank));
+        let arm_gpu = GpuStats {
+            board_power: Some(0.0),
+            power_source: Some(GpuPowerSource::EnergyMeter),
+            ..Default::default()
+        };
+        assert!(gpu_has_power_card(&arm_gpu, &blank));
+    }
     #[test]
     fn readings_share_available_space() {
         assert_eq!(columns(6, 780.), 3);

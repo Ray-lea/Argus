@@ -659,7 +659,8 @@
       "igcl": "Intel IGCL · GPU 电源域",
       "igclChip": "Intel IGCL · GPU 芯片",
       "rapl": "Windows RAPL · 核显",
-      "raplMsr": "Intel RAPL MSR · 核显"
+      "raplMsr": "Intel RAPL MSR · 核显",
+      "energyMeter": "Windows 能量计量 · GPU"
     },
     "policy": "频率策略",
     "lastPolicy": "上个采样周期的限制",
@@ -705,7 +706,10 @@
     "utilization": "利用率",
     "sharedMemory": "共享内存",
     "totalMemory": "总内存",
-    "physicalLocation": "物理位置"
+    "physicalLocation": "物理位置",
+    "sources": {
+      "energyMeter": "Windows 能量计量 · NPU"
+    }
   },
   "battery": {
     "title": "电池",

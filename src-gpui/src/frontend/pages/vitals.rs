@@ -697,6 +697,11 @@ impl Desktop {
         }
         if let Some(n) = argus_view_logic::monitor_projection::busiest_npu(hw) {
             let util = n.util.filter(|v| v.is_finite());
+            let power = n
+                .power_watts
+                .filter(|v| v.is_finite())
+                .map(|v| format!("{} W", units::watts(f64::from(v))))
+                .map(|v| (v, label("performance.gpu.power")));
             cards.push(Card {
                 id: "npu",
                 device: format!("npu:{}", n.id),
@@ -712,7 +717,11 @@ impl Desktop {
                 } else {
                     String::new()
                 },
-                readings: Readings::Detail(n.name.clone(), Some(n.name.clone())),
+                readings: if power.is_some() {
+                    known(vec![("vital-npu-power", power)])
+                } else {
+                    Readings::Detail(n.name.clone(), Some(n.name.clone()))
+                },
                 figure_tip: Some(n.name.clone()),
             });
         }

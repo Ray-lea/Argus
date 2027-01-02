@@ -370,6 +370,18 @@ impl Desktop {
                 plain(units.figure(reserved, MEGA, 0)),
             ));
         }
+        if let Some(watts) = snapshot
+            .hardware
+            .power
+            .memory
+            .map(f64::from)
+            .filter(|v| v.is_finite())
+        {
+            rows.push((
+                label("performance.gpu.power"),
+                plain(format!("{} W", super::super::super::units::watts(watts))),
+            ));
+        }
         vec![
             head,
             self.chart_view(

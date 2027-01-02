@@ -659,7 +659,8 @@
       "igcl": "Intel IGCL · GPU 전원 도메인",
       "igclChip": "Intel IGCL · GPU 칩",
       "rapl": "Windows RAPL · 내장 GPU",
-      "raplMsr": "Intel RAPL MSR · 내장 GPU"
+      "raplMsr": "Intel RAPL MSR · 내장 GPU",
+      "energyMeter": "Windows Energy Meter · GPU"
     },
     "policy": "클럭 정책",
     "lastPolicy": "직전 구간의 제한",
@@ -705,7 +706,10 @@
     "utilization": "사용률",
     "sharedMemory": "공유 메모리",
     "totalMemory": "전체 메모리",
-    "physicalLocation": "물리적 위치"
+    "physicalLocation": "물리적 위치",
+    "sources": {
+      "energyMeter": "Windows Energy Meter · NPU"
+    }
   },
   "battery": {
     "title": "배터리",

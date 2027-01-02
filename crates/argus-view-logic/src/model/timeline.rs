@@ -60,6 +60,9 @@ pub enum SeriesKey {
     PowerCores,
     PowerGraphics,
     PowerMemory,
+    PowerNpu,
+    PowerSystem,
+    PowerSoc,
     DiskActive(u32),
     DiskRead(u32),
     DiskWrite(u32),
@@ -82,6 +85,7 @@ pub enum SeriesKey {
     GpuClockMhz(String),
     GpuMemoryClockMhz(String),
     NpuUtil(String),
+    NpuPower(String),
     BatteryPercent(String),
     BatteryRate(String),
     BatteryCapacity(String),
@@ -120,7 +124,7 @@ impl SeriesKey {
                         }
                         "npus" => {
                             let npu = snapshot.hardware.npus.get(index)?;
-                            (tail == "util").then(|| Self::NpuUtil(npu.id.clone()))
+                            Self::npu_field(&npu.id, &tail)
                         }
                         "batteries" => {
                             let bat = snapshot.hardware.batteries.get(index)?;
@@ -153,6 +157,9 @@ impl SeriesKey {
             "hardware.power.cores" => Some(Self::PowerCores),
             "hardware.power.graphics" => Some(Self::PowerGraphics),
             "hardware.power.memory" => Some(Self::PowerMemory),
+            "hardware.power.npu" => Some(Self::PowerNpu),
+            "hardware.power.system" => Some(Self::PowerSystem),
+            "hardware.power.soc" => Some(Self::PowerSoc),
             _ => {
                 if let Some(rest) = key.strip_prefix("system.cores.") {
                     return rest.parse::<usize>().ok().map(Self::CoreCpu);
@@ -199,7 +206,7 @@ impl SeriesKey {
                 }
                 if let Some(rest) = key.strip_prefix("hardware.npus.") {
                     let (id, field) = rest.rsplit_once('.')?;
-                    return (field == "util").then(|| Self::NpuUtil(id.to_owned()));
+                    return Self::npu_field(id, field);
                 }
                 if let Some(rest) = key.strip_prefix("hardware.batteries.") {
                     let (id, field) = rest.rsplit_once('.')?;
@@ -250,6 +257,14 @@ impl SeriesKey {
             "averagePower" => Some(Self::GpuAveragePower(id.to_owned())),
             "clockMhz" => Some(Self::GpuClockMhz(id.to_owned())),
             "memoryClockMhz" => Some(Self::GpuMemoryClockMhz(id.to_owned())),
+            _ => None,
+        }
+    }
+
+    fn npu_field(id: &str, field: &str) -> Option<Self> {
+        match field {
+            "util" => Some(Self::NpuUtil(id.to_owned())),
+            "powerWatts" => Some(Self::NpuPower(id.to_owned())),
             _ => None,
         }
     }
@@ -567,6 +582,15 @@ impl Timeline {
         if let Some(v) = finite_opt(hw.power.memory) {
             push_some(SeriesKey::PowerMemory, v);
         }
+        if let Some(v) = finite_opt(hw.power.npu) {
+            push_some(SeriesKey::PowerNpu, v);
+        }
+        if let Some(v) = finite_opt(hw.power.system) {
+            push_some(SeriesKey::PowerSystem, v);
+        }
+        if let Some(v) = finite_opt(hw.power.soc) {
+            push_some(SeriesKey::PowerSoc, v);
+        }
 
         for disk in &hw.disks {
             let idx = disk.info.index;
@@ -652,6 +676,9 @@ impl Timeline {
         for npu in &hw.npus {
             if let Some(v) = finite_opt(npu.util) {
                 push_some(SeriesKey::NpuUtil(npu.id.clone()), v);
+            }
+            if let Some(v) = finite_opt(npu.power_watts) {
+                push_some(SeriesKey::NpuPower(npu.id.clone()), v);
             }
         }
         for bat in &hw.batteries {

@@ -2,7 +2,8 @@
 use super::super::super::*;
 use super::disk::disk_title;
 use super::{
-    battery_state, cpu_temperature, duration, gb, gb_symbol, ghz, missing, npu_percent, rail,
+    battery_state, cpu_temperature, duration, gb, gb_symbol, ghz, missing, npu_percent,
+    npu_power_watts, rail,
 };
 use crate::frontend::layout::{PERFORMANCE_DEVICE_PICKER, Side};
 use argus_view_logic::disk_health_sheet::disk_kind;
@@ -996,12 +997,20 @@ impl Desktop {
                 }
                 parts.join("  ")
             }
-            "npu" => hw
-                .npus
-                .get(device.index)
-                .and_then(npu_percent)
-                .map(|v| format!("{v}%"))
-                .unwrap_or_else(missing),
+            "npu" => {
+                let Some(npu) = hw.npus.get(device.index) else {
+                    return device.model.clone();
+                };
+                let mut parts = vec![
+                    npu_percent(npu)
+                        .map(|v| format!("{v}%"))
+                        .unwrap_or_else(missing),
+                ];
+                if let Some(power) = npu_power_watts(npu) {
+                    parts.push(format!("{} W", units::watts(power)));
+                }
+                parts.join("  ")
+            }
             "battery" => {
                 let Some(battery) = hw.batteries.get(device.index) else {
                     return device.model.clone();
