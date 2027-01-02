@@ -1,6 +1,7 @@
 {
   "metric": {
-    "peak": "Maximum {value}"
+    "peak": "Maximum {value}",
+    "average": "Moyenne {value}"
   },
   "copied": {
     "name": "nom",
@@ -194,15 +195,17 @@
     "daysHours": "{days} j {hours} h"
   },
   "drop": {
-    "overlay": "Superposer sur cette piste (axe de droite)",
     "lane": "Nouvelle piste",
-    "move": "Déplacer ici"
+    "move": "Déplacer ici",
+    "overlayOn": "Superposer sur « {name} »",
+    "hint": "Faire glisser sur le graphique"
   },
   "lane": {
     "add": "Piste",
     "addTitle": "Ajouter une piste",
     "grip": "Faire glisser pour réordonner",
-    "remove": "Supprimer cette piste"
+    "remove": "Supprimer cette piste",
+    "removed": "Piste « {name} » supprimée"
   },
   "overlay": {
     "add": "Superposer",
@@ -210,7 +213,8 @@
     "shared": "Partage l’axe de gauche",
     "right": "Axe de droite",
     "remove": "Retirer la superposition",
-    "change": "Changer la mesure superposée"
+    "change": "Changer la mesure superposée",
+    "removed": "Superposition « {name} » supprimée"
   },
   "unrecorded": {
     "title": "Aucun enregistrement de {name}",
@@ -424,5 +428,50 @@
     "full": "L’historique n’est pas enregistré : le lecteur du dossier de l’historique est plein.",
     "other": "L’historique n’est pas enregistré : l’écriture dans le dossier de l’historique a échoué. Consultez le journal de diagnostic pour en savoir plus.",
     "locate": "Modifier l’emplacement"
+  },
+  "preset": {
+    "overview": "Vue d’ensemble",
+    "mine": "Ma disposition",
+    "numbered": "Préréglage {number}",
+    "new": "Nouveau préréglage à partir de la disposition actuelle",
+    "all": "Tous les préréglages",
+    "back": "Afficher les préréglages précédents",
+    "forward": "Afficher les préréglages suivants",
+    "restore": "Rétablir la valeur par défaut",
+    "restoreOf": "Rétablir « {name} »",
+    "restoreTitle": "Rétablir la disposition par défaut de « {name} »",
+    "restoreLayout": "Rétablir la disposition par défaut",
+    "makeDefault": "Définir la disposition actuelle par défaut",
+    "saveAs": "Enregistrer comme nouveau préréglage…",
+    "rename": "Renommer…",
+    "delete": "Supprimer le préréglage",
+    "hide": "Masquer « {name} »",
+    "shown": "Préréglages affichés",
+    "restoreAll": "Rétablir tous les préréglages intégrés",
+    "name": "Nom du préréglage",
+    "changed": "Disposition modifiée ; clic droit pour rétablir celle par défaut",
+    "told": "La disposition est enregistrée automatiquement dans le préréglage « {name} » ; clic droit sur son onglet pour rétablir celle par défaut",
+    "restored": "Disposition par défaut de « {name} » rétablie",
+    "restoredAll": "Tous les préréglages intégrés ont été rétablis",
+    "created": "Préréglage « {name} » créé",
+    "createdFrom": "Préréglage « {name} » créé ; « {source} » conserve ses modifications",
+    "deleted": "Préréglage « {name} » supprimé",
+    "hidden": "« {name} » masqué ; sa disposition est conservée",
+    "madeDefault": "La disposition actuelle est maintenant celle par défaut de « {name} »",
+    "full": "{limit} préréglages personnalisés au maximum. Supprimez d’abord celui que vous n’utilisez plus."
+  },
+  "add": {
+    "button": "Ajouter une mesure",
+    "title": "Mesures affichées dans « {name} »",
+    "hint": "Cliquer pour ajouter ou supprimer une piste ; faire glisser sur le graphique pour superposer ou choisir l’emplacement",
+    "overlaid": "Superposée"
+  },
+  "recording": {
+    "off": "L’enregistrement de l’historique est désactivé",
+    "since": "Aucune mesure n’est enregistrée depuis {time} ; les enregistrements antérieurs restent consultables",
+    "none": "Une fois activé, les mesures du système et l’utilisation de chaque processus sont enregistrées",
+    "enable": "Activer l’historique",
+    "settings": "Paramètres de l’historique",
+    "paused": "Aucun enregistrement"
   }
 }

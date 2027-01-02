@@ -22,6 +22,8 @@ mod retention;
 mod size_limits;
 mod storage;
 mod streamed_compression;
+#[cfg(windows)]
+mod system_disk;
 mod tail_replay;
 mod tail_resilience;
 mod upgrade_from_0_8;

@@ -5,7 +5,7 @@ use super::axes::{Axes, AxisEase, Eased, Mark, crossfade_marks, marks};
 use super::bar::ReadingMenu;
 use super::readings::Reading;
 use super::series::{BANDED, Part, Points, STEP_CORNER, tick_step, ticks};
-use super::state::{Drag, Drop, Glide, Hover, Lane};
+use super::state::{Drag, Glide, Hover, Lane};
 use super::transition::OverlayFade;
 use super::*;
 
@@ -15,14 +15,15 @@ mod gaps;
 mod gestures;
 mod header;
 mod lane;
+mod recording;
 
 /// The axis labels' columns either side of the plots; every lane keeps both,
 /// so that the plots line up under one time axis.
 pub(super) const GUTTER: f32 = 48.;
-/// A lane's title row.
-pub(super) const HEADER: f32 = 30.;
+/// A lane's title row; a low lane has a lower one (`header::title_height`).
+pub(super) const HEADER: f32 = 26.;
 /// The room between lanes, where the divider sits.
-pub(super) const GAP_Y: f32 = 14.;
+pub(super) const GAP_Y: f32 = 8.;
 /// The time axis under the lanes.
 const AXIS: f32 = 22.;
 /// The chart card's padding.
@@ -52,6 +53,8 @@ pub(super) struct LaneDraw<'a> {
     presence: f32,
     /// Whether there are other lanes.
     multi: bool,
+    /// Its height as laid out last.
+    height: f32,
     /// Its axes as they ease, and their rows.
     eased: &'a Eased,
     /// The points drawn.
@@ -192,9 +195,16 @@ impl Desktop {
             .into_any_element()
     }
 
-    /// The button at the end of the reading tabs adding a lane.
+    /// The button at the end of the tabs adding a reading: for the presets,
+    /// the list of all the preset shows, which stays open.
     pub(super) fn history_add_lane(&self, cx: &mut Context<Self>) -> AnyElement {
         let p = self.nav.palette;
+        let presets = self.perf.history.source == Source::System;
+        let (text, tip) = if presets {
+            ("history.add.button", "history.add.hint")
+        } else {
+            ("history.lane.add", "history.lane.addTitle")
+        };
         div()
             .id("history-add-lane")
             .relative()
@@ -211,26 +221,27 @@ impl Desktop {
             .cursor_pointer()
             .hover(move |s| s.bg(p.hover_strong).text_color(p.ink))
             .child(icon("PlusIcon", p.muted).size(px(13.)))
-            .child(label("history.lane.add"))
+            .child(label(text))
             .child(layout::anchor_probe(
                 "history-add-lane",
                 self.nav.anchors.clone(),
             ))
-            .tooltip(|window, cx| widgets::tooltip(label("history.lane.addTitle"), window, cx))
-            .on_click(cx.listener(|this, _, window, cx| {
-                let exclude = this
-                    .perf
-                    .history
-                    .live_lanes()
-                    .map(|lane| lane.reading.clone())
-                    .collect::<Vec<_>>();
+            .tooltip(move |window, cx| widgets::tooltip(label(tip), window, cx))
+            .on_click(cx.listener(move |this, _, window, cx| {
+                let exclude = if presets {
+                    Vec::new()
+                } else {
+                    let lanes = this.perf.history.live_lanes();
+                    lanes.map(|lane| lane.reading.clone()).collect::<Vec<_>>()
+                };
                 let menu = ReadingMenu {
-                    title: Some("history.menu.addTitle"),
+                    title: (!presets).then_some("history.menu.addTitle"),
                     current: None,
                     exclude: &exclude,
                     pairs: true,
                     none: None,
                     add: false,
+                    toggles: presets,
                 };
                 this.history_open_readings(menu, Command::AddLane, "history-add-lane", window, cx);
             }))

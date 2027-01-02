@@ -10,10 +10,12 @@ use super::*;
 mod axes;
 mod bar;
 mod chooser;
+mod dropping;
 mod lanes;
 mod marks;
 mod navigator;
 mod picker;
+mod presets;
 mod readings;
 mod series;
 mod settings;
@@ -35,6 +37,8 @@ use state::{Range, TableMode, Trends};
 /// Commands from the page's menus and buttons.
 #[derive(Clone, Debug)]
 pub(in crate::frontend) enum Command {
+    /// What the presets' tabs and menus do.
+    Preset(presets::PresetCommand),
     /// Shows a reading in the active lane.
     Show(String),
     /// A new lane, last, showing a reading.
@@ -780,7 +784,14 @@ impl Desktop {
             }
             "historySearch" => self.nav.page == Page::History && self.history_has_search(),
             "historyReadingSearch" => {
-                self.nav.page == Page::History && self.perf.history.chooser.is_some()
+                self.nav.page == Page::History
+                    && self.perf.history.chooser.is_some()
+                    && !self.history_reading_dragged()
+            }
+            presets::NAME => {
+                self.nav.page == Page::History
+                    && self.perf.history.source == Source::System
+                    && self.perf.history.presets.naming.is_some()
             }
             _ => false,
         }
@@ -856,9 +867,13 @@ impl Desktop {
         let clock = self.history_clock();
         self.perf.history.set_range(Range::parse(&saved), clock);
         self.perf.history.settle();
-        self.perf
-            .history
-            .restore_lanes(&self.prefs.get::<Value>(&source.pref("lanes"), Value::Null));
+        match source {
+            Source::System => self.history_restore_presets(),
+            Source::Watch => {
+                let saved = self.prefs.get::<Value>(&source.pref("lanes"), Value::Null);
+                self.perf.history.restore_lanes(&saved);
+            }
+        }
         self.perf.history.band = self.prefs.get::<bool>(&source.pref("band"), true);
         self.perf.history.split = self
             .prefs
@@ -956,14 +971,18 @@ impl Desktop {
             Source::Watch => readings::watch_catalogue(&self.nav.palette),
         };
         self.perf.history.catalogue_key = (self.nav.palette.dark, argus_core::i18n::revision());
+        if self.perf.history.source == Source::System {
+            self.history_build_presets();
+        }
     }
 
-    // Adapters can arrive, leave or change order without changing any channel.
-    fn history_gpus_changed(&self) -> bool {
+    // Devices can arrive, leave or change order without changing any channel.
+    fn history_devices_changed(&self) -> bool {
         let previous = &self.perf.history.catalogue_gpus;
         let current = self.snapshot.as_ref().map_or(&[][..], |s| &s.hardware.gpus);
         self.perf.history.source == Source::System
             && (previous.len() != current.len()
+                || self.perf.history.catalogue_devices != self.history_preset_devices()
                 || self.perf.history.catalogue_npus.iter().ne(self
                     .snapshot
                     .iter()
@@ -979,6 +998,12 @@ impl Desktop {
         self.perf.history.readings.iter().find(|r| r.id == id)
     }
 
+    /// A reading's full name, as the lanes' titles say it.
+    fn history_long_name(&self, id: &str) -> String {
+        self.history_reading(id)
+            .map_or_else(|| id.to_owned(), |reading| reading.long.clone())
+    }
+
     fn history_has_npu(&self) -> bool {
         self.snapshot
             .as_ref()
@@ -991,16 +1016,14 @@ impl Desktop {
                 .any(|c| c.key == "npu" || c.key.starts_with("npu."))
     }
 
-    /// The readings over the chart as tabs; the rest are in the chooser.
-    fn history_tab_ids(&self) -> Vec<String> {
-        match self.perf.history.source {
-            Source::System => readings::tab_ids(&self.perf.history.readings),
-            Source::Watch => readings::WATCH_TABS
-                .into_iter()
-                .filter(|&key| key != "npu" || self.history_has_npu())
-                .map(str::to_owned)
-                .collect(),
-        }
+    /// The observation's readings over the chart as tabs; the rest are in the
+    /// chooser.
+    fn history_watch_tabs(&self) -> Vec<String> {
+        readings::WATCH_TABS
+            .into_iter()
+            .filter(|&key| key != "npu" || self.history_has_npu())
+            .map(str::to_owned)
+            .collect()
     }
 
     /// Asks for points as the page's source reads them: the system's history,
@@ -1134,7 +1157,12 @@ impl Desktop {
         self.watch_state_mut().set_run(run);
     }
 
+    /// Saves the observation's lanes. The system's are kept with their preset
+    /// as they are changed (`history_keep_lanes`).
     fn history_save_lanes(&mut self) {
+        if self.perf.history.source == Source::System {
+            return;
+        }
         let saved = self.perf.history.saved_lanes();
         let key = self.perf.history.source.pref("lanes");
         if self.prefs.get::<Value>(&key, Value::Null) != saved {
@@ -1152,8 +1180,9 @@ impl Desktop {
             .max(120.)
     }
 
-    /// The channels a points query needs: the lanes', their overlays' and the tabs'.
-    fn history_keys(&self) -> Vec<String> {
+    /// The channels a points query over `span` needs: the lanes', their
+    /// overlays' and the tabs'.
+    fn history_keys(&self, span: i64) -> Vec<String> {
         let mut ids: Vec<&str> = Vec::new();
         for lane in self.perf.history.live_lanes() {
             ids.push(&lane.reading);
@@ -1161,7 +1190,10 @@ impl Desktop {
                 ids.push(overlay);
             }
         }
-        let tabs = self.history_tab_ids();
+        let tabs = match self.perf.history.source {
+            Source::System => self.history_preset_readings(span),
+            Source::Watch => self.history_watch_tabs(),
+        };
         ids.extend(tabs.iter().map(String::as_str));
         let mut keys = ids
             .into_iter()
@@ -1305,7 +1337,7 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if self.nav.page == Page::History && self.history_gpus_changed() {
+        if self.nav.page == Page::History && self.history_devices_changed() {
             self.history_redraw(window, cx);
         }
         if self.nav.page == Page::History
@@ -1326,10 +1358,10 @@ impl Desktop {
         let bucket = series::bucket_for(span, width);
         let now = self.history_now();
         let origin = local_midnight(now);
-        let keys = self.history_keys();
+        let keys = self.history_keys(span);
         let follow = self.perf.history.follow;
         let covers = |points: &Points| {
-            points.matches(bucket, origin, &keys) && points.from <= a && (follow || points.to >= b)
+            points.answers(bucket, origin, &keys) && points.from <= a && (follow || points.to >= b)
         };
         // Points kept for this window (a range switched away from, or read
         // ahead by the range's drop-down) are taken up at once; what is newer
@@ -1361,8 +1393,10 @@ impl Desktop {
             {
                 return;
             }
-            let from =
-                self.history_incremental_from(self.perf.history.points.as_ref().unwrap(), a, now);
+            let points = self.perf.history.points.as_ref().unwrap();
+            let from = self.history_incremental_from(points, a, now);
+            // Merged into those at hand: all of their readings go on.
+            let keys = points.keys.clone();
             self.perf.history.points_asked = Some(Instant::now());
             self.history_request_points(
                 from,
@@ -1429,7 +1463,7 @@ impl Desktop {
         start - (start - points.origin).rem_euclid(points.bucket) - points.bucket
     }
 
-    /// The navigator draws the active lane's reading over the whole range: from
+    /// The navigator draws the lead lane's reading over the whole range: from
     /// the window's points when they cover it, else from an overview of its own.
     fn history_ask_overview(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.perf.history.source == Source::Watch && self.perf.history.run.is_none() {
@@ -1461,7 +1495,7 @@ impl Desktop {
         let now = self.history_now();
         let origin = local_midnight(now);
         let keys = self
-            .history_reading(&self.perf.history.active_lane().reading.clone())
+            .history_reading(&self.perf.history.lead_lane().reading)
             .map(readings::query_keys)
             .unwrap_or_else(|| vec!["cpu".into()]);
         let fresh = self.perf.history.overview.as_ref().is_some_and(|points| {
@@ -1680,7 +1714,6 @@ impl Desktop {
         {
             self.perf.history.channels = channels;
             self.history_catalogue();
-            self.history_restore_default_overlay();
         }
         let clock = self.history_clock();
         self.perf.history.anchor(clock);
@@ -1910,8 +1943,7 @@ impl Desktop {
                 {
                     self.perf.history.channels = channels;
                     self.history_catalogue();
-                    self.history_restore_default_overlay();
-                    // The tabs' readings may have changed what to ask for.
+                    // The presets' readings may have changed what to ask for.
                     self.history_ask_points(window, cx);
                 }
             }
@@ -1982,28 +2014,14 @@ impl Desktop {
         }
     }
 
-    /// With no lanes saved, the first lane lays CPU temperature over CPU once
-    /// it is recorded.
-    fn history_restore_default_overlay(&mut self) {
-        let saved = self.prefs.get::<Value>("history.lanes", Value::Null);
-        if !saved.is_null() || self.perf.history.source != Source::System {
+    /// A lane added to the observation: the chart grows to give each lane
+    /// room, up to 80 % of the page (it can be dragged smaller again). The
+    /// presets leave the page's halves as they are: a tab clicked would move
+    /// the table otherwise.
+    fn history_make_room(&mut self) {
+        if self.perf.history.source == Source::System {
             return;
         }
-        let recorded = self
-            .history_reading("cpuTemp")
-            .is_some_and(|reading| reading.recorded);
-        if recorded
-            && self.perf.history.lanes.len() == 1
-            && self.perf.history.lanes[0].reading == "cpu"
-            && self.perf.history.lanes[0].overlay.is_none()
-        {
-            self.perf.history.lanes[0].overlay = Some("cpuTemp".into());
-        }
-    }
-
-    /// A lane added: the chart grows to give each lane room, up to 80 % of the
-    /// page (it can be dragged smaller again).
-    fn history_make_room(&mut self) {
         let content = f32::from(self.perf.history.geometry.borrow().content.size.height);
         if content <= 0. {
             return;
@@ -2035,15 +2053,46 @@ impl Desktop {
         // What the user changes eases, whatever is still being read.
         self.perf.history.arriving = false;
         match command {
-            Command::Show(id) => self.perf.history.show(&id),
+            Command::Preset(command) => {
+                self.history_preset_command(command, window, cx);
+                return;
+            }
+            Command::Show(id) => {
+                self.perf.history.show(&id);
+                self.history_keep_lanes(None);
+            }
             Command::AddLane(id) => {
                 let index = self.perf.history.lanes.len();
                 self.perf.history.insert_lane(id, index, motion);
                 self.history_make_room();
+                self.history_keep_lanes(None);
             }
-            Command::Reading(lane, id) => self.perf.history.set_reading(lane, &id),
-            Command::Overlay(lane, id) => self.perf.history.set_overlay(lane, id),
-            Command::RemoveLane(lane) => self.perf.history.remove_lane(lane, motion),
+            Command::Reading(lane, id) => {
+                self.perf.history.set_reading(lane, &id);
+                self.history_keep_lanes(None);
+            }
+            Command::Overlay(lane, id) => {
+                let taken = self.perf.history.live_lanes().find(|l| l.id == lane);
+                let taken = taken.and_then(|lane| lane.overlay.clone());
+                let removed = taken.filter(|_| id.is_none());
+                let removed = removed.map(|id| {
+                    tr!(
+                        "history.overlay.removed",
+                        name = self.history_long_name(&id)
+                    )
+                });
+                self.perf.history.set_overlay(lane, id);
+                self.history_keep_lanes(removed);
+            }
+            Command::RemoveLane(lane) => {
+                let taken = self.perf.history.live_lanes().find(|l| l.id == lane);
+                let removed = taken.map(|lane| {
+                    let name = self.history_long_name(&lane.reading);
+                    tr!("history.lane.removed", name = name)
+                });
+                self.perf.history.remove_lane(lane, motion);
+                self.history_keep_lanes(removed);
+            }
             Command::Range(id) => {
                 self.prefs.set(&self.perf.history.source.pref("range"), id);
                 self.history_save_lanes();
@@ -2131,12 +2180,21 @@ impl Desktop {
         if self.history_ranges_open() {
             return self.select_key(key, window, cx);
         }
+        if key == "escape" && self.history_cancel_reading(window, cx) {
+            return true;
+        }
+        // A preset's name being typed keeps its keys.
+        if let Some(taken) = self.history_preset_key(key, window, cx) {
+            return taken;
+        }
         // The reading chooser keeps typing in its search box: Up and Down
         // move through the readings, Enter chooses, Esc closes it.
         if self.perf.history.chooser.is_some() {
             match key {
                 "escape" => self.history_close_chooser(cx),
                 "up" | "down" => self.history_chooser_step(if key == "up" { -1 } else { 1 }, cx),
+                // The search box tells of Enter itself.
+                "enter" if self.history_chooser_typing(window, cx) => {}
                 "enter" => self.history_chooser_enter(window, cx),
                 _ => return false,
             }
@@ -2245,11 +2303,9 @@ impl Desktop {
         }
     }
 
-    /// The history page's controls in the page bar: subpage switcher, and when
-    /// on system history, following or jumping back to latest.
+    /// The history page's controls in the page bar: what it shows.
     pub(in crate::frontend) fn history_controls(&self, cx: &mut Context<Self>) -> AnyElement {
-        let p = self.nav.palette;
-        let pages = self.segments(
+        self.segments(
             "history-page",
             Source::ALL
                 .into_iter()
@@ -2267,65 +2323,22 @@ impl Desktop {
                 })
                 .collect(),
             cx,
-        );
-        let mut row = div().flex().items_center().gap(px(8.));
-        // An observed run that ended has nothing newer to follow.
-        if self.history_source_live() {
-            let follow = self.perf.history.follow;
-            let live = if follow {
-                // Following: a quiet mark rather than a button; a click pauses.
-                div()
-                    .id("history-live")
-                    .flex()
-                    .items_center()
-                    .gap(px(7.))
-                    .px(px(12.))
-                    .h(px(32.))
-                    .rounded(px(4.))
-                    .border_1()
-                    .border_color(p.stroke)
-                    .text_size(theme::font(13.))
-                    .cursor_pointer()
-                    .hover(move |s| s.bg(p.hover))
-                    .child(div().size(px(8.)).rounded_full().bg(p.network))
-                    .child(label("history.live.on"))
-                    .tooltip(|window, cx| {
-                        widgets::tooltip(label("history.live.onTitle"), window, cx)
-                    })
-                    .on_click(cx.listener(|this, _, window, cx| {
-                        this.history_command(Command::Pause, window, cx)
-                    }))
-                    .into_any_element()
-            } else {
-                self.btn(
-                    "history-live",
-                    label("history.live.off"),
-                    Some("LatestIcon"),
-                    widgets::Tone::Plain,
-                )
-                .tooltip(|window, cx| widgets::tooltip(label("history.live.offTitle"), window, cx))
-                .on_click(cx.listener(|this, _, window, cx| {
-                    this.history_command(Command::Latest, window, cx)
-                }))
-                .into_any_element()
-            };
-            row = row.child(live);
-        }
-        row.child(pages).into_any_element()
+        )
+        .into_any_element()
     }
 
     /// The history page's entries in the page bar's "More" menu: how the lanes
     /// draw (on system history), and the history settings.
     pub(in crate::frontend) fn history_more_items(&self) -> Vec<MenuItem> {
-        let mut items = Vec::new();
-        {
-            items.push(
-                MenuItem::new(
-                    label("history.menu.band"),
-                    FrontendAction::History(Command::Band),
-                )
-                .checked(self.perf.history.band),
-            );
+        let mut items = vec![
+            MenuItem::new(
+                label("history.menu.band"),
+                FrontendAction::History(Command::Band),
+            )
+            .checked(self.perf.history.band),
+        ];
+        if self.perf.history.source == Source::System {
+            items.push(self.history_preset_more());
         }
         items.push(
             MenuItem::new(
@@ -2365,6 +2378,7 @@ impl Desktop {
             "mode": if h.mode == TableMode::Range { "range" } else { "moment" },
             "lanes": h.live_lanes().map(|l| json!({"id": l.id, "reading": l.reading, "overlay": l.overlay, "weight": l.weight})).collect::<Vec<_>>(),
             "active": h.active,
+            "presets": (h.source == Source::System).then(|| self.history_presets_inspect()),
             "points": h.points.as_ref().map(|p| json!({"count": p.ts.len(), "bucket": p.bucket, "keys": p.keys})),
             "frameAt": h.frame_at,
             "hover": h.hover.map(|hover| hover.at),
@@ -2384,7 +2398,7 @@ impl Desktop {
         }
         self.history_restore();
         if self.perf.history.catalogue_key != (self.nav.palette.dark, argus_core::i18n::revision())
-            || self.history_gpus_changed()
+            || self.history_devices_changed()
         {
             self.history_catalogue();
         }
@@ -2403,7 +2417,10 @@ impl Desktop {
         if room.size.height > px(0.) {
             self.perf.history.geometry.borrow_mut().content = room;
         }
-        let bar = self.history_bar(window, cx);
+        let bar = match self.perf.history.source {
+            Source::System => self.history_preset_bar(window, cx),
+            Source::Watch => self.history_bar(window, cx),
+        };
         let chart = self.region(
             regions::RegionKind::HistoryChart,
             StyleRefinement::default()
@@ -2424,7 +2441,7 @@ impl Desktop {
             Source::Watch => self.watch_panel(window, cx),
         };
         let dragging = self.perf.history.drag.is_some();
-        div()
+        let content = div()
             .id("history-content")
             .track_scroll(&page)
             .size_full()
@@ -2442,7 +2459,11 @@ impl Desktop {
             .child(self.history_splitter(cx))
             .child(table)
             .child(scrollbar::scrollbar("history-scrollbar", &page, p.dark))
-            .when(dragging, |d| d.child(self.history_drag_capture(cx)))
+            .when(dragging, |d| d.child(self.history_drag_capture(cx)));
+        // Beside what scrolls: over the whole window, it would lengthen it.
+        div()
+            .size_full()
+            .child(content)
             .children(self.history_chooser(window, cx))
             .into_any_element()
     }
@@ -2546,21 +2567,7 @@ impl Desktop {
                 }
             }
             state::Drag::Brush { mode, extent } => self.history_brush_move(mode, extent, at),
-            state::Drag::Reading {
-                id, start, moved, ..
-            } => {
-                let moved = moved || (at - start).magnitude() > 6.;
-                let target = moved
-                    .then(|| self.history_drop_target(at, false, &id))
-                    .flatten();
-                self.perf.history.drag = Some(state::Drag::Reading {
-                    id,
-                    start,
-                    at,
-                    moved,
-                    target,
-                });
-            }
+            state::Drag::Reading { .. } => self.history_reading_move(at, window, cx),
             state::Drag::Lane {
                 id, start, moved, ..
             } => {
@@ -2591,9 +2598,35 @@ impl Desktop {
                 }
                 self.perf.history.drag = Some(state::Drag::Lane { id, start, moved });
             }
+            state::Drag::Preset { id, start, moved } => {
+                let moved = self.history_preset_drag(&id, start, moved, at, cx);
+                self.perf.history.drag = Some(state::Drag::Preset { id, start, moved });
+            }
         }
         let _ = window;
         cx.notify();
+    }
+
+    /// A click on what can be dragged too: a press let go before the next
+    /// draw is still held, as nothing followed the pointer yet
+    /// (`history_drag_capture`).
+    fn history_press_over(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        use state::Drag;
+        if let Some(
+            Drag::Preset {
+                moved: false,
+                start,
+                ..
+            }
+            | Drag::Reading {
+                before: None,
+                start,
+                ..
+            },
+        ) = self.perf.history.drag
+        {
+            self.history_drag_end(start, window, cx);
+        }
     }
 
     fn history_drag_end(&mut self, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
@@ -2608,7 +2641,12 @@ impl Desktop {
                     f64::from(self.perf.history.split),
                 );
             }
-            state::Drag::Divider { .. } => self.history_save_lanes(),
+            state::Drag::Divider { .. } => self.history_keep_lanes(None),
+            state::Drag::Preset { id, moved, .. } => {
+                self.history_preset_drop(id, moved, window, cx);
+                cx.notify();
+                return;
+            }
             state::Drag::Select { start, moved, .. } => {
                 if moved {
                     if let Some((a, b)) = self.perf.history.selection
@@ -2623,20 +2661,27 @@ impl Desktop {
             }
             state::Drag::Brush { .. } => {}
             state::Drag::Reading {
-                id, moved, target, ..
+                id, target, before, ..
             } => {
-                if !moved {
-                    // A click on a tab: shown in the active lane.
-                    self.perf.history.show(&id);
-                } else if let Some(target) = target {
-                    match target {
-                        state::Drop::Overlay(lane) => self.perf.history.set_overlay(lane, Some(id)),
-                        state::Drop::Insert(index) => {
-                            self.perf.history.insert_lane(id, index, motion);
-                            self.history_make_room();
-                        }
+                let watch = self.perf.history.source == Source::Watch;
+                if before.is_none() {
+                    // A click on a tab: shown in the active lane. The list's
+                    // rows take theirs themselves.
+                    if watch {
+                        self.perf.history.show(&id);
                     }
+                } else if target.is_some() && watch {
+                    // The lanes show it already (`history_reading_move`).
+                    let lane = self.perf.history.live_lanes().find(|lane| {
+                        lane.reading == id || target == Some(state::Drop::Overlay(lane.id))
+                    });
+                    if let Some(lane) = lane.map(|lane| lane.id) {
+                        self.perf.history.active = lane;
+                    }
+                    self.history_make_room();
                 }
+                self.history_keep_lanes(None);
+                self.history_chooser_back(window, cx);
             }
             state::Drag::Lane { .. } => {
                 // Let go, the lane glides from under the pointer into its place.
@@ -2652,6 +2697,7 @@ impl Desktop {
                         .filter_map(|key| key.parse::<u64>().ok())
                         .collect::<Vec<_>>();
                     self.perf.history.arrange_lanes(&order);
+                    self.history_keep_lanes(None);
                 }
             }
         }
@@ -2701,56 +2747,6 @@ impl Desktop {
         }
         let (a, b) = self.perf.history.shown_now();
         Some((a + (b - a) * f64::from(f)).round() as i64)
-    }
-
-    /// Where a dragged reading (or lane) would land with the pointer at `at`.
-    fn history_drop_target(
-        &self,
-        at: Point<Pixels>,
-        lane: bool,
-        reading: &str,
-    ) -> Option<state::Drop> {
-        let geometry = self.perf.history.geometry.borrow();
-        let area = geometry.area;
-        if at.x < area.left()
-            || at.x > area.right()
-            || at.y < area.top() - px(20.)
-            || at.y > area.bottom() + px(30.)
-        {
-            return None;
-        }
-        let lanes = &geometry.lanes;
-        let count = lanes.len();
-        for (index, (id, bounds, plot)) in lanes.iter().enumerate() {
-            let gap = px(lanes::GAP_Y / 2.);
-            if at.y < bounds.top() - gap || at.y > bounds.bottom() + gap {
-                continue;
-            }
-            let half = if at.y < bounds.top() + bounds.size.height / 2. {
-                index
-            } else {
-                index + 1
-            };
-            if lane {
-                return Some(state::Drop::Insert(half));
-            }
-            let in_plot = plot.contains(&at);
-            let owner = self.perf.history.lanes.iter().find(|l| l.id == *id);
-            if in_plot
-                && let Some(owner) = owner
-                && owner.reading != reading
-            {
-                return Some(state::Drop::Overlay(*id));
-            }
-            if in_plot && owner.is_some_and(|owner| owner.reading == reading) {
-                return None;
-            }
-            return Some(state::Drop::Insert(half));
-        }
-        let below = lanes
-            .last()
-            .is_some_and(|(_, bounds, _)| at.y > bounds.bottom());
-        Some(state::Drop::Insert(if below { count } else { 0 }))
     }
 
     fn history_toggle_column(&mut self, key: &'static str) {

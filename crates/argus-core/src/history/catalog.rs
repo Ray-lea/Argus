@@ -101,6 +101,50 @@ pub(super) fn gpu_id(
     }
 }
 
+/// The id a disk's channels are recorded under (`disk.<id>.read`): from its
+/// own identity, else from its model and size where no other disk has the
+/// same. None when it cannot be told apart.
+pub(super) fn disk_id(
+    hw: &crate::hardware::Hardware,
+    info: &crate::hardware::DiskInfo,
+) -> Option<[u8; 16]> {
+    use std::fmt::Write;
+    if !info.history_id.is_empty() {
+        return Some(hardware_id_bytes(info.history_id.bytes()));
+    }
+    let same = |other: &&crate::hardware::DiskStats| {
+        other.info.key_model() == info.key_model() && other.info.size == info.size
+    };
+    if info.key_model().is_empty() || hw.disks.iter().filter(same).count() != 1 {
+        return None;
+    }
+    let mut named = String::with_capacity(64);
+    let _ = write!(&mut named, "{}-{}", info.key_model(), info.size);
+    Some(hardware_id_bytes(named.bytes()))
+}
+
+/// The id the disk with Windows on it is recorded under. None until the
+/// disks' volumes are known, or when the disk cannot be told apart.
+#[cfg(windows)]
+pub fn system_disk(hw: &crate::hardware::Hardware) -> Option<String> {
+    static DRIVE: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| {
+        let directory = crate::meta::windows_directory();
+        directory.chars().take(2).collect()
+    });
+    disk_with(hw, &DRIVE)
+}
+
+/// The recorded id of the disk that holds the volume `drive` (`C:`).
+#[cfg(windows)]
+pub(super) fn disk_with(hw: &crate::hardware::Hardware, drive: &str) -> Option<String> {
+    let disk = hw.disks.iter().find(|disk| {
+        let volumes = &disk.info.volumes;
+        volumes.iter().any(|v| v.eq_ignore_ascii_case(drive))
+    })?;
+    let id = disk_id(hw, &disk.info)?;
+    std::str::from_utf8(&id).ok().map(str::to_owned)
+}
+
 /// Model and occurrence match monitor keys across restarts. A runtime LUID
 /// is not a persistent identity.
 pub(super) fn npu_id(hw: &crate::hardware::Hardware, index: usize) -> String {
@@ -281,22 +325,7 @@ pub(super) fn readings(catalog: &mut Catalog, s: &Snapshot, groups: RecordGroups
         use std::fmt::Write;
         dr = dr.zip(d.read).map(|(a, b)| a + b as f64);
         dw = dw.zip(d.write).map(|(a, b)| a + b as f64);
-        let id_hex = if !d.info.history_id.is_empty() {
-            hardware_id_bytes(d.info.history_id.bytes())
-        } else if !d.info.key_model().is_empty()
-            && hw
-                .disks
-                .iter()
-                .filter(|other| {
-                    other.info.key_model() == d.info.key_model() && other.info.size == d.info.size
-                })
-                .count()
-                == 1
-        {
-            id_buf.clear();
-            let _ = write!(&mut id_buf, "{}-{}", d.info.key_model(), d.info.size);
-            hardware_id_bytes(id_buf.bytes())
-        } else {
+        let Some(id_hex) = disk_id(hw, &d.info) else {
             continue;
         };
         let id = std::str::from_utf8(&id_hex).unwrap();

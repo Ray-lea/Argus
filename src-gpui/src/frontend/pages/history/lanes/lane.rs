@@ -50,9 +50,9 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let header = self.history_lane_header(lane, &draw, &draw.eased.axes, window, cx);
         let LaneDraw {
             presence,
-            multi,
             eased,
             points,
             fade,
@@ -62,7 +62,7 @@ impl Desktop {
             plot_width,
             ticks: tick_list,
             clock_lines,
-            read_index,
+            ..
         } = draw;
         let p = self.nav.palette;
         let id = lane.id;
@@ -86,8 +86,6 @@ impl Desktop {
             .filter(|_| eased.axes.right.is_none())
             .map(|right| marks(right, (right, eased.axes.rows), None, 1.));
         let bits = self.history_bits();
-        let header =
-            self.history_lane_header(lane, presence, multi, &eased.axes, read_index, window, cx);
         let geometry = self.perf.history.geometry.clone();
         let lane_id = lane.id;
         // The plot: its grid, the curves, the gaps and the marks.
@@ -548,14 +546,8 @@ impl Desktop {
                 }
             }
         }
-        // The overlay a dragged reading would make.
-        if let Some(Drag::Reading {
-            target: Some(Drop::Overlay(target)),
-            moved: true,
-            ..
-        }) = &self.perf.history.drag
-            && *target == id
-        {
+        // Where the reading dragged is to go: it is drawn there already.
+        if self.history_dropping(lane) {
             plot = plot.child(
                 div()
                     .absolute()
@@ -564,25 +556,7 @@ impl Desktop {
                     .border_dashed()
                     .border_color(p.accent)
                     .rounded(px(4.))
-                    .bg(p.accent.opacity(0.06))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap_1()
-                            .px(px(8.))
-                            .py(px(3.))
-                            .rounded(px(5.))
-                            .bg(widgets::solid(p.flyout))
-                            .border_1()
-                            .border_color(p.stroke_strong)
-                            .text_size(theme::font(12.))
-                            .child(icon("LayersIcon", p.accent).size(px(13.)))
-                            .child(label("history.drop.overlay")),
-                    ),
+                    .bg(p.accent.opacity(0.06)),
             );
         }
         let plot = plot
@@ -773,6 +747,7 @@ impl Desktop {
         let geometry_lane = geometry.clone();
         div()
             .id(("history-lane", id))
+            .group(header::lane_group(id))
             .relative()
             .map(|mut d| {
                 d.style().flex_grow = Some(weight);

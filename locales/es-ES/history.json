@@ -1,6 +1,7 @@
 {
   "metric": {
-    "peak": "Máximo {value}"
+    "peak": "Máximo {value}",
+    "average": "Media {value}"
   },
   "copied": {
     "name": "nombre",
@@ -194,15 +195,17 @@
     "daysHours": "{days} d {hours} h"
   },
   "drop": {
-    "overlay": "Superponer en esta pista (eje derecho)",
     "lane": "Nueva pista",
-    "move": "Mover aquí"
+    "move": "Mover aquí",
+    "overlayOn": "Superponer en «{name}»",
+    "hint": "Arrastre al gráfico"
   },
   "lane": {
     "add": "Pista",
     "addTitle": "Agregar una pista",
     "grip": "Arrastre para cambiar el orden",
-    "remove": "Quitar esta pista"
+    "remove": "Quitar esta pista",
+    "removed": "Se quitó la pista «{name}»"
   },
   "overlay": {
     "add": "Superponer",
@@ -210,7 +213,8 @@
     "shared": "Comparte el eje izquierdo",
     "right": "Eje derecho",
     "remove": "Quitar la superposición",
-    "change": "Cambiar la lectura superpuesta"
+    "change": "Cambiar la lectura superpuesta",
+    "removed": "Se quitó la superposición «{name}»"
   },
   "unrecorded": {
     "title": "No hay registros de {name}",
@@ -424,5 +428,50 @@
     "full": "El historial no se está guardando: la unidad de la carpeta del historial está llena.",
     "other": "El historial no se está guardando: no se pudo escribir en la carpeta del historial. Consulte el registro de diagnóstico para obtener más detalles.",
     "locate": "Cambiar ubicación"
+  },
+  "preset": {
+    "overview": "Resumen",
+    "mine": "Mi disposición",
+    "numbered": "Preajuste {number}",
+    "new": "Nuevo preajuste con la disposición actual",
+    "all": "Todos los preajustes",
+    "back": "Mostrar los preajustes anteriores",
+    "forward": "Mostrar los preajustes siguientes",
+    "restore": "Restaurar",
+    "restoreOf": "Restaurar «{name}»",
+    "restoreTitle": "Restaurar la disposición predeterminada de «{name}»",
+    "restoreLayout": "Restaurar disposición predeterminada",
+    "makeDefault": "Establecer la disposición actual como predeterminada",
+    "saveAs": "Guardar como preajuste nuevo…",
+    "rename": "Cambiar nombre…",
+    "delete": "Eliminar preajuste",
+    "hide": "Ocultar «{name}»",
+    "shown": "Preajustes mostrados",
+    "restoreAll": "Restaurar todos los preajustes integrados",
+    "name": "Nombre del preajuste",
+    "changed": "Disposición modificada; haga clic con el botón derecho para restaurar la predeterminada",
+    "told": "La disposición se guarda automáticamente en el preajuste «{name}»; haga clic con el botón derecho en su pestaña para restaurar la predeterminada",
+    "restored": "Se restauró la disposición predeterminada de «{name}»",
+    "restoredAll": "Se restauraron todos los preajustes integrados",
+    "created": "Se creó el preajuste «{name}»",
+    "createdFrom": "Se creó el preajuste «{name}»; «{source}» conserva sus cambios",
+    "deleted": "Se eliminó el preajuste «{name}»",
+    "hidden": "Se ocultó «{name}»; su disposición se conserva",
+    "madeDefault": "La disposición actual es ahora la predeterminada de «{name}»",
+    "full": "Se admiten como máximo {limit} preajustes propios. Elimine primero uno que ya no use."
+  },
+  "add": {
+    "button": "Agregar lectura",
+    "title": "Lecturas mostradas en «{name}»",
+    "hint": "Haga clic para agregar o quitar una pista; arrastre al gráfico para superponerla o elegir su lugar",
+    "overlaid": "Superpuesta"
+  },
+  "recording": {
+    "off": "El registro del historial está desactivado",
+    "since": "No se registran lecturas desde {time}; los registros anteriores aún se pueden consultar",
+    "none": "Al activarlo, se registran las lecturas del sistema y el uso de cada proceso",
+    "enable": "Activar historial",
+    "settings": "Configuración del historial",
+    "paused": "Sin registrar"
   }
 }

@@ -4,15 +4,15 @@
   "steps": [
     { "control": { "page": "history", "pointerOutside": true }, "inspect": "layout", "label": "default",
       "expect": { "history.lanes.0.reading": "cpu", "history.lanes.0.overlay": "cpuTemp" } },
-    { "control": { "clickAnchor": "history-tab-more" }, "inspect": "layout", "label": "readings", "capture": "readings",
+    { "control": { "clickAnchor": "history-add-lane" }, "inspect": "layout", "label": "readings", "capture": "readings",
       "expect": { "history.chooser.open": true, "history.chooser.devices": 5 } },
     { "control": { "formValues": { "historyReadingSearch": "温度" } }, "inspect": "layout", "label": "readings-search", "capture": "readings-search",
       "expect": { "history.chooser.choices": 3, "history.chooser.devices": 2 } },
     { "control": { "keys": ["escape"] }, "wait": 300, "inspect": "layout", "label": "readings-closed", "expect": { "history.chooser": null } },
-    { "control": { "clickAnchor": "history-overlay-1" }, "wait": 500, "inspect": "layout", "label": "overlay", "capture": "overlay",
+    { "control": { "clickAnchor": "history-overlay-2" }, "wait": 500, "inspect": "layout", "label": "overlay", "capture": "overlay",
       "expect": { "history.chooser.open": true } },
     { "control": { "keys": ["escape"] } },
-    { "control": { "clickAnchor": "history-lane-name-1" }, "inspect": "layout", "label": "lane-name", "capture": "lane-name",
+    { "control": { "clickAnchor": "history-lane-name-2" }, "inspect": "layout", "label": "lane-name", "capture": "lane-name",
       "expect": { "history.chooser.open": true } },
     { "control": { "keys": ["down", "enter"] }, "inspect": "layout", "label": "lane-changed",
       "expect": { "history.lanes.0.reading": "cpuKernel" } },
@@ -22,6 +22,6 @@
     { "control": { "dialog": "shortcuts", "args": { "open": { "history": true, "historyMouse": true } } }, "capture": "shortcuts" },
     { "control": { "wheel": { "x": 640, "y": 450, "lines": -100 } }, "capture": "shortcuts-mouse" },
     { "control": { "theme": "light", "keys": ["escape"] }, "wait": 400 },
-    { "control": { "clickAnchor": "history-tab-more" }, "wait": 500, "capture": "readings-light" }
+    { "control": { "clickAnchor": "history-add-lane" }, "wait": 500, "capture": "readings-light" }
   ]
 }

@@ -23,7 +23,7 @@
     {"control":{"mouse":{"type":"move","x":580,"y":226}},"capture":"integrated-hover"},
     {"control":{"mouse":{"type":"move","x":580,"y":357}},"capture":"discrete-hover"},
     {"control":{"pointerOutside":true}},
-    {"control":{"clickAnchor":"history-lane-name-1"}},
+    {"control":{"clickAnchor":"history-lane-name-2"}},
     {"control":{"formValues":{"historyReadingSearch":"GPU 0 · Contoso Integrated"}},"inspect":"layout","label":"integrated","expect":{"history.chooser.devices":1}},
     {"control":{"formValues":{"historyReadingSearch":"GPU 1 · Contoso Discrete"}},"inspect":"layout","label":"discrete","expect":{"history.chooser.devices":1}},
     {"control":{"keys":["escape"]}},
@@ -35,7 +35,7 @@
     {"control":{"sample":{"set":{"/timestamp":1792731865000,"/hardware/gpus":[
       {"info":{"id":"7012","name":"Contoso Discrete","dedicatedTotal":8589934592,"engines":["3D"]},"util":64,"engines":[64]}
     ]}},"pointerOutside":true},"capture":"integrated-offline"},
-    {"control":{"clickAnchor":"history-lane-name-1"}},
+    {"control":{"clickAnchor":"history-lane-name-2"}},
     {"control":{"formValues":{"historyReadingSearch":"GPU 0 · Contoso Discrete"}},"inspect":"layout","label":"renumbered","expect":{"history.chooser.devices":1}},
     {"control":{"formValues":{"historyReadingSearch":"GPU 0 · Contoso Integrated"}},"inspect":"layout","label":"offline","expect":{"history.chooser.devices":0}}
   ]

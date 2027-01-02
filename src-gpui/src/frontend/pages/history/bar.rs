@@ -4,7 +4,6 @@
 //! change. Clicked, a tab shows its reading in the active lane; its + adds a
 //! lane; dragged onto a lane it overlays it there, between lanes it adds one.
 use super::lanes::slot_width;
-use super::state::Drag;
 use super::*;
 
 /// A tab's width besides its name and value: padding, swatch, gaps, the +
@@ -25,6 +24,9 @@ pub(super) struct ReadingMenu<'a> {
     pub(super) none: Option<Command>,
     /// Whether each reading's + adds a lane for it.
     pub(super) add: bool,
+    /// Whether it lists what the preset shows: a click adds or removes a
+    /// reading's lane, and the list stays open.
+    pub(super) toggles: bool,
 }
 
 impl Desktop {
@@ -45,7 +47,7 @@ impl Desktop {
             .read(cx)
             .clone();
         let mut row = div().flex().flex_none().items_center().gap(px(4.));
-        let ids = self.history_tab_ids();
+        let ids = self.history_watch_tabs();
         let tabs_shown = ids
             .iter()
             .filter_map(|id| self.history_reading(id))
@@ -183,15 +185,12 @@ impl Desktop {
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(move |this, event: &MouseDownEvent, _, cx| {
-                            this.perf.history.drag = Some(Drag::Reading {
-                                id: reading_id.clone(),
-                                start: event.position,
-                                at: event.position,
-                                moved: false,
-                                target: None,
-                            });
+                            this.history_take_reading(reading_id.clone(), event.position);
                             cx.notify();
                         }),
+                    )
+                    .on_click(
+                        cx.listener(|this, _, window, cx| this.history_press_over(window, cx)),
                     ),
             );
         }
@@ -262,6 +261,7 @@ impl Desktop {
                         pairs: true,
                         none: None,
                         add: true,
+                        toggles: false,
                     };
                     this.history_open_readings(menu, Command::Show, "history-tab-more", window, cx);
                 })),

@@ -1,6 +1,7 @@
 {
   "metric": {
-    "peak": "Höchstens {value}"
+    "peak": "Höchstens {value}",
+    "average": "Mittel {value}"
   },
   "copied": {
     "name": "Name",
@@ -192,15 +193,17 @@
     "daysHours": "{days} T. {hours} h"
   },
   "drop": {
-    "overlay": "Auf dieser Spur überlagern (rechte Achse)",
     "lane": "Neue Spur",
-    "move": "Hierher verschieben"
+    "move": "Hierher verschieben",
+    "overlayOn": "Auf „{name}“ überlagern",
+    "hint": "Auf das Diagramm ziehen"
   },
   "lane": {
     "add": "Spur",
     "addTitle": "Spur hinzufügen",
     "grip": "Ziehen, um die Reihenfolge zu ändern",
-    "remove": "Diese Spur entfernen"
+    "remove": "Diese Spur entfernen",
+    "removed": "Spur „{name}“ entfernt"
   },
   "overlay": {
     "add": "Überlagern",
@@ -208,7 +211,8 @@
     "shared": "Teilt die linke Achse",
     "right": "Rechte Achse",
     "remove": "Überlagerung entfernen",
-    "change": "Überlagerten Wert ändern"
+    "change": "Überlagerten Wert ändern",
+    "removed": "Überlagerung „{name}“ entfernt"
   },
   "unrecorded": {
     "title": "Keine Aufzeichnungen für {name}",
@@ -418,5 +422,50 @@
     "full": "Der Verlauf wird nicht gespeichert: Das Laufwerk des Verlaufsordners ist voll.",
     "other": "Der Verlauf wird nicht gespeichert: Das Schreiben in den Verlaufsordner ist fehlgeschlagen. Details stehen im Diagnoseprotokoll.",
     "locate": "Speicherort ändern"
+  },
+  "preset": {
+    "overview": "Übersicht",
+    "mine": "Mein Layout",
+    "numbered": "Voreinstellung {number}",
+    "new": "Neue Voreinstellung aus dem aktuellen Layout",
+    "all": "Alle Voreinstellungen",
+    "back": "Vorherige Voreinstellungen anzeigen",
+    "forward": "Weitere Voreinstellungen anzeigen",
+    "restore": "Standard wiederherstellen",
+    "restoreOf": "„{name}“ zurücksetzen",
+    "restoreTitle": "Standardlayout von „{name}“ wiederherstellen",
+    "restoreLayout": "Standardlayout wiederherstellen",
+    "makeDefault": "Aktuelles Layout als Standard festlegen",
+    "saveAs": "Als neue Voreinstellung speichern…",
+    "rename": "Umbenennen…",
+    "delete": "Voreinstellung löschen",
+    "hide": "„{name}“ ausblenden",
+    "shown": "Angezeigte Voreinstellungen",
+    "restoreAll": "Alle integrierten Voreinstellungen zurücksetzen",
+    "name": "Name der Voreinstellung",
+    "changed": "Layout geändert; Rechtsklick stellt den Standard wieder her",
+    "told": "Das Layout wird automatisch in der Voreinstellung „{name}“ gespeichert; ein Rechtsklick auf ihre Registerkarte stellt den Standard wieder her",
+    "restored": "Standardlayout von „{name}“ wiederhergestellt",
+    "restoredAll": "Alle integrierten Voreinstellungen zurückgesetzt",
+    "created": "Voreinstellung „{name}“ erstellt",
+    "createdFrom": "Voreinstellung „{name}“ erstellt; „{source}“ behält die Änderungen",
+    "deleted": "Voreinstellung „{name}“ gelöscht",
+    "hidden": "„{name}“ ausgeblendet; das Layout bleibt erhalten",
+    "madeDefault": "Das aktuelle Layout ist jetzt der Standard von „{name}“",
+    "full": "Höchstens {limit} eigene Voreinstellungen sind möglich. Löschen Sie zuerst eine nicht mehr benötigte."
+  },
+  "add": {
+    "button": "Wert hinzufügen",
+    "title": "In „{name}“ angezeigte Werte",
+    "hint": "Klicken, um eine Spur hinzuzufügen oder zu entfernen; auf das Diagramm ziehen, um sie zu überlagern oder zu platzieren",
+    "overlaid": "Überlagert"
+  },
+  "recording": {
+    "off": "Die Verlaufsaufzeichnung ist ausgeschaltet",
+    "since": "Seit {time} werden keine Werte aufgezeichnet; frühere Aufzeichnungen bleiben verfügbar",
+    "none": "Nach dem Einschalten werden Systemwerte und die Nutzung der einzelnen Prozesse aufgezeichnet",
+    "enable": "Verlauf einschalten",
+    "settings": "Verlaufseinstellungen",
+    "paused": "Keine Aufzeichnung"
   }
 }

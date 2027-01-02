@@ -31,6 +31,8 @@ export const STEP_RULES = [
   [/^src-gpui\/src\/frontend\/diagnostic_summary\.rs$/, ["diagnostic-summary"]],
   [/^src-gpui\/src\/frontend\/(hardware_support|dialogs\/support_report)\.rs$|^crates\/(argus-core\/src\/hardware\/support|argus-view-logic\/src\/hardware_report(?:\/feedback)?)\.rs$/, ["hardware-support", "hardware-support-disks", "hardware-feedback"]],
   [/^src-gpui\/src\/frontend\/pages\/(history|watch)\/|^crates\/argus-view-logic\/src\/history_series\.rs$/, ["history-page", "history-menus", "history-picker"]],
+  [/^src-gpui\/src\/frontend\/pages\/history\/(?!picker|settings)|^crates\/argus-view-logic\/src\/history_(presets|series)\.rs$/, ["history-presets", "history-presets-many", "history-lanes", "history-watch"]],
+  [/^src-gpui\/src\/frontend\/pages\/history\/(mod|navigator|lanes\/(column|recording))\.rs$/, ["history-recording-off"]],
   [/^src-gpui\/src\/frontend\/(pages\/history\/(mod|readings|state)|pages\/performance\/rail_view|monitors)\.rs$|^crates\/(argus-core\/src\/history\/mod|argus-view-logic\/src\/monitor_projection)\.rs$/, ["gpu-numbering"]],
   [/^src-gpui\/src\/frontend\/(pages\/(history\/readings|performance\/battery_npu|vitals|components)|tray|monitors|columns)\.rs$|^crates\/(argus-core\/src\/(gpu_process|hardware\/(npu(?:\/memory)?|gpu\/metadata)|monitors|history\/catalog)|argus-view-logic\/src\/(monitor_projection|reading_card|columns))\.rs$/, ["npu"]],
   // What the history page draws while it slides in.

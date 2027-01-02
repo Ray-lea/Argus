@@ -1,6 +1,7 @@
 {
   "metric": {
-    "peak": "最高 {value}"
+    "peak": "最高 {value}",
+    "average": "平均 {value}"
   },
   "copied": {
     "name": "名称",
@@ -186,15 +187,17 @@
     "daysHours": "{days} 天 {hours} 小时"
   },
   "drop": {
-    "overlay": "叠加到此轨道（右侧纵轴）",
     "lane": "新建轨道",
-    "move": "移到此处"
+    "move": "移到此处",
+    "overlayOn": "叠加到“{name}”",
+    "hint": "拖到图表上"
   },
   "lane": {
     "add": "轨道",
     "addTitle": "添加轨道",
     "grip": "拖动可调整顺序",
-    "remove": "移除此轨道"
+    "remove": "移除此轨道",
+    "removed": "已移除轨道“{name}”"
   },
   "overlay": {
     "add": "叠加",
@@ -202,7 +205,8 @@
     "shared": "共用左轴",
     "right": "右轴",
     "remove": "取消叠加",
-    "change": "更换叠加的读数"
+    "change": "更换叠加的读数",
+    "removed": "已取消叠加“{name}”"
   },
   "unrecorded": {
     "title": "{name}暂无记录",
@@ -400,5 +404,50 @@
     "full": "历史记录未能保存：保存位置所在的磁盘空间不足。",
     "other": "历史记录未能保存：写入保存位置时出错，详情见诊断日志。",
     "locate": "更改保存位置"
+  },
+  "preset": {
+    "overview": "概览",
+    "mine": "我的布局",
+    "numbered": "预设 {number}",
+    "new": "以当前布局新建预设",
+    "all": "全部预设",
+    "back": "显示前面的预设",
+    "forward": "显示后面的预设",
+    "restore": "还原默认",
+    "restoreOf": "还原“{name}”",
+    "restoreTitle": "还原“{name}”的默认布局",
+    "restoreLayout": "还原默认布局",
+    "makeDefault": "将当前布局设为默认",
+    "saveAs": "另存为新预设…",
+    "rename": "重命名…",
+    "delete": "删除预设",
+    "hide": "隐藏“{name}”",
+    "shown": "显示的预设",
+    "restoreAll": "还原全部内置预设",
+    "name": "预设名称",
+    "changed": "布局已修改，右键单击可还原默认",
+    "told": "布局已自动保存到预设“{name}”，右键单击该标签可还原默认",
+    "restored": "已还原“{name}”的默认布局",
+    "restoredAll": "已还原全部内置预设",
+    "created": "已新建预设“{name}”",
+    "createdFrom": "已新建预设“{name}”，“{source}”仍保留修改",
+    "deleted": "已删除预设“{name}”",
+    "hidden": "已隐藏“{name}”，其布局保留",
+    "madeDefault": "已将当前布局设为“{name}”的默认布局",
+    "full": "自定义预设最多 {limit} 个，请先删除不再使用的预设"
+  },
+  "add": {
+    "button": "添加读数",
+    "title": "“{name}”显示的读数",
+    "hint": "单击添加或移除轨道；拖到图表上可叠加或指定位置",
+    "overlaid": "已叠加"
+  },
+  "recording": {
+    "off": "历史记录已关闭",
+    "since": "自 {time} 起未记录读数，此前的记录仍可查看",
+    "none": "开启后开始记录系统读数与各进程的用量",
+    "enable": "开启历史记录",
+    "settings": "历史记录设置",
+    "paused": "未在记录"
   }
 }

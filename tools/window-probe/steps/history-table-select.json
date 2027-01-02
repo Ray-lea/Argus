@@ -34,8 +34,8 @@
     { "control": { "pointerOutside": true } },
     { "control": { "mouse": { "type": "move", "x": 270, "y": 101 } }, "wait": 100 },
     { "control": { "mouse": { "type": "down", "x": 270, "y": 101 } }, "wait": 40 },
-    { "control": { "mouse": { "type": "up", "x": 270, "y": 101 } }, "wait": 700, "inspect": "layout", "label": "lane-added", "capture": "dark-two-lanes",
-      "expect": { "history.lanes.1.reading": "memUsed", "history.active": 2 } },
+    { "control": { "mouse": { "type": "up", "x": 270, "y": 101 } }, "wait": 700, "inspect": "layout", "label": "preset", "capture": "dark-two-lanes",
+      "expect": { "history.presets.current": "memory", "history.lanes.1.reading": "commitUsed" } },
     { "control": { "pointerOutside": true, "theme": "light" }, "wait": 800, "capture": "light-two-lanes" }
   ]
 }

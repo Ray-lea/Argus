@@ -1,6 +1,7 @@
 {
   "metric": {
-    "peak": "Picco {value}"
+    "peak": "Picco {value}",
+    "average": "Media {value}"
   },
   "copied": {
     "name": "nome",
@@ -194,15 +195,17 @@
     "daysHours": "{days} g {hours} h"
   },
   "drop": {
-    "overlay": "Sovrapponi in questa traccia (asse destro)",
     "lane": "Nuova traccia",
-    "move": "Sposta qui"
+    "move": "Sposta qui",
+    "overlayOn": "Sovrapponi a «{name}»",
+    "hint": "Trascina sul grafico"
   },
   "lane": {
     "add": "Traccia",
     "addTitle": "Aggiungi una traccia",
     "grip": "Trascina per riordinare",
-    "remove": "Rimuovi questa traccia"
+    "remove": "Rimuovi questa traccia",
+    "removed": "Traccia «{name}» rimossa"
   },
   "overlay": {
     "add": "Sovrapponi",
@@ -210,7 +213,8 @@
     "shared": "Condivide l'asse sinistro",
     "right": "Asse destro",
     "remove": "Rimuovi sovrapposizione",
-    "change": "Cambia lettura sovrapposta"
+    "change": "Cambia lettura sovrapposta",
+    "removed": "Sovrapposizione «{name}» rimossa"
   },
   "unrecorded": {
     "title": "Nessuna registrazione di {name}",
@@ -424,5 +428,50 @@
     "full": "La cronologia non viene salvata: l'unità della cartella della cronologia è piena.",
     "other": "La cronologia non viene salvata: scrittura nella cartella della cronologia non riuscita. Consultare il log di diagnostica per i dettagli.",
     "locate": "Cambia posizione"
+  },
+  "preset": {
+    "overview": "Panoramica",
+    "mine": "Il mio layout",
+    "numbered": "Preset {number}",
+    "new": "Nuovo preset dal layout attuale",
+    "all": "Tutti i preset",
+    "back": "Mostra i preset precedenti",
+    "forward": "Mostra i preset successivi",
+    "restore": "Ripristina",
+    "restoreOf": "Ripristina «{name}»",
+    "restoreTitle": "Ripristina il layout predefinito di «{name}»",
+    "restoreLayout": "Ripristina layout predefinito",
+    "makeDefault": "Imposta il layout attuale come predefinito",
+    "saveAs": "Salva come nuovo preset…",
+    "rename": "Rinomina…",
+    "delete": "Elimina preset",
+    "hide": "Nascondi «{name}»",
+    "shown": "Preset visualizzati",
+    "restoreAll": "Ripristina tutti i preset integrati",
+    "name": "Nome del preset",
+    "changed": "Layout modificato; fai clic con il pulsante destro per ripristinare quello predefinito",
+    "told": "Il layout viene salvato automaticamente nel preset «{name}»; fai clic con il pulsante destro sulla scheda per ripristinare quello predefinito",
+    "restored": "Layout predefinito di «{name}» ripristinato",
+    "restoredAll": "Tutti i preset integrati sono stati ripristinati",
+    "created": "Preset «{name}» creato",
+    "createdFrom": "Preset «{name}» creato; «{source}» mantiene le modifiche",
+    "deleted": "Preset «{name}» eliminato",
+    "hidden": "«{name}» nascosto; il layout viene conservato",
+    "madeDefault": "Il layout attuale è ora quello predefinito di «{name}»",
+    "full": "Sono consentiti al massimo {limit} preset personali. Elimina prima quello che non usi più."
+  },
+  "add": {
+    "button": "Aggiungi lettura",
+    "title": "Letture visualizzate in «{name}»",
+    "hint": "Fai clic per aggiungere o rimuovere una traccia; trascina sul grafico per sovrapporla o sceglierne la posizione",
+    "overlaid": "Sovrapposta"
+  },
+  "recording": {
+    "off": "La registrazione della cronologia è disattivata",
+    "since": "Nessuna lettura registrata dal {time}; le registrazioni precedenti restano consultabili",
+    "none": "Una volta attivata, vengono registrate le letture di sistema e l’utilizzo di ogni processo",
+    "enable": "Attiva cronologia",
+    "settings": "Impostazioni cronologia",
+    "paused": "Non in registrazione"
   }
 }

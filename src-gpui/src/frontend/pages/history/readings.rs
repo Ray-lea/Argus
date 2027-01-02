@@ -240,11 +240,6 @@ impl Reading {
             .flatten()
     }
 
-    /// Whether the title shows a highest value beside the reading's own.
-    pub(super) fn shows_peak(&self) -> bool {
-        self.peak.is_some() || (self.unit == Unit::Percent && !self.is_pair())
-    }
-
     /// What the axis spans for the points drawn in `from..=to`.
     pub(super) fn axis_range(
         &self,
@@ -1147,41 +1142,6 @@ pub(super) fn watch_catalogue(p: &Palette) -> Vec<Reading> {
 /// The observation's tabs; its other readings are in the chooser.
 pub(super) const WATCH_TABS: [&str; 7] = ["memory", "commit", "cpu", "gpu", "npu", "disk", "net"];
 
-pub(super) fn tab_ids(readings: &[Reading]) -> Vec<String> {
-    let mut ids = vec![
-        "cpu".to_owned(),
-        "memUsed".into(),
-        "disk".into(),
-        "network".into(),
-    ];
-    let adapters = readings
-        .iter()
-        .filter(|r| r.id.starts_with("gpu.") && r.id.ends_with(".util"))
-        .map(|r| r.id.clone())
-        .collect::<Vec<_>>();
-    if adapters.len() > 1 {
-        ids.extend(adapters);
-    } else {
-        ids.push("gpu".into());
-    }
-    let npus: Vec<_> = readings
-        .iter()
-        .filter(|r| r.id.starts_with("npu.") && r.id.ends_with(".util"))
-        .map(|r| r.id.clone())
-        .collect();
-    if npus.len() > 1 {
-        ids.extend(npus);
-    } else if readings.iter().any(|r| r.id == "npu") {
-        ids.push("npu".into());
-    } else {
-        ids.extend(npus);
-    }
-    if readings.iter().any(|r| r.id == "battery" && r.recorded) {
-        ids.push("battery".into());
-    }
-    ids
-}
-
 /// Why the kernel sensors give no readings now: what a lane of one of their
 /// readings says when its window has none.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1226,7 +1186,7 @@ pub(super) fn sensors_down(
 #[cfg(test)]
 mod tests {
     use super::{
-        Channel, Palette, SensorsDown, catalogue, device_of, label, sensors_down, tab_ids,
+        Channel, Palette, SensorsDown, catalogue, device_of, label, sensors_down,
         voltage_axis_range,
     };
     use argus_core::hardware::{GpuStats, Hardware};
@@ -1258,7 +1218,11 @@ mod tests {
         }
         let palette = Palette::default();
         let readings = catalogue(&channels, &palette, Some(&hw));
-        let tabs = tab_ids(&readings);
+        let adapters = readings
+            .iter()
+            .filter(|r| r.id.ends_with(".util"))
+            .map(|r| r.id.clone())
+            .collect::<Vec<_>>();
         let prefix = label("common.resource.gpu");
         for (slot, (id, model)) in [integrated, discrete, gone].into_iter().enumerate() {
             let key = format!("gpu.{id}.util");
@@ -1267,7 +1231,7 @@ mod tests {
                 .iter()
                 .find(|r| r.id == format!("gpu.{id}.temp"))
                 .unwrap();
-            assert_eq!(tabs[4 + slot], key);
+            assert_eq!(adapters[slot], key);
             assert_eq!(util.adapter.as_deref(), Some(id));
             assert_eq!(util.device, temp.device);
             assert_eq!(util.long.matches(model).count(), 1);

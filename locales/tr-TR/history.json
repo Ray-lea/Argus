@@ -1,6 +1,7 @@
 {
   "metric": {
-    "peak": "En yüksek {value}"
+    "peak": "En yüksek {value}",
+    "average": "Ortalama {value}"
   },
   "copied": {
     "name": "Ad",
@@ -192,15 +193,17 @@
     "daysHours": "{days} g {hours} sa"
   },
   "drop": {
-    "overlay": "Bu şeride bindir (sağ eksen)",
     "lane": "Yeni şerit",
-    "move": "Buraya taşı"
+    "move": "Buraya taşı",
+    "overlayOn": "“{name}” üzerine bindir",
+    "hint": "Grafiğe sürükleyin"
   },
   "lane": {
     "add": "Şerit",
     "addTitle": "Şerit ekle",
     "grip": "Yeniden sıralamak için sürükleyin",
-    "remove": "Bu şeridi kaldır"
+    "remove": "Bu şeridi kaldır",
+    "removed": "“{name}” şeridi kaldırıldı"
   },
   "overlay": {
     "add": "Bindir",
@@ -208,7 +211,8 @@
     "shared": "Sol ekseni paylaşır",
     "right": "Sağ eksen",
     "remove": "Bindirmeyi kaldır",
-    "change": "Bindirilen değeri değiştir"
+    "change": "Bindirilen değeri değiştir",
+    "removed": "“{name}” bindirmesi kaldırıldı"
   },
   "unrecorded": {
     "title": "{name} için kayıt yok",
@@ -418,5 +422,50 @@
     "full": "Geçmiş kaydedilmiyor: geçmiş klasörünün bulunduğu sürücü dolu.",
     "other": "Geçmiş kaydedilmiyor: geçmiş klasörüne yazılamadı. Ayrıntılar için tanılama günlüğüne bakın.",
     "locate": "Konumu değiştir"
+  },
+  "preset": {
+    "overview": "Genel bakış",
+    "mine": "Düzenim",
+    "numbered": "Ön ayar {number}",
+    "new": "Geçerli düzenden yeni ön ayar",
+    "all": "Tüm ön ayarlar",
+    "back": "Önceki ön ayarları göster",
+    "forward": "Sonraki ön ayarları göster",
+    "restore": "Varsayılana dön",
+    "restoreOf": "“{name}” ön ayarını geri yükle",
+    "restoreTitle": "“{name}” için varsayılan düzeni geri yükle",
+    "restoreLayout": "Varsayılan düzeni geri yükle",
+    "makeDefault": "Geçerli düzeni varsayılan yap",
+    "saveAs": "Yeni ön ayar olarak kaydet…",
+    "rename": "Yeniden adlandır…",
+    "delete": "Ön ayarı sil",
+    "hide": "“{name}” ön ayarını gizle",
+    "shown": "Gösterilen ön ayarlar",
+    "restoreAll": "Tüm yerleşik ön ayarları geri yükle",
+    "name": "Ön ayar adı",
+    "changed": "Düzen değiştirildi; varsayılana dönmek için sağ tıklayın",
+    "told": "Düzen “{name}” ön ayarına otomatik olarak kaydedilir; varsayılana dönmek için sekmesine sağ tıklayın",
+    "restored": "“{name}” için varsayılan düzen geri yüklendi",
+    "restoredAll": "Tüm yerleşik ön ayarlar geri yüklendi",
+    "created": "“{name}” ön ayarı oluşturuldu",
+    "createdFrom": "“{name}” ön ayarı oluşturuldu; “{source}” değişikliklerini koruyor",
+    "deleted": "“{name}” ön ayarı silindi",
+    "hidden": "“{name}” gizlendi; düzeni korunuyor",
+    "madeDefault": "Geçerli düzen artık “{name}” için varsayılan",
+    "full": "En fazla {limit} özel ön ayar tutulabilir. Önce artık kullanmadığınız birini silin."
+  },
+  "add": {
+    "button": "Değer ekle",
+    "title": "“{name}” içinde gösterilen değerler",
+    "hint": "Şerit eklemek veya kaldırmak için tıklayın; bindirmek veya yerini seçmek için grafiğe sürükleyin",
+    "overlaid": "Bindirildi"
+  },
+  "recording": {
+    "off": "Geçmiş kaydı kapalı",
+    "since": "{time} tarihinden beri değer kaydedilmiyor; önceki kayıtlar görüntülenebilir",
+    "none": "Açıldığında sistem değerleri ve her işlemin kullanımı kaydedilir",
+    "enable": "Geçmişi aç",
+    "settings": "Geçmiş ayarları",
+    "paused": "Kaydedilmiyor"
   }
 }

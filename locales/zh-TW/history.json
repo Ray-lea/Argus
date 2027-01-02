@@ -1,6 +1,7 @@
 {
   "metric": {
-    "peak": "最高 {value}"
+    "peak": "最高 {value}",
+    "average": "平均 {value}"
   },
   "copied": {
     "name": "名稱",
@@ -186,15 +187,17 @@
     "daysHours": "{days} 天 {hours} 小時"
   },
   "drop": {
-    "overlay": "疊加到此軌道（右側縱軸）",
     "lane": "新增軌道",
-    "move": "移到此處"
+    "move": "移到此處",
+    "overlayOn": "疊加到「{name}」",
+    "hint": "拖曳到圖表上"
   },
   "lane": {
     "add": "軌道",
     "addTitle": "新增軌道",
     "grip": "拖曳可調整順序",
-    "remove": "移除此軌道"
+    "remove": "移除此軌道",
+    "removed": "已移除軌道「{name}」"
   },
   "overlay": {
     "add": "疊加",
@@ -202,7 +205,8 @@
     "shared": "共用左軸",
     "right": "右軸",
     "remove": "取消疊加",
-    "change": "變更疊加的讀數"
+    "change": "變更疊加的讀數",
+    "removed": "已取消疊加「{name}」"
   },
   "unrecorded": {
     "title": "{name}暫無記錄",
@@ -400,5 +404,50 @@
     "full": "歷程記錄未能儲存：儲存位置所在的磁碟空間不足。",
     "other": "歷程記錄未能儲存：寫入儲存位置時發生錯誤，詳情見診斷記錄檔。",
     "locate": "變更儲存位置"
+  },
+  "preset": {
+    "overview": "概覽",
+    "mine": "我的版面",
+    "numbered": "組合 {number}",
+    "new": "以目前版面新增組合",
+    "all": "全部組合",
+    "back": "顯示前面的組合",
+    "forward": "顯示後面的組合",
+    "restore": "還原預設值",
+    "restoreOf": "還原「{name}」",
+    "restoreTitle": "還原「{name}」的預設版面",
+    "restoreLayout": "還原預設版面",
+    "makeDefault": "將目前版面設為預設",
+    "saveAs": "另存為新組合…",
+    "rename": "重新命名…",
+    "delete": "刪除組合",
+    "hide": "隱藏「{name}」",
+    "shown": "顯示的組合",
+    "restoreAll": "還原全部內建組合",
+    "name": "組合名稱",
+    "changed": "版面已修改，按一下滑鼠右鍵可還原預設",
+    "told": "版面已自動儲存到組合「{name}」，在該標籤上按一下滑鼠右鍵可還原預設",
+    "restored": "已還原「{name}」的預設版面",
+    "restoredAll": "已還原全部內建組合",
+    "created": "已新增組合「{name}」",
+    "createdFrom": "已新增組合「{name}」，「{source}」仍保留修改",
+    "deleted": "已刪除組合「{name}」",
+    "hidden": "已隱藏「{name}」，其版面會保留",
+    "madeDefault": "已將目前版面設為「{name}」的預設版面",
+    "full": "自訂組合最多 {limit} 個，請先刪除不再使用的組合"
+  },
+  "add": {
+    "button": "新增讀數",
+    "title": "「{name}」顯示的讀數",
+    "hint": "按一下可新增或移除軌道；拖曳到圖表上可疊加或指定位置",
+    "overlaid": "已疊加"
+  },
+  "recording": {
+    "off": "歷程記錄已關閉",
+    "since": "自 {time} 起未記錄讀數，先前的記錄仍可檢視",
+    "none": "開啟後會開始記錄系統讀數與各處理程序的用量",
+    "enable": "開啟歷程記錄",
+    "settings": "歷程記錄設定",
+    "paused": "未在記錄"
   }
 }

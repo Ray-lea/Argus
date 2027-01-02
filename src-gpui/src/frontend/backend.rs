@@ -2268,9 +2268,7 @@ impl Desktop {
     /// window's current page and subpage state.
     fn overlay_input_drawn(&self, key: &str) -> bool {
         match key {
-            "historyFrom" | "historyTo" | "historySearch" | "historyReadingSearch" => {
-                self.history_input_drawn(key)
-            }
+            _ if key.starts_with("history") => self.history_input_drawn(key),
             "componentsSearch" => self.nav.page == Page::Components,
             _ if key.starts_with("limit-") => self.nav.page == Page::Components,
             // Settings search (`settingsSearch`), appearance boxes, proxy and rule drafts.

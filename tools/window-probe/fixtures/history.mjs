@@ -138,6 +138,23 @@ export function historyData(fixture) {
     put("netSend", 240 * 1024 * smooth(s, 15, 19) ** 2 * 2 * second(s, 13) + 6 * 1024 * second(s, 14));
     put("gpu", Math.max(0, 6 + 22 * smooth(s, 16, 31) ** 3 + 8 * (second(s, 15) - 0.5)));
     put("battery", 84 - ((now - t) / 3600000) * 9);
+    put("batteryRate", -(14200 + 180 * load + 900 * second(s, 16)));
+    // What the built-in presets lay over and under those.
+    put("cpuClock", Math.round(3400 + 28 * load + 260 * second(s, 17)));
+    put("cpuPower", 18 + 1.3 * load + 4 * second(s, 18));
+    put("commitUsed", 17.4 * GIB + 1.1 * GIB * smooth(s, 5, 160) + 60 * MIB * second(s, 19));
+    put("commitLimit", 36 * GIB);
+    for (const disk of hw.disks) {
+      const busy = disk === hw.disks[0] ? Math.min(100, (reading / MIB) * 2.1 + 3 * second(s, 20)) : 0;
+      put(`disk.${disk.info.index}.active`, busy);
+      put(`disk.${disk.info.index}.response`, busy > 2 ? 0.3 + busy / 40 + 0.4 * second(s, 21) : 0.2);
+    }
+    const drawn = 6 + 22 * smooth(s, 16, 31) ** 3;
+    put(`gpu.${gpu.info.id}.util`, Math.max(0, drawn + 8 * (second(s, 15) - 0.5)));
+    put(`gpu.${gpu.info.id}.temp`, Math.round(44 + 0.5 * drawn + second(s, 22)));
+    put(`gpu.${gpu.info.id}.power`, 24 + 2.4 * drawn + 5 * second(s, 23));
+    put(`gpu.${gpu.info.id}.dedicated`, 2.6 * GIB + 0.5 * GIB * smooth(s, 24, 80) + 20 * MIB * second(s, 24));
+    put(`gpu.${gpu.info.id}.dedicatedTotal`, gpu.info.dedicatedTotal);
   }
   const points = { bucket: BUCKET, origin: now - (now % DAY), from: start, to: now, ts, span, frame, series, gaps: [], settled: ts.at(-1) };
 

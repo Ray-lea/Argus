@@ -278,6 +278,13 @@ impl Points {
         self.bucket == bucket && self.origin == origin && self.keys == keys
     }
 
+    /// Whether these points answer such a query, with more readings or not.
+    pub fn answers(&self, bucket: i64, origin: i64, keys: &[String]) -> bool {
+        self.bucket == bucket
+            && self.origin == origin
+            && keys.iter().all(|key| self.keys.contains(key))
+    }
+
     /// Takes in an answer for a later part of the same query: its points replace
     /// those from where it starts on, and its gaps those after its start.
     pub fn merge(&mut self, newer: Points) {
@@ -531,13 +538,17 @@ impl Points {
     }
 
     pub fn value(&self, key: &str, part: Part, i: usize) -> Option<f64> {
+        self.list(key, part)?.get(i)?.get()
+    }
+
+    /// The values of `key`, looked up once for a walk over many points.
+    fn list(&self, key: &str, part: Part) -> Option<&[Sample]> {
         let column = self.columns.get(key)?;
-        let list = match part {
+        Some(match part {
             Part::Mean => &column.mean,
             Part::Low => &column.low,
             Part::High => &column.high,
-        };
-        list.get(i)?.get()
+        })
     }
 
     pub fn has(&self, key: &str) -> bool {
@@ -752,14 +763,18 @@ impl Points {
             return Some(after);
         }
         let i = after.checked_sub(1)?;
-        let stop = if i + 1 == count {
+        ((at as f64) < self.step_end(i)).then_some(i)
+    }
+
+    /// Where the step of point `i` ends.
+    fn step_end(&self, i: usize) -> f64 {
+        if i + 1 == self.ts.len() {
             self.last_end(i) as f64
         } else if self.joins(i) {
             self.ts[i + 1] as f64
         } else {
             self.run_end(i, self.ts[i] as f64)
-        };
-        ((at as f64) < stop).then_some(i)
+        }
     }
 
     /// The gap that holds `at`, if any.
@@ -779,6 +794,29 @@ impl Points {
         self.fold(key, part, from, to, end, f64::min)
     }
 
+    /// The average of `key` over `from..=to`, each point counting for as long
+    /// as its step is drawn there. Time without records counts for nothing.
+    pub fn average(&self, key: &str, from: i64, to: i64, end: i64) -> Option<f64> {
+        let values = self.list(key, Part::Mean)?;
+        let (from, to) = (from as f64, to.min(end) as f64);
+        let (mut sum, mut time) = (0., 0.);
+        let first = self.ts.partition_point(|at| (*at as f64) < from);
+        for i in first.saturating_sub(1)..self.ts.len() {
+            let start = self.ts[i] as f64;
+            if start >= to {
+                break;
+            }
+            let shown = self.step_end(i).min(to) - start.max(from);
+            if shown > 0.
+                && let Some(value) = values.get(i).and_then(|value| value.get())
+            {
+                sum += value * shown;
+                time += shown;
+            }
+        }
+        (time > 0.).then_some(sum / time)
+    }
+
     fn fold(
         &self,
         key: &str,
@@ -788,13 +826,14 @@ impl Points {
         end: i64,
         f: impl Fn(f64, f64) -> f64,
     ) -> Option<f64> {
+        let values = self.list(key, part)?;
         let margin = self.bucket;
         (0..self.ts.len())
             .filter(|i| {
                 let at = self.x_time(*i, end);
                 at >= from - margin && at <= to + margin
             })
-            .filter_map(|i| self.value(key, part, i))
+            .filter_map(|i| values.get(i)?.get())
             .reduce(f)
     }
 }
@@ -1432,6 +1471,38 @@ mod tests {
             .map(|gap| (gap.from, gap.to))
             .collect();
         assert_eq!(shown, expected);
+    }
+
+    #[test]
+    fn an_average_weighs_each_step_by_the_time_it_is_drawn() {
+        // Two steps, a gap while nothing was recorded, and one more.
+        let answer = json!({"bucket": 1000, "ts": [0, 1000, 8000], "span": [1000, 3000, 2000],
+            "series": {"cpu": {"mean": [10, 20, 60]}}, "settled": 10000,
+            "gaps": [{"from": 4000, "to": 8000, "reason": "sleep"}]});
+        let points = Points::parse(&answer, &args(0, 10000, 1000));
+        let average = |from, to| points.average("cpu", from, to, 10000);
+        assert_eq!(average(0, 4000), Some(17.5));
+        assert_eq!(average(500, 1500), Some(15.), "cut at both ends");
+        assert_eq!(average(0, 10000), Some(190. / 6.), "the gap counts not");
+        assert_eq!(average(4500, 7500), None);
+        assert_eq!(points.average("gpu", 0, 10000, 10000), None);
+        // Nothing is counted past the newest moment.
+        assert_eq!(points.average("cpu", 0, 10000, 9000), Some(130. / 5.));
+    }
+
+    #[test]
+    fn points_with_more_readings_answer_a_query_for_some_of_them() {
+        let answer = json!({"bucket": 1000, "ts": [0], "span": [1000],
+            "series": {"cpu": {"mean": [10]}, "gpu": {"mean": [1]}}});
+        let args =
+            json!({"from": 0, "to": 1000, "bucket": 1000, "origin": 0, "keys": ["cpu", "gpu"]});
+        let points = Points::parse(&answer, &args);
+        let keys = |keys: &[&str]| keys.iter().map(|k| (*k).to_owned()).collect::<Vec<_>>();
+        assert!(points.answers(1000, 0, &keys(&["gpu"])));
+        assert!(points.answers(1000, 0, &keys(&["gpu", "cpu"])));
+        assert!(!points.answers(1000, 0, &keys(&["cpu", "memUsed"])));
+        assert!(!points.answers(2000, 0, &keys(&["cpu"])));
+        assert!(!points.answers(1000, 500, &keys(&["cpu"])));
     }
 
     #[test]

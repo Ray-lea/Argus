@@ -113,6 +113,8 @@ use usage::*;
 use writer::*;
 
 pub use catalog::npu_index;
+#[cfg(windows)]
+pub use catalog::system_disk;
 
 /// The live adapter index for a recorded `gpu.<id>.<metric>` device id.
 /// Only a unique match in the current hardware snapshot has a number.

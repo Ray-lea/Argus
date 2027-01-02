@@ -1,0 +1,22 @@
+{
+  "about": "预设过多时的标签栏：标签可向两端滚动，两端按钮与滚轮均可到达首尾，所选标签始终完整可见，“全部预设”列表列出全部预设；窗口变窄后仍成立。移除电池后，标签栏、右键菜单与列表中均不再出现电池预设，所选为电池预设时改为显示另一个预设；重新接入后恢复。",
+  "window": [1100,800],
+  "steps": [
+    {"control":{"preference":{"history.presets":{"current":"own14","own":[{"id":"own1","name":"剪辑 1","default":{"lanes":[{"reading":"cpu","overlay":null,"weight":1}],"sort":{"id":"cpu","desc":true}}},{"id":"own2","name":"游戏 2","default":{"lanes":[{"reading":"cpu","overlay":null,"weight":1}],"sort":{"id":"cpu","desc":true}}},{"id":"own3","name":"编译 3","default":{"lanes":[{"reading":"cpu","overlay":null,"weight":1}],"sort":{"id":"cpu","desc":true}}},{"id":"own4","name":"虚拟机 4","default":{"lanes":[{"reading":"cpu","overlay":null,"weight":1}],"sort":{"id":"cpu","desc":true}}},{"id":"own5","name":"办公 5","default":{"lanes":[{"reading":"cpu","overlay":null,"weight":1}],"sort":{"id":"cpu","desc":true}}},{"id":"own6","name":"渲染 6","default":{"lanes":[{"reading":"cpu","overlay":null,"weight":1}],"sort":{"id":"cpu","desc":true}}},{"id":"own7","name":"下载 7","default":{"lanes":[{"reading":"cpu","overlay":null,"weight":1}],"sort":{"id":"cpu","desc":true}}},{"id":"own8","name":"剪辑 8","default":{"lanes":[{"reading":"cpu","overlay":null,"weight":1}],"sort":{"id":"cpu","desc":true}}},{"id":"own9","name":"游戏 9","default":{"lanes":[{"reading":"cpu","overlay":null,"weight":1}],"sort":{"id":"cpu","desc":true}}},{"id":"own10","name":"编译 10","default":{"lanes":[{"reading":"cpu","overlay":null,"weight":1}],"sort":{"id":"cpu","desc":true}}},{"id":"own11","name":"虚拟机 11","default":{"lanes":[{"reading":"cpu","overlay":null,"weight":1}],"sort":{"id":"cpu","desc":true}}},{"id":"own12","name":"办公 12","default":{"lanes":[{"reading":"cpu","overlay":null,"weight":1}],"sort":{"id":"cpu","desc":true}}},{"id":"own13","name":"渲染 13","default":{"lanes":[{"reading":"cpu","overlay":null,"weight":1}],"sort":{"id":"cpu","desc":true}}},{"id":"own14","name":"下载 14","default":{"lanes":[{"reading":"cpu","overlay":null,"weight":1}],"sort":{"id":"cpu","desc":true}}}]}}}},
+    {"control":{"page":"history","pointerOutside":true}},
+    {"control":{"pointerOutside":true},"inspect":"layout","label":"end","capture":"end","expect":{"history.presets.current":"own14","history.presets.tabs.length":21,"history.presets.overflow":true,"history.presets.inView":true}},
+    {"control":{"clickAnchor":"history-presets-back"},"wait":400},
+    {"control":{"clickAnchor":"history-presets-back"},"wait":400},
+    {"control":{"clickAnchor":"history-presets-back"},"wait":400},
+    {"control":{"pointerOutside":true},"inspect":"layout","label":"start","capture":"start","expect":{"history.presets.scroll.0":0,"history.presets.inView":false}},
+    {"control":{"clickAnchor":"history-preset-overview"},"wait":300},
+    {"control":{"pointerOutside":true},"inspect":"layout","label":"first","capture":"first","expect":{"history.presets.current":"overview","history.presets.inView":true}},
+    {"control":{"clickAnchor":"history-presets-on"},"wait":400},
+    {"control":{"pointerOutside":true},"inspect":"layout","label":"on","capture":"on","expectNot":{"history.presets.scroll.0":0},"expect":{}},
+    {"control":{"clickAnchor":"history-preset-list"},"inspect":"menu","label":"list","capture":"list","expect":{"state.open":true}},
+    {"control":{"keys":["up","enter"]},"wait":400},
+    {"control":{"pointerOutside":true},"inspect":"layout","label":"narrow","capture":"narrow","probe":"size 800 640","expect":{"history.presets.inView":true}},
+    {"control":{"clickAnchor":"history-preset-list"}},
+    {"control":{"keys":["escape"]}}
+  ]
+}

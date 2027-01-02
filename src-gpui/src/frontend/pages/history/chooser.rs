@@ -2,10 +2,11 @@
 //! its group in the rail, each device's readings together under its name by
 //! their own short names, so that many disks or adapters stay easy to scan.
 //! It opens under the control that asked (a lane's reading, its overlay,
-//! "More readings", the add-lane button) at a fixed size, its list
-//! scrolling. A click chooses; the + beside a reading adds a lane for it.
-//! Up and Down move through the readings, Enter chooses, Esc or a click
-//! outside closes it.
+//! "More readings", the add button) at a fixed size, its list scrolling. A
+//! click chooses; the + beside a reading adds a lane for it. Opened for what
+//! a preset shows, it stays: a click adds or removes a reading's lane, and a
+//! reading can be dragged from it onto the chart. Up and Down move through
+//! the readings, Enter chooses, Esc or a click outside closes it.
 use super::bar::ReadingMenu;
 use super::readings::{Group, Reading};
 use super::*;
@@ -28,6 +29,7 @@ pub(in crate::frontend) struct Chooser {
     pairs: bool,
     none: Option<Command>,
     add: bool,
+    toggles: bool,
     make: Rc<dyn Fn(String) -> Command>,
     anchor: String,
     /// The group the rail shows; none shows them all.
@@ -100,6 +102,7 @@ impl Desktop {
             pairs: menu.pairs,
             none: menu.none,
             add: menu.add,
+            toggles: menu.toggles,
             make: Rc::new(make),
             anchor: anchor.to_owned(),
             group: None,
@@ -112,6 +115,22 @@ impl Desktop {
     pub(super) fn history_close_chooser(&mut self, cx: &mut Context<Self>) {
         if self.perf.history.chooser.take().is_some() {
             cx.notify();
+        }
+    }
+
+    /// Whether the keys go to its search box.
+    pub(super) fn history_chooser_typing(&self, window: &Window, cx: &App) -> bool {
+        let input = self.overlay.inputs.get(SEARCH);
+        input.is_some_and(|input| input.read(cx).focus_handle(cx).is_focused(window))
+    }
+
+    /// Shown again after one of its readings was dragged, it takes the keys
+    /// it had.
+    pub(super) fn history_chooser_back(&self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.perf.history.chooser.is_some()
+            && let Some(input) = self.overlay.inputs.get(SEARCH).cloned()
+        {
+            input.update(cx, |state, cx| state.focus(window, cx));
         }
     }
 
@@ -228,10 +247,11 @@ impl Desktop {
 
     /// Which of the lines that choose the keys are on.
     fn history_chooser_highlight(chooser: &Chooser, lines: &[Line]) -> usize {
-        chooser.highlight.unwrap_or_else(|| {
-            lines
-                .iter()
-                .filter(|line| line.chooses())
+        let choices = lines.iter().filter(|line| line.chooses());
+        let last = choices.clone().count().saturating_sub(1);
+        chooser.highlight.map(|at| at.min(last)).unwrap_or_else(|| {
+            choices
+                .clone()
                 .position(|line| match line {
                     Line::Reading { id, .. } => chooser.current.as_deref() == Some(id.as_str()),
                     Line::None => chooser.current.is_none(),
@@ -282,7 +302,8 @@ impl Desktop {
         }
     }
 
-    /// Chooses `line` (with `add`, a new lane for it), closing the chooser.
+    /// Chooses `line` (with `add`, a new lane for it), closing the chooser;
+    /// in the list of what the preset shows, adds or removes its lane.
     fn history_choose(
         &mut self,
         line: Line,
@@ -290,6 +311,19 @@ impl Desktop {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if let (Some(chooser), Line::Reading { id, .. }) = (&self.perf.history.chooser, &line)
+            && chooser.toggles
+        {
+            let lanes = self.perf.history.live_lanes().collect::<Vec<_>>();
+            let command = match lanes.iter().find(|lane| lane.reading == *id) {
+                // The last one stays.
+                Some(_) if lanes.len() < 2 => return,
+                Some(lane) => Command::RemoveLane(lane.id),
+                None => Command::AddLane(id.clone()),
+            };
+            self.history_command(command, window, cx);
+            return;
+        }
         let Some(chooser) = self.perf.history.chooser.take() else {
             return;
         };
@@ -313,7 +347,19 @@ impl Desktop {
     ) -> Option<AnyElement> {
         let chooser = self.perf.history.chooser.as_ref()?;
         let input = self.overlay.inputs.get(SEARCH).cloned()?;
+        // Out of the way of the chart while one of its readings is dragged.
+        if self.history_reading_dragged() {
+            return None;
+        }
         let p = self.nav.palette;
+        let toggles = chooser.toggles;
+        let (mut lanes, mut overlays) = (Vec::new(), Vec::new());
+        if toggles {
+            for lane in self.perf.history.live_lanes() {
+                lanes.push(lane.reading.clone());
+                overlays.extend(lane.overlay.clone());
+            }
+        }
         let query = self.history_chooser_query(cx);
         let searching = !query.is_empty();
         let lines = self.history_chooser_lines(chooser, &query);
@@ -364,6 +410,11 @@ impl Desktop {
             )
             .fold(0., f32::max)
             + if chooser.add { 8. + 24. } else { 0. }
+            + if toggles {
+                8. + measure(&label("history.add.overlaid"), 12.)
+            } else {
+                0.
+            }
             + 4.
             + 8.
             + scrollbar::SIZE;
@@ -525,9 +576,12 @@ impl Desktop {
                 ),
             };
             let current = match &line {
+                _ if toggles => lanes.contains(&id),
                 Line::Reading { id, .. } => chooser.current.as_deref() == Some(id.as_str()),
                 _ => chooser.current.is_none(),
             };
+            // The last lane stays: its check is pale, and a click does nothing.
+            let last = toggles && current && lanes.len() < 2;
             let chosen = line.clone();
             let mut row = div()
                 .id(SharedString::from(format!("history-chooser-{index}")))
@@ -592,9 +646,38 @@ impl Desktop {
             if let Some(missing) = missing {
                 row = row.tooltip(move |window, cx| widgets::tooltip(label(missing), window, cx));
             }
-            row = row.child(div().w(px(16.)).flex_shrink_0().when(current, |d| {
-                d.child(icon("CheckIcon", p.accent).size(px(14.)))
-            }));
+            if overlays.contains(&id) {
+                row = row.child(
+                    div()
+                        .flex_shrink_0()
+                        .text_size(theme::font(12.))
+                        .text_color(p.muted)
+                        .child(label("history.add.overlaid")),
+                );
+            }
+            let check = if last { p.faint } else { p.accent };
+            row = row.child(
+                div()
+                    .w(px(16.))
+                    .flex_shrink_0()
+                    .when(current, |d| d.child(icon("CheckIcon", check).size(px(14.)))),
+            );
+            if toggles {
+                let id = id.clone();
+                row = row
+                    .relative()
+                    .child(layout::anchor_probe(
+                        format!("history-reading-{id}"),
+                        self.nav.anchors.clone(),
+                    ))
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(move |this, event: &MouseDownEvent, _, cx| {
+                            this.history_take_reading(id.clone(), event.position);
+                            cx.notify();
+                        }),
+                    );
+            }
             if chooser.add && !id.is_empty() {
                 let added = chosen.clone();
                 row = row.child(
@@ -618,6 +701,7 @@ impl Desktop {
                 );
             }
             list = list.child(row.on_click(cx.listener(move |this, _, window, cx| {
+                this.history_press_over(window, cx);
                 this.history_choose(chosen.clone(), false, window, cx);
             })));
         }
@@ -631,6 +715,26 @@ impl Desktop {
             .pb(px(8.))
             .border_b_1()
             .border_color(p.stroke)
+            .when(toggles, |d| {
+                let name = self.history_preset_name(&self.perf.history.presets.shown);
+                d.child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(2.))
+                        .child(
+                            div()
+                                .font_weight(theme::LABEL_WEIGHT)
+                                .child(tr!("history.add.title", name = name)),
+                        )
+                        .child(
+                            div()
+                                .text_size(theme::font(12.))
+                                .text_color(p.muted)
+                                .child(label("history.add.hint")),
+                        ),
+                )
+            })
             .when_some(chooser.title, |d, title| {
                 d.child(
                     div()
@@ -714,6 +818,7 @@ impl Desktop {
         let highlight = Self::history_chooser_highlight(chooser, &lines);
         json!({
             "open": true,
+            "toggles": chooser.toggles,
             "group": chooser.group.map(|g| format!("{g:?}").to_lowercase()),
             "choices": lines.iter().filter(|line| line.chooses()).count(),
             "devices": lines.iter().filter(|line| matches!(line, Line::Device(_))).count(),

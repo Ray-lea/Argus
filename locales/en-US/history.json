@@ -1,6 +1,7 @@
 {
   "metric": {
-    "peak": "Peak {value}"
+    "peak": "Peak {value}",
+    "average": "Average {value}"
   },
   "copied": {
     "name": "name",
@@ -192,15 +193,17 @@
     "daysHours": "{days} d {hours} h"
   },
   "drop": {
-    "overlay": "Overlay on this lane (right axis)",
     "lane": "New lane",
-    "move": "Move here"
+    "move": "Move here",
+    "overlayOn": "Overlay on “{name}”",
+    "hint": "Drag onto the chart"
   },
   "lane": {
     "add": "Lane",
     "addTitle": "Add a lane",
     "grip": "Drag to reorder",
-    "remove": "Remove this lane"
+    "remove": "Remove this lane",
+    "removed": "Removed the lane “{name}”"
   },
   "overlay": {
     "add": "Overlay",
@@ -208,7 +211,8 @@
     "shared": "Shares the left axis",
     "right": "Right axis",
     "remove": "Remove the overlay",
-    "change": "Change the overlaid reading"
+    "change": "Change the overlaid reading",
+    "removed": "Removed the overlay “{name}”"
   },
   "unrecorded": {
     "title": "No records of {name}",
@@ -418,5 +422,50 @@
     "full": "History is not being saved: the drive of the history folder is full.",
     "other": "History is not being saved: writing to the history folder failed. See the diagnostic log for details.",
     "locate": "Change location"
+  },
+  "preset": {
+    "overview": "Overview",
+    "mine": "My layout",
+    "numbered": "Preset {number}",
+    "new": "New preset from the current layout",
+    "all": "All presets",
+    "back": "Show earlier presets",
+    "forward": "Show more presets",
+    "restore": "Restore default",
+    "restoreOf": "Restore “{name}”",
+    "restoreTitle": "Restore the default layout of “{name}”",
+    "restoreLayout": "Restore default layout",
+    "makeDefault": "Set current layout as default",
+    "saveAs": "Save as new preset…",
+    "rename": "Rename…",
+    "delete": "Delete preset",
+    "hide": "Hide “{name}”",
+    "shown": "Shown presets",
+    "restoreAll": "Restore all built-in presets",
+    "name": "Preset name",
+    "changed": "Layout changed; right-click to restore the default",
+    "told": "The layout is saved to the preset “{name}” automatically; right-click its tab to restore the default",
+    "restored": "Restored the default layout of “{name}”",
+    "restoredAll": "Restored all built-in presets",
+    "created": "Created the preset “{name}”",
+    "createdFrom": "Created the preset “{name}”; “{source}” keeps its changes",
+    "deleted": "Deleted the preset “{name}”",
+    "hidden": "Hid “{name}”; its layout is kept",
+    "madeDefault": "The current layout is now the default of “{name}”",
+    "full": "At most {limit} custom presets can be kept. Delete one you no longer use first."
+  },
+  "add": {
+    "button": "Add reading",
+    "title": "Readings shown in “{name}”",
+    "hint": "Click to add or remove a lane; drag onto the chart to overlay it or choose its place",
+    "overlaid": "Overlaid"
+  },
+  "recording": {
+    "off": "History recording is off",
+    "since": "No readings have been recorded since {time}; earlier records can still be viewed",
+    "none": "Once turned on, system readings and the usage of each process are recorded",
+    "enable": "Turn on history",
+    "settings": "History settings",
+    "paused": "Not recording"
   }
 }

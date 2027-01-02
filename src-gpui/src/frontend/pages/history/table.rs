@@ -2121,7 +2121,21 @@ impl Desktop {
                     .child(after.to_owned())
                     .into_any_element()
             } else {
-                div().child(label("history.note")).into_any_element()
+                // How readings are kept, for whoever asks.
+                div()
+                    .id("history-note")
+                    .relative()
+                    .size(px(18.))
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .child(icon("InfoIcon", p.muted).size(px(14.)))
+                    .child(layout::anchor_probe(
+                        "history-note",
+                        self.nav.anchors.clone(),
+                    ))
+                    .tooltip(|window, cx| widgets::tooltip(label("history.note"), window, cx))
+                    .into_any_element()
             });
         // Room for three rows under the head and over the foot, as tall as
         // they wrapped last (a narrow window wraps both); the page scrolls
@@ -2407,7 +2421,9 @@ impl Desktop {
                         descending: next,
                     };
                     let (preference, value) = order.preference();
+                    let id = value["id"].as_str().unwrap_or_default().to_owned();
                     this.prefs.set(&preference, value);
+                    this.history_keep_order(&id, next);
                 }
                 this.history_table_redraw(window, cx);
             }))

@@ -443,6 +443,8 @@ CPU 详情页的 `performance.sensorScroll` 以逻辑像素记录每核读数（
 | `monitors` | 格式、读数、溢出、偏移、调整、悬停高亮、名称与 `desktop.spots` |
 | `tray` | 浮层状态（`adjust`/`cut`/`detail`、`hints`）、滑移位置（`gliding`/`rect`）与工作区滚动 |
 | `history.pickerState` | 自定义范围对话框状态：`range`、`column`、`picking` 与 `overview` |
+| `history.presets` | 预设与标签栏，字段见[历史页的预设与锚点](#历史页的预设与锚点)；进程观察时为 `null` |
+| `history.chooser` | 打开的读数列表：`toggles`、`group`、`choices`、`devices` 与 `highlight`，未打开时为 `null` |
 
 `history.tableGroups` 为历史页进程表各分组行的进程名，`history.tableInstances` 为展开的分组下各实例的 PID，均按显示的顺序。`history.heldOrder` 表示排序是否暂停，即所列各行与重新排序的结果不同。
 
@@ -451,3 +453,19 @@ CPU 详情页的 `performance.sensorScroll` 以逻辑像素记录每核读数（
 `editor.drag` 的 `says` 为指针旁的说明，`shown` 为预览中各组的读数，`goes` 为 `there`、`nowhere` 或 `off`。`looks` 说明跟随指针的画面取自预览（`stage`）、分组页（`board`），还是为未显示的读数单独绘制（`new`）。
 
 编辑窗口中名称框的输入在 `formValues` 中为 `name-<读数>`，设备的名称为 `name-<设备>-device`。输入后立即保存，空字符串表示不显示名称。恢复默认名称的按钮锚点为名称框的键加 `-reset`，仅在有自定义名称或名称已隐藏时存在。
+
+### 历史页的预设与锚点
+
+`history.presets` 的字段如下：
+
+- `current`、`naming`：所示预设与正在命名的预设。
+- `tabs`、`hidden`：标签的 `id`、`name` 与 `changed`（布局与默认不同），以及隐藏的预设。
+- `overflow`、`scroll`、`inView`：标签是否排不下、滚动位置与上限，以及所示预设的标签是否完整可见。
+
+`history.chooser.toggles` 表示列表由**添加读数**打开，单击添加或移除轨道。主要锚点如下：
+
+- **标签**：`history-preset-<id>`。两端的箭头为 `history-presets-back` 与 `history-presets-on`。
+- **标签旁的按钮**：`history-preset-list`、`history-preset-new`、`history-preset-restore` 与 `history-add-lane`。
+- **读数列表**：`history-reading-<读数>`，仅由**添加读数**打开时存在。
+- **轨道标题**：`history-lane-name-<id>`、`history-overlay-<id>`、`history-overlay-remove-<id>` 与 `history-lane-remove-<id>`。`<id>` 取自 `history.lanes`，切换预设后更新。
+- **导航条**：右端的按钮为 `history-live`。

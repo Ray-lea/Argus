@@ -24,6 +24,7 @@ pub mod gpu_usage;
 pub mod hardware_report;
 pub mod heat;
 pub mod held_order;
+pub mod history_presets;
 pub mod history_series;
 pub mod inspector;
 pub mod model;

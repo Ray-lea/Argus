@@ -1,6 +1,6 @@
 //! The navigator under the lanes: the range (a pill opening a drop-down of
 //! the ranges), and
-//! a track with the active lane's reading over the whole range, the window
+//! a track with the lead lane's reading over the whole range, the window
 //! drawn on it as a box to drag, and the range's ends. Dragging only ever
 //! pauses: the range is held as it was when the drag began, and returning to
 //! the latest is up to the live button, End or a right click on the lanes.
@@ -69,7 +69,7 @@ impl Desktop {
             .child(layout::anchor_probe(RANGES, self.nav.anchors.clone()));
         // The track: the reading over the range, the window as a box.
         let reading = self
-            .history_reading(&self.perf.history.active_lane().reading.clone())
+            .history_reading(&self.perf.history.lead_lane().reading)
             .cloned();
         let source = drawn
             .filter(|points| points.from <= a && points.to >= b)
@@ -284,43 +284,14 @@ impl Desktop {
             .items_center()
             .gap(px(8.))
             .pl(px(10.))
-            .pr(px(if follow { 10. } else { 4. }))
+            .pr(px(10.))
             .rounded(px(15.))
             .border_1()
             .border_color(p.stroke)
             .bg(p.chart_surface)
             .child(edge(left))
             .child(strip)
-            .child(edge(right))
-            .when(!follow, |d| {
-                let control = SharedString::from("history-track-latest");
-                d.child(
-                    div()
-                        .id(control.clone())
-                        .relative()
-                        .size(px(22.))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .rounded_full()
-                        .cursor_pointer()
-                        .hover(move |s| s.bg(p.hover))
-                        .child(self.moving_icon(
-                            &control,
-                            "LatestIcon",
-                            Some(p.accent),
-                            Some(px(13.)),
-                        ))
-                        .child(self.icon_probe(&control))
-                        .tooltip(|window, cx| {
-                            widgets::tooltip(label("history.live.offTitle"), window, cx)
-                        })
-                        .on_click(cx.listener(|this, _, window, cx| {
-                            this.history_command(Command::Latest, window, cx)
-                        })),
-                )
-            });
-        let _ = window;
+            .child(edge(right));
         div()
             .flex_none()
             .h(px(32.))
@@ -329,6 +300,84 @@ impl Desktop {
             .gap(px(8.))
             .child(pill)
             .child(physical(track))
+            // An observed run that ended has nothing newer to follow.
+            .when(self.history_source_live(), |row| {
+                row.child(self.history_live_button(window, cx))
+            })
+            .into_any_element()
+    }
+
+    /// At the newest end of the track: following, a quiet mark that a click
+    /// pauses, else the way back. As wide in either state, so that the track
+    /// keeps its width. With recording off it says so, and leads to what
+    /// turns it on.
+    fn history_live_button(&self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let p = self.nav.palette;
+        let follow = self.perf.history.follow;
+        let off = self.history_recording_off() && follow;
+        let (text, tip) = match (off, follow) {
+            (true, _) => ("history.recording.paused", "history.recording.off"),
+            (_, true) => ("history.live.on", "history.live.onTitle"),
+            _ => ("history.live.off", "history.live.offTitle"),
+        };
+        let width = [
+            "history.live.on",
+            "history.live.off",
+            "history.recording.paused",
+        ]
+        .map(|key| f32::from(theme::text_width(&label(key), theme::font(13.), window, cx)))
+        .into_iter()
+        .fold(0., f32::max);
+        let control = SharedString::from("history-live");
+        let mark = if off {
+            icon("PausedIcon", p.muted).size(px(14.)).into_any_element()
+        } else if follow {
+            div()
+                .size(px(14.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(div().size(px(8.)).rounded_full().bg(p.network))
+                .into_any_element()
+        } else {
+            self.moving_icon(&control, "LatestIcon", Some(p.accent), Some(px(14.)))
+                .into_any_element()
+        };
+        div()
+            .id(control.clone())
+            .relative()
+            .flex_shrink_0()
+            .w(px(width.ceil() + 14. + 6. + 24. + 2.))
+            .h(px(30.))
+            .flex()
+            .items_center()
+            .justify_center()
+            .gap(px(6.))
+            .rounded(px(15.))
+            .border_1()
+            .border_color(if follow {
+                p.stroke
+            } else {
+                p.accent.opacity(0.6)
+            })
+            .text_size(theme::font(13.))
+            .text_color(if off { p.muted } else { p.ink })
+            .whitespace_nowrap()
+            .cursor_pointer()
+            .hover(move |s| s.bg(p.hover_strong))
+            .child(mark)
+            .child(label(text))
+            .child(self.icon_probe(&control))
+            .child(layout::anchor_probe(control, self.nav.anchors.clone()))
+            .tooltip(move |window, cx| widgets::tooltip(label(tip), window, cx))
+            .on_click(cx.listener(move |this, _, window, cx| {
+                let command = match (off, follow) {
+                    (true, _) => Command::Settings,
+                    (_, true) => Command::Pause,
+                    _ => Command::Latest,
+                };
+                this.history_command(command, window, cx);
+            }))
             .into_any_element()
     }
 
@@ -599,15 +648,15 @@ impl Desktop {
         let width = self.history_plot_width(window);
         let now = self.history_now();
         let origin = local_midnight(now);
-        let keys = self.history_keys();
         for &id in ranges {
             let Some(&(_, span)) = PRESETS.iter().find(|(preset, _)| *preset == id) else {
                 continue;
             };
+            let keys = self.history_keys(span);
             let bucket = series::bucket_for(span, width);
             let from = now - span;
             let covers =
-                |points: &Points| points.matches(bucket, origin, &keys) && points.from <= from;
+                |points: &Points| points.answers(bucket, origin, &keys) && points.from <= from;
             if self.perf.history.points.as_deref().is_some_and(covers)
                 || self.perf.history.stash.iter().any(|p| covers(p))
                 || self.awaits(&Answer::HistoryAhead(id.to_string()))

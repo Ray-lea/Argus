@@ -7,6 +7,7 @@ use crate::frontend::held::{GivenPoints, Heard};
 use crate::frontend::theme::ease_out as ease;
 use argus_core::history::{HistoryFrame, HistoryTable};
 use argus_core::watch::WatchView;
+use argus_view_logic::history_presets;
 use gpui_kit::gpui::{Bounds, Pixels, Point};
 use serde_json::{Value, json};
 use std::cell::RefCell;
@@ -18,8 +19,8 @@ pub(super) const FAST: Duration = Duration::from_millis(167);
 pub(super) const SLOW: Duration = Duration::from_millis(250);
 /// How many answers for other windows are kept (`HistoryState::stash`).
 const STASHED: usize = 4;
-/// The narrowest a lane can be dragged, header included.
-pub(super) const MIN_LANE: f32 = 76.;
+/// The narrowest a lane can be dragged, its title included.
+pub(super) const MIN_LANE: f32 = 46.;
 /// The lanes as a list arranged by dragging (`reorder`), each by its id.
 pub(super) const LANES: &str = "history-lanes";
 
@@ -287,17 +288,24 @@ pub(super) enum Drag {
     Split { y: f32, split: f32, height: f32 },
     /// The navigator's window, over the range as it was when the drag began.
     Brush { mode: Brush, extent: (i64, i64) },
-    /// A reading from the tabs, or a lane by its grip.
+    /// A reading from the tabs or the list (`dropping`), with the lanes as
+    /// they were once it has left its place.
     Reading {
         id: String,
         start: Point<Pixels>,
         at: Point<Pixels>,
-        moved: bool,
         target: Option<Drop>,
+        before: Option<Rc<super::dropping::Before>>,
     },
     /// A lane by its grip (`lanes_order` has where it is).
     Lane {
         id: u64,
+        start: Point<Pixels>,
+        moved: bool,
+    },
+    /// A preset's tab, among those of its kind (`presets::Strip`).
+    Preset {
+        id: String,
         start: Point<Pixels>,
         moved: bool,
     },
@@ -402,8 +410,12 @@ pub(in crate::frontend) struct HistoryState {
     pub(super) generation: u64,
     tween: Option<Tween>,
     pub(super) lanes: Vec<Lane>,
+    /// The lane the observation's tabs change the reading of. The system's
+    /// history has none: its tabs are whole layouts (`presets`).
     pub(super) active: u64,
     next_lane: u64,
+    /// The layouts the lanes are of (`Source::System`).
+    pub(super) presets: super::presets::PresetState,
     pub(super) pin: Option<i64>,
     /// The lane the moment was pinned in: its line and mark are drawn there.
     pub(super) pin_lane: Option<u64>,
@@ -483,6 +495,9 @@ pub(in crate::frontend) struct HistoryState {
     /// The sampler shares each adapter's immutable info across snapshots.
     pub(super) catalogue_gpus: Vec<std::sync::Arc<argus_core::hardware::GpuInfo>>,
     pub(super) catalogue_npus: Vec<String>,
+    /// Whether there was a battery, and the disk with Windows on it, when the
+    /// built-in presets were made; none before the first sample.
+    pub(super) catalogue_devices: Option<(bool, Option<String>)>,
     /// When each query was last sent, and what the table's answer is for.
     pub(super) channels_asked: Option<Instant>,
     pub(super) range_asked: Option<Instant>,
@@ -923,6 +938,7 @@ impl Default for HistoryState {
             lanes: vec![Lane::new(1, "cpu".into(), None, 1.)],
             active: 1,
             next_lane: 2,
+            presets: Default::default(),
             pin: None,
             pin_lane: None,
             overlays_seen: Default::default(),
@@ -962,6 +978,7 @@ impl Default for HistoryState {
             catalogue_key: (false, argus_core::i18n::Revision::default()),
             catalogue_gpus: Vec::new(),
             catalogue_npus: Vec::new(),
+            catalogue_devices: None,
             channels_asked: None,
             range_asked: None,
             points_asked: None,
@@ -1464,6 +1481,122 @@ impl HistoryState {
             .unwrap_or(&self.lanes[0])
     }
 
+    /// The lane whose reading the navigator draws and the table's trend
+    /// follows: the topmost one, in the observation the one its tabs change.
+    pub(super) fn lead_lane(&self) -> &Lane {
+        match self.source {
+            Source::System => self.live_lanes().next().unwrap_or(&self.lanes[0]),
+            Source::Watch => self.active_lane(),
+        }
+    }
+
+    /// The lanes as a preset's layout keeps them.
+    pub(super) fn layout_lanes(&self) -> Vec<history_presets::Lane> {
+        self.live_lanes()
+            .map(|lane| history_presets::Lane {
+                reading: lane.reading.clone(),
+                overlay: lane.overlay.clone(),
+                weight: lane.weight,
+            })
+            .collect()
+    }
+
+    /// Shows other lanes altogether (another preset's): new ones, so that
+    /// none eases from what the lanes before them showed.
+    pub(super) fn replace_lanes(&mut self, lanes: &[history_presets::Lane]) {
+        if lanes.is_empty() {
+            return;
+        }
+        let first = self.next_lane;
+        self.lanes = lanes
+            .iter()
+            .zip(first..)
+            .map(|(lane, id)| {
+                Lane::new(id, lane.reading.clone(), lane.overlay.clone(), lane.weight)
+            })
+            .collect();
+        self.next_lane = first + self.lanes.len() as u64;
+        self.active = first;
+        self.pin_lane = None;
+        self.overlays_seen.clear();
+        self.overlay_fades.clear();
+    }
+
+    /// Brings the lanes to `lanes` (a change taken back, a default given
+    /// back): those showing the same reading stay, new ones grow in and the
+    /// others shrink away.
+    pub(super) fn adjust_lanes(&mut self, lanes: &[history_presets::Lane], motion: bool) {
+        if lanes.is_empty() {
+            return;
+        }
+        let now = Instant::now();
+        let same_count = self.live_lanes().count() == lanes.len();
+        let mut old: Vec<Option<Lane>> = std::mem::take(&mut self.lanes)
+            .into_iter()
+            .map(Some)
+            .collect();
+        // One still shrinking away comes back from there.
+        let mut kept: Vec<Option<Lane>> = lanes
+            .iter()
+            .map(|wanted| {
+                let shows = |lane: &Option<Lane>, removing: bool| {
+                    lane.as_ref()
+                        .is_some_and(|l| l.removing == removing && l.reading == wanted.reading)
+                };
+                let at = old
+                    .iter()
+                    .position(|lane| shows(lane, false))
+                    .or_else(|| old.iter().position(|lane| shows(lane, true)))?;
+                old[at].take()
+            })
+            .collect();
+        // As many as before: a lane showed another reading.
+        if same_count {
+            for kept in kept.iter_mut().filter(|lane| lane.is_none()) {
+                let left = old
+                    .iter_mut()
+                    .find(|lane| lane.as_ref().is_some_and(|l| !l.removing));
+                *kept = left.and_then(Option::take);
+            }
+        }
+        for (wanted, lane) in lanes.iter().zip(kept) {
+            let mut lane = lane.unwrap_or_else(|| {
+                let id = self.next_lane;
+                self.next_lane += 1;
+                let mut lane = Lane::new(id, String::new(), None, wanted.weight);
+                lane.shown = 0.;
+                lane.removing = true;
+                lane
+            });
+            lane.reading.clone_from(&wanted.reading);
+            lane.overlay.clone_from(&wanted.overlay);
+            let weight = std::mem::replace(&mut lane.weight, wanted.weight);
+            // Coming (back) grows, and goes on growing; another height is
+            // taken at once.
+            let grows = motion && lane.removing;
+            let growing = motion && lane.started.is_some() && lane.weight == weight;
+            lane.removing = false;
+            if grows || !growing {
+                lane.from = if grows { lane.shown } else { lane.weight };
+                lane.shown = lane.from;
+                lane.started = grows.then_some(now);
+            }
+            self.lanes.push(lane);
+        }
+        if motion {
+            for (at, lane) in old.into_iter().enumerate() {
+                let Some(mut lane) = lane else { continue };
+                if !lane.removing {
+                    lane.removing = true;
+                    lane.from = lane.shown;
+                    lane.weight = 0.;
+                    lane.started = Some(now);
+                }
+                self.lanes.insert(at.min(self.lanes.len()), lane);
+            }
+        }
+    }
+
     /// A new lane showing `reading` at `index`, growing in.
     pub(super) fn insert_lane(&mut self, reading: String, index: usize, motion: bool) {
         let id = self.next_lane;
@@ -1584,30 +1717,11 @@ impl HistoryState {
 
     /// Lanes from the preference; none saved keeps the default.
     pub(super) fn restore_lanes(&mut self, saved: &Value) {
-        let Some(list) = saved.as_array().filter(|list| !list.is_empty()) else {
-            return;
-        };
-        let lanes = list
-            .iter()
-            .filter_map(|lane| {
-                let reading = lane["reading"].as_str()?.to_owned();
-                let overlay = lane["overlay"].as_str().map(str::to_owned);
-                let weight = lane["weight"].as_f64().unwrap_or(1.).clamp(0.1, 10.) as f32;
-                Some((reading, overlay, weight))
-            })
-            .collect::<Vec<_>>();
-        if lanes.is_empty() {
-            return;
-        }
-        self.lanes = lanes
-            .into_iter()
-            .enumerate()
-            .map(|(index, (reading, overlay, weight))| {
-                Lane::new(index as u64 + 1, reading, overlay, weight)
-            })
-            .collect();
-        self.next_lane = self.lanes.len() as u64 + 1;
-        self.active = 1;
+        self.next_lane = 1;
+        self.replace_lanes(&history_presets::read_lanes(saved));
+        // None saved: the lanes there are keep their ids.
+        let last = self.lanes.iter().map(|lane| lane.id).max().unwrap_or(0);
+        self.next_lane = last + 1;
     }
 
     /// Resizes lanes `index` and `index + 1` by `dy` pixels of a lanes' area
@@ -2130,5 +2244,41 @@ mod tests {
         let mut restored = HistoryState::default();
         restored.restore_lanes(&saved);
         assert_eq!(restored.lanes[0].reading, "disk");
+    }
+
+    #[test]
+    fn a_change_taken_back_keeps_the_lanes_that_stay() {
+        use argus_view_logic::history_presets::Lane;
+        let of = |readings: &[&str]| {
+            let lanes = readings.iter().map(|reading| Lane::new(reading, None, 1.));
+            lanes.collect::<Vec<_>>()
+        };
+        let shown = |state: &HistoryState| {
+            let lanes = state.live_lanes();
+            lanes
+                .map(|lane| (lane.id, lane.reading.clone()))
+                .collect::<Vec<_>>()
+        };
+        let mut state = HistoryState::default();
+        state.replace_lanes(&of(&["cpu", "memUsed", "disk"]));
+        let before = shown(&state);
+        assert_ne!(before[0].0, 1, "lanes of their own");
+        state.remove_lane(before[1].0, true);
+        // Brought back while it still shrinks, and after it is gone.
+        state.adjust_lanes(&of(&["cpu", "memUsed", "disk"]), true);
+        assert_eq!(shown(&state), before);
+        state.remove_lane(before[1].0, false);
+        state.adjust_lanes(&of(&["cpu", "memUsed", "disk"]), false);
+        let after = shown(&state);
+        assert_eq!((&after[0], &after[2]), (&before[0], &before[2]));
+        assert!(state.lanes.iter().all(|lane| lane.presence() == 1.));
+        // Another reading in a lane is the same lane.
+        state.adjust_lanes(&of(&["cpu", "network", "disk"]), true);
+        assert_eq!(state.lanes[1].id, after[1].0);
+        state.adjust_lanes(&of(&["disk"]), true);
+        assert_eq!(shown(&state), [before[2].clone()]);
+        assert_eq!(state.lanes.len(), 3, "the others shrink away");
+        state.step_lanes(std::time::Instant::now() + Duration::from_secs(1), true);
+        assert_eq!(state.lanes.len(), 1);
     }
 }

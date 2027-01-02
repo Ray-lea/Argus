@@ -1,6 +1,6 @@
 //! The lanes stacked in the chart card, with the dividers between them and
-//! the time axis under them, and what is drawn over them: the drop mark,
-//! the notice, the tip and the ghost of what is dragged.
+//! the time axis under them, and what is drawn over them: the notices, the
+//! tip and the ghost of what is dragged.
 use super::*;
 
 impl Desktop {
@@ -19,12 +19,21 @@ impl Desktop {
         let window_ms = (from.floor() as i64, to.ceil() as i64);
         let multi = self.perf.history.live_lanes().count() > 1;
         let lanes = self.perf.history.lanes.clone();
-        let measured: HashMap<u64, f32> = geometry
+        let measured: HashMap<u64, (f32, f32)> = geometry
             .borrow()
             .lanes
             .iter()
-            .map(|(id, _, plot)| (*id, f32::from(plot.size.height)))
+            .map(|(id, lane, plot)| {
+                let heights = (f32::from(lane.size.height), f32::from(plot.size.height));
+                (*id, heights)
+            })
             .collect();
+        // The first lane's plot within the lanes, as laid out last.
+        let first_plot = {
+            let geometry = geometry.borrow();
+            let plot = geometry.lanes.first().map(|(_, _, plot)| *plot);
+            plot.map(|plot| (plot, geometry.area))
+        };
         // Each lane records where it was laid out, for the pointer.
         geometry.borrow_mut().lanes.clear();
         let tick = tick_step(span as i64, width);
@@ -117,7 +126,7 @@ impl Desktop {
             }
             previous = Some(presence);
             least += state::MIN_LANE * presence;
-            let plot_height = measured.get(&lane.id).copied().unwrap_or(120.);
+            let (height, plot_height) = measured.get(&lane.id).copied().unwrap_or((150., 120.));
             // On a range switch the new curves stand on the axes of the window
             // they are drawn for, the old ones on those of theirs; the rows
             // cross-fade, and the axes then start from the new ones.
@@ -212,6 +221,7 @@ impl Desktop {
             let draw = LaneDraw {
                 presence,
                 multi,
+                height,
                 eased: &eased,
                 points,
                 fade,
@@ -374,9 +384,8 @@ impl Desktop {
             })
             .child(div().w(px(GUTTER)).flex_shrink_0());
         column = column.child(axis);
-        if let Some(drop) = self.history_drop_mark() {
-            column = column.child(drop);
-        }
+        column =
+            column.children(self.history_recording_note(points, (from, to), first_plot, width, cx));
         if let Some((text, _)) = &self.perf.history.toast {
             column = column.child(
                 div()
@@ -459,103 +468,5 @@ impl Desktop {
                 }),
             )
             .into_any_element()
-    }
-
-    /// The line where a dragged lane or reading would go.
-    fn history_drop_mark(&self) -> Option<AnyElement> {
-        let p = self.nav.palette;
-        let target = match &self.perf.history.drag {
-            Some(Drag::Reading {
-                target: Some(Drop::Insert(index)),
-                moved: true,
-                ..
-            }) => (*index, false),
-            // A lane dragged shows its own place (`history_lanes`).
-            _ => return None,
-        };
-        let geometry = self.perf.history.geometry.borrow();
-        let area = geometry.area;
-        let lanes = &geometry.lanes;
-        let y = if target.0 == 0 {
-            lanes.first().map_or(area.top(), |(_, lane, _)| lane.top())
-        } else if target.0 >= lanes.len() {
-            lanes
-                .last()
-                .map_or(area.top(), |(_, lane, _)| lane.bottom())
-        } else {
-            lanes[target.0].1.top() - px(GAP_Y / 2.)
-        };
-        let top = y - area.top();
-        Some(
-            div()
-                .absolute()
-                .left(px(GUTTER))
-                .right(px(GUTTER))
-                .top(top - px(1.))
-                .h(px(2.))
-                .bg(p.accent)
-                .child(
-                    div()
-                        .absolute()
-                        .left_0()
-                        .top(px(-11.))
-                        .flex()
-                        .items_center()
-                        .gap_1()
-                        .px(px(6.))
-                        .h(px(20.))
-                        .rounded(px(5.))
-                        .bg(p.accent)
-                        .text_color(p.on_accent)
-                        .text_size(theme::font(11.))
-                        .child(label(if target.1 {
-                            "history.drop.move"
-                        } else {
-                            "history.drop.lane"
-                        })),
-                )
-                .into_any_element(),
-        )
-    }
-
-    /// What follows the pointer while a reading or a lane is dragged.
-    fn history_ghost(&self) -> Option<AnyElement> {
-        let p = self.nav.palette;
-        let (name, color, at) = match &self.perf.history.drag {
-            Some(Drag::Reading {
-                id,
-                at,
-                moved: true,
-                ..
-            }) => {
-                let reading = self.history_reading(id)?;
-                (reading.long.clone(), reading.color, *at)
-            }
-            // A lane dragged is drawn under the pointer itself.
-            _ => return None,
-        };
-        Some(
-            deferred(
-                anchored()
-                    .position(point(at.x + px(14.), at.y + px(12.)))
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(px(6.))
-                            .px(px(8.))
-                            .h(px(24.))
-                            .rounded(px(5.))
-                            .border_1()
-                            .border_color(p.stroke_strong)
-                            .bg(widgets::solid(p.flyout))
-                            .text_size(theme::font(12.))
-                            .child(div().size(px(8.)).rounded_full().bg(color))
-                            .child(name),
-                    ),
-            )
-            .with_priority(2)
-            .into_any_element(),
-        )
     }
 }

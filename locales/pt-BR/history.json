@@ -1,6 +1,7 @@
 {
   "metric": {
-    "peak": "Pico {value}"
+    "peak": "Pico {value}",
+    "average": "Média {value}"
   },
   "copied": {
     "name": "nome",
@@ -194,15 +195,17 @@
     "daysHours": "{days} d {hours} h"
   },
   "drop": {
-    "overlay": "Sobrepor nesta faixa (eixo direito)",
     "lane": "Nova faixa",
-    "move": "Mover para cá"
+    "move": "Mover para cá",
+    "overlayOn": "Sobrepor em “{name}”",
+    "hint": "Arraste para o gráfico"
   },
   "lane": {
     "add": "Faixa",
     "addTitle": "Adicionar faixa",
     "grip": "Arraste para reordenar",
-    "remove": "Remover esta faixa"
+    "remove": "Remover esta faixa",
+    "removed": "Faixa “{name}” removida"
   },
   "overlay": {
     "add": "Sobrepor",
@@ -210,7 +213,8 @@
     "shared": "Compartilha o eixo esquerdo",
     "right": "Eixo direito",
     "remove": "Remover sobreposição",
-    "change": "Alterar leitura sobreposta"
+    "change": "Alterar leitura sobreposta",
+    "removed": "Sobreposição “{name}” removida"
   },
   "unrecorded": {
     "title": "Sem registros de {name}",
@@ -424,5 +428,50 @@
     "full": "O histórico não está sendo salvo: a unidade da pasta do histórico está cheia.",
     "other": "O histórico não está sendo salvo: falha ao gravar na pasta do histórico. Consulte o log de diagnóstico para mais detalhes.",
     "locate": "Alterar local"
+  },
+  "preset": {
+    "overview": "Visão geral",
+    "mine": "Meu layout",
+    "numbered": "Predefinição {number}",
+    "new": "Nova predefinição com o layout atual",
+    "all": "Todas as predefinições",
+    "back": "Mostrar predefinições anteriores",
+    "forward": "Mostrar próximas predefinições",
+    "restore": "Restaurar padrão",
+    "restoreOf": "Restaurar “{name}”",
+    "restoreTitle": "Restaurar o layout padrão de “{name}”",
+    "restoreLayout": "Restaurar layout padrão",
+    "makeDefault": "Definir o layout atual como padrão",
+    "saveAs": "Salvar como nova predefinição…",
+    "rename": "Renomear…",
+    "delete": "Excluir predefinição",
+    "hide": "Ocultar “{name}”",
+    "shown": "Predefinições exibidas",
+    "restoreAll": "Restaurar todas as predefinições internas",
+    "name": "Nome da predefinição",
+    "changed": "Layout alterado; clique com o botão direito para restaurar o padrão",
+    "told": "O layout é salvo automaticamente na predefinição “{name}”; clique com o botão direito na guia para restaurar o padrão",
+    "restored": "Layout padrão de “{name}” restaurado",
+    "restoredAll": "Todas as predefinições internas foram restauradas",
+    "created": "Predefinição “{name}” criada",
+    "createdFrom": "Predefinição “{name}” criada; “{source}” mantém as alterações",
+    "deleted": "Predefinição “{name}” excluída",
+    "hidden": "“{name}” ocultada; o layout foi mantido",
+    "madeDefault": "O layout atual agora é o padrão de “{name}”",
+    "full": "São permitidas no máximo {limit} predefinições próprias. Exclua primeiro uma que não usa mais."
+  },
+  "add": {
+    "button": "Adicionar leitura",
+    "title": "Leituras exibidas em “{name}”",
+    "hint": "Clique para adicionar ou remover uma faixa; arraste para o gráfico para sobrepor ou escolher o lugar",
+    "overlaid": "Sobreposta"
+  },
+  "recording": {
+    "off": "O registro de histórico está desativado",
+    "since": "Nenhuma leitura é registrada desde {time}; os registros anteriores continuam disponíveis",
+    "none": "Após a ativação, as leituras do sistema e o uso de cada processo são registrados",
+    "enable": "Ativar histórico",
+    "settings": "Configurações de histórico",
+    "paused": "Sem registro"
   }
 }
